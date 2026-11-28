@@ -37,7 +37,7 @@ test("guest reset deletes only named keys and preserves account recovery",()=>{
     const values=new Map(keys.map(key=>[key,"saved"]));
     return {getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>void values.set(key,value),removeItem:(key:string)=>void values.delete(key)};
   };
-  const preserved=["bbp-account-cache-v2:account-a","bbp-account-reset-reload-v1:account-a","bbp-pending-recovery-code-display-v1","bbp-skipped-account-session-v1","unrelated"];
+  const preserved=["bbp-account-cache-v2:account-a","bbp-account-reset-reload-v1:account-a","bbp-pending-recovery-code-display-v2","bbp-skipped-account-session-v1","unrelated"];
   const local=storage([...GUEST_DATA_KEYS,...preserved]),session=storage([...GUEST_DATA_KEYS,...preserved]);
   clearGuestDataKeys(local,session);
   for(const key of GUEST_DATA_KEYS){assert.equal(local.getItem(key),null);assert.equal(session.getItem(key),null);}

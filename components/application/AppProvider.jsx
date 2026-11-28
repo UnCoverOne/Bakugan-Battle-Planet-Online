@@ -356,7 +356,9 @@ export function AppProvider({ children }) {
     if (!authUser) setAccountPrompt(reason);
   }, [authUser]);
   const dismissAccountPrompt = useCallback(() => { setAccountPrompt(null); clearAccountIntent(); }, []);
-  const requestAccountAccess = useCallback((mode) => {
+  const requestAccountAccess = useCallback((mode, preserveIntent = false) => {
+    if (!preserveIntent) clearAccountIntent();
+    setAuthError("");
     setHistoryRequested(true);
     setAccountPrompt(null);
     setAccountAccessMode(mode);
@@ -366,8 +368,8 @@ export function AppProvider({ children }) {
   const snapshot = useMemo(() => ({ schemaVersion: 1, updatedAt: modifiedAt, profile, decks, deletedDecks, history: history.slice(0, MAX_MATCH_RECORDS), lifetimeStats, settings, route, selectedDeckId: "", builderDeck, deckQuery, compendiumQuery, compendiumTab, format, matchMode, joinCode: "", match, online, selectedCore: "", logFilter: "all", replay, replayIndex, playerId, completedTrainingMatchIds, collection }), [builderDeck, collection, completedTrainingMatchIds, compendiumQuery, compendiumTab, deckQuery, decks, deletedDecks, format, history, lifetimeStats, match, matchMode, modifiedAt, online, playerId, profile, replay, replayIndex, route, settings]);
   useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
   const guestData = useMemo(
-    () => summarizeGuestData({ profile, decks, history, settings, builderDeck, match }),
-    [builderDeck, decks, history, match, profile, settings],
+    () => summarizeGuestData({ profile, decks, history, settings, builderDeck, match, collection }),
+    [builderDeck, collection, decks, history, match, profile, settings],
   );
 
   const durableStateFingerprint = useMemo(() => ({

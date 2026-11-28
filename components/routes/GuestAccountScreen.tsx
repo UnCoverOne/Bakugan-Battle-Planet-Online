@@ -38,7 +38,7 @@ export function GuestAccountScreen() {
       deckId: intent?.deckId,
       returnTo: intent?.returnTo ?? "/profile",
     });
-    requestAccountAccess(mode);
+    requestAccountAccess(mode, true);
   };
 
   return (

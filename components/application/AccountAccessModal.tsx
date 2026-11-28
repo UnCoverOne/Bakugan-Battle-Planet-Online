@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { usePathname } from "next/navigation";
-import { accountIntentCopy, readAccountIntent, rememberAccountIntent, type AccountIntentReason } from "../../lib/account-intent";
+import { accountIntentCopy, clearAccountIntent, readAccountIntent, rememberAccountIntent } from "../../lib/account-intent";
 import { brawlerNameError, newPasswordError, normalizeBrawlerName, safeAccountReturn, transferableGuestLabels, validAccountEmail } from "../../lib/account-access";
 import { generateRecoveryCode, normalizeRecoveryCode, validRecoveryCode } from "../../lib/recovery-code";
 import { isCompletedSeriesResult } from "../../lib/match-result-navigation";
@@ -15,7 +15,7 @@ import styles from "./AccountAccessModal.module.css";
 export type AccountAccessMode = "login" | "signup";
 type AccessView = AccountAccessMode | "recovery" | "saved";
 
-function PasswordField({label,value,onChange,creating=false,help,disabled=false}:{label:string;value:string;onChange:(value:string)=>void;creating?:boolean;help?:string;disabled?:boolean}) {
+function PasswordField({label,value,onChange,creating=false,help,invalid=false,disabled=false}:{label:string;value:string;onChange:(value:string)=>void;creating?:boolean;help?:string;invalid?:boolean;disabled?:boolean}) {
   const [visible,setVisible] = useState(false);
   const id = useId(), helpId=useId();
   return <div className={styles.field}>
@@ -23,11 +23,11 @@ function PasswordField({label,value,onChange,creating=false,help,disabled=false}
     <div className={styles.passwordField}>
       <input id={id} className="bb-field" type={visible?"text":"password"} autoComplete={creating?"new-password":"current-password"}
         minLength={creating?10:undefined} maxLength={128} required disabled={disabled}
-        aria-describedby={help?helpId:undefined} value={value} onChange={event=>onChange(event.target.value)} />
+        aria-describedby={help?helpId:undefined} aria-invalid={invalid} value={value} onChange={event=>onChange(event.target.value)} />
       <button className={styles.reveal} type="button" aria-label={(visible?"Hide ":"Show ")+label.toLowerCase()} aria-pressed={visible}
         disabled={disabled} onClick={()=>setVisible(old=>!old)}><LucideIcon name={visible?"eye-off":"eye"} size={20}/></button>
     </div>
-    {help&&<small id={helpId}>{help}</small>}
+    {help&&<small id={helpId} className={invalid?styles.fieldError:undefined}>{help}</small>}
   </div>;
 }
 
@@ -116,6 +116,8 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
         const nextRecoveryCode=view==="signup"?generateRecoveryCode():"";
         // Keep the initiating intent, including its destination, bound to this attempt.
         const returnTo=safeAccountReturn(intent?.returnTo,pathname);
+        if(intent)rememberAccountIntent(intent.reason,{deckId:intent.deckId,returnTo});
+        else clearAccountIntent();
         const result=await authenticate(view,{
           email:email.trim(),password,
           ...(view==="signup"?{displayName:normalizeBrawlerName(displayName),faction:profile.faction,importLocalData:bringLocalData&&labels.length>0,recoveryCode:nextRecoveryCode}:{}),
@@ -154,12 +156,13 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
         <fieldset className={styles.fields} disabled={disabled}>
           {view==="signup"&&<div className={styles.field}>
             <label htmlFor={nameId}>Brawler name</label>
-            <input id={nameId} className="bb-field" autoComplete="nickname" value={displayName} maxLength={20} required onChange={event=>setDisplayName(event.target.value)} aria-invalid={Boolean(nameError)}/>
-            <small>{nameError||"Maximum 20 characters."}</small>
+            <input id={nameId} className="bb-field" autoComplete="nickname" value={displayName} maxLength={20} required onChange={event=>setDisplayName(event.target.value)} aria-invalid={Boolean(nameError)} aria-describedby={nameId+"-help"}/>
+            <small id={nameId+"-help"} className={nameError?styles.fieldError:undefined}>{nameError||"Maximum 20 characters."}</small>
           </div>}
           <div className={styles.field}>
             <label htmlFor={emailId}>Email address</label>
-            <input id={emailId} className="bb-field" type="email" autoComplete="username" value={email} maxLength={254} required onChange={event=>setEmail(event.target.value)} />
+            <input id={emailId} className="bb-field" type="email" autoComplete="username" value={email} maxLength={254} required onChange={event=>setEmail(event.target.value)} aria-invalid={Boolean(email&&!validAccountEmail(email))} aria-describedby={email&&!validAccountEmail(email)?emailId+"-help":undefined}/>
+            {email&&!validAccountEmail(email)&&<small className={styles.fieldError} id={emailId+"-help"}>Enter a valid email address.</small>}
           </div>
           {view==="recovery"&&<div className={styles.field}>
             <label htmlFor={codeId}>Recovery code</label>
@@ -167,7 +170,7 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
               placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" onChange={event=>setRecoveryCode(event.target.value)} onBlur={()=>setRecoveryCode(normalizeRecoveryCode(recoveryCode))}/>
           </div>}
           <PasswordField key={view+":password"} label={view==="recovery"?"New password":"Password"} value={password} onChange={setPassword} creating={view!=="login"} disabled={disabled} help={view==="login"?undefined:"10–128 characters."}/>
-          {view!=="login"&&<PasswordField key={view+":confirmation"} label={view==="recovery"?"Confirm new password":"Confirm password"} value={confirmation} onChange={setConfirmation} creating disabled={disabled} help={mismatch?"Passwords do not match.":undefined}/>}
+          {view!=="login"&&<PasswordField key={view+":confirmation"} label={view==="recovery"?"Confirm new password":"Confirm password"} value={confirmation} onChange={setConfirmation} creating disabled={disabled} invalid={Boolean(mismatch)} help={mismatch?"Passwords do not match.":undefined}/>}
           {view==="login"&&<button type="button" className={styles.textButton+" "+styles.forgot} onClick={()=>switchView("recovery")}>Forgot password?</button>}
           {view==="signup"&&labels.length>0&&<label className={styles.importChoice}>
             <input type="checkbox" checked={bringLocalData} onChange={event=>setBringLocalData(event.target.checked)}/>
@@ -195,7 +198,7 @@ export function GuestAccountPrompt({reason,onLogin,onRegister,onDismiss}:{reason
   const prompt=PROMPTS[reason];
   const select=(mode:AccountAccessMode)=>{
     const previous=readAccountIntent();
-    rememberAccountIntent(reason as AccountIntentReason,{returnTo:window.location.pathname+window.location.search,deckId:previous?.reason===reason?previous.deckId:undefined});
+    rememberAccountIntent(reason,{returnTo:window.location.pathname+window.location.search,deckId:previous?.reason===reason?previous.deckId:undefined});
     if(mode==="signup")onRegister();else onLogin();
   };
   return <aside className={styles.prompt} data-ui="guest-account-prompt" aria-label={prompt.title}>

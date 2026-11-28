@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import {usePathname} from "next/navigation";
-import {clearAccountIntent} from "../../lib/account-intent";
 import {useEffect,useRef,useState,type RefObject} from "react";
 import {PROFILE_TITLE_CATALOGUE} from "../../lib/profile-customization";
 import {LucideIcon,type LucideIconName} from "../design-system/LucideIcon";
@@ -110,7 +109,7 @@ export function ProfileMenu({open,onClose,triggerRef,onLogout}:{
     };
   },[open,onClose,triggerRef]);
 
-  const access=(mode:"login"|"signup")=>{clearAccountIntent();onClose();setFeedbackOpen(false);requestAccountAccess(mode);};
+  const access=(mode:"login"|"signup")=>{onClose();setFeedbackOpen(false);requestAccountAccess(mode);};
   const closeFeedback=()=>{setFeedbackOpen(false);requestAnimationFrame(()=>{if(triggerRef.current?.isConnected&&!document.querySelector("dialog[open]:modal"))triggerRef.current.focus();});};
   const showFeedback=async()=>{
     if(feedbackLoading)return;

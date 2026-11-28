@@ -4,7 +4,6 @@ import {useEffect,useState,type FormEvent,type ReactNode} from "react";
 import {useAppFields} from "./AppProvider";
 import {LucideIcon,type LucideIconName} from "../design-system/LucideIcon";
 import {generateRecoveryCode} from "../../lib/recovery-code";
-import {clearAccountIntent} from "../../lib/account-intent";
 import {readJsonResponse} from "../../lib/json-response";
 import {scheduleGuestReset} from "../../lib/guest-reset";
 import styles from "./SettingsMenu.module.css";
@@ -44,7 +43,7 @@ export function SettingsAccount({view,setView,locked,onBusyChange,closeSettings}
     finally{setBusy(false);onBusyChange(false);}
   };
   const submit=(operation:()=>Promise<void>|void)=>(event:FormEvent)=>{event.preventDefault();void run(operation);};
-  const access=(mode:"login"|"signup")=>{if(locked)return;clearAccountIntent();closeSettings();requestAccountAccess(mode);};
+  const access=(mode:"login"|"signup")=>{if(locked)return;closeSettings();requestAccountAccess(mode);};
   const exportData=()=>{
     try{
       const data={schemaVersion:1,exportedAt:new Date().toISOString(),scope:authUser?"account":"guest",profile,decks,history,settings,collection};

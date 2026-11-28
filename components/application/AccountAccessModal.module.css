@@ -13,6 +13,7 @@
 .field :global(.bb-field){box-sizing:border-box;width:100%;min-width:0;background:var(--bb-page)}
 .field small,.help,.importChoice small{color:var(--bb-muted);font:400 .85rem/1.5 var(--bb-font-content);margin:0}
 .field [aria-invalid=true]{border-color:var(--bb-pyrus-border)}
+.field .fieldError{color:var(--bb-pyrus-border)}
 .passwordField{position:relative;min-width:0}
 .passwordField :global(.bb-field){padding-inline-end:52px;min-height:48px}
 .passwordField input::-ms-reveal{display:none}

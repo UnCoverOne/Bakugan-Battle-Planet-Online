@@ -30,26 +30,24 @@ const guestSnapshot = (overrides: Partial<UserSnapshot> = {}) => ({
 test("the root route is guest-first Home with no authentication landing page", () => {
   const root = source("app/page.tsx");
   const shell = source("components/application/AppShell.jsx");
-  assert.match(root, /DashboardScreen/);
+  assert.match(root, /BlankDashboardScreen/);
   assert.doesNotMatch(root, /EntryScreen/);
   assert.equal(existsSync("components/routes/EntryScreen.tsx"), false);
-  assert.match(shell, /\{ href: "\/", label: "Home"/);
+  assert.match(source("components/application/SiteNavigation.jsx"), /\{ href: "\/", label: "HOME"/);
   assert.doesNotMatch(shell, /const publicEntry/);
   assert.match(source("app/(workspace)/dashboard/page.tsx"), /redirect\("\/"\)/);
 });
 
-test("guest identity is generic and the avatar menu exposes only account access and Settings", () => {
+test("guest identity remains generic and the profile menu exposes guest account actions and utilities", () => {
   const controller = source("components/application/GuestExperienceController.tsx");
-  const shell = source("components/application/AppShell.jsx");
-  const css = source("app/guest-experience.css");
+  const menu = source("components/application/ProfileMenu.tsx");
   assert.match(controller, /GUEST_BRAWLER_NAME = "Guest Brawler"/);
   assert.match(controller, /setProfile\(\{ \.\.\.profile, name: GUEST_BRAWLER_NAME/);
-  assert.match(shell, /requestAccountAccess\("login"\)/);
-  assert.match(shell, /requestAccountAccess\("signup"\)/);
-  assert.match(css, /profile-popover-stats[\s\S]*display: none/);
-  assert.match(css, /a\[href="\/profile"\]/);
-  assert.match(css, /a\[href="\/profile\/achievements"\]/);
-  assert.match(css, /profile-popover-auth/);
+  assert.match(menu, /access\("login"\)/);
+  assert.match(menu, /access\("signup"\)/);
+  assert.match(menu, /label="Settings"/);
+  assert.match(menu, /Feedback & Reports/);
+  assert.match(menu, /authUser\?<nav aria-label="Personal features"/);
 });
 
 test("guest shell consumes storage health from the application context", () => {
@@ -101,12 +99,6 @@ test("guest boot normalizes legacy local shell data before rendering", () => {
   assert.match(provider, /bbp-settings[\s\S]*normalize: normalizeStoredSettings/);
 });
 
-test("profile popover navigation rows span the full menu width", () => {
-  const css = source("app/website-overhaul.css");
-  assert.match(css, /\.profile-popover>nav\{[^}]*grid-template-columns:minmax\(0,1fr\);[^}]*width:100%/);
-  assert.match(css, /\.profile-popover>nav>\.profile-popover-row\{[^}]*width:100%;[^}]*min-width:100%;[^}]*max-width:none;[^}]*margin:0/);
-});
-
 test("guest-data detection ignores a fresh profile and identifies meaningful progress", () => {
   const empty = summarizeGuestData(guestSnapshot());
   assert.equal(empty.hasMeaningfulData, false);
@@ -123,11 +115,14 @@ test("guest-data detection ignores a fresh profile and identifies meaningful pro
   assert.match(populated.labels.join(" · "), /saved deck/);
   assert.match(populated.labels.join(" · "), /match record/);
   assert.match(populated.labels.join(" · "), /custom Brawler profile/);
+  const collectionOnly = summarizeGuestData({...guestSnapshot(),collection:{"bb-1":{standard:1,foil:0,wishlist:0}}});
+  assert.equal(collectionOnly.hasMeaningfulData,true);
+  assert.ok(collectionOnly.labels.includes("saved collection"));
 });
 
 test("registration uses one streamlined form with local import selected by default", () => {
   const modal = source("components/application/AccountAccessModal.tsx");
-  assert.match(modal, /bringLocalData, setBringLocalData\] = useState\(true\)/);
+  assert.match(modal, /bringLocalData,setBringLocalData\]=useState\(true\)/);
   assert.match(modal, /Bring my local progress/);
   assert.match(modal, /importLocalData:bringLocalData&&labels.length>0/);
   assert.doesNotMatch(modal, /setStep\("transfer"\)/);
@@ -157,13 +152,13 @@ test("guest Profile and Achievements routes redirect to an account benefits page
 
 test("guest Public deck saves are converted to Private and resumed after registration", () => {
   const controller = source("components/application/GuestExperienceController.tsx");
-  const css = source("app/guest-experience.css");
+  const prompt = source("components/application/AccountAccessModal.tsx");
   assert.match(controller, /deck\.visibility === "Public"/);
   assert.match(controller, /visibility: "Private" as const/);
   assert.match(controller, /promptAccount\("publish-deck"\)/);
   assert.match(controller, /intent\.reason !== "publish-deck"/);
   assert.match(controller, /visibility: "Public" as const/);
-  assert.match(css, /Account required to publish/);
+  assert.match(prompt, /Account required to publish/);
 });
 
 test("deck saves and completed matches trigger contextual dismissible account prompts", () => {
@@ -225,7 +220,7 @@ test("recovery codes use 20 cryptographically random base32 characters", () => {
 test("signed-in routes block instead of falling back to guest data", () => {
   const shell = source("components/application/AppShell.jsx");
   assert.match(shell, /authUser && !accountDataReady/);
-  assert.match(shell, /Cloud data could not be loaded/);
-  assert.match(shell, /local guest data is isolated/);
+  assert.match(shell, /Account data unavailable/);
+  assert.match(shell, /Your guest data remains separate/);
   assert.match(shell, /retryCloudLoad/);
 });

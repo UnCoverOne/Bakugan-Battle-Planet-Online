@@ -57,3 +57,12 @@ test("native account menu uses inset independent password reveals and no redunda
   assert.match(provider,/rememberPendingRecoveryCode\(result\.user\.id, payload\.recoveryCode\)/);
   assert.match(provider,/closeAccountAccess = useCallback\(\(\) => \{ clearAccountIntent\(\)/);
 });
+
+test("only explicit contextual entry points preserve pending account actions",()=>{
+  const provider=read("components/application/AppProvider.jsx"),shell=read("components/application/AppShell.jsx"),gateway=read("components/routes/GuestAccountScreen.tsx");
+  assert.match(provider,/requestAccountAccess = useCallback\(\(mode, preserveIntent = false\)/);
+  assert.match(provider,/if \(!preserveIntent\) clearAccountIntent\(\)/);
+  assert.match(shell,/requestAccountAccess\("login", true\)/);
+  assert.match(shell,/requestAccountAccess\("signup", true\)/);
+  assert.match(gateway,/requestAccountAccess\(mode, true\)/);
+});

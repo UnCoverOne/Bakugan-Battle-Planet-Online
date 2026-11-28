@@ -72,8 +72,8 @@ export function AppShell({ children }) {
         {!isOnline && <p role="status">Offline: network features are unavailable.</p>}
         <main id="main-content">{children}</main>
         {accountPrompt && !authUser && <GuestAccountPrompt reason={accountPrompt}
-          onLogin={() => requestAccountAccess("login")}
-          onRegister={() => requestAccountAccess("signup")}
+          onLogin={() => requestAccountAccess("login", true)}
+          onRegister={() => requestAccountAccess("signup", true)}
           onDismiss={dismissAccountPrompt} />}
         {accountAccessMode && !authUser && <AccountAccessModal
           mode={accountAccessMode} onClose={closeAccountAccess} />}

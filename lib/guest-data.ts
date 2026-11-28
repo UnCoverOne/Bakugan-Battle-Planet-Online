@@ -15,7 +15,7 @@ export type GuestDataSummary = {
 type GuestSnapshot = Pick<
   UserSnapshot,
   "profile" | "decks" | "history" | "settings" | "builderDeck" | "match"
->;
+> & Partial<Pick<UserSnapshot, "collection">>;
 
 const DEFAULT_PROFILE_NAMES = new Set(["Guest Brawler", "DanBrawler"]);
 const DEFAULT_PROFILE_FACTION = "Pyrus";
@@ -37,10 +37,12 @@ export function summarizeGuestData(snapshot: GuestSnapshot): GuestDataSummary {
   const matchCount = snapshot.history.length;
   const hasDraft = Boolean(snapshot.builderDeck);
   const hasActiveMatch = Boolean(snapshot.match && snapshot.match.phase !== "result");
+  const hasCollection = Object.values(snapshot.collection ?? {}).some(entry => Object.values(entry).some(count => count > 0));
   const labels = [
     deckCount ? `${deckCount} saved deck${deckCount === 1 ? "" : "s"}` : "",
     matchCount ? `${matchCount} match record${matchCount === 1 ? "" : "s"}` : "",
     hasDraft ? "1 deck draft" : "",
+    hasCollection ? "saved collection" : "",
     hasActiveMatch ? "1 active match" : "",
     profileCustomized ? "custom Brawler profile" : "",
     settingsCustomized ? "custom settings" : "",
