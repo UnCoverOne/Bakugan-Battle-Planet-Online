@@ -36,6 +36,9 @@ import {
   writeAccountCache,
 } from "../../lib/account-sync";
 import { summarizeGuestData } from "../../lib/guest-data";
+import { clearAccountIntent } from "../../lib/account-intent";
+import { safeAccountReturn } from "../../lib/account-access";
+import { rememberPendingRecoveryCode } from "../../lib/pending-recovery-code";
 import { readJsonResponse } from "../../lib/json-response";
 import { completedMatchKey, hasRecordableMatchDetails, isFreshCompletedMatchResult } from "../../lib/match-result-navigation";
 import { MATCH_SESSION_REPLACED_EVENT, MATCH_UPDATE_EVENT } from "../../lib/match-state-events";
@@ -352,13 +355,13 @@ export function AppProvider({ children }) {
   const promptAccount = useCallback((reason) => {
     if (!authUser) setAccountPrompt(reason);
   }, [authUser]);
-  const dismissAccountPrompt = useCallback(() => setAccountPrompt(null), []);
+  const dismissAccountPrompt = useCallback(() => { setAccountPrompt(null); clearAccountIntent(); }, []);
   const requestAccountAccess = useCallback((mode) => {
     setHistoryRequested(true);
     setAccountPrompt(null);
     setAccountAccessMode(mode);
   }, []);
-  const closeAccountAccess = useCallback(() => setAccountAccessMode(null), []);
+  const closeAccountAccess = useCallback(() => { clearAccountIntent(); setAccountAccessMode(null); setAuthError(""); }, []);
 
   const snapshot = useMemo(() => ({ schemaVersion: 1, updatedAt: modifiedAt, profile, decks, deletedDecks, history: history.slice(0, MAX_MATCH_RECORDS), lifetimeStats, settings, route, selectedDeckId: "", builderDeck, deckQuery, compendiumQuery, compendiumTab, format, matchMode, joinCode: "", match, online, selectedCore: "", logFilter: "all", replay, replayIndex, playerId, completedTrainingMatchIds, collection }), [builderDeck, collection, completedTrainingMatchIds, compendiumQuery, compendiumTab, deckQuery, decks, deletedDecks, format, history, lifetimeStats, match, matchMode, modifiedAt, online, playerId, profile, replay, replayIndex, route, settings]);
   useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
@@ -1020,6 +1023,7 @@ export function AppProvider({ children }) {
     setAuthBusy(true);
     setAuthError("");
     let sessionEstablished = false;
+    let retryAfter = 0;
     try {
       const identity = {
         displayName: payload.displayName?.trim().replace(/\s+/g, " ") || defaults.profile.name,
@@ -1040,20 +1044,19 @@ export function AppProvider({ children }) {
         }),
       });
       const result = await readJsonResponse(response, "Account request returned an invalid response.");
-      if (!response.ok || !result.user) throw new Error(result.error ?? "Account request failed.");
+      if (!response.ok || !result.user) {
+        if (response.status === 429) retryAfter = Number(response.headers.get("retry-after") ?? result.retryAfter ?? 60) || 60;
+        throw new Error(result.error ?? "Account request failed.");
+      }
       sessionEstablished = true;
+      if (action === "signup" && payload.recoveryCode) rememberPendingRecoveryCode(result.user.id, payload.recoveryCode);
       guestSnapshot.current = snapshotRef.current
         ? { ...snapshotRef.current, profile: { ...snapshotRef.current.profile, signedIn: false } }
         : null;
       setPersistenceScope("cloud");
       setAuthUser(result.user);
       await loadCloud("cloud", result.user);
-      const returnTo =
-        typeof payload.returnTo === "string" &&
-        payload.returnTo.startsWith("/") &&
-        !payload.returnTo.startsWith("//")
-          ? payload.returnTo
-          : pathname || "/";
+      const returnTo = safeAccountReturn(payload.returnTo, pathname || "/");
       setAccountPrompt(null);
       setAccountAccessMode(null);
       router.replace(returnTo);
@@ -1062,7 +1065,7 @@ export function AppProvider({ children }) {
       const message = error instanceof Error ? error.message : "Account request failed.";
       setAuthError(message);
       setSyncStatus(sessionEstablished ? (navigator.onLine ? "error" : "offline") : "local");
-      return { ok: false, error: message, sessionEstablished };
+      return { ok: false, error: message, sessionEstablished, retryAfter };
     } finally {
       setAuthBusy(false);
     }

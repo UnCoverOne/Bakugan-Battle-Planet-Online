@@ -129,10 +129,10 @@ test("registration uses one streamlined form with local import selected by defau
   const modal = source("components/application/AccountAccessModal.tsx");
   assert.match(modal, /bringLocalData, setBringLocalData\] = useState\(true\)/);
   assert.match(modal, /Bring my local progress/);
-  assert.match(modal, /importLocalData: view === "signup" && bringLocalData/);
+  assert.match(modal, /importLocalData:bringLocalData&&labels.length>0/);
   assert.doesNotMatch(modal, /setStep\("transfer"\)/);
   assert.doesNotMatch(modal, /Start with an empty account/);
-  assert.match(modal, /Guest decks and progress remain preserved separately/);
+  assert.match(modal, /Your guest copy remains unchanged/);
   assert.match(modal, /intent\?\.returnTo/);
 });
 
@@ -173,7 +173,7 @@ test("deck saves and completed matches trigger contextual dismissible account pr
   assert.match(decks, /promptAccount\("deck-saved"\)/);
   assert.match(provider, /setAccountPrompt\("match-complete"\)/);
   assert.match(prompt, /publish-deck/);
-  assert.match(prompt, /Not now/);
+  assert.match(prompt, /Dismiss account prompt/);
   assert.match(prompt, /Deck saved on this device/);
   assert.match(prompt, /Match complete/);
 });
@@ -202,8 +202,8 @@ test("ordinary login never replaces the recovery code and Account Settings allow
 
   assert.ok(loginHandler);
   assert.doesNotMatch(loginHandler, /recovery_code_hash|body\.recoveryCode/);
-  assert.match(modal, /view === "signup" \? generateRecoveryCode\(\) : ""/);
-  assert.match(controller, /Your code stays valid when you log in/);
+  assert.match(modal, /view==="signup"\?generateRecoveryCode\(\):""/);
+  assert.match(controller, /readPendingRecoveryCode/);
   assert.match(settings, /action: "replace-recovery-code"/);
   assert.match(settings, /currentPassword: recoveryPassword/);
   assert.match(settings, /Save your new recovery code/);

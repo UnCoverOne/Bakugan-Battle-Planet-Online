@@ -72,10 +72,10 @@ export function AppShell({ children }) {
         {!isOnline && <p role="status">Offline: network features are unavailable.</p>}
         <main id="main-content">{children}</main>
         {accountPrompt && !authUser && <GuestAccountPrompt reason={accountPrompt}
-          onLogin={() => { dismissAccountPrompt(); requestAccountAccess("login"); }}
-          onRegister={() => { dismissAccountPrompt(); requestAccountAccess("signup"); }}
+          onLogin={() => requestAccountAccess("login")}
+          onRegister={() => requestAccountAccess("signup")}
           onDismiss={dismissAccountPrompt} />}
-        {accountAccessMode && !authUser && <AccountAccessModal key={accountAccessMode}
+        {accountAccessMode && !authUser && <AccountAccessModal
           mode={accountAccessMode} onClose={closeAccountAccess} />}
         {toast && <p role="status">{toast}</p>}
         {versionMismatch && <VersionMismatchScreen onRefresh={() => window.location.reload()} />}

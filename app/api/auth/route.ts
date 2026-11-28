@@ -3,6 +3,7 @@ import {
   getAccountBan, getAccountRoles, getSessionUser, getUserByEmail, normalizeEmail, passwordRecordNeedsUpgrade,
   publicUser, revokeSession, validateAccountInput, verifyPassword,
 } from "../../../lib/account-server";
+import { normalizeRecoveryCode } from "../../../lib/recovery-code";
 import { ensureAccountDataSchema } from "../../../lib/account-data-server";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
 import {
@@ -23,10 +24,6 @@ const json = (value: unknown, status = 200, cookie?: string) => Response.json(va
   status,
   headers: { "cache-control": "no-store", ...(cookie ? { "set-cookie": cookie } : {}) },
 });
-
-function normalizeRecoveryCode(value: unknown) {
-  return String(value ?? "").trim().toUpperCase();
-}
 
 function validateRecoveryCode(value: unknown) {
   const normalized = normalizeRecoveryCode(value);
