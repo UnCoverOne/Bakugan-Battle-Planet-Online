@@ -49,7 +49,7 @@ export function BattleActivityPanel() {
     <section className={styles.panel} aria-labelledby="home-battle-activity-title">
       <header className={styles.header}>
         <h2 id="home-battle-activity-title">Battle Activity</h2>
-        <Link href="/history">Match History <span aria-hidden="true">↗</span></Link>
+        <Link href="/profile/records">Match Records <span aria-hidden="true">↗</span></Link>
       </header>
 
       <div className={styles.stats} aria-label="Lifetime battle statistics">
@@ -70,7 +70,7 @@ export function BattleActivityPanel() {
       <div className={styles.latest}>
         <h3>Latest Battle</h3>
         {latest ? (
-          <Link className={`${styles.match} ${resultClass}`} href={`/history/${encodeURIComponent(latest.id)}`}
+          <Link className={`${styles.match} ${resultClass}`} href={`/profile/records/${encodeURIComponent(latest.id)}`}
             aria-label={`${resultLabel} against ${latest.opponent || "Opponent"}. Open match record`}>
             <span className={styles.resultIcon}><TrophyIcon /></span>
             <span className={styles.matchMain}>

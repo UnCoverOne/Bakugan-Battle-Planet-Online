@@ -8,7 +8,7 @@ import {LucideIcon,type LucideIconName} from "../design-system/LucideIcon";
 import {useAppFields} from "../application/AppProvider";
 import {useMatchArchiveStatus} from "../application/AccountHistorySync";
 import {MAX_MATCH_RECORDS,type MatchResultRecord} from "../../lib/persistence";
-import {RECORD_MODES,availabilityLabel,canOpenRecording,matchRecordsHref,parseRecordMode,recentMatchRecords,recordDate,recordFormat,recordMode,recordOutcome,recordTone,replayAvailability,visibleMatchRecords,type RecordMode,type ReplayAvailability} from "../../lib/match-records";
+import {RECORD_MODES,availabilityLabel,canOpenRecording,displayMatchRecord,matchRecordsHref,parseRecordMode,recentMatchRecords,recordDate,recordFormat,recordMode,recordOutcome,recordTone,replayAvailability,visibleMatchRecords,type RecordMode,type ReplayAvailability} from "../../lib/match-records";
 import {MatchRecordDialog} from "./MatchRecordDialog";
 import {useRecordReplayAvailability} from "./useRecordReplayAvailability";
 import styles from "./MatchRecordsScreen.module.css";
@@ -23,11 +23,11 @@ export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:strin
   const {history,authUser,accountDataReady}=useAppFields(["history","authUser","accountDataReady"]);
   const archiveStatus=useMatchArchiveStatus(authUser?.id);
   const records=useMemo(()=>recentMatchRecords(history as MatchResultRecord[],MAX_MATCH_RECORDS),[history]);
-  const active=recordId?(history as MatchResultRecord[]).find(record=>record.id===recordId):undefined;
+  const active=useMemo(()=>recordId?(history as MatchResultRecord[]).find(record=>record.id===recordId):undefined,[history,recordId]);
   const candidates=useMemo(()=>active&&!records.some(record=>record.id===active.id)?[...records,active]:records,[active,records]);
-  const {serverIds,localIds}=useRecordReplayAvailability(authUser?.id,candidates);
-  const visible=visibleMatchRecords(records,mode);
-  const playbackRecord=useMemo(()=>active,[active]);
+  const {serverIds,localIds}=useRecordReplayAvailability(authUser?.id,candidates,!playback);
+  const visible=visibleMatchRecords(records,mode).map(displayMatchRecord);
+  const playbackRecord=useMemo(()=>active?displayMatchRecord(active):undefined,[active]);
   const returnHref=matchRecordsHref(mode);
   const heading=useRef<HTMLHeadingElement>(null);
   const opened=useRef<string|null>(null);
@@ -51,7 +51,7 @@ export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:strin
     <nav className={styles.modes} aria-label="Match modes">
       {RECORD_MODES.map(item=><Link key={item} href={matchRecordsHref(item)} scroll={false} aria-current={mode===item?"page":undefined}><LucideIcon name={modeIcons[item]} size={20}/><span>{item}</span></Link>)}
     </nav>
-    {archiveStatus==="unavailable"&&<p role="status" className={styles.notice}>Account history is unavailable. Showing records currently stored on this device.</p>}
+    {archiveStatus==="unavailable"&&<p role="status" className={styles.notice}>Account history is unavailable. Showing the last available records.</p>}
     {archiveStatus==="loading"&&<p role="status" className={styles.notice}>Synchronising match records…</p>}
     {visible.length?<ul className={styles.list} aria-label="Match records">
       {visible.map(record=>{
@@ -74,6 +74,6 @@ export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:strin
       {records.length?<Link className="bb-button" href={matchRecordsHref()}>All Records</Link>:archiveStatus==="ready"?<Link className="bb-button bb-button--primary" href="/play">Play</Link>:null}
     </div>}
     {recordId&&!active&&archiveStatus!=="loading"&&<div className={styles.notice} role="alert"><strong>Match record unavailable</strong><p>{archiveStatus==="unavailable"?"The record could not be retrieved. Reconnect and try again.":"This record may have been removed or reset."}</p><Link className="bb-button" href={returnHref}>Return to Records</Link></div>}
-    {active&&!playback&&<MatchRecordDialog key={active.id} record={active} availability={replayAvailability(active,serverIds,localIds)} onClose={close} onWatch={()=>watch(active.id)}/>}
+    {playbackRecord&&!playback&&<MatchRecordDialog key={playbackRecord.id} record={playbackRecord} availability={replayAvailability(playbackRecord,serverIds,localIds)} onClose={close} onWatch={()=>watch(playbackRecord.id)}/>}
   </div>;
 }

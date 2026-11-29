@@ -95,6 +95,7 @@ export function normalizeStoredHistory(value: unknown): MatchResultRecord[] {
       id,
       result: typeof item.result === "string" ? item.result.slice(0, 40) : "",
       opponent: typeof item.opponent === "string" ? item.opponent.slice(0, 80) : "Opponent",
+      opponentUserId: typeof item.opponentUserId === "string" && item.opponentUserId.length <= 160 ? item.opponentUserId : undefined,
       score: typeof item.score === "string" ? item.score.slice(0, 40) : "",
       reason: typeof item.reason === "string" ? item.reason.slice(0, 240) : "",
       at,

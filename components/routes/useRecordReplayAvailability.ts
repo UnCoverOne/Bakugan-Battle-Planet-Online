@@ -3,9 +3,9 @@ import {useEffect,useState} from "react";
 import type {MatchResultRecord} from "../../lib/persistence";
 import {inspectLocalReplayRetention} from "../../lib/replay-local-store";
 
-export function useRecordReplayAvailability(userId:string|undefined,records:readonly MatchResultRecord[]){
-  const serverKey=JSON.stringify(records.filter(r=>r.replayStorage==="server").map(r=>r.replayId??r.id).sort());
-  const localKey=JSON.stringify(records.filter(r=>r.replayStorage==="local").map(r=>r.replayId??r.id).sort());
+export function useRecordReplayAvailability(userId:string|undefined,records:readonly MatchResultRecord[],enabled=true){
+  const serverKey=JSON.stringify((enabled?records:[]).filter(r=>r.replayStorage==="server").map(r=>r.replayId??r.id).sort());
+  const localKey=JSON.stringify((enabled?records:[]).filter(r=>r.replayStorage==="local").map(r=>r.replayId??r.id).sort());
   const [server,setServer]=useState<{key:string;ids:ReadonlySet<string>|null}|null>(null);
   const [local,setLocal]=useState<{key:string;ids:ReadonlyMap<string,boolean|null>}|null>(null);
   const [attempt,setAttempt]=useState(0);
@@ -15,7 +15,7 @@ export function useRecordReplayAvailability(userId:string|undefined,records:read
     const ids=JSON.parse(serverKey) as string[];
     if(!userId||!ids.length)return;
     const controller=new AbortController();
-    fetch("/api/replays",{cache:"no-store",credentials:"same-origin",signal:controller.signal}).then(async response=>{
+    fetch("/api/replays",{cache:"no-store",credentials:"same-origin",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)])}).then(async response=>{
       const data=await response.json();
       if(!response.ok||!Array.isArray(data.records))throw Error("Replay status unavailable");
       if(!controller.signal.aborted)setServer({key:serverScope,ids:new Set<string>(data.records.map((r:MatchResultRecord)=>r.replayId??r.id))});

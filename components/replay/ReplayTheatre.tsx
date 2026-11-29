@@ -1,7 +1,7 @@
 "use client";
 
 import { LucideIcon } from "../design-system/LucideIcon";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MatchResultRecord } from "../../lib/persistence";
 import type { ReplayBundle, ReplayTransportBundle } from "../../lib/engine/replay-types";
 import { accountIsAdministrator } from "../../lib/admin-ai-visibility";
@@ -302,7 +302,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const debugDownloadAvailable = administrator
     && (record.replayStorage === "server" || record.replayStorage === "local");
 
-  const logEntries=status==="legacy"?(record.log??[]).map((entry,index)=>({index,label:entry.message,context:""})):(bundle?.frames??[]).map(entry=>({index:entry.index,label:entry.label,context:"Game "+entry.state.gameNumber+" · Turn "+entry.state.turn}));
+  const logEntries=useMemo(()=>!logOpen?[]:status==="legacy"?(record.log??[]).map((entry,index)=>({index,label:entry.message})):(bundle?.frames??[]).map(entry=>({index:entry.index,label:entry.label})),[logOpen,status,record.log,bundle]);
   const first=participants.first,second=bundle?participants.second:{name:record.opponent||"Unknown Brawler",score:"—",winner:false};
   const canSeek=frameCount>0&&!rollResultBlocking;
   const position=Math.min(index,Math.max(0,frameCount-1));
@@ -357,7 +357,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
       </aside>}
 
       <footer className={styles.controls}>
-        <div className={styles.timeline}>
+        <div className={styles.timeline} style={{"--replay-position":(frameCount>1?position/(frameCount-1)*100:0)+"%"} as CSSProperties}>
           <input aria-label="Replay position" type="range" min={0} max={Math.max(0,frameCount-1)} value={position} disabled={!canSeek||frameCount<2} onChange={event=>seek(Number(event.target.value))}/>
           <div className={styles.markers} aria-label="Major replay events">
             {markers.map(marker=><button type="button" key={marker.index} style={{left:(frameCount>1?marker.index/(frameCount-1)*100:0)+"%"}} disabled={!canSeek} onClick={()=>seek(marker.index)} title={marker.label} aria-label={"Jump to "+marker.label}/>)}

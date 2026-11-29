@@ -16,6 +16,17 @@ export function recordOutcome(result:string){
 }
 export function recordTone(result:string){const outcome=recordOutcome(result);return outcome==="Victory"?"victory":outcome==="Defeat"?"defeat":"neutral";}
 function time(value:string|undefined){const t=Date.parse(value??"");return Number.isFinite(t)?t:-Infinity;}
+/** Legacy account records may lack display fields; sanitize a presentation
+ * copy only. Never rewrite, infer, or discard the authoritative ledger. */
+export function displayMatchRecord(record:MatchResultRecord):MatchResultRecord{
+  const text=(value:unknown,fallback="",max=240)=>typeof value==="string"?value.trim().slice(0,max)||fallback:fallback;
+  const optionalId=(value:unknown)=>typeof value==="string"&&value.trim()&&value.length<=160?value:undefined;
+  const storage=record.replayStorage==="server"||record.replayStorage==="local"||record.replayStorage==="legacy"?record.replayStorage:undefined;
+  return {...record,result:text(record.result,"Unknown result",40),opponent:text(record.opponent,"Unknown Brawler",80),
+    score:text(record.score,"",40),reason:text(record.reason),opponentUserId:optionalId(record.opponentUserId),
+    replayId:optionalId(record.replayId),replayStorage:storage,
+    log:Array.isArray(record.log)?record.log.filter(entry=>entry&&typeof entry.message==="string"):undefined};
+}
 export function recentMatchRecords(history:readonly MatchResultRecord[],limit:number){
   const unique=new Map<string,MatchResultRecord>();
   for(const record of history){if(record.id&&!unique.has(record.id))unique.set(record.id,record);}
