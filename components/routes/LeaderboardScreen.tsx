@@ -18,6 +18,7 @@ export function LeaderboardScreen() {
   const [search, setSearch] = useState("");
   const [data, setData] = useState<Standings | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadedRequest, setLoadedRequest] = useState("");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [locating, setLocating] = useState(false);
@@ -32,6 +33,8 @@ export function LeaderboardScreen() {
     return () => window.clearTimeout(timer);
   }, [query, search]);
 
+  const requestKey = JSON.stringify([page, search, retry]);
+  const pending = loading || loadedRequest !== requestKey;
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -40,16 +43,16 @@ export function LeaderboardScreen() {
       .then(async response => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error ?? "Leaderboard unavailable.");
-        if (!controller.signal.aborted) { setData(result); setLoading(false); }
+        if (!controller.signal.aborted) { setData(result); setLoadedRequest(requestKey); setLoading(false); }
       })
       .catch(() => {
-        if (!controller.signal.aborted) { setError("Leaderboard unavailable."); setLoading(false); setLocating(false); }
+        if (!controller.signal.aborted) { setError("Leaderboard unavailable."); setLoadedRequest(requestKey); setLoading(false); setLocating(false); }
       });
     return () => controller.abort();
-  }, [page, search, retry]);
+  }, [page, search, retry, requestKey]);
 
   useEffect(() => {
-    if (!locating || loading || error || search || query.trim()) return;
+    if (!locating || pending || error || search || query.trim()) return;
     if (viewerRow.current) {
       viewerRow.current.focus({ preventScroll: true });
       viewerRow.current.scrollIntoView({ block: "center" });
@@ -59,7 +62,7 @@ export function LeaderboardScreen() {
       if (target !== page) setPage(target);
       else setLocating(false);
     } else setLocating(false);
-  }, [locating, loading, error, search, query, data, page]);
+  }, [locating, pending, error, search, query, data, page]);
 
   const currentPage = data?.page ?? page;
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
@@ -70,7 +73,7 @@ export function LeaderboardScreen() {
   const changePage = (next: number) => { setLocating(false); setPage(next); };
   const pageNumbers = Array.from(new Set([1, currentPage - 1, currentPage, currentPage + 1, pages])).filter(n => n >= 1 && n <= pages).sort((a,b) => a-b);
 
-  return <main className={styles.route}>
+  return <div className={styles.route}>
     <header className={styles.header}>
       <h1>Leaderboard</h1>
       <button ref={infoButton} type="button" className={styles.iconButton} aria-label="Ranking rules" title="Ranking rules" onClick={() => rules.current?.showModal()}><LucideIcon name="info" size={22}/></button>
@@ -85,18 +88,18 @@ export function LeaderboardScreen() {
         <input aria-label="Search Brawlers" placeholder="Search Brawlers" value={query} maxLength={40} onChange={event => { setLocating(false); setQuery(event.target.value); }}/>
         {query && <button type="button" className={styles.iconButton} aria-label="Clear search" onClick={() => { setQuery(""); setSearch(""); setPage(1); }}><LucideIcon name="x" size={16}/></button>}
       </div>
-      {data?.viewerPosition != null ? <button type="button" className={styles.locate} aria-label="Find my position" title="Find my position" onClick={findMe} disabled={loading}><span>#{data.viewerPosition.toLocaleString("en-GB")}</span><LucideIcon name="locate-fixed" size={18}/></button> : data?.viewerUserId ? <span className={styles.unranked}>Unranked</span> : null}
+      {data?.viewerPosition != null ? <button type="button" className={styles.locate} aria-label="Find my position" title="Find my position" onClick={findMe} disabled={pending}><span>#{data.viewerPosition.toLocaleString("en-GB")}</span><LucideIcon name="locate-fixed" size={18}/></button> : data?.viewerUserId ? <span className={styles.unranked}>Unranked</span> : null}
     </div>
-    <section className={styles.standings} aria-label="Ranked standings" aria-busy={loading}>
+    <section className={styles.standings} aria-label="Ranked standings" aria-busy={pending}>
       <table className={styles.table}>
         <thead><tr><th scope="col">#</th><th scope="col">Brawler</th><th scope="col" className={styles.rankColumn}>Rank</th><th scope="col" className={styles.number}>BP</th><th scope="col" className={styles.record}>W–L</th><th scope="col" className={styles.rate}>Win %</th></tr></thead>
         <tbody>
-          {!loading && !error && data?.entries.map(entry => {
+          {!pending && !error && data?.entries.map(entry => {
             const own = entry.userId === data.viewerUserId;
             return <tr key={entry.userId} ref={own ? viewerRow : undefined} tabIndex={own ? -1 : undefined} data-viewer={own || undefined}>
               <td className={styles.position} data-position={entry.position}>{entry.position.toLocaleString("en-GB")}</td>
               <td className={styles.brawler}>
-                <PlayerPreview userId={entry.userId} displayName={entry.displayName}>
+                <PlayerPreview userId={entry.userId} displayName={entry.displayName} rankedStats/>
                   <span className={styles.identity}>
                     <ProfileAvatar profile={{ name: entry.displayName, avatar: "" }} className={styles.avatar}/>
                     {FACTION_SYMBOLS[entry.faction] && <OriginalImage src={FACTION_SYMBOLS[entry.faction]} alt={entry.faction} width="18" height="18" className={styles.faction}/>}
@@ -105,15 +108,15 @@ export function LeaderboardScreen() {
                 </PlayerPreview>
               </td>
               <td className={styles.rankColumn} data-rank={entry.rank}>{entry.rank}</td>
-              <td className={styles.number}><strong>{entry.bp.toLocaleString("en-GB")}</strong><small className={styles.mobileRate}>{entry.winRate}%</small></td>
+              <td className={styles.number}><strong>{entry.bp.toLocaleString("en-GB")}</strong><small className={styles.mobileRate} aria-label={"Ranked win rate "+entry.winRate+" percent"}>{entry.winRate}%</small></td>
               <td className={styles.record}>{entry.wins}–{entry.losses}</td>
               <td className={styles.rate}>{entry.winRate}%</td>
             </tr>;
           })}
         </tbody>
       </table>
-      {loading ? <p className={styles.state} role="status">Loading standings…</p> : error ? <div className={styles.state} role="alert">{error}<button className="bb-button" type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : !data?.entries.length ? <p className={styles.state} role="status">{search ? "No matching Brawlers." : "No ranked Brawlers yet."}</p> : null}
-      {!loading && !error && !!data?.total && <footer className={styles.footer}>
+      {pending ? <p className={styles.state} role="status">Loading standings…</p> : error ? <div className={styles.state} role="alert">{error}<button className="bb-button" type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : !data?.entries.length ? <p className={styles.state} role="status">{search ? "No matching Brawlers." : "No ranked Brawlers yet."}</p> : null}
+      {!pending && !error && !!data?.total && <footer className={styles.footer}>
         <span>{((currentPage - 1) * PAGE_SIZE + 1).toLocaleString("en-GB")}–{Math.min(currentPage * PAGE_SIZE, data.total).toLocaleString("en-GB")} of {data.total.toLocaleString("en-GB")}</span>
         <nav aria-label="Leaderboard pages">
           <button type="button" aria-label="Previous page" disabled={currentPage <= 1} onClick={() => changePage(currentPage - 1)}><LucideIcon name="chevron-left" size={18}/></button>
@@ -123,5 +126,5 @@ export function LeaderboardScreen() {
         </nav>
       </footer>}
     </section>
-  </main>;
+  </div>;
 }
