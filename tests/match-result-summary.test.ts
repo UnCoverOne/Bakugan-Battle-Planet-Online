@@ -33,10 +33,10 @@ test("match result round count ignores unrelated log entries", () => {
   }), 0);
 });
 
-test("recovering a completed result uses the active lobby membership", () => {
-  const page = readFileSync("app/(workspace)/play/result/page.tsx", "utf8");
-  const result = readFileSync("components/routes/ManagedSeriesResult.jsx", "utf8");
-  assert.match(page, /<ManagedSeriesResult \/>/);
-  assert.match(result, /recoverResult\(\)/);
-  assert.match(result, /result\?\.seriesId === seriesId/);
+test("terminal result access is independent of active membership", () => {
+  const page = readFileSync("app/(workspace)/play/result/page.tsx","utf8");
+  const server = readFileSync("lib/lobby-result-server.ts","utf8");
+  assert.match(page,/ManagedSeriesResult/);
+  assert.match(server,/lobby_terminal_results/);
+  assert.doesNotMatch(server,/left_at IS NULL|current_series_id/);
 });

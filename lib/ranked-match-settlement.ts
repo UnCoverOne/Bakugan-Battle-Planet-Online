@@ -1,11 +1,12 @@
 import type { EngineBackedMatchState } from "./engine/types";
+import { isCompletedSeriesResult } from "./match-result-navigation";
 import { rankedSeries, rankedSeriesScore } from "./ranked-lobby";
 import { settleRankedSeries } from "./ranked-server";
 import { ServiceUnavailableError, ConflictError } from "./server-errors";
 
 export async function settleCompletedRankedState(database: D1Database, state: EngineBackedMatchState) {
   const ranked = rankedSeries(state);
-  if (!ranked || ranked.settlement || state.phase !== "result" || Math.max(...Object.values(state.series)) < 2) return false;
+  if (!ranked || ranked.settlement || !isCompletedSeriesResult(state) || !state.winner || (state.seriesEnd && state.seriesEnd.outcome !== "winner")) return false;
   const winnerId = state.winner;
   const winner = winnerId ? ranked.players[winnerId] : undefined;
   const loserEntry = Object.entries(ranked.players).find(([playerId]) => playerId !== winnerId);

@@ -67,7 +67,9 @@ export function LobbySessionProvider({children}){
         :!before?.ready&&after?.ready?"Opponent is ready.":"";
       if(message)appRef.current.notify(message);
     }
-    if(shouldEnterStartedSeries(pathRef.current,seriesOf(old),seriesOf(result)))router.push("/play/match");
+    const ended=prior?.lobby.currentSeriesId;
+    if(ended && (!next || next.lobby.previousSeriesId===ended && !next.lobby.currentSeriesId) && ["/play/match","/play/lobby"].includes(pathRef.current))router.replace("/play/result?seriesId="+encodeURIComponent(ended)+"&fresh=1");
+    else if(shouldEnterStartedSeries(pathRef.current,seriesOf(old),seriesOf(result)))router.push("/play/match");
     return result;
   },[router]);
   const enqueue=useCallback((operation)=>{

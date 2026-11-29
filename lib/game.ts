@@ -389,6 +389,8 @@ export type MatchState = {
   gameNumber: number;
   turn: number;
   series: Record<string, number>;
+  seriesEnd?: import("./match-result-navigation").SeriesEnd;
+  completedGames?: import("./match-result-navigation").CompletedGame[];
   phase: Phase;
   stepLabel: string;
   players: PlayerState[];
@@ -4542,7 +4544,7 @@ const declareVictor = (state: MatchState) => {
   if (participants.length === 2) {
     const values = participants.map((player) => state.victorByDamage ? totalDamage(state, player.id) : totalPower(state, player.id));
     winnerId = values[0] === values[1] ? tieBreak(state) : participants[values[0] > values[1] ? 0 : 1].id;
-    if (!winnerId) { state.phase = "result"; state.resultReason = "Simultaneous empty-deck tie-break"; state.winner = ""; return; }
+    if (!winnerId) { state.phase = "result"; state.resultReason = "Simultaneous empty-deck tie-break"; state.winner = ""; state.completedGames = [...(state.completedGames ?? []), { number: state.gameNumber, outcome: "draw", reason: state.resultReason }]; state.seriesEnd = { outcome: "draw", reason: state.resultReason }; return; }
   }
   state.brawlWinner = winnerId; state.startingPlayer = winnerId; setPhase(state, "victor", "Brawl Phase • Victor Step", winnerId);
   entry(state, "game", `${playerById(state, winnerId).name} was declared Victor by ${state.victorByDamage ? "Damage Rating" : "B-Power"}.`);
@@ -4757,7 +4759,9 @@ export const discardToHandLimit = (input: MatchState, playerId: string, cardIds:
 export function completeMatch(state: MatchState, winnerId: string, reason: string) {
   if (state.phase === "result") return;
   state.series[winnerId] = (state.series[winnerId] ?? 0) + 1; state.phase = "result"; state.stepLabel = "Game complete";
-  state.winner = winnerId; state.resultReason = reason; state.resultAcknowledgedBy = []; state.deadline = deadlineFor("result"); entry(state, "system", `${playerById(state, winnerId).name} wins game ${state.gameNumber}: ${reason}.`);
+  state.winner = winnerId; state.resultReason = reason; state.resultAcknowledgedBy = [];
+  state.completedGames = [...(state.completedGames ?? []), { number: state.gameNumber, outcome: "winner", winnerId, reason }];
+  if (state.series[winnerId] >= (state.format === "bo3" ? 2 : 1)) state.seriesEnd = { outcome: "winner", winnerId, reason }; state.deadline = deadlineFor("result"); entry(state, "system", `${playerById(state, winnerId).name} wins game ${state.gameNumber}: ${reason}.`);
   state.priority = ""; state.passes = []; state.batch = []; state.triggerOrders = [];
   state.pendingChoice = undefined; state.pendingReroll = undefined; state.revealedFlip = undefined;
   state.pendingEffectDamageResume = undefined; state.pendingRerollOpenEvent = undefined;

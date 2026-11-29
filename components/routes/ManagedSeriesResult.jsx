@@ -1,53 +1,93 @@
 "use client";
-
-import { useEffect, useState } from "react";
+import {useEffect,useState} from "react";
 import Link from "next/link";
-import { useLobbySession } from "../application/LobbySessionProvider";
-import { completedMatchKey } from "../../lib/match-result-navigation";
-import { matchRoundCount } from "../../lib/match-result-summary";
-import styles from "./PersistentPlayRoutes.module.css";
+import {useSearchParams} from "next/navigation";
+import {useLobbySession} from "../application/LobbySessionProvider";
+import {useAppFields} from "../application/AppProvider";
+import {useReducedMotion} from "../application/useReducedMotion";
+import {ProfileAvatar} from "../profile/ProfileAvatar";
+import {LucideIcon} from "../design-system/LucideIcon";
+import {OriginalImage} from "../media/OriginalImage";
+import {FACTION_SYMBOLS} from "../../lib/card-filters";
+import {rankForBp} from "../../lib/ranked";
+import styles from "./ManagedSeriesResult.module.css";
 
-export function ManagedSeriesResult() {
-  const { recovery, recoverResult, unavailable, error: sessionError, refresh } = useLobbySession();
-  const seriesId = recovery.status === "member" ? recovery.lobby.previousSeriesId : null;
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+const formatName=format=>/^bo\d+$/i.test(format??"")?"Best of "+Number(format.slice(2)):format;
+const label=value=>typeof value==="string"?value.replace(/[-_]/g," "):"";
+const outcomeLabels={victory:"Victory",defeat:"Defeat",draw:"Draw",cancelled:"Cancelled",abandoned:"Abandoned",unknown:"Series ended"};
 
-  useEffect(() => {
-    let cancelled = false;
-    setResult(null);
-    setError("");
-    if (seriesId) {
-      void recoverResult()
-        .then(value => { if (!cancelled) setResult(value); })
-        .catch(cause => { if (!cancelled) setError(cause.message); });
-    }
-    return () => { cancelled = true; };
-  }, [seriesId, recoverResult, attempt]);
+function Progression({progression:p,seriesId,fresh}){
+  const reduced=useReducedMotion();
+  const [reveal,setReveal]=useState(false);
+  useEffect(()=>{
+    if(!fresh||reduced||p.previousRank===p.rank)return;
+    const key="bb-series-promotion:"+seriesId;
+    try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"1");}catch{return;}
+    setReveal(true);
+    const timer=setTimeout(()=>setReveal(false),2600);
+    return ()=>clearTimeout(timer);
+  },[seriesId,fresh,reduced,p.previousRank,p.rank]);
+  const floor=p.nextRankAt===null?1600:p.nextRankAt-p.interval;
+  const percent=value=>Math.max(0,Math.min(100,(value-floor)/p.interval*100));
+  const delta=p.delta>0?"+"+p.delta:p.delta<0?"−"+Math.abs(p.delta):"0";
+  return <section className={styles.progression} aria-label="Ranked progression">
+    <div className={styles.progressBody} data-reveal={reveal||undefined}>
+      {reveal?<div className={styles.promotion}><span>{p.delta>0?"Rank promotion":"Rank demotion"}</span><strong data-rank={p.rank}>{p.rank}</strong><small>{p.previousRank} → {p.rank}</small></div>:
+        <><div className={styles.progressHeading}><div><strong data-rank={p.rank}>{p.rank}</strong><span>{p.after.toLocaleString("en-GB")} BP</span>{p.previousRank!==p.rank&&<small>{p.previousRank} → {p.rank}</small>}</div><b data-change={p.delta>0?"up":p.delta<0?"down":"none"}>{delta} BP</b></div>
+        {p.nextRankAt!==null&&<><div className={styles.track} role="progressbar" aria-label="Progress towards next rank" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(p.after)}><div style={{width:percent(p.after)+"%"}}/><span data-change={p.delta<0?"down":"up"} style={{left:percent(Math.min(p.before,p.after))+"%",width:Math.abs(percent(p.after)-percent(p.before))+"%"}}/></div><div className={styles.thresholds}><span>{floor.toLocaleString("en-GB")}</span><span>{p.nextRankAt.toLocaleString("en-GB")} · {rankForBp(p.nextRankAt)}</span></div></>}</>}
+    </div>
+  </section>;
+}
+function Participant({player}){
+  const contents=<><span className={styles.portrait} data-faction={player.faction}><ProfileAvatar className={styles.avatar} profile={{name:player.name??"Brawler",avatar:""}}/></span><strong>{player.name??"Brawler"}</strong>{FACTION_SYMBOLS[player.faction]&&<OriginalImage src={FACTION_SYMBOLS[player.faction]} alt={player.faction} width="20" height="20"/>}</>;
+  return player.userId?<Link className={styles.participant} href={"/brawlers/"+encodeURIComponent(player.userId)}>{contents}</Link>:<div className={styles.participant}>{contents}</div>;
+}
 
-  const state = result?.seriesId === seriesId ? result.state : null;
-  const recordId = state ? completedMatchKey(state) : null;
-  const hasLobby = recovery.status === "member";
-  return (
-    <section className={styles.screen}>
-      <h1>Series result</h1>
-      {state ? (
-        <>
-          <h2>{state.winner === result.playerId ? "Victory" : "Defeat"}</h2>
-          <p>{state.players.map(player => `${player.name}: ${state.series[player.id] ?? 0}`).join(" · ")}</p>
-          <p>{matchRoundCount(state)} rounds</p>
-          {state.resultReason && <p>{state.resultReason}</p>}
-          {recordId && <Link className="bb-button" href={`/profile/records/${encodeURIComponent(recordId)}`}>View match record</Link>}
-        </>
-      ) : (
-        <p role="status">{error || sessionError || (seriesId || recovery.status === "checking" ? "Recovering result…" : "No completed series available.")}</p>
-      )}
-      {(error || unavailable) && <button className="bb-button" type="button" onClick={async () => {
-        await refresh();
-        setAttempt(previous => previous + 1);
-      }}>Retry</button>}
-      <Link className="bb-button" href={hasLobby ? "/play/lobby" : "/play"}>{hasLobby ? "Return to Lobby" : "Return to Play"}</Link>
-    </section>
-  );
+export function ManagedSeriesResult(){
+  const params=useSearchParams();
+  const {recovery,unavailable}=useLobbySession();
+  const {history,authUser}=useAppFields(["history","authUser"]);
+  const seriesId=params.get("seriesId")??(recovery.status==="member"?recovery.lobby.previousSeriesId:null);
+  const fresh=params.get("fresh")==="1";
+  const [result,setResult]=useState(null),[error,setError]=useState(""),[attempt,setAttempt]=useState(0),[loading,setLoading]=useState(true);
+  useEffect(()=>{
+    if(!seriesId)return;
+    const controller=new AbortController();
+    setResult(null);setError("");setLoading(true);
+    const recover=async()=>{
+      for(let i=0;i<8;i++){
+        const response=await fetch("/api/lobby/result?seriesId="+encodeURIComponent(seriesId),{cache:"no-store",signal:controller.signal});
+        const data=await response.json();
+        if(response.ok&&data.result?.seriesId===seriesId){if(!controller.signal.aborted){setResult(data.result);setLoading(false);}return;}
+        if(response.status!==404||!fresh)throw Error(data.error||"Result unavailable.");
+        await new Promise(resolve=>setTimeout(resolve,750));
+        if(controller.signal.aborted)return;
+      }
+      throw Error("The series result is not available yet.");
+    };
+    void recover().catch(cause=>{if(!controller.signal.aborted){setError(cause.message||"Result unavailable.");setLoading(false);}});
+    return ()=>controller.abort();
+  },[seriesId,attempt,fresh,authUser?.id]);
+  const data=result?.seriesId===seriesId?result:null;
+  const hasLobby=recovery.status==="member";
+  const back=hasLobby?"/play/lobby":"/play";
+  const backLabel=hasLobby?"Return to Lobby":"Return to Play";
+  const record=data&&history?.find(record=>record.id===data.seriesId||record.id===data.seriesId+"-"+(data.games.at(-1)?.number??1));
+  if(!data)return <section className={styles.screen}><h1>Match Result</h1><p role={error?"alert":"status"}>{error||(!seriesId&&recovery.status!=="checking"?"No terminal series available.":"Recovering result…")}</p>{seriesId&&!loading&&<button className="bb-button" onClick={()=>setAttempt(n=>n+1)}>Retry</button>}<Link className="bb-button" href={back}>{backLabel}</Link></section>;
+  const players=data.participants,scoreAvailable=players.length>0&&players.every(p=>p.score!==null);
+  return <section className={styles.screen} data-outcome={data.outcome}>
+    <header className={styles.heading}>
+      <div className={styles.metadata}>{[label(data.mode),formatName(data.format)].filter(Boolean).join(" · ")}</div>
+      <h1>{outcomeLabels[data.outcome]??"Series ended"}</h1>
+      {data.reason&&<p>{data.reason}</p>}
+    </header>
+    {players.length===2?<div className={styles.scoreboard}>
+      <Participant player={players[0]}/>
+      <div className={styles.score}>{scoreAvailable&&<strong aria-label={players[0].name+" "+players[0].score+", "+players[1].name+" "+players[1].score}>{players[0].score}<span>:</span>{players[1].score}</strong>}{Number.isFinite(data.rounds)&&data.rounds>0&&<small>{data.rounds} {data.rounds===1?"round":"rounds"}</small>}</div>
+      <Participant player={players[1]}/>
+    </div>:<div className={styles.participantList}>{players.map(p=><div key={p.id}><Participant player={p}/>{p.score!==null&&<strong>{p.score}</strong>}</div>)}</div>}
+    {data.games.length>1&&<details className={styles.games}><summary aria-label="Completed game outcomes"><span className={styles.markers}>{data.games.slice(0,24).map(g=><span key={g.number} title={"Game "+g.number+" · "+g.outcome} data-outcome={g.outcome}>{g.outcome==="victory"?"W":g.outcome==="defeat"?"L":g.outcome==="draw"?"D":"–"}</span>)}{data.games.length>24&&<span>+{data.games.length-24}</span>}</span><LucideIcon name="chevron-down" size={16}/></summary><ol>{data.games.map(g=><li key={g.number}>Game {g.number} · {outcomeLabels[g.outcome]??g.outcome}{g.reason?" · "+g.reason:""}</li>)}</ol></details>}
+    {data.progression&&<Progression key={seriesId} progression={data.progression} seriesId={seriesId} fresh={fresh}/>}
+    <div className={styles.actions}>{record&&<Link className="bb-button" href={"/profile/records/"+encodeURIComponent(record.id)}>Match Record</Link>}<Link className="bb-button bb-button--primary" href={back}>{backLabel}<LucideIcon name="chevron-right" size={18}/></Link></div>
+  </section>;
 }

@@ -113,9 +113,7 @@ export async function trainingCheckpoint(database:D1Database,identity:LobbyIdent
     JSON.stringify(lobbyConfig(state))!==JSON.stringify(lobbyConfig(previous)))throw new ConflictError("Invalid or stale Training checkpoint.");
   const completed=body.action==="complete-training";
   const target=state.format==="bo3"?2:1;
-  if(completed&&(state.phase!=="result"||!state.players.some(p=>p.id===state.winner)||
-    !Number.isInteger(state.series?.[state.winner])||state.series[state.winner]!==target||
-    !state.players.every(p=>Number.isInteger(state.series?.[p.id])&&state.series[p.id]>=0&&state.series[p.id]<=target)))throw new ValidationError("Training series is not complete.");
+  if(completed&&!(state.phase==="result" && state.players.every(p=>Number.isInteger(state.series?.[p.id])&&state.series[p.id]>=0&&state.series[p.id]<=target) && (state.seriesEnd?.outcome==="draw" || (state.players.some(p=>p.id===state.winner)&&state.series[state.winner]===target))))throw new ValidationError("Training series is not complete.");
   const now=Date.now();
   const result=await database.prepare(`UPDATE lobby_training_series SET state_json=?,revision=revision+1,status=?,ended_at=?
     WHERE id=? AND revision=? AND identity_key=? AND status='active' AND EXISTS(

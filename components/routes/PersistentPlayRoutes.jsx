@@ -1,7 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {usePathname,useRouter} from "next/navigation";
-import {ManagedSeriesResult} from "./ManagedSeriesResult";
 import {useLobbySession} from "../application/LobbySessionProvider";
 import {useAppFields} from "../application/AppProvider";
 import {lobbyRouteDecision} from "../../lib/lobby-client-routing";
@@ -47,6 +46,7 @@ export function PersistentMatchRoute({children}){
 }
 function ManagedGame({children}){
   const session=useLobbySession(),{match}=useAppFields(["match"]);
+  const router=useRouter();
   const r=session.recovery;
   const seriesId=r.status==="member"?r.lobby.currentSeriesId:null;
   const [claimError,setClaimError]=useState(""),[claiming,setClaiming]=useState(false);
@@ -63,7 +63,8 @@ function ManagedGame({children}){
     attempted.current=seriesId;
     void claim();
   },[seriesId,claimed,session.unavailable]);
-  if(completed&&!seriesId)return <ManagedSeriesResult/>;
+  useEffect(()=>{if(completed&&!seriesId)router.replace("/play/result?seriesId="+encodeURIComponent(match.id)+"&fresh=1");},[completed,seriesId,match?.id,router]);
+  if(completed&&!seriesId)return <Status title="Opening result"/>;
   if(!claimed)return <Status title="Recovering gameplay"><p>{claimError||"Connecting your game controller."}</p><Button disabled={claiming} onClick={async()=>{await session.refresh();void claim();}}>Retry</Button>{claimError&&r.lobby?.mode!=="training"&&<Button disabled={claiming} onClick={()=>{if(window.confirm("Take over this game from the other device?"))void claim(true);}}>Take over controller</Button>}<Button onClick={()=>void session.returnToLobby()}>Return to Lobby</Button></Status>;
   if(session.checkpointError?.startsWith("Training checkpoint changed"))return <Status title="Training recovery required"><p role="alert">{session.checkpointError}</p><Button disabled={claiming} onClick={()=>void claim()}>Recover checkpoint</Button><Button onClick={()=>void session.returnToLobby()}>Return to Lobby</Button></Status>;
   if (match.phase === "lobby") return <SeriesPreparation />;

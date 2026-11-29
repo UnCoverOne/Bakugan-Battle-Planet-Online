@@ -152,9 +152,9 @@ export async function managedSeriesMaintenanceCodes(database: D1Database, now = 
       EXISTS (SELECT 1 FROM lobby_series_departures d WHERE d.series_id = b.id)
       OR EXISTS (SELECT 1 FROM lobby_series_seats s JOIN lobby_memberships m ON m.id = s.membership_id
         WHERE s.series_id = b.id AND m.left_at IS NULL AND m.expires_at <= ?)
-      OR (json_extract(g.state_json,'$.phase') = 'result' AND EXISTS (
+      OR (json_extract(g.state_json,'$.phase') = 'result' AND (json_type(g.state_json,'$.seriesEnd') = 'object' OR EXISTS (
         SELECT 1 FROM json_each(g.state_json,'$.series') score
-        WHERE score.value >= CASE json_extract(g.state_json,'$.format') WHEN 'bo3' THEN 2 ELSE 1 END))
+        WHERE score.value >= CASE json_extract(g.state_json,'$.format') WHEN 'bo3' THEN 2 WHEN 'bo1' THEN 1 ELSE 2147483647 END)))
     ) ORDER BY b.created_at LIMIT 100`).bind(now).all<{ match_code: string }>();
   return (rows.results ?? []).map(row => row.match_code);
 }

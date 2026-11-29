@@ -4,7 +4,6 @@ import {
   beginCorePlacement,
   cloneMatch,
   concedeMatch,
-  completeMatch,
   createMatch,
   discardToHandLimit,
   energizeCard,
@@ -14,6 +13,7 @@ import {
   type MatchState,
   type PlayerState,
 } from "../game";
+import { isCompletedSeriesResult } from "../match-result-navigation";
 import { captureCoreReturns, placeCoreOrReturnCore } from "../coreReturns";
 import { addChatMessage } from "../chat";
 import {
@@ -93,9 +93,8 @@ function joinPlayer(input: MatchState, player: PlayerState, issuedAt: number) {
  */
 function acknowledgeGameResult(input: MatchState, actorId: string): MatchState {
   const state = cloneMatch(input);
-  const targetWins = state.format === "bo3" ? 2 : 1;
   if (state.phase !== "result" || state.format !== "bo3"
-    || Math.max(0, ...Object.values(state.series)) >= targetWins) {
+    || isCompletedSeriesResult(state)) {
     throw new EngineCommandError("SERIES_COMPLETE", "There is no unfinished series game to acknowledge.");
   }
   if ((state.resultAcknowledgedBy ?? []).includes(actorId)) {
@@ -165,16 +164,16 @@ function dispatchCommand(input: MatchState, actorId: string, command: GameComman
       if (input.players.length !== 2 || !winner || !input.players.some(player => player.id === command.playerId)) {
         throw new EngineCommandError("UNKNOWN_ACTOR", "The forfeiting player does not occupy a series seat.");
       }
-      const target = input.format === "bo3" ? 2 : 1;
-      if (input.phase === "result" && Math.max(0, ...Object.values(input.series)) >= target) {
+      if (isCompletedSeriesResult(input)) {
         throw new EngineCommandError("SERIES_COMPLETE", "The series has already ended.");
       }
       const state = cloneMatch(input);
       const reason = command.reason === "expired" ? "Opponent lobby membership expired" : "Opponent left the lobby";
-      if (state.phase !== "result") completeMatch(state, winner.id, reason);
-      // During intermission the last game's result already exists. End the
-      // series without incrementing gameNumber or manufacturing extra games.
-      state.series[winner.id] = target;
+      // A series forfeiture is not a game victory. Preserve the actual score.
+      state.phase = "result";
+      state.seriesEnd = { outcome: "winner", winnerId: winner.id, reason };
+      state.priority = ""; state.passes = []; state.batch = []; state.triggerOrders = [];
+      state.pendingChoice = undefined; state.pendingReroll = undefined; state.undoWindow = undefined;
       state.winner = winner.id;
       state.resultReason = reason;
       state.stepLabel = "Series forfeited";

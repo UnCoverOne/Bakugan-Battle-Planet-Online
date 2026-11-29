@@ -1065,13 +1065,13 @@ export function GameplayClient() {
 
   const exitCompletedMatch = () => {
     const match = readMatchStore().match;
-    if (!match || match.phase !== "result" || !match.winner) return;
+    if (!match || match.phase !== "result") return;
     if (!isCompletedSeriesResult(match)) {
-      void nextSeriesGame();
+      void Promise.resolve(nextSeriesGame()).then(()=>router.replace("/play/lobby"));
       return;
     }
-    if (!finalizeCompletedMatchExit()) return;
-    router.replace("/play/lobby");
+    finalizeCompletedMatchExit();
+    router.replace("/play/result?seriesId="+encodeURIComponent(match.id)+"&fresh=1");
   };
 
   if (storedState.route === "match") {

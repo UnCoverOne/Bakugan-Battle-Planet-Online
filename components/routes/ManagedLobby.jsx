@@ -119,7 +119,7 @@ export function ManagedLobby(){
       </RuleField>
     </div>
     <LobbyWorkspace systemOnly={room.mode==="training"} actions={<>
-      {!active&&room.previousSeriesId&&<Link className={styles.resultLink} href="/play/result">Last result</Link>}
+      {!active&&room.previousSeriesId&&<Link className={styles.resultLink} href={"/play/result?seriesId="+encodeURIComponent(room.previousSeriesId)}>Last result</Link>}
       {active?<button className={styles.start} type="button" onClick={session.returnToGame}>Return to Game</button>:
         host?<button className={styles.start} type="button" disabled={busy||!p.canStart} onClick={()=>void start()}>{pending==="start-series"?"Starting…":"Start Game"}</button>:<span className={styles.guestAction}>Waiting for host</span>}
     </>}>
