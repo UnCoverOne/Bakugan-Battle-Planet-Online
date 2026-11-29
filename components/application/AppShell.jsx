@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { VERSION_MISMATCH_EVENT } from "../AssetFreshness";
 import { SystemState, VersionMismatchScreen } from "./SystemState";
 import { AccountAccessModal, GuestAccountPrompt } from "./AccountAccessModal";
+import { isAccountRequiredPage } from "../../lib/account-intent";
 import { useAppFields } from "./AppProvider";
 import { SocialProvider, SocialDrawer } from "../social/SocialProvider";
 import { SiteNavigation } from "./SiteNavigation";
@@ -71,7 +72,7 @@ export function AppShell({ children }) {
         {!immersiveMatch && <SiteNavigation onLogout={logout} />}
         {!isOnline && <p role="status">Offline: network features are unavailable.</p>}
         <main id="main-content">{children}</main>
-        {accountPrompt && !authUser && <GuestAccountPrompt reason={accountPrompt}
+        {accountPrompt && !authUser && !isAccountRequiredPage(pathname) && <GuestAccountPrompt reason={accountPrompt}
           onLogin={() => requestAccountAccess("login", true)}
           onRegister={() => requestAccountAccess("signup", true)}
           onDismiss={dismissAccountPrompt} />}

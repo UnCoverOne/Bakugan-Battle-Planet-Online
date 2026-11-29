@@ -40,3 +40,34 @@ test("legacy gateway redirects to the requested feature; Ranked uses actionable 
   await expect(page.getByRole("dialog",{name:"Log In",exact:true})).toBeVisible();
   expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("bbp-account-intent-v1")||"null").returnTo)).toBe("/play?mode=ranked");
 });
+
+test("login reveals protected collection at the requested destination",async({page})=>{
+  const user={id:"account-required-fixture",email:"fixture@example.invalid",displayName:"GateTester",faction:"Aquos",createdAt:1700000000000,roles:[]};
+  const data={schemaVersion:1,profile:{name:user.displayName,faction:user.faction,avatar:"",titleId:"battle-ready",signedIn:true},collection:{}};
+  const destination="/collection?collectionTab=cores";
+  let authenticated=false;
+  await page.route(url=>url.pathname==="/api/auth",async route=>{
+    if(route.request().method()==="POST"){
+      const body=route.request().postDataJSON();
+      expect(body.action).toBe("login");
+      expect(body.returnTo).toBe(destination);
+      authenticated=true;
+    }
+    await route.fulfill({json:{user:authenticated?user:null}});
+  });
+  await page.route(url=>url.pathname==="/api/user-data",route=>route.fulfill({json:{data,updatedAt:1700000000000,revisions:{},resetVersion:0}}));
+  await page.route(url=>url.pathname==="/api/lobby/session",route=>route.fulfill({json:{status:"none",accountId:authenticated?user.id:null}}));
+  await page.route(url=>url.pathname==="/api/social",route=>route.fulfill({json:{snapshot:{selfPresence:{kind:"online",away:false},friends:[],incomingRequests:[],outgoingRequests:[],onlineBrawlers:[],offlineBrawlers:[],invitations:[],activeLobby:null,unreadCount:0}}}));
+  await page.route(url=>url.pathname==="/api/social/messages",route=>route.fulfill({json:{inbox:{conversations:[],blockedIds:[],unreadCount:0}}}));
+  await page.routeWebSocket("**/api/social/socket",ws=>ws.send(JSON.stringify({type:"presence.snapshot"})));
+  await page.goto(destination);
+  const gate=page.locator('[data-account-required="collection"]');
+  await gate.getByRole("button",{name:"Log In",exact:true}).click();
+  const dialog=page.getByRole("dialog",{name:"Log In",exact:true});
+  await dialog.getByLabel("Email address").fill(user.email);
+  await dialog.getByLabel("Password",{exact:true}).fill("example-password");
+  await dialog.getByRole("button",{name:"Log In",exact:true}).click();
+  await expect(gate).toHaveCount(0);
+  await expect(page.locator("[data-cores-gallery]")).toBeVisible({timeout:15000});
+  expect(new URL(page.url()).pathname+new URL(page.url()).search).toBe(destination);
+});

@@ -4,6 +4,7 @@ import test from "node:test";
 import { brawlerNameError, normalizeBrawlerName, validAccountEmail, newPasswordError, safeAccountReturn, transferableGuestLabels } from "../lib/account-access";
 import { generateRecoveryCode, normalizeRecoveryCode, validRecoveryCode } from "../lib/recovery-code";
 import { rememberPendingRecoveryCode, readPendingRecoveryCode, clearPendingRecoveryCode } from "../lib/pending-recovery-code";
+import {accountIntentCopy, clearAccountIntent, isAccountRequiredPage, legacyAccountDestination, profileAccountFeature, readAccountIntent, rememberAccountIntent, type AccountIntent} from "../lib/account-intent";
 const read=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 
 test("registration validation and return destinations",()=>{
@@ -65,4 +66,35 @@ test("only explicit contextual entry points preserve pending account actions",()
   assert.match(shell,/requestAccountAccess\("login", true\)/);
   assert.match(shell,/requestAccountAccess\("signup", true\)/);
   assert.match(gateway,/requestAccountAccess\(mode, true\)/);
+});
+
+test("account page contexts and compatibility destinations are explicit and safe",()=>{
+  assert.equal(profileAccountFeature(["records","game","replay"]),"records");
+  assert.equal(profileAccountFeature(["achievements"]),"achievements");
+  assert.equal(profileAccountFeature([]),"profile");
+  assert.equal(accountIntentCopy("collection").title,"Collection");
+  assert.equal(isAccountRequiredPage("/profile/records"),true);
+  assert.equal(isAccountRequiredPage("/collection"),true);
+  assert.equal(isAccountRequiredPage("/brawlers/one"),false);
+  assert.equal(isAccountRequiredPage("/leaderboard"),false);
+  const intent:AccountIntent={reason:"profile",returnTo:"/profile/records/game/replay?mode=ranked#replay",createdAt:Date.now()};
+  assert.equal(legacyAccountDestination("profile",intent),intent.returnTo);
+  assert.equal(legacyAccountDestination("achievements",intent),"/profile/achievements");
+  assert.equal(legacyAccountDestination("collection",null),"/collection");
+  assert.equal(legacyAccountDestination("ranked",null),"/play?mode=ranked");
+  assert.equal(legacyAccountDestination("unknown",null),"/profile");
+  for(const returnTo of ["//evil.invalid","/profile/../../account","/profile/../decks","https://evil.invalid","/profile/\\evil.invalid"]){
+    const value=legacyAccountDestination("profile",{...intent,returnTo});
+    assert.equal(value,"/profile");
+  }
+});
+test("context survives blocked session storage and clears when dismissed",()=>{
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,"window");
+  Object.defineProperty(globalThis,"window",{configurable:true,value:{get sessionStorage(){throw new Error("blocked");}}});
+  try {
+    rememberAccountIntent("records",{returnTo:"/profile/records/one/replay?mode=ranked#turn"});
+    assert.equal(readAccountIntent()?.returnTo,"/profile/records/one/replay?mode=ranked#turn");
+    clearAccountIntent();
+    assert.equal(readAccountIntent(),null);
+  } finally { if(descriptor)Object.defineProperty(globalThis,"window",descriptor);else Reflect.deleteProperty(globalThis,"window"); }
 });

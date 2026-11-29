@@ -9,3 +9,7 @@ Guest prompts use the shared design system and have a dismiss icon. Closing acco
 ## Verification
 
 Run the account-access redesign tests, existing guest-first and account-sync tests, palette and lint checks, full build and responsive browser specs. On a preview test actual registration with and without local data, recovery, rate limiting, account reload, guest isolation, lobby locks and cancelled publish/favourite actions. Browser and cloud integration verification is distinct from static source contracts.
+
+## Restricted pages
+
+The shared account boundary sits outside private feature content, so unauthenticated visits do not mount collection filter effects, replay loaders or the profile reward provider. Login and signup retain the current path, query and fragment; Ranked also retains the selected mode. Dismissing a modal clears its intent, and the same page remains usable for a later attempt. A memory fallback preserves intent when session storage is denied. Historical `/account?feature=…` links recover only known internal destinations; they no longer render a separate benefits page. Guests visiting a replay deep link retain ordinary navigation. Contextual deck prompts remain separate from page restrictions and are hidden on account-only pages to avoid duplicate calls to action. No database or authorization policy change is required.

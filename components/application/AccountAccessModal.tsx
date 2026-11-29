@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { usePathname } from "next/navigation";
-import { accountIntentCopy, clearAccountIntent, readAccountIntent, rememberAccountIntent } from "../../lib/account-intent";
+import { accountIntentCopy, clearAccountIntent, isAccountFeature, readAccountIntent, rememberAccountIntent } from "../../lib/account-intent";
 import { brawlerNameError, newPasswordError, normalizeBrawlerName, safeAccountReturn, transferableGuestLabels, validAccountEmail } from "../../lib/account-access";
 import { generateRecoveryCode, normalizeRecoveryCode, validRecoveryCode } from "../../lib/recovery-code";
 import { isCompletedSeriesResult } from "../../lib/match-result-navigation";
@@ -134,7 +134,7 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
   const acknowledge=()=>{
     setReplacementCode("");setError("");setView("login");
   };
-  const context=intent&&intent.reason!=="generic"&&view!=="recovery"&&view!=="saved"?
+  const context=intent&&intent.reason!=="generic"&&!isAccountFeature(intent.reason)&&view!=="recovery"&&view!=="saved"?
     (view==="signup"?accountIntentCopy(intent.reason).copy:"Log in to continue to your requested account feature."):null;
 
   return <dialog ref={dialogRef} className={styles.dialog} data-account-access aria-labelledby={titleId}

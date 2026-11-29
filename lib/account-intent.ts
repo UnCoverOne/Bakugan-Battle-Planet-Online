@@ -86,8 +86,26 @@ export type AccountFeature = keyof typeof ACCOUNT_FEATURES;
 export function isAccountFeature(value: unknown): value is AccountFeature {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(ACCOUNT_FEATURES, value);
 }
+export function isAccountRequiredPage(pathname: string) {
+  return pathname === "/profile" || pathname.startsWith("/profile/") || pathname === "/collection" || pathname === "/collection/";
+}
 export function profileAccountFeature(segments: string[]): AccountFeature {
   return segments[0] === "achievements" ? "achievements" : segments[0] === "records" ? "records" : "profile";
+}
+
+/** Only known legacy page destinations are recovered; stale action intents are ignored. */
+export function legacyAccountDestination(feature: unknown, intent: AccountIntent | null): string {
+  const key = isAccountFeature(feature) ? feature : "profile";
+  const fallback = ACCOUNT_FEATURES[key].href;
+  const candidate = intent?.reason === key ? intent.returnTo : undefined;
+  if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(candidate)) return fallback;
+  try {
+    const target = new URL(candidate,"https://account.invalid");
+    const expected = new URL(fallback,"https://account.invalid");
+    if (target.origin !== expected.origin) return fallback;
+    if (target.pathname !== expected.pathname && !target.pathname.startsWith(expected.pathname+"/")) return fallback;
+    return target.pathname+target.search+target.hash;
+  } catch { return fallback; }
 }
 
 export function accountIntentCopy(reason: AccountIntentReason | undefined) {
