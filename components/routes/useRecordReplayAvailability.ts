@@ -1,0 +1,41 @@
+"use client";
+import {useEffect,useState} from "react";
+import type {MatchResultRecord} from "../../lib/persistence";
+import {inspectLocalReplayRetention} from "../../lib/replay-local-store";
+
+export function useRecordReplayAvailability(userId:string|undefined,records:readonly MatchResultRecord[]){
+  const serverKey=JSON.stringify(records.filter(r=>r.replayStorage==="server").map(r=>r.replayId??r.id).sort());
+  const localKey=JSON.stringify(records.filter(r=>r.replayStorage==="local").map(r=>r.replayId??r.id).sort());
+  const [server,setServer]=useState<{key:string;ids:ReadonlySet<string>|null}|null>(null);
+  const [local,setLocal]=useState<{key:string;ids:ReadonlyMap<string,boolean|null>}|null>(null);
+  const [attempt,setAttempt]=useState(0);
+  const serverScope=(userId??"")+":"+serverKey+":"+attempt;
+  const localScope=(userId??"")+":"+localKey+":"+attempt;
+  useEffect(()=>{
+    const ids=JSON.parse(serverKey) as string[];
+    if(!userId||!ids.length)return;
+    const controller=new AbortController();
+    fetch("/api/replays",{cache:"no-store",credentials:"same-origin",signal:controller.signal}).then(async response=>{
+      const data=await response.json();
+      if(!response.ok||!Array.isArray(data.records))throw Error("Replay status unavailable");
+      if(!controller.signal.aborted)setServer({key:serverScope,ids:new Set<string>(data.records.map((r:MatchResultRecord)=>r.replayId??r.id))});
+    }).catch(()=>{if(!controller.signal.aborted)setServer({key:serverScope,ids:null});});
+    return()=>controller.abort();
+  },[userId,serverKey,serverScope]);
+  useEffect(()=>{
+    const ids=JSON.parse(localKey) as string[];
+    if(!ids.length)return;
+    let cancelled=false;
+    void inspectLocalReplayRetention(ids).then(result=>{
+      if(!cancelled)setLocal({key:localScope,ids:result});
+    }).catch(()=>{if(!cancelled)setLocal({key:localScope,ids:new Map(ids.map(id=>[id,null]))});});
+    return()=>{cancelled=true;};
+  },[localKey,localScope]);
+  useEffect(()=>{
+    const refresh=()=>setAttempt(value=>value+1);
+    const visible=()=>{if(document.visibilityState==="visible")refresh();};
+    window.addEventListener("online",refresh);document.addEventListener("visibilitychange",visible);
+    return()=>{window.removeEventListener("online",refresh);document.removeEventListener("visibilitychange",visible);};
+  },[]);
+  return {serverIds:server?.key===serverScope?server.ids:undefined,localIds:local?.key===localScope?local.ids:undefined};
+}

@@ -1,97 +1,83 @@
 "use client";
+
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { LucideIcon } from "../design-system/LucideIcon";
-import { useAppFields } from "../application/AppProvider";
-import { SystemState } from "../application/SystemState";
-import { formatTimestamp } from "../application/ui";
-import { ReplayTheatre } from "../replay/ReplayTheatre";
-import { Field, StatusChip, Surface } from "../design-system/primitives";
+import dynamic from "next/dynamic";
+import {useRouter,useSearchParams} from "next/navigation";
+import {useEffect,useMemo,useRef} from "react";
+import {LucideIcon,type LucideIconName} from "../design-system/LucideIcon";
+import {useAppFields} from "../application/AppProvider";
+import {useMatchArchiveStatus} from "../application/AccountHistorySync";
+import {MAX_MATCH_RECORDS,type MatchResultRecord} from "../../lib/persistence";
+import {RECORD_MODES,availabilityLabel,canOpenRecording,matchRecordsHref,parseRecordMode,recentMatchRecords,recordDate,recordFormat,recordMode,recordOutcome,recordTone,replayAvailability,visibleMatchRecords,type RecordMode,type ReplayAvailability} from "../../lib/match-records";
+import {MatchRecordDialog} from "./MatchRecordDialog";
+import {useRecordReplayAvailability} from "./useRecordReplayAvailability";
 import styles from "./MatchRecordsScreen.module.css";
-const resultTone=(result:string)=>result==="Victor"?"success":result==="Defeat"?"danger":"neutral";
-export function MatchRecordsScreen({recordId=""}:{recordId?:string}){
- const router=useRouter();
- const {history,replay,setReplay}=useAppFields(["history","replay","setReplay"]);
- const [filter,setFilter]=useState("all");
- const activeRecord=recordId?(history.find((item:any)=>item.id===recordId)??(replay?.id===recordId?replay:null)):null;
- useEffect(()=>{if(recordId){const record=history.find((item:any)=>item.id===recordId);if(record)setReplay(record);}},[history,recordId,setReplay]);
- return <div className={styles.route}>{!activeRecord&&<header className={styles.pageHeader}><Link href="/profile"><LucideIcon name="arrow-left" size={16}/> Brawler Profile</Link><h1>Match Records</h1></header>}<RecordsPanel history={history} activeRecord={activeRecord} filter={filter} setFilter={setFilter} router={router}/></div>;
-}
-function RecordsPanel({
-  history,
-  activeRecord,
-  filter,
-  setFilter,
-  router,
-}: any) {
-  if (activeRecord) {
-    return (
-      <ReplayTheatre
-        record={activeRecord}
-        onBack={() => router.push("/profile/records")}
-      />
-    );
+
+const ReplayTheatre=dynamic(()=>import("../replay/ReplayTheatre").then(module=>module.ReplayTheatre),{ssr:false,loading:()=> <p role="status">Loading replay viewer…</p>});
+const modeIcons:Record<RecordMode,LucideIconName>={All:"list",Training:"bot",Casual:"swords",Ranked:"trophy"};
+const replayIcons:Record<ReplayAvailability,LucideIconName>={checking:"history",available:"play",log:"scroll-text",unavailable:"film",unknown:"circle-alert"};
+
+export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:string;playback?:boolean}){
+  const router=useRouter(),params=useSearchParams();
+  const mode=parseRecordMode(params.get("mode"));
+  const {history,authUser,accountDataReady}=useAppFields(["history","authUser","accountDataReady"]);
+  const archiveStatus=useMatchArchiveStatus(authUser?.id);
+  const records=useMemo(()=>recentMatchRecords(history as MatchResultRecord[],MAX_MATCH_RECORDS),[history]);
+  const active=recordId?(history as MatchResultRecord[]).find(record=>record.id===recordId):undefined;
+  const candidates=useMemo(()=>active&&!records.some(record=>record.id===active.id)?[...records,active]:records,[active,records]);
+  const {serverIds,localIds}=useRecordReplayAvailability(authUser?.id,candidates);
+  const visible=visibleMatchRecords(records,mode);
+  const returnHref=matchRecordsHref(mode);
+  const heading=useRef<HTMLHeadingElement>(null);
+  const opened=useRef<string|null>(null);
+  useEffect(()=>{
+    if(recordId)opened.current=recordId;
+    else if(opened.current){
+      const id=opened.current;opened.current=null;
+      requestAnimationFrame(()=>{
+        const trigger=[...document.querySelectorAll<HTMLAnchorElement>("[data-record-id]")].find(element=>element.dataset.recordId===id);
+        (trigger??heading.current)?.focus();
+      });
+    }
+  },[recordId]);
+  const close=()=>router.replace(returnHref,{scroll:false});
+  const watch=(id:string)=>router.push(matchRecordsHref(mode,id,true),{scroll:false});
+  // Do not display a prior account's cached replay or stale selection.
+  if(!authUser||!accountDataReady)return <div className={styles.route}><p role="status">Loading match records…</p></div>;
+  if(playback&&active){
+    const status=replayAvailability(active,serverIds,localIds);
+    // Retained legacy logs are rendered without trying an expired archive again.
+    const playbackRecord=status==="log"?{...active,replayStorage:"legacy" as const}:active;
+    return <ReplayTheatre key={authUser.id+":"+active.id} record={playbackRecord} onBack={close}/>;
   }
-  const visible = history.filter(
-    (item: any) =>
-      filter === "all" ||
-      item.result.toLowerCase() === filter ||
-      item.mode === filter ||
-      item.format === filter,
-  );
-  return (
-    <section className={styles.section}>
-      <header className={styles.sectionToolbar}>
-        <div>
-          <span>Match archive</span>
-          <h2>Recorded matches</h2>
-        </div>
-        <Field label="Filter">
-          <select
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-          >
-            <option value="all">All records</option>
-            <option value="victor">Victories</option>
-            <option value="defeat">Defeats</option>
-            <option value="training">Training</option>
-            <option value="casual">Casual</option>
-            <option value="ranked">Ranked</option>
-            <option value="bo1">Best of one</option>
-            <option value="bo3">Best of three</option>
-          </select>
-        </Field>
-      </header>
-      {visible.length ? (
-        <Surface className={styles.recordTable}>
-          {visible.map((item: any) => (
-            <button
-              key={item.id}
-              onClick={() =>
-                router.push(`/profile/records/${encodeURIComponent(item.id)}`)
-              }
-            >
-              <StatusChip tone={resultTone(item.result)}>
-                {item.result}
-              </StatusChip>
-              <strong>{item.opponent}</strong>
-              <span>{item.score}</span>
-              <span>{item.mode ?? "legacy"}</span>
-              <small>{formatTimestamp(item.at)}</small>
-              <i>Open <LucideIcon name="arrow-right" size={16}/></i>
-            </button>
-          ))}
-        </Surface>
-      ) : (
-        <SystemState
-          compact
-          tone="empty"
-          title="No matching records"
-          message="Complete a training or online match, or clear the current filter."
-          actions={<Link href="/play">Play a match</Link>}
-        />
-      )}
-    </section>
-  );
+  return <div className={styles.route}>
+    <header className={styles.header}><h1 ref={heading} tabIndex={-1}>Match Records</h1><span className={styles.counter} role="status">{visible.length} {visible.length===1?"record":"records"}</span></header>
+    <nav className={styles.modes} aria-label="Match modes">
+      {RECORD_MODES.map(item=><Link key={item} href={matchRecordsHref(item)} scroll={false} aria-current={mode===item?"page":undefined}><LucideIcon name={modeIcons[item]} size={20}/><span>{item}</span></Link>)}
+    </nav>
+    {archiveStatus==="unavailable"&&<p role="status" className={styles.notice}>Account history is unavailable. Showing records currently stored on this device.</p>}
+    {archiveStatus==="loading"&&<p role="status" className={styles.notice}>Synchronising match records…</p>}
+    {visible.length?<ul className={styles.list} aria-label="Match records">
+      {visible.map(record=>{
+        const status=replayAvailability(record,serverIds,localIds);
+        return <li key={record.id} className={styles.record} data-tone={recordTone(record.result)}>
+          <Link className={styles.recordLink} href={matchRecordsHref(mode,record.id)} scroll={false} data-record-id={record.id} aria-label={"View match record: "+(record.opponent||"Unknown Brawler")+", "+recordOutcome(record.result)+", "+recordDate(record.at)}>
+            <span className={styles.recordIdentity}><strong className={styles.outcome} data-tone={recordTone(record.result)}>{recordOutcome(record.result)}</strong><strong className={styles.opponent}>{record.opponent||"Unknown Brawler"}</strong><span className={styles.metadata}>{recordMode(record)} · {recordFormat(record)}</span></span>
+            <span className={styles.score}>{record.score||"—"}</span>
+            <time className={styles.recordDate} dateTime={record.at}>{recordDate(record.at)}</time>
+            <LucideIcon className={styles.chevron} name="chevron-right" size={18}/>
+          </Link>
+          {canOpenRecording(status)?<Link href={matchRecordsHref(mode,record.id,true)} scroll={false} className={styles.replayShortcut} data-status={status} aria-label={availabilityLabel(status)+" against "+(record.opponent||"Unknown Brawler")} title={availabilityLabel(status)}><LucideIcon name={replayIcons[status]} size={20}/></Link>
+            :<span className={styles.replayShortcut} data-status={status} title={availabilityLabel(status)} aria-label={availabilityLabel(status)}><LucideIcon name={replayIcons[status]} size={20}/></span>}
+        </li>;
+      })}
+    </ul>:archiveStatus==="loading"?null:<div className={styles.empty}>
+      <LucideIcon name="history" size={36}/>
+      <strong>{records.length?"No records in this mode":archiveStatus==="unavailable"?"Match records unavailable":"No match records yet"}</strong>
+      <p>{records.length?"Select another match mode.":archiveStatus==="unavailable"?"Reconnect to synchronise your account history.":"Complete a match to create a record."}</p>
+      {records.length?<Link className="bb-button" href={matchRecordsHref()}>All Records</Link>:archiveStatus==="ready"?<Link className="bb-button bb-button--primary" href="/play">Play</Link>:null}
+    </div>}
+    {recordId&&!active&&archiveStatus!=="loading"&&<div className={styles.notice} role="alert"><strong>Match record unavailable</strong><p>{archiveStatus==="unavailable"?"The record could not be retrieved. Reconnect and try again.":"This record may have been removed or reset."}</p><Link className="bb-button" href={returnHref}>Return to Records</Link></div>}
+    {active&&!playback&&<MatchRecordDialog key={active.id} record={active} availability={replayAvailability(active,serverIds,localIds)} onClose={close} onWatch={()=>watch(active.id)}/>}
+  </div>;
 }

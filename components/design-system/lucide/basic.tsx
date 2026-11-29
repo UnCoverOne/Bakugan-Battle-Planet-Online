@@ -4,6 +4,7 @@ export const basicGlyphs = {
   "arrow-left": <><path d="m12 19-7-7 7-7" />
   <path d="M19 12H5" /></>,
   // upstream blob 84d919e72c62c2140f1100e277bec85391b8431c
+  "film": <><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18M17 3v18M3 8h4m-4 8h4m10-8h4m-4 8h4"/></>,
   "list-filter": <><path d="M4 7h16"/><path d="M7 12h10"/><path d="M10 17h4"/></>,
   "arrow-down-wide-narrow": <><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/></>,
   "arrow-up-narrow-wide": <><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="M11 12h4"/><path d="M11 16h7"/><path d="M11 20h10"/></>,

@@ -166,3 +166,21 @@ export async function deleteLocalReplay(replayId: string) {
     database.close();
   }
 }
+
+
+/** Inspect retention without compiling or reconstructing gameplay. A sealed
+ * journal is a playable source even before its lazy archive has been built. */
+export async function inspectLocalReplayRetention(replayIds:readonly string[]){
+  const database=await openReplayDatabase();
+  try{
+    const results=await Promise.all([...new Set(replayIds)].map(async id=>{
+      try{
+        const archiveKey=await indexedDbRequest(database.transaction(REPLAY_ARCHIVE_STORE).objectStore(REPLAY_ARCHIVE_STORE).getKey(id));
+        if(archiveKey!==undefined)return [id,true] as const;
+        const history=await indexedDbRequest(database.transaction(REPLAY_JOURNAL_STORE).objectStore(REPLAY_JOURNAL_STORE).get(id)) as StoredLocalReplayJournal|undefined;
+        return [id,Boolean(history?.completedAt&&history.finalState)] as const;
+      }catch{return [id,null] as const;}
+    }));
+    return new Map<string,boolean|null>(results);
+  }finally{database.close();}
+}

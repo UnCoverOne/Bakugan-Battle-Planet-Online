@@ -6,7 +6,7 @@ import { legacyAchievementHref } from "../../../../lib/achievement-catalogue";
 
 export async function generateMetadata({params}:{params:Promise<{segments?:string[]}>}):Promise<Metadata>{
   const {segments=[]}=await params;
-  return {title:segments[0]==="achievements"?"Achievements":"Brawler Profile"};
+  return {title:segments[0]==="achievements"?"Achievements":segments[0]==="records"?segments[2]==="replay"?"Replay":"Match Records":"Brawler Profile"};
 }
 export default async function ProfilePage({ params, searchParams }: { params: Promise<{ segments?: string[] }>; searchParams:Promise<Record<string,string|string[]|undefined>> }) {
   const { segments = [] } = await params;

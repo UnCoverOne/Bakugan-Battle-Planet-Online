@@ -1,11 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { matchHistoriesEqual, mergeMatchHistories } from "../../lib/match-history-sync";
 import { lifetimeMatchStatsFromHistory } from "../../lib/match-statistics";
 import type { MatchResultRecord } from "../../lib/persistence";
 import { readJsonResponse } from "../../lib/json-response";
 import { useAppFields } from "./AppProvider";
+
+type ArchiveStatus = {userId:string;state:"loading"|"ready"|"unavailable"};
+const initialArchiveStatus:ArchiveStatus={userId:"",state:"loading"};
+let archiveStatus=initialArchiveStatus;
+const archiveListeners=new Set<()=>void>();
+function publishArchiveStatus(userId:string,state:ArchiveStatus["state"]){
+  if(archiveStatus.userId===userId&&archiveStatus.state===state)return;
+  archiveStatus={userId,state};archiveListeners.forEach(listener=>listener());
+}
+function subscribeArchive(listener:()=>void){archiveListeners.add(listener);return()=>{archiveListeners.delete(listener);};}
+const archiveSnapshot=()=>archiveStatus;
+const archiveServerSnapshot=()=>initialArchiveStatus;
+export function useMatchArchiveStatus(userId:string|undefined){
+  const value=useSyncExternalStore(subscribeArchive,archiveSnapshot,archiveServerSnapshot);
+  return value.userId===userId?value.state:"loading";
+}
 
 const HISTORY_REFRESH_INTERVAL_MS = 60_000;
 const HISTORY_PUSH_RETRY_MS = 1_000;
@@ -37,8 +53,9 @@ export function AccountHistorySync() {
   }, [history]);
 
   const refreshHistory = useCallback(async () => {
-    if (!authUser || !accountDataReady || !navigator.onLine) return false;
+    if (!authUser || !accountDataReady) return false;
     const userId = authUser.id;
+    if (!navigator.onLine) {publishArchiveStatus(userId,"unavailable");return false;}
     const requestId = ++requestSequence.current;
     try {
       const response = await fetch("/api/user-data/history", {
@@ -50,7 +67,10 @@ export function AccountHistorySync() {
         response,
         "Match history returned an invalid response.",
       );
-      if (!response.ok || !Array.isArray(result.history)) return false;
+      if (!response.ok || !Array.isArray(result.history)) {
+        if(requestId===requestSequence.current&&activeUserId.current===userId)publishArchiveStatus(userId,"unavailable");
+        return false;
+      }
       if (
         requestId !== requestSequence.current
         || activeUserId.current !== userId
@@ -92,8 +112,10 @@ export function AccountHistorySync() {
           ? current
           : repairedStats
       ));
+      publishArchiveStatus(userId,"ready");
       return true;
     } catch {
+      if(requestId===requestSequence.current&&activeUserId.current===userId)publishArchiveStatus(userId,"unavailable");
       // The account sync surface already owns user-facing connectivity state.
       // Keep the last in-memory archive until the server can be reached again.
       return false;
@@ -198,6 +220,7 @@ export function AccountHistorySync() {
   useEffect(() => {
     if (!authUser || !accountDataReady) {
       activeUserId.current = "";
+      publishArchiveStatus("","loading");
       resetVersion.current = 0;
       observedHistory.current = null;
       pendingHistory.current.clear();
@@ -213,6 +236,7 @@ export function AccountHistorySync() {
 
     if (activeUserId.current !== authUser.id) {
       activeUserId.current = authUser.id;
+      publishArchiveStatus(authUser.id,"loading");
       resetVersion.current = 0;
       observedHistory.current = historyFingerprints(historyRef.current);
       pendingHistory.current.clear();
@@ -276,13 +300,16 @@ export function AccountHistorySync() {
       HISTORY_REFRESH_INTERVAL_MS,
     );
     addEventListener("focus", refreshWhenUsable);
+    const offline=()=>publishArchiveStatus(authUser.id,"unavailable");
     addEventListener("online", refreshWhenUsable);
+    addEventListener("offline",offline);
     document.addEventListener("visibilitychange", refreshWhenUsable);
     return () => {
       requestSequence.current += 1;
       window.clearInterval(interval);
       removeEventListener("focus", refreshWhenUsable);
       removeEventListener("online", refreshWhenUsable);
+      removeEventListener("offline",offline);
       document.removeEventListener("visibilitychange", refreshWhenUsable);
     };
   }, [accountDataReady, authUser, pushPendingHistory, refreshHistory]);

@@ -25,7 +25,7 @@ type Menu="edit"|"achievements"|"deck";
 const factions=["Pyrus","Aquos","Darkus","Haos","Ventus","Aurelus"] as const;
 
 export function ProfileScreen({segments=[]}:{segments?:string[]}){
-  return segments[0]==="records"?<MatchRecordsScreen recordId={decodeURIComponent(segments[1]??"")}/>:<ProfileOwner achievementPage={segments[0]==="achievements"}/>;
+  return segments[0]==="records"?<MatchRecordsScreen recordId={segments[1]??""} playback={segments[2]==="replay"}/>:<ProfileOwner achievementPage={segments[0]==="achievements"}/>;
 }
 
 function ProfileOwner({achievementPage}:{achievementPage:boolean}){
