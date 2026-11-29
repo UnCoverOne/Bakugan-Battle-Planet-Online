@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { OriginalImage } from "../media/OriginalImage";
-import { useProfileRewardCatalogue } from "./ProfileRewardRuntimeProvider";
+import { ProfileRewardRuntimeProvider, useProfileRewardCatalogue } from "./ProfileRewardRuntimeProvider";
+import { AccountRequired } from "../application/AccountRequired";
+import { profileAccountFeature } from "../../lib/account-intent";
 import { replaceAchievementShowcase } from "../../lib/achievement-catalogue";
 import { playerMatchSummary } from "../../lib/match-statistics";
 import { buildPublicBrawlerProfile, normalizePublicBrawlerProfile, type PublicRankedProfile } from "../../lib/public-profile";
@@ -25,7 +27,10 @@ type Menu="edit"|"achievements"|"deck";
 const factions=["Pyrus","Aquos","Darkus","Haos","Ventus","Aurelus"] as const;
 
 export function ProfileScreen({segments=[]}:{segments?:string[]}){
-  return segments[0]==="records"?<MatchRecordsScreen recordId={segments[1]??""} playback={segments[2]==="replay"}/>:<ProfileOwner achievementPage={segments[0]==="achievements"}/>;
+  const {authUser,accountDataReady}=useAppFields(["authUser","accountDataReady"]);
+  if(!authUser)return <AccountRequired feature={profileAccountFeature(segments)}/>;
+  if(!accountDataReady)return <p role="status">Loading account data…</p>;
+  return <ProfileRewardRuntimeProvider>{segments[0]==="records"?<MatchRecordsScreen recordId={segments[1]??""} playback={segments[2]==="replay"}/>:<ProfileOwner achievementPage={segments[0]==="achievements"}/>}</ProfileRewardRuntimeProvider>;
 }
 
 function ProfileOwner({achievementPage}:{achievementPage:boolean}){

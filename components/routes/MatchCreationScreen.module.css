@@ -31,7 +31,7 @@
 .joinSection{border-top:1px solid var(--bb-border)}
 .joinInner{width:min(1440px,calc(100% - 2 * clamp(16px,3vw,32px)));margin-inline:auto;display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;padding-block:24px}
 .joinCopy h2{margin:0 0 3px;font:700 21px/1.2 var(--bb-font-interface)}
-.joinCopy p,.hint{margin:0;color:var(--bb-muted);font:400 13px/1.5 var(--bb-font-content)}
+.joinCopy p{margin:0;color:var(--bb-muted);font:400 13px/1.5 var(--bb-font-content)}
 .joinForm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 .joinForm .codeField{width:132px;min-width:0;box-sizing:border-box;font:600 15px/1.2 var(--bb-font-interface)}
 .joinForm .codeField::placeholder{font-weight:400}

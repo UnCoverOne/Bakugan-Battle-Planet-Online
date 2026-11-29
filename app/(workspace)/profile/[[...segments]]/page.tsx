@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ProfileRewardRuntimeProvider } from "../../../../components/routes/ProfileRewardRuntimeProvider";
 import { ProfileScreen } from "../../../../components/routes/ProfileScreen";
 import { legacyAchievementHref } from "../../../../lib/achievement-catalogue";
 
@@ -17,9 +16,5 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
     }
     redirect(legacyAchievementHref(segments[1],query));
   }
-  return (
-    <ProfileRewardRuntimeProvider>
-      <ProfileScreen segments={segments} />
-    </ProfileRewardRuntimeProvider>
-  );
+  return <ProfileScreen segments={segments} />;
 }

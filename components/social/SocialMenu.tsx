@@ -4,6 +4,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {ProfileAvatar} from "../profile/ProfileAvatar";
 import {LucideIcon,type LucideIconName} from "../design-system/LucideIcon";
 import {useAppFields} from "../application/AppProvider";
+import {AccountRequired} from "../application/AccountRequired";
 import {sortSocialAccounts,type SocialAccountSummary,type LobbyInviteSummary} from "../../lib/social";
 import {useSocial,type SocialTab} from "./SocialProvider";
 import {Conversation} from "./Conversation";
@@ -191,7 +192,7 @@ function Requests(){
  </div>;
 }
 export function SocialDrawer(){
- const {authUser,requestAccountAccess}=useAppFields(["authUser","requestAccountAccess"]);
+ const {authUser}=useAppFields(["authUser"]);
  const {snapshot,inbox,open,setOpen,tab,setTab,peer,setPeer,socialError,messageError,refresh,refreshInbox}=useSocial();
  const dialog=useRef<HTMLDialogElement>(null);
  const [query,setQuery]=useState(""),[collapsed,setCollapsed]=useState<string[]>([]);
@@ -210,7 +211,7 @@ export function SocialDrawer(){
  const current=peer?(allAccounts(snapshot).get(peer.userId)??peer):null;
  return <dialog ref={dialog} id="social-drawer" className={styles.drawer} aria-labelledby="social-title" onCancel={e=>{e.preventDefault();setOpen(false);}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)setOpen(false);}}}>
   <header className={styles.header}><h2 id="social-title">Social</h2><button className={styles.iconButton} type="button" aria-label="Close social menu" onClick={()=>setOpen(false)}><LucideIcon name="x" size={24}/></button></header>
-  {!authUser?<div className={styles.guest}><LucideIcon name="users" size={40}/><h3>Connect with Brawlers</h3><p>Log in to find Brawlers, send messages, add friends and join lobby invitations.</p><button className="bb-button bb-button--primary" type="button" onClick={()=>{setOpen(false);requestAccountAccess("login");}}>Log in</button><button className="bb-button" type="button" onClick={()=>{setOpen(false);requestAccountAccess("signup");}}>Register</button></div>:<>
+  {!authUser?<AccountRequired feature="social" variant="drawer" beforeAccess={()=>setOpen(false)}/>:<>
    <nav className={styles.tabs} aria-label="Social views">{tabs.map(item=><button type="button" key={item.name} aria-pressed={tab===item.name} onClick={()=>{setTab(item.name);if(item.name==="Messages")setPeer(null);}}><LucideIcon name={item.icon} size={17}/><span>{item.name}</span><Badge count={item.name==="Messages"?inbox.unreadCount:item.name==="Requests"?snapshot.unreadCount:0}/></button>)}</nav>
    {(socialError||messageError)&&<div className={styles.warning} role="status"><span>{socialError||messageError}</span><button type="button" className="bb-button" onClick={()=>{void refresh();void refreshInbox();}}>Retry</button></div>}
    {tab==="Brawlers"?<Brawlers query={query} setQuery={setQuery} collapsed={collapsed} setCollapsed={setCollapsed}/>:tab==="Requests"?<Requests/>:current?<Conversation key={current.userId} account={current}/>:<Inbox/>}

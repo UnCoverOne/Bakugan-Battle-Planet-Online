@@ -138,16 +138,17 @@ test("Home keeps guest navigation consistent and avoids duplicate account action
   assert.doesNotMatch(home, /START TRAINING|BUILD A DECK/);
 });
 
-test("guest Profile and Achievements routes redirect to an account benefits page", () => {
-  const controller = source("components/application/GuestExperienceController.tsx");
-  const accountPage = source("app/account/page.tsx");
-  const accountScreen = source("components/routes/GuestAccountScreen.tsx");
-  assert.match(controller, /pathname\.startsWith\("\/profile"\)/);
-  assert.match(controller, /router\.replace\(`\/account\?feature=\$\{reason\}`\)/);
-  assert.match(accountPage, /GuestAccountScreen/);
-  assert.match(accountScreen, /Unlock achievements/);
-  assert.match(accountScreen, /Publish Public decks/);
-  assert.match(accountScreen, /Build your profile/);
+test("personal routes render one account boundary without redirecting guests", () => {
+  const controller=source("components/application/GuestExperienceController.tsx");
+  const profile=source("components/routes/ProfileScreen.tsx");
+  const collection=source("components/routes/CollectionScreen.tsx");
+  const gateway=source("components/application/AccountRequired.tsx");
+  assert.doesNotMatch(controller,/router\.replace\(.*account/);
+  assert.match(profile,/if\(!authUser\)return <AccountRequired feature=\{profileAccountFeature\(segments\)\}/);
+  assert.match(collection,/if\(!authUser\)return <AccountRequired feature="collection"/);
+  assert.match(gateway,/window\.location\.pathname\+window\.location\.search\+window\.location\.hash/);
+  assert.equal(existsSync("components/routes/GuestAccountScreen.tsx"),false);
+  assert.equal(existsSync("app/guest-experience.css"),false);
 });
 
 test("guest Public deck saves are converted to Private and resumed after registration", () => {

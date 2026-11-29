@@ -1,6 +1,3 @@
-.account{max-width:32rem;margin:var(--space-9) auto;padding:var(--space-7);text-align:center;display:grid;gap:var(--space-3);color:var(--bb-text)}
-.account h2,.account p{margin:0}.account p{color:var(--bb-muted)}
-.accountActions{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-3)}
 .results{display:grid;min-width:0}.sync{font:500 12px var(--bb-font-interface);color:var(--bb-muted);text-align:right;margin-bottom:12px}
 .sync[data-error="true"]{color:var(--bb-text);font-weight:600}
 .scope :global([data-collection-entry]:has([data-collection-counters][data-owned="false"]) [data-card-preview]),
@@ -11,4 +8,3 @@
 .scope :global([data-collection-entry]:hover [data-core-preview]),
 .scope :global([data-collection-entry]:focus-within [data-card-preview]),
 .scope :global([data-collection-entry]:focus-within [data-core-preview]){filter:none}
-@media(max-width:700px){.account{margin:var(--space-5);padding:var(--space-5)}}

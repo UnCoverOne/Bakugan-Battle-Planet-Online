@@ -115,7 +115,7 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
       }else{
         const nextRecoveryCode=view==="signup"?generateRecoveryCode():"";
         // Keep the initiating intent, including its destination, bound to this attempt.
-        const returnTo=safeAccountReturn(intent?.returnTo,pathname);
+        const returnTo=safeAccountReturn(intent?.returnTo,pathname+window.location.search+window.location.hash);
         if(intent)rememberAccountIntent(intent.reason,{deckId:intent.deckId,returnTo});
         else clearAccountIntent();
         const result=await authenticate(view,{

@@ -60,7 +60,7 @@ export function AppShell({ children }) {
       />
     </main>
   );
-  const immersiveMatch = pathname === "/play/match" || /^\/profile\/records\/[^/]+\/replay\/?$/.test(pathname);
+  const immersiveMatch = pathname === "/play/match" || Boolean(authUser && /^\/profile\/records\/[^/]+\/replay\/?$/.test(pathname));
   return (
     <SocialProvider key={authUser?.id ?? "guest"}>
       <SettingsMenuProvider>

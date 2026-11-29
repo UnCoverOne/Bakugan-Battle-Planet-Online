@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { normalizeRoomCode } from "../../lib/room-code";
 import { useLobbySession } from "../application/LobbySessionProvider";
 import { useAppFields } from "../application/AppProvider";
+import { AccountRequired } from "../application/AccountRequired";
 import { LucideIcon, type LucideIconName } from "../design-system/LucideIcon";
 import styles from "./MatchCreationScreen.module.css";
 
@@ -20,7 +21,7 @@ export function MatchCreationScreen() {
   const lobbySession=useLobbySession();
   const searchParams=useSearchParams();
   const { format, authUser } = useAppFields(["format", "authUser"]);
-  const [mode, setMode] = useState<MatchModeChoice>("casual");
+  const [mode, setMode] = useState<MatchModeChoice>(()=>searchParams?.get("mode")==="ranked"?"ranked":"casual");
   const [structure, setStructure] = useState<"bo1" | "bo3">(format === "bo3" ? "bo3" : "bo1");
   const inviteCode=searchParams?.get("join") ?? "";
   const [roomCode, setRoomCode] = useState(() => normalizeRoomCode(inviteCode));
@@ -39,10 +40,7 @@ export function MatchCreationScreen() {
   const createLobby = async () => {
     if (busy) return;
     setError("");
-    if (mode === "ranked" && !authUser) {
-      setError("Sign in before creating a Ranked lobby.");
-      return;
-    }
+    if (mode === "ranked" && !authUser) return;
     setBusyAction("create");
     try {
       await lobbySession.command({
@@ -74,7 +72,8 @@ export function MatchCreationScreen() {
     } finally { setBusyAction(""); }
   };
 
-  const eligibilityMessage = mode === "ranked" && !authUser ? "Sign in to play Ranked." : "";
+  const rankedRestricted = mode === "ranked" && !authUser;
+  const rankedReturn = () => { const query=new URLSearchParams(window.location.search);query.set("mode","ranked");return "/play?"+query.toString()+window.location.hash; };
 
   return (
     <div className={styles.route}>
@@ -111,11 +110,10 @@ export function MatchCreationScreen() {
                 </div>
               )}
             </div>
-            <button type="button" className={`bb-button bb-button--primary ${styles.createButton}`}
+            {rankedRestricted ? <AccountRequired feature="ranked" variant="inline" returnTo={rankedReturn}/> : <button type="button" className={`bb-button bb-button--primary ${styles.createButton}`}
               disabled={busy} onClick={() => void createLobby()}>
               <span>{busyAction === "create" ? "Opening Lobby…" : "Create Lobby"}</span><LucideIcon name="chevron-right" size={22} />
-            </button>
-            {eligibilityMessage && !error ? <p className={styles.hint} role="status">{eligibilityMessage}</p> : null}
+            </button>}
             {error ? <p className={styles.error} role="alert">{error}</p> : null}
           </div>
         </div>

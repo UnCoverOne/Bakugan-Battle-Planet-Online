@@ -9,8 +9,8 @@ test("guest social drawer follows the responsive shell and closes via Escape",as
   const dialog=page.getByRole("dialog",{name:"Social",exact:true});
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("heading",{name:"Connect with Brawlers"})).toBeVisible();
-  await expect(dialog.getByRole("button",{name:"Log in",exact:true})).toBeVisible();
-  await expect(dialog.getByRole("button",{name:"Register",exact:true})).toBeVisible();
+  await expect(dialog.getByRole("button",{name:"Log In",exact:true})).toBeVisible();
+  await expect(dialog.getByRole("button",{name:"Create Account",exact:true})).toBeVisible();
   const bounds=await dialog.boundingBox(),viewport=page.viewportSize();
   expect(bounds).not.toBeNull();expect(viewport).not.toBeNull();
   expect(bounds!.width).toBeCloseTo(viewport!.width<=850?viewport!.width:420,0);

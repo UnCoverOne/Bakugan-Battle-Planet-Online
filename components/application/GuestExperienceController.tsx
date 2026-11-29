@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type { DeckRecord } from "../../lib/data";
 import {
   clearAccountIntent,
@@ -16,7 +16,6 @@ export const GUEST_BRAWLER_NAME = "Guest Brawler";
 
 export function GuestExperienceController() {
   const pathname = usePathname();
-  const router = useRouter();
   const {
     ready,
     authChecking,
@@ -44,13 +43,6 @@ export function GuestExperienceController() {
     if (profile.name === GUEST_BRAWLER_NAME && !profile.signedIn) return;
     setProfile({ ...profile, name: GUEST_BRAWLER_NAME, signedIn: false });
   }, [authChecking, authUser, profile, ready, setProfile]);
-
-  useEffect(() => {
-    if (!ready || authChecking || authUser || !pathname.startsWith("/profile")) return;
-    const reason = pathname.includes("achievements") ? "achievements" : "profile";
-    rememberAccountIntent(reason, { returnTo: pathname + window.location.search });
-    router.replace(`/account?feature=${reason}`);
-  }, [authChecking, authUser, pathname, ready, router]);
 
   useEffect(() => {
     if (!ready || authChecking || authUser) return;

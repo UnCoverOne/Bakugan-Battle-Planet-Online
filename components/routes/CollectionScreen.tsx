@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { CardInspector } from "../cards/CardInspector";
 import { ActionButton, Surface } from "../design-system/primitives";
 import { useAppFields } from "../application/AppProvider";
+import { AccountRequired } from "../application/AccountRequired";
 import { CARDS, CORE_COMPENDIUM } from "../../lib/data";
 import { activeCardFilterCount, createCardFilterOptionCatalogue, type CardFilterFacet } from "../../lib/card-filters";
 import { SORT_LABELS, CHARACTER_SORTS, NON_CHARACTER_SORTS, CORE_SORT_LABELS } from "../../lib/catalogue-sorting";
@@ -29,8 +30,15 @@ const collectionKeys = ["collectionStatus", ...COLLECTION_FIELDS.map(quantityKey
 type Patch = Record<string, string | string[] | null>;
 
 export function CollectionScreen() {
+  const {authUser,accountDataReady}=useAppFields(["authUser","accountDataReady"]);
+  if(!authUser)return <AccountRequired feature="collection"/>;
+  if(!accountDataReady)return <p role="status">Loading your collection…</p>;
+  return <CollectionContent key={authUser.id}/>;
+}
+
+function CollectionContent() {
   const params = useSearchParams();
-  const { authUser, accountDataReady, syncStatus, requestAccountAccess, collection, setCollection, catalogueRevision } = useAppFields(["authUser","accountDataReady","syncStatus","requestAccountAccess","collection","setCollection","catalogueRevision"]);
+  const { authUser, accountDataReady, syncStatus, collection, setCollection, catalogueRevision } = useAppFields(["authUser","accountDataReady","syncStatus","collection","setCollection","catalogueRevision"]);
   const section = params.get("collectionTab") === "cores" ? "cores" : "cards";
   const isCards = section === "cards";
   const state = useMemo(() => parseCompendiumState(params.toString()), [params]);
@@ -142,14 +150,6 @@ export function CollectionScreen() {
     navigate({[pageKey]:next > 1 ? String(next) : null},true);
     window.requestAnimationFrame(() => resultsStart.current?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}));
   };
-  if (!authUser || !accountDataReady) return <div className={layout.route}>
-    <h1 className={layout.visuallyHidden}>Collection</h1>
-    <Surface className={styles.account} role={authUser ? "status" : undefined}>
-      <h2>{authUser ? "Loading your collection…" : "Sign in to track your collection"}</h2>
-      <p>{authUser ? "Your inventory will be available when your account data has loaded." : "Track your cards, BakuCores and wishlist privately across devices."}</p>
-      {!authUser && <div className={styles.accountActions}><ActionButton onClick={() => requestAccountAccess("signup")}>Create account</ActionButton><ActionButton tone="secondary" onClick={() => requestAccountAccess("login")}>Log in</ActionButton></div>}
-    </Surface>
-  </div>;
   const noun = isCards ? "cards" : "BakuCores";
   const syncLabel = syncStatus === "synced" ? "Collection synced" : syncStatus === "saving" ? "Saving collection…" : syncStatus === "offline" ? "Offline — awaiting sync" : syncStatus === "error" ? "Sync failed — changes remain on this device" : "Checking account sync…";
   return <div className={layout.route + " " + styles.scope}>

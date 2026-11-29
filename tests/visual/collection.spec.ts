@@ -13,7 +13,7 @@ async function mockAccount(page: Page) {
 test("guest collection remains private",async({page})=>{
   await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user:null}}));
   await page.goto("/collection");
-  await expect(page.getByRole("heading",{name:"Sign in to track your collection"})).toBeVisible({timeout:15000});
+  await expect(page.getByRole("heading",{name:"Collection",exact:true})).toBeVisible({timeout:15000});
   await expect(page.locator("[data-collection-counters]")).toHaveCount(0);
 });
 for (const section of ["cards","cores"]) {
