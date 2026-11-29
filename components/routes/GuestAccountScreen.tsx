@@ -9,6 +9,7 @@ import {
   type AccountIntentReason,
 } from "../../lib/account-intent";
 import { useAppFields } from "../application/AppProvider";
+import { safeAccountReturn } from "../../lib/account-access";
 
 const BENEFITS = [
   ["★", "Unlock achievements", "Turn completed local milestones into permanent achievements and profile rewards."],
@@ -30,8 +31,8 @@ export function GuestAccountScreen() {
   const copy = accountIntentCopy(reason);
 
   useEffect(() => {
-    if (authUser && accountDataReady) router.replace("/profile");
-  }, [accountDataReady, authUser, router]);
+    if (authUser && accountDataReady) router.replace(safeAccountReturn(intent?.returnTo, "/profile"));
+  }, [accountDataReady, authUser, router, intent]);
 
   const open = (mode: "login" | "signup") => {
     rememberAccountIntent(reason, {

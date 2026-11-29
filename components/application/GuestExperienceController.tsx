@@ -48,7 +48,7 @@ export function GuestExperienceController() {
   useEffect(() => {
     if (!ready || authChecking || authUser || !pathname.startsWith("/profile")) return;
     const reason = pathname.includes("achievements") ? "achievements" : "profile";
-    rememberAccountIntent(reason, { returnTo: pathname });
+    rememberAccountIntent(reason, { returnTo: pathname + window.location.search });
     router.replace(`/account?feature=${reason}`);
   }, [authChecking, authUser, pathname, ready, router]);
 

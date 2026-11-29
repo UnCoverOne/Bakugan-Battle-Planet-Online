@@ -1,12 +1,13 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ACHIEVEMENT_DEFINITIONS,
   achievementCompletionKey,
   achievementTrainingConfigurable,
-  achievementsFor,
+  achievementsForProfile,
   applyAchievementCompletions,
+  type Achievement,
   normalizeAchievementDefinitions,
   resetAchievementDefinitionRuntime,
   setAchievementDefinitionRuntime,
@@ -22,6 +23,7 @@ import {
   normalizeAchievementRewardAssignments,
   type AchievementRewardAssignments,
 } from "../../lib/achievement-rewards";
+import { lifetimeMatchStatsFromHistory } from "../../lib/match-statistics";
 import { completedMatchKey } from "../../lib/match-result-navigation";
 import {
   PROFILE_COVERS,
@@ -34,6 +36,14 @@ import {
 } from "../../lib/profile-reward-runtime";
 import { useAppFields } from "../application/AppProvider";
 
+type ProfileRewardState = { achievements: Achievement[]; definitions: AchievementDefinition[]; assignments: AchievementRewardAssignments; configuration: "loading" | "ready" | "fallback" };
+const ProfileRewardContext = createContext<ProfileRewardState | null>(null);
+export function useProfileRewardCatalogue() {
+  const value = useContext(ProfileRewardContext);
+  if (!value) throw new Error("ProfileRewardRuntimeProvider is required.");
+  return value;
+}
+
 export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode }) {
   const {
     profile,
@@ -45,7 +55,8 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
     online,
     playerId,
     selectedDeck,
-  } = useAppFields(["profile", "setProfile", "decks", "history", "lifetimeStats", "match", "online", "playerId", "selectedDeck"]);
+    authUser,
+  } = useAppFields(["profile", "setProfile", "decks", "history", "lifetimeStats", "match", "online", "playerId", "selectedDeck", "authUser"]);
   const [assignments, setAssignments] = useState<AchievementRewardAssignments>(
     () => normalizeAchievementRewardAssignments(DEFAULT_ACHIEVEMENT_REWARD_ASSIGNMENTS),
   );
@@ -60,15 +71,14 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
       .map((definition) => ({ id: definition.id, metric: definition.metric })),
     [definitions],
   );
+  const effectiveStats = useMemo(() => authUser ? lifetimeMatchStatsFromHistory(history) : lifetimeStats, [authUser, history, lifetimeStats]);
   const liveAchievements = useMemo(
-    () => achievementsFor(
-      decks,
-      history,
-      lifetimeStats,
-      definitions,
-      profile.achievementProgress,
-    ),
-    [decks, definitions, history, lifetimeStats, profile.achievementProgress],
+    () => achievementsForProfile(decks, history, effectiveStats, {
+      achievementResetAt: profile.achievementResetAt,
+      achievementProgress: profile.achievementProgress,
+      achievementCompletions: {},
+    }, definitions),
+    [decks, definitions, history, effectiveStats, profile.achievementResetAt, profile.achievementProgress],
   );
   const achievements = useMemo(
     () => applyAchievementCompletions(liveAchievements, profile.achievementCompletions),
@@ -151,6 +161,7 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
   // intentionally separate from older catalogues, so obsolete completion ids are
   // ignored without carrying migration logic into the live system.
   useEffect(() => {
+    if (!definitionsAuthoritative) return;
     setProfile((current) => {
       const stored = current.achievementCompletions ?? {};
       const newlyCompleted = liveAchievements.filter(
@@ -165,7 +176,7 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
       }
       return { ...current, achievementCompletions: nextCompletions };
     });
-  }, [liveAchievements, setProfile]);
+  }, [definitionsAuthoritative, liveAchievements, setProfile]);
 
   // Do not discard custom achievements while the configured catalogue is still loading
   // or when the request fails and the default catalogue is used as a fallback.
@@ -180,6 +191,7 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
   }, [definitionsAuthoritative, completedAchievementIds, setProfile]);
 
   useEffect(() => {
+    if (!definitionsAuthoritative) return;
     const next = { ...profile };
     let changed = false;
 
@@ -205,7 +217,10 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
     }
 
     if (changed) setProfile(next);
-  }, [assignments, completedAchievementIds, profile, setProfile]);
+  }, [definitionsAuthoritative, assignments, completedAchievementIds, profile, setProfile]);
 
-  return <Fragment key={JSON.stringify(definitions)}>{children}</Fragment>;
+  const value = useMemo<ProfileRewardState>(() => ({ achievements, definitions, assignments,
+    configuration: definitionsAuthoritative ? "ready" : definitionsReady ? "fallback" : "loading",
+  }), [achievements, definitions, assignments, definitionsAuthoritative, definitionsReady]);
+  return <ProfileRewardContext.Provider value={value}>{children}</ProfileRewardContext.Provider>;
 }

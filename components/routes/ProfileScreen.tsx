@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { OriginalImage } from "../media/OriginalImage";
-import { achievementsForProfile } from "../../lib/achievements";
-import { lifetimeMatchStatsFromHistory, playerMatchSummary } from "../../lib/match-statistics";
+import { useProfileRewardCatalogue } from "./ProfileRewardRuntimeProvider";
+import { replaceAchievementShowcase } from "../../lib/achievement-catalogue";
+import { playerMatchSummary } from "../../lib/match-statistics";
 import { buildPublicBrawlerProfile, normalizePublicBrawlerProfile, type PublicRankedProfile } from "../../lib/public-profile";
 import { PROFILE_AVATARS, PROFILE_COVERS, PROFILE_TITLES, PROFILE_SHOWCASE_LIMIT, profileRewardUnlocked, toggleShowcaseId } from "../../lib/profile-customization";
 import { profileRewardRequirement, PROFILE_REWARD_UNAVAILABLE } from "../../lib/profile-reward-runtime";
@@ -24,16 +25,15 @@ type Menu="edit"|"achievements"|"deck";
 const factions=["Pyrus","Aquos","Darkus","Haos","Ventus","Aurelus"] as const;
 
 export function ProfileScreen({segments=[]}:{segments?:string[]}){
-  return segments[0]==="records"?<MatchRecordsScreen recordId={decodeURIComponent(segments[1]??"")}/>:<ProfileOwner achievementPage={segments[0]==="achievements"} achievementView={segments[1]}/>;
+  return segments[0]==="records"?<MatchRecordsScreen recordId={decodeURIComponent(segments[1]??"")}/>:<ProfileOwner achievementPage={segments[0]==="achievements"}/>;
 }
 
-function ProfileOwner({achievementPage,achievementView}:{achievementPage:boolean;achievementView?:string}){
+function ProfileOwner({achievementPage}:{achievementPage:boolean}){
   const {profile,setProfile,history,lifetimeStats,decks,notify,authUser}=useAppFields(["profile","setProfile","history","lifetimeStats","decks","notify","authUser"]);
   const [menu,setMenu]=useState<Menu|null>(null);
   const [rankedProfile,setRankedProfile]=useState<PublicRankedProfile|null>(null);
   const [rankState,setRankState]=useState<"loading"|"ready"|"error">("loading");
-  const effectiveLifetimeStats=useMemo(()=>authUser?lifetimeMatchStatsFromHistory(history):lifetimeStats,[authUser,history,lifetimeStats]);
-  const achievements=useMemo(()=>achievementsForProfile(decks,history,effectiveLifetimeStats,profile),[decks,history,effectiveLifetimeStats,profile]);
+  const {achievements,definitions,assignments,configuration}=useProfileRewardCatalogue();
   const completedAchievementIds=useMemo(()=>new Set(achievements.filter(achievement=>achievement.unlocked).map(achievement=>achievement.id)),[achievements]);
   const showcasedAchievementIds=(profile.showcaseAchievementIds??[]).filter((id:string)=>completedAchievementIds.has(id)).slice(0,PROFILE_SHOWCASE_LIMIT);
   const stats=playerMatchSummary(history,lifetimeStats,Boolean(authUser));
@@ -59,7 +59,12 @@ function ProfileOwner({achievementPage,achievementView}:{achievementPage:boolean
     if(result.reachedLimit){notify("Choose up to "+PROFILE_SHOWCASE_LIMIT+" achievements.");return;}
     update({showcaseAchievementIds:result.ids},"Achievement showcase updated");
   };
-  if(achievementPage)return <AchievementsScreen achievements={achievements} view={achievementView} showcaseIds={showcasedAchievementIds} onToggleShowcase={toggleAchievement}/>;
+  const replaceShowcase=(achievementId:string,replaceId:string)=>{
+    const ids=replaceAchievementShowcase(showcasedAchievementIds,achievementId,replaceId,completedAchievementIds,PROFILE_SHOWCASE_LIMIT);
+    if(!ids)return false;
+    update({showcaseAchievementIds:ids},"Achievement showcase updated");return true;
+  };
+  if(achievementPage)return <AchievementsScreen achievements={achievements} definitions={definitions} assignments={assignments} configuration={configuration} showcaseIds={showcasedAchievementIds} onToggleShowcase={toggleAchievement} onReplaceShowcase={replaceShowcase}/>;
   const requirement=(id:string|null)=>id?achievements.find(achievement=>achievement.id===id)?.name??"Achievement required":"Available by default";
   const picture=<div className={styles.avatarPresetGrid}>
     <button type="button" aria-label="Reset profile picture to default account initials" aria-pressed={!profile.avatar} onClick={()=>update({ avatar: "" },"Profile picture reset")}><span className={styles.avatarInitialsPreview}>{profile.name.slice(0,2).toUpperCase()}</span><span>Default</span></button>

@@ -17,6 +17,7 @@ const targets = [
   "components/routes/CollectionScreen.module.css",
   "components/routes/CollectionCounters.module.css",
   "components/routes/ProfileScreen.module.css",
+  "components/routes/AchievementsScreen.module.css",
   "components/routes/MatchRecordsScreen.module.css",
   "components/routes/MatchCreationScreen.module.css",
   "components/application/SiteNavigation.module.css",

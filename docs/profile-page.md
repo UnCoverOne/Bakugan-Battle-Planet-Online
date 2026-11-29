@@ -7,3 +7,5 @@ Profile links directly to the independent Match Records screen (same legacy-comp
 Retired: old profile overview/records tabs, individual edit overlays, standalone public profile and mobile CSS, bespoke deck character stack, duplicate statistics panels, unused avatar preset proxy and obsolete popover sizing override. Original profile artwork remains in use.
 
 Verification: npm run check:palette; node --import tsx --test tests/profile-customization.test.ts; npm run build; npm run test:visual -- tests/visual/profile-page.spec.ts. In browser check desktop and mobile native dialogs, keyboard close/focus, all faction rings, visible achievement requirements, public/private deck selection, legacy records/replay URLs and public profile parity.
+
+The full Achievements catalogue uses the same resolved profile progression and configured rewards as the owner profile. See [Achievements redesign](achievements-redesign.md).
