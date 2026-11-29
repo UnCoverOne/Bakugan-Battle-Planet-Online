@@ -22,12 +22,14 @@ export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:strin
   const mode=parseRecordMode(params.get("mode"));
   const {history,authUser,accountDataReady}=useAppFields(["history","authUser","accountDataReady"]);
   const archiveStatus=useMatchArchiveStatus(authUser?.id);
-  const records=useMemo(()=>recentMatchRecords(history as MatchResultRecord[],MAX_MATCH_RECORDS),[history]);
-  const active=useMemo(()=>recordId?(history as MatchResultRecord[]).find(record=>record.id===recordId):undefined,[history,recordId]);
+  const records=useMemo(()=>recentMatchRecords(history as MatchResultRecord[],MAX_MATCH_RECORDS).map(displayMatchRecord),[history]);
+  const active=useMemo(()=>{
+    const record=recordId?(history as MatchResultRecord[]).find(item=>item.id===recordId):undefined;
+    return record?displayMatchRecord(record):undefined;
+  },[history,recordId]);
   const candidates=useMemo(()=>active&&!records.some(record=>record.id===active.id)?[...records,active]:records,[active,records]);
   const {serverIds,localIds}=useRecordReplayAvailability(authUser?.id,candidates,!playback);
-  const visible=visibleMatchRecords(records,mode).map(displayMatchRecord);
-  const playbackRecord=useMemo(()=>active?displayMatchRecord(active):undefined,[active]);
+  const visible=visibleMatchRecords(records,mode);
   const returnHref=matchRecordsHref(mode);
   const heading=useRef<HTMLHeadingElement>(null);
   const opened=useRef<string|null>(null);
@@ -45,7 +47,7 @@ export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:strin
   const watch=(id:string)=>router.push(matchRecordsHref(mode,id,true),{scroll:false});
   // Do not display a prior account's cached replay or stale selection.
   if(!authUser||!accountDataReady)return <div className={styles.route}><p role="status">Loading match records…</p></div>;
-  if(playback&&playbackRecord)return <ReplayTheatre key={authUser.id+":"+playbackRecord.id} record={playbackRecord} onBack={close}/>;
+  if(playback&&active)return <ReplayTheatre key={authUser.id+":"+active.id} record={active} onBack={close}/>;
   return <div className={styles.route}>
     <header className={styles.header}><h1 ref={heading} tabIndex={-1}>Match Records</h1><span className={styles.counter} role="status">{visible.length} {visible.length===1?"record":"records"}</span></header>
     <nav className={styles.modes} aria-label="Match modes">
@@ -74,6 +76,6 @@ export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:strin
       {records.length?<Link className="bb-button" href={matchRecordsHref()}>All Records</Link>:archiveStatus==="ready"?<Link className="bb-button bb-button--primary" href="/play">Play</Link>:null}
     </div>}
     {recordId&&!active&&archiveStatus!=="loading"&&<div className={styles.notice} role="alert"><strong>Match record unavailable</strong><p>{archiveStatus==="unavailable"?"The record could not be retrieved. Reconnect and try again.":"This record may have been removed or reset."}</p><Link className="bb-button" href={returnHref}>Return to Records</Link></div>}
-    {playbackRecord&&!playback&&<MatchRecordDialog key={playbackRecord.id} record={playbackRecord} availability={replayAvailability(playbackRecord,serverIds,localIds)} onClose={close} onWatch={()=>watch(playbackRecord.id)}/>}
+    {active&&!playback&&<MatchRecordDialog key={active.id} record={active} availability={replayAvailability(active,serverIds,localIds)} onClose={close} onWatch={()=>watch(active.id)}/>}
   </div>;
 }
