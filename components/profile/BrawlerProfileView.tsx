@@ -53,7 +53,7 @@ export function BrawlerProfileView({profile,ownerActions,rankLoading=false,rankU
     <div className={styles.profileContent}>
       {ownerActions&&<Link className={styles.recordsLink} href="/profile/records"><LucideIcon name="history" size={20}/> Match Records <LucideIcon name="chevron-right" size={18}/></Link>}
       <section className={styles.profileSection} aria-labelledby="profile-statistics">
-        <div className={styles.sectionHeading}><h2 id="profile-statistics">Battle Statistics</h2><Link className={styles.sectionAction} href="/leaderboard">Leaderboards <LucideIcon name="chevron-right" size={16}/></Link></div>
+        <div className={styles.sectionHeading}><h2 id="profile-statistics">Battle Statistics</h2><Link className={styles.sectionAction} href="/leaderboard">Leaderboard <LucideIcon name="chevron-right" size={16}/></Link></div>
         <dl className={styles.stats}>
           <div><dt>Rank</dt><dd data-rank={profile.ranked?.rank}>{rankLoading?"…":rankUnavailable?"Unavailable":profile.ranked?.rank??"Unranked"}</dd></div>
           <div><dt>Win Rate</dt><dd>{profile.stats.gamesPlayed?profile.stats.winRate+"%":"—"}</dd></div>

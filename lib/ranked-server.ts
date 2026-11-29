@@ -267,29 +267,23 @@ export async function rankedProfile(db: AccountDatabase, userId: string) {
 
 export async function rankedLeaderboard(db: AccountDatabase, options: { page: number; pageSize: number; search: string; viewer?: AccountUser | null }) {
   await ensureRankedSchema(db);
-  const page = Number.isFinite(options.page) ? Math.max(1, Math.floor(options.page)) : 1;
+  const requestedPage = Number.isFinite(options.page) ? Math.max(1, Math.floor(options.page)) : 1;
   const pageSize = Number.isFinite(options.pageSize) ? Math.min(50, Math.max(10, Math.floor(options.pageSize))) : 25;
   const search = options.search.trim().slice(0, 40);
-  const where = search ? "AND users.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE" : "";
-  const binding = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : null;
-  const query = `SELECT users.id, users.display_name, users.faction, ranked_ratings.bp, ranked_ratings.wins, ranked_ratings.losses, ranked_ratings.last_achieved_at FROM ranked_ratings JOIN users ON users.id = ranked_ratings.user_id LEFT JOIN account_bans ON account_bans.user_id = users.id WHERE account_bans.user_id IS NULL ${where} ORDER BY bp DESC, wins DESC, last_achieved_at ASC, users.id ASC LIMIT ? OFFSET ?`;
-  const statement = db.prepare(query);
-  const result = search
-    ? await statement.bind(binding, pageSize, (page - 1) * pageSize).all<Record<string, unknown>>()
-    : await statement.bind(pageSize, (page - 1) * pageSize).all<Record<string, unknown>>();
-  const countStatement = db.prepare(`SELECT COUNT(*) AS count FROM ranked_ratings JOIN users ON users.id = ranked_ratings.user_id LEFT JOIN account_bans ON account_bans.user_id = users.id WHERE account_bans.user_id IS NULL ${where}`);
-  const count = search ? await countStatement.bind(binding).first<{ count: number }>() : await countStatement.first<{ count: number }>();
-  const entries = (result.results ?? []).map((row, index) => {
-    const bp = Number(row.bp); const wins = Number(row.wins); const losses = Number(row.losses);
-    return { position: (page - 1) * pageSize + index + 1, userId: String(row.id), displayName: String(row.display_name), faction: String(row.faction), bp, rank: rankForBp(bp), wins, losses, winRate: wins + losses ? Math.round((wins / (wins + losses)) * 100) : 0 };
-  });
-  let viewerPosition: number | null = null;
-  if (options.viewer) {
-    const viewerRating = await db.prepare("SELECT bp, wins, last_achieved_at AS achieved FROM ranked_ratings WHERE user_id = ?").bind(options.viewer.id).first<{ bp: number; wins: number; achieved: number }>();
-    if (viewerRating) {
-      const ahead = await db.prepare("SELECT COUNT(*) AS count FROM ranked_ratings JOIN users ON users.id = ranked_ratings.user_id LEFT JOIN account_bans ON account_bans.user_id = users.id WHERE account_bans.user_id IS NULL AND (ranked_ratings.bp > ? OR (ranked_ratings.bp = ? AND ranked_ratings.wins > ?) OR (ranked_ratings.bp = ? AND ranked_ratings.wins = ? AND ranked_ratings.last_achieved_at < ?))").bind(viewerRating.bp, viewerRating.bp, viewerRating.wins, viewerRating.bp, viewerRating.wins, viewerRating.achieved).first<{ count: number }>();
-      viewerPosition = Number(ahead?.count ?? 0) + 1;
-    }
-  }
-  return { entries, page, pageSize, total: Number(count?.count ?? 0), viewerPosition, viewerUserId: options.viewer?.id ?? null };
+  const binding = "%" + search.replace(/[\\%_]/g, "\\$&") + "%";
+  const standings = "WITH standings AS (SELECT users.id, users.display_name, users.faction, ranked_ratings.bp, ranked_ratings.wins, ranked_ratings.losses, ROW_NUMBER() OVER (ORDER BY bp DESC, wins DESC, last_achieved_at ASC, users.id ASC) AS position FROM ranked_ratings JOIN users ON users.id = ranked_ratings.user_id LEFT JOIN account_bans ON account_bans.user_id = users.id WHERE account_bans.user_id IS NULL)";
+  const where = search ? " WHERE display_name LIKE ? ESCAPE '\\' COLLATE NOCASE" : "";
+  const countStatement = db.prepare(standings + " SELECT COUNT(*) AS count FROM standings" + where);
+  const count = await (search ? countStatement.bind(binding) : countStatement).first<{ count: number }>();
+  const total = Number(count?.count ?? 0);
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
+  const statement = db.prepare(standings + " SELECT * FROM standings" + where + " ORDER BY position LIMIT ? OFFSET ?");
+  const result = await (search ? statement.bind(binding, pageSize, (page - 1) * pageSize) : statement.bind(pageSize, (page - 1) * pageSize)).all<Record<string, unknown>>();
+  const entry = (row: Record<string, unknown>) => {
+    const bp = Number(row.bp), wins = Number(row.wins), losses = Number(row.losses);
+    return { position: Number(row.position), userId: String(row.id), displayName: String(row.display_name), faction: String(row.faction), bp, rank: rankForBp(bp), wins, losses, winRate: wins + losses ? Math.round(wins / (wins + losses) * 100) : 0 };
+  };
+  const viewerRow = options.viewer ? await db.prepare(standings + " SELECT * FROM standings WHERE id = ?").bind(options.viewer.id).first<Record<string, unknown>>() : null;
+  const viewer = viewerRow ? entry(viewerRow) : null;
+  return { entries: (result.results ?? []).map(entry), page, pageSize, total, viewer, viewerPosition: viewer?.position ?? null, viewerUserId: options.viewer?.id ?? null };
 }

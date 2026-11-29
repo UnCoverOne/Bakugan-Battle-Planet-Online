@@ -11,7 +11,7 @@ test("public profile shows the continuous layout and only public information",as
   await expect(page.getByRole("heading",{name:"ProfileTester",exact:true})).toBeVisible({timeout:15000});
   await expect(page.getByText("Win seven battles.",{exact:true})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Battle Statistics"})).toBeVisible();
-  await expect(page.getByRole("link",{name:"Leaderboards"})).toHaveAttribute("href","/leaderboard");
+  await expect(page.getByRole("link",{name:"Leaderboard"})).toHaveAttribute("href","/leaderboard");
   await expect(page.getByRole("button",{name:"Edit Profile"})).toHaveCount(0);
   await expect(page.getByRole("link",{name:"Match Records",exact:true})).toHaveCount(0);
   const metrics=await page.locator("dl dt").evaluateAll(nodes=>nodes.map(node=>({text:node.textContent,y:node.getBoundingClientRect().y})));
@@ -33,6 +33,7 @@ test("own profile edit menu uses responsive navigation and restores focus",async
   const trigger=page.getByRole("button",{name:"Edit Profile",exact:true});
   await expect(trigger).toBeVisible({timeout:15000});
   await expect(page.getByRole("link",{name:"Match Records",exact:true})).toHaveAttribute("href","/profile/records");
+  await expect(page.getByRole("link",{name:"Leaderboard",exact:true})).toHaveAttribute("href","/leaderboard");
   await trigger.click();
   const dialog=page.getByRole("dialog",{name:"Edit Profile"});
   await expect(dialog).toBeVisible();
