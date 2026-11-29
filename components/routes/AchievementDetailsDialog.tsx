@@ -12,10 +12,10 @@ import styles from "./AchievementsScreen.module.css";
 
 export function AchievementProgress({achievement:a}:{achievement:Achievement}){
   const current=a.unlocked?a.target:Math.max(0,Math.min(a.target,a.current));
-  return <div className={styles.progressRow} data-completed={a.unlocked}>
+  return <span className={styles.progressRow} data-completed={a.unlocked}>
     <progress className={styles.progress} aria-label={a.name+" progress"} value={achievementFraction(a)} max={1}/>
     <span>{current} / {a.target}</span>
-  </div>;
+  </span>;
 }
 export function AchievementDetailsDialog({entry,achievements,showcaseIds,editable,onToggle,onReplace,onClose}:{
   entry:CatalogueEntry;achievements:Achievement[];showcaseIds:string[];editable:boolean;
@@ -69,7 +69,7 @@ export function AchievementDetailsDialog({entry,achievements,showcaseIds,editabl
         <button type="button" className="bb-button" onClick={()=>setReplace(false)}>Cancel</button>
       </div>:<>
         <div className={styles.detailIdentity}>
-          <span style={{color:ACHIEVEMENT_CATEGORY_DETAILS[a.category].color}}><AchievementCategoryIcon category={a.category} size={48}/></span>
+          <span style={{color:ACHIEVEMENT_CATEGORY_DETAILS[a.category].color}}><AchievementCategoryIcon category={a.category} width={48} height={48}/></span>
           <small>{a.category}</small><h3>{a.name}</h3>
           <span className={styles.detailStatus} data-completed={a.unlocked}>{a.unlocked&&<LucideIcon name="check" size={20}/>} {status}</span>
           <p>{a.description}</p>

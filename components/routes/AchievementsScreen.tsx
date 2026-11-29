@@ -56,7 +56,7 @@ export function AchievementsScreen({achievements,definitions,assignments,configu
     {configuration==="loading"?null:visible.length?<ul className={styles.list} aria-label="Achievements">
       {visible.map(({achievement:a,reward})=><li key={a.id}>
         <button type="button" className={styles.entry} onClick={()=>setSelectedId(a.id)} aria-label={"View achievement: "+a.name}>
-          <span className={styles.glyph} style={{color:ACHIEVEMENT_CATEGORY_DETAILS[a.category].color}}><AchievementCategoryIcon category={a.category} size={36}/></span>
+          <span className={styles.glyph} style={{color:ACHIEVEMENT_CATEGORY_DETAILS[a.category].color}}><AchievementCategoryIcon category={a.category} width={36} height={36}/></span>
           <span className={styles.entryBody}>
             <span className={styles.entryHeading}><strong>{a.name}</strong>{a.unlocked&&<span className={styles.success} title="Completed"><LucideIcon name="check" size={18}/><span className={styles.srOnly}>Completed</span></span>}{showcaseIds.includes(a.id)&&<span className={styles.showcased} title="Showcased on Profile"><LucideIcon name="star" size={16} fill="currentColor"/><span className={styles.srOnly}>Showcased on Profile</span></span>}</span>
             <span className={styles.requirement}>{a.description}</span>

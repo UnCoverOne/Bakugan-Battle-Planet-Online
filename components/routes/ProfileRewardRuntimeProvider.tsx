@@ -101,7 +101,7 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
     fetch("/api/profile-rewards", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? "Profile rewards unavailable.");
+        if (!response.ok || !Array.isArray(result.achievements) || !result.assignments || typeof result.assignments !== "object") throw new Error(result.error ?? "Profile rewards unavailable.");
         const nextDefinitions = normalizeAchievementDefinitions(result.achievements);
         const activeAchievementIds = new Set(nextDefinitions.map((item) => item.id));
         setDefinitions(nextDefinitions);
@@ -133,9 +133,12 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
   useEffect(() => {
     setProfile((current) => {
       const before = normalizeAchievementProgress(current.achievementProgress);
-      let nextProgress = observeAchievementDecks(before, decks);
-      const resultId = definitionsReady ? completedMatchKey(match) : null;
-      if (resultId) {
+      const resetTime = Date.parse(current.achievementResetAt ?? "");
+      const afterReset = (date: string | undefined) => !Number.isFinite(resetTime) || Date.parse(date ?? "") > resetTime;
+      let nextProgress = observeAchievementDecks(before, decks.filter((deck: {updatedAt:string}) => afterReset(deck.updatedAt)));
+      const resultId = definitionsAuthoritative ? completedMatchKey(match) : null;
+      const record = resultId ? history.find((item: {id:string;at:string}) => item.id === resultId) : undefined;
+      if (resultId && (!Number.isFinite(resetTime) || (record && afterReset(record.at)))) {
         const opponent = match?.players?.find((player: { id: string }) => player.id !== playerId);
         const rankedOpponent = opponent ? match?.ranked?.players?.[opponent.id] : null;
         const mode = match?.ranked ? "ranked" : online ? "casual" : "training";
@@ -155,7 +158,7 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
       if (JSON.stringify(before) === JSON.stringify(nextProgress)) return current;
       return { ...current, achievementProgress: nextProgress };
     });
-  }, [decks, definitionsReady, match, online, playerId, selectedDeck, setProfile, trainingEligibleAchievements]);
+  }, [decks, definitionsAuthoritative, history, match, online, playerId, profile.achievementResetAt, selectedDeck, setProfile, trainingEligibleAchievements]);
 
   // Completion timestamps are permanent. The current achievement namespace is
   // intentionally separate from older catalogues, so obsolete completion ids are
@@ -192,32 +195,30 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
 
   useEffect(() => {
     if (!definitionsAuthoritative) return;
-    const next = { ...profile };
-    let changed = false;
-
-    const titleRequirement = assignments.titles[profile.titleId] ?? null;
-    if (titleRequirement && !completedAchievementIds.has(titleRequirement)) {
-      next.titleId = PROFILE_TITLES[0].id;
-      changed = true;
-    }
-
-    const coverRequirement = assignments.covers[profile.coverId] ?? null;
-    if (coverRequirement && !completedAchievementIds.has(coverRequirement)) {
-      next.coverId = PROFILE_COVERS[0].id;
-      changed = true;
-    }
-
-    const avatarMatch = /^preset:([a-z0-9-]{1,120})$/i.exec(profile.avatar ?? "");
-    if (avatarMatch) {
-      const avatarRequirement = assignments.avatars[avatarMatch[1]] ?? null;
-      if (avatarRequirement && !completedAchievementIds.has(avatarRequirement)) {
-        next.avatar = "";
+    setProfile((current) => {
+      const next = { ...current };
+      let changed = false;
+      const titleRequirement = assignments.titles[current.titleId] ?? null;
+      if (titleRequirement && !completedAchievementIds.has(titleRequirement)) {
+        next.titleId = PROFILE_TITLES[0].id;
         changed = true;
       }
-    }
-
-    if (changed) setProfile(next);
-  }, [definitionsAuthoritative, assignments, completedAchievementIds, profile, setProfile]);
+      const coverRequirement = assignments.covers[current.coverId] ?? null;
+      if (coverRequirement && !completedAchievementIds.has(coverRequirement)) {
+        next.coverId = PROFILE_COVERS[0].id;
+        changed = true;
+      }
+      const avatarMatch = /^preset:([a-z0-9-]{1,120})$/i.exec(current.avatar ?? "");
+      if (avatarMatch) {
+        const avatarRequirement = assignments.avatars[avatarMatch[1]] ?? null;
+        if (avatarRequirement && !completedAchievementIds.has(avatarRequirement)) {
+          next.avatar = "";
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+  }, [definitionsAuthoritative, assignments, completedAchievementIds, profile.titleId, profile.coverId, profile.avatar, setProfile]);
 
   const value = useMemo<ProfileRewardState>(() => ({ achievements, definitions, assignments,
     configuration: definitionsAuthoritative ? "ready" : definitionsReady ? "fallback" : "loading",

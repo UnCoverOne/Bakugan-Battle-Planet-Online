@@ -28,6 +28,8 @@
 .dropdown{position:absolute;z-index:20;right:0;top:calc(100% + 4px);width:max-content;max-width:min(270px,calc(100vw - 32px));display:grid;padding:4px;background:var(--bb-nav);border:1px solid var(--bb-border);box-shadow:0 8px 24px var(--bb-nav-shadow-translucent)}
 .dropdown button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;min-height:44px;padding:8px 12px;border:0;border-radius:0;background:transparent;color:var(--bb-text);font:600 .95rem/1.2 var(--bb-font-interface);cursor:pointer}
 .dropdown button[aria-checked=true]{background:var(--bb-panel);color:var(--bb-focus)}
+.dropdown button>svg{flex:none}
+.dropdown button>span{min-width:0;overflow-wrap:anywhere}
 .list{list-style:none;padding:0;margin:0;border-top:1px solid var(--bb-border)}
 .list li{border-bottom:1px solid var(--bb-border)}
 .entry{display:grid;grid-template-columns:52px minmax(0,1fr) 20px;align-items:center;gap:16px;text-align:left;width:100%;min-width:0;padding:16px 10px;border:0;border-radius:0;background:transparent;color:var(--bb-text);cursor:pointer}

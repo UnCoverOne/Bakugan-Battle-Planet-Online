@@ -54,12 +54,13 @@ function ProfileOwner({achievementPage}:{achievementPage:boolean}){
   },[authUser?.id,achievementPage]);
   const update=(patch:Partial<typeof profile>,message:string)=>{setProfile((current:typeof profile)=>({...current,...patch}));notify(message);};
   const toggleAchievement=(achievement:(typeof achievements)[number])=>{
-    if(!achievement.unlocked)return;
+    if(configuration!=="ready"||!achievement.unlocked)return;
     const result=toggleShowcaseId(showcasedAchievementIds,achievement.id);
     if(result.reachedLimit){notify("Choose up to "+PROFILE_SHOWCASE_LIMIT+" achievements.");return;}
     update({showcaseAchievementIds:result.ids},"Achievement showcase updated");
   };
   const replaceShowcase=(achievementId:string,replaceId:string)=>{
+    if(configuration!=="ready")return false;
     const ids=replaceAchievementShowcase(showcasedAchievementIds,achievementId,replaceId,completedAchievementIds,PROFILE_SHOWCASE_LIMIT);
     if(!ids)return false;
     update({showcaseAchievementIds:ids},"Achievement showcase updated");return true;
@@ -90,7 +91,7 @@ function ProfileOwner({achievementPage}:{achievementPage:boolean}){
     {menu==="edit"&&<EditProfileMenu onClose={()=>setMenu(null)} panels={{"Profile Picture":picture,Banner:banners,Title:titles,Faction:factionPicker}}/>}
     {menu==="achievements"&&<ProfileDialog title="Achievements" onClose={()=>setMenu(null)}>
       <p className={styles.empty}>{unifiedProfile.showcaseAchievements.length}/{PROFILE_SHOWCASE_LIMIT} showcased</p>
-      <div className={styles.rewardList}>{achievements.map(achievement=><button type="button" key={achievement.id} disabled={!achievement.unlocked||(!showcasedAchievementIds.includes(achievement.id)&&unifiedProfile.showcaseAchievements.length>=PROFILE_SHOWCASE_LIMIT)} aria-pressed={Boolean(showcasedAchievementIds.includes(achievement.id))} onClick={()=>toggleAchievement(achievement)}><AchievementCategoryIcon category={achievement.category}/><span><strong>{achievement.name}</strong><small>{achievement.description}</small></span>{showcasedAchievementIds.includes(achievement.id)?<LucideIcon name="check"/>:!achievement.unlocked?<LucideIcon name="lock"/>:null}</button>)}</div>
+      <div className={styles.rewardList}>{achievements.map(achievement=><button type="button" key={achievement.id} disabled={configuration!=="ready"||!achievement.unlocked||(!showcasedAchievementIds.includes(achievement.id)&&unifiedProfile.showcaseAchievements.length>=PROFILE_SHOWCASE_LIMIT)} aria-pressed={Boolean(showcasedAchievementIds.includes(achievement.id))} onClick={()=>toggleAchievement(achievement)}><AchievementCategoryIcon category={achievement.category}/><span><strong>{achievement.name}</strong><small>{achievement.description}</small></span>{showcasedAchievementIds.includes(achievement.id)?<LucideIcon name="check"/>:!achievement.unlocked?<LucideIcon name="lock"/>:null}</button>)}</div>
       <Link className={styles.sectionAction} href="/profile/achievements" onClick={()=>setMenu(null)}>View all achievements <LucideIcon name="chevron-right" size={16}/></Link>
     </ProfileDialog>}
     {menu==="deck"&&<ProfileDialog title="Select Deck" onClose={()=>setMenu(null)}>
