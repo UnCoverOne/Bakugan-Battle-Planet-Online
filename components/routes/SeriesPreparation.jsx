@@ -10,12 +10,13 @@ import {
 } from "../game-screen-v2/matchStore";
 import { useAppFields } from "../application/AppProvider";
 import { useLobbySession } from "../application/LobbySessionProvider";
+import {useRouter} from "next/navigation";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { LobbyDeckArtwork, LobbyDeckDetails } from "./LobbyDeckPicker";
 import { LobbyWorkspace } from "./LobbyWorkspace";
 import styles from "./ManagedLobby.module.css";
 
-export function SeriesPreparation() {
+export function SeriesPreparation({inLobby=false,membershipId}={}) {
   useMatchTransport();
   const { match, playerId, online } = useMatchSelector(state => ({
     match: state.match, playerId: state.playerId, online: state.online,
@@ -24,13 +25,14 @@ export function SeriesPreparation() {
   if (!match || !playerId || match.phase !== "lobby") return null;
   return (
     <PreparationStage key={`${match.id}:${match.gameNumber}:${ranked?.stage ?? "ready"}`}
-      match={match} playerId={playerId} online={online} ranked={ranked} />
+      match={match} playerId={playerId} online={online} ranked={ranked} inLobby={inLobby} membershipId={membershipId} />
   );
 }
 
-function PreparationStage({ match, playerId, online, ranked }) {
+function PreparationStage({ match, playerId, online, ranked, inLobby, membershipId }) {
   const { authUser } = useAppFields(["authUser"]);
-  const { returnToLobby } = useLobbySession();
+  const session=useLobbySession(),{returnToLobby}=session;
+  const router=useRouter();
   const [choice, setChoice] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -63,7 +65,9 @@ function PreparationStage({ match, playerId, online, ranked }) {
       }
       if (!current.online) {
         const command = apiActionToCommand(action, payload);
-        publishMatch(dispatchLocalGameCommand(current.match, playerId, command, authUser?.id ?? playerId));
+        const next=dispatchLocalGameCommand(current.match, playerId, command, authUser?.id ?? playerId);
+        publishMatch(next);
+        if(inLobby&&next.phase!=="lobby"&&next.phase!=="result")router.replace("/play/match");
         return;
       }
       const request = async (snapshot) => {
@@ -96,6 +100,7 @@ function PreparationStage({ match, playerId, online, ranked }) {
         }
       }
       if (!attempt.response.ok) throw new Error(attempt.result.error || "Game command failed.");
+      if(inLobby&&attempt.result.state?.phase!=="lobby"&&attempt.result.state?.phase!=="result")router.replace("/play/match");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Game command failed.");
     } finally {
@@ -124,9 +129,9 @@ function PreparationStage({ match, playerId, online, ranked }) {
           <h1 id="series-preparation-title" aria-live="polite">{title}</h1>
           <p className={styles.gameLabel}>{ranked ? "Ranked · " : ""}Game {gameNumber}</p>
         </div>
-        <button className={styles.leave} type="button" onClick={() => void returnToLobby()}>
+        {inLobby?<button className={styles.leave} type="button" disabled={session.busy} onClick={()=>{if(window.confirm("Leave the lobby and end the active series?"))void session.command({action:"leave",membershipId});}}>Leave lobby</button>:<button className={styles.leave} type="button" onClick={() => void returnToLobby()}>
           <LucideIcon name="arrow-left" size={16} /> Return to Lobby
-        </button>
+        </button>}
       </header>
       <LobbyWorkspace actions={action} systemOnly={!online}>
         <ul className={styles.seriesScore} aria-label="Series score">

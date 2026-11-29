@@ -117,7 +117,7 @@ function participantSummary(
   return {
     id: replay.replayId,
     replayId: replay.replayId,
-    result: !state.winner ? "Draw" : state.winner === playerId ? "Victor" : "Defeat",
+    result: state.seriesEnd?.outcome==="cancelled"?"Cancelled":state.seriesEnd?.outcome==="abandoned"?"Abandoned":!state.winner ? "Draw" : state.winner === playerId ? "Victor" : "Defeat",
     opponent: opponent?.name ?? "Opponent",
     opponentUserId,
     score: `${localScore}–${opponentScore}`,

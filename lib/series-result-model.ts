@@ -4,7 +4,7 @@ import { rankForBp, rankProgress, type RankedSettlement } from "./ranked";
 export type ResultSnapshot = {
   id:string; format?:string; mode?:string; rulesFormat?:string; meta?:string;
   series?:Record<string,number>; winner?:string; reason?:string; seriesEnd?:SeriesEnd;
-  players?:{id:string;name:string;faction?:string;userId?:string}[];
+  players?:{id:string;name:string;faction?:string;avatar?:string;userId?:string}[];
   games?:CompletedGame[]; rounds?:number; settlement?:RankedSettlement; recordId?:string;
 };
 export function buildSeriesResult(snapshot:ResultSnapshot,playerId:string){
@@ -17,7 +17,9 @@ export function buildSeriesResult(snapshot:ResultSnapshot,playerId:string){
   const before=win?settlement!.winnerBefore:loss?settlement!.loserBefore:null;
   const after=win?settlement!.winnerAfter:loss?settlement!.loserAfter:null;
   const progression=before!==null&&after!==null&&Number.isFinite(before)&&Number.isFinite(after)?{before,after,delta:after-before,previousRank:rankForBp(before),...rankProgress(after)}:null;
-  const games=(snapshot.games??[]).map(game=>({number:game.number,outcome:game.outcome==="winner"?(game.winnerId===playerId?"victory":"defeat"):game.outcome,reason:game.reason}));
-  return {seriesId:snapshot.id,outcome,reason:end.reason??snapshot.reason,mode:snapshot.mode,format:snapshot.format,rulesFormat:snapshot.rulesFormat,meta:snapshot.meta,participants,games,rounds:snapshot.rounds,progression,recordId:snapshot.recordId};
+  const games=(Array.isArray(snapshot.games)?snapshot.games:[]).map(game=>({number:game.number,outcome:game.outcome==="winner"?(game.winnerId===playerId?"victory":"defeat"):game.outcome,reason:game.reason}));
+  const wins=Object.values(snapshot.series??{}).reduce((sum,n)=>sum+(Number.isSafeInteger(n)&&n>=0?n:0),0);
+  const gamesComplete=games.filter(g=>g.outcome==="victory"||g.outcome==="defeat").length===wins&&games.every((g,i)=>g.number===i+1);
+  return {seriesId:snapshot.id,outcome,reason:end.reason??snapshot.reason,mode:snapshot.mode,format:snapshot.format,rulesFormat:snapshot.rulesFormat,meta:snapshot.meta,participants,games,gamesComplete,rounds:snapshot.rounds,progression,recordId:snapshot.recordId};
 }
 export type SeriesResult=ReturnType<typeof buildSeriesResult>;

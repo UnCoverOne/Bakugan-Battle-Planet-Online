@@ -4,6 +4,7 @@ import {
   beginCorePlacement,
   cloneMatch,
   concedeMatch,
+  completeMatch,
   createMatch,
   discardToHandLimit,
   energizeCard,
@@ -169,11 +170,19 @@ function dispatchCommand(input: MatchState, actorId: string, command: GameComman
       }
       const state = cloneMatch(input);
       const reason = command.reason === "expired" ? "Opponent lobby membership expired" : "Opponent left the lobby";
-      // A series forfeiture is not a game victory. Preserve the actual score.
+      if (command.preserveScore) {
+        // Clear the same terminal gameplay fields as a normal result, without recording a game win.
+        const scores = {...state.series}, games = state.completedGames, log = [...state.log];
+        if (state.phase !== "result") completeMatch(state,winner.id,reason);
+        state.series = scores; if(games)state.completedGames=games;else delete state.completedGames; state.log = log;
+        state.seriesEnd = { outcome: "winner", winnerId: winner.id, reason };
+      } else {
+        // Historical journal commands retain their original semantics. New live departures always set preserveScore.
+        if (state.phase !== "result") completeMatch(state,winner.id,reason);
+        state.series[winner.id] = input.format === "bo3" ? 2 : 1;
+        delete state.seriesEnd; delete state.completedGames;
+      }
       state.phase = "result";
-      state.seriesEnd = { outcome: "winner", winnerId: winner.id, reason };
-      state.priority = ""; state.passes = []; state.batch = []; state.triggerOrders = [];
-      state.pendingChoice = undefined; state.pendingReroll = undefined; state.undoWindow = undefined;
       state.winner = winner.id;
       state.resultReason = reason;
       state.stepLabel = "Series forfeited";

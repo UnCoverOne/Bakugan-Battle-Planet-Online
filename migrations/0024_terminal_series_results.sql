@@ -59,3 +59,7 @@ JOIN lobby_series_seats s ON s.series_id=b.id JOIN lobby_memberships m ON m.id=s
 INSERT OR IGNORE INTO lobby_terminal_results
 SELECT t.id,t.membership_id,t.identity_key,t.membership_id,json_object('id',json_extract(t.state_json,'$.id'),'format',json_extract(t.state_json,'$.format'),'mode','training','rulesFormat',json_extract(t.state_json,'$.lobbyRulesFormat'),'meta',json_extract(t.state_json,'$.lobbyMeta'),'series',json_extract(t.state_json,'$.series'),'winner',json_extract(t.state_json,'$.winner'),'reason',json_extract(t.state_json,'$.resultReason'),'seriesEnd',CASE WHEN t.status='abandoned' THEN json_object('outcome','abandoned','reason','Training series abandoned') ELSE json_extract(t.state_json,'$.seriesEnd') END,'games',json_extract(t.state_json,'$.completedGames'),'settlement',json_extract(t.state_json,'$.ranked.settlement'),'rounds',(SELECT COUNT(*) FROM json_each(t.state_json,'$.log') WHERE json_extract(value,'$.message') GLOB 'Turn [0-9]* began.*'),'players',json((SELECT json_group_array(json_object('id',json_extract(p.value,'$.id'),'name',json_extract(p.value,'$.name'),'faction',json_extract(p.value,'$.faction'))) FROM json_each(t.state_json,'$.players') p)))
 FROM lobby_training_series t WHERE t.status IN ('completed','abandoned');
+
+-- Account deletion also removes that account's participant result access.
+CREATE TRIGGER lobby_terminal_result_account_deleted AFTER DELETE ON users
+BEGIN DELETE FROM lobby_terminal_results WHERE identity_key='account:'||OLD.id; END;

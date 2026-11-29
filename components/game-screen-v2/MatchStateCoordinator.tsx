@@ -49,11 +49,14 @@ export function MatchStateCoordinator(){
       router.replace("/play/result?seriesId="+encodeURIComponent(match.id)+"&fresh=1");
     }else{
       void (async()=>{
-        if(!playerId||!(match.resultAcknowledgedBy??[]).includes(playerId))await nextSeriesGame();
-        const latest=readMatchStore().match;
+        const acknowledged=Boolean(playerId&&(match.resultAcknowledgedBy??[]).includes(playerId));
+        const next=acknowledged?match:await nextSeriesGame();
+        if(next)publishMatch(next);
+        const latest=next??readMatchStore().match;
         if(latest?.id===match.id&&latest.phase==="result"&&!(latest.resultAcknowledgedBy??[]).includes(playerId??"")){
           handled.current="";setError("Could not return to the lobby.");return;
         }
+        if(latest&&isCompletedSeriesResult(latest)){router.replace("/play/result?seriesId="+encodeURIComponent(latest.id)+"&fresh=1");return;}
         await session.returnToLobby();
       })().catch(()=>{handled.current="";setError("Could not return to the lobby.");});
     }

@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import {useSearchParams} from "next/navigation";
 import {useLobbySession} from "../application/LobbySessionProvider";
@@ -18,13 +18,15 @@ const outcomeLabels={victory:"Victory",defeat:"Defeat",draw:"Draw",cancelled:"Ca
 
 function Progression({progression:p,seriesId,fresh}){
   const reduced=useReducedMotion();
-  const [reveal,setReveal]=useState(false);
+  const [reveal,setReveal]=useState(false),start=useRef(null);
   useEffect(()=>{
-    if(!fresh||reduced||p.previousRank===p.rank)return;
+    if(!fresh||reduced||window.matchMedia("(prefers-reduced-motion: reduce)").matches||p.previousRank===p.rank){setReveal(false);return;}
     const key="bb-series-promotion:"+seriesId;
-    try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"1");}catch{return;}
+    if(start.current===null){try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"1");}catch{return;}start.current=Date.now();}
+    const remaining=2600-(Date.now()-start.current);
+    if(remaining<=0){setReveal(false);return;}
     setReveal(true);
-    const timer=setTimeout(()=>setReveal(false),2600);
+    const timer=setTimeout(()=>setReveal(false),remaining);
     return ()=>clearTimeout(timer);
   },[seriesId,fresh,reduced,p.previousRank,p.rank]);
   const floor=p.nextRankAt===null?1600:p.nextRankAt-p.interval;
@@ -39,13 +41,13 @@ function Progression({progression:p,seriesId,fresh}){
   </section>;
 }
 function Participant({player}){
-  const contents=<><span className={styles.portrait} data-faction={player.faction}><ProfileAvatar className={styles.avatar} profile={{name:player.name??"Brawler",avatar:""}}/></span><strong>{player.name??"Brawler"}</strong>{FACTION_SYMBOLS[player.faction]&&<OriginalImage src={FACTION_SYMBOLS[player.faction]} alt={player.faction} width="20" height="20"/>}</>;
+  const contents=<><span className={styles.portrait} data-faction={player.faction}><ProfileAvatar className={styles.avatar} profile={{name:player.name??"Brawler",avatar:player.avatar??""}}/></span><strong>{player.name??"Brawler"}</strong>{FACTION_SYMBOLS[player.faction]&&<OriginalImage src={FACTION_SYMBOLS[player.faction]} alt={player.faction} width="20" height="20"/>}</>;
   return player.userId?<Link className={styles.participant} href={"/brawlers/"+encodeURIComponent(player.userId)}>{contents}</Link>:<div className={styles.participant}>{contents}</div>;
 }
 
 export function ManagedSeriesResult(){
   const params=useSearchParams();
-  const {recovery,unavailable}=useLobbySession();
+  const {recovery}=useLobbySession();
   const {history,authUser}=useAppFields(["history","authUser"]);
   const seriesId=params.get("seriesId")??(recovery.status==="member"?recovery.lobby.previousSeriesId:null);
   const fresh=params.get("fresh")==="1";
@@ -72,12 +74,12 @@ export function ManagedSeriesResult(){
   const hasLobby=recovery.status==="member";
   const back=hasLobby?"/play/lobby":"/play";
   const backLabel=hasLobby?"Return to Lobby":"Return to Play";
-  const record=data&&history?.find(record=>record.id===data.seriesId||record.id===data.seriesId+"-"+(data.games.at(-1)?.number??1));
+  const recordId=data&&(data.recordId??history?.find(record=>record.id===data.seriesId||record.id===data.seriesId+"-"+(data.games.at(-1)?.number??1))?.id);
   if(!data)return <section className={styles.screen}><h1>Match Result</h1><p role={error?"alert":"status"}>{error||(!seriesId&&recovery.status!=="checking"?"No terminal series available.":"Recovering result…")}</p>{seriesId&&!loading&&<button className="bb-button" onClick={()=>setAttempt(n=>n+1)}>Retry</button>}<Link className="bb-button" href={back}>{backLabel}</Link></section>;
   const players=data.participants,scoreAvailable=players.length>0&&players.every(p=>p.score!==null);
   return <section className={styles.screen} data-outcome={data.outcome}>
     <header className={styles.heading}>
-      <div className={styles.metadata}>{[label(data.mode),formatName(data.format)].filter(Boolean).join(" · ")}</div>
+      <div className={styles.metadata}>{[label(data.mode),formatName(data.format),label(data.rulesFormat)].filter(Boolean).join(" · ")}</div>
       <h1>{outcomeLabels[data.outcome]??"Series ended"}</h1>
       {data.reason&&<p>{data.reason}</p>}
     </header>
@@ -86,8 +88,8 @@ export function ManagedSeriesResult(){
       <div className={styles.score}>{scoreAvailable&&<strong aria-label={players[0].name+" "+players[0].score+", "+players[1].name+" "+players[1].score}>{players[0].score}<span>:</span>{players[1].score}</strong>}{Number.isFinite(data.rounds)&&data.rounds>0&&<small>{data.rounds} {data.rounds===1?"round":"rounds"}</small>}</div>
       <Participant player={players[1]}/>
     </div>:<div className={styles.participantList}>{players.map(p=><div key={p.id}><Participant player={p}/>{p.score!==null&&<strong>{p.score}</strong>}</div>)}</div>}
-    {data.games.length>1&&<details className={styles.games}><summary aria-label="Completed game outcomes"><span className={styles.markers}>{data.games.slice(0,24).map(g=><span key={g.number} title={"Game "+g.number+" · "+g.outcome} data-outcome={g.outcome}>{g.outcome==="victory"?"W":g.outcome==="defeat"?"L":g.outcome==="draw"?"D":"–"}</span>)}{data.games.length>24&&<span>+{data.games.length-24}</span>}</span><LucideIcon name="chevron-down" size={16}/></summary><ol>{data.games.map(g=><li key={g.number}>Game {g.number} · {outcomeLabels[g.outcome]??g.outcome}{g.reason?" · "+g.reason:""}</li>)}</ol></details>}
+    {data.games.length>1&&data.gamesComplete&&<details className={styles.games}><summary aria-label="Completed game outcomes"><span className={styles.markers}>{data.games.slice(0,24).map(g=><span key={g.number} title={"Game "+g.number+" · "+g.outcome} data-outcome={g.outcome}>{g.outcome==="victory"?"W":g.outcome==="defeat"?"L":g.outcome==="draw"?"D":"–"}</span>)}{data.games.length>24&&<span>+{data.games.length-24}</span>}</span><LucideIcon name="chevron-down" size={16}/></summary><ol>{data.games.map(g=><li key={g.number}>Game {g.number} · {outcomeLabels[g.outcome]??g.outcome}{g.reason?" · "+g.reason:""}</li>)}</ol></details>}
     {data.progression&&<Progression key={seriesId} progression={data.progression} seriesId={seriesId} fresh={fresh}/>}
-    <div className={styles.actions}>{record&&<Link className="bb-button" href={"/profile/records/"+encodeURIComponent(record.id)}>Match Record</Link>}<Link className="bb-button bb-button--primary" href={back}>{backLabel}<LucideIcon name="chevron-right" size={18}/></Link></div>
+    <div className={styles.actions}>{recordId&&<Link className="bb-button" href={"/profile/records/"+encodeURIComponent(recordId)}>Match Record</Link>}<Link className="bb-button bb-button--primary" href={back}>{backLabel}<LucideIcon name="chevron-right" size={18}/></Link></div>
   </section>;
 }

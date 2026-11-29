@@ -22,9 +22,7 @@ export function isCompletedSeriesResult(match: MatchResultSnapshot | null | unde
 }
 
 export function isSeriesIntermissionResult(match: MatchResultSnapshot | null | undefined) {
-  if (match?.phase !== "result" || isCompletedSeriesResult(match) || !match.winner || match.format !== "bo3") return false;
-  const wins = Math.max(0, ...Object.values(match.series ?? {}).map(Number));
-  return wins > 0 && wins < 2;
+  return Boolean(match?.phase === "result" && !isCompletedSeriesResult(match) && match.winner);
 }
 
 /** Stable identity for a fully completed match series. */

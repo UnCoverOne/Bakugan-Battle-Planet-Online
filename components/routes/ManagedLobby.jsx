@@ -1,6 +1,10 @@
 "use client";
 
 import {useEffect,useRef,useState} from "react";
+import {useRouter} from "next/navigation";
+import {SeriesPreparation} from "./SeriesPreparation";
+import {primeMatchStore,useMatchSelector,useMatchTransport} from "../game-screen-v2/matchStore";
+import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import Link from "next/link";
 import {useLobbySession} from "../application/LobbySessionProvider";
 import {useAppFields} from "../application/AppProvider";
@@ -55,9 +59,11 @@ function RuleField({label,value,editable,children,onChange,disabled=false}){
     <span className={styles.ruleValue}>{value}</span>}</label>;
 }
 export function ManagedLobby(){
-  const session=useLobbySession(),{decks,profile}=useAppFields(["decks","profile"]);
+  const session=useLobbySession(),{decks,profile,match,online,playerId,matchCapability,matchControllerId}=useAppFields(["decks","profile","match","online","playerId","matchCapability","matchControllerId"]);
   const r=session.recovery,room=r.lobby,p=r.preparation;
   const own=p?.seats.find(s=>s.own),active=Boolean(room?.currentSeriesId),host=room?.hostMemberId===r.membership?.id;
+  const localSeries=Boolean(active&&match?.id===room.currentSeriesId&&session.claimedSeries===room.currentSeriesId);
+  const intermission=localSeries&&(match.phase==="result"&&!isCompletedSeriesResult(match)||match.phase==="lobby"&&((match.completedGames?.length??0)>0||Object.values(match.series).some(n=>n>0)));
   const [picker,setPicker]=useState(null),[localError,setLocalError]=useState(""),[copyState,setCopyState]=useState(""),[pending,setPending]=useState(null);
   const syncKey=useRef(""),copyTimer=useRef(null),inFlight=useRef(false),startId=useRef(null);
   useEffect(()=>{
@@ -70,6 +76,7 @@ export function ManagedLobby(){
   useEffect(()=>{setPicker(null);setLocalError("");setCopyState("");startId.current=null;},[r.membership?.id]);
   useEffect(()=>{if(active)setPicker(null);},[active]);
   useEffect(()=>()=>clearTimeout(copyTimer.current),[]);
+  if(intermission)return <LobbyIntermission match={match} online={online} playerId={playerId} capability={matchCapability} controllerId={matchControllerId} membershipId={r.membership.id}/>;
   if(!room||!p||!own)return <section className={styles.lobby}><h1>RESTORING LOBBY</h1><button className={styles.secondary} onClick={()=>void session.refresh()}>Refresh</button></section>;
   const busy=session.busy||Boolean(pending)||session.unavailable;
   const send=async(action,extra={})=>{
@@ -134,4 +141,24 @@ export function ManagedLobby(){
       limit={count} slot={picker} busy={busy} error={localError} onCancel={()=>{setPicker(null);setLocalError("");}}
       onConfirm={async selected=>{if(await send("select-decks",{decks:selected}))setPicker(null);}}/>}
   </section>;
+}
+
+function LobbyIntermission({match,online,playerId,capability,controllerId,membershipId}){
+  const router=useRouter(),session=useLobbySession();
+  const {nextSeriesGame}=useAppFields(["nextSeriesGame"]);
+  const current=useMatchSelector(s=>s.match);
+  const attempted=useRef("");
+  const [error,setError]=useState("");
+  useEffect(()=>{primeMatchStore({route:"lobby",match,online,playerId,capability,controllerId});},[match,online,playerId,capability,controllerId]);
+  useMatchTransport();
+  const state=current?.id===match.id&&current.version>=match.version?current:match;
+  useEffect(()=>{
+    if(state.phase!=="result"||isCompletedSeriesResult(state)||!playerId||(state.resultAcknowledgedBy??[]).includes(playerId))return;
+    const key=state.id+":"+state.gameNumber;
+    if(attempted.current===key)return;
+    attempted.current=key;
+    void nextSeriesGame().then(next=>{if(next)primeMatchStore({match:next});else{attempted.current="";setError("Could not acknowledge the completed game.");}}).catch(()=>{attempted.current="";setError("Could not acknowledge the completed game.");});
+  },[state,playerId,nextSeriesGame]);
+  if(state.phase==="lobby")return <SeriesPreparation inLobby membershipId={membershipId}/>;
+  return <section className={styles.lobby}><h1>Series intermission</h1><p role="status">{error||"Waiting for the next game."}</p>{error&&<button className="bb-button" onClick={()=>{setError("");attempted.current="";void nextSeriesGame();}}>Retry</button>}<button className={styles.leave} disabled={session.busy} onClick={()=>{if(window.confirm("Leave the lobby and end the active series?"))void session.command({action:"leave",membershipId});}}>Leave lobby</button></section>;
 }

@@ -117,7 +117,7 @@ export async function resolveManagedDepartures(database: D1Database, code: strin
   if (state.id !== binding.id) throw new ConflictError("Series identity changed.");
   if (!isCompletedSeriesResult(state)) {
     const commandId = `lobby-forfeit:${departure.membership_id}:${binding.id}`;
-    const command: CommandEnvelope["command"] = { type: "FORFEIT_SERIES", playerId: departure.player_id, reason: departure.reason };
+    const command: CommandEnvelope["command"] = { type: "FORFEIT_SERIES", playerId: departure.player_id, reason: departure.reason, preserveScore: true };
     const envelope: CommandEnvelope = { commandId, gameId: state.id, actorId: "system", expectedVersion: state.version,
       issuedAt: departure.requested_at, randomSeed: secureMatchCapability(32), requestHash: await digestMatchCapability(JSON.stringify(command)), command };
     const result = reduceMatch(state, envelope);

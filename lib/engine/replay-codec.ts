@@ -217,6 +217,9 @@ export function createReplayRecording(state: MatchState): ReplayRecording {
 function canonicalStateForHash(state: MatchState) {
   const copy = cloneMatch(state) as EngineBackedMatchState;
   delete copy[ENGINE_METADATA_KEY];
+  // Terminal summaries are derived presentation metadata, not battlefield state.
+  delete copy.seriesEnd;
+  delete copy.completedGames;
   // Online persistence deliberately prunes the legacy text log while replay
   // reconstruction replays the complete command journal. The log is an audit
   // surface, not battlefield state, so retention must not invalidate an
@@ -243,6 +246,9 @@ function canonicalStateForHash(state: MatchState) {
 function legacyCanonicalStateForHash(state: MatchState) {
   const copy = cloneMatch(state) as EngineBackedMatchState;
   delete copy[ENGINE_METADATA_KEY];
+  // Terminal summaries are derived presentation metadata, not battlefield state.
+  delete copy.seriesEnd;
+  delete copy.completedGames;
   for (const player of copy.players) {
     player.connected = true;
     player.lastSeen = 0;
