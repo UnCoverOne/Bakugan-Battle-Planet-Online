@@ -27,6 +27,7 @@ export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:strin
   const candidates=useMemo(()=>active&&!records.some(record=>record.id===active.id)?[...records,active]:records,[active,records]);
   const {serverIds,localIds}=useRecordReplayAvailability(authUser?.id,candidates);
   const visible=visibleMatchRecords(records,mode);
+  const playbackRecord=useMemo(()=>active,[active]);
   const returnHref=matchRecordsHref(mode);
   const heading=useRef<HTMLHeadingElement>(null);
   const opened=useRef<string|null>(null);
@@ -44,12 +45,7 @@ export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:strin
   const watch=(id:string)=>router.push(matchRecordsHref(mode,id,true),{scroll:false});
   // Do not display a prior account's cached replay or stale selection.
   if(!authUser||!accountDataReady)return <div className={styles.route}><p role="status">Loading match records…</p></div>;
-  if(playback&&active){
-    const status=replayAvailability(active,serverIds,localIds);
-    // Retained legacy logs are rendered without trying an expired archive again.
-    const playbackRecord=status==="log"?{...active,replayStorage:"legacy" as const}:active;
-    return <ReplayTheatre key={authUser.id+":"+active.id} record={playbackRecord} onBack={close}/>;
-  }
+  if(playback&&playbackRecord)return <ReplayTheatre key={authUser.id+":"+playbackRecord.id} record={playbackRecord} onBack={close}/>;
   return <div className={styles.route}>
     <header className={styles.header}><h1 ref={heading} tabIndex={-1}>Match Records</h1><span className={styles.counter} role="status">{visible.length} {visible.length===1?"record":"records"}</span></header>
     <nav className={styles.modes} aria-label="Match modes">

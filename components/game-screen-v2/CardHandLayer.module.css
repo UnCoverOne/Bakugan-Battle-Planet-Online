@@ -147,3 +147,11 @@
     transform: translate(-50%, 20%);
   }
 }
+
+
+/* Fixed replay HUD must not cover the hands; portrait live geometry already
+ * reserves a larger margin and is intentionally left unchanged. */
+@media (min-width:761px), (orientation:landscape) {
+  :global([data-replay-viewer]) .opponentHandLayer{top:var(--replay-header-height,44px)}
+  :global([data-replay-viewer]) .playerHandLayer{bottom:var(--replay-footer-height,68px)}
+}

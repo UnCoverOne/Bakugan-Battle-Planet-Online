@@ -888,3 +888,16 @@
   .zoneLabel {
   }
 }
+
+
+/* Replay reserves edge space for the compact HUD without changing live play. */
+@media (min-width:761px), (orientation:landscape) {
+  .replayScreen{inset:var(--replay-header-height,44px) 0 var(--replay-footer-height,68px);width:100%;height:auto}
+  .replayScreen .playArea{width:min(90vw,calc((100dvh - var(--replay-header-height,44px) - var(--replay-footer-height,68px))*1.8));height:auto;max-height:100%}
+}
+@media (min-width:761px) and (max-width:1100px) {
+  .replayScreen .playArea{width:min(96vw,calc((100dvh - var(--replay-header-height,44px) - var(--replay-footer-height,68px))*1.33333))}
+}
+@media (max-width:760px) and (orientation:landscape) {
+  .replayScreen .playArea{width:100%;height:100%;max-height:100%}
+}
