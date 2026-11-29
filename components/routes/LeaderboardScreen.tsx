@@ -99,7 +99,7 @@ export function LeaderboardScreen() {
             return <tr key={entry.userId} ref={own ? viewerRow : undefined} tabIndex={own ? -1 : undefined} data-viewer={own || undefined}>
               <td className={styles.position} data-position={entry.position}>{entry.position.toLocaleString("en-GB")}</td>
               <td className={styles.brawler}>
-                <PlayerPreview userId={entry.userId} displayName={entry.displayName} rankedStats/>
+                <PlayerPreview userId={entry.userId} displayName={entry.displayName} rankedStats>
                   <span className={styles.identity}>
                     <ProfileAvatar profile={{ name: entry.displayName, avatar: "" }} className={styles.avatar}/>
                     {FACTION_SYMBOLS[entry.faction] && <OriginalImage src={FACTION_SYMBOLS[entry.faction]} alt={entry.faction} width="18" height="18" className={styles.faction}/>}
