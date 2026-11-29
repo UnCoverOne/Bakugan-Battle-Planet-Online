@@ -49,6 +49,8 @@ export function ManagedSeriesResult(){
   const params=useSearchParams();
   const {recovery}=useLobbySession();
   const {history,authUser}=useAppFields(["history","authUser"]);
+  const identity=authUser?.id??"guest";
+  const reduced=useReducedMotion();
   const seriesId=params.get("seriesId")??(recovery.status==="member"?recovery.lobby.previousSeriesId:null);
   const fresh=params.get("fresh")==="1";
   const [result,setResult]=useState(null),[error,setError]=useState(""),[attempt,setAttempt]=useState(0),[loading,setLoading]=useState(true);
@@ -60,7 +62,7 @@ export function ManagedSeriesResult(){
       for(let i=0;i<8;i++){
         const response=await fetch("/api/lobby/result?seriesId="+encodeURIComponent(seriesId),{cache:"no-store",signal:controller.signal});
         const data=await response.json();
-        if(response.ok&&data.result?.seriesId===seriesId){if(!controller.signal.aborted){setResult(data.result);setLoading(false);}return;}
+        if(response.ok&&data.result?.seriesId===seriesId){if(!controller.signal.aborted){setResult({identity,data:data.result});setLoading(false);}return;}
         if(response.status!==404||!fresh)throw Error(data.error||"Result unavailable.");
         await new Promise(resolve=>setTimeout(resolve,750));
         if(controller.signal.aborted)return;
@@ -69,15 +71,15 @@ export function ManagedSeriesResult(){
     };
     void recover().catch(cause=>{if(!controller.signal.aborted){setError(cause.message||"Result unavailable.");setLoading(false);}});
     return ()=>controller.abort();
-  },[seriesId,attempt,fresh,authUser?.id]);
-  const data=result?.seriesId===seriesId?result:null;
+  },[seriesId,attempt,fresh,identity]);
+  const data=result?.identity===identity&&result.data?.seriesId===seriesId?result.data:null;
   const hasLobby=recovery.status==="member";
   const back=hasLobby?"/play/lobby":"/play";
   const backLabel=hasLobby?"Return to Lobby":"Return to Play";
   const recordId=data&&(data.recordId??history?.find(record=>record.id===data.seriesId||record.id===data.seriesId+"-"+(data.games.at(-1)?.number??1))?.id);
   if(!data)return <section className={styles.screen}><h1>Match Result</h1><p role={error?"alert":"status"}>{error||(!seriesId&&recovery.status!=="checking"?"No terminal series available.":"Recovering result…")}</p>{seriesId&&!loading&&<button className="bb-button" onClick={()=>setAttempt(n=>n+1)}>Retry</button>}<Link className="bb-button" href={back}>{backLabel}</Link></section>;
   const players=data.participants,scoreAvailable=players.length>0&&players.every(p=>p.score!==null);
-  return <section className={styles.screen} data-outcome={data.outcome}>
+  return <section className={styles.screen} data-outcome={data.outcome} data-reduced-motion={reduced||undefined}>
     <header className={styles.heading}>
       <div className={styles.metadata}>{[label(data.mode),formatName(data.format),label(data.rulesFormat)].filter(Boolean).join(" · ")}</div>
       <h1>{outcomeLabels[data.outcome]??"Series ended"}</h1>

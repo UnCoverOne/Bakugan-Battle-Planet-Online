@@ -35,3 +35,7 @@ a.participant:hover strong{color:var(--bb-link)}
 @keyframes outcome-in{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
 @media(max-width:520px){.screen{width:calc(100% - 24px);gap:20px;padding-top:24px}.actions{flex-direction:column-reverse}.actions>a{max-width:none;flex:auto}.progressBody{min-height:124px}.scoreboard{gap:4px}.heading h1{font-size:clamp(2.4rem,12vw,4rem)}}
 @media(prefers-reduced-motion:reduce){.heading h1,.promotion{animation:none}}
+
+.progressHeading{animation:outcome-in .22s ease-out both}
+.screen[data-reduced-motion=true] .heading h1,.screen[data-reduced-motion=true] .promotion,.screen[data-reduced-motion=true] .progressHeading{animation:none}
+@media(prefers-reduced-motion:reduce){.progressHeading{animation:none}}

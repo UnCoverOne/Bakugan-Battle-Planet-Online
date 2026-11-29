@@ -9,7 +9,7 @@ export type ResultSnapshot = {
 };
 export function buildSeriesResult(snapshot:ResultSnapshot,playerId:string){
   const end=snapshot.seriesEnd ?? {outcome:snapshot.winner?"winner":"unknown",winnerId:snapshot.winner,reason:snapshot.reason};
-  const participants=(snapshot.players??[]).map(player=>({...player,score:Number.isSafeInteger(snapshot.series?.[player.id])?snapshot.series![player.id]:null,local:player.id===playerId}));
+  const participants=(Array.isArray(snapshot.players)?snapshot.players:[]).map(player=>({...player,score:Number.isSafeInteger(snapshot.series?.[player.id])?snapshot.series![player.id]:null,local:player.id===playerId}));
   participants.sort((a,b)=>Number(b.local)-Number(a.local));
   const outcome=end.outcome==="winner"?(end.winnerId===playerId?"victory":"defeat"):end.outcome;
   const settlement=snapshot.settlement, own=participants.find(p=>p.local);
@@ -20,6 +20,7 @@ export function buildSeriesResult(snapshot:ResultSnapshot,playerId:string){
   const games=(Array.isArray(snapshot.games)?snapshot.games:[]).map(game=>({number:game.number,outcome:game.outcome==="winner"?(game.winnerId===playerId?"victory":"defeat"):game.outcome,reason:game.reason}));
   const wins=Object.values(snapshot.series??{}).reduce((sum,n)=>sum+(Number.isSafeInteger(n)&&n>=0?n:0),0);
   const gamesComplete=games.filter(g=>g.outcome==="victory"||g.outcome==="defeat").length===wins&&games.every((g,i)=>g.number===i+1);
-  return {seriesId:snapshot.id,outcome,reason:end.reason??snapshot.reason,mode:snapshot.mode,format:snapshot.format,rulesFormat:snapshot.rulesFormat,meta:snapshot.meta,participants,games,gamesComplete,rounds:snapshot.rounds,progression,recordId:snapshot.recordId};
+  const reason=snapshot.seriesEnd?.forfeitingPlayerId?(snapshot.seriesEnd.forfeitingPlayerId===playerId?"You forfeited the series":"Your opponent forfeited the series")+(snapshot.seriesEnd.forfeitureReason==="expired"?" when lobby membership expired.":" by leaving the lobby."):end.reason??snapshot.reason;
+  return {seriesId:snapshot.id,outcome,reason,mode:snapshot.mode,format:snapshot.format,rulesFormat:snapshot.rulesFormat,meta:snapshot.meta,participants,games,gamesComplete,rounds:snapshot.rounds,progression,recordId:snapshot.recordId};
 }
 export type SeriesResult=ReturnType<typeof buildSeriesResult>;

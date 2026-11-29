@@ -1,4 +1,4 @@
-export type SeriesEnd = { outcome: "winner" | "draw" | "cancelled" | "abandoned" | "unknown"; winnerId?: string; reason?: string };
+export type SeriesEnd = { outcome: "winner" | "draw" | "cancelled" | "abandoned" | "unknown"; winnerId?: string; reason?: string; forfeitingPlayerId?: string; forfeitureReason?: "expired" | "left" };
 export type CompletedGame = { number: number; winnerId?: string; outcome: "winner" | "draw" | "cancelled"; reason?: string };
 export type MatchResultSnapshot = {
   id: string;

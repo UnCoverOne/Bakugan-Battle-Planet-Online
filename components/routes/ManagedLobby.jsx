@@ -59,6 +59,8 @@ function RuleField({label,value,editable,children,onChange,disabled=false}){
     <span className={styles.ruleValue}>{value}</span>}</label>;
 }
 export function ManagedLobby(){
+  const router=useRouter();
+  const intermissionSeries=useRef(null);
   const session=useLobbySession(),{decks,profile,match,online,playerId,matchCapability,matchControllerId}=useAppFields(["decks","profile","match","online","playerId","matchCapability","matchControllerId"]);
   const r=session.recovery,room=r.lobby,p=r.preparation;
   const own=p?.seats.find(s=>s.own),active=Boolean(room?.currentSeriesId),host=room?.hostMemberId===r.membership?.id;
@@ -76,6 +78,12 @@ export function ManagedLobby(){
   useEffect(()=>{setPicker(null);setLocalError("");setCopyState("");startId.current=null;},[r.membership?.id]);
   useEffect(()=>{if(active)setPicker(null);},[active]);
   useEffect(()=>()=>clearTimeout(copyTimer.current),[]);
+  useEffect(()=>{
+    if(intermission){intermissionSeries.current=match.id;return;}
+    if(localSeries&&intermissionSeries.current===match.id&&match.phase!=="lobby"&&match.phase!=="result"){
+      intermissionSeries.current=null;router.replace("/play/match");
+    }else if(!localSeries)intermissionSeries.current=null;
+  },[intermission,localSeries,match?.id,match?.phase,router]);
   if(intermission)return <LobbyIntermission match={match} online={online} playerId={playerId} capability={matchCapability} controllerId={matchControllerId} membershipId={r.membership.id}/>;
   if(!room||!p||!own)return <section className={styles.lobby}><h1>RESTORING LOBBY</h1><button className={styles.secondary} onClick={()=>void session.refresh()}>Refresh</button></section>;
   const busy=session.busy||Boolean(pending)||session.unavailable;
@@ -144,7 +152,7 @@ export function ManagedLobby(){
 }
 
 function LobbyIntermission({match,online,playerId,capability,controllerId,membershipId}){
-  const router=useRouter(),session=useLobbySession();
+  const session=useLobbySession();
   const {nextSeriesGame}=useAppFields(["nextSeriesGame"]);
   const current=useMatchSelector(s=>s.match);
   const attempted=useRef("");

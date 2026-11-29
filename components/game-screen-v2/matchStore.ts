@@ -563,10 +563,11 @@ function startTransport(state: MatchStoreSnapshot) {
   connectTransport(state, generation);
 }
 
-export function useMatchTransport() {
+export function useMatchTransport(enabled = true) {
   const identity = useMatchSelector((state) => `${state.online}:${state.route}:${state.match?.code ?? ""}:${state.playerId ?? ""}:${state.capability ?? ""}:${state.controllerId ?? ""}`);
   useEffect(() => {
+    if (!enabled) return;
     startTransport(readMatchStore());
     return () => stopTransport();
-  }, [identity]);
+  }, [identity, enabled]);
 }

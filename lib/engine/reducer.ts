@@ -150,6 +150,9 @@ function dispatchCommand(input: MatchState, actorId: string, command: GameComman
       const state = concedeMatch(input, actorId);
       if (command.reason === "disconnect") {
         state.resultReason = "Opponent disconnected";
+        if(state.seriesEnd)state.seriesEnd.reason="Player disconnected";
+        const last=state.completedGames?.at(-1);
+        if(last?.number===state.gameNumber)last.reason="Player disconnected";
         state.log.push({
           id: `${issuedAt}-disconnect-${state.version}`,
           at: issuedAt,
@@ -175,7 +178,7 @@ function dispatchCommand(input: MatchState, actorId: string, command: GameComman
         const scores = {...state.series}, games = state.completedGames, log = [...state.log];
         if (state.phase !== "result") completeMatch(state,winner.id,reason);
         state.series = scores; if(games)state.completedGames=games;else delete state.completedGames; state.log = log;
-        state.seriesEnd = { outcome: "winner", winnerId: winner.id, reason };
+        state.seriesEnd = { outcome: "winner", winnerId: winner.id, reason, forfeitingPlayerId: command.playerId, forfeitureReason: command.reason };
       } else {
         // Historical journal commands retain their original semantics. New live departures always set preserveScore.
         if (state.phase !== "result") completeMatch(state,winner.id,reason);

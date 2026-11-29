@@ -17,7 +17,7 @@ import { LobbyWorkspace } from "./LobbyWorkspace";
 import styles from "./ManagedLobby.module.css";
 
 export function SeriesPreparation({inLobby=false,membershipId}={}) {
-  useMatchTransport();
+  useMatchTransport(!inLobby);
   const { match, playerId, online } = useMatchSelector(state => ({
     match: state.match, playerId: state.playerId, online: state.online,
   }));
@@ -100,7 +100,7 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
         }
       }
       if (!attempt.response.ok) throw new Error(attempt.result.error || "Game command failed.");
-      if(inLobby&&attempt.result.state?.phase!=="lobby"&&attempt.result.state?.phase!=="result")router.replace("/play/match");
+      if(inLobby&&attempt.result.state&&attempt.result.state.phase!=="lobby"&&attempt.result.state.phase!=="result")router.replace("/play/match");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Game command failed.");
     } finally {
