@@ -49,20 +49,20 @@ function Participant({player}){
 
 export function ManagedSeriesResult(){
   const params=useSearchParams();
-  const {recovery}=useLobbySession();
-  const {history,authUser}=useAppFields(["history","authUser"]);
+  const {recovery,unavailable,error:sessionError,refresh}=useLobbySession();
+  const {history,authUser,authChecking}=useAppFields(["history","authUser","authChecking"]);
   const identity=authUser?.id??"guest";
   const reduced=useReducedMotion();
   const seriesId=params.get("seriesId")??(recovery.status==="member"?recovery.lobby.previousSeriesId:null);
   const fresh=params.get("fresh")==="1";
   const [result,setResult]=useState(null),[error,setError]=useState(""),[attempt,setAttempt]=useState(0),[loading,setLoading]=useState(true);
   useEffect(()=>{
-    if(!seriesId)return;
+    if(!seriesId||authChecking){setResult(null);setError("");return;}
     const controller=new AbortController();
     setResult(null);setError("");setLoading(true);
     const recover=async()=>{
       for(let i=0;i<8;i++){
-        const response=await fetch("/api/lobby/result?seriesId="+encodeURIComponent(seriesId),{cache:"no-store",signal:controller.signal});
+        const response=await fetch("/api/lobby/result?seriesId="+encodeURIComponent(seriesId),{cache:"no-store",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
         const data=await response.json();
         if(response.ok&&data.result?.seriesId===seriesId){if(!controller.signal.aborted){setResult({identity,data:data.result});setLoading(false);}return;}
         if(response.status!==404||!fresh)throw Error(data.error||"Result unavailable.");
@@ -73,13 +73,13 @@ export function ManagedSeriesResult(){
     };
     void recover().catch(cause=>{if(!controller.signal.aborted){setError(cause.message||"Result unavailable.");setLoading(false);}});
     return ()=>controller.abort();
-  },[seriesId,attempt,fresh,identity]);
-  const data=result?.identity===identity&&result.data?.seriesId===seriesId?result.data:null;
+  },[seriesId,attempt,fresh,identity,authChecking]);
+  const data=!authChecking&&result?.identity===identity&&result.data?.seriesId===seriesId?result.data:null;
   const hasLobby=recovery.status==="member";
   const back=hasLobby?"/play/lobby":"/play";
   const backLabel=hasLobby?"Return to Lobby":"Return to Play";
   const recordId=data&&(data.recordId??history?.find(record=>record.id===data.seriesId||record.id===data.seriesId+"-"+(data.games.at(-1)?.number??1))?.id);
-  if(!data){const exit=<Link className="bb-button bb-button--quiet" href={back}>{backLabel}</Link>;if(!error&&(seriesId||recovery.status==="checking"))return <LoadingScreen label="Loading result…" actions={exit}/>;return <SystemState tone={error?"error":"empty"} title="Result unavailable" description={error||"No completed series is available."} actions={<>{seriesId&&!loading&&<button className="bb-button bb-button--primary" onClick={()=>setAttempt(n=>n+1)}>Retry</button>}{exit}</>}/>;}
+  if(!data){const exit=<Link className="bb-button bb-button--quiet" href={back}>{backLabel}</Link>;if(!error&&(authChecking||seriesId||(!unavailable&&recovery.status==="checking")))return <LoadingScreen label="Loading result…" actions={exit}/>;return <SystemState tone={error||unavailable?"error":"empty"} title="Result unavailable" description={error||sessionError||"No completed series is available."} actions={<>{unavailable&&!seriesId&&<button className="bb-button bb-button--primary" onClick={()=>void refresh()}>Retry</button>}{seriesId&&!loading&&<button className="bb-button bb-button--primary" onClick={()=>setAttempt(n=>n+1)}>Retry</button>}{exit}</>}/>;}
   const players=data.participants,scoreAvailable=players.length>0&&players.every(p=>p.score!==null);
   return <section className={styles.screen} data-outcome={data.outcome} data-reduced-motion={reduced||undefined}>
     <header className={styles.heading}>

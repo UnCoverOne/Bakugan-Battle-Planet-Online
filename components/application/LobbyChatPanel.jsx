@@ -65,7 +65,7 @@ export function LobbyChatPanel({systemOnly=false,showHeader=true}){
         <div>{message.kind==="chat"&&<strong>{message.author}</strong>}<time dateTime={new Date(message.at).toISOString()}>{new Date(message.at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</time></div>
         <p>{message.message}</p>
       </article>)}
-      {!messages.length&&(page?<p className={styles.muted}>No messages yet.</p>:<LoadingStatus className={styles.muted} label="Loading chat…"/>)}
+      {!messages.length&&(page?<p className={styles.muted}>No messages yet.</p>:chat.error?null:<LoadingStatus className={styles.muted} label="Loading chat…"/>)}
     </div>
     {!atEnd&&chat.unread>0&&<button type="button" className={styles.historyButton} onClick={jump}>Jump to latest ({chat.unread} unread)</button>}
     {chat.error&&<div className={styles.error} role="alert">{chat.error} <button type="button" onClick={()=>void chat.refresh()}>Retry</button></div>}

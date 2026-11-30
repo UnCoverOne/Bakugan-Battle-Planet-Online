@@ -2,6 +2,7 @@
 import {createContext,useCallback,useContext,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {usePathname} from "next/navigation";
 import {useAppFields} from "./AppProvider";
+import {useLobbySession} from "./LobbySessionProvider";
 import {ConfirmationDialog,type ConfirmationOptions} from "./ConfirmationDialog";
 
 type RequestConfirmation=(options:ConfirmationOptions)=>Promise<boolean>;
@@ -13,7 +14,8 @@ export function useConfirmation(){
 }
 export function ConfirmationProvider({children}:{children:ReactNode}){
   const pathname=usePathname(),{authUser,authChecking}=useAppFields(["authUser","authChecking"]);
-  const scope=pathname+":"+(authChecking?"checking":authUser?"account:"+authUser.id:"guest");
+  const lobby=useLobbySession(),room=lobby.recovery.status==="member"?lobby.recovery:null;
+  const scope=JSON.stringify([pathname,authChecking?"checking":authUser?"account:"+authUser.id:"guest",room?.membership.id,room?.lobby.currentSeriesId]);
   const pending=useRef<{resolve:(accepted:boolean)=>void;scope:string}|null>(null);
   const scopeRef=useRef(scope);scopeRef.current=scope;
   const [options,setOptions]=useState<ConfirmationOptions|null>(null);

@@ -57,7 +57,7 @@ export function SettingsAccount({view,setView,locked,onBusyChange,closeSettings}
     <Group title="Account Details">
       {authUser?<div className={styles.accountIdentity}><strong>{profile.name}</strong><small>{authUser.email}</small></div>:<div className={styles.accountIdentity}>
         <strong>Guest</strong><small>Preferences and progress are stored on this device.</small>
-        <div className={styles.actions}><button type="button" className="bb-button bb-button--primary" onClick={()=>access("signup")}>Create Account</button><button type="button" className="bb-button" onClick={()=>access("login")}>Log In</button></div>
+        <div className={styles.actions}><button type="button" className="bb-button bb-button--primary" onClick={()=>access("signup")}>Create Account</button><button type="button" className="bb-button bb-button--quiet" onClick={()=>access("login")}>Log In</button></div>
       </div>}
       {authUser&&<AccountRow label="Change Brawler Name" icon="user-round" disabled={locked} onClick={()=>setView("name")}/> }
     </Group>

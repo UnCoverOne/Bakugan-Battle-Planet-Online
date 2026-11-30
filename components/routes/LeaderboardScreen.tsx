@@ -90,13 +90,13 @@ export function LeaderboardScreen() {
         <input aria-label="Search Brawlers" placeholder="Search Brawlers" value={query} maxLength={40} onChange={event => { setLocating(false); setQuery(event.target.value); }}/>
         {query && <button type="button" className={styles.iconButton} aria-label="Clear search" onClick={() => { setQuery(""); setSearch(""); setPage(1); }}><LucideIcon name="x" size={16}/></button>}
       </div>
-      {data?.viewerPosition != null ? <button type="button" className={styles.locate} aria-label="Find my position" title="Find my position" onClick={findMe} disabled={pending}><span>#{data.viewerPosition.toLocaleString("en-GB")}</span><LucideIcon name="locate-fixed" size={18}/></button> : data?.viewerUserId ? <span className={styles.unranked}>Unranked</span> : null}
+      {!pending && !error && data?.viewerPosition != null ? <button type="button" className={styles.locate} aria-label="Find my position" title="Find my position" onClick={findMe} disabled={pending}><span>#{data.viewerPosition.toLocaleString("en-GB")}</span><LucideIcon name="locate-fixed" size={18}/></button> : !pending && !error && data?.viewerUserId ? <span className={styles.unranked}>Unranked</span> : null}
     </div>
     <section className={styles.standings} aria-label="Ranked standings" aria-busy={pending}>
       <table className={styles.table}>
         <thead><tr><th scope="col">#</th><th scope="col">Brawler</th><th scope="col" className={styles.rankColumn}>Rank</th><th scope="col" className={styles.number}>BP</th><th scope="col" className={styles.record}>W–L</th><th scope="col" className={styles.rate}>Win %</th></tr></thead>
         <tbody>
-          {!error && data?.entries.map(entry => {
+          {!pending && !error && data?.entries.map(entry => {
             const own = entry.userId === data.viewerUserId;
             return <tr key={entry.userId} ref={own ? viewerRow : undefined} tabIndex={own ? -1 : undefined} data-viewer={own || undefined}>
               <td className={styles.position} data-position={entry.position}>{entry.position.toLocaleString("en-GB")}</td>

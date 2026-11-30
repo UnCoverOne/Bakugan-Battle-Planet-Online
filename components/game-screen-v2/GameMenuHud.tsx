@@ -23,9 +23,9 @@ export function GameMenuHud({completed=false,administrator=false,undoAvailable,o
   },[open]);
   const close=()=>{setOpen(false);requestAnimationFrame(()=>{if(trigger.current?.isConnected&&!document.querySelector("dialog[open]:modal"))trigger.current.focus();});};
   const action=async(operation:AsyncAction,confirm=false)=>{
-    if(busy||confirm&&!await confirmAction({title:"Concede game",consequence:"You will lose this game. The series will continue if another game is required.",confirmLabel:"Concede"}))return;
+    if(busy)return;
     setBusy(true);setError("");
-    try{await operation();close();}
+    try{if(confirm&&!await confirmAction({title:"Concede game",consequence:"You will lose this game. The series will continue if another game is required.",confirmLabel:"Concede"}))return;await operation();close();}
     catch(cause){setError(cause instanceof Error?cause.message:"The match action could not be completed.");}
     finally{setBusy(false);}
   };
