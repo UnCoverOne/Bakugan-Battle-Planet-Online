@@ -1,4 +1,5 @@
 "use client";
+import {LoadingScreen} from "./LoadingScreen";
 import {useEffect} from "react";
 import {useRouter} from "next/navigation";
 import {legacyAccountDestination,readAccountIntent} from "../../lib/account-intent";
@@ -7,5 +8,5 @@ import {legacyAccountDestination,readAccountIntent} from "../../lib/account-inte
 export function LegacyAccountRedirect({feature}:{feature?:string}){
   const router=useRouter();
   useEffect(()=>{router.replace(legacyAccountDestination(feature,readAccountIntent()));},[feature,router]);
-  return <p role="status">Opening account access…</p>;
+  return <LoadingScreen label="Opening account access…"/>;
 }

@@ -1,4 +1,5 @@
 "use client";
+import {LoadingScreen} from "../application/LoadingScreen";
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -32,7 +33,7 @@ type Patch = Record<string, string | string[] | null>;
 export function CollectionScreen() {
   const {authUser,accountDataReady}=useAppFields(["authUser","accountDataReady"]);
   if(!authUser)return <AccountRequired feature="collection"/>;
-  if(!accountDataReady)return <p role="status">Loading your collection…</p>;
+  if(!accountDataReady)return <LoadingScreen label="Loading collection…"/>;
   return <CollectionContent key={authUser.id}/>;
 }
 

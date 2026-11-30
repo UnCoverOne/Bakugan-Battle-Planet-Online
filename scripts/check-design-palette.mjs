@@ -35,7 +35,10 @@ const targets = [
   "components/application/SettingsMenu.module.css",
   "components/application/FeedbackReportsDialog.module.css",
   "components/application/AccountAccessModal.module.css",
-  "components/application/AccountRequired.module.css",
+  "components/application/StateLayout.module.css",
+  "components/application/LoadingIndicator.module.css",
+  "components/application/SystemState.module.css",
+  "components/application/ConfirmationDialog.module.css",
   "components/game-screen-v2/GameMenuHud.module.css",
   "components/social/MatchResultSocial.module.css",
 ];

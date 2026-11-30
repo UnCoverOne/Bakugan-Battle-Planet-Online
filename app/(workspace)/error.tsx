@@ -1,31 +1,6 @@
 "use client";
-
 import Link from "next/link";
-import { SystemState } from "../../components/application/SystemState";
-import { ActionButton } from "../../components/design-system/primitives";
-
-export default function WorkspaceError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
-  return (
-    <SystemState
-      tone="error"
-      eyebrow={error.digest ? `Error ${error.digest}` : "Route error"}
-      title="This page could not load"
-      message={
-        error.message ||
-        "An unexpected route error interrupted this screen. Device-local work saved before the error remains available."
-      }
-      actions={
-        <>
-          <ActionButton onClick={reset}>Try again</ActionButton>
-          <Link href="/dashboard">Return home</Link>
-        </>
-      }
-    />
-  );
+import {SystemState} from "../../components/application/SystemState";
+export default function WorkspaceError({error,reset}:{error:Error&{digest?:string};reset:()=>void}){
+  return <SystemState tone="error" title="Page unavailable" description="This page could not be loaded." actions={<><button className="bb-button bb-button--primary" type="button" onClick={reset}>Try Again</button><Link className="bb-button bb-button--quiet" href="/">Return to Home</Link></>}>{error.digest&&<small>Support reference: {error.digest}</small>}</SystemState>;
 }

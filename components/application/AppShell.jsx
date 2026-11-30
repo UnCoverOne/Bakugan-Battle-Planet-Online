@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { VERSION_MISMATCH_EVENT } from "../AssetFreshness";
 import { SystemState, VersionMismatchScreen } from "./SystemState";
+import { LoadingScreen } from "./LoadingScreen";
 import { AccountAccessModal, GuestAccountPrompt } from "./AccountAccessModal";
 import { isAccountRequiredPage } from "../../lib/account-intent";
 import { useAppFields } from "./AppProvider";
@@ -16,14 +17,15 @@ import { UISoundLayer } from "./UISoundLayer";
 export function AppShell({ children }) {
   const pathname = usePathname();
   const {
-    ready, authChecking, authUser, accountDataReady, authError,
+    ready, authChecking, authUser, accountDataReady, authError, settings,
     retryCloudLoad, signOutAccount, accountPrompt, dismissAccountPrompt,
     accountAccessMode, requestAccountAccess, closeAccountAccess, toast,
   } = useAppFields([
-    "ready", "authChecking", "authUser", "accountDataReady", "authError",
+    "ready", "authChecking", "authUser", "accountDataReady", "authError", "settings",
     "retryCloudLoad", "signOutAccount", "accountPrompt", "dismissAccountPrompt",
     "accountAccessMode", "requestAccountAccess", "closeAccountAccess", "toast",
   ]);
+  useEffect(()=>{document.documentElement.dataset.reducedMotion=String(Boolean(settings?.reducedMotion));return()=>{delete document.documentElement.dataset.reducedMotion;};},[settings?.reducedMotion]);
   const [versionMismatch, setVersionMismatch] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   useEffect(() => {
@@ -47,18 +49,10 @@ export function AppShell({ children }) {
       await signOutAccount({ retainUnsynced: true });
     }
   };
-  if (!ready || authChecking) return <main><h1>Loading</h1><p>Preparing your data.</p></main>;
+  if (!ready || authChecking) return <main><LoadingScreen variant="viewport" branded/></main>;
   if (authUser && !accountDataReady) return (
     <main>
-      <SystemState tone={authError ? "error" : "loading"}
-        eyebrow="Account data"
-        title={authError ? "Account data unavailable" : "Loading account data"}
-        message={authError || "Your guest data remains separate while account data loads."}
-        actions={authError ? <>
-          <button onClick={() => void retryCloudLoad()}>Retry</button>
-          <button onClick={() => void logout()}>Sign out</button>
-        </> : undefined}
-      />
+      {authError?<SystemState variant="viewport" tone="error" title="Account data unavailable" description={authError+" Your guest data remains separate."} actions={<><button className="bb-button bb-button--primary" onClick={()=>void retryCloudLoad()}>Retry</button><button className="bb-button bb-button--quiet" onClick={()=>void logout()}>Sign Out</button></>}/>:<LoadingScreen variant="viewport" label="Loading account data…"/>}
     </main>
   );
   const immersiveMatch = pathname === "/play/match" || Boolean(authUser && /^\/profile\/records\/[^/]+\/replay\/?$/.test(pathname));

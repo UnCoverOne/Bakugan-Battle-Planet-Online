@@ -1,4 +1,5 @@
 "use client";
+import {LoadingScreen} from "../application/LoadingScreen";
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -29,7 +30,7 @@ const factions=["Pyrus","Aquos","Darkus","Haos","Ventus","Aurelus"] as const;
 export function ProfileScreen({segments=[]}:{segments?:string[]}){
   const {authUser,accountDataReady}=useAppFields(["authUser","accountDataReady"]);
   if(!authUser)return <AccountRequired feature={profileAccountFeature(segments)}/>;
-  if(!accountDataReady)return <p role="status">Loading account data…</p>;
+  if(!accountDataReady)return <LoadingScreen label="Loading account data…"/>;
   return <ProfileRewardRuntimeProvider>{segments[0]==="records"?<MatchRecordsScreen recordId={segments[1]??""} playback={segments[2]==="replay"}/>:<ProfileOwner achievementPage={segments[0]==="achievements"}/>}</ProfileRewardRuntimeProvider>;
 }
 

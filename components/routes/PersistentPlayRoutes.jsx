@@ -7,8 +7,9 @@ import {lobbyRouteDecision} from "../../lib/lobby-client-routing";
 import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import { SeriesPreparation } from "./SeriesPreparation";
 import styles from "./PersistentPlayRoutes.module.css";
+import {LoadingScreen} from "../application/LoadingScreen";
+import {SystemState} from "../application/SystemState";
 
-function Status({title,children}){return <section className={styles.screen}><h1>{title}</h1>{children}</section>;}
 const Button=({children,...props})=><button type="button" className="bb-button" {...props}>{children}</button>;
 export function PersistentPlayGuard({children}){
   const session=useLobbySession(),router=useRouter(),pathname=usePathname();
@@ -21,9 +22,9 @@ export function PersistentPlayGuard({children}){
     // An already authenticated active runtime may survive a temporary poll
     // outage; do not unlock admission or start a fresh claim from stale data.
     if(pathname==="/play/match"&&r.status==="member"&&match?.id===r.lobby.currentSeriesId&&session.claimedSeries===match.id)return <>{children}</>;
-    return <Status title={session.unavailable?"Lobby unavailable":"Checking lobby membership"}><p>{session.error||"Recovering your current lobby."}</p>{session.unavailable&&<Button onClick={()=>void session.refresh()}>Retry</Button>}</Status>;
+    return session.unavailable?<SystemState tone="error" title="Lobby unavailable" description={session.error||"Could not recover your lobby."} actions={<button className="bb-button bb-button--primary" onClick={()=>void session.refresh()}>Retry</button>}/>:<LoadingScreen label="Recovering lobby…"/>;
   }
-  if(decision!=="allow")return <Status title="Opening your lobby"/>;
+  if(decision!=="allow")return <LoadingScreen label="Opening lobby…"/>;
   return children;
 }
 export function PersistentMatchRoute({children}){
@@ -49,9 +50,9 @@ function ManagedGame({children}){
     void claim();
   },[seriesId,claimed,session.unavailable]);
   useEffect(()=>{if(completed&&!seriesId)router.replace("/play/result?seriesId="+encodeURIComponent(match.id)+"&fresh=1");},[completed,seriesId,match?.id,router]);
-  if(completed&&!seriesId)return <Status title="Opening result"/>;
-  if(!claimed)return <Status title="Recovering gameplay"><p>{claimError||"Connecting your game controller."}</p><Button disabled={claiming} onClick={async()=>{await session.refresh();void claim();}}>Retry</Button>{claimError&&r.lobby?.mode!=="training"&&<Button disabled={claiming} onClick={()=>{if(window.confirm("Take over this game from the other device?"))void claim(true);}}>Take over controller</Button>}<Button onClick={()=>void session.returnToLobby()}>Return to Lobby</Button></Status>;
-  if(session.checkpointError?.startsWith("Training checkpoint changed"))return <Status title="Training recovery required"><p role="alert">{session.checkpointError}</p><Button disabled={claiming} onClick={()=>void claim()}>Recover checkpoint</Button><Button onClick={()=>void session.returnToLobby()}>Return to Lobby</Button></Status>;
+  if(completed&&!seriesId)return <LoadingScreen variant="viewport" label="Loading result…"/>;
+  if(!claimed){const back=<button className="bb-button bb-button--quiet" onClick={()=>void session.returnToLobby()}>Return to Lobby</button>;return !claimError||claiming?<LoadingScreen variant="viewport" label="Connecting to game…" actions={back}/>:<SystemState variant="viewport" tone="error" title="Game unavailable" description={claimError} actions={<><button className="bb-button bb-button--primary" onClick={async()=>{await session.refresh();void claim();}}>Retry</button>{r.lobby?.mode!=="training"&&<Button onClick={()=>{if(window.confirm("Take over this game from the other device?"))void claim(true);}}>Take over controller</Button>}{back}</>}/>;}
+  if(session.checkpointError?.startsWith("Training checkpoint changed"))return <SystemState variant="viewport" tone="error" title="Training recovery required" description={session.checkpointError} actions={<><button className="bb-button bb-button--primary" disabled={claiming} onClick={()=>void claim()}>Recover checkpoint</button><button className="bb-button bb-button--quiet" onClick={()=>void session.returnToLobby()}>Return to Lobby</button></>}/>;
   if (match.phase === "lobby") return <SeriesPreparation />;
   return <>
     {children}

@@ -11,6 +11,8 @@ import {OriginalImage} from "../media/OriginalImage";
 import {FACTION_SYMBOLS} from "../../lib/card-filters";
 import {rankForBp} from "../../lib/ranked";
 import styles from "./ManagedSeriesResult.module.css";
+import {LoadingScreen} from "../application/LoadingScreen";
+import {SystemState} from "../application/SystemState";
 
 const formatName=format=>/^bo\d+$/i.test(format??"")?"Best of "+Number(format.slice(2)):format;
 const label=value=>typeof value==="string"?value.replace(/[-_]/g," "):"";
@@ -77,7 +79,7 @@ export function ManagedSeriesResult(){
   const back=hasLobby?"/play/lobby":"/play";
   const backLabel=hasLobby?"Return to Lobby":"Return to Play";
   const recordId=data&&(data.recordId??history?.find(record=>record.id===data.seriesId||record.id===data.seriesId+"-"+(data.games.at(-1)?.number??1))?.id);
-  if(!data)return <section className={styles.screen}><h1>Match Result</h1><p role={error?"alert":"status"}>{error||(!seriesId&&recovery.status!=="checking"?"No terminal series available.":"Recovering result…")}</p>{seriesId&&!loading&&<button className="bb-button" onClick={()=>setAttempt(n=>n+1)}>Retry</button>}<Link className="bb-button" href={back}>{backLabel}</Link></section>;
+  if(!data){const exit=<Link className="bb-button bb-button--quiet" href={back}>{backLabel}</Link>;if(!error&&(seriesId||recovery.status==="checking"))return <LoadingScreen label="Loading result…" actions={exit}/>;return <SystemState tone={error?"error":"empty"} title="Result unavailable" description={error||"No completed series is available."} actions={<>{seriesId&&!loading&&<button className="bb-button bb-button--primary" onClick={()=>setAttempt(n=>n+1)}>Retry</button>}{exit}</>}/>;}
   const players=data.participants,scoreAvailable=players.length>0&&players.every(p=>p.score!==null);
   return <section className={styles.screen} data-outcome={data.outcome} data-reduced-motion={reduced||undefined}>
     <header className={styles.heading}>

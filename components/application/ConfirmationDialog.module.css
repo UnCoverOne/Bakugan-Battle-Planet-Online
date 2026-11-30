@@ -1,0 +1,8 @@
+.dialog{position:fixed;inset:0;margin:auto;width:min(420px,calc(100% - 32px));max-height:calc(100svh - 32px);overflow:auto;border:0;border-radius:0;background:var(--bb-panel);color:var(--bb-text);padding:24px}
+.dialog[open]{display:grid;gap:16px}.dialog::backdrop{background:color-mix(in srgb,var(--bb-black) 72%,transparent)}
+.header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.header h2{margin:0;font:italic 800 28px/1.1 var(--bb-font-display)}
+.dialog p{margin:0;color:var(--bb-muted);line-height:1.55;overflow-wrap:anywhere}
+.actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px}
+.actions button{min-height:44px;gap:8px}
+@media(max-width:360px){.dialog{padding:16px}.actions{display:grid;grid-template-columns:1fr}}

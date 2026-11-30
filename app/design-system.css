@@ -219,3 +219,8 @@ body { line-height: 1.5; }
 
 /* Shared Lucide icons stay aligned with text and keep their aspect ratio in flex rows. */
 .bb-lucide{vertical-align:middle;flex-shrink:0}
+
+/* Secondary system-state actions remain quiet, without decorative outlines. */
+.bb-button.bb-button--quiet{background:transparent;border-color:transparent;color:var(--bb-muted)}
+@media(hover:hover) and (pointer:fine){.bb-button.bb-button--quiet:not(:disabled):hover{background:var(--bb-panel);border-color:transparent;color:var(--bb-text)}}
+.bb-button.bb-button--quiet:not(:disabled):active{background:var(--bb-panel-hover);border-color:transparent}
