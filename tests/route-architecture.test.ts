@@ -67,7 +67,8 @@ test("the match route primes live provider state before gameplay mounts", () => 
 
   assert.match(store, /export function primeMatchStore/);
   assert.match(store, /gameplayRouteForPathname\(window\.location\.pathname\)/);
-  assert.match(store, /readStorage\(sessionStorage, CAPABILITY_KEY\)/);
+  assert.doesNotMatch(store, /readStorage\(sessionStorage, CAPABILITY_KEY\)/);
+  assert.match(store, /resetMatchRuntime/);
   assert.match(store, /candidate\.version >= snapshot\.match\.version/);
 });
 
@@ -88,7 +89,7 @@ test("completed-series result guards distinguish intermissions and invalid snaps
   assert.equal(isCompletedSeriesResult({ ...result, phase: "power" }), false);
 });
 
-test("both completed-match exits share guarded persistence and result rendering fails safely", () => {
+test("both completed-match exits share a guarded terminal route and result rendering fails safely", () => {
   const coordinator = source("components/game-screen-v2/MatchStateCoordinator.tsx");
   const gameplay = source("components/game-screen-v2/GameplayClient.tsx");
   const store = source("components/game-screen-v2/matchStore.ts");
@@ -98,7 +99,7 @@ test("both completed-match exits share guarded persistence and result rendering 
   assert.match(coordinator, /finalizeCompletedMatchExit\(\)/);
   assert.match(gameplay, /finalizeCompletedMatchExit\(\)/);
   assert.match(store, /isCompletedSeriesResult\(snapshot\.match\)/);
-  assert.match(store, /persistCurrentMatch\(\)/);
+  assert.match(store, /matchRuntimeGeneration/);
   assert.match(store, /writeStorage\(localStorage, ROUTE_KEY, "result"\)/);
   assert.match(provider, /addEventListener\(MATCH_UPDATE_EVENT, listener\)/);
   assert.match(routes, /MatchCreationScreen/);

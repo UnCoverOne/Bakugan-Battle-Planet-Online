@@ -1,6 +1,6 @@
 # Persistent lobby integration
 
-The lobby membership architecture, engine series bridge, preparation, application recovery, shared chat and responsive lobby presentation are staged. Public cutover remains disabled. The live site still uses the legacy fallback until migrations, operational drain and full verification are complete.
+The persistent lobby architecture replaces the legacy fallback in the redesign branch. Production deployment and full verification are separate release steps. See [current integration](lobby-client-integration.md) for active identity isolation and [system-state architecture](system-state-architecture.md) for runtime recovery.
 
 - [Membership architecture](lobby-session-architecture.md)
 - [Managed engine bridge](lobby-series-bridge.md)

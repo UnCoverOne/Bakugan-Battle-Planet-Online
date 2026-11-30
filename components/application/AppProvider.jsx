@@ -54,7 +54,6 @@ import {
   normalizeStoredHistory,
   normalizeStoredMatchMode,
   normalizeStoredNumber,
-  normalizeStoredPlayerId,
   normalizeStoredProfile,
   normalizeStoredReplay,
   normalizeStoredSettings,
@@ -127,7 +126,6 @@ const LOCAL_SNAPSHOT_KEYS = {
   format: "bbp-match-format-v1",
   matchMode: "bbp-match-mode-v1",
 
-  playerId: "bbp-player-id",
   updatedAt: "bbp-local-modified-at-v1",
 };
 
@@ -151,7 +149,7 @@ function readGuestSnapshot(fallback) {
       matchMode: normalizeStoredMatchMode(stored.matchMode ?? fallback.matchMode),
       match: null,
       online: false,
-      playerId: normalizeStoredPlayerId(stored.playerId ?? fallback.playerId),
+      playerId: "player",
       updatedAt: normalizeStoredNumber(stored.updatedAt ?? fallback.updatedAt),
     }, fallback);
   } catch {
@@ -285,7 +283,7 @@ export function AppProvider({ children }) {
   const restoreReplay = pathname.startsWith("/history");
   const [replay, setReplay, replayReady] = useStoredState("bbp-open-replay-v1", null, { storage: "session", debounceMs: 300, normalize: normalizeStoredReplay, restoreEnabled: restoreReplay, report: false, migrateFromLocal: true, writeEnabled: writeLocal });
   const [replayIndex, setReplayIndex, replayIndexReady] = useStoredState("bbp-replay-index-v1", 0, { storage: "session", debounceMs: 250, normalize: normalizeStoredNumber, report: false, migrateFromLocal: true, writeEnabled: writeLocal });
-  const [playerId, setPlayerId, playerReady] = useStoredState("bbp-player-id", "player", { debounceMs: 300, normalize: normalizeStoredPlayerId, report: false, writeEnabled: writeLocal });
+  const [playerId, setPlayerId] = useState("player");
   const [collection, setCollectionState] = useState({});
   const [completedTrainingMatchIds, setCompletedTrainingMatchIds] = useState([]);
   const setCollection = useCallback((update) => {
@@ -350,7 +348,7 @@ export function AppProvider({ children }) {
   const lastObservedResultMatch = useRef(null);
   // Decks are chosen in lobbies; stale global preferences are no longer used.
   useEffect(() => { try { localStorage.removeItem("bbp-selected-deck-v1"); } catch {} }, []);
-  const ready = [profileReady, decksReady, deletedDecksReady, (!restoreHistory || historyReady), lifetimeStatsReady, settingsReady, builderReady, deckQueryReady, compendiumQueryReady, compendiumTabReady, formatReady, matchModeReady, (!restoreReplay || replayReady), replayIndexReady, playerReady, modifiedReady].every(Boolean);
+  const ready = [profileReady, decksReady, deletedDecksReady, (!restoreHistory || historyReady), lifetimeStatsReady, settingsReady, builderReady, deckQueryReady, compendiumQueryReady, compendiumTabReady, formatReady, matchModeReady, (!restoreReplay || replayReady), replayIndexReady, modifiedReady].every(Boolean);
   const notify = useCallback((message) => setToast(message), []);
   const promptAccount = useCallback((reason) => {
     if (!authUser) setAccountPrompt(reason);
@@ -506,7 +504,7 @@ export function AppProvider({ children }) {
       ...normalizeSnapshot(incoming, fallback),
       match: readMatchStore().match,
       online: readMatchStore().online,
-      playerId: readMatchStore().match ? fallback.playerId : normalizeStoredPlayerId(incoming?.playerId ?? fallback.playerId),
+      playerId: readMatchStore().playerId ?? "player",
     };
     snapshotRef.current = next;
     applying.current = true;
@@ -555,8 +553,8 @@ export function AppProvider({ children }) {
   const resetIdentityRuntime=useCallback(()=>{
     matchIdentityEpoch.current++;lastObservedResultMatch.current=null;
     resetMatchRuntime();clearBrowserMatchCredentials();
-    setMatchCapability("");setMatchControllerId("");setMatch(null);setOnline(false);
-    if(snapshotRef.current)snapshotRef.current={...snapshotRef.current,match:null,online:false};
+    setMatchCapability("");setMatchControllerId("");setMatch(null);setOnline(false);setPlayerId("player");
+    if(snapshotRef.current)snapshotRef.current={...snapshotRef.current,match:null,online:false,playerId:"player"};
   },[]);
   const leaveAccountLocally = useCallback((message = "", retainSession = false) => {
     const userId = activeAccountId.current || authUser?.id || "";

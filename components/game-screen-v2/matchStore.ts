@@ -225,7 +225,7 @@ export function primeMatchStore(next: MatchStoreBootstrap) {
   };
 
   if (next.route !== undefined) writeStorage(localStorage, ROUTE_KEY, primed.route);
-  if (acceptedMatch && primedMatch?.id!==snapshot.match?.id) { previousMatch=null; runtimeGeneration++; stopTransport(); }
+  if (acceptedMatch && (primedMatch?.id!==snapshot.match?.id || primed.playerId!==snapshot.playerId || primed.controllerId!==snapshot.controllerId)) { previousMatch=null; runtimeGeneration++; stopTransport(); }
 
   if (!snapshotsMatch(snapshot, primed)) {
     snapshot = primed;
@@ -242,16 +242,13 @@ export function resetMatchRuntime(){
   runtimeGeneration++;stopTransport();previousMatch=null;
   snapshot={...snapshot,online:false,playerId:undefined,capability:undefined,controllerId:undefined,match:null};
   if(typeof window!=="undefined"){
-    for(const key of [MATCH_KEY,PREVIOUS_MATCH_KEY,ONLINE_KEY,CAPABILITY_KEY,CONTROLLER_KEY]){
+    for(const key of [MATCH_KEY,PREVIOUS_MATCH_KEY,ONLINE_KEY,PLAYER_KEY,CAPABILITY_KEY,CONTROLLER_KEY]){
       try{localStorage.removeItem(key);sessionStorage.removeItem(key);}catch{}
     }
   }
   notify();
 }
-/** The lobby checkpoint/online service owns durability; the runtime owns only the live snapshot. */
-export function persistCurrentMatch(){return Boolean(readMatchStore().match);}
-
-/** Persist the exact completed snapshot and publish the result route atomically. */
+/** Mark the result route; durable terminal summaries are written by the lobby service. */
 export function finalizeCompletedMatchExit() {
   initialize();
   if (!isCompletedSeriesResult(snapshot.match)) return false;

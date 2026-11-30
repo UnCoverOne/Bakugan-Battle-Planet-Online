@@ -89,13 +89,14 @@ test("guest boot normalizes legacy local shell data before rendering", () => {
   assert.match(provider, /normalizeStoredProfile/);
   assert.match(provider, /normalizeStoredDecks/);
   assert.match(provider, /normalizeStoredHistory/);
-  assert.match(provider, /normalizeStoredMatch/);
+  assert.match(provider, /resetIdentityRuntime/);
   assert.match(provider, /normalizeStoredSettings/);
   assert.match(provider, /const normalized = normalize\(JSON\.parse\(saved\)\)/);
   assert.match(provider, /bbp-profile[\s\S]*normalize: normalizeStoredProfile/);
   assert.match(provider, /bbp-decks-complete-set-v4[\s\S]*normalize: normalizeStoredDecks/);
   assert.match(provider, /bbp-history[\s\S]*normalize: normalizeStoredHistory/);
-  assert.match(provider, /bbp-active-match-v1[\s\S]*normalize: normalizeStoredMatch/);
+  assert.doesNotMatch(provider, /useStoredState\("bbp-active-match-v1"/);
+  assert.match(provider, /const \[match, setMatch\] = useState\(null\)/);
   assert.match(provider, /bbp-settings[\s\S]*normalize: normalizeStoredSettings/);
 });
 

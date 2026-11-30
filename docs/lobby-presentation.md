@@ -1,6 +1,6 @@
 # Managed lobby presentation
 
-The managed preparation route uses one shared lobby layout for Training, Casual and Ranked. The prior transitional controls are replaced by ManagedLobby and LobbyDeckPicker. The legacy fallback remains present while PERSISTENT_LOBBY_ENABLED is false. No new gameplay rules are introduced.
+The managed preparation route uses one shared lobby layout for Training, Casual and Ranked. The prior transitional controls are replaced by ManagedLobby and LobbyDeckPicker. The legacy fallback has been retired. No new gameplay rules are introduced.
 
 - At 1200px and wider: two flat player seats and a 300–340px chat column, divided by one vertical line.
 - At 761–1199px: two seats, with chat in a modal overlay. At 760px and below: own seat first, opponent second, and a full-screen chat overlay. The action bar is fixed above mobile navigation at 850px and below.
@@ -10,4 +10,4 @@ The managed preparation route uses one shared lobby layout for Training, Casual 
 - The chat panel is shared with gameplay and preserves unread/draft state. Training has system messages only. The local seat uses existing profile avatar; opponent fallback uses initials because the staged projection does not supply cosmetics. The bot uses the existing bot icon.
 - Design uses only established Midnight/Pyrus tokens and local fonts. No new artwork or card assets are introduced.
 
-Remaining: rendered browser and accessibility verification, complete build and tests, account/invitation migration, legacy session reconciliation, and end-to-end Cloudflare cutover. The staged flag is intentionally false.
+Remaining: rendered browser and accessibility verification, complete build and tests, and end-to-end Cloudflare validation.

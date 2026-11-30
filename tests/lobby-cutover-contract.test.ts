@@ -13,8 +13,8 @@ test("legacy rooms cannot issue game commands or accept controller connections",
 test("game controller claims are not a substitute for verified membership",()=>{
   assert.match(source("app/api/game/route.ts"),/managedIdentityOwnsSeat\(database,code,playerId,identities.primary\)/);
   assert.match(source("worker/index.ts"),/managedIdentityOwnsSeat\(this.env.DB,code,playerId,identity\)/);
-  assert.match(source("lib/lobby-result-server.ts"),/m.identity_key=\?/);
-  assert.match(source("lib/lobby-result-server.ts"),/s.membership_id=m.id/);
+  assert.match(source("lib/lobby-result-server.ts"),/identity_key=\?/);
+  assert.match(source("lib/lobby-result-server.ts"),/lobby_terminal_results/);
 });
 test("Play lobby mounts only the persistent lobby", () => {
   assert.equal(existsSync("app/api/game/active/route.ts"), false);

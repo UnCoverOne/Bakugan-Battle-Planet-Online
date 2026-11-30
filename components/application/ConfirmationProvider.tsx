@@ -13,9 +13,9 @@ export function useConfirmation(){
   return request;
 }
 export function ConfirmationProvider({children}:{children:ReactNode}){
-  const pathname=usePathname(),{authUser,authChecking}=useAppFields(["authUser","authChecking"]);
+  const pathname=usePathname(),{authUser,authChecking,match}=useAppFields(["authUser","authChecking","match"]);
   const lobby=useLobbySession(),room=lobby.recovery.status==="member"?lobby.recovery:null;
-  const scope=JSON.stringify([pathname,authChecking?"checking":authUser?"account:"+authUser.id:"guest",room?.membership.id,room?.lobby.currentSeriesId]);
+  const scope=JSON.stringify([pathname,authChecking?"checking":authUser?"account:"+authUser.id:"guest",room?.membership.id,room?.lobby.currentSeriesId,match?.id,match?.gameNumber]);
   const pending=useRef<{resolve:(accepted:boolean)=>void;scope:string}|null>(null);
   const scopeRef=useRef(scope);scopeRef.current=scope;
   const [options,setOptions]=useState<ConfirmationOptions|null>(null);

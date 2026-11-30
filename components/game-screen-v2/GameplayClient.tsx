@@ -803,6 +803,7 @@ export function GameplayClient() {
     const key = `${match.id}:${match.version}:${match.phase}:${match.pendingChoice?.id ?? ""}:${match.pendingCoinFlip?.id ?? ""}`;
     if (botActionKey.current === key) return;
     botActionKey.current = key;
+    const generation=matchRuntimeGeneration();
     recordTrainingAiTrace(match, "scheduled");
     const drawDelay = waitingForDrawWindow
       ? Math.max(0, (match.drawReadyAt ?? 0) - Date.now())
@@ -816,7 +817,7 @@ export function GameplayClient() {
       void (async () => {
         try {
           const latest = readMatchStore().match;
-          if (!latest || latest.id !== match.id || latest.version !== match.version) return;
+          if (generation!==matchRuntimeGeneration() || !latest || latest.id !== match.id || latest.version !== match.version) return;
           recordTrainingAiTrace(latest, "request");
           let decision: GameCommand | null = null;
           let diagnostic: {
@@ -857,7 +858,7 @@ export function GameplayClient() {
           }
 
           const current = readMatchStore().match;
-          if (current?.id !== latest.id || current.version !== latest.version) {
+          if (generation!==matchRuntimeGeneration() || current?.id !== latest.id || current.version !== latest.version) {
             recordTrainingAiTrace(latest, "stale-response");
             return;
           }
@@ -890,7 +891,7 @@ export function GameplayClient() {
               // decision cannot strand the Batch or escape as an unhandled rejection.
               try {
                 const recoveryMatch = readMatchStore().match;
-                if (recoveryMatch?.id !== latest.id || recoveryMatch.version !== latest.version) return;
+                if (generation!==matchRuntimeGeneration() || recoveryMatch?.id !== latest.id || recoveryMatch.version !== latest.version) return;
                 const fallback = recoverOpponentAiCommand(recoveryMatch, "training-bot");
                 if (!fallback || JSON.stringify(fallback) === JSON.stringify(command)) return;
                 const recovered = dispatchLocalGameCommand(

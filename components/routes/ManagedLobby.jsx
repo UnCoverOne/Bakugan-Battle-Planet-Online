@@ -6,7 +6,7 @@ import {useConfirmation} from "../application/ConfirmationProvider";
 import {useEffect,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import {SeriesPreparation} from "./SeriesPreparation";
-import {primeMatchStore,useMatchSelector,useMatchTransport} from "../game-screen-v2/matchStore";
+import {primeMatchStore,readMatchStore,matchRuntimeGeneration,useMatchSelector,useMatchTransport} from "../game-screen-v2/matchStore";
 import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import Link from "next/link";
 import {useLobbySession} from "../application/LobbySessionProvider";
@@ -170,7 +170,8 @@ function LobbyIntermission({match,online,playerId,capability,controllerId,member
     const key=state.id+":"+state.gameNumber;
     if(attempted.current===key)return;
     attempted.current=key;
-    void nextSeriesGame().then(next=>{if(next)primeMatchStore({match:next});else{attempted.current="";setError("Could not acknowledge the completed game.");}}).catch(()=>{attempted.current="";setError("Could not acknowledge the completed game.");});
+    const generation=matchRuntimeGeneration();
+    void nextSeriesGame().then(next=>{if(generation!==matchRuntimeGeneration()||readMatchStore().match?.id!==state.id)return;if(next)primeMatchStore({match:next});else{attempted.current="";setError("Could not acknowledge the completed game.");}}).catch(()=>{attempted.current="";setError("Could not acknowledge the completed game.");});
   },[state,playerId,nextSeriesGame]);
   if(state.phase==="lobby")return <SeriesPreparation inLobby membershipId={membershipId}/>;
   const leave=<button className="bb-button bb-button--quiet" disabled={session.busy} onClick={async()=>{if(await confirmAction({title:"Leave lobby",consequence:"Leaving will end your active series.",confirmLabel:"Leave Lobby"}))void session.command({action:"leave",membershipId}).catch(()=>{});}}>Leave Lobby</button>;
