@@ -1,10 +1,10 @@
 "use client";
+import {SystemState} from "../application/SystemState";
 import {LoadingScreen} from "../application/LoadingScreen";
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CardInspector } from "../cards/CardInspector";
-import { ActionButton, Surface } from "../design-system/primitives";
 import { useAppFields } from "../application/AppProvider";
 import { AccountRequired } from "../application/AccountRequired";
 import { CARDS, CORE_COMPENDIUM } from "../../lib/data";
@@ -187,7 +187,7 @@ function CollectionContent() {
           renderControls={card => <CollectionCounters label={card.displayName} totals={cardTotals.get(card.catalogId)!} printings={cardPrintings?.get(card.catalogId) ?? []} collection={collection} onChange={changeCollection}/>}/>
           : <CoresGallery collection cores={cores.slice((page-1)*pageSize,page*pageSize)} density={density} selectedSets={coreState.set} selectedId={selectedCore?.id} onSelect={selectCore}
           renderControls={core => <CollectionCounters label={core.name} totals={coreTotals.get(core.id)!} printings={corePrintings.get(core.id) ?? []} collection={collection} onChange={changeCollection}/>}/>
-          : <Surface className={layout.emptyResults} role="status"><h2>No {noun} match</h2><p>Adjust your search or collection filters to find more items.</p><ActionButton tone="secondary" onClick={() => {localSearch.current=false;setQuery("");navigate({...Object.fromEntries([...(isCards ? cardFilterKeys : coreFilterKeys),...collectionKeys].map(key=>[key,null])),q:null,[pageKey]:null});}}>Clear search &amp; filters</ActionButton></Surface>}
+          : <SystemState variant="section" tone="empty" icon={isCards?"library-big":"hexagon"} title={"No "+noun+" match"} description="Adjust your search or collection filters to find more items." actions={<button className="bb-button bb-button--quiet" onClick={() => {localSearch.current=false;setQuery("");navigate({...Object.fromEntries([...(isCards ? cardFilterKeys : coreFilterKeys),...collectionKeys].map(key=>[key,null])),q:null,[pageKey]:null});}}>Clear search &amp; filters</button>}/>}
         {pages > 1 && <div className={layout.galleryFooter}><CompendiumPagination placement="bottom" page={page} totalPages={pages} totalResults={total} pageSize={pageSize} noun={noun} onPageChange={changePage}/></div>}
       </main>
       {selectedCard && <CardInspector card={selectedCard} allCards={CARDS} tab={inspectorTab} printingId={params.get("printing") ?? ""} onPrintingChange={printing => navigate({printing},true)} onSelectCard={card => navigate({card:card.slug ?? card.catalogId,printing:null,tab:"overview"},true)} collectionEnabled collection={collection} onCollectionChange={changeCollection} onTabChange={tab => navigate({tab},true)} onClose={closeInspector} returnFocusRef={inspectorTrigger}/>}

@@ -1,4 +1,6 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
 
 import { LucideIcon } from "../design-system/LucideIcon";
 import Link from "next/link";
@@ -141,8 +143,8 @@ export function AdminFeedbackManagement() {
       <div><strong>{counts.resolved}</strong><span>Resolved</span></div>
     </div>
     {total > submissions.length && <p className={styles.note}>Showing the {submissions.length} most recent of {total} submissions. Older entries are not included in these filters or counts.</p>}
-    {loading && <Surface className={styles.notice} role="status">Loading player submissions…</Surface>}
-    {loadingError && <Surface className={styles.notice} role="alert">{loadingError} <button type="button" onClick={() => setRefresh((n) => n + 1)}>Retry</button></Surface>}
+    {loading && <LoadingScreen variant="section" label="Loading player submissions…"/>}
+    {loadingError && <SystemState variant="section" tone="error" title="Submissions unavailable" description={loadingError} actions={<button className="bb-button bb-button--primary" type="button" onClick={()=>setRefresh(n=>n+1)}>Retry</button>}/>}
 
     <Surface className={styles.filters}>
       <label>Submission type

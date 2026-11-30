@@ -1,4 +1,5 @@
 "use client";
+import {LoadingStatus} from "../application/LoadingIndicator";
 import Link from "next/link";
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {ProfileAvatar} from "../profile/ProfileAvatar";
@@ -139,7 +140,7 @@ function Brawlers({query,setQuery,collapsed,setCollapsed}:{query:string;setQuery
     </section>;
    })}
    {needle&&!groups.some(g=>g.accounts.some(a=>a.displayName.toLocaleLowerCase().includes(needle)))&&<p className={styles.empty}>No matching Brawlers.</p>}
-   {loading&&!friends.length&&!online.length&&!offline.length&&<p role="status" className={styles.empty}>Loading Brawlers…</p>}
+   {loading&&!friends.length&&!online.length&&!offline.length&&<LoadingStatus className={styles.empty} label="Loading Brawlers…"/>}
   </div>
  </>;
 }
@@ -149,7 +150,7 @@ function Inbox(){
  const items=inbox.conversations.flatMap(item=>{const account=accounts.get(item.peerId);return account?[{item,account}]:[];});
  return <div className={styles.list}>
   {items.map(({item,account})=><BrawlerRow key={account.userId} account={account} subtitle={(item.latest.senderId===authUser?.id?"You: ":"")+item.latest.body}/>)}
-  {!items.length&&!messageError&&(inboxRevision===0||loading&&inbox.conversations.length>0?<p className={styles.empty} role="status">Loading conversations…</p>:<p className={styles.empty}>No conversations yet. Select a Brawler to start messaging.</p>)}
+  {!items.length&&!messageError&&(inboxRevision===0||loading&&inbox.conversations.length>0?<LoadingStatus className={styles.empty} label="Loading conversations…"/>:<p className={styles.empty}>No conversations yet. Select a Brawler to start messaging.</p>)}
  </div>;
 }
 function Requests(){

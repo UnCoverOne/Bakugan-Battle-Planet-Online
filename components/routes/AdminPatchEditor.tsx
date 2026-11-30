@@ -1,4 +1,6 @@
 "use client";
+import {LoadingStatus} from "../application/LoadingIndicator";
+import {useConfirmation} from "../application/ConfirmationProvider";
 
 import { LucideIcon } from "../design-system/LucideIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -23,6 +25,7 @@ function validVersion(v:string){return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.tes
 type Listing={patches:ManagedPatch[];elements:PatchElement[]};
 
 export function AdminPatchEditor() {
+  const confirmAction=useConfirmation();
   const [listing,setListing]=useState<Listing>({patches:[],elements:[]});
   const [patch,setPatch]=useState<ManagedPatch|null>(null);
   const [selected,setSelected]=useState("");
@@ -74,8 +77,8 @@ export function AdminPatchEditor() {
     const target=index+dir;if(target<0||target>=arr.length)return arr;
     const next=[...arr];[next[index],next[target]]=[next[target],next[index]];return next;
   };
-  const begin=(p:ManagedPatch)=>{
-    if(dirty&&!confirm("Discard unsaved edits?"))return;
+  const begin=async(p:ManagedPatch)=>{
+    if(dirty&&!await confirmAction({title:"Discard changes",consequence:"Unsaved edits will be lost.",confirmLabel:"Discard"}))return;
     const copy=structuredClone(p);
     setPatch(copy);setSelected("");setDirty(false);setError("");setMessage("");
     setView("edit");setOutlineOpen(false);
@@ -87,8 +90,8 @@ export function AdminPatchEditor() {
     if(mode==="published" && patch.status!=="published" && !patch.sections.some(s=>s.changes.some(c=>c.title.trim()&&(c.before.trim()||c.after.trim()||c.explanation.trim())))){
       setError("Publishing requires at least one titled, explained change.");return;
     }
-    if(mode==="published" && patch.status!=="published" && !confirm(`Publish v${patch.version} to all visitors?`))return;
-    if(mode==="archived"&&!confirm(`Archive v${patch.version} and remove it from the public patch history?`))return;
+    if(mode==="published" && patch.status!=="published" && !await confirmAction({title:"Publish patch",consequence:`Publish v${patch.version} to all visitors?`,confirmLabel:"Publish",danger:false}))return;
+    if(mode==="archived"&&!await confirmAction({title:"Archive patch",consequence:`Archive v${patch.version} and remove it from the public patch history?`,confirmLabel:"Archive"}))return;
     if(mode==="draft"&&patch.status==="published") mode="published";
     saveLock.current=true;setBusy(true);setError("");
     try{
@@ -138,7 +141,7 @@ export function AdminPatchEditor() {
       <label className={styles.searchLabel}>Search patches
         <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search versions, titles, status…" />
       </label>
-      {loading?<p>Loading patches…</p>:null}
+      {loading?<LoadingStatus label="Loading patches…"/>:null}
       <div className={styles.patchList}>
         {filtered.map(p=><button key={p.version} className={styles.patchRow} onClick={()=>begin(p)}>
           <strong>v{p.version}</strong><span>{p.title}</span><small>{p.status}</small><LucideIcon name="chevron-right" size={16}/>
@@ -148,7 +151,7 @@ export function AdminPatchEditor() {
     </>:<>
       <div className={styles.toolbar}>
         <div className={styles.toolbarLeft}>
-          <button onClick={()=>{if(dirty&&!confirm("Discard unsaved edits?"))return;setPatch(null);setError("");setMessage("");setDirty(false);void load();}}><LucideIcon name="arrow-left" size={16}/> Patches</button>
+          <button onClick={async()=>{if(dirty&&!await confirmAction({title:"Discard changes",consequence:"Unsaved edits will be lost.",confirmLabel:"Discard"}))return;setPatch(null);setError("");setMessage("");setDirty(false);void load();}}><LucideIcon name="arrow-left" size={16}/> Patches</button>
           <div><strong>{patch.version?`v${patch.version}`:"New patch"}</strong><small>{dirty?"Unsaved changes":patch.status==="published"?"Published":patch.status==="archived"?"Archived":"Draft"}</small></div>
         </div>
         <div className={styles.toolbarActions}>
@@ -192,7 +195,7 @@ export function AdminPatchEditor() {
           </div>:active?<div className={styles.form}>
             <div className={styles.sectionHead}>
               <label>Section title <input value={active.title} onChange={e=>editSection(active.id,s=>({...s,title:e.target.value}))}/></label>
-              <button className={styles.danger} onClick={()=>{if(!confirm("Remove this section and all its entries?"))return;update(p=>({...p,sections:p.sections.filter(s=>s.id!==active.id)}));setSelected("");}}>Remove section</button>
+              <button className={styles.danger} onClick={async()=>{if(!await confirmAction({title:"Remove section",consequence:"Remove this section and all its entries?",confirmLabel:"Remove Section"}))return;update(p=>({...p,sections:p.sections.filter(s=>s.id!==active.id)}));setSelected("");}}>Remove section</button>
             </div>
             {active.changes.map((c,i)=><article className={styles.changeEditor} key={c.id}>
               <div className={styles.changeHeader}>
@@ -201,7 +204,7 @@ export function AdminPatchEditor() {
                   <button title="Move up" disabled={!i} onClick={()=>editSection(active.id,s=>({...s,changes:move(s.changes,i,-1)}))}><LucideIcon name="arrow-up" size={16}/></button>
                   <button title="Move down" disabled={i===active.changes.length-1} onClick={()=>editSection(active.id,s=>({...s,changes:move(s.changes,i,1)}))}><LucideIcon name="arrow-down" size={16}/></button>
                   <button title="Duplicate" onClick={()=>duplicate(active,c)}>Duplicate</button>
-                  <button title="Delete" onClick={()=>{if(confirm("Delete this change?"))editSection(active.id,s=>({...s,changes:s.changes.filter(x=>x.id!==c.id)}));}}>Delete</button>
+                  <button title="Delete" onClick={async()=>{if(await confirmAction({title:"Delete change",consequence:"Delete this change?",confirmLabel:"Delete"}))editSection(active.id,s=>({...s,changes:s.changes.filter(x=>x.id!==c.id)}));}}>Delete</button>
                 </div>
               </div>
               <div className={styles.two}>

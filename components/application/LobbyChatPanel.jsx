@@ -1,4 +1,5 @@
 "use client";
+import {LoadingStatus} from "./LoadingIndicator";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {useLobbyChat} from "./LobbyChatProvider";
 import styles from "./LobbyChatPanel.module.css";
@@ -64,7 +65,7 @@ export function LobbyChatPanel({systemOnly=false,showHeader=true}){
         <div>{message.kind==="chat"&&<strong>{message.author}</strong>}<time dateTime={new Date(message.at).toISOString()}>{new Date(message.at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</time></div>
         <p>{message.message}</p>
       </article>)}
-      {!messages.length&&<p className={styles.muted}>{page?"No messages yet.":"Loading chat…"}</p>}
+      {!messages.length&&(page?<p className={styles.muted}>No messages yet.</p>:<LoadingStatus className={styles.muted} label="Loading chat…"/>)}
     </div>
     {!atEnd&&chat.unread>0&&<button type="button" className={styles.historyButton} onClick={jump}>Jump to latest ({chat.unread} unread)</button>}
     {chat.error&&<div className={styles.error} role="alert">{chat.error} <button type="button" onClick={()=>void chat.refresh()}>Retry</button></div>}

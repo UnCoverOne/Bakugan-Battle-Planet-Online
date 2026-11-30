@@ -1,4 +1,7 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
+import {useConfirmation} from "../application/ConfirmationProvider";
 
 import Link from "next/link";
 import { invalidateResponse } from "../../lib/response-cache";
@@ -89,12 +92,7 @@ export function AdminScreen() {
   if (!authUser?.roles?.includes("administrator")) {
     return (
       <div className={styles.route}>
-        <Surface className={styles.denied} role="alert">
-          <span>!</span>
-          <h1>Administrator access required</h1>
-          <p>This route is restricted to accounts with the Administrator role.</p>
-          <Link href="/">Return Home</Link>
-        </Surface>
+        <SystemState tone="denied" title="Administrator access required" description="This route is restricted to accounts with the Administrator role." role="alert" actions={<Link className="bb-button bb-button--primary" href="/">Return to Home</Link>}/>
       </div>
     );
   }
@@ -139,6 +137,7 @@ type RankedAdminData = {
 };
 
 function RankedManagement() {
+  const confirmAction=useConfirmation();
   const { notify } = useAppFields(["notify"]);
   const [refresh, setRefresh] = useState(0);
   const [deckSize, setDeckSize] = useState(50);
@@ -171,8 +170,8 @@ function RankedManagement() {
         </Field>
         <div className={styles.rowActions}>
           <button disabled={!Number.isInteger(deckSize) || deckSize < 1 || deckSize > 200} onClick={() => void mutate({ action: "ranked-save-draft", restrictions, deckSize }, "Ranked settings saved as a draft.")}>Save Draft</button>
-          <ActionButton disabled={!Number.isInteger(deckSize) || deckSize < 1 || deckSize > 200} onClick={() => {
-            if (confirm(`Publish a ${deckSize}-card Competitive format with ${restrictions.length} Ranked restriction${restrictions.length === 1 ? "" : "s"} as a new ruleset version?`)) void mutate({ action: "ranked-publish", restrictions, deckSize }, "A new Ranked ruleset version was published.");
+          <ActionButton disabled={!Number.isInteger(deckSize) || deckSize < 1 || deckSize > 200} onClick={async() => {
+            if (await confirmAction({title:"Publish Ranked ruleset",consequence:`Publish a ${deckSize}-card Competitive format with ${restrictions.length} Ranked restriction${restrictions.length===1?"":"s"} as a new ruleset version?`,confirmLabel:"Publish",danger:false})) void mutate({ action: "ranked-publish", restrictions, deckSize }, "A new Ranked ruleset version was published.");
           }}>Publish</ActionButton>
         </div>
       </Surface>
@@ -189,8 +188,8 @@ function RankedManagement() {
         <h3>Version history</h3>
         {state.data.history.map((version) => <div key={version.version}>
           <span>Version {version.version}</span><small>{version.deckSize}-card Competitive · {version.restrictions.length} restrictions · {new Date(version.publishedAt).toLocaleString()}</small>
-          <button onClick={() => {
-            if (confirm(`Republish version ${version.version} as a new active version?`)) void mutate({ action: "ranked-rollback", version: version.version }, `Version ${version.version} was restored as a new Ranked ruleset.`);
+          <button onClick={async() => {
+            if (await confirmAction({title:"Restore Ranked ruleset",consequence:`Republish version ${version.version} as a new active version?`,confirmLabel:"Restore",danger:false})) void mutate({ action: "ranked-rollback", version: version.version }, `Version ${version.version} was restored as a new Ranked ruleset.`);
           }}>Restore</button>
         </div>)}
       </Surface> : null}
@@ -199,12 +198,13 @@ function RankedManagement() {
 }
 
 function AdminState({ loading, error, label }: { loading: boolean; error: string; label: string }) {
-  if (loading) return <Surface className={styles.state} role="status">Loading {label}…</Surface>;
-  if (error) return <Surface className={styles.state} role="alert">{error}</Surface>;
+  if (loading) return <LoadingScreen variant="section" label={"Loading "+label+"…"}/>;
+  if (error) return <SystemState variant="section" tone="error" title="Data unavailable" description={error}/>;
   return null;
 }
 
 function AiManagement() {
+  const confirmAction=useConfirmation();
   const router = useRouter();
   const { decks: localDecks, setBuilderDeck, notify } = useAppFields(["decks", "setBuilderDeck", "notify"]);
   const [refresh, setRefresh] = useState(0);
@@ -295,8 +295,8 @@ function AiManagement() {
               <StatusChip tone={report.isLegal ? "success" : "danger"}>{report.isLegal ? "Legal" : `${report.issues.length} issues`}</StatusChip>
               <div className={styles.rowActions}>
                 <button onClick={() => edit(item)}>Open in Deck Editor</button>
-                <button className={styles.danger} onClick={() => {
-                  if (confirm(`Delete “${item.deck.name}” from the AI deck pool?`)) {
+                <button className={styles.danger} onClick={async() => {
+                  if (await confirmAction({title:"Delete AI deck",objectName:item.deck.name,consequence:"Remove this deck from the AI deck pool?",confirmLabel:"Delete"})) {
                     void mutate({ action: "ai-delete", id: item.id }, `${item.deck.name} removed from the AI deck pool.`);
                   }
                 }}>Delete</button>
@@ -310,6 +310,7 @@ function AiManagement() {
 }
 
 function OfflineDeckManagement() {
+  const confirmAction=useConfirmation();
   const router = useRouter();
   const { decks: localDecks, setBuilderDeck, notify } = useAppFields(["decks", "setBuilderDeck", "notify"]);
   const [refresh, setRefresh] = useState(0);
@@ -386,13 +387,13 @@ function OfflineDeckManagement() {
               </div>
               <div className={styles.rowActions}>
                 <button disabled={!slot.deck} onClick={() => editSlot(slot)}>Open in Deck Editor</button>
-                <button className={styles.danger} disabled={!slot.deck} onClick={() => {
-                  if (confirm(`Clear offline fallback slot ${index + 1}?`)) {
+                <button className={styles.danger} disabled={!slot.deck} onClick={async() => {
+                  if (await confirmAction({title:"Clear fallback slot",consequence:`Clear offline fallback slot ${index+1}?`,confirmLabel:"Clear Slot"})) {
                     void mutate({ action: "offline-clear", id: slot.id }, `Offline fallback slot ${index + 1} cleared.`);
                   }
                 }}>Clear Slot</button>
-                <button disabled={slot.source === "bundled"} onClick={() => {
-                  if (confirm(`Restore bundled default for offline fallback slot ${index + 1}?`)) {
+                <button disabled={slot.source === "bundled"} onClick={async() => {
+                  if (await confirmAction({title:"Restore fallback slot",consequence:`Restore bundled default for offline fallback slot ${index+1}?`,confirmLabel:"Restore",danger:false})) {
                     void mutate({ action: "offline-reset", id: slot.id }, `Offline fallback slot ${index + 1} restored to its bundled default.`);
                   }
                 }}>Restore Default</button>
@@ -406,6 +407,7 @@ function OfflineDeckManagement() {
 }
 
 function UserManagement() {
+  const confirmAction=useConfirmation();
   const { authUser, notify } = useAppFields(["authUser", "notify"]);
   const [refresh, setRefresh] = useState(0);
   const state = useAdminData<{ users: AdminUser[]; roles: string[] }>("users", refresh);
@@ -491,10 +493,10 @@ function UserManagement() {
                 {user.banReason && <small>{user.banReason}</small>}
               </div>
               <div className={styles.userActions}>
-                <select aria-label={`Reset data for ${user.displayName}`} defaultValue="" disabled={protectedUser && user.id !== authUser?.id} onChange={(event) => {
+                <select aria-label={`Reset data for ${user.displayName}`} defaultValue="" disabled={protectedUser && user.id !== authUser?.id} onChange={async(event) => {
                   const scope = event.target.value;
                   event.target.value = "";
-                  if (scope && confirm(`Reset ${scope === "all" ? "all synced account data" : scope} for ${user.displayName}?`)) {
+                  if (scope && await confirmAction({title:"Reset account data",consequence:`Reset ${scope==="all"?"all synced account data":scope} for ${user.displayName}?`,confirmLabel:"Reset Data"})) {
                     void mutate({ action: "reset-user-data", userId: user.id, scope }, `${user.displayName}'s ${scope} data reset.`);
                   }
                 }}>
@@ -514,8 +516,8 @@ function UserManagement() {
                     if (reason !== null) void mutate({ action: "ban-user", userId: user.id, reason }, `${user.displayName} banned.`);
                   }}>Ban</button>
                 )}
-                <button className={styles.danger} disabled={protectedUser} onClick={() => {
-                  if (confirm(`Permanently delete ${user.displayName} (${user.email}) and all account data?`)) {
+                <button className={styles.danger} disabled={protectedUser} onClick={async() => {
+                  if (await confirmAction({title:"Delete account",objectName:user.displayName+" ("+user.email+")",consequence:"Permanently delete this account and all account data?",confirmLabel:"Delete Account"})) {
                     void mutate({ action: "delete-user", userId: user.id }, `${user.displayName}'s account deleted.`);
                   }
                 }}>Delete Account</button>

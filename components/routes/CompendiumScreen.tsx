@@ -1,4 +1,5 @@
 "use client";
+import {SystemState} from "../application/SystemState";
 
 import { OfficialRulebook } from "./OfficialRulebook";
 import { GlossaryScreen } from "./GlossaryScreen";
@@ -28,7 +29,7 @@ import { CARDS, CORE_COMPENDIUM } from "../../lib/data";
 import { updateCollection, type CollectionField } from "../../lib/collection";
 import { useAppFields } from "../application/AppProvider";
 import { copyText } from "../application/ui";
-import { ActionButton, Surface } from "../design-system/primitives";
+import { ActionButton } from "../design-system/primitives";
 import { CardsGallery } from "./CardsGallery";
 import { CoresGallery } from "./CoresGallery";
 import { FilterControls, CoreFilterControls } from "./CatalogueFilters";
@@ -321,10 +322,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
                 <CardsGallery cards={visible} density={state.density} selectedId={selected?.catalogId}
                   onSelect={(card, trigger) => selectCard(card, trigger)} />
               ) : (
-                <Surface className={styles.emptyResults} role="status">
-                  <span>◇</span><h2>No cards match</h2><p>Adjust the search or clear the active filters to return to the full archive.</p>
-                  <ActionButton tone="secondary" onClick={clearFilters}>Clear filters</ActionButton>
-                </Surface>
+                <SystemState variant="section" tone="empty" icon="library-big" title="No cards match" description="Adjust the search or clear the active filters." actions={<button className="bb-button bb-button--quiet" onClick={clearFilters}>Clear Filters</button>}/>
               )}
               {pages > 1 && <div className={styles.galleryFooter}>
                 <CompendiumPagination placement="bottom" page={page} totalPages={pages} totalResults={cards.length}
@@ -373,10 +371,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
                 <CoresGallery cores={visibleCores} selectedSets={coreState.set} density={coreState.density}
                   selectedId={selectedCore?.id} onSelect={(core, trigger) => selectCore(core, trigger)} />
               ) : (
-                <Surface className={styles.emptyResults} role="status">
-                  <span>◇</span><h2>No BakuCores match</h2><p>Adjust the search or clear the active BakuCore filters to return to the full archive.</p>
-                  <ActionButton tone="secondary" onClick={clearCoreFilters}>Clear filters</ActionButton>
-                </Surface>
+                <SystemState variant="section" tone="empty" icon="hexagon" title="No BakuCores match" description="Adjust the search or clear the active BakuCore filters." actions={<button className="bb-button bb-button--quiet" onClick={clearCoreFilters}>Clear Filters</button>}/>
               )}
               {corePages > 1 && <div className={styles.galleryFooter}>
                 <CompendiumPagination placement="bottom" page={corePage} totalPages={corePages} totalResults={cores.length}

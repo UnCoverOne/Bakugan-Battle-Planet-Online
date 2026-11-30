@@ -1,4 +1,7 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
+import {useConfirmation} from "../application/ConfirmationProvider";
 
 import { LucideIcon } from "../design-system/LucideIcon";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -140,6 +143,7 @@ function clearAchievementReward(
 }
 
 export function AchievementRewardManagement() {
+  const confirmAction=useConfirmation();
   const { notify } = useAppFields(["notify"]);
   const [assignments, setAssignments] = useState<AchievementRewardAssignments>(
     () => normalizeAchievementRewardAssignments(DEFAULT_ACHIEVEMENT_REWARD_ASSIGNMENTS),
@@ -275,7 +279,7 @@ export function AchievementRewardManagement() {
   };
 
   const deleteAchievement = async (achievement: AchievementDefinition) => {
-    if (!confirm(`Delete ${achievement.name}? Player progress for this achievement will no longer be shown.`)) return;
+    if (!await confirmAction({title:"Delete achievement",objectName:achievement.name,consequence:"Player progress for this achievement will no longer be shown.",confirmLabel:"Delete Achievement"})) return;
     const nextAchievements = achievements.filter((item) => item.id !== achievement.id);
     const nextAssignments = clearAchievementReward(assignments, achievement.id);
     if (await persist(nextAssignments, nextAchievements, `${achievement.name} deleted.`)) setModal(null);
@@ -371,8 +375,8 @@ export function AchievementRewardManagement() {
         </Field>
       </Surface>
 
-      {loading ? <Surface className={styles.state} role="status">Loading achievements…</Surface> : null}
-      {error ? <Surface className={styles.state} role="alert">{error}</Surface> : null}
+      {loading ? <LoadingScreen variant="section" label="Loading achievements…"/> : null}
+      {error ? <SystemState variant="section" tone="error" title="Achievements unavailable" description={error}/> : null}
 
       {!loading && (
         <Surface className={styles.catalogue}>

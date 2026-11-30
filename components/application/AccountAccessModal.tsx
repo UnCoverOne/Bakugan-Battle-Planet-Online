@@ -1,4 +1,5 @@
 "use client";
+import {LoadingIndicator} from "./LoadingIndicator";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { usePathname } from "next/navigation";
@@ -178,7 +179,7 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
         {locked&&<p className={styles.notice} role="status">Return to the lobby before changing account identity.</p>}
         {error&&<p className={styles.error} role="alert">{error}</p>}
         {waiting>0&&<p className={styles.help}>Try again in {waiting} seconds.</p>}
-        <button type="submit" className="bb-button bb-button--primary" disabled={disabled||!valid||waiting>0}>{busy||authBusy?"Connecting…":title}</button>
+        <button type="submit" className="bb-button bb-button--primary" disabled={disabled||!valid||waiting>0}>{(busy||authBusy)&&<LoadingIndicator size="sm" tone="inherit"/>}{busy||authBusy?"Connecting…":title}</button>
         {view!=="recovery"&&<p className={styles.switchMode}>{view==="login"?"Don't have an account?":"Already have an account?"} <button type="button" className={styles.textButton} disabled={busy||authBusy} onClick={()=>switchView(view==="login"?"signup":"login")}>{view==="login"?"Create Account":"Log In"}</button></p>}
       </form>}
     </div>

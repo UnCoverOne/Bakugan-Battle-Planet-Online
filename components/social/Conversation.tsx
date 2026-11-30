@@ -1,4 +1,5 @@
 "use client";
+import {LoadingStatus} from "../application/LoadingIndicator";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useAppFields} from "../application/AppProvider";
 import {LucideIcon} from "../design-system/LucideIcon";
@@ -90,7 +91,7 @@ export function Conversation({account}:{account:SocialAccountSummary}){
    if(atBottom.current)void read(messages.filter(m=>m.recipientId===viewer).at(-1)?.id??0);
   }}>
    {thread?.hasOlder&&<button type="button" className="bb-button" disabled={older} onClick={()=>void loadOlder()}>{older?"Loading…":"Load older messages"}</button>}
-   {loading&&<p className={styles.empty} role="status">Loading conversation…</p>}
+   {loading&&<LoadingStatus className={styles.empty} label="Loading conversation…"/>}
    {!loading&&!messages.length&&!error&&<p className={styles.empty}>Start a conversation with {account.displayName}.</p>}
    {messages.map((message,index)=>{
     const date=new Date(message.createdAt),previous=messages[index-1],newDay=!previous||new Date(previous.createdAt).toDateString()!==date.toDateString();

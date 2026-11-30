@@ -1,4 +1,7 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
+import {useConfirmation} from "../application/ConfirmationProvider";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readJsonResponse } from "../../lib/json-response";
@@ -375,9 +378,9 @@ export function MusicAdmin() {
       </Surface>
 
       {error ? <Surface className={styles.error} role="alert">{error}</Surface> : null}
-      {loading ? <Surface className={styles.state} role="status">Loading music library…</Surface> : null}
+      {loading ? <LoadingScreen variant="section" label="Loading music library…"/> : null}
       {!loading && !sorted.length ? (
-        <Surface className={styles.state}>No tracks have been imported yet.</Surface>
+        <SystemState variant="section" tone="empty" title="No tracks" description="No tracks have been imported yet." icon="volume-2"/>
       ) : null}
       <div className={styles.trackList}>
         {sorted.map((track) => <TrackEditor track={track} key={track.id} onChanged={refresh} />)}
@@ -387,6 +390,7 @@ export function MusicAdmin() {
 }
 
 function TrackEditor({ track, onChanged }: { track: MusicTrack; onChanged: () => Promise<void> }) {
+  const confirmAction=useConfirmation();
   const { notify, settings } = useAppFields(["notify", "settings"]);
   const [draft, setDraft] = useState(track);
   const [busy, setBusy] = useState(false);
@@ -455,7 +459,7 @@ function TrackEditor({ track, onChanged }: { track: MusicTrack; onChanged: () =>
   };
 
   const remove = async () => {
-    if (!window.confirm(`Permanently delete "${track.name}" and its stored audio?`)) return;
+    if (!await confirmAction({title:"Delete track",objectName:track.name,consequence:"Permanently delete this track and its stored audio?",confirmLabel:"Delete Track"})) return;
     setBusy(true);
     try {
       const response = await fetch(`/api/admin/music?id=${encodeURIComponent(track.id)}`, { method: "DELETE" });

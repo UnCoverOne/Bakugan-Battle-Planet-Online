@@ -1,4 +1,7 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
+import {useConfirmation} from "../application/ConfirmationProvider";
 
 import { LucideIcon } from "../design-system/LucideIcon";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -113,6 +116,7 @@ function AdministratorInspector({ card, restriction, activeRestriction, rolling,
   onRankedSaved: (card: GameCard, limit: number | null, reason: string) => Promise<void>;
 }) {
   const { notify } = useAppFields(["notify"]);
+  const confirmAction=useConfirmation();
   const [editor, setEditor] = useState(() => JSON.stringify(card, null, 2));
   const [limit, setLimit] = useState(String(restriction?.limit ?? "none"));
   const [reason, setReason] = useState(restriction?.reason ?? "");
@@ -133,8 +137,8 @@ function AdministratorInspector({ card, restriction, activeRestriction, rolling,
   const rollingChanged = Boolean(rolling) && (rollAccuracy !== String(rolling?.rollAccuracy) || doubleCoreChance !== String(rolling?.doubleCoreChance));
   const validPercentage = (value: string) => /^(?:100|[1-9]?\d)$/.test(value);
   const rollingValid = validPercentage(rollAccuracy) && validPercentage(doubleCoreChance);
-  const close = () => {
-    if ((changed || rankedChanged || rollingChanged) && !window.confirm("Discard unsaved administrator changes?")) return;
+  const close = async () => {
+    if ((changed || rankedChanged || rollingChanged) && !await confirmAction({title:"Discard changes",consequence:"Unsaved administrator changes will be lost.",confirmLabel:"Discard"})) return;
     onClose();
   };
   const saveCard = async () => {
@@ -150,7 +154,7 @@ function AdministratorInspector({ card, restriction, activeRestriction, rolling,
     finally { setSaving(false); }
   };
   const restore = async () => {
-    if (!window.confirm(`Restore ${card.displayName} to repository values?`)) return;
+    if (!await confirmAction({title:"Restore card",objectName:card.displayName,consequence:"Restore this card to repository values?",confirmLabel:"Restore"})) return;
     setSaving(true);
     try {
       await mutate({ action: "card-reset", catalogId: card.catalogId });
@@ -176,7 +180,7 @@ function AdministratorInspector({ card, restriction, activeRestriction, rolling,
     finally { setRollingSaving(false); }
   };
   const restoreRolling = async () => {
-    if (!rolling || !window.confirm(`Restore ${card.displayName}'s original rolling probabilities?`)) return;
+    if (!rolling || !await confirmAction({title:"Restore rolling probabilities",objectName:card.displayName,consequence:"Restore the original rolling probabilities?",confirmLabel:"Restore"})) return;
     setRollingSaving(true);
     try {
       await mutate({ action: "bakugan-roll-reset", catalogId: card.catalogId });
@@ -352,7 +356,7 @@ export function AdministratorCardManagement() {
   </>;
   return <section ref={managementRef} className={styles.management}>
     <div className={styles.heading}><div><small>CATALOGUE</small><h2>Card Management</h2><p>Browse the shared card catalogue, edit a card in the Administrator Inspector, and manage Ranked restrictions.</p></div><StatusChip tone="info">{cards.length} CARDS</StatusChip></div>
-    {loading ? <Surface className={styles.message} role="status">Loading card browser…</Surface> : error ? <Surface className={styles.message} role="alert">{error}</Surface> : <>
+    {loading ? <LoadingScreen variant="section" label="Loading cards…"/> : error ? <SystemState variant="section" tone="error" title="Card browser unavailable" description={error}/> : <>
       <Surface className={styles.toolbar}>
         <Field label="Search cards"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Name, ID, effect, mechanics…" /></Field>
         <div className={styles.density}><button type="button" aria-pressed={density === "gallery"} onClick={() => setDensity("gallery")}>Gallery</button><button type="button" aria-pressed={density === "compact"} onClick={() => setDensity("compact")}>Compact</button></div>
@@ -371,7 +375,7 @@ export function AdministratorCardManagement() {
               <span className={styles.cardDetails}><span><StatusChip tone="info">{card.faction}</StatusChip><StatusChip>{cardSetCode(card)}</StatusChip></span><strong>{card.displayName}</strong><small>{card.type} · {card.cost} Energy · {card.rarity}</small></span>
             </button>)}
           </CardGrid>
-          {!filtered.length && <Surface className={styles.message}>No matching cards. Clear filters or change your search.</Surface>}
+          {!filtered.length && <SystemState variant="section" tone="empty" icon="library-big" title="No matching cards" description="Clear filters or change your search."/>}
           <nav className={styles.pagination} aria-label="Card browser pages"><button type="button" disabled={page <= 1} onClick={() => setPage((n) => n - 1)}><LucideIcon name="arrow-left" size={16}/> Previous</button><span>{Math.min(page, pages)} / {pages}</span><button type="button" disabled={page >= pages} onClick={() => setPage((n) => n + 1)}>Next <LucideIcon name="arrow-right" size={16}/></button></nav>
         </div>
       </div>

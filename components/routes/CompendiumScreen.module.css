@@ -35,26 +35,6 @@
 
 
 
-.emptyResults {
-  min-height: 26rem;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: var(--space-3);
-  padding: var(--space-7);
-  text-align: center;
-}
-
-.emptyResults h2,
-.emptyResults p {
-  margin: 0;
-}
-
-.emptyResults p {
-  max-width: 32rem;
-
-}
-
 @media (max-width: 700px) {
   .workspace, .coreWorkspace {
     width: min(calc(100% - (2 * var(--space-4))), var(--content-wide));

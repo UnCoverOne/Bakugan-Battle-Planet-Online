@@ -1,4 +1,5 @@
 "use client";
+import {LoadingStatus} from "../application/LoadingIndicator";
 
 import { LucideIcon } from "../design-system/LucideIcon";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -342,7 +343,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
         <header className={styles.logHeader}><h2>Event Log</h2><button ref={logClose} className={styles.iconButton} type="button" onClick={closeLog} aria-label="Close event log"><LucideIcon name="x" size={20}/></button></header>
         <div className={styles.logBody}>
           {frame&&<p className={styles.logContext}>Game {frame.state.gameNumber} · Turn {frame.state.turn} · {frame.state.stepLabel}</p>}
-          {status==="loading"?<p className={styles.logContext}>Loading recorded actions…</p>:status==="error"?<p className={styles.logContext}>{error}</p>:null}
+          {status==="loading"?<LoadingStatus className={styles.logContext} label="Loading recorded actions…"/>:status==="error"?<p className={styles.logContext}>{error}</p>:null}
           {status==="legacy"&&<p className={styles.logContext}>Only the historical event log is retained.</p>}
           {logEntries.length>0&&<ol className={styles.events}>
             {logEntries.map(entry=><li key={entry.index}><button ref={entry.index===position?activeLogItem:undefined} type="button" aria-current={entry.index===position?"step":undefined} disabled={!canSeek} onClick={()=>seek(entry.index)}>

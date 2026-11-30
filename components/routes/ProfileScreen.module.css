@@ -34,7 +34,6 @@
 .deck strong{font:700 1.2rem var(--bb-font-interface);overflow-wrap:anywhere}
 .deckFactions{display:flex;gap:4px;margin:4px 0}.deckFactions img{object-fit:contain}
 .empty{margin:0;color:var(--bb-muted);font-size:.9rem}
-.pageState{padding:2rem;text-align:center;color:var(--bb-muted)}
 .dialog{position:fixed;inset:0;margin:auto;background:var(--bb-panel);color:var(--bb-text);border:1px solid var(--bb-border);width:min(720px,calc(100% - 32px));max-width:none;max-height:min(80dvh,800px);padding:0;overflow:hidden}
 .dialog::backdrop{background:color-mix(in srgb,var(--bb-black) 72%,transparent)}
 .dialogInner{display:flex;flex-direction:column;max-height:inherit;min-height:0}

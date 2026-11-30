@@ -40,7 +40,6 @@
 .footer button{display:grid;place-items:center;min-width:36px;height:36px;padding:0 6px;background:transparent;border:1px solid transparent;color:var(--bb-text);font:700 .9rem var(--bb-font-interface);cursor:pointer}
 .footer button:hover:not(:disabled){background:var(--bb-panel-hover)}
 .footer button[aria-current="page"]{background:var(--bb-active);border-color:var(--bb-active-border)}
-.state{display:flex;justify-content:center;align-items:center;gap:12px;min-height:116px;margin:0;padding:16px;color:var(--bb-muted);text-align:center}
 .rules{position:fixed;inset:0;margin:auto;width:min(440px,calc(100% - 32px));max-width:100%;padding:20px;background:var(--bb-panel);border:1px solid var(--bb-border-hover);color:var(--bb-text)}
 .rules::backdrop{background:color-mix(in srgb,var(--bb-black) 70%,transparent)}
 .rules header{display:flex;align-items:center;justify-content:space-between;gap:10px}.rules h2{margin:0;font:700 1.5rem var(--bb-font-display)}.rules p{margin:12px 0 0;color:var(--bb-text-stat)}
