@@ -29,7 +29,6 @@ import { CARDS, CORE_COMPENDIUM } from "../../lib/data";
 import { updateCollection, type CollectionField } from "../../lib/collection";
 import { useAppFields } from "../application/AppProvider";
 import { copyText } from "../application/ui";
-import { ActionButton } from "../design-system/primitives";
 import { CardsGallery } from "./CardsGallery";
 import { CoresGallery } from "./CoresGallery";
 import { FilterControls, CoreFilterControls } from "./CatalogueFilters";

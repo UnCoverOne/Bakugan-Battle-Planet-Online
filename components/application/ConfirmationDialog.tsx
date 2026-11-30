@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useId,useRef,type ReactNode} from "react";
+import {useEffect,useId,useRef} from "react";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {LoadingIndicator} from "./LoadingIndicator";
 import styles from "./ConfirmationDialog.module.css";

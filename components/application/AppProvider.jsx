@@ -580,9 +580,10 @@ export function AppProvider({ children }) {
     {
       const endedSeries=snapshotRef.current?.match?.id;
       clearBrowserMatchCredentials();setMatchCapability("");setMatchControllerId("");setMatch(null);setOnline(false);
+      const transition=matchIdentityEpoch.current;
       void import("../game-screen-v2/matchStore").then(({readMatchStore,primeMatchStore})=>{
-        if(readMatchStore().match?.id===endedSeries)primeMatchStore({match:null,online:false,capability:"",controllerId:""});
-      });
+        if(transition===matchIdentityEpoch.current&&readMatchStore().match?.id===endedSeries)primeMatchStore({match:null,online:false,capability:"",controllerId:""});
+      }).catch(()=>{});
     }
     activeAccountId.current = "";
     cloudLoaded.current = false;
@@ -1060,8 +1061,11 @@ export function AppProvider({ children }) {
         : null;
       const oldSeries=snapshotRef.current?.match?.id;
       clearBrowserMatchCredentials();setMatchCapability("");setMatchControllerId("");setMatch(null);setOnline(false);
-      const {readMatchStore,primeMatchStore}=await import("../game-screen-v2/matchStore");
-      if(readMatchStore().match?.id===oldSeries)primeMatchStore({match:null,online:false,capability:"",controllerId:""});
+      const transition=matchIdentityEpoch.current;
+      void import("../game-screen-v2/matchStore").then(({readMatchStore,primeMatchStore})=>{
+        if(transition===matchIdentityEpoch.current&&readMatchStore().match?.id===oldSeries)primeMatchStore({match:null,online:false,capability:"",controllerId:""});
+      }).catch(()=>{});
+
       setPersistenceScope("cloud");
       setAuthUser(result.user);
       await loadCloud("cloud", result.user);

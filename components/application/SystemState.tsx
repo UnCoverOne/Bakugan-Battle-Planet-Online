@@ -1,20 +1,21 @@
 "use client";
-import type {ReactNode} from "react";
+import {useEffect,useRef,type ReactNode} from "react";
 import {LucideIcon,type LucideIconName} from "../design-system/LucideIcon";
 import {StateLayout,type StateVariant} from "./StateLayout";
-import {LoadingScreen} from "./LoadingScreen";
 import styles from "./SystemState.module.css";
 
-export type SystemStateTone="loading"|"offline"|"error"|"empty"|"version"|"conflict"|"notFound"|"denied";
-const ICONS:Record<Exclude<SystemStateTone,"loading">,LucideIconName>={offline:"circle-alert",error:"circle-alert",empty:"files",version:"refresh-cw",conflict:"users",notFound:"file-text",denied:"lock"};
-export function SystemState({tone,title,description,message,actions,compact=false,variant,role,icon,children}:{tone:SystemStateTone;title:string;description?:ReactNode;message?:string;actions?:ReactNode;compact?:boolean;variant?:StateVariant;role?:"alert"|"status";icon?:LucideIconName;children?:ReactNode;eyebrow?:string}){
-  const layout=variant??(compact?"section":"page");
-  // Compatibility for any remaining callers; waiting uses the single indicator.
-  if(tone==="loading")return <LoadingScreen variant={layout} label={title} actions={actions}/>;
-  return <StateLayout data-ui="system-state" data-tone={tone} variant={layout} visual={<LucideIcon name={icon??ICONS[tone]} size={layout==="section"?28:48}/>} title={title} description={description??message} actions={actions} heading={layout==="section"?"h2":"h1"} role={role??(tone==="error"||tone==="version"?"alert":"status")}>{children}</StateLayout>;
+export type SystemStateTone="offline"|"error"|"empty"|"version"|"notFound"|"denied";
+const ICONS:Record<SystemStateTone,LucideIconName>={offline:"circle-alert",error:"circle-alert",empty:"files",version:"refresh-cw",notFound:"file-text",denied:"lock"};
+export function SystemState({tone,title,description,actions,variant="page",role,icon,children}:{tone:SystemStateTone;title:string;description?:ReactNode;actions?:ReactNode;variant?:StateVariant;role?:"alert"|"status";icon?:LucideIconName;children?:ReactNode}){
+  return <StateLayout data-ui="system-state" data-tone={tone} variant={variant} visual={<LucideIcon name={icon??ICONS[tone]} size={variant==="section"?28:48}/>} title={title} description={description} actions={actions} heading={variant==="section"?"h2":"h1"} role={role??(["error","version","denied"].includes(tone)?"alert":"status")}>{children}</StateLayout>;
 }
-export {ConfirmationDialog} from "./ConfirmationDialog";
 
 export function VersionMismatchScreen({onRefresh}:{onRefresh:()=>void}){
-  return <div className={styles.blockingLayer}><SystemState tone="version" title="Update required" description="A newer version of the website is available." actions={<button type="button" className="bb-button bb-button--primary" onClick={onRefresh}>Refresh</button>}/></div>;
+  const dialogRef=useRef<HTMLDialogElement>(null),refreshRef=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    const dialog=dialogRef.current;if(!dialog)return;
+    dialog.showModal();refreshRef.current?.focus();
+    return()=>{if(dialog.open)dialog.close();};
+  },[]);
+  return <dialog ref={dialogRef} className={styles.blockingLayer} aria-label="Update required" onCancel={event=>event.preventDefault()}><SystemState tone="version" title="Update required" description="A newer version of the website is available." actions={<button ref={refreshRef} type="button" className="bb-button bb-button--primary" onClick={onRefresh}>Refresh</button>}/></dialog>;
 }

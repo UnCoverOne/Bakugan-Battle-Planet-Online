@@ -24,3 +24,8 @@ export function lobbyPresence(member: LobbyMembership, now: number) {
 export function lobbyPrimaryAction(hasActiveSeries: boolean, isHost: boolean) {
   return hasActiveSeries ? "return-to-game" : isHost ? "start-game" : "waiting-for-host";
 }
+
+/** A request identity header only fences stale requests; cookies authorize them. */
+export function lobbyRequestIdentityMatches(expected: string | null, identity: LobbyIdentity | null) {
+  return expected === null || expected === (identity?.kind === "account" ? "account:" + identity.id : "guest");
+}

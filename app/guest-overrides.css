@@ -14,15 +14,8 @@ html[data-account-scope="guest"] .main-stage label:has(input[autocomplete="nickn
   line-height: 1.4;
 }
 
-.boot-screen h1 {
-  font-size: 0;
-}
 
-.boot-screen h1::after {
-  content: "LOADING BATTLE PLANET";
-  font-size: clamp(1.65rem, 5vw, 2.8rem);
-}
 
-.boot-screen p {
-  display: none;
-}
+
+
+

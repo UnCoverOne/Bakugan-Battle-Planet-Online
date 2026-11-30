@@ -45,4 +45,9 @@ for (const [file, source] of texts) {
     problems.push("Reference to retired lobby integration: " + file);
   }
 }
+for (const [file,source] of texts) {
+  if (!/^(app|components|lib|worker)\//.test(file)) continue;
+  if (/\b(?:identity-conflict|adopt-guest|leave-guest|adoptGuest)\b/.test(source)) problems.push("Retired lobby identity reconciliation: "+file);
+  if (/Preparing this workspace|className=["'][^"']*\b(?:boot-screen|empty-page)\b/.test(source)) problems.push("Retired loading or system state: "+file);
+}
 if(problems.length){console.error(problems.join("\n"));process.exitCode=1;}

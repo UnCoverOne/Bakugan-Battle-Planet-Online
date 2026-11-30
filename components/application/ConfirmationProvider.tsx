@@ -26,6 +26,7 @@ export function ConfirmationProvider({children}:{children:ReactNode}){
     return new Promise(resolve=>{pending.current={resolve,scope:scopeRef.current};setOptions(next);});
   },[]);
   useLayoutEffect(()=>{if(pending.current&&pending.current.scope!==scope)finish(false);},[scope,finish]);
+  useLayoutEffect(()=>{const cancel=()=>finish(false);window.addEventListener("popstate",cancel);return()=>window.removeEventListener("popstate",cancel);},[finish]);
   useLayoutEffect(()=>()=>{pending.current?.resolve(false);pending.current=null;},[]);
   return <Context.Provider value={request}>{children}{options&&<ConfirmationDialog {...options} onCancel={()=>finish(false)} onConfirm={()=>finish(true)}/>}</Context.Provider>;
 }

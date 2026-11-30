@@ -63,7 +63,7 @@ test("the match route primes live provider state before gameplay mounts", () => 
   assert.match(runtime, /useAppFields\(\["ready", "match"/);
   assert.match(runtime, /primeMatchStore\(\{/);
   assert.match(runtime, /bootstrappedMatchId !== match\.id/);
-  assert.match(runtime, /MATCH COULD NOT BE RESTORED/);
+  assert.match(runtime, /title="Game unavailable"/);
 
   assert.match(store, /export function primeMatchStore/);
   assert.match(store, /gameplayRouteForPathname\(window\.location\.pathname\)/);
