@@ -32,7 +32,7 @@ async function requestSession(body,headers={},signal,identity){
 /** @returns {any} Session contract is supplied by the enabled provider. */
 export function useLobbySession(){return useContext(Context);}
 export function LobbySessionProvider({children}){
-  const app=useAppFields(["ready","authChecking","authUser","accountDataReady","match","matchCapability","matchControllerId","playerId","installManagedMatch","clearManagedMatch","notify"]);
+  const app=useAppFields(["ready","authChecking","authUser","accountDataReady","match","matchCapability","matchControllerId","playerId","installManagedMatch","clearManagedMatch","notify","invalidateAccountSession"]);
   const router=useRouter(),pathname=usePathname();
   const appRef=useRef(app),pathRef=useRef(pathname);
   appRef.current=app;pathRef.current=pathname;
@@ -46,7 +46,7 @@ export function LobbySessionProvider({children}){
   const accept=useCallback((result,generation)=>{
     if(generation!==epoch.current)throw new Error("Account changed during lobby recovery.");
     const expectedAccount=appRef.current.authUser?.id??null;
-    if((result.accountId??null)!==expectedAccount)throw new Error("Browser account and server lobby identity differ. Sign in again or complete sign-out.");
+    if((result.accountId??null)!==expectedAccount){appRef.current.invalidateAccountSession();throw new Error("Account session changed.");}
     const old=recoveryRef.current,prior=memberOf(old),next=memberOf(result);
     // Keep controller secrets in the existing session credential store, never in the lobby response cache.
     const {claim,training,result:completedResult,...publicResult}=result;
@@ -103,7 +103,7 @@ export function LobbySessionProvider({children}){
       }
       return accept(result,g);
     }).catch(cause=>{
-      if(generation===epoch.current){availability.current=true;setUnavailable(true);setError(cause.message||"Lobby recovery failed.");}
+      if(generation===epoch.current){if(cause.status===409&&cause.message==="Lobby identity changed. Refresh and retry.")appRef.current.invalidateAccountSession();availability.current=true;setUnavailable(true);setError(cause.message||"Lobby recovery failed.");}
       return null;
     }).finally(()=>{if(generation===epoch.current)refreshing.current=null;});
     refreshing.current=pending;return pending;

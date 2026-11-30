@@ -62,7 +62,7 @@ export function ManagedSeriesResult(){
     setResult(null);setError("");setLoading(true);
     const recover=async()=>{
       for(let i=0;i<8;i++){
-        const response=await fetch("/api/lobby/result?seriesId="+encodeURIComponent(seriesId),{cache:"no-store",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
+        const response=await fetch("/api/lobby/result?seriesId="+encodeURIComponent(seriesId),{cache:"no-store",headers:{"x-lobby-identity":authUser?"account:"+authUser.id:"guest"},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
         const data=await response.json();
         if(response.ok&&data.result?.seriesId===seriesId){if(!controller.signal.aborted){setResult({identity,data:data.result});setLoading(false);}return;}
         if(response.status!==404||!fresh)throw Error(data.error||"Result unavailable.");

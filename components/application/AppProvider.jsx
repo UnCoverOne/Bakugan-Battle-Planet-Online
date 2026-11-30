@@ -43,7 +43,7 @@ import { readJsonResponse } from "../../lib/json-response";
 import { completedMatchKey, hasRecordableMatchDetails, isFreshCompletedMatchResult } from "../../lib/match-result-navigation";
 import { MATCH_SESSION_REPLACED_EVENT, MATCH_UPDATE_EVENT } from "../../lib/match-state-events";
 import {resetMatchRuntime,readMatchStore} from "../game-screen-v2/matchStore";
-import {flushBeforeIdentityChange} from "../../lib/identity-transition";
+import {flushBeforeIdentityChange,announceIdentityChange,IDENTITY_CHANGED_KEY} from "../../lib/identity-transition";
 import {
   identityStoredValue,
   normalizeStoredBuilderDeck,
@@ -260,6 +260,9 @@ export function AppProvider({ children }) {
   const route = routeForPath(pathname);
   const [authUser, setAuthUser] = useState(null);
   const [authChecking, setAuthChecking] = useState(true);
+  const [identityReloadRequired,setIdentityReloadRequired]=useState(false);
+  const accountSessionEpoch=useRef(0);
+  const sessionInvalidated=useRef(false);
   const [initialAuth, setInitialAuth] = useState(null);
   const [historyRequested, setHistoryRequested] = useState(false);
   const [persistenceScope, setPersistenceScope] = useState("checking");
@@ -556,7 +559,20 @@ export function AppProvider({ children }) {
     setMatchCapability("");setMatchControllerId("");setMatch(null);setOnline(false);setPlayerId("player");
     if(snapshotRef.current)snapshotRef.current={...snapshotRef.current,match:null,online:false,playerId:"player"};
   },[]);
+  const invalidateAccountSession=useCallback(()=>{
+    if(sessionInvalidated.current)return;
+    sessionInvalidated.current=true;accountSessionEpoch.current++;
+    persistAccountRecovery(activeAccountId.current);
+    activeAccountId.current="";cloudLoaded.current=false;syncRequested.current=false;
+    if(retryTimer.current)clearTimeout(retryTimer.current);retryTimer.current=null;
+    resetIdentityRuntime();setAccountDataReady(false);setAuthChecking(true);setPersistenceScope("checking");setIdentityReloadRequired(true);
+  },[persistAccountRecovery,resetIdentityRuntime]);
+  useEffect(()=>{
+    const changed=event=>{if(event.key===IDENTITY_CHANGED_KEY)invalidateAccountSession();};
+    window.addEventListener("storage",changed);return()=>window.removeEventListener("storage",changed);
+  },[invalidateAccountSession]);
   const leaveAccountLocally = useCallback((message = "", retainSession = false) => {
+    accountSessionEpoch.current++;
     const userId = activeAccountId.current || authUser?.id || "";
     persistAccountRecovery(userId);
     if (retryTimer.current) clearTimeout(retryTimer.current);
@@ -576,7 +592,7 @@ export function AppProvider({ children }) {
     router.push("/");
   }, [applySnapshot, authUser?.id, notify, persistAccountRecovery, router, resetIdentityRuntime]);
 
-  const putCloud = useCallback(async (data, baseline) => {
+  const putCloud = useCallback(async (data, baseline, userId, generation) => {
     let latest = { revisions: accountRevisions.current, data: null, errors: [] };
     const batches = buildChangedAccountSyncRequests(
       data,
@@ -586,12 +602,15 @@ export function AppProvider({ children }) {
       pendingEntityKeys.current,
     );
     for (const batch of batches) {
+      if(sessionInvalidated.current||generation!==accountSessionEpoch.current)throw Object.assign(new Error("Account session changed."),{code:"STALE_ACCOUNT"});
       const response = await fetch("/api/user-data", {
         method: "PUT",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-account-id":userId },
         body: JSON.stringify({ ...batch, resetVersion: accountResetVersion.current }),
       });
       const result = await readJsonResponse(response, "Cloud save returned an invalid response.");
+      if(generation!==accountSessionEpoch.current)throw Object.assign(new Error("Account session changed."),{code:"STALE_ACCOUNT"});
+      if(response.status===409&&result.identityChanged){invalidateAccountSession();throw Object.assign(new Error("Account session changed."),{code:"STALE_ACCOUNT"});}
       if (response.status === 401) {
         const error = new Error("Your account session expired. Unsynced changes remain saved in this browser.");
         error.code = "SESSION_EXPIRED";
@@ -618,10 +637,11 @@ export function AppProvider({ children }) {
       };
     }
     return { ...latest, conflict: false };
-  }, []);
+  }, [invalidateAccountSession]);
 
   const loadCloud = useCallback(async (strategy = "cloud", user) => {
-    if (!user) throw new Error("Sign in is required.");
+    if (!user||sessionInvalidated.current) throw new Error("Refresh your account session.");
+    const generation=accountSessionEpoch.current;
     activeAccountId.current = user.id;
     cloudLoaded.current = false;
     setSyncStatus("loading");
@@ -653,10 +673,13 @@ export function AppProvider({ children }) {
     let loadError = null;
     try {
       const response = await fetch("/api/user-data", {
+        headers:{"x-account-id":user.id},
         cache: "no-store",
         signal: AbortSignal.timeout(12_000),
       });
       result = await readJsonResponse(response, "Cloud data returned an invalid response.");
+      if(generation!==accountSessionEpoch.current)return null;
+      if(response.status===409&&result.identityChanged){invalidateAccountSession();return null;}
       if (response.status === 401) {
         const error = new Error("Your account session expired. Unsynced changes remain saved in this browser.");
         error.code = "SESSION_EXPIRED";
@@ -670,6 +693,7 @@ export function AppProvider({ children }) {
       }
       loadError = error;
     }
+    if(generation!==accountSessionEpoch.current)return null;
     // A data reset invalidates even a dirty local account cache. Its data
     // must never be used to recreate deleted server entities.
     const validCache = result && isAccountCacheStaleAfterReset(cached, Number(result.resetVersion ?? 0))
@@ -733,10 +757,11 @@ export function AppProvider({ children }) {
       setSyncStatus("synced");
     }
     return accountCopy;
-  }, [applySnapshot, leaveAccountLocally, persistAccountRecovery]);
+  }, [applySnapshot, leaveAccountLocally, persistAccountRecovery,invalidateAccountSession]);
 
   const syncToCloud = useCallback(async (force = false) => {
-    if (!authUser || !accountDataReady || !ready || applying.current || !cloudLoaded.current) return false;
+    if (!authUser || !accountDataReady || !ready || applying.current || !cloudLoaded.current || sessionInvalidated.current) return false;
+    const generation=accountSessionEpoch.current;
     if (!force && retryTimer.current) return false;
     if (force && retryTimer.current) {
       clearTimeout(retryTimer.current);
@@ -762,7 +787,8 @@ export function AppProvider({ children }) {
         const publicDecksChanged = changedAccountEntityKeys(current, acknowledgedSnapshot.current).some(key => key.startsWith("deck:"));
         persistAccountRecovery(authUser.id, current);
         setSyncStatus("saving");
-        const saved = await putCloud(current, acknowledgedSnapshot.current);
+        const saved = await putCloud(current, acknowledgedSnapshot.current,authUser.id,generation);
+        if(generation!==accountSessionEpoch.current)return false;
         if (saved.resetMismatch) {
           // Do not let a stale tab's conflict-resolution logic undo the reset.
           const empty = createEmptyAccountSnapshot(current, authUser, saved.updatedAt || Date.now());
@@ -863,6 +889,7 @@ export function AppProvider({ children }) {
       setSyncStatus("synced");
       return true;
     } catch (error) {
+      if(generation!==accountSessionEpoch.current||error?.code==="STALE_ACCOUNT")return false;
       if (error?.code === "SESSION_EXPIRED") {
         leaveAccountLocally(error.message);
         return false;
@@ -955,7 +982,7 @@ export function AppProvider({ children }) {
           setSyncStatus("local");
         }
       }
-      finally { if (mounted.current) setAuthChecking(false); }
+      finally { if (mounted.current&&!sessionInvalidated.current) setAuthChecking(false); }
     })();
   }, [initialAuth, loadCloud, ready, setProfile, resetIdentityRuntime]);
 
@@ -1035,6 +1062,7 @@ export function AppProvider({ children }) {
         throw new Error(result.error ?? "Account request failed.");
       }
       sessionEstablished = true;
+      accountSessionEpoch.current++;announceIdentityChange();
       if (action === "signup" && payload.recoveryCode) rememberPendingRecoveryCode(result.user.id, payload.recoveryCode);
       guestSnapshot.current = snapshotRef.current
         ? { ...snapshotRef.current, profile: { ...snapshotRef.current.profile, signedIn: false } }
@@ -1089,6 +1117,7 @@ export function AppProvider({ children }) {
       }
     }
     if (serverEnded) {
+      announceIdentityChange();
       try { localStorage.removeItem("bbp-skipped-account-session-v1"); } catch {}
     }
     leaveAccountLocally(
@@ -1145,7 +1174,7 @@ export function AppProvider({ children }) {
     return result.user;
   }, [authUser, notify, profile.faction, profile.name, setModifiedAt, setProfile]);
   const changePassword = useCallback(async (currentPassword, newPassword) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "change-password", currentPassword, newPassword }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not change password."); notify("Password changed. Other sessions were signed out."); }, [notify]);
-  const deleteAccount = useCallback(async (confirmation) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "delete-account", confirmation }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not delete account."); if (authUser?.id) { try { removeAccountCache(localStorage, authUser.id); } catch {} } resetIdentityRuntime(); activeAccountId.current = ""; cloudLoaded.current = false; setAccountDataReady(false); setPersistenceScope("local"); setAuthUser(null); if (guestSnapshot.current) applySnapshot(guestSnapshot.current, false); setSyncStatus("local"); router.push("/"); }, [applySnapshot, authUser?.id, router,resetIdentityRuntime]);
+  const deleteAccount = useCallback(async (confirmation) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "delete-account", confirmation }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not delete account."); if (authUser?.id) { try { removeAccountCache(localStorage, authUser.id); } catch {} } accountSessionEpoch.current++;announceIdentityChange();resetIdentityRuntime(); activeAccountId.current = ""; cloudLoaded.current = false; setAccountDataReady(false); setPersistenceScope("local"); setAuthUser(null); if (guestSnapshot.current) applySnapshot(guestSnapshot.current, false); setSyncStatus("local"); router.push("/"); }, [applySnapshot, authUser?.id, router,resetIdentityRuntime]);
 
   useEffect(() => {
     // A deleted archive is not proof that a restored result just finished.
@@ -1273,7 +1302,7 @@ export function AppProvider({ children }) {
     if(snapshotRef.current?.match?.id!==seriesId&&readMatchStore().match?.id!==seriesId)return;
     resetIdentityRuntime();
   },[resetIdentityRuntime]);
-  const value = useMemo(() => ({ installManagedMatch, clearManagedMatch, ready, route, profile, setProfile, decks, setDecks, history, setHistory, lifetimeStats, setLifetimeStats, settings, setSettings, collection, setCollection, builderDeck, setBuilderDeck, deckQuery, setDeckQuery, compendiumQuery, setCompendiumQuery, compendiumTab, setCompendiumTab, format, setFormat, matchMode, setMatchMode, match, setMatch, online, setOnline, replay, setReplay, replayIndex, setReplayIndex, playerId, matchCapability, matchControllerId, toast, notify, authUser, authChecking, accountDataReady, authBusy, authError, syncStatus, storageHealth, guestData, accountPrompt, promptAccount, dismissAccountPrompt, accountAccessMode, requestAccountAccess, closeAccountAccess, authenticate, continueAsGuest, signOutAccount, saveAccountProfile, changePassword, deleteAccount, syncNow, retryCloudLoad, nextSeriesGame, catalogueRevision }), [installManagedMatch, clearManagedMatch, accountAccessMode, accountDataReady, accountPrompt, authBusy, authChecking, authError, authUser, authenticate, builderDeck, catalogueRevision, changePassword, collection, compendiumQuery, closeAccountAccess, compendiumTab, continueAsGuest, dismissAccountPrompt, deckQuery, decks, deleteAccount, format, history, guestData, lifetimeStats, match, matchControllerId, matchMode, nextSeriesGame, notify, online, promptAccount, playerId, matchCapability, requestAccountAccess, profile, ready, replay, replayIndex, retryCloudLoad, route, saveAccountProfile, setBuilderDeck, setCollection, setCompendiumQuery, setCompendiumTab, setDeckQuery, setDecks, setFormat, setHistory, setMatch, setMatchMode, setOnline, setProfile, setReplay, setReplayIndex, setSettings, settings, signOutAccount, storageHealth, syncNow, syncStatus, toast]);
+  const value = useMemo(() => ({ installManagedMatch, clearManagedMatch, ready, route, profile, setProfile, decks, setDecks, history, setHistory, lifetimeStats, setLifetimeStats, settings, setSettings, collection, setCollection, builderDeck, setBuilderDeck, deckQuery, setDeckQuery, compendiumQuery, setCompendiumQuery, compendiumTab, setCompendiumTab, format, setFormat, matchMode, setMatchMode, match, setMatch, online, setOnline, replay, setReplay, replayIndex, setReplayIndex, playerId, matchCapability, matchControllerId, toast, notify, authUser, authChecking, identityReloadRequired, invalidateAccountSession, accountDataReady, authBusy, authError, syncStatus, storageHealth, guestData, accountPrompt, promptAccount, dismissAccountPrompt, accountAccessMode, requestAccountAccess, closeAccountAccess, authenticate, continueAsGuest, signOutAccount, saveAccountProfile, changePassword, deleteAccount, syncNow, retryCloudLoad, nextSeriesGame, catalogueRevision }), [installManagedMatch, clearManagedMatch, accountAccessMode, accountDataReady, accountPrompt, authBusy, authChecking, authError, authUser, identityReloadRequired, invalidateAccountSession, authenticate, builderDeck, catalogueRevision, changePassword, collection, compendiumQuery, closeAccountAccess, compendiumTab, continueAsGuest, dismissAccountPrompt, deckQuery, decks, deleteAccount, format, history, guestData, lifetimeStats, match, matchControllerId, matchMode, nextSeriesGame, notify, online, promptAccount, playerId, matchCapability, requestAccountAccess, profile, ready, replay, replayIndex, retryCloudLoad, route, saveAccountProfile, setBuilderDeck, setCollection, setCompendiumQuery, setCompendiumTab, setDeckQuery, setDecks, setFormat, setHistory, setMatch, setMatchMode, setOnline, setProfile, setReplay, setReplayIndex, setSettings, settings, signOutAccount, storageHealth, syncNow, syncStatus, toast]);
   const [store] = useState(() => createAppStateStore(value));
   useLayoutEffect(() => { store.publish(value); }, [store, value]);
   return <Context.Provider value={store}>{children}</Context.Provider>;

@@ -60,6 +60,7 @@ export function AccountHistorySync() {
     try {
       const response = await fetch("/api/user-data/history", {
         cache: "no-store",
+        headers:{"x-account-id":userId},
         credentials: "same-origin",
         signal: AbortSignal.timeout(12_000),
       });
@@ -139,7 +140,7 @@ export function AccountHistorySync() {
         if (activeUserId.current !== userId) return;
         const response = await fetch("/api/user-data/history", {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json","x-account-id":userId },
           credentials: "same-origin",
           body: JSON.stringify({ record, resetVersion: resetVersion.current }),
           signal: AbortSignal.timeout(12_000),

@@ -19,3 +19,12 @@ export function writeControllerCache(identity:string,membershipId:string,seriesI
 export function removeControllerCache(identity:string,membershipId:string,seriesId:string){
   try{sessionStorage.removeItem(controllerCacheKey(identity,membershipId,seriesId));}catch{}
 }
+
+// A notification, not an identity credential. Other tabs must reverify cookies.
+export const IDENTITY_CHANGED_KEY="bbp-auth-changed-v1";
+export function announceIdentityChange(){
+  try{localStorage.setItem(IDENTITY_CHANGED_KEY,crypto.randomUUID());}catch{}
+}
+export function accountRequestIdentityMatches(expected:string|null,userId:string){
+  return expected===null||expected===userId;
+}

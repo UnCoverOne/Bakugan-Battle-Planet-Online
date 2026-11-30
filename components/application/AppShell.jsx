@@ -19,11 +19,11 @@ export function AppShell({ children }) {
   const pathname = usePathname();
   const confirmAction=useConfirmation();
   const {
-    ready, authChecking, authUser, accountDataReady, authError,
+    ready, authChecking, authUser, accountDataReady, authError, identityReloadRequired,
     retryCloudLoad, signOutAccount, accountPrompt, dismissAccountPrompt,
     accountAccessMode, requestAccountAccess, closeAccountAccess, toast,
   } = useAppFields([
-    "ready", "authChecking", "authUser", "accountDataReady", "authError",
+    "ready", "authChecking", "authUser", "accountDataReady", "authError", "identityReloadRequired",
     "retryCloudLoad", "signOutAccount", "accountPrompt", "dismissAccountPrompt",
     "accountAccessMode", "requestAccountAccess", "closeAccountAccess", "toast",
   ]);
@@ -50,6 +50,7 @@ export function AppShell({ children }) {
       await signOutAccount({ retainUnsynced: true });
     }
   };
+  if(identityReloadRequired)return <main><SystemState variant="viewport" tone="error" title="Account session changed" description="Your login changed in another tab. Refresh to continue with the current identity." actions={<button className="bb-button bb-button--primary" onClick={()=>window.location.reload()}>Refresh</button>}/></main>;
   if (!ready || authChecking) return <main><LoadingScreen variant="viewport" branded/></main>;
   if (authUser && !accountDataReady) return (
     <main>
