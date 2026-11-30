@@ -39,3 +39,45 @@ test("unknown change types are safely normalized",()=>{
   assert.equal(patch.sections[0].changes[0].type,"general");
   assert.equal(patch.sections[0].changes[0].classification,"adjustment");
 });
+
+import { readFileSync } from "node:fs";
+import { adjacentPatches, matchesPatch, numericPatchComparison, patchDate, patchSearchText } from "../lib/patch-notes-presentation";
+
+test("patch archive search includes historical change text and catalogue names", () => {
+  const patch = normalizePatch({ version: "0.4.1", title: "Balance", sections: [{ title: "Cards", changes: [{ title: "Adjust effect", before: "Draw three", after: "Draw two" }] }] });
+  const search = patchSearchText(patch, () => "Dragonoid");
+  assert.ok(matchesPatch(search, "dragonoid draw"));
+  assert.ok(matchesPatch(search, "v0.4.1"));
+  assert.ok(!matchesPatch(search, "unrelated"));
+  assert.equal(patchDate(null), null);
+  assert.equal(patchDate("invalid"), null);
+});
+
+test("adjacent patch links follow the supplied public release order", () => {
+  const patches = ["0.5.0", "0.4.2", "0.4.1"].map(version => normalizePatch({ version, title: version }));
+  assert.equal(adjacentPatches(patches, "0.4.2").newer?.version, "0.5.0");
+  assert.equal(adjacentPatches(patches, "0.4.2").older?.version, "0.4.1");
+  assert.equal(adjacentPatches(patches, "0.5.0").newer, undefined);
+  assert.deepEqual(adjacentPatches(patches, "9.0.0"), {});
+});
+
+test("patch notes reuse Compendium contents and enforce single-line preview headings", () => {
+  const read = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+  const article = read("components/routes/PatchArticleContents.tsx");
+  assert.match(article, /<CompendiumSidebar/);
+  assert.match(article, /<ContentsNavigation/);
+  assert.match(article, /ReferenceChrome\.module\.css/);
+  const css = read("app/(workspace)/updates/page.module.css");
+  assert.match(css, /\.previewHeading h3\{[^}]*white-space:nowrap/);
+  assert.match(css, /\.previewTitle\{[^}]*text-overflow:ellipsis/);
+  const archive = read("components/routes/PatchArchive.tsx");
+  assert.match(archive, /visible\.map\(patch => <Link/);
+  assert.match(archive, /data-latest=\{patch.latest\}/);
+});
+
+test("numeric comparisons only interpret matching scalar values", () => {
+  assert.deepEqual(numericPatchComparison("B-Power: 400 B", "B-Power: 500 B"), { label: "B-Power", before: "400 B", after: "500 B" });
+  assert.equal(numericPatchComparison("Draw 3 cards.", "Draw 2 cards."), null);
+  assert.equal(numericPatchComparison("400 B", "4 damage"), null);
+  assert.equal(numericPatchComparison("400", ""), null);
+});

@@ -1,14 +1,14 @@
 /* Shared desktop rail and mobile full-screen panel; the same header and controls at both sizes. */
 .panel {
   position: sticky;
-  top: 192px;
+  top: var(--bb-sidebar-top, 192px);
   align-self: start;
   display: flex;
   flex-direction: column;
   min-width: 15rem;
   width: 15rem;
   max-width: 15rem;
-  max-height: calc(100dvh - 204px);
+  max-height: calc(100dvh - var(--bb-sidebar-bottom, 204px));
   overflow: hidden;
   background: var(--bb-page);
   color: var(--bb-text);

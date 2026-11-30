@@ -10,7 +10,7 @@ export type ContentsEntry = {
   children?: readonly ContentsEntry[];
 };
 
-export function ContentsNavigation({ items, onNavigate }: { items: readonly ContentsEntry[]; onNavigate?: () => void }) {
+export function ContentsNavigation({ items, onNavigate, activationOffset = 220 }: { items: readonly ContentsEntry[]; onNavigate?: () => void; activationOffset?: number }) {
   const [active, setActive] = useState("");
   const [expanded, setExpanded] = useState<string[]>([]);
   const flat = useMemo(() => items.flatMap(item => [item, ...(item.children ?? [])]), [items]);
@@ -20,7 +20,7 @@ export function ContentsNavigation({ items, onNavigate }: { items: readonly Cont
       const destinations = flat.map(item => ({ id: item.id, node: document.getElementById(item.id) }))
         .filter((entry): entry is { id: string; node: HTMLElement } => Boolean(entry.node));
       if (!destinations.length) { setActive(""); return; }
-      const top = 220;
+      const top = activationOffset;
       const current = destinations.reduce((selected, entry) =>
         entry.node.getBoundingClientRect().top <= top ? entry.id : selected, destinations[0].id);
       setActive(current);
@@ -36,7 +36,7 @@ export function ContentsNavigation({ items, onNavigate }: { items: readonly Cont
       window.removeEventListener("hashchange", update);
       window.removeEventListener("popstate", update);
     };
-  }, [flat]);
+  }, [flat, activationOffset]);
 
   const navigate = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
     const target = document.getElementById(id);
