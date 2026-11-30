@@ -48,7 +48,7 @@ import { GameScreen } from "./GameScreen";
 import { MatchHudLayer } from "./MatchHudLayer";
 import { PhaseTransitionLayer } from "./PhaseTransitionLayer";
 import { writeCoordinatedMatch } from "./MatchStateCoordinator";
-import { finalizeCompletedMatchExit, matchCommandHeaders, readMatchStore, useMatchSelector } from "./matchStore";
+import { finalizeCompletedMatchExit, matchCommandHeaders, readMatchStore, matchRuntimeGeneration, useMatchSelector } from "./matchStore";
 import { SelectionInteractionLayer } from "./SelectionInteractionLayer";
 import { TieBreakLayer } from "./TieBreakLayer";
 import { TurnProgressTracker } from "./TurnProgressTracker";
@@ -522,6 +522,7 @@ export function GameplayClient() {
     const match = current.match;
     const actorId = current.playerId ?? match?.players[0]?.id;
     if (!match || !actorId) throw new Error("No active match is available.");
+    const generation=matchRuntimeGeneration();
 
     if (!current.online) {
       const next = dispatchLocalGameAction(match, actorId, action, payload);
@@ -545,6 +546,7 @@ export function GameplayClient() {
       }),
     });
     const data = await response.json() as { state?: MatchState; error?: string };
+    if(generation!==matchRuntimeGeneration()||readMatchStore().match?.id!==match.id)throw new Error("Game session changed.");
     if (data.state) publishMatch(data.state);
     if (!response.ok) throw new Error(data.error ?? "The match action could not be completed.");
   }, [publishMatch]);

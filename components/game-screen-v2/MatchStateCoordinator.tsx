@@ -9,7 +9,7 @@ import {DRAGONOID_MAXIMUS_SKIP_EVENT,dragonoidMaximusResultDelay,dragonoidMaximu
 import {useAppFields} from "../application/AppProvider";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useLobbySession} from "../application/LobbySessionProvider";
-import {MATCH_UPDATE_EVENT,finalizeCompletedMatchExit,publishMatch,readMatchStore,useMatchSelector,useMatchTransport} from "./matchStore";
+import {MATCH_UPDATE_EVENT,finalizeCompletedMatchExit,publishMatch,readMatchStore,matchRuntimeGeneration,useMatchSelector,useMatchTransport} from "./matchStore";
 export {MATCH_UPDATE_EVENT};
 const GAME_ROUTE_PATHS:Record<string,string>={entry:"/",dashboard:"/dashboard",play:"/play",lobby:"/play/lobby",match:"/play/match",result:"/play/result"};
 export function writeCoordinatedMatch(next: MatchState) {
@@ -48,9 +48,11 @@ export function MatchStateCoordinator(){
       void session.flushTraining();
       router.replace("/play/result?seriesId="+encodeURIComponent(match.id)+"&fresh=1");
     }else{
+      const generation=matchRuntimeGeneration();
       void (async()=>{
         const acknowledged=Boolean(playerId&&(match.resultAcknowledgedBy??[]).includes(playerId));
         const next=acknowledged?match:await nextSeriesGame();
+        if(generation!==matchRuntimeGeneration()||readMatchStore().match?.id!==match.id)return;
         if(next)publishMatch(next);
         const latest=next??readMatchStore().match;
         if(latest&&isCompletedSeriesResult(latest)){router.replace("/play/result?seriesId="+encodeURIComponent(latest.id)+"&fresh=1");return;}

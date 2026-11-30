@@ -46,7 +46,7 @@ export function AppShell({ children }) {
   }, []);
   const logout = async () => {
     if (await signOutAccount()) return;
-    if (await confirmAction({title:"Sign Out",consequence:"Cloud save did not finish. Sign out and retain the recovery copy in this browser?",confirmLabel:"Sign Out"})) {
+    if (await confirmAction({title:"Sign Out",consequence:"Cloud save or Training checkpoint recovery could not finish. Sign out anyway? Unsaved account data is retained for recovery where possible; unconfirmed Training progress may be lost.",confirmLabel:"Sign Out"})) {
       await signOutAccount({ retainUnsynced: true });
     }
   };

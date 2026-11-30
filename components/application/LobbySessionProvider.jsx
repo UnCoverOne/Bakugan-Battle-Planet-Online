@@ -4,6 +4,8 @@ import {usePathname,useRouter} from "next/navigation";
 import {shouldEnterStartedSeries} from "../../lib/lobby-client-routing";
 import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import {useAppFields} from "./AppProvider";
+import {registerIdentityPreflight,readControllerCache,writeControllerCache,removeControllerCache} from "../../lib/identity-transition";
+import {readMatchStore} from "../game-screen-v2/matchStore";
 
 /** @type {import("react").Context<any>} */
 const Context=createContext(null);
@@ -51,7 +53,7 @@ export function LobbySessionProvider({children}){
     recoveryRef.current=publicResult;setRecovery(publicResult);availability.current=false;setUnavailable(false);setError("");
     if(prior&&(!next||prior.membership.id!==next.membership.id)){
       const oldSeries=prior.lobby.currentSeriesId??prior.lobby.previousSeriesId;
-      if(oldSeries)appRef.current.clearManagedMatch(oldSeries);
+      if(oldSeries){removeControllerCache(identityRef.current,prior.membership.id,oldSeries);appRef.current.clearManagedMatch(oldSeries);}
       checkpoint.current=null;setClaimedSeries(null);
       if(!next&&result.status==="none")appRef.current.notify("Lobby membership ended.");
     }
@@ -160,7 +162,7 @@ export function LobbySessionProvider({children}){
     }else{
       const offer=current.controller;
       if(!offer||offer.seriesId!==seriesId)throw new Error("Controller recovery unavailable. Refresh the lobby.");
-      const headers=appNow.match?.id===seriesId&&appNow.matchCapability&&appNow.matchControllerId?{"x-match-capability":appNow.matchCapability,"x-match-controller":appNow.matchControllerId}:{};
+      const headers=appNow.match?.id===seriesId&&appNow.matchCapability&&appNow.matchControllerId?{"x-match-capability":appNow.matchCapability,"x-match-controller":appNow.matchControllerId}:readControllerCache(identityRef.current,current.membership.id,seriesId);
       const response=await command({action:"claim-controller",membershipId:current.membership.id,seriesId,expectedCapabilityVersion:offer.capabilityVersion,takeover},headers);
       result=response.claim;
       if(!result?.capability||!result?.controllerId||result.state?.id!==seriesId)throw new Error("Incomplete controller recovery.");
@@ -168,19 +170,28 @@ export function LobbySessionProvider({children}){
     if(generation!==epoch.current||memberOf(recoveryRef.current)?.lobby.currentSeriesId!==seriesId)throw new Error("Series changed during recovery.");
     const isCurrent=()=>generation===epoch.current&&memberOf(recoveryRef.current)?.lobby.currentSeriesId===seriesId;
     if(!await appRef.current.installManagedMatch({...result,online:!isTraining,isCurrent})||!isCurrent())throw new Error("Series changed during recovery.");
+    if(!isTraining)writeControllerCache(identityRef.current,current.membership.id,seriesId,result.capability,result.controllerId);
     setClaimedSeries(seriesId);
     return result.state;
   },[command]);
   const flushTraining=useCallback(()=>{
-    const saved=checkpoint.current,current=memberOf(recoveryRef.current),state=appRef.current.match;
-    if(!saved||saved.blocked||saved.pending||current?.lobby.currentSeriesId!==saved.seriesId||state?.id!==saved.seriesId||state.version<=saved.version)return Promise.resolve();
-    saved.pending=true;
+    const saved=checkpoint.current,current=memberOf(recoveryRef.current),state=readMatchStore().match??appRef.current.match;
+    if(!saved||saved.blocked||current?.lobby.currentSeriesId!==saved.seriesId||state?.id!==saved.seriesId||state.version<=saved.version)return Promise.resolve();
+    if(saved.pending)return saved.pending;
     const action=isCompletedSeriesResult(state)?"complete-training":"checkpoint-training";
-    return command({action,membershipId:saved.membershipId,seriesId:saved.seriesId,expectedRevision:saved.revision,state})
+    const pending=command({action,membershipId:saved.membershipId,seriesId:saved.seriesId,expectedRevision:saved.revision,state})
       .then(result=>{if(checkpoint.current!==saved)return;saved.version=state.version;saved.revision=result.training.revision;if(action==="complete-training")checkpoint.current=null;setCheckpointError("");})
       .catch(cause=>{if(checkpoint.current!==saved)return;if(cause.status===409||cause.status===403){saved.blocked=true;setCheckpointError("Training checkpoint changed on another device. Return to the game and recover the saved state before continuing.");}else setCheckpointError("Training checkpoint not saved. Retrying while connected.");})
-      .finally(()=>{saved.pending=false;});
+      .finally(()=>{saved.pending=null;});
+    saved.pending=pending;return pending;
   },[command]);
+  useLayoutEffect(()=>registerIdentityPreflight(async()=>{
+    const saved=checkpoint.current;if(!saved)return;
+    await flushTraining();
+    if(checkpoint.current===saved)await flushTraining();
+    const latest=readMatchStore().match??appRef.current.match;
+    if(checkpoint.current===saved&&(saved.blocked||latest?.id===saved.seriesId&&latest.version>saved.version))throw new Error("Training progress could not be saved. Retry before changing identity.");
+  }),[flushTraining]);
   useEffect(()=>{
     if(!authenticatedReady)return;
     const timer=window.setInterval(()=>void flushTraining(),3000);

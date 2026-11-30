@@ -42,16 +42,16 @@ import { rememberPendingRecoveryCode } from "../../lib/pending-recovery-code";
 import { readJsonResponse } from "../../lib/json-response";
 import { completedMatchKey, hasRecordableMatchDetails, isFreshCompletedMatchResult } from "../../lib/match-result-navigation";
 import { MATCH_SESSION_REPLACED_EVENT, MATCH_UPDATE_EVENT } from "../../lib/match-state-events";
+import {resetMatchRuntime,readMatchStore} from "../game-screen-v2/matchStore";
+import {flushBeforeIdentityChange} from "../../lib/identity-transition";
 import {
   identityStoredValue,
-  normalizeStoredBoolean,
   normalizeStoredBuilderDeck,
   normalizeStoredCompendiumTab,
   normalizeStoredDecks,
   normalizeStoredDeletedDecks,
   normalizeStoredFormat,
   normalizeStoredHistory,
-  normalizeStoredMatch,
   normalizeStoredMatchMode,
   normalizeStoredNumber,
   normalizeStoredPlayerId,
@@ -126,8 +126,7 @@ const LOCAL_SNAPSHOT_KEYS = {
   builderDeck: "bbp-builder-draft-v1",
   format: "bbp-match-format-v1",
   matchMode: "bbp-match-mode-v1",
-  match: "bbp-active-match-v1",
-  online: "bbp-active-match-online-v1",
+
   playerId: "bbp-player-id",
   updatedAt: "bbp-local-modified-at-v1",
 };
@@ -150,8 +149,8 @@ function readGuestSnapshot(fallback) {
       builderDeck: normalizeStoredBuilderDeck(stored.builderDeck ?? fallback.builderDeck),
       format: normalizeStoredFormat(stored.format ?? fallback.format),
       matchMode: normalizeStoredMatchMode(stored.matchMode ?? fallback.matchMode),
-      match: normalizeStoredMatch(stored.match ?? fallback.match),
-      online: normalizeStoredBoolean(stored.online ?? fallback.online),
+      match: null,
+      online: false,
       playerId: normalizeStoredPlayerId(stored.playerId ?? fallback.playerId),
       updatedAt: normalizeStoredNumber(stored.updatedAt ?? fallback.updatedAt),
     }, fallback);
@@ -279,10 +278,10 @@ export function AppProvider({ children }) {
   const [compendiumTab, setCompendiumTab, compendiumTabReady] = useStoredState("bbp-compendium-tab-v1", "cards", { storage: "session", debounceMs: 300, normalize: normalizeStoredCompendiumTab, report: false, migrateFromLocal: true, writeEnabled: writeLocal });
   const [format, setFormat, formatReady] = useStoredState("bbp-match-format-v1", "bo1", { debounceMs: 300, normalize: normalizeStoredFormat, writeEnabled: writeLocal });
   const [matchMode, setMatchMode, matchModeReady] = useStoredState("bbp-match-mode-v1", "solo", { debounceMs: 300, normalize: normalizeStoredMatchMode, writeEnabled: writeLocal });
-  const [match, setMatch, matchReady] = useStoredState("bbp-active-match-v1", null, { debounceMs: 300, normalize: normalizeStoredMatch, report: false, writeEnabled: writeLocal });
+  const [match, setMatch] = useState(null);
   const restoreHistory = historyRequested || Boolean(initialAuth?.result?.user) || Boolean(match) || ["dashboard", "history", "profile", "play", "lobby", "match", "result"].includes(route);
   const [history, setHistory, historyReady] = useStoredState("bbp-history", [], { debounceMs: 750, normalize: normalizeStoredHistory, restoreEnabled: restoreHistory, writeEnabled: writeLocal });
-  const [online, setOnline, onlineReady] = useStoredState("bbp-active-match-online-v1", false, { debounceMs: 300, normalize: normalizeStoredBoolean, report: false, writeEnabled: writeLocal });
+  const [online, setOnline] = useState(false);
   const restoreReplay = pathname.startsWith("/history");
   const [replay, setReplay, replayReady] = useStoredState("bbp-open-replay-v1", null, { storage: "session", debounceMs: 300, normalize: normalizeStoredReplay, restoreEnabled: restoreReplay, report: false, migrateFromLocal: true, writeEnabled: writeLocal });
   const [replayIndex, setReplayIndex, replayIndexReady] = useStoredState("bbp-replay-index-v1", 0, { storage: "session", debounceMs: 250, normalize: normalizeStoredNumber, report: false, migrateFromLocal: true, writeEnabled: writeLocal });
@@ -292,8 +291,8 @@ export function AppProvider({ children }) {
   const setCollection = useCallback((update) => {
     setCollectionState((current) => normalizeCollection(typeof update === "function" ? update(current) : update));
   }, []);
-  const [matchCapability, setMatchCapability, capabilityReady] = useStoredState(MATCH_CAPABILITY_STORAGE_KEY, "", { storage: "session", debounceMs: 100, normalize: normalizeStoredText, report: false, migrateFromLocal: true, writeEnabled: true });
-  const [matchControllerId, setMatchControllerId, controllerReady] = useStoredState(MATCH_CONTROLLER_STORAGE_KEY, "", { storage: "session", debounceMs: 100, normalize: normalizeStoredText, report: false, writeEnabled: true });
+  const [matchCapability, setMatchCapability] = useState("");
+  const [matchControllerId, setMatchControllerId] = useState("");
   const [modifiedAt, setModifiedAt, modifiedReady] = useStoredState("bbp-local-modified-at-v1", 0, { debounceMs: 500, normalize: normalizeStoredNumber, report: false, writeEnabled: writeLocal });
   const decksRef = useRef(decks);
   useEffect(() => { decksRef.current = decks; }, [decks]);
@@ -351,7 +350,7 @@ export function AppProvider({ children }) {
   const lastObservedResultMatch = useRef(null);
   // Decks are chosen in lobbies; stale global preferences are no longer used.
   useEffect(() => { try { localStorage.removeItem("bbp-selected-deck-v1"); } catch {} }, []);
-  const ready = [profileReady, decksReady, deletedDecksReady, (!restoreHistory || historyReady), lifetimeStatsReady, settingsReady, builderReady, deckQueryReady, compendiumQueryReady, compendiumTabReady, formatReady, matchModeReady, matchReady, onlineReady, (!restoreReplay || replayReady), replayIndexReady, playerReady, capabilityReady, controllerReady, modifiedReady].every(Boolean);
+  const ready = [profileReady, decksReady, deletedDecksReady, (!restoreHistory || historyReady), lifetimeStatsReady, settingsReady, builderReady, deckQueryReady, compendiumQueryReady, compendiumTabReady, formatReady, matchModeReady, (!restoreReplay || replayReady), replayIndexReady, playerReady, modifiedReady].every(Boolean);
   const notify = useCallback((message) => setToast(message), []);
   const promptAccount = useCallback((reason) => {
     if (!authUser) setAccountPrompt(reason);
@@ -433,27 +432,10 @@ export function AppProvider({ children }) {
     } catch {}
   }, [ready, route, writeLocal]);
   useEffect(() => {
-    if (!writeLocal) return;
-    const listener = (event) => {
-      if (event.storageArea !== localStorage) return;
-      try {
-        if (event.key === "bbp-active-match-v1") {
-          const next = JSON.parse(event.newValue || "null");
-          setMatch((current) => current?.id === next?.id && current?.version === next?.version ? current : next);
-        }
-        if (event.key === "bbp-active-match-online-v1") setOnline(JSON.parse(event.newValue || "false"));
-      } catch {}
-    };
-    addEventListener("storage", listener);
-    return () => removeEventListener("storage", listener);
-  }, [setMatch, setOnline, writeLocal]);
-  useEffect(() => {
     const listener = (event) => {
       const next = event.detail;
-      if (!next) return;
-      setMatch((current) => (
-        current?.id === next.id && current?.version === next.version ? current : next
-      ));
+      if (!next || readMatchStore().match?.id!==next.id) return;
+      setMatch((current) => current?.id===next.id&&current.version<next.version?next:current);
     };
     addEventListener(MATCH_UPDATE_EVENT, listener);
     return () => removeEventListener(MATCH_UPDATE_EVENT, listener);
@@ -465,6 +447,7 @@ export function AppProvider({ children }) {
       setMatchControllerId("");
       setMatch(null);
       setOnline(false);
+      matchIdentityEpoch.current++;lastObservedResultMatch.current=null;
       notify("Game controller moved to another device. Lobby membership retained.");
       router.push("/play/lobby");
     };
@@ -521,9 +504,9 @@ export function AppProvider({ children }) {
     if (!fallback) return;
     const next = {
       ...normalizeSnapshot(incoming, fallback),
-      match: fallback.match,
-      online: fallback.online,
-      playerId: fallback.match ? fallback.playerId : normalizeStoredPlayerId(incoming?.playerId ?? fallback.playerId),
+      match: readMatchStore().match,
+      online: readMatchStore().online,
+      playerId: readMatchStore().match ? fallback.playerId : normalizeStoredPlayerId(incoming?.playerId ?? fallback.playerId),
     };
     snapshotRef.current = next;
     applying.current = true;
@@ -569,22 +552,20 @@ export function AppProvider({ children }) {
     }
   }, []);
 
+  const resetIdentityRuntime=useCallback(()=>{
+    matchIdentityEpoch.current++;lastObservedResultMatch.current=null;
+    resetMatchRuntime();clearBrowserMatchCredentials();
+    setMatchCapability("");setMatchControllerId("");setMatch(null);setOnline(false);
+    if(snapshotRef.current)snapshotRef.current={...snapshotRef.current,match:null,online:false};
+  },[]);
   const leaveAccountLocally = useCallback((message = "", retainSession = false) => {
-    matchIdentityEpoch.current+=1;
     const userId = activeAccountId.current || authUser?.id || "";
     persistAccountRecovery(userId);
     if (retryTimer.current) clearTimeout(retryTimer.current);
     if (retainSession && userId) {
       try { localStorage.setItem("bbp-skipped-account-session-v1", userId); } catch {}
     }
-    {
-      const endedSeries=snapshotRef.current?.match?.id;
-      clearBrowserMatchCredentials();setMatchCapability("");setMatchControllerId("");setMatch(null);setOnline(false);
-      const transition=matchIdentityEpoch.current;
-      void import("../game-screen-v2/matchStore").then(({readMatchStore,primeMatchStore})=>{
-        if(transition===matchIdentityEpoch.current&&readMatchStore().match?.id===endedSeries)primeMatchStore({match:null,online:false,capability:"",controllerId:""});
-      }).catch(()=>{});
-    }
+    resetIdentityRuntime();
     activeAccountId.current = "";
     cloudLoaded.current = false;
     setAccountDataReady(false);
@@ -595,7 +576,7 @@ export function AppProvider({ children }) {
     setAuthError("");
     if (message) notify(message);
     router.push("/");
-  }, [applySnapshot, authUser?.id, notify, persistAccountRecovery, router, setMatch, setOnline, setMatchCapability, setMatchControllerId]);
+  }, [applySnapshot, authUser?.id, notify, persistAccountRecovery, router, resetIdentityRuntime]);
 
   const putCloud = useCallback(async (data, baseline) => {
     let latest = { revisions: accountRevisions.current, data: null, errors: [] };
@@ -935,6 +916,7 @@ export function AppProvider({ children }) {
   useEffect(() => {
     if (!ready || !initialAuth || booted.current) return;
     booted.current = true;
+    resetIdentityRuntime();
     (async () => {
       try {
         const auth = initialAuth;
@@ -977,7 +959,7 @@ export function AppProvider({ children }) {
       }
       finally { if (mounted.current) setAuthChecking(false); }
     })();
-  }, [initialAuth, loadCloud, ready, setProfile]);
+  }, [initialAuth, loadCloud, ready, setProfile, resetIdentityRuntime]);
 
   useEffect(() => {
     if (!ready) return;
@@ -1030,6 +1012,7 @@ export function AppProvider({ children }) {
     let sessionEstablished = false;
     let retryAfter = 0;
     try {
+      await flushBeforeIdentityChange();
       const identity = {
         displayName: payload.displayName?.trim().replace(/\s+/g, " ") || defaults.profile.name,
         faction: payload.faction || defaults.profile.faction,
@@ -1054,18 +1037,11 @@ export function AppProvider({ children }) {
         throw new Error(result.error ?? "Account request failed.");
       }
       sessionEstablished = true;
-      matchIdentityEpoch.current+=1;
       if (action === "signup" && payload.recoveryCode) rememberPendingRecoveryCode(result.user.id, payload.recoveryCode);
       guestSnapshot.current = snapshotRef.current
         ? { ...snapshotRef.current, profile: { ...snapshotRef.current.profile, signedIn: false } }
         : null;
-      const oldSeries=snapshotRef.current?.match?.id;
-      clearBrowserMatchCredentials();setMatchCapability("");setMatchControllerId("");setMatch(null);setOnline(false);
-      const transition=matchIdentityEpoch.current;
-      void import("../game-screen-v2/matchStore").then(({readMatchStore,primeMatchStore})=>{
-        if(transition===matchIdentityEpoch.current&&readMatchStore().match?.id===oldSeries)primeMatchStore({match:null,online:false,capability:"",controllerId:""});
-      }).catch(()=>{});
-
+      resetIdentityRuntime();
       setPersistenceScope("cloud");
       setAuthUser(result.user);
       await loadCloud("cloud", result.user);
@@ -1082,13 +1058,14 @@ export function AppProvider({ children }) {
     } finally {
       setAuthBusy(false);
     }
-  }, [loadCloud, pathname, router,setMatch,setOnline,setMatchCapability,setMatchControllerId]);
+  }, [loadCloud, pathname, router,resetIdentityRuntime]);
   const continueAsGuest = useCallback(() => {
     setProfile((current) => ({ ...current, signedIn: false }));
     setSyncStatus("local");
     router.push("/");
   }, [router, setProfile]);
   const signOutAccount = useCallback(async ({ retainUnsynced = false } = {}) => {
+    try{await flushBeforeIdentityChange();}catch(cause){if(!retainUnsynced){notify(cause.message||"Training checkpoint could not be saved.");return false;}}
     const dirty = localVersion.current > acknowledgedVersion.current;
     if (dirty && !retainUnsynced) {
       await syncToCloud(true);
@@ -1170,7 +1147,7 @@ export function AppProvider({ children }) {
     return result.user;
   }, [authUser, notify, profile.faction, profile.name, setModifiedAt, setProfile]);
   const changePassword = useCallback(async (currentPassword, newPassword) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "change-password", currentPassword, newPassword }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not change password."); notify("Password changed. Other sessions were signed out."); }, [notify]);
-  const deleteAccount = useCallback(async (confirmation) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "delete-account", confirmation }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not delete account."); if (authUser?.id) { try { removeAccountCache(localStorage, authUser.id); } catch {} } activeAccountId.current = ""; cloudLoaded.current = false; setAccountDataReady(false); setPersistenceScope("local"); setAuthUser(null); if (guestSnapshot.current) applySnapshot(guestSnapshot.current, false); setSyncStatus("local"); router.push("/"); }, [applySnapshot, authUser?.id, router]);
+  const deleteAccount = useCallback(async (confirmation) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "delete-account", confirmation }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not delete account."); if (authUser?.id) { try { removeAccountCache(localStorage, authUser.id); } catch {} } resetIdentityRuntime(); activeAccountId.current = ""; cloudLoaded.current = false; setAccountDataReady(false); setPersistenceScope("local"); setAuthUser(null); if (guestSnapshot.current) applySnapshot(guestSnapshot.current, false); setSyncStatus("local"); router.push("/"); }, [applySnapshot, authUser?.id, router,resetIdentityRuntime]);
 
   useEffect(() => {
     // A deleted archive is not proof that a restored result just finished.
@@ -1295,12 +1272,9 @@ export function AppProvider({ children }) {
     return true;
   },[authUser?.id,settings,setPlayerId,setMatchCapability,setMatchControllerId,setOnline,setMatch,setFormat,setMatchMode]);
   const clearManagedMatch = useCallback((seriesId) => {
-    if(snapshotRef.current?.match?.id!==seriesId)return;
-    clearBrowserMatchCredentials();setMatchCapability("");setMatchControllerId("");setMatch(null);setOnline(false);
-    void import("../game-screen-v2/matchStore").then(({readMatchStore,primeMatchStore})=>{
-      if(readMatchStore().match?.id===seriesId)primeMatchStore({match:null,online:false,capability:"",controllerId:""});
-    });
-  },[setMatch,setOnline,setMatchCapability,setMatchControllerId]);
+    if(snapshotRef.current?.match?.id!==seriesId&&readMatchStore().match?.id!==seriesId)return;
+    resetIdentityRuntime();
+  },[resetIdentityRuntime]);
   const value = useMemo(() => ({ installManagedMatch, clearManagedMatch, ready, route, profile, setProfile, decks, setDecks, history, setHistory, lifetimeStats, setLifetimeStats, settings, setSettings, collection, setCollection, builderDeck, setBuilderDeck, deckQuery, setDeckQuery, compendiumQuery, setCompendiumQuery, compendiumTab, setCompendiumTab, format, setFormat, matchMode, setMatchMode, match, setMatch, online, setOnline, replay, setReplay, replayIndex, setReplayIndex, playerId, matchCapability, matchControllerId, toast, notify, authUser, authChecking, accountDataReady, authBusy, authError, syncStatus, storageHealth, guestData, accountPrompt, promptAccount, dismissAccountPrompt, accountAccessMode, requestAccountAccess, closeAccountAccess, authenticate, continueAsGuest, signOutAccount, saveAccountProfile, changePassword, deleteAccount, syncNow, retryCloudLoad, nextSeriesGame, catalogueRevision }), [installManagedMatch, clearManagedMatch, accountAccessMode, accountDataReady, accountPrompt, authBusy, authChecking, authError, authUser, authenticate, builderDeck, catalogueRevision, changePassword, collection, compendiumQuery, closeAccountAccess, compendiumTab, continueAsGuest, dismissAccountPrompt, deckQuery, decks, deleteAccount, format, history, guestData, lifetimeStats, match, matchControllerId, matchMode, nextSeriesGame, notify, online, promptAccount, playerId, matchCapability, requestAccountAccess, profile, ready, replay, replayIndex, retryCloudLoad, route, saveAccountProfile, setBuilderDeck, setCollection, setCompendiumQuery, setCompendiumTab, setDeckQuery, setDecks, setFormat, setHistory, setMatch, setMatchMode, setOnline, setProfile, setReplay, setReplayIndex, setSettings, settings, signOutAccount, storageHealth, syncNow, syncStatus, toast]);
   const [store] = useState(() => createAppStateStore(value));
   useLayoutEffect(() => { store.publish(value); }, [store, value]);

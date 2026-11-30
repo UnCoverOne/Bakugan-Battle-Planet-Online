@@ -92,20 +92,12 @@ function readPersistedMatchStore(): MatchStoreSnapshot {
   if (typeof window === "undefined") return EMPTY;
   const routeFromLocation = gameplayRouteForPathname(window.location.pathname);
   const settings = parse<MatchClientSettings>(readStorage(localStorage, SETTINGS_KEY), {});
-  const storedMatch = parse<MatchState | null>(readStorage(localStorage, MATCH_KEY), null);
-  const capability = parse<string | undefined>(
-    readStorage(sessionStorage, CAPABILITY_KEY) ?? readStorage(localStorage, CAPABILITY_KEY),
-    undefined,
-  );
-  const controllerId = parse<string | undefined>(readStorage(sessionStorage, CONTROLLER_KEY), undefined);
+  // Managed series are recovered from the server, not from shared browser storage.
   return {
     route: routeFromLocation ?? parse(readStorage(localStorage, ROUTE_KEY), "entry"),
-    online: parse(readStorage(localStorage, ONLINE_KEY), false),
-    playerId: parse<string | undefined>(readStorage(localStorage, PLAYER_KEY), undefined),
-    capability,
-    controllerId,
+    online: false,
     settings,
-    match: storedMatch ? normalizeMatchState(storedMatch) : null,
+    match: null,
   };
 }
 
@@ -132,25 +124,14 @@ function notify() {
 function refresh() {
   if (typeof window === "undefined") return;
   const persisted = readPersistedMatchStore();
-  if (preferencesPrimed) persisted.settings = snapshot.settings;
-  const inMemoryMatch = snapshot.match;
-  const persistedMatch = persisted.match;
-  const keepNewerInMemoryMatch = Boolean(
-    pendingPersistedMatch
-    && inMemoryMatch
-    && pendingPersistedMatch.id === inMemoryMatch.id
-    && pendingPersistedMatch.version === inMemoryMatch.version
-    && (!persistedMatch || inMemoryMatch.id !== persistedMatch.id || inMemoryMatch.version > persistedMatch.version)
-  );
-  const next = keepNewerInMemoryMatch ? { ...persisted, match: inMemoryMatch } : persisted;
-  if (snapshotsMatch(snapshot, next)) return;
-  snapshot = next;
-  notify();
+  const next={...snapshot,route:persisted.route,settings:preferencesPrimed?snapshot.settings:persisted.settings};
+  if(snapshotsMatch(snapshot,next))return;
+  snapshot=next;notify();
 }
 
 function receiveMatchUpdate(event: Event) {
   const detail = (event as CustomEvent<MatchState>).detail;
-  if (!detail) return refresh();
+  if (!detail || !snapshot.match || snapshot.match.id !== detail.id) return;
   const normalized = normalizeMatchState(detail);
   if (snapshot.match?.id === normalized.id && snapshot.match.version >= normalized.version) return;
   snapshot = { ...snapshot, match: normalized };
@@ -161,7 +142,7 @@ function initialize() {
   if (initialized || typeof window === "undefined") return;
   initialized = true;
   snapshot = readPersistedMatchStore();
-  window.addEventListener("storage", refresh);
+  window.addEventListener("storage", event=>{if(event.key===SETTINGS_KEY)refresh();});
   window.addEventListener(MATCH_UPDATE_EVENT, receiveMatchUpdate as EventListener);
 }
 
@@ -244,14 +225,7 @@ export function primeMatchStore(next: MatchStoreBootstrap) {
   };
 
   if (next.route !== undefined) writeStorage(localStorage, ROUTE_KEY, primed.route);
-  if (next.online !== undefined) writeStorage(localStorage, ONLINE_KEY, primed.online);
-  if (next.playerId !== undefined) writeStorage(localStorage, PLAYER_KEY, primed.playerId);
-  if (next.capability !== undefined) {
-    writeStorage(sessionStorage, CAPABILITY_KEY, primed.capability);
-    try { localStorage.removeItem(CAPABILITY_KEY); } catch {}
-  }
-  if (next.controllerId !== undefined) writeStorage(sessionStorage, CONTROLLER_KEY, primed.controllerId);
-  if (next.match !== undefined && acceptedMatch) writeStorage(localStorage, MATCH_KEY, primed.match);
+  if (acceptedMatch && primedMatch?.id!==snapshot.match?.id) { previousMatch=null; runtimeGeneration++; stopTransport(); }
 
   if (!snapshotsMatch(snapshot, primed)) {
     snapshot = primed;
@@ -260,51 +234,28 @@ export function primeMatchStore(next: MatchStoreBootstrap) {
   return snapshot;
 }
 
-let persistTimer = 0;
-let pendingPersistedMatch: MatchState | null = null;
-let pendingPreviousMatch: MatchState | null = null;
-let pendingRememberPrevious = false;
-
-function scheduleMatchPersistence(next: MatchState, previous: MatchState | null, rememberPrevious: boolean) {
-  pendingPersistedMatch = next;
-  if (rememberPrevious && previous) {
-    pendingPreviousMatch = previous;
-    pendingRememberPrevious = true;
+let previousMatch:MatchState|null=null;
+let runtimeGeneration=0;
+export function matchRuntimeGeneration(){return runtimeGeneration;}
+/** Invalidate all in-flight gameplay work and discard sensitive runtime state synchronously. */
+export function resetMatchRuntime(){
+  runtimeGeneration++;stopTransport();previousMatch=null;
+  snapshot={...snapshot,online:false,playerId:undefined,capability:undefined,controllerId:undefined,match:null};
+  if(typeof window!=="undefined"){
+    for(const key of [MATCH_KEY,PREVIOUS_MATCH_KEY,ONLINE_KEY,CAPABILITY_KEY,CONTROLLER_KEY]){
+      try{localStorage.removeItem(key);sessionStorage.removeItem(key);}catch{}
+    }
   }
-  window.clearTimeout(persistTimer);
-  persistTimer = window.setTimeout(() => {
-    const match = pendingPersistedMatch;
-    const prior = pendingPreviousMatch;
-    const remember = pendingRememberPrevious;
-    pendingPersistedMatch = null;
-    pendingPreviousMatch = null;
-    pendingRememberPrevious = false;
-    if (remember && prior) writeStorage(localStorage, PREVIOUS_MATCH_KEY, prior);
-    if (match) writeStorage(localStorage, MATCH_KEY, match);
-  }, 0);
+  notify();
 }
-
-export function persistCurrentMatch() {
-  initialize();
-  const match = snapshot.match;
-  if (!match) return false;
-  const prior = pendingPreviousMatch;
-  const remember = pendingRememberPrevious;
-  window.clearTimeout(persistTimer);
-  persistTimer = 0;
-  pendingPersistedMatch = null;
-  pendingPreviousMatch = null;
-  pendingRememberPrevious = false;
-  if (remember && prior) writeStorage(localStorage, PREVIOUS_MATCH_KEY, prior);
-  return writeStorage(localStorage, MATCH_KEY, match);
-}
+/** The lobby checkpoint/online service owns durability; the runtime owns only the live snapshot. */
+export function persistCurrentMatch(){return Boolean(readMatchStore().match);}
 
 /** Persist the exact completed snapshot and publish the result route atomically. */
 export function finalizeCompletedMatchExit() {
   initialize();
   if (!isCompletedSeriesResult(snapshot.match)) return false;
-  if (!persistCurrentMatch()) return false;
-  if (!writeStorage(localStorage, ROUTE_KEY, "result")) return false;
+  writeStorage(localStorage, ROUTE_KEY, "result");
   snapshot = { ...snapshot, route: "result" };
   notify();
   return true;
@@ -314,10 +265,10 @@ export function publishMatch(next: MatchState, rememberPrevious = true) {
   initialize();
   const normalized = normalizeMatchState(next);
   const current = snapshot.match;
-  if (current && current.id === normalized.id && normalized.version <= current.version) return false;
+  if (!current || current.id !== normalized.id || normalized.version <= current.version) return false;
   snapshot = { ...snapshot, match: normalized };
   notify();
-  scheduleMatchPersistence(normalized, current, rememberPrevious);
+  if(rememberPrevious)previousMatch=current;
   window.dispatchEvent(new CustomEvent<MatchState>(MATCH_UPDATE_EVENT, { detail: normalized }));
   return true;
 }
@@ -328,7 +279,7 @@ export function publishRoute(route: string) {
 }
 
 export function localUndoSnapshot() {
-  return parse<MatchState | null>(localStorage.getItem(PREVIOUS_MATCH_KEY), null);
+  return previousMatch;
 }
 
 type SocketListeners = {
@@ -397,16 +348,7 @@ function stopTransport() {
 
 function markSessionReplaced(reason = "Session replaced") {
   stopTransport();
-  writeStorage(sessionStorage, CAPABILITY_KEY, undefined);
-  writeStorage(sessionStorage, CONTROLLER_KEY, undefined);
-  snapshot = {
-    ...snapshot,
-    online: false,
-    capability: undefined,
-    controllerId: undefined,
-    match: null,
-  };
-  notify();
+  resetMatchRuntime();
   window.dispatchEvent(new CustomEvent(MATCH_SESSION_REPLACED_EVENT, {
     detail: { code: 4001, reason },
   }));
@@ -457,6 +399,7 @@ async function pollOnce(state: MatchStoreSnapshot, generation: number) {
       body: JSON.stringify({ action: "get", code: state.match.code, playerId: state.playerId }),
     });
     const data = await response.json().catch(() => ({})) as { state?: MatchState; error?: string };
+    if (generation !== transportGeneration || controller.signal.aborted) return;
     if (response.status === 401 || response.status === 403) {
       markSessionReplaced(data.error || "This match controller is no longer active.");
       return;

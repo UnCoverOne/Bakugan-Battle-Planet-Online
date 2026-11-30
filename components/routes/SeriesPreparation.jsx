@@ -7,7 +7,7 @@ import { eligibleRankedDecks, rankedSeries } from "../../lib/ranked-lobby";
 import { apiActionToCommand } from "../../lib/engine/commands";
 import { dispatchLocalGameCommand } from "../../lib/engine/local-command-dispatcher";
 import {
-  matchCommandHeaders, publishMatch, readMatchStore, useMatchSelector, useMatchTransport,
+  matchCommandHeaders, publishMatch, readMatchStore, matchRuntimeGeneration, useMatchSelector, useMatchTransport,
 } from "../game-screen-v2/matchStore";
 import { useAppFields } from "../application/AppProvider";
 import { useLobbySession } from "../application/LobbySessionProvider";
@@ -61,6 +61,7 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
       const sameStage = (state) => state?.id === match.id
         && state.phase === "lobby" && state.gameNumber === match.gameNumber
         && rankedSeries(state)?.stage === ranked?.stage;
+      const generation=matchRuntimeGeneration();
       const current = readMatchStore();
       if (current.playerId !== playerId || !sameStage(current.match)) {
         throw new Error("The series changed. Review the current choices and try again.");
@@ -82,6 +83,7 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
           }),
         });
         const result = await response.json();
+        if(generation!==matchRuntimeGeneration())throw new Error("Game session changed.");
         const active = readMatchStore();
         if (result.state && active.match?.id === match.id && active.playerId === playerId) {
           publishMatch(result.state);

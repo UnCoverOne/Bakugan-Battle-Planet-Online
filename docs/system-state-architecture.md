@@ -9,3 +9,7 @@ Lobby identity is selected on the server from the authenticated account, or from
 Authentication remains unavailable on the active gameplay route: return to the lobby before opening authentication. Existing safeguards around destructive account actions remain in force. No database migration is introduced by this change.
 
 Validation: npm run audit:lobby; npm run check:palette; npm run test:core; npm run build; npm run test:visual. Exercise sign-in and sign-out with two different live memberships, delayed responses, controller reconnect and membership expiry against a real deployment before release.
+
+## Runtime isolation finalisation
+
+The active gameplay snapshot and undo state are memory-only. The server-authorized lobby claim is the recovery source, not a shared localStorage match. A runtime generation fence invalidates transport responses and pending gameplay commands. Tab-local controller credentials are keyed by identity, verified membership and series. Identity preflight flushes Training checkpoints before authentication transitions; sign-out recovery is explicitly allowed to discard unconfirmed progress. Confirmation scope also includes membership and active series.
