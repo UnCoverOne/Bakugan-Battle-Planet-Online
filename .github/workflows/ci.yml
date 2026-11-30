@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - main
+      - redesign/frontend-clean-slate
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
