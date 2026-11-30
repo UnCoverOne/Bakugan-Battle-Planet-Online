@@ -50,4 +50,9 @@ for (const [file,source] of texts) {
   if (/\b(?:identity-conflict|adopt-guest|leave-guest|adoptGuest)\b/.test(source)) problems.push("Retired lobby identity reconciliation: "+file);
   if (/Preparing this workspace|className=["'][^"']*\b(?:boot-screen|empty-page)\b/.test(source)) problems.push("Retired loading or system state: "+file);
 }
+for(const [file,source] of texts){
+  if(!/^(app|components|lib|worker)\//.test(file))continue;
+  if(/useStoredState\(["\']bbp-(?:active-match-v1|active-match-online-v1|player-id)["\']/.test(source))problems.push("Retired shared gameplay persistence: "+file);
+  if(/window\.confirm\(/.test(source))problems.push("Retired browser confirmation: "+file);
+}
 if(problems.length){console.error(problems.join("\n"));process.exitCode=1;}

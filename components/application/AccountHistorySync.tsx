@@ -36,7 +36,7 @@ function historyFingerprints(history: MatchResultRecord[]) {
 }
 
 export function AccountHistorySync() {
-  const { authUser, accountDataReady, history, setHistory, setLifetimeStats } = useAppFields(["authUser", "accountDataReady", "history", "setHistory", "setLifetimeStats"]);
+  const { authUser, accountDataReady, history, setHistory, setLifetimeStats, invalidateAccountSession } = useAppFields(["authUser", "accountDataReady", "history", "setHistory", "setLifetimeStats", "invalidateAccountSession"]);
   const historyRef = useRef<MatchResultRecord[]>(history);
   const observedHistory = useRef<Map<string, string> | null>(null);
   const pendingHistory = useRef<Map<string, MatchResultRecord>>(new Map());
@@ -68,6 +68,7 @@ export function AccountHistorySync() {
         response,
         "Match history returned an invalid response.",
       );
+      if(response.status===409&&result.identityChanged&&activeUserId.current===userId&&requestId===requestSequence.current){invalidateAccountSession();return false;}
       if (!response.ok || !Array.isArray(result.history)) {
         if(requestId===requestSequence.current&&activeUserId.current===userId)publishArchiveStatus(userId,"unavailable");
         return false;
@@ -121,7 +122,7 @@ export function AccountHistorySync() {
       // Keep the last in-memory archive until the server can be reached again.
       return false;
     }
-  }, [accountDataReady, authUser, setHistory, setLifetimeStats]);
+  }, [accountDataReady, authUser, setHistory, setLifetimeStats,invalidateAccountSession]);
 
   const pushPendingHistory = useCallback(async () => {
     if (
@@ -149,6 +150,8 @@ export function AccountHistorySync() {
           response,
           "Match record save returned an invalid response.",
         );
+        if(activeUserId.current!==userId)return;
+        if(response.status===409&&result.identityChanged){invalidateAccountSession();return;}
         if (!response.ok) {
           if (response.status === 409 && result.resetMismatch) {
             resetVersion.current = Number(result.resetVersion ?? 0);
@@ -216,7 +219,7 @@ export function AccountHistorySync() {
     if (activeUserId.current === userId && pendingHistory.current.size > 0 && pushTimer.current === null) {
       void pushPendingHistory();
     }
-  }, [accountDataReady, authUser, refreshHistory]);
+  }, [accountDataReady, authUser, refreshHistory,invalidateAccountSession]);
 
   useEffect(() => {
     if (!authUser || !accountDataReady) {

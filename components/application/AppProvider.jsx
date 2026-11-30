@@ -687,6 +687,7 @@ export function AppProvider({ children }) {
       }
       if (!response.ok) throw new Error(result.error ?? "Could not load cloud data.");
     } catch (error) {
+      if(generation!==accountSessionEpoch.current)return null;
       if (error?.code === "SESSION_EXPIRED") {
         leaveAccountLocally(error.message);
         return null;

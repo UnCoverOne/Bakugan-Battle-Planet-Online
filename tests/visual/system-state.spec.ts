@@ -22,3 +22,20 @@ test("startup and account requirement use borderless shared states with reduced 
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }finally{release();}
 });
+
+test("a different tab changing authentication invalidates the displayed identity",async({page,context})=>{
+  const authRoute=(route:any)=>route.fulfill({json:{user:null}});
+  await context.route(url=>url.pathname==="/api/auth"&&url.search==="",authRoute);
+  await context.route(url=>url.pathname==="/api/lobby/session",route=>route.fulfill({json:{status:"none",accountId:null}}));
+  await page.goto("/profile");
+  await expect(page.locator('[data-account-required="profile"]')).toBeVisible();
+  const other=await context.newPage();
+  try{
+    await other.goto("/");
+    await other.evaluate(()=>localStorage.setItem("bbp-auth-changed-v1",crypto.randomUUID()));
+    await expect(page.getByRole("heading",{name:"Account session changed",exact:true})).toBeVisible();
+    await expect(page.locator('[data-account-required="profile"]')).toHaveCount(0);
+    await page.getByRole("button",{name:"Refresh",exact:true}).click();
+    await expect(page.locator('[data-account-required="profile"]')).toBeVisible();
+  }finally{await other.close();}
+});
