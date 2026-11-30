@@ -123,17 +123,5 @@ export function createLobbySessionService(database: D1Database, clock = Date.now
     if (!room) throw new Error("LOBBY_NOT_JOINABLE");
     return join(identity, room.id, admission);
   };
-  // Do not silently transfer an active series or overwrite account membership.
-  const adoptGuest = async (guest: LobbyIdentity, account: LobbyIdentity, membershipId: string) => {
-    if (guest.kind !== "guest" || account.kind !== "account") throw new Error("LOBBY_IDENTITY_REQUIRED");
-    await expire();
-    const at = now();
-    const result = await database.prepare(`UPDATE lobby_memberships SET identity_key = ?
-      WHERE id = ? AND identity_key = ? AND left_at IS NULL AND expires_at > ?
-      AND NOT EXISTS (SELECT 1 FROM lobby_memberships WHERE identity_key = ? AND left_at IS NULL)
-      AND EXISTS (SELECT 1 FROM lobby_sessions WHERE id = lobby_memberships.lobby_id AND current_series_id IS NULL) RETURNING id`)
-      .bind(identityKey(account), membershipId, identityKey(guest), at, identityKey(account)).first<{ id: string }>();
-    return Boolean(result);
-  };
-  return { create, join, joinByCode, read, activeMembership, heartbeat, leave, expire, adoptGuest, receipt };
+  return { create, join, joinByCode, read, activeMembership, heartbeat, leave, expire, receipt };
 }

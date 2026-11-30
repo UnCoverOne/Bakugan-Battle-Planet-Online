@@ -31,7 +31,8 @@ export async function issueGuestIdentity(database: D1Database, request: Request,
   return `${LOBBY_GUEST_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${GUEST_TTL_MS / 1000}${secure}`;
 }
 export async function resolveLobbyIdentities(database: D1Database, request: Request) {
-  const [user, guest] = await Promise.all([getSessionUserFromDatabase(request, database), resolveGuestIdentity(database, request)]);
-  const account: LobbyIdentity | null = user ? { kind: "account", id: user.id } : null;
-  return { account, guest, primary: account ?? guest };
+  const user = await getSessionUserFromDatabase(request, database);
+  // An authenticated request never resolves the browser guest credential.
+  const primary: LobbyIdentity | null = user ? { kind: "account", id: user.id } : await resolveGuestIdentity(database, request);
+  return { primary };
 }

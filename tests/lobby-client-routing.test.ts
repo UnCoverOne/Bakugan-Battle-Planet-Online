@@ -5,7 +5,6 @@ import {lobbyRouteDecision,shouldEnterStartedSeries} from "../lib/lobby-client-r
 test("Play routes resolve verified membership; unknown is not absence",()=>{
   assert.equal(lobbyRouteDecision("/play","checking",false,false),"block");
   assert.equal(lobbyRouteDecision("/play","unavailable",true,false),"block");
-  assert.equal(lobbyRouteDecision("/play","identity-conflict",false,false),"block");
   assert.equal(lobbyRouteDecision("/play","none",false,false),"allow");
   assert.equal(lobbyRouteDecision("/play","identity-required",false,false),"allow");
   assert.equal(lobbyRouteDecision("/play","member",true,true),"/play/lobby");

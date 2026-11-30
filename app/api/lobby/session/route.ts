@@ -27,19 +27,20 @@ async function handle(request: Request) {
       body = parsed;
     } catch { throw new ValidationError("Invalid lobby command."); }
     if (!["checkpoint-training","complete-training"].includes(String(body.action)) && new TextEncoder().encode(raw).byteLength > 196608) throw new ValidationError("Lobby command too large.");
+    if (body.scope !== undefined) throw new ValidationError("Lobby identity is determined by authentication.");
     if (body.action === "bootstrap") {
       if (identities.primary) return json(await lobbyRecovery(database, identities));
       return json({ status: "identity-required", retry: true }, await issueGuestIdentity(database, request));
     }
-    if(body.action==="claim-controller"||body.action==="leave"||body.action==="leave-guest"){
-      const identity=body.action==="leave-guest"||body.scope==="guest"?identities.guest:identities.primary;
+    if(body.action==="claim-controller"||body.action==="leave"){
+      const identity=identities.primary;
       const member=identity?await createLobbySessionService(database).activeMembership(identity):null;
       if(member&&member.id===body.membershipId&&identity){
         const seat=await activeManagedSeat(database,identity,member.id,body.action==="claim-controller"&&typeof body.seriesId==="string"?body.seriesId:undefined);
         if(seat){
           if(body.action==="claim-controller"){
             const recovery=await lobbyRecovery(database,identities);
-            if(recovery.status!=="member"||recovery.membership.id!==member.id)throw new ConflictError("Resolve membership before claiming a controller.");
+            if(recovery.status!=="member"||recovery.membership.id!==member.id)throw new ConflictError("Active membership changed. Refresh and retry.");
           }
           const {env}=await import("cloudflare:workers");
           const path=body.action==="claim-controller"?"lobby-claim":"lobby-departure";
@@ -48,7 +49,7 @@ async function handle(request: Request) {
             const value=request.headers.get(name);if(value)headers.set(name,value);
           }
           const response=await env.MATCHES.getByName(seat.code).fetch(`https://match.internal/${path}?code=${seat.code}`,{
-            method:"POST",headers,body:JSON.stringify({...body,scope:body.action==="leave-guest"?"guest":body.scope}),
+            method:"POST",headers,body:JSON.stringify(body),
           });
           const result=await response.json() as Record<string,unknown>;
           if(!response.ok)return Response.json(result,{status:response.status,headers:{"cache-control":"no-store"}});

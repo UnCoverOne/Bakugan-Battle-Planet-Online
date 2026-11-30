@@ -8,7 +8,7 @@ D1 is the authoritative membership store across all rooms; a room-scoped Durable
 
 The lobby UUID and public room code are independent of series and game IDs. Series pointers do not control membership. Current/previous series pointers are reserved for the next integration phase, not an implemented series lifecycle. The service does not depend on game phases, routes, socket disconnects or deck legality.
 
-Identity keys must be constructed by the server from a verified account or durable guest credential. Never trust a request-supplied player ID. The account/guest identity reconciliation policy must be implemented before enabling this service.
+Identity keys must be constructed by the server from a verified account or durable guest credential. Never trust a request-supplied player ID. Authenticated accounts and guest identities are independent. Authentication selects exactly one active identity; no adoption or cross-identity membership commands exist.
 
 ## Presence and departure
 
@@ -20,7 +20,7 @@ Expiry currently runs on demand at service entry points or through the explicit 
 
 - All modes use the same membership service. Training gameplay may stay local, but its membership is server registered.
 - Resolve membership globally; /play opens the existing lobby, otherwise creation. The navigation label is Return to Lobby during membership. No page navigation, game result or transport disconnection clears membership. No forced redirect merely from a game phase change.
-- Account and verified guest recovery reuse the membership and recover or rotate controller credentials. Prevent stale controllers from executing commands. Reconcile sign-in and account deletion explicitly.
+- Account and verified guest recovery reuse the membership and recover or rotate controller credentials. Prevent stale controllers from executing commands. Sign-in and sign-out switch active identity and cancel stale client recovery; neither transfers membership.
 - New rooms admit players without decks; readiness validates committed deck snapshots. One deck in Casual/Training, three distinct Competitive decks in Ranked. Mira Nova's deck is automatically assigned, visible and read-only. Ranked opponent previews are concealed in the lobby. Ruleset controls Ranked configuration.
 - Once a series starts, retain the lobby's membership, code and chat; lock configuration/decks until series completion. Return to Game is available to either player. Ban and round selection are game phases, never lobby stages.
 - After completion, archive using distinct immutable series/game identities, clear the active-series pointer, reset readiness and retain selected decks/configuration. Preserve idempotent replay/stat/BP settlement.

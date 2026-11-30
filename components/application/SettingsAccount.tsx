@@ -43,7 +43,7 @@ export function SettingsAccount({view,setView,locked,onBusyChange,closeSettings}
     finally{setBusy(false);onBusyChange(false);}
   };
   const submit=(operation:()=>Promise<void>|void)=>(event:FormEvent)=>{event.preventDefault();void run(operation);};
-  const access=(mode:"login"|"signup")=>{if(locked)return;closeSettings();requestAccountAccess(mode);};
+  const access=(mode:"login"|"signup")=>{closeSettings();requestAccountAccess(mode);};
   const exportData=()=>{
     try{
       const data={schemaVersion:1,exportedAt:new Date().toISOString(),scope:authUser?"account":"guest",profile,decks,history,settings,collection};
@@ -57,7 +57,7 @@ export function SettingsAccount({view,setView,locked,onBusyChange,closeSettings}
     <Group title="Account Details">
       {authUser?<div className={styles.accountIdentity}><strong>{profile.name}</strong><small>{authUser.email}</small></div>:<div className={styles.accountIdentity}>
         <strong>Guest</strong><small>Preferences and progress are stored on this device.</small>
-        <div className={styles.actions}><button type="button" className="bb-button bb-button--primary" disabled={locked} onClick={()=>access("signup")}>Create Account</button><button type="button" className="bb-button" disabled={locked} onClick={()=>access("login")}>Log In</button></div>
+        <div className={styles.actions}><button type="button" className="bb-button bb-button--primary" onClick={()=>access("signup")}>Create Account</button><button type="button" className="bb-button" onClick={()=>access("login")}>Log In</button></div>
       </div>}
       {authUser&&<AccountRow label="Change Brawler Name" icon="user-round" disabled={locked} onClick={()=>setView("name")}/> }
     </Group>
@@ -70,7 +70,7 @@ export function SettingsAccount({view,setView,locked,onBusyChange,closeSettings}
       <AccountRow label="Delete Local Data" icon="trash-2" danger disabled={locked||Boolean(authUser)} description={authUser?"Sign out first to clear guest data safely.":"Remove guest data from this browser."} onClick={()=>setView("local")}/>
       {authUser&&<AccountRow label="Delete Account" icon="trash-2" danger disabled={locked} onClick={()=>setView("delete")}/>}
     </Group>
-    {locked&&<p className={styles.notice} role="status">Account changes are unavailable while a lobby or match is active, or while session status is being checked. Gameplay, display and audio preferences remain available.</p>}
+    {locked&&<p className={styles.notice} role="status">Account security and deletion actions are unavailable while a lobby or match is active, or while session status is being checked.</p>}
     {error&&<p className={styles.error} role="alert">{error}</p>}{notice&&<p className={styles.notice} role="status">{notice}</p>}
   </>;
   return <div className={styles.formArea}>

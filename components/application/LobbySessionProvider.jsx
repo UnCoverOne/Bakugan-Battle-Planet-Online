@@ -23,7 +23,7 @@ async function requestSession(body,headers={},signal){
     const error=new Error(result?.error||"Lobby session unavailable.");
     error.status=response.status;throw error;
   }
-  if(!["member","none","identity-required","identity-conflict"].includes(result.status))throw new Error("Invalid lobby recovery response.");
+  if(!["member","none","identity-required"].includes(result.status))throw new Error("Invalid lobby recovery response.");
   if(result.status==="member"&&(!result.lobby?.id||!result.membership?.id||result.membership.lobbyId!==result.lobby.id))throw new Error("Incomplete lobby recovery response.");
   return result;
 }
@@ -38,7 +38,8 @@ export function LobbySessionProvider({children}){
   const [claimedSeries,setClaimedSeries]=useState(null),[checkpointError,setCheckpointError]=useState("");
   const recoveryRef=useRef(initial),epoch=useRef(0),queue=useRef(Promise.resolve()),abort=useRef(null),refreshing=useRef(null),availability=useRef(false);
   const checkpoint=useRef(null);
-  const identity=app.authChecking?"checking":app.authUser?.id??"guest";
+  const identity=app.authChecking?"checking":app.authUser?"account:"+app.authUser.id:"guest";
+  const identityRef=useRef(identity);
   const authenticatedReady=app.ready&&!app.authChecking&&(!app.authUser||app.accountDataReady);
   const accept=useCallback((result,generation)=>{
     if(generation!==epoch.current)throw new Error("Account changed during lobby recovery.");
@@ -92,12 +93,6 @@ export function LobbySessionProvider({children}){
       if(current){
         try{result=await requestSession({action:"heartbeat",membershipId:current.membership.id},{},signal);}
         catch(cause){if(cause.status!==409&&cause.status!==403&&cause.status!==401)throw cause;result=await requestSession(null,{},signal);}
-      }else if(recoveryRef.current.status==="identity-conflict"){
-        // Retain both verified memberships while the user decides; never adopt or leave automatically.
-        for(const [scope,member] of [["account",recoveryRef.current.account],["guest",recoveryRef.current.guest]]){
-          if(member)try{await requestSession({action:"heartbeat",scope,membershipId:member.id},{},signal);}catch(cause){if(cause.status!==409&&cause.status!==403&&cause.status!==401)throw cause;}
-        }
-        result=await requestSession(null,{},signal);
       }else {
         result=await requestSession(null,{},signal);
         if(result.status==="member")result=await requestSession({action:"heartbeat",membershipId:result.membership.id},{},signal);
@@ -112,7 +107,11 @@ export function LobbySessionProvider({children}){
   useLayoutEffect(()=>{
     epoch.current+=1;abort.current?.abort();abort.current=new AbortController();queue.current=Promise.resolve();refreshing.current=null;availability.current=false;
     const old=memberOf(recoveryRef.current);
-    if(old){const id=old.lobby.currentSeriesId??old.lobby.previousSeriesId;if(id)appRef.current.clearManagedMatch(id);}
+    if(identityRef.current!==identity){
+      const series=old?.lobby.currentSeriesId??old?.lobby.previousSeriesId;
+      if(series)appRef.current.clearManagedMatch(series);
+      identityRef.current=identity;
+    }
     recoveryRef.current=initial;setRecovery(initial);setError("");setUnavailable(false);setBusy(false);checkpoint.current=null;setClaimedSeries(null);setCheckpointError("");
     if(!authenticatedReady)return ()=>abort.current?.abort();
     void refresh();
@@ -131,7 +130,7 @@ export function LobbySessionProvider({children}){
           await requestSession({action:"bootstrap"},{},signal);
           current=accept(await requestSession(null,{},signal),g);
         }
-        if(current.status!=="none")throw new Error("Resolve your current lobby membership first.");
+        if(current.status!=="none")throw new Error("You already belong to a lobby, or membership has not been verified.");
       }
       const result=await requestSession(body,headers,signal);
       return accept(result,g);
@@ -194,7 +193,7 @@ export function LobbySessionProvider({children}){
     window.addEventListener("bbp-match-session-replaced",replaced);
     return ()=>window.removeEventListener("bbp-match-session-replaced",replaced);
   },[refresh]);
-  const returnToLobby=useCallback(async()=>{await flushTraining();router.push("/play/lobby");},[flushTraining,router]);
+  const returnToLobby=useCallback(async()=>{const generation=epoch.current;await flushTraining();if(generation===epoch.current)router.push("/play/lobby");},[flushTraining,router]);
   const returnToGame=useCallback(()=>router.push("/play/match"),[router]);
   const recoverResult=useCallback(async()=>{
     const current=memberOf(recoveryRef.current),seriesId=current?.lobby.previousSeriesId;

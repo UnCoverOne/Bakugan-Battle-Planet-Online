@@ -3,7 +3,7 @@ import { resolveLobbyIdentities } from "../../../../lib/lobby-identity-server";
 import { createLobbySessionService } from "../../../../lib/lobby-session-server";
 import { readLobbyChat,sendLobbyChat,markLobbyChatRead } from "../../../../lib/lobby-chat-server";
 import { assertSameOrigin,enforceD1RateLimit,requestClientKey } from "../../../../lib/request-security";
-import { AuthenticationError,AuthorizationError,ConflictError,ServiceUnavailableError,ValidationError,serverErrorResponse } from "../../../../lib/server-errors";
+import { AuthenticationError,AuthorizationError,ValidationError,serverErrorResponse } from "../../../../lib/server-errors";
 
 export const dynamic="force-dynamic";
 export async function POST(request:Request){
@@ -18,7 +18,6 @@ export async function POST(request:Request){
     try{const parsed=JSON.parse(raw);if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error();body=parsed;}catch{throw new ValidationError("Invalid chat request.");}
     if(typeof body.membershipId!=="string"||!body.membershipId)throw new AuthorizationError("Active lobby membership required.");
     const service=createLobbySessionService(database);
-    if(identities.account&&identities.guest&&await service.activeMembership(identities.guest))throw new ConflictError("Resolve lobby membership first.");
     const member=await service.activeMembership(identities.primary);
     if(member?.id!==body.membershipId)throw new AuthorizationError("Active lobby membership required.");
     let sent:number|undefined;

@@ -94,16 +94,18 @@ test("admission receipts survive departure and do not open a second room", async
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM lobby_sessions").get()?.n, 1);
   assert.equal(await service.activeMembership(alice), null);
 });
-test("guest adoption preserves membership and rejects an occupied account", async () => {
-  const { service } = fixture();
-  const g = await service.create(carol, "training", "ABC234", configuration);
-  const a = await service.create(alice, "casual", "ABC235", configuration);
-  assert.equal(await service.adoptGuest(carol, alice, g.membershipId), false);
-  assert.equal(await service.leave(alice, a.membershipId), true);
-  assert.equal(await service.adoptGuest(carol, alice, g.membershipId), true);
-  assert.equal(await service.activeMembership(carol), null);
-  assert.equal((await service.activeMembership(alice))?.id, g.membershipId);
-  assert.equal(await service.heartbeat(carol, g.membershipId), false);
+test("guest and account memberships remain independent", async () => {
+  const {service}=fixture();
+  const g=await service.create(carol,"training","ABC234",configuration);
+  const a=await service.create(alice,"casual","ABC235",configuration);
+  assert.equal((await service.read(alice))?.id,a.lobbyId);
+  assert.equal((await service.read(carol))?.id,g.lobbyId);
+  assert.equal(await service.heartbeat(alice,g.membershipId),false);
+  assert.equal(await service.leave(alice,g.membershipId),false);
+  assert.equal(await service.leave(carol,a.membershipId),false);
+  assert.equal(await service.leave(alice,a.membershipId),true);
+  assert.equal((await service.activeMembership(carol))?.id,g.membershipId);
+  assert.equal(await service.activeMembership(alice),null);
 });
 test("expired active series are reserved pending settlement, not silently removed", async () => {
   const { sql, service, advance } = fixture();

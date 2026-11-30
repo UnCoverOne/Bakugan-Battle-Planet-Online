@@ -333,7 +333,8 @@ export class MatchRoom {
         const code = String(url.searchParams.get("code") ?? "").toUpperCase();
         const body = await request.json().catch(() => null) as { membershipId?: string; scope?: string } | null;
         const identities = await resolveLobbyIdentities(this.env.DB, request);
-        const identity = body?.scope === "guest" ? identities.guest : identities.primary;
+        const identity = identities.primary;
+        if(body?.scope!==undefined)return matchRoomJson({error:"Lobby identity is determined by authentication."},400);
         if (!identity || typeof body?.membershipId !== "string" || !/^[A-Z2-9]{6}$/.test(code)) return matchRoomJson({ error: "Verified membership required." }, 403);
         const membership = await createLobbySessionService(this.env.DB).activeMembership(identity);
         if (membership?.id !== body.membershipId) return matchRoomJson({ error: "Membership changed." }, 409);

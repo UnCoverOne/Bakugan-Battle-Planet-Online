@@ -10,20 +10,6 @@ import styles from "./PersistentPlayRoutes.module.css";
 
 function Status({title,children}){return <section className={styles.screen}><h1>{title}</h1>{children}</section>;}
 const Button=({children,...props})=><button type="button" className="bb-button" {...props}>{children}</button>;
-function IdentityConflict(){
-  const session=useLobbySession(),r=session.recovery;
-  const resolve=async(action,member,scope)=>{
-    if(!member)return;
-    if(action==="leave"&&!window.confirm("Leave this lobby? An ongoing online series will be forfeited."))return;
-    try{await session.command({action,membershipId:member.id,scope});}catch{}
-  };
-  return <Status title="Resolve lobby membership"><p>Your account and guest browser have overlapping session credentials. Neither membership will be discarded automatically.</p>
-    {r.account&&<p>Account lobby: {r.accountLobby?.code} <Button disabled={session.busy} onClick={()=>void resolve("leave",r.account,"account")}>Leave account lobby</Button></p>}
-    {r.guest&&<p>Guest lobby: {r.guestLobby?.code} <Button disabled={session.busy} onClick={()=>void resolve("leave",r.guest,"guest")}>Leave guest lobby</Button></p>}
-    {!r.account&&r.guest&&<Button disabled={session.busy} onClick={()=>void resolve("adopt-guest",r.guest,"guest")}>Transfer guest lobby to account</Button>}
-    {session.error&&<p role="alert">{session.error}</p>}<Button onClick={()=>void session.refresh()}>Refresh</Button>
-  </Status>;
-}
 export function PersistentPlayGuard({children}){
   const session=useLobbySession(),router=useRouter(),pathname=usePathname();
   const {match}=useAppFields(["match"]);
@@ -31,7 +17,6 @@ export function PersistentPlayGuard({children}){
   const completedHere=r.status==="member"&&pathname==="/play/match"&&match?.id===r.lobby.previousSeriesId&&isCompletedSeriesResult(match);
   const decision=lobbyRouteDecision(pathname,session.unavailable?"unavailable":r.status,r.status==="member",r.status==="member"&&Boolean(r.lobby.currentSeriesId||completedHere));
   useEffect(()=>{if(decision.startsWith("/"))router.replace(decision);},[decision,router]);
-  if(r.status==="identity-conflict")return <IdentityConflict/>;
   if(decision==="block"){
     // An already authenticated active runtime may survive a temporary poll
     // outage; do not unlock admission or start a fresh claim from stale data.

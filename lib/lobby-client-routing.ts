@@ -1,7 +1,7 @@
-export type RecoveryStatus = "checking" | "none" | "member" | "identity-required" | "identity-conflict" | "unavailable";
+export type RecoveryStatus = "checking" | "none" | "member" | "identity-required" | "unavailable";
 export function lobbyRouteDecision(pathname:string,status:RecoveryStatus,hasLobby:boolean,hasSeries:boolean) {
   if(!["/play","/play/lobby","/play/match"].includes(pathname))return "allow";
-  if(status==="checking"||status==="unavailable"||status==="identity-conflict")return "block";
+  if(status==="checking"||status==="unavailable")return "block";
   if(status==="member"&&hasLobby){
     if(pathname==="/play"||(pathname==="/play/match"&&!hasSeries))return "/play/lobby";
     return "allow";

@@ -75,7 +75,7 @@ export function SettingsMenu({onClose}:{onClose:()=>void}){
   const tabsRef=useRef<HTMLDivElement>(null);
   const selected=mobile?category:category??"Gameplay";
   const subview=selected==="Account"&&accountView!=="overview";
-  const locked=pathname==="/play/match"||Boolean(match&&!isCompletedSeriesResult(match))||lobby.recovery?.status==="member"||lobby.recovery?.status==="identity-conflict"||lobby.recovery?.status==="checking"||Boolean(lobby.unavailable);
+  const locked=pathname==="/play/match"||Boolean(match&&!isCompletedSeriesResult(match))||lobby.recovery?.status==="member"||lobby.recovery?.status==="checking"||Boolean(lobby.unavailable);
   const normalized=normalizeAppSettings(settings);
   const patch:Patch=values=>setSettings((current:AppSettings)=>patchPreferences(current,values));
   useLayoutEffect(()=>{

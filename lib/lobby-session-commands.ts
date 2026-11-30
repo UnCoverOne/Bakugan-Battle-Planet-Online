@@ -6,7 +6,7 @@ import { createLobbySessionService } from "./lobby-session-server";
 import type { LobbyIdentity, LobbyConfiguration, LobbyMode } from "./lobby-session";
 import { ValidationError, ConflictError, AuthenticationError } from "./server-errors";
 
-type Identities = { primary: LobbyIdentity | null; account: LobbyIdentity | null; guest: LobbyIdentity | null };
+type Identities = { primary: LobbyIdentity | null };
 const CODE = /^[A-Z2-9]{6}$/;
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const MODES = ["training", "casual", "ranked"] as const;
@@ -21,16 +21,9 @@ function stringId(value: unknown) {
 }
 export async function lobbyRecovery(database: D1Database, identities: Identities) {
   const service = createLobbySessionService(database);
-  const account = identities.account ? await service.activeMembership(identities.account) : null;
-  const guest = identities.guest ? await service.activeMembership(identities.guest) : null;
-  if (identities.account && guest) {
-    return { status: "identity-conflict" as const, identityKind:"account" as const, accountId:identities.account.id, account, guest,
-      accountLobby: account ? await service.read(identities.account) : null,
-      guestLobby: await service.read(identities.guest!) };
-  }
   const identity = identities.primary;
   if (!identity) return { status: "identity-required" as const };
-  const membership = account ?? guest;
+  const membership = await service.activeMembership(identity);
   const identityDetails={identityKind:identity.kind,accountId:identity.kind==="account"?identity.id:null};
   if(!membership)return {status:"none" as const,...identityDetails};
   const lobby=await service.read(identity);
@@ -43,27 +36,13 @@ export async function executeLobbyCommand(database: D1Database, identities: Iden
   const identity = identities.primary;
   if (!identity) throw new AuthenticationError("Establish a lobby identity first.");
   const action = body.action;
-  if (action === "adopt-guest" || action === "leave-guest") {
-    if (!identities.account || !identities.guest) throw new AuthenticationError("Both account and guest credentials are required.");
-    const id = stringId(body.membershipId);
-    const ok = action === "adopt-guest"
-      ? await service.adoptGuest(identities.guest, identities.account, id)
-      : await service.leave(identities.guest, id);
-    if (!ok) throw new ConflictError("Guest membership changed or is part of an active series.");
-    return lobbyRecovery(database, identities);
-  }
+  if (body.scope !== undefined) throw new ValidationError("Lobby identity is determined by authentication.");
   const current = await lobbyRecovery(database, identities);
-  if (current.status === "identity-conflict") {
-    // Permit explicit departure of either verified identity. Never discard either implicitly.
-    if (action !== "leave" && action !== "heartbeat") throw new ConflictError("Resolve your account and guest lobby memberships first.");
-  }
   if (action === "heartbeat" || action === "leave") {
     const id = stringId(body.membershipId);
-    const target = body.scope === "guest" && identities.guest ? identities.guest : identity;
-    if (body.scope === "guest" && !identities.guest) throw new AuthenticationError("Guest credential required.");
-    const ok = action === "heartbeat" ? await service.heartbeat(target, id) : await service.leave(target, id);
+    const ok = action === "heartbeat" ? await service.heartbeat(identity, id) : await service.leave(identity, id);
     if (!ok && action === "leave") {
-      const active = await service.activeMembership(target);
+      const active = await service.activeMembership(identity);
       if (active?.id === id) throw new ConflictError("Departure requires active-series resolution.");
     } else if (!ok) throw new ConflictError("This membership is no longer reachable.");
     return lobbyRecovery(database, identities);

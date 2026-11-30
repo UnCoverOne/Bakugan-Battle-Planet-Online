@@ -5,10 +5,8 @@ import { usePathname } from "next/navigation";
 import { accountIntentCopy, clearAccountIntent, isAccountFeature, readAccountIntent, rememberAccountIntent } from "../../lib/account-intent";
 import { brawlerNameError, newPasswordError, normalizeBrawlerName, safeAccountReturn, transferableGuestLabels, validAccountEmail } from "../../lib/account-access";
 import { generateRecoveryCode, normalizeRecoveryCode, validRecoveryCode } from "../../lib/recovery-code";
-import { isCompletedSeriesResult } from "../../lib/match-result-navigation";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { useAppFields } from "./AppProvider";
-import { useLobbySession } from "./LobbySessionProvider";
 import { RecoveryCodeContent } from "./RecoveryCodeDialog";
 import styles from "./AccountAccessModal.module.css";
 
@@ -33,9 +31,8 @@ function PasswordField({label,value,onChange,creating=false,help,invalid=false,d
 
 export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClose:()=>void}) {
   const pathname=usePathname();
-  const {profile,guestData,authBusy,authChecking,authenticate,match}=useAppFields(["profile","guestData","authBusy","authChecking","authenticate","match"]);
-  const lobby=useLobbySession();
-  const locked=pathname==="/play/match"||Boolean(match&&!isCompletedSeriesResult(match))||["member","identity-conflict","checking"].includes(lobby.recovery?.status)||Boolean(lobby.unavailable);
+  const {profile,guestData,authBusy,authChecking,authenticate}=useAppFields(["profile","guestData","authBusy","authChecking","authenticate"]);
+  const locked=pathname==="/play/match";
   const [intent]=useState(()=>readAccountIntent());
   const [view,setView]=useState<AccessView>(mode);
   const [displayName,setDisplayName]=useState(profile.name==="Guest Brawler"?"":profile.name);
@@ -178,7 +175,7 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
           </label>}
         </fieldset>
         {view==="recovery"&&<p className={styles.help}>Resetting your password signs out existing sessions and replaces your recovery code.</p>}
-        {locked&&<p className={styles.notice} role="status">Account access is unavailable until your lobby or match has ended and session status has been checked.</p>}
+        {locked&&<p className={styles.notice} role="status">Return to the lobby before changing account identity.</p>}
         {error&&<p className={styles.error} role="alert">{error}</p>}
         {waiting>0&&<p className={styles.help}>Try again in {waiting} seconds.</p>}
         <button type="submit" className="bb-button bb-button--primary" disabled={disabled||!valid||waiting>0}>{busy||authBusy?"Connecting…":title}</button>
