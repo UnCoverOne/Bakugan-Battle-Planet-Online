@@ -16,6 +16,10 @@ async function handle(request: Request) {
     assertSameOrigin(request);
     const database = await getDatabase();
     const identities = await resolveLobbyIdentities(database, request);
+    // The header is a stale-client fence, not an authorization credential.
+    const expected=request.headers.get("x-lobby-identity");
+    const actual=identities.primary?.kind==="account"?"account:"+identities.primary.id:"guest";
+    if(expected!==null&&expected!==actual)throw new ConflictError("Lobby identity changed. Refresh and retry.");
     await enforceD1RateLimit(database, `lobby-session:${requestClientKey(request)}`, 120, 60000);
     if (request.method === "GET") return json(await lobbyRecovery(database, identities));
     const raw = await request.text();

@@ -317,6 +317,7 @@ export function AppProvider({ children }) {
     setStoredDecks(next);
   }, [setDeletedDecks, setStoredDecks]);
   const [authBusy, setAuthBusy] = useState(false);
+  const matchIdentityEpoch=useRef(0);
   const [authError, setAuthError] = useState("");
   const [syncStatus, setSyncStatus] = useState("checking");
   const [storageHealth, setStorageHealth] = useState({ status: "checking", message: "Checking whether this browser can save data…", savedAt: null });
@@ -569,6 +570,7 @@ export function AppProvider({ children }) {
   }, []);
 
   const leaveAccountLocally = useCallback((message = "", retainSession = false) => {
+    matchIdentityEpoch.current+=1;
     const userId = activeAccountId.current || authUser?.id || "";
     persistAccountRecovery(userId);
     if (retryTimer.current) clearTimeout(retryTimer.current);
@@ -1051,10 +1053,15 @@ export function AppProvider({ children }) {
         throw new Error(result.error ?? "Account request failed.");
       }
       sessionEstablished = true;
+      matchIdentityEpoch.current+=1;
       if (action === "signup" && payload.recoveryCode) rememberPendingRecoveryCode(result.user.id, payload.recoveryCode);
       guestSnapshot.current = snapshotRef.current
         ? { ...snapshotRef.current, profile: { ...snapshotRef.current.profile, signedIn: false } }
         : null;
+      const oldSeries=snapshotRef.current?.match?.id;
+      clearBrowserMatchCredentials();setMatchCapability("");setMatchControllerId("");setMatch(null);setOnline(false);
+      const {readMatchStore,primeMatchStore}=await import("../game-screen-v2/matchStore");
+      if(readMatchStore().match?.id===oldSeries)primeMatchStore({match:null,online:false,capability:"",controllerId:""});
       setPersistenceScope("cloud");
       setAuthUser(result.user);
       await loadCloud("cloud", result.user);
@@ -1071,7 +1078,7 @@ export function AppProvider({ children }) {
     } finally {
       setAuthBusy(false);
     }
-  }, [loadCloud, pathname, router]);
+  }, [loadCloud, pathname, router,setMatch,setOnline,setMatchCapability,setMatchControllerId]);
   const continueAsGuest = useCallback(() => {
     setProfile((current) => ({ ...current, signedIn: false }));
     setSyncStatus("local");
@@ -1212,8 +1219,10 @@ export function AppProvider({ children }) {
   }, [accountDataReady, authChecking, authUser, history, match, online, playerId, ready, setHistory, setLifetimeStats, setReplay, setReplayIndex]);
 
   const api = useCallback(async (action) => {
+    const generation=matchIdentityEpoch.current;
     const response = await fetch("/api/game", { method: "POST", headers: { "content-type": "application/json", ...(matchCapability ? { "x-match-capability": matchCapability } : {}), ...(matchControllerId ? { "x-match-controller": matchControllerId } : {}) }, body: JSON.stringify({ action, code: match?.code, playerId, expectedVersion: match?.version }) });
     const result = await response.json();
+    if(generation!==matchIdentityEpoch.current||snapshotRef.current?.match?.id!==match?.id)throw new Error("Game identity changed.");
     if (response.status === 403 && /match seat capability/i.test(result.error ?? "")) {
       window.dispatchEvent(new CustomEvent(MATCH_SESSION_REPLACED_EVENT, { detail: { reason: result.error } }));
     }
@@ -1225,6 +1234,7 @@ export function AppProvider({ children }) {
   }, [match, matchCapability, matchControllerId, playerId, setMatch, setMatchCapability, setMatchControllerId]);
   const nextSeriesGame = useCallback(async () => {
     if (!match) return;
+    const generation=matchIdentityEpoch.current;
     try {
       let state;
       if (online) {
@@ -1234,6 +1244,7 @@ export function AppProvider({ children }) {
           import("../../lib/engine/local-command-dispatcher"),
           import("../../lib/training-lobby"),
         ]);
+        if(generation!==matchIdentityEpoch.current||snapshotRef.current?.match?.id!==match.id)return;
         state = dispatchLocalGameCommand(match, playerId, { type: "ACK_GAME_RESULT" }, authUser?.id ?? playerId);
         if (state.phase === "lobby") {
           for (const command of trainingBotLobbyCommands(state)) {
@@ -1242,9 +1253,9 @@ export function AppProvider({ children }) {
         }
         setMatch(state);
       }
-      return state;
+      return generation===matchIdentityEpoch.current?state:undefined;
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Could not return to the series lobby.");
+      if(generation===matchIdentityEpoch.current)notify(error instanceof Error ? error.message : "Could not return to the series lobby.");
     }
   }, [api, authUser?.id, match, notify, online, playerId, setMatch]);
   const syncNow = useCallback(() => syncToCloud(true), [syncToCloud]);

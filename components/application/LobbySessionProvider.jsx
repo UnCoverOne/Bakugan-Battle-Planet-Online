@@ -11,12 +11,12 @@ const initial={status:"checking"};
 const memberOf=value=>value?.status==="member"?value:null;
 const seriesOf=value=>value?.status==="member"?{lobbyId:value.lobby.id,seriesId:value.lobby.currentSeriesId}:null;
 const HEARTBEAT_MS=12000;
-async function requestSession(body,headers={},signal){
+async function requestSession(body,headers={},signal,identity){
   const timeout=AbortSignal.timeout(10000);
   const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
   const response=await fetch("/api/lobby/session",{
     method:body?"POST":"GET",cache:"no-store",credentials:"same-origin",signal:requestSignal,
-    headers:{"content-type":"application/json",...headers},...(body?{body:JSON.stringify(body)}:{}),
+    headers:{"content-type":"application/json",...headers,"x-lobby-identity":identity},...(body?{body:JSON.stringify(body)}:{}),
   });
   const result=await response.json().catch(()=>null);
   if(!response.ok||!result){
@@ -68,16 +68,18 @@ export function LobbySessionProvider({children}){
         :!before?.ready&&after?.ready?"Opponent is ready.":"";
       if(message)appRef.current.notify(message);
     }
+    const installed=appRef.current.match?.id;
+    if(installed&&installed!==next?.lobby.currentSeriesId&&installed!==next?.lobby.previousSeriesId)appRef.current.clearManagedMatch(installed);
     const ended=prior?.lobby.currentSeriesId;
     if(ended && (result.status==="none" || next?.lobby.previousSeriesId===ended && !next.lobby.currentSeriesId) && ["/play/match","/play/lobby"].includes(pathRef.current))router.replace("/play/result?seriesId="+encodeURIComponent(ended)+"&fresh=1");
     else if(shouldEnterStartedSeries(pathRef.current,seriesOf(old),seriesOf(result)))router.push("/play/match");
     return result;
   },[router]);
   const enqueue=useCallback((operation)=>{
-    const generation=epoch.current,signal=abort.current?.signal;
+    const generation=epoch.current,signal=abort.current?.signal,expectedIdentity=identityRef.current;
     const run=async()=>{
       if(generation!==epoch.current||signal?.aborted)throw new Error("Lobby identity changed.");
-      const result=await operation(generation,signal);
+      const result=await operation(generation,signal,(body,headers={})=>requestSession(body,headers,signal,expectedIdentity));
       if(generation!==epoch.current)throw new Error("Lobby identity changed.");
       return result;
     };
@@ -88,14 +90,14 @@ export function LobbySessionProvider({children}){
   const refresh=useCallback(()=>{
     if(refreshing.current)return refreshing.current;
     const generation=epoch.current;
-    const pending=enqueue(async(g,signal)=>{
+    const pending=enqueue(async(g,signal,request)=>{
       let current=memberOf(recoveryRef.current),result;
       if(current){
-        try{result=await requestSession({action:"heartbeat",membershipId:current.membership.id},{},signal);}
-        catch(cause){if(cause.status!==409&&cause.status!==403&&cause.status!==401)throw cause;result=await requestSession(null,{},signal);}
+        try{result=await request({action:"heartbeat",membershipId:current.membership.id});}
+        catch(cause){if(cause.status!==409&&cause.status!==403&&cause.status!==401)throw cause;result=await request(null);}
       }else {
-        result=await requestSession(null,{},signal);
-        if(result.status==="member")result=await requestSession({action:"heartbeat",membershipId:result.membership.id},{},signal);
+        result=await request(null);
+        if(result.status==="member"&&(result.accountId??null)===(appRef.current.authUser?.id??null))result=await request({action:"heartbeat",membershipId:result.membership.id});
       }
       return accept(result,g);
     }).catch(cause=>{
@@ -108,7 +110,7 @@ export function LobbySessionProvider({children}){
     epoch.current+=1;abort.current?.abort();abort.current=new AbortController();queue.current=Promise.resolve();refreshing.current=null;availability.current=false;
     const old=memberOf(recoveryRef.current);
     if(identityRef.current!==identity){
-      const series=old?.lobby.currentSeriesId??old?.lobby.previousSeriesId;
+      const series=appRef.current.match?.id??old?.lobby.currentSeriesId??old?.lobby.previousSeriesId;
       if(series)appRef.current.clearManagedMatch(series);
       identityRef.current=identity;
     }
@@ -122,17 +124,17 @@ export function LobbySessionProvider({children}){
   },[identity,authenticatedReady,refresh]);
   const command=useCallback((body,headers={})=>{
     const generation=epoch.current;setBusy(true);
-    return enqueue(async(g,signal)=>{
+    return enqueue(async(g,signal,request)=>{
       let current=recoveryRef.current;
       if(["create","join"].includes(body.action)){
         if(availability.current)throw new Error("Verify membership before creating or joining a lobby.");
         if(current.status==="identity-required"){
-          await requestSession({action:"bootstrap"},{},signal);
-          current=accept(await requestSession(null,{},signal),g);
+          await request({action:"bootstrap"});
+          current=accept(await request(null),g);
         }
         if(current.status!=="none")throw new Error("You already belong to a lobby, or membership has not been verified.");
       }
-      const result=await requestSession(body,headers,signal);
+      const result=await request(body,headers);
       return accept(result,g);
     }).catch(cause=>{if(generation===epoch.current){
       if(!cause.status||cause.status>=500){availability.current=true;setUnavailable(true);}
@@ -149,6 +151,7 @@ export function LobbySessionProvider({children}){
     let result;
     if(isTraining){
       result=await command({action:"recover-training",membershipId:current.membership.id,seriesId});
+      if(generation!==epoch.current)throw new Error("Identity changed during recovery.");
       const saved=result.training;
       if(!saved?.state||saved.state.id!==seriesId)throw new Error("Invalid Training checkpoint.");
       checkpoint.current={seriesId,membershipId:current.membership.id,revision:saved.revision,version:saved.state.version,blocked:false};

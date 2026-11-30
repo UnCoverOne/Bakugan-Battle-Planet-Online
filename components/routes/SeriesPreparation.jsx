@@ -100,7 +100,8 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
         }
       }
       if (!attempt.response.ok) throw new Error(attempt.result.error || "Game command failed.");
-      if(inLobby&&attempt.result.state&&attempt.result.state.phase!=="lobby"&&attempt.result.state.phase!=="result")router.replace("/play/match");
+      const active=readMatchStore();
+      if(inLobby&&active.match?.id===match.id&&active.playerId===playerId&&attempt.result.state&&attempt.result.state.phase!=="lobby"&&attempt.result.state.phase!=="result")router.replace("/play/match");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Game command failed.");
     } finally {

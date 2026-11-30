@@ -101,5 +101,5 @@ function ActiveLobbyChat({member,children}){
   },[execute]);
   const value=useMemo(()=>({page,unread:page?.unread??0,draft,error,sending,loadingOlder,openView,refresh,loadOlder,send,markRead,setDraft}),
     [page,draft,error,sending,loadingOlder,openView,refresh,loadOlder,send,markRead,setDraft]);
-  return <Context.Provider value={member&&(!page||page.membershipId===member.id)?value:empty}>{children}</Context.Provider>;
+  return <Context.Provider value={member&&page?.membershipId===member.id?value:member?{...empty,openView,refresh,setDraft,send}:empty}>{children}</Context.Provider>;
 }

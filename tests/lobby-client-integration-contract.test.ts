@@ -26,5 +26,5 @@ test("navigation and checkpoint synchronization live outside gameplay routes",()
   assert.match(provider,/action:"heartbeat",membershipId:current.membership.id/);
   assert.match(provider,/expectedRevision:saved.revision/);
   assert.match(provider,/saved.blocked=true/);
-  assert.match(provider,/returnToLobby=useCallback\(async\(\)=>\{await flushTraining\(\);router.push\("\/play\/lobby"\)/);
+  assert.match(provider,/await flushTraining\(\);if\(generation===epoch\.current\)router.push\("\/play\/lobby"\)/);
 });

@@ -4,5 +4,5 @@
 .indicator[data-tone=inherit]{border-top-color:currentColor;border-right-color:currentColor;border-bottom-color:currentColor}
 .status{display:inline-flex;align-items:center;justify-content:center;gap:8px;color:var(--bb-muted);font:400 14px/1.5 var(--bb-font-content)}
 @keyframes spin{to{transform:rotate(360deg)}}
-:global(html[data-reduced-motion=true]) .indicator{animation:none}
+:global(html[data-motion=reduced]) .indicator{animation:none}
 @media(prefers-reduced-motion:reduce){.indicator{animation:none}}
