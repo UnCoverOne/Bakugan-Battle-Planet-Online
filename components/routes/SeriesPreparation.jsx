@@ -1,4 +1,5 @@
 "use client";
+import {useConfirmation} from "../application/ConfirmationProvider";
 
 import { useRef, useState } from "react";
 import { lobbyCanStart, roomOwnerId } from "../../lib/lobby";
@@ -30,6 +31,7 @@ export function SeriesPreparation({inLobby=false,membershipId}={}) {
 }
 
 function PreparationStage({ match, playerId, online, ranked, inLobby, membershipId }) {
+  const confirmAction=useConfirmation();
   const { authUser } = useAppFields(["authUser"]);
   const session=useLobbySession(),{returnToLobby}=session;
   const router=useRouter();
@@ -130,7 +132,7 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
           <h1 id="series-preparation-title" aria-live="polite">{title}</h1>
           <p className={styles.gameLabel}>{ranked ? "Ranked · " : ""}Game {gameNumber}</p>
         </div>
-        {inLobby?<button className={styles.leave} type="button" disabled={session.busy} onClick={()=>{if(window.confirm("Leave the lobby and end the active series?"))void session.command({action:"leave",membershipId});}}>Leave lobby</button>:<button className={styles.leave} type="button" onClick={() => void returnToLobby()}>
+        {inLobby?<button className={styles.leave} type="button" disabled={session.busy} onClick={async()=>{if(await confirmAction({title:"Leave lobby",consequence:"Leaving will end your active series.",confirmLabel:"Leave Lobby"}))void session.command({action:"leave",membershipId}).catch(()=>{});}}>Leave lobby</button>:<button className={styles.leave} type="button" onClick={() => void returnToLobby()}>
           <LucideIcon name="arrow-left" size={16} /> Return to Lobby
         </button>}
       </header>

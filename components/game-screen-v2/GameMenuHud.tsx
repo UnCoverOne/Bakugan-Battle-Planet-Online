@@ -1,4 +1,5 @@
 "use client";
+import {useConfirmation} from "../application/ConfirmationProvider";
 
 import {useEffect,useRef,useState} from "react";
 import {LucideIcon} from "../design-system/LucideIcon";
@@ -9,6 +10,7 @@ type AsyncAction=()=>void|Promise<void>;
 export function GameMenuHud({completed=false,administrator=false,undoAvailable,onUndo,onConcede,onDownloadLog}:{
   completed?:boolean;administrator?:boolean;undoAvailable:boolean;onUndo:AsyncAction;onConcede:AsyncAction;onDownloadLog?:AsyncAction;
 }){
+  const confirmAction=useConfirmation();
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[downloadingLog,setDownloadingLog]=useState(false),[error,setError]=useState("");
   const trigger=useRef<HTMLButtonElement>(null),drawer=useRef<HTMLDialogElement>(null),closeButton=useRef<HTMLButtonElement>(null);
   const {open:settingsOpen,openSettings}=useSettingsMenu();
@@ -21,7 +23,7 @@ export function GameMenuHud({completed=false,administrator=false,undoAvailable,o
   },[open]);
   const close=()=>{setOpen(false);requestAnimationFrame(()=>{if(trigger.current?.isConnected&&!document.querySelector("dialog[open]:modal"))trigger.current.focus();});};
   const action=async(operation:AsyncAction,confirm=false)=>{
-    if(busy||confirm&&!window.confirm("Concede this game?"))return;
+    if(busy||confirm&&!await confirmAction({title:"Concede game",consequence:"You will lose this game. The series will continue if another game is required.",confirmLabel:"Concede"}))return;
     setBusy(true);setError("");
     try{await operation();close();}
     catch(cause){setError(cause instanceof Error?cause.message:"The match action could not be completed.");}

@@ -1,4 +1,6 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -8,7 +10,6 @@ import {
 } from "../../lib/public-profile";
 import { useAppFields } from "../application/AppProvider";
 import { BrawlerProfileView } from "../profile/BrawlerProfileView";
-import styles from "./ProfileScreen.module.css";
 
 export function PublicProfileScreen({ userId }: { userId: string }) {
   const router = useRouter();
@@ -46,14 +47,10 @@ export function PublicProfileScreen({ userId }: { userId: string }) {
   }, [ownProfile, userId]);
 
   if (ownProfile) {
-    return <div className={styles.pageState}>Opening your Profile…</div>;
+    return <LoadingScreen label="Opening profile…"/>;
   }
   if (!profile) {
-    return (
-      <div className={styles.pageState} role={error ? "alert" : "status"}>
-        {error || "Loading Brawler Profile…"}
-      </div>
-    );
+    return error?<SystemState tone="error" title="Profile unavailable" description={error} actions={<button className="bb-button bb-button--primary" onClick={()=>window.location.reload()}>Retry</button>}/>:<LoadingScreen label="Loading profile…"/>;
   }
 
   return (

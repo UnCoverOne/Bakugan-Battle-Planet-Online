@@ -1,4 +1,5 @@
 "use client";
+import {useConfirmation} from "../application/ConfirmationProvider";
 
 import { useRouter } from "next/navigation";
 import { type DeckRecord } from "../../lib/data";
@@ -10,6 +11,7 @@ import { DeckDetailPresentation, MissingDeck } from "./DeckDetailPresentation";
 
 export function DeckDetailScreen({ id }: { id: string }) {
   const router = useRouter();
+  const confirmAction=useConfirmation();
   const { decks, setDecks, setBuilderDeck, notify, profile, setProfile, authUser, catalogueRevision } = useAppFields([
     "decks", "setDecks", "setBuilderDeck", "notify", "profile", "setProfile", "authUser", "catalogueRevision",
   ]);
@@ -33,8 +35,8 @@ export function DeckDetailScreen({ id }: { id: string }) {
     notify(next.name + " created.");
     router.push("/decks/" + encodeURIComponent(next.id));
   };
-  const remove = () => {
-    if (!window.confirm("Delete “" + deck.name + "”? This cannot be undone.")) return;
+  const remove = async () => {
+    if (!await confirmAction({title:"Delete deck",objectName:deck.name,consequence:"This action cannot be undone.",confirmLabel:"Delete Deck"})) return;
     setDecks((items: DeckRecord[]) => items.filter(item => item.id !== deck.id));
     notify(deck.name + " deleted.");
     router.push("/decks");

@@ -1,4 +1,5 @@
 "use client";
+import {SystemState} from "../application/SystemState";
 
 import { LucideIcon } from "../design-system/LucideIcon";
 import Link from "next/link";
@@ -401,11 +402,5 @@ export function DeckDetailPresentation({ deck, publicView = false, notify, prima
 }
 
 export function MissingDeck({ id, publicDeck = false }: { id: string; publicDeck?: boolean }) {
-  return <div className={styles.route}><div className={styles.shell}>
-    <h1>Deck not found</h1>
-    <p>No {publicDeck ? "public" : "device-local"} deck matches “{id}”.</p>
-    <Link className="bb-button" href={publicDeck ? "/decks/public" : "/decks"}>
-      Return to {publicDeck ? "Public Decks" : "My Decks"}
-    </Link>
-  </div></div>;
+  return <SystemState tone="notFound" title="Deck not found" description={"No "+(publicDeck?"public":"device-local")+" deck matches “"+id+"”."} actions={<Link className="bb-button bb-button--primary" href={publicDeck?"/decks/public":"/decks"}>Return to {publicDeck?"Public Decks":"My Decks"}</Link>}/>;
 }

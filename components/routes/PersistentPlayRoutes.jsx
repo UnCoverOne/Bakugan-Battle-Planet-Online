@@ -1,4 +1,5 @@
 "use client";
+import {useConfirmation} from "../application/ConfirmationProvider";
 import {useEffect,useRef,useState} from "react";
 import {usePathname,useRouter} from "next/navigation";
 import {useLobbySession} from "../application/LobbySessionProvider";
@@ -31,6 +32,7 @@ export function PersistentMatchRoute({children}){
   return <PersistentPlayGuard><ManagedGame>{children}</ManagedGame></PersistentPlayGuard>;
 }
 function ManagedGame({children}){
+  const confirmAction=useConfirmation();
   const session=useLobbySession(),{match}=useAppFields(["match"]);
   const router=useRouter();
   const r=session.recovery;
@@ -51,7 +53,7 @@ function ManagedGame({children}){
   },[seriesId,claimed,session.unavailable]);
   useEffect(()=>{if(completed&&!seriesId)router.replace("/play/result?seriesId="+encodeURIComponent(match.id)+"&fresh=1");},[completed,seriesId,match?.id,router]);
   if(completed&&!seriesId)return <LoadingScreen variant="viewport" label="Loading result…"/>;
-  if(!claimed){const back=<button className="bb-button bb-button--quiet" onClick={()=>void session.returnToLobby()}>Return to Lobby</button>;return !claimError||claiming?<LoadingScreen variant="viewport" label="Connecting to game…" actions={back}/>:<SystemState variant="viewport" tone="error" title="Game unavailable" description={claimError} actions={<><button className="bb-button bb-button--primary" onClick={async()=>{await session.refresh();void claim();}}>Retry</button>{r.lobby?.mode!=="training"&&<Button onClick={()=>{if(window.confirm("Take over this game from the other device?"))void claim(true);}}>Take over controller</Button>}{back}</>}/>;}
+  if(!claimed){const back=<button className="bb-button bb-button--quiet" onClick={()=>void session.returnToLobby()}>Return to Lobby</button>;return !claimError||claiming?<LoadingScreen variant="viewport" label="Connecting to game…" actions={back}/>:<SystemState variant="viewport" tone="error" title="Game unavailable" description={claimError} actions={<><button className="bb-button bb-button--primary" onClick={async()=>{await session.refresh();void claim();}}>Retry</button>{r.lobby?.mode!=="training"&&<Button onClick={async()=>{if(await confirmAction({title:"Take over game",consequence:"The controller on the other device will be disconnected.",confirmLabel:"Take Over",danger:false}))void claim(true);}}>Take over controller</Button>}{back}</>}/>;}
   if(session.checkpointError?.startsWith("Training checkpoint changed"))return <SystemState variant="viewport" tone="error" title="Training recovery required" description={session.checkpointError} actions={<><button className="bb-button bb-button--primary" disabled={claiming} onClick={()=>void claim()}>Recover checkpoint</button><button className="bb-button bb-button--quiet" onClick={()=>void session.returnToLobby()}>Return to Lobby</button></>}/>;
   if (match.phase === "lobby") return <SeriesPreparation />;
   return <>

@@ -1,4 +1,5 @@
 "use client";
+import {SystemState} from "../application/SystemState";
 
 import { LucideIcon } from "../design-system/LucideIcon";
 import Link from "next/link";
@@ -32,7 +33,7 @@ export function DeckLibrarySkeleton() {
 }
 
 export function DeckLibraryEmpty({ title, message, action }: { title: string; message: string; action?: ReactNode }) {
-  return <div className={library.empty}><h2>{title}</h2><p>{message}</p>{action}</div>;
+  return <SystemState variant="section" tone="empty" icon="layers" title={title} description={message} actions={action}/>;
 }
 
 export function DeckToolbar({

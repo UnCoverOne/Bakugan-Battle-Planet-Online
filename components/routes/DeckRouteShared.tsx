@@ -5,8 +5,10 @@ import { STARTER_DECKS, type DeckRecord } from "../../lib/data";
 import type { DeckRestriction } from "../../lib/deck-validation";
 import { uniqueDeckName } from "../../lib/deck-transfer";
 
-import { Surface } from "../design-system/primitives";
-import styles from "./DeckRoutes.module.css";
+import {StateLayout} from "../application/StateLayout";
+import {LoadingScreen} from "../application/LoadingScreen";
+import {SystemState} from "../application/SystemState";
+import {LucideIcon} from "../design-system/LucideIcon";
 
 export function useCompetitiveRules() {
   const [attempt, setAttempt] = useState(0);
@@ -94,13 +96,7 @@ export function DeckState({
   action?: ReactNode;
   role?: "alert" | "status";
 }) {
-  return (
-    <Surface className={`${styles.state} ${styles[`state_${tone}`]}`} role={role}>
-      <span className={styles.stateIcon} aria-hidden="true">
-        {tone === "error" ? "!" : tone === "offline" ? "↯" : tone === "loading" ? "◌" : "◇"}
-      </span>
-      <div><strong>{title}</strong><p>{copy}</p></div>
-      {action && <div className={styles.stateAction}>{action}</div>}
-    </Surface>
-  );
+  if(tone==="loading")return <LoadingScreen variant="section" label={title+"…"} actions={action}/>;
+  if(tone==="error")return <SystemState variant="section" tone="error" title={title} description={copy} actions={action} role={role}/>;
+  return <StateLayout variant="section" visual={<LucideIcon name={tone==="offline"?"circle-alert":"info"} size={24}/>} title={title} heading="h2" description={copy} actions={action} role={role??"status"}/>;
 }

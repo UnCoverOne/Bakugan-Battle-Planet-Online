@@ -1,4 +1,6 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
 
 import { useEffect, useRef, useState } from "react";
 import { LucideIcon } from "../design-system/LucideIcon";
@@ -94,7 +96,7 @@ export function LeaderboardScreen() {
       <table className={styles.table}>
         <thead><tr><th scope="col">#</th><th scope="col">Brawler</th><th scope="col" className={styles.rankColumn}>Rank</th><th scope="col" className={styles.number}>BP</th><th scope="col" className={styles.record}>W–L</th><th scope="col" className={styles.rate}>Win %</th></tr></thead>
         <tbody>
-          {!pending && !error && data?.entries.map(entry => {
+          {!error && data?.entries.map(entry => {
             const own = entry.userId === data.viewerUserId;
             return <tr key={entry.userId} ref={own ? viewerRow : undefined} tabIndex={own ? -1 : undefined} data-viewer={own || undefined}>
               <td className={styles.position} data-position={entry.position}>{entry.position.toLocaleString("en-GB")}</td>
@@ -115,7 +117,7 @@ export function LeaderboardScreen() {
           })}
         </tbody>
       </table>
-      {pending ? <p className={styles.state} role="status">Loading standings…</p> : error ? <div className={styles.state} role="alert">{error}<button className="bb-button" type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : !data?.entries.length ? <p className={styles.state} role="status">{search ? "No matching Brawlers." : "No ranked Brawlers yet."}</p> : null}
+      {pending ? <LoadingScreen variant="section" label="Loading standings…"/> : error ? <SystemState variant="section" tone="error" title="Standings unavailable" description={error} actions={<button className="bb-button bb-button--primary" type="button" onClick={()=>setRetry(value=>value+1)}>Retry</button>}/> : !data?.entries.length ? <SystemState variant="section" tone="empty" icon="trophy" title={search?"No matching Brawlers":"No ranked Brawlers yet"}/> : null}
       {!pending && !error && !!data?.total && <footer className={styles.footer}>
         <span>{((currentPage - 1) * PAGE_SIZE + 1).toLocaleString("en-GB")}–{Math.min(currentPage * PAGE_SIZE, data.total).toLocaleString("en-GB")} of {data.total.toLocaleString("en-GB")}</span>
         <nav aria-label="Leaderboard pages">

@@ -1,3 +1,2 @@
-.screen{max-width:1440px;margin:0 auto;padding:24px;display:grid;gap:16px;color:var(--bb-text)}
 .gameReturn{position:fixed;z-index:310;top:8px;right:8px;display:flex;align-items:center;gap:8px;background:var(--bb-nav);padding:4px;max-width:calc(100vw - 16px)}
-@media(max-width:760px){.screen{padding:16px;gap:12px}.gameReturn{top:auto;bottom:8px;flex-wrap:wrap}}
+@media(max-width:760px){.gameReturn{top:auto;bottom:8px;flex-wrap:wrap}}

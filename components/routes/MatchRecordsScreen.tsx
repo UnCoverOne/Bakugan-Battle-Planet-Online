@@ -1,4 +1,5 @@
 "use client";
+import {LoadingScreen} from "../application/LoadingScreen";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -13,7 +14,7 @@ import {MatchRecordDialog} from "./MatchRecordDialog";
 import {useRecordReplayAvailability} from "./useRecordReplayAvailability";
 import styles from "./MatchRecordsScreen.module.css";
 
-const ReplayTheatre=dynamic(()=>import("../replay/ReplayTheatre").then(module=>module.ReplayTheatre),{ssr:false,loading:()=> <p role="status">Loading replay viewer…</p>});
+const ReplayTheatre=dynamic(()=>import("../replay/ReplayTheatre").then(module=>module.ReplayTheatre),{ssr:false,loading:()=> <LoadingScreen variant="viewport" label="Loading replay…"/>});
 const modeIcons:Record<RecordMode,LucideIconName>={All:"list",Training:"bot",Casual:"swords",Ranked:"trophy"};
 const replayIcons:Record<ReplayAvailability,LucideIconName>={checking:"history",available:"play",log:"scroll-text",unavailable:"film",unknown:"circle-alert"};
 
@@ -46,7 +47,7 @@ export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:strin
   const close=()=>router.replace(returnHref,{scroll:false});
   const watch=(id:string)=>router.push(matchRecordsHref(mode,id,true),{scroll:false});
   // Do not display a prior account's cached replay or stale selection.
-  if(!authUser||!accountDataReady)return <div className={styles.route}><p role="status">Loading match records…</p></div>;
+  if(!authUser||!accountDataReady)return <LoadingScreen label="Loading match records…"/>;
   if(playback&&active)return <ReplayTheatre key={authUser.id+":"+active.id} record={active} onBack={close}/>;
   return <div className={styles.route}>
     <header className={styles.header}><h1 ref={heading} tabIndex={-1}>Match Records</h1><span className={styles.counter} role="status">{visible.length} {visible.length===1?"record":"records"}</span></header>

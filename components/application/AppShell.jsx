@@ -1,4 +1,5 @@
 "use client";
+import {useConfirmation} from "./ConfirmationProvider";
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -16,16 +17,16 @@ import { UISoundLayer } from "./UISoundLayer";
 
 export function AppShell({ children }) {
   const pathname = usePathname();
+  const confirmAction=useConfirmation();
   const {
-    ready, authChecking, authUser, accountDataReady, authError, settings,
+    ready, authChecking, authUser, accountDataReady, authError,
     retryCloudLoad, signOutAccount, accountPrompt, dismissAccountPrompt,
     accountAccessMode, requestAccountAccess, closeAccountAccess, toast,
   } = useAppFields([
-    "ready", "authChecking", "authUser", "accountDataReady", "authError", "settings",
+    "ready", "authChecking", "authUser", "accountDataReady", "authError",
     "retryCloudLoad", "signOutAccount", "accountPrompt", "dismissAccountPrompt",
     "accountAccessMode", "requestAccountAccess", "closeAccountAccess", "toast",
   ]);
-  useEffect(()=>{document.documentElement.dataset.reducedMotion=String(Boolean(settings?.reducedMotion));return()=>{delete document.documentElement.dataset.reducedMotion;};},[settings?.reducedMotion]);
   const [versionMismatch, setVersionMismatch] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   useEffect(() => {
@@ -45,7 +46,7 @@ export function AppShell({ children }) {
   }, []);
   const logout = async () => {
     if (await signOutAccount()) return;
-    if (window.confirm("Cloud save did not finish. Sign out and retain the recovery copy in this browser?")) {
+    if (await confirmAction({title:"Sign Out",consequence:"Cloud save did not finish. Sign out and retain the recovery copy in this browser?",confirmLabel:"Sign Out"})) {
       await signOutAccount({ retainUnsynced: true });
     }
   };

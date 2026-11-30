@@ -1,4 +1,6 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
 
 import "../../app/gameplay-foundation.css";
 
@@ -8,19 +10,9 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { useAppFields } from "../application/AppProvider";
 import { primeMatchStore } from "../game-screen-v2/matchStore";
 
-function RuntimeLoading({ message = "Preparing the rules engine and tabletop presentation…" }: { message?: string }) {
-  return (
-    <div className="boot-screen" role="status" aria-live="polite">
-      <span className="pulse" />
-      <h1>LOADING GAMEPLAY RUNTIME</h1>
-      <p>{message}</p>
-    </div>
-  );
-}
-
 const GameplayRuntime = dynamic(
   () => import("../game-screen-v2/GameplayRuntime").then((module) => module.GameplayRuntime),
-  { ssr: false, loading: () => <RuntimeLoading /> },
+  { ssr: false, loading: () => <LoadingScreen variant="viewport" label="Loading game…"/> },
 );
 
 /**
@@ -59,18 +51,10 @@ export function MatchRuntime() {
     return () => window.clearTimeout(timeout);
   }, [match, ready]);
 
-  if (missingMatch) {
-    return (
-      <div className="boot-screen" role="alert">
-        <h1>MATCH COULD NOT BE RESTORED</h1>
-        <p>No active match state was available after the gameplay route loaded.</p>
-        <Link href="/play">Return to match setup</Link>
-      </div>
-    );
-  }
+  if(missingMatch)return <SystemState variant="viewport" tone="error" title="Game unavailable" description="The active game could not be restored." actions={<Link className="bb-button bb-button--primary" href="/play/lobby">Return to Lobby</Link>}/>;
 
   if (!ready || !match || bootstrappedMatchId !== match.id) {
-    return <RuntimeLoading message="Restoring the active match before the tabletop is mounted…" />;
+    return <LoadingScreen variant="viewport" label="Recovering game…"/>;
   }
 
   return <GameplayRuntime key={match.id} />;

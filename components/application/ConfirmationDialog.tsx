@@ -13,7 +13,7 @@ export function ConfirmationDialog({title,objectName,consequence,confirmLabel,da
     const dialog=ref.current,origin=document.activeElement instanceof HTMLElement?document.activeElement:null;
     if(!dialog)return;
     dialog.showModal();cancelRef.current?.focus();
-    return()=>{if(dialog.open)dialog.close();requestAnimationFrame(()=>{if(origin?.isConnected&&!document.querySelector("dialog[open]:modal"))origin.focus();});};
+    return()=>{if(dialog.open)dialog.close();requestAnimationFrame(()=>{if(origin?.isConnected&&(!document.querySelector("dialog[open]:modal")||origin.closest("dialog[open]")))origin.focus();});};
   },[]);
   return <dialog ref={ref} className={styles.dialog} aria-labelledby={titleId} aria-describedby={descriptionId} onCancel={e=>{e.preventDefault();if(!busy)onCancel();}} onClick={e=>{if(e.target===e.currentTarget&&!busy){const bounds=e.currentTarget.getBoundingClientRect();if(e.clientX<bounds.left||e.clientX>bounds.right||e.clientY<bounds.top||e.clientY>bounds.bottom)onCancel();}}}>
     <header className={styles.header}><h2 id={titleId}>{title}</h2><button className="bb-button bb-button--quiet" type="button" aria-label="Close confirmation" disabled={busy} onClick={onCancel}><LucideIcon name="x" size={22}/></button></header>

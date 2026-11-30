@@ -1,4 +1,7 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
+import {useConfirmation} from "../application/ConfirmationProvider";
 
 import {useEffect,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
@@ -59,6 +62,7 @@ function RuleField({label,value,editable,children,onChange,disabled=false}){
     <span className={styles.ruleValue}>{value}</span>}</label>;
 }
 export function ManagedLobby(){
+  const confirmAction=useConfirmation();
   const router=useRouter();
   const intermissionSeries=useRef(null);
   const session=useLobbySession(),{decks,profile,match,online,playerId,matchCapability,matchControllerId}=useAppFields(["decks","profile","match","online","playerId","matchCapability","matchControllerId"]);
@@ -85,7 +89,7 @@ export function ManagedLobby(){
     }else if(!localSeries)intermissionSeries.current=null;
   },[intermission,localSeries,match?.id,match?.phase,router]);
   if(intermission)return <LobbyIntermission match={match} online={online} playerId={playerId} capability={matchCapability} controllerId={matchControllerId} membershipId={r.membership.id}/>;
-  if(!room||!p||!own)return <section className={styles.lobby}><h1>RESTORING LOBBY</h1><button className={styles.secondary} onClick={()=>void session.refresh()}>Refresh</button></section>;
+  if(!room||!p||!own)return session.unavailable||session.error?<SystemState tone="error" title="Lobby unavailable" description={session.error||"Could not recover your lobby."} actions={<button className="bb-button bb-button--primary" onClick={()=>void session.refresh()}>Retry</button>}/>:<LoadingScreen label="Recovering lobby…" actions={<button className="bb-button bb-button--quiet" onClick={()=>void session.refresh()}>Refresh</button>}/>;
   const busy=session.busy||Boolean(pending)||session.unavailable;
   const send=async(action,extra={})=>{
     if(inFlight.current)return null;
@@ -105,7 +109,7 @@ export function ManagedLobby(){
       clearTimeout(copyTimer.current);copyTimer.current=setTimeout(()=>setCopyState(""),1800);
     }catch{setLocalError("Could not copy invitation.");}
   };
-  const leave=()=>{if(window.confirm(active?"Leave the lobby and forfeit or abandon the active series?":"Leave this lobby?"))void send("leave");};
+  const leave=async()=>{if(await confirmAction({title:"Leave lobby",consequence:active?(room.mode==="training"?"The active Training series will be abandoned.":"Leaving will forfeit the active series."):"Leave this lobby?",confirmLabel:"Leave Lobby",danger:active}))void send("leave");};
   const start=async()=>{
     // Reuse a start ID after an uncertain response, but not after a
     // confirmed launch or a different preparation version.
@@ -152,6 +156,7 @@ export function ManagedLobby(){
 }
 
 function LobbyIntermission({match,online,playerId,capability,controllerId,membershipId}){
+  const confirmAction=useConfirmation();
   const session=useLobbySession();
   const {nextSeriesGame}=useAppFields(["nextSeriesGame"]);
   const current=useMatchSelector(s=>s.match);
@@ -168,5 +173,6 @@ function LobbyIntermission({match,online,playerId,capability,controllerId,member
     void nextSeriesGame().then(next=>{if(next)primeMatchStore({match:next});else{attempted.current="";setError("Could not acknowledge the completed game.");}}).catch(()=>{attempted.current="";setError("Could not acknowledge the completed game.");});
   },[state,playerId,nextSeriesGame]);
   if(state.phase==="lobby")return <SeriesPreparation inLobby membershipId={membershipId}/>;
-  return <section className={styles.lobby}><h1>Series intermission</h1><p role="status">{error||"Waiting for the next game."}</p>{error&&<button className="bb-button" onClick={()=>{setError("");attempted.current="";void nextSeriesGame();}}>Retry</button>}<button className={styles.leave} disabled={session.busy} onClick={()=>{if(window.confirm("Leave the lobby and end the active series?"))void session.command({action:"leave",membershipId});}}>Leave lobby</button></section>;
+  const leave=<button className="bb-button bb-button--quiet" disabled={session.busy} onClick={async()=>{if(await confirmAction({title:"Leave lobby",consequence:"Leaving will end your active series.",confirmLabel:"Leave Lobby"}))void session.command({action:"leave",membershipId}).catch(()=>{});}}>Leave Lobby</button>;
+  return error?<SystemState tone="error" title="Intermission unavailable" description={error} actions={<><button className="bb-button bb-button--primary" onClick={()=>{setError("");attempted.current="";void nextSeriesGame();}}>Retry</button>{leave}</>}/>:<LoadingScreen label="Waiting for the next game…" actions={leave}/>;
 }

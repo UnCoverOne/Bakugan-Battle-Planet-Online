@@ -6,6 +6,7 @@ import { LobbyChatProvider } from "../components/application/LobbyChatProvider";
 import { LobbySessionProvider } from "../components/application/LobbySessionProvider";
 import { AppProvider } from "../components/application/AppProvider";
 import { AppShell } from "../components/application/AppShell";
+import {ConfirmationProvider} from "../components/application/ConfirmationProvider";
 import { GuestExperienceController } from "../components/application/GuestExperienceController";
 import { PublicDeckFallbackSync } from "../components/application/PublicDeckFallbackSync";
 import { AssetFreshness } from "../components/AssetFreshness";
@@ -29,7 +30,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <PublicDeckFallbackSync />
           <AccountHistorySync />
           <GuestExperienceController />
-          <LobbySessionProvider><LobbyChatProvider><AppShell>{children}</AppShell></LobbyChatProvider></LobbySessionProvider>
+          <LobbySessionProvider><LobbyChatProvider><ConfirmationProvider><AppShell>{children}</AppShell></ConfirmationProvider></LobbyChatProvider></LobbySessionProvider>
         </AppProvider>
       </body>
     </html>
