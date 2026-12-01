@@ -66,810 +66,104 @@
 
 
 
-.characterCardArea {
-  position: absolute;
-  z-index: 2;
-  width: 25%;
-}
-
-.playerCharacterCardArea {
-  left: 2.8%;
-  bottom: 10%;
-}
-
-.opponentCharacterCardArea {
-  top: 10%;
-  right: 2.8%;
-}
-
-.characterCardZones {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.characterCardLayer {
-  --card-art-inset: 5%;
-  --card-art-size: 90%;
-  --character-zone-border-width: 2px;
-  --gear-base-offset: 28%;
-  position: relative;
-  width: 100%;
-  aspect-ratio: 5 / 7;
-  min-width: 0;
-  overflow: visible;
-}
-
-.characterCardZone {
-  --zone-fill-inset: clamp(3px, 0.32vw, 6px);
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: clamp(0.22rem, 0.45vw, 0.5rem);
-  box-sizing: border-box;
-  min-width: 0;
-  overflow: visible;
-  z-index: 2;
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-  padding: clamp(0.65rem, 1.15vw, 1.1rem) clamp(0.45rem, 0.9vw, 0.9rem);
-
-
-
-
-
-
-
-
-
-
-
-  line-height: 1.18;
-
-  text-align: left;
-
-
-}
-
-.characterCardZone::before,
-.heroZone::before,
-.energyZone::before,
-.cardStackZone::before {
-  position: absolute;
-  inset: var(--zone-fill-inset);
-  z-index: 0;
-
-
-  pointer-events: none;
-}
-
-.zoneLabel {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: auto;
-  margin: 0;
-  padding: 0;
-  white-space: nowrap;
-  overflow-wrap: normal;
-  word-break: normal;
-  text-align: left;
-  transform: none;
-}
-
-.characterCardImage,
-.discardCardImage {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 2;
-  box-sizing: border-box;
-  width: var(--card-art-size, 90%);
-  height: var(--card-art-size, 90%);
-  min-width: 0;
-  min-height: 0;
-  transform: translate(-50%, -50%);
-
-  object-fit: contain;
-  object-position: center;
-  pointer-events: none;
-  user-select: none;
-}
-
-.bakuGearZone {
-  position: absolute;
-  inset: var(--character-zone-border-width, 2px);
-  z-index: 1;
-  min-width: 0;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.bakuGearZoneLabel {
-  display: none;
-}
-
-.bakuGearCards {
-  position: absolute;
-  inset: 0;
-  display: block;
-}
-
-.bakuGearCard {
-  position: absolute;
-  top: calc(var(--gear-base-offset, 28%) + var(--gear-stagger, 0%));
-  left: var(--card-art-inset, 5%);
-  z-index: calc(30 - var(--gear-order, 0));
-  box-sizing: border-box;
-  width: var(--card-art-size, 90%);
-  min-width: 0;
-  margin: 0;
-  aspect-ratio: 5 / 7;
-  overflow: visible;
-  pointer-events: auto;
-
-
-
-
-}
-
-.bakuGearCard:hover {
-  z-index: 4;
-
-
-}
-
-.bakuGearImage {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  pointer-events: auto;
-  user-select: none;
-}
-
-.cardStackArea {
-  position: absolute;
-  z-index: 2;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3.5%;
-  width: 33.4%;
-}
-
-.playerCardStackArea {
-  right: 2.8%;
-  bottom: 10%;
-  align-items: end;
-}
-
-.opponentCardStackArea {
-  top: 10%;
-  left: 2.8%;
-  align-items: start;
-}
-
-.cardStackMain {
-  display: flex;
-  flex-direction: column;
-  gap: clamp(0.4rem, 0.8vw, 0.9rem);
-  min-width: 0;
-}
-
-.opponentCardStackArea .cardStackMain {
-  grid-column: 1;
-  grid-row: 1;
-  flex-direction: column-reverse;
-}
-
-.opponentCardStackArea .energyZone {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-.heroZone,
-.energyZone,
-.cardStackZone {
-  --zone-fill-inset: clamp(3px, 0.32vw, 6px);
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: clamp(0.22rem, 0.45vw, 0.5rem);
-  box-sizing: border-box;
-  min-width: 0;
-  overflow: visible;
-  padding: clamp(0.65rem, 1.15vw, 1.1rem) clamp(0.45rem, 0.9vw, 0.9rem);
-
-
-
-
-
-
-
-
-
-
-
-  line-height: 1.18;
-
-  text-align: left;
-
-
-}
-
-.heroZone,
-.energyZone {
-  width: 100%;
-  aspect-ratio: 10 / 7;
-}
-
-.heroCardStack,
-.energyCardStack {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  overflow: hidden;
-
-  pointer-events: none;
-}
-
-.heroCardImage {
-  position: absolute;
-  top: 50%;
-  left: var(--hero-left);
-  z-index: calc(2 + var(--hero-order));
-  box-sizing: border-box;
-  width: 42.75%;
-  height: 85.5%;
-  transform: translateY(-50%);
-
-
-  object-fit: contain;
-  object-position: center;
-
-  user-select: none;
-}
-
-.energyCardStack {
-  overflow: visible;
-  pointer-events: auto;
-}
-
-.energyCard {
-  position: absolute;
-  top: 50%;
-  left: var(--energy-left);
-  z-index: calc(2 + var(--energy-order));
-  box-sizing: border-box;
-  width: 42.75%;
-  height: 85.5%;
-  margin: 0;
-  padding: 0;
-  --energy-rotation: 0deg;
-  transform: translateY(-50%) rotate(var(--energy-rotation));
-  transform-origin: center;
-
-
-
-
-
-  cursor: pointer;
-
-
-}
-
-.opponentCardStackArea .energyCard {
-  --energy-rotation: 180deg;
-}
-
-.energyCardTapped {
-  --energy-rotation: 90deg;
-}
-
-.opponentCardStackArea .energyCardTapped {
-  --energy-rotation: 270deg;
-}
-
-.energyCard:disabled {
-  cursor: default;
-}
-
-.energyCard:not(:disabled):hover,
-.energyCard:not(:disabled):focus-visible {
-  z-index: 70;
-
-}
-
-.energyCard:focus-visible {
-
-}
-
-.energyCard img {
-  display: block;
-  width: 100%;
-  height: 100%;
-
-
-  object-fit: contain;
-  object-position: center;
-
-  pointer-events: none;
-  user-select: none;
-}
-
-.energyIndicator {
-  position: absolute;
-  top: clamp(0.2rem, 0.42vw, 0.42rem);
-  right: clamp(0.2rem, 0.42vw, 0.42rem);
-  z-index: 90;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(0.15rem, 0.28vw, 0.3rem);
-  min-width: clamp(2.2rem, 3.4vw, 3.6rem);
-  min-height: clamp(1.25rem, 2vw, 2rem);
-  padding: clamp(0.12rem, 0.2vw, 0.22rem) clamp(0.25rem, 0.45vw, 0.48rem);
-
-
-
-
-
-
-  line-height: 1;
-
-  pointer-events: none;
-}
-
-.energyIndicator img {
-  display: block;
-  width: clamp(0.65rem, 1vw, 1rem);
-  height: clamp(0.85rem, 1.32vw, 1.32rem);
-  object-fit: contain;
-
-}
-
-.energyZone[data-energizing="true"]::after {
-  position: absolute;
-  inset: -2px;
-  z-index: 82;
-
-
-
-
-  pointer-events: none;
-
-}
-
-.energyCard[data-energizing="true"] {
-  z-index: 84;
-}
-
-.energyCard[data-energizing="true"] img {
-}
-
-.energyCard[data-energizing="true"]::before,
-.energyCard[data-energizing="true"]::after {
-  position: absolute;
-  z-index: 4;
-  pointer-events: none;
-}
-
-.energyCard[data-energizing="true"]::before {
-  inset: -12%;
-
-
-
-
-
-}
-
-.energyCard[data-energizing="true"]::after {
-  top: -12%;
-  left: 38%;
-  width: 24%;
-  height: 124%;
-
-
-
-
-
-}
-
-@keyframes energy-zone-light-frame {
-  0% { transform: scale(0.92); }
-  24% { transform: scale(1); }
-  68% { transform: scale(1.015); }
-  100% { transform: scale(1.035); }
-}
-
-@keyframes energy-card-materialize {
-  0% {
-    transform: scale(0.72);
-
-  }
-  44% {
-    transform: scale(1.08);
-
-  }
-  72% {
-    transform: scale(0.98);
-
-  }
-  100% {
-    transform: scale(1);
-
-  }
-}
-
-@keyframes energy-lightning-flash {
-  0%, 12%, 36%, 58%, 100% { }
-  18%, 30%, 44%, 66% { }
-}
-
-@keyframes energy-lightning-bolt {
-  0%, 18% { transform: translateY(-8%) scaleY(0.45); }
-  28% { transform: translateY(0) scaleY(1.06); }
-  44% { transform: translateY(2%) scaleY(0.92); }
-  56% { transform: translateY(0) scaleY(1); }
-  100% { transform: translateY(6%) scaleY(0.82); }
-}
-
-.cardStackZones {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cardStackZone {
-  aspect-ratio: 5 / 7;
-}
-
-
-.cardStackZone[data-zone-kind="discard-pile"] {
-  z-index: 3;
-}
-
-.deckBackStack {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  overflow: hidden;
-
-  pointer-events: none;
-}
-
-.deckBackCard {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: calc(2 + var(--deck-order));
-  box-sizing: border-box;
-  width: 90%;
-  height: 90%;
-  transform: translate(calc(-50% + var(--deck-x)), calc(-50% + var(--deck-y)));
-
-
-  object-fit: contain;
-  object-position: center;
-
-  user-select: none;
-}
-
-.cardStackZoneDrawReady {
-  cursor: pointer;
-
-
-
-
-}
-
-.cardStackZoneDrawReady .deckBackStack {
-}
-
-.cardStackZoneDrawReady:hover,
-.cardStackZoneDrawReady:focus-visible {
-
-
-}
-
-.cardStackZoneDrawReady:focus-visible {
-
-}
-
-.cardStackZoneDrawPending {
-  cursor: wait;
-
-
-
-}
-
-@keyframes deck-draw-ready {
-  from {
-
-  }
-  to {
-
-  }
-}
-
-.zoneCount {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 20;
-  display: grid;
-  place-items: center;
-  width: clamp(1.3rem, 2.15vw, 2rem);
-  aspect-ratio: 1;
-  margin: 0;
-  padding: 0;
-  transform: translate(50%, 50%);
-
-
-
-
-
-
-
-  line-height: 1;
-  text-align: center;
-
-}
-
-.energyZone .zoneCount {
-  width: auto;
-  min-width: clamp(2.2rem, 3.4vw, 3.6rem);
-  min-height: clamp(1.3rem, 2.15vw, 2rem);
-  aspect-ratio: auto;
-  padding-inline: clamp(0.25rem, 0.45vw, 0.48rem);
-
-}
-
-.characterCardImage,
-.heroCardImage,
-.deckBackStack,
-.discardCardImage {
-
-}
-
-.characterCardZone:has(.characterCardImage),
-.heroCardImage,
-.cardStackZone[data-zone-kind="discard-pile"]:has(.discardCardImage) {
-  cursor: pointer;
-}
-
-.characterCardZone:hover .characterCardImage {
-  transform: translate(-50%, calc(-50% - clamp(0.18rem, 0.42vw, 0.42rem)));
-
-}
-
-.heroCardStack {
-  overflow: visible;
-  pointer-events: auto;
-}
-
-.heroCardImage {
-  pointer-events: auto;
-}
-
-.heroCardImage:hover {
-  z-index: 60;
-  transform: translateY(calc(-50% - clamp(0.16rem, 0.36vw, 0.36rem)));
-
-}
-
-.cardStackZoneDrawReady:hover .deckBackStack,
-.cardStackZoneDrawReady:focus-visible .deckBackStack,
-.cardStackZone[data-zone-kind="discard-pile"]:hover .discardCardImage {
-}
-
-.energyError {
-  position: fixed;
-  left: 50%;
-  bottom: clamp(1rem, 3dvh, 2rem);
-  z-index: 10090;
-  max-width: min(34rem, calc(100vw - 2rem));
-  padding: 0.7rem 1rem;
-  transform: translateX(-50%);
-
-
-
-
-
-  text-align: center;
-
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :global(html[data-turn-transition]) .playArea,
-  .characterCardImage,
-  .heroCardImage,
-  .energyCard,
-  .energyZone[data-energizing="true"]::after,
-  .energyCard[data-energizing="true"] img,
-  .energyCard[data-energizing="true"]::before,
-  .energyCard[data-energizing="true"]::after,
-  .deckBackStack,
-  .discardCardImage,
-  .cardStackZoneDrawReady {
-
-  }
-}
-
-
-@media (min-width: 701px) and (max-width: 1100px) {
-  .playArea {
-    width: 96vw;
-    max-height: 92dvh;
-    aspect-ratio: 4 / 3;
-    transform: rotateX(2deg);
-  }
-  .characterCardArea { width: 31%; }
-  .cardStackArea { width: 39%; }
-  .playerCharacterCardArea { left: 2%; bottom: 7%; }
-  .opponentCharacterCardArea { top: 7%; right: 2%; }
-  .playerCardStackArea { right: 2%; bottom: 7%; }
-  .opponentCardStackArea { top: 7%; left: 2%; }
-}
-
-@media (max-width: 700px) {
-  .screen { place-items: stretch; perspective: none; }
-  .playArea {
-    width: 100vw;
-    height: 100dvh;
-    max-height: none;
-    aspect-ratio: auto;
-    transform: none;
-
-  }
-  .characterCardArea { width: 43%; }
-  .cardStackArea { width: 49%; gap: 2%; }
-  .playerCharacterCardArea { left: 1.5%; bottom: 14%; }
-  .opponentCharacterCardArea { top: 7%; right: 1.5%; }
-  .playerCardStackArea { right: 1.5%; bottom: 14%; }
-  .opponentCardStackArea { top: 7%; left: 1.5%; }
-  .heroZone, .energyZone { aspect-ratio: 9 / 7; }
-  .zoneLabel { }
-}
-
-
-@media (max-width: 760px) and (orientation: portrait) {
-  .playArea {
-    width: 100vw;
-    height: 100dvh;
-    max-height: none;
-    aspect-ratio: auto;
-    transform: none;
-
-  }
-
-  
-
-  .characterCardArea {
-    width: 43%;
-  }
-
-  .cardStackArea {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(3, auto);
-    width: 24.5%;
-    gap: clamp(0.4rem, 2vw, 0.6rem);
-  }
-
-  .cardStackMain,
-  .opponentCardStackArea .cardStackMain {
-    display: contents;
-  }
-
-  
-  .playerCardStackArea .heroZone {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .playerCardStackArea > .energyZone {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .playerCardStackArea .cardStackZones {
-    grid-column: 1;
-    grid-row: 3;
-  }
-
-  .opponentCardStackArea .cardStackZones {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  
-  .cardStackZones {
-    width: 113.312%;
-  }
-
-  .playerCardStackArea .cardStackZones {
-    justify-self: end;
-  }
-
-  .opponentCardStackArea .cardStackZones {
-    justify-self: start;
-  }
-
-  .opponentCardStackArea > .energyZone {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .opponentCardStackArea .heroZone {
-    grid-column: 1;
-    grid-row: 3;
-  }
-
-  
-  .opponentCharacterCardArea {
-    top: calc(env(safe-area-inset-top, 0px) + 12.65rem);
-    right: 1.5%;
-    bottom: auto;
-  }
-
-  .opponentCardStackArea {
-    top: calc(env(safe-area-inset-top, 0px) + 12.65rem);
-    left: 1.5%;
-    bottom: auto;
-  }
-
-  .playerCharacterCardArea {
-    left: 1.5%;
-    top: auto;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 13.5rem);
-  }
-
-  .playerCardStackArea {
-    right: 1.5%;
-    top: auto;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 13.5rem);
-  }
-
-  .opponentCharacterCardArea {
-    transform: translateY(-40%);
-  }
-
-  .playerCharacterCardArea {
-    transform: translateY(40%);
-  }
-
-  
-  .opponentCardStackArea {
-    transform: translateY(calc(-7.3845vw - clamp(0.4rem, 2vw, 0.6rem) - 0.056rem));
-  }
-
-  .playerCardStackArea {
-    transform: translateY(calc(7.3845vw + clamp(0.4rem, 2vw, 0.6rem) + 0.056rem));
-  }
-
-  .heroZone,
-  .energyZone {
-    aspect-ratio: 9 / 7;
-  }
-
-  .zoneLabel {
-  }
-}
-
 
+/* Unified board geometry. Container units follow the actual playmat, not the viewport. */
+.playArea {
+  container-type: size;
+  --board-card-width: min(7.5cqw, 12cqh);
+  --board-card-height: calc(var(--board-card-width) * 1.4);
+  --board-gap: calc(var(--board-card-width) * .08);
+  --board-wide: calc(var(--board-card-width) * 2.08);
+  --board-art-width: calc(var(--board-card-width) * .9);
+  --board-art-height: calc(var(--board-card-width) * 1.26);
+  --board-core-height: calc(var(--board-card-width) * .3);
+  --board-gear-reserve: calc(var(--board-card-width) * .42);
+  --board-counter-size: calc(var(--board-card-width) * .24);
+  --board-edge-x: 2.8cqw;
+  --board-edge-y: 10cqh;
+}
+.screen { background:var(--bb-black); color:var(--bb-text); font-family:var(--bb-font-interface); }
+.characterCardArea,.cardStackArea { position:absolute; z-index:2; box-sizing:border-box; }
+.characterCardArea { width:calc(3 * var(--board-card-width) + 2 * var(--board-gap)); }
+.playerCharacterCardArea { left:var(--board-edge-x); bottom:var(--board-edge-y); }
+.opponentCharacterCardArea { right:var(--board-edge-x); top:var(--board-edge-y); }
+.characterCardZones,.cardStackZones { display:grid; gap:var(--board-gap); margin:0; padding:0; list-style:none; }
+.characterCardZones { grid-template-columns:repeat(3,var(--board-card-width)); }
+.cardStackZones { grid-template-columns:repeat(2,var(--board-card-width)); }
+.characterCardLayer { position:relative; width:var(--board-card-width); height:var(--board-card-height); min-width:0; }
+.characterCardZone,.heroZone,.energyZone,.cardStackZone {
+  position:relative; isolation:isolate; display:grid; align-content:center; justify-items:center;
+  box-sizing:border-box; min-width:0; width:var(--board-card-width); height:var(--board-card-height);
+  padding:0; border:0; border-radius:3px; background:color-mix(in srgb,var(--bb-nav) 76%,transparent);
+  box-shadow:inset 0 0 0 1.25px var(--bb-muted); color:var(--bb-muted);
+  font:700 clamp(6px,calc(var(--board-card-width)*.12),13px)/1.1 var(--bb-font-interface);
+  text-align:center; text-transform:uppercase;
+}
+.characterCardZone { z-index:2; }
+.heroZone,.energyZone { width:var(--board-wide); }
+.zoneLabel { position:relative; z-index:1; white-space:nowrap; pointer-events:none; }
+.characterCardImage,.discardCardImage,.deckBackCard,.heroCardImage,.energyCard,.bakuGearCard {
+  position:absolute; box-sizing:border-box; width:var(--board-art-width); height:var(--board-art-height);
+  object-fit:contain; object-position:center; border-radius:2px; user-select:none;
+}
+.characterCardImage,.discardCardImage,.deckBackCard { left:50%; top:50%; transform:translate(-50%,-50%); z-index:2; pointer-events:none; }
+.bakuGearZone { position:absolute; inset:0; z-index:1; pointer-events:none; }
+.bakuGearZoneLabel { display:none; }
+.bakuGearCards { position:absolute; inset:0; }
+.bakuGearCard { left:calc(var(--board-card-width)*.05); top:calc(var(--board-card-width)*.07 + var(--gear-stagger)); margin:0; z-index:calc(100 - var(--gear-order)); pointer-events:auto; background:var(--bb-nav); box-shadow:0 0 0 1px var(--bb-aurelus); }
+.bakuGearCard:hover { z-index:200; }
+.bakuGearImage { display:block; width:100%; height:100%; object-fit:contain; }
+.cardStackArea { width:calc(2 * var(--board-wide) + var(--board-gap)); display:grid; grid-template-columns:repeat(2,var(--board-wide)); gap:var(--board-gap); }
+.playerCardStackArea { right:var(--board-edge-x); bottom:var(--board-edge-y); align-items:end; }
+.opponentCardStackArea { left:var(--board-edge-x); top:var(--board-edge-y); align-items:start; }
+.cardStackMain { display:flex; flex-direction:column; gap:var(--board-gap); min-width:0; }
+.opponentCardStackArea .cardStackMain { grid-column:1; grid-row:1; flex-direction:column-reverse; }
+.opponentCardStackArea .energyZone { grid-column:2; grid-row:1; }
+.heroCardStack,.energyCardStack,.deckBackStack { position:absolute; inset:0; z-index:2; pointer-events:none; }
+.heroCardImage,.energyCard { top:50%; transform:translateY(-50%); pointer-events:auto; }
+.heroCardImage { left:var(--hero-left); z-index:calc(2 + var(--hero-order)); cursor:pointer; }
+.heroCardImage:hover { z-index:100; outline:1px solid var(--bb-focus); }
+.energyCard { left:var(--energy-left); z-index:calc(2 + var(--energy-order)); margin:0; padding:0; border:0; background:transparent; cursor:pointer; --energy-rotation:0deg; transform:translateY(-50%) rotate(var(--energy-rotation)); transition:transform 190ms ease; }
+.opponentCardStackArea .energyCard { --energy-rotation:180deg; }
+.energyCardTapped { --energy-rotation:90deg; }
+.opponentCardStackArea .energyCardTapped { --energy-rotation:270deg; }
+.energyCard:disabled { cursor:default; opacity:1; }
+.energyCard:not(:disabled):hover,.energyCard:focus-visible { z-index:100; outline:2px solid var(--bb-focus); }
+.energyCard img { display:block; width:100%; height:100%; object-fit:contain; pointer-events:none; }
+.deckBackCard { z-index:calc(2 + var(--deck-order)); transform:translate(calc(-50% + var(--deck-x)),calc(-50% + var(--deck-y))); }
+.zoneCount,.energyIndicator { position:absolute; z-index:120; display:flex; align-items:center; justify-content:center; gap:3px; box-sizing:border-box; height:var(--board-counter-size); min-height:12px; margin:0; padding:0; border:1px solid var(--bb-muted); background:var(--bb-nav); color:var(--bb-text); font:700 clamp(7px,calc(var(--board-card-width)*.14),16px)/1 var(--bb-font-interface); font-variant-numeric:tabular-nums; pointer-events:none; }
+.zoneCount { right:2px; bottom:2px; }
+.zoneCount[data-counter-shape="circle"] { width:var(--board-counter-size); min-width:12px; border-radius:50%; }
+.zoneCount[data-counter-shape="pill"],.energyIndicator { min-width:var(--board-counter-size); padding-inline:calc(var(--board-card-width)*.06); border-radius:999px; }
+.energyIndicator { top:2px; right:2px; border-color:var(--bb-aurelus); color:var(--bb-aurelus); }
+.energyIndicator img { width:calc(var(--board-counter-size)*.48); height:calc(var(--board-counter-size)*.65); object-fit:contain; }
+.characterCardZone:has(.characterCardImage),.cardStackZoneInteractive,.cardStackZoneDrawReady { cursor:pointer; }
+.characterCardZone:has(.characterCardImage):hover,.cardStackZoneInteractive:hover,.cardStackZoneDrawReady { box-shadow:inset 0 0 0 2px var(--bb-focus); }
+.cardStackZoneDrawReady:focus-visible,.cardStackZoneInteractive:focus-visible { outline:2px solid var(--bb-focus); outline-offset:1px; }
+.cardStackZoneDrawPending { cursor:wait; box-shadow:inset 0 0 0 2px var(--bb-muted); }
+.energyZone[data-energizing="true"]::after { content:""; position:absolute; inset:0; z-index:110; border:2px solid var(--bb-aurelus); border-radius:3px; pointer-events:none; }
+.energyCard[data-energizing="true"] { z-index:110; }
+.energyError { position:fixed; left:50%; bottom:1rem; z-index:10090; transform:translateX(-50%); max-width:calc(100vw - 2rem); padding:.7rem 1rem; background:var(--bb-nav); color:var(--bb-deck-warning-text); border:1px solid var(--bb-pyrus-border); }
+@media (min-width:701px) and (max-width:1100px) {
+  .playArea { width:96vw; max-height:92dvh; aspect-ratio:4/3; transform:rotateX(2deg); --board-card-width:min(7.5cqw,12cqh); --board-edge-x:2cqw; --board-edge-y:7cqh; }
+}
+@media (max-width:700px), (max-width:760px) and (orientation:portrait) {
+  .screen { place-items:stretch; perspective:none; }
+  .playArea { width:100vw; height:100dvh; max-height:none; aspect-ratio:auto; transform:none; --board-edge-x:2cqw; --board-edge-y:7cqh; }
+}
+@media (max-width:760px) and (orientation:portrait) {
+  .playArea { --board-card-width:min(13cqw,4.2cqh); --board-edge-y:14cqh; }
+  .cardStackArea { width:var(--board-wide); grid-template-columns:var(--board-wide); grid-template-rows:repeat(3,var(--board-card-height)); }
+  .cardStackMain,.opponentCardStackArea .cardStackMain { display:contents; }
+  .playerCardStackArea .heroZone { grid-column:1; grid-row:1; }
+  .playerCardStackArea .energyZone,.opponentCardStackArea .energyZone { grid-column:1; grid-row:2; }
+  .playerCardStackArea .cardStackZones { grid-column:1; grid-row:3; }
+  .opponentCardStackArea .cardStackZones { grid-column:1; grid-row:1; }
+  .opponentCardStackArea .heroZone { grid-column:1; grid-row:3; }
+  .playerCharacterCardArea { bottom:var(--board-edge-y); }
+  .opponentCharacterCardArea { top:var(--board-edge-y); }
+}
+@media (prefers-reduced-motion:reduce) { .energyCard { transition:none; } }
 /* Replay reserves edge space for the compact HUD without changing live play. */
 @media (min-width:761px), (orientation:landscape) {
   .replayScreen{inset:var(--replay-header-height,44px) 0 var(--replay-footer-height,68px);width:100%;height:auto}
@@ -882,68 +176,3 @@
   .replayScreen .playArea{width:100%;height:100%;max-height:100%}
 }
 
-/* Midnight/Pyrus board foundation — visual rules only. */
-.screen {
-  background: var(--bb-black);
-  color: var(--bb-text);
-  font-family: var(--bb-font-interface);
-}
-
-.characterCardZone, .heroZone, .energyZone, .cardStackZone {
-  background: color-mix(in srgb, var(--bb-nav) 88%, transparent);
-  color: var(--bb-muted);
-  border: 0;
-  box-shadow: inset 0 0 0 1px var(--bb-border-hover);
-  border-radius: 3px;
-  font-family: var(--bb-font-interface);
-}
-.characterCardZone::before, .heroZone::before, .energyZone::before, .cardStackZone::before {
-  content: "";
-  border: 1px solid var(--bb-border);
-  border-radius: 2px;
-}
-.zoneLabel {
-  font-size: clamp(.48rem, .78vw, .8rem);
-  font-weight: 700;
-  letter-spacing: .035em;
-}
-.zoneCount, .energyIndicator {
-  background: var(--bb-nav);
-  color: var(--bb-text);
-  box-shadow: inset 0 0 0 1px var(--bb-border-hover), 0 2px 6px #0007;
-  border-radius: 3px;
-  font: 700 clamp(.65rem, 1vw, 1rem)/1 var(--bb-font-interface);
-  font-variant-numeric: tabular-nums;
-}
-.energyIndicator { color: var(--bb-aurelus); }
-.energyCard { border: 0; background: transparent; }
-.energyCard:not(:disabled):hover, .energyCard:focus-visible {
-  outline: 2px solid var(--bb-focus);
-  outline-offset: 2px;
-}
-.characterCardZone:has(.characterCardImage):hover,
-.cardStackZone[data-zone-kind="discard-pile"]:has(.discardCardImage):hover {
-  box-shadow: inset 0 0 0 2px var(--bb-focus);
-}
-.cardStackZoneDrawReady {
-  box-shadow: inset 0 0 0 2px var(--bb-focus), 0 0 12px color-mix(in srgb, var(--bb-focus) 24%, transparent);
-}
-.cardStackZoneDrawReady:hover, .cardStackZoneDrawReady:focus-visible {
-  outline: 2px solid var(--bb-focus);
-  outline-offset: 2px;
-}
-.cardStackZoneDrawPending { box-shadow: inset 0 0 0 2px var(--bb-muted); }
-.energyZone[data-energizing="true"]::after {
-  content: "";
-  border: 2px solid var(--bb-aurelus);
-  border-radius: 3px;
-}
-.energyError {
-  background: var(--bb-nav);
-  color: var(--bb-deck-warning-text);
-  border: 1px solid var(--bb-pyrus-border);
-  font-family: var(--bb-font-content);
-}
-@media (max-width:760px) and (orientation:portrait) {
-  .zoneLabel { font-size: clamp(.42rem, 1.65vw, .65rem); letter-spacing: 0; }
-}

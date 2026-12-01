@@ -29,7 +29,6 @@ import {
   buildHeldCoreZoneState,
   deckBackAssetCount,
   heldCoreFanLayout,
-  heroCardLayout,
   safeCardCount,
   type CharacterCardSlot,
   type GameScreenOwnerState,
@@ -47,6 +46,8 @@ import discardStyles from "./DiscardPileLayer.module.css";
 import coreStyles from "./HeldBakuCoreZone.module.css";
 import finalizeStyles from "./BoardCardFinalizePresentation.module.css";
 import { ResponsiveCardImage } from "./ResponsiveCardImage";
+import { boardStackPositions, gearOffsets, deckOffsets } from "./boardZoneGeometry";
+import { ZoneCounter } from "./ZoneCounter";
 
 const styles = { ...gameStyles, ...discardStyles, ...coreStyles, ...finalizeStyles };
 
@@ -156,6 +157,7 @@ function BakuGearZone({
   bakugan: HeldCoreZoneView["bakugan"];
 }) {
   const gear = bakugan?.bakuGear ?? [];
+  const offsets = gearOffsets(gear.length);
   if (!bakugan || !gear.length) return null;
 
   return (
@@ -177,7 +179,7 @@ function BakuGearZone({
             data-card-type={card.type}
             style={{
               "--gear-order": index,
-              "--gear-stagger": `${index * 15}%`,
+              "--gear-stagger": `calc(var(--board-card-width) * ${offsets[index]})`,
             } as CSSProperties}
             key={card.id}
           >
@@ -262,10 +264,10 @@ function DeckStack({ count, owner }: { count: number; owner: ZoneOwner }) {
   return (
     <div className={styles.deckBackStack} aria-hidden="true">
       {Array.from({ length: visualCount }, (_, index) => {
-        const centredIndex = index - (visualCount - 1) / 2;
+        const offset = deckOffsets(visualCount)[index];
         const style = {
-          "--deck-x": `${centredIndex * 1.8}px`,
-          "--deck-y": `${centredIndex * -1.25}px`,
+          "--deck-x": `calc(var(--board-card-width) * ${offset})`,
+          "--deck-y": `calc(var(--board-card-width) * ${-offset})`,
           "--deck-order": index,
         } as CSSProperties;
         return (
@@ -369,7 +371,7 @@ function CardStackZone({
       {kind === "deck"
         ? <DeckStack count={cardCount} owner={owner} />
         : <DiscardCard card={latestDiscard} />}
-      <strong className={styles.zoneCount} aria-hidden="true">{cardCount}</strong>
+      <ZoneCounter>{cardCount}</ZoneCounter>
     </li>
   );
 }
@@ -382,12 +384,12 @@ function HeroStack({
   slammingCardIds: ReadonlySet<string>;
 }) {
   if (!cards.length) return null;
-  const layout = heroCardLayout(cards.length);
+  const positions = boardStackPositions(cards.map(() => false));
 
   return (
     <div className={styles.heroCardStack}>
       {cards.map((card, index) => {
-        const left = layout.startPercent + index * layout.stepPercent;
+        const left = positions[index];
         const style = { "--hero-left": `${left}%`, "--hero-order": index } as CSSProperties;
         const slamming = slammingCardIds.has(card.id);
         return (
@@ -431,7 +433,7 @@ function HeroZone({
     >
       {!cards.length && <ZoneLabel lines={["Hero", "Zone"]} />}
       <HeroStack cards={cards} slammingCardIds={slammingCardIds} />
-      <strong className={styles.zoneCount} aria-hidden="true">{cardCount}</strong>
+      <ZoneCounter>{cardCount}</ZoneCounter>
     </div>
   );
 }
@@ -454,8 +456,8 @@ function EnergyCardStack({
   temporaryRevealCardIds?: ReadonlySet<string>;
 }) {
   if (!energy.cards.length) return null;
-  const layout = heroCardLayout(energy.cards.length);
   const tappedIds = new Set(energy.unchargedEnergyIds);
+  const positions = boardStackPositions(energy.cards.map(card => tappedIds.has(card.id)));
 
   return (
     <div className={styles.energyCardStack}>
@@ -467,7 +469,7 @@ function EnergyCardStack({
           && !tapped
           && pendingCardId !== card.id
           && (canTap?.(card.id) ?? true);
-        const left = layout.startPercent + index * layout.stepPercent;
+        const left = positions[index];
         const style = {
           "--energy-left": `${left}%`,
           "--energy-order": index,
@@ -540,16 +542,13 @@ function EnergyZone({
         revealFaces={revealFaces}
         temporaryRevealCardIds={temporaryRevealCardIds}
       />
-      <strong
-        className={styles.energyIndicator}
-        aria-label={`${energy.availableEnergy} available Energy`}
-      >
+      <ZoneCounter energy label={`${energy.availableEnergy} available Energy`}>
         <span>{energy.availableEnergy}</span>
         <OriginalImage src={ENERGY_SYMBOL_ART} alt="Energy" draggable={false} />
-      </strong>
-      <strong className={styles.zoneCount} aria-hidden="true">
+      </ZoneCounter>
+      <ZoneCounter wide>
         {safeCardCount(energy.chargedEnergyCount)}/{safeCardCount(energy.cards.length)}
-      </strong>
+      </ZoneCounter>
     </div>
   );
 }

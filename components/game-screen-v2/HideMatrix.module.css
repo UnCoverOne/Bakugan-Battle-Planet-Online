@@ -1,10 +1,8 @@
 /* This region has no stacking context, preserving the existing board z-order. */
-.liveRegion { position:absolute; left:30%; top:5%; width:40%; height:90%; pointer-events:none; }
+.liveRegion { position:absolute; left:calc(var(--board-edge-x) + 2 * var(--board-wide) + var(--board-gap) + var(--board-gap)); right:calc(var(--board-edge-x) + 2 * var(--board-wide) + var(--board-gap) + var(--board-gap)); top:5%; bottom:5%; pointer-events:none; }
 .canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
 .edges { fill:none; stroke:#fff; stroke-width:1.25px; vector-effect:non-scaling-stroke; stroke-linecap:round; stroke-linejoin:round; }
-@media (min-width:701px) and (max-width:1100px) {
-  .liveRegion { left:32%; width:36%; }
-}
+
 @media (max-width:760px) and (orientation:portrait) {
-  .liveRegion { left:2%; width:96%; top:28%; height:44%; }
+  .liveRegion { left:2%; right:2%; top:calc(var(--board-edge-y) + 3 * var(--board-card-height) + 3 * var(--board-gap)); bottom:calc(var(--board-edge-y) + 3 * var(--board-card-height) + 3 * var(--board-gap)); }
 }
