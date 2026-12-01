@@ -98,8 +98,8 @@ test("Ranked accepts decks by Competitive legality rather than saved format labe
 test("Ranked Conquest hides simultaneous choices and retires only winning decks", () => {
   const ownerSelections = selections("owner", STARTER_DECKS[0]);
   const guestSelections = selections("guest", STARTER_DECKS[1]);
-  const owner = makePlayer("owner", "Owner", ownerSelections[0].deck as DeckRecord);
-  const guest = makePlayer("guest", "Guest", guestSelections[0].deck as DeckRecord);
+  const owner = makePlayer("owner", "Owner", STARTER_DECKS[0]);
+  const guest = makePlayer("guest", "Guest", STARTER_DECKS[1]);
   let match = initializeRankedLobby(createMatch("RANK01", "bo3", [owner, guest]), "owner", "account-owner", "Owner", ownerSelections, 4, [], 50);
   match = joinRankedLobby(match, "guest", "account-guest", "Guest", guestSelections, []);
 
