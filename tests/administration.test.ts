@@ -44,7 +44,7 @@ test("profile menu exposes Administrator only for administrator roles", async ()
   ]);
   assert.match(shell, /authUser\?\.roles\?\.includes\("administrator"\)/);
   assert.match(shell, /href="\/admin"/);
-  assert.match(shell, />\s*Administrator\s*</);
+  assert.match(shell, /administrator&&<MenuLink href="\/admin" label="Administration"/);
   assert.match(provider, /first === "admin"/);
   assert.match(provider, /admin: "\/admin"/);
 });

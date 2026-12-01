@@ -101,7 +101,7 @@ export function AdminPatchEditor({initialVersion}:{initialVersion?:string}={}) {
         method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify({patch:{...patch,status:mode},expectedRevision:patch.revision}),
       });
-      const result=await response.json();
+      const result=await response.json() as {patch:ManagedPatch;error?:string};
       if(!response.ok)throw new Error(result.error||"Unable to save patch.");
       setPatch(result.patch);setDirty(false);
       setMessage(mode==="published"?"Published changes saved.":mode==="archived"?"Patch archived.":"Draft saved.");

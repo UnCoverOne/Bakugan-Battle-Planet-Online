@@ -8,7 +8,7 @@ import {
 import type { DeckRestriction } from "./deck-validation";
 import { cloneMatch, prepareNextSeriesGameLobby, type MatchState } from "./game";
 import { applyLobbyConfig, tagLobbyPlayerDeck } from "./lobby-config";
-import type { RankedSettlement } from "./ranked";
+import { RANKED_DEFAULT_DECK_SIZE, type RankedSettlement } from "./ranked";
 
 export type RankedStage = "deck-lock" | "ban" | "select" | "ready" | "playing" | "complete";
 
@@ -70,7 +70,7 @@ export function initializeRankedLobby(
   selections: CanonicalPlayerSelection[],
   rulesetVersion: number,
   restrictions: readonly DeckRestriction[],
-  deckSize = 50,
+  deckSize = RANKED_DEFAULT_DECK_SIZE,
 ) {
   const state = cloneMatch(input) as RankedMatchState;
   applyLobbyConfig(state, { mode: "ranked", rulesFormat: "competitive", meta: "battle-brawlers" });

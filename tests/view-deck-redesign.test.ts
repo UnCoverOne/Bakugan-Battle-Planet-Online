@@ -77,7 +77,7 @@ test("Deck Details keeps management actions out of the Stats panel", async () =>
   for (const label of ["Edit Deck", "Duplicate Deck", "Showcase on Profile", "Delete Deck"]) {
     assert.ok(personal.includes(label), "Missing " + label);
   }
-  for (const label of ["Copy to My Decks", "Favorite", "Edit as Administrator", "Delete Public Deck"]) {
+  for (const label of ["Copy to My Decks", "Favorite", "Edit as Administrator", "Remove Public Listing"]) {
     assert.ok(publicView.includes(label), "Missing " + label);
   }
   assert.ok(view.includes("Share / Export"));

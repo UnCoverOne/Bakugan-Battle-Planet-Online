@@ -150,8 +150,8 @@ function opusTags() {
 
 function descriptionBytes(description: AllowSharedBufferSource | undefined) {
   if (!description) return null;
-  if (description instanceof ArrayBuffer) return new Uint8Array(description);
-  return new Uint8Array(description.buffer, description.byteOffset, description.byteLength);
+  if (ArrayBuffer.isView(description)) return Uint8Array.from(new Uint8Array(description.buffer, description.byteOffset, description.byteLength));
+  return Uint8Array.from(new Uint8Array(description));
 }
 
 function opusPreSkip(description: Uint8Array | null) {

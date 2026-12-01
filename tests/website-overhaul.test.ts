@@ -2,7 +2,7 @@ import { deckRouteSource } from "./route-source";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { PUBLIC_DECKS, STARTER_DECKS, deckLeadCard } from "../lib/data";
+import { STARTER_DECKS, deckLeadCard } from "../lib/data";
 import { achievementsFor } from "../lib/achievements";
 
 const source = (path: string) => readFileSync(path, "utf8");
@@ -87,8 +87,8 @@ test("history is routed through profile and public deck browsing has dedicated r
   assert.match(source("app/(workspace)/history/[[...segments]]/page.tsx"), /profile\/records/);
 });
 
-test("every starter and curated public deck resolves a lead card contained in the deck", () => {
-  for (const deck of [...STARTER_DECKS, ...PUBLIC_DECKS]) {
+test("every starter template resolves a lead card contained in the deck", () => {
+  for (const deck of STARTER_DECKS) {
     const lead = deckLeadCard(deck);
     assert.ok(lead, `${deck.name} should resolve a Lead card`);
     assert.ok(deck.cardIds.includes(lead!.catalogId), `${deck.name}'s Lead card should be in its Main Deck`);

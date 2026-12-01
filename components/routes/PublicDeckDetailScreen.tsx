@@ -17,6 +17,7 @@ import { DeckDetailPresentation, MissingDeck } from "./DeckDetailPresentation";
 
 export function PublicDeckDetailScreen({ id }: { id: string }) {
   const router = useRouter();
+  const confirmAction=useConfirmation();
   const online = useOnlineStatus();
   const competitive = useCompetitiveRules();
   const { decks, setDecks, notify, authUser, promptAccount, catalogueRevision } = useAppFields(["decks", "setDecks", "notify", "authUser", "promptAccount", "catalogueRevision"]);
@@ -96,7 +97,6 @@ export function PublicDeckDetailScreen({ id }: { id: string }) {
   const editAsAdministrator = () => {
     router.push(`/builder/${encodeURIComponent(`admin-public:${deck.id}`)}?returnTo=${encodeURIComponent(`/decks/public/${deck.id}`)}`);
   };
-  const confirmAction=useConfirmation();
   const deleteAsAdministrator = async () => {
     if(!await confirmAction({title:"Remove public deck",objectName:deck.name,consequence:"Remove this publication from Public Decks? The owner retains their private deck and copies are unaffected.",confirmLabel:"Remove"}))return;
     try {

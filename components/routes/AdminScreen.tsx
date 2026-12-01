@@ -74,7 +74,7 @@ function useAdminData<T>(section: string, refresh: number, query = "") {
     setState((current) => ({ ...current, loading: true, error: "" }));
     fetch(`/api/admin?section=${encodeURIComponent(section)}${query?"&"+query:""}`, { cache: "no-store" })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await response.json() as T & {error?:string};
         if (!response.ok) throw new Error(result.error ?? "Administrator data could not be loaded.");
         if (active) setState({ loading: false, data: result as T, error: "" });
       })
@@ -97,7 +97,7 @@ export function AdminScreen() {
     if(!requested){try{const last=sessionStorage.getItem("bbp-admin-tab-v1");if(destinations.some(d=>d.id===last))router.replace("/admin?tab="+last);}catch{}}
     else if(requested==="cards"){router.replace("/compendium");}
     else if(requested==="patches"){router.replace("/updates");}
-    else if(requested==="achievements"||requested==="rewards"){router.replace("/achievements");}
+    else if(requested==="achievements"||requested==="rewards"){router.replace("/profile/achievements");}
     else if(legacy[requested])router.replace("/admin?tab="+legacy[requested]+(requested==="ai"?"&kind=ai":""));
     else if(destinations.some(d=>d.id===requested)){try{sessionStorage.setItem("bbp-admin-tab-v1",requested);}catch{}}
   },[requested,router,authUser,authChecking]);
@@ -228,7 +228,7 @@ function UserManagement() {
   const users=state.data?.users??[];
   const selected=selectedState.data?.users.find(user=>user.id===selectedId);
   const total=state.data?.total??0,pageSize=state.data?.pageSize??40;
-  useEffect(()=>{if(!state.loading&&state.data&&state.data.page!==page)setPage(state.data.page);},[state.data,state.loading,page]);
+  useEffect(()=>{if(state.data)setPage(state.data.page);},[state.data]);
   const filter=(setter:(v:string)=>void,value:string)=>{setter(value);setPage(1);};
   const mutate = useCallback(async (body: Record<string, unknown>, message: string) => {
     setBusy(true);

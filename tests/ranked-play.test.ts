@@ -60,12 +60,12 @@ function competitiveSavedDeck(source: DeckRecord, id: string, offset = 0): DeckR
   const unique = [...new Set(cardIds)];
   for (let step = 0; step < unique.length; step += 1) {
     const cardId = unique[(step + offset) % unique.length];
-    while (cardIds.length < 40 && (counts.get(cardId) ?? 0) < 3) {
+    while (cardIds.length < 50 && (counts.get(cardId) ?? 0) < 3) {
       cardIds.push(cardId);
       counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
     }
   }
-  assert.equal(cardIds.length, 40);
+  assert.equal(cardIds.length, 50);
   return { ...source, id, name: `Competitive ${id}`, cardIds, format: "competitive" };
 }
 
@@ -87,6 +87,7 @@ test("Ranked accepts decks by Competitive legality rather than saved format labe
     submitted,
     5,
     [],
+    50,
   );
   const ranked = rankedSeries(match);
   assert.ok(ranked);
@@ -99,7 +100,7 @@ test("Ranked Conquest hides simultaneous choices and retires only winning decks"
   const guestSelections = selections("guest", STARTER_DECKS[1]);
   const owner = makePlayer("owner", "Owner", ownerSelections[0].deck as DeckRecord);
   const guest = makePlayer("guest", "Guest", guestSelections[0].deck as DeckRecord);
-  let match = initializeRankedLobby(createMatch("RANK01", "bo3", [owner, guest]), "owner", "account-owner", "Owner", ownerSelections, 4, []);
+  let match = initializeRankedLobby(createMatch("RANK01", "bo3", [owner, guest]), "owner", "account-owner", "Owner", ownerSelections, 4, [], 50);
   match = joinRankedLobby(match, "guest", "account-guest", "Guest", guestSelections, []);
 
   match = submitRankedBan(match, "owner", "guest-c");

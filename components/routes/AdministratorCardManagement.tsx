@@ -24,7 +24,7 @@ async function request(section: string) {
 }
 async function mutate(body: Record<string, unknown>) {
   const response = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const json = await response.json();
+  const json = await response.json() as {error?:string};
   if (!response.ok) throw new Error(json.error ?? "Administrator change failed.");
   return json;
 }
