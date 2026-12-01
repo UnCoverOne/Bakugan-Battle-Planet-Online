@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { publicWebsitePatches } from "../../../../lib/patch-notes-public";
 import { adjacentPatches, patchDate, patchHref } from "../../../../lib/patch-notes-presentation";
+import {PatchManagementAction} from "../../../../components/routes/PatchManagementAction";
 import { PatchArticleContents } from "../../../../components/routes/PatchArticleContents";
 import { PatchArticleChange } from "../../../../components/routes/PatchArticleChange";
 import { LucideIcon } from "../../../../components/design-system/LucideIcon";
@@ -29,7 +30,7 @@ export default async function WebsitePatchDetailPage({ params }: Props) {
     <Link className={styles.back} href="/updates"><LucideIcon name="arrow-left" size={16} /> All patch notes</Link>
     <header className={styles.heading}>
       <div className={styles.metadata}><span>Patch v{patch.version}</span><span>{date ?? "Development update"}</span></div>
-      <h1>{patch.title}</h1>
+      <h1>{patch.title}</h1><PatchManagementAction version={patch.version}/>
       {patch.summary && <p>{patch.summary}</p>}
       {!date && <p className={styles.notice}>These are development notes; an official release date has not been announced.</p>}
     </header>

@@ -30,6 +30,8 @@ type SharedProps = {
   onTabChange?: (tab: CardInspectorTab) => void;
   onClose?: () => void;
   onShare?: () => void;
+  onEdit?: () => void;
+  onManageRestriction?: () => void;
   returnFocusRef?: { current: HTMLElement | null };
   className?: string;
   collectionEnabled?: boolean;
@@ -227,7 +229,7 @@ function References({ card, core, allCards }: {
 
 export function CardInspector(props: InspectorProps) {
   const {
-    tab = "overview", mode = "modal", onTabChange, onClose, onShare, returnFocusRef, className,
+    tab = "overview", mode = "modal", onTabChange, onClose, onShare, onEdit, onManageRestriction, returnFocusRef, className,
     collectionEnabled = false, collection = {}, onCollectionChange,
     printingId = "", onPrintingChange,
   } = props;
@@ -370,6 +372,8 @@ export function CardInspector(props: InspectorProps) {
         <div className={styles.tags} aria-label="Card details">{identityTags}</div>
       </div>
       <div className={styles.headerActions}>
+        {onEdit && <button type="button" onClick={onEdit}>Edit Card</button>}
+        {onManageRestriction && <button type="button" onClick={onManageRestriction}>Manage restriction</button>}
         {onShare && <button type="button" onClick={onShare} aria-label={"Copy link to " + label}
           title="Copy link">Share</button>}
         {onClose && <button type="button" data-inspector-close onClick={onClose}

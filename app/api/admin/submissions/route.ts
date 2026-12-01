@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     await db.batch([
       kind === "question"
         ? db.prepare("UPDATE ruling_requests SET status = ?, administrator_id = ?, updated_at = ? WHERE id = ?")
-          .bind(status === "resolved" && existing.status === "published" ? "published" : sourceStatus, admin.id, now, id)
+          .bind(existing.status === "published" ? "published" : sourceStatus, admin.id, now, id)
         : db.prepare("UPDATE feedback_reports SET status = ?, updated_at = ? WHERE id = ?")
           .bind(sourceStatus, now, id),
       db.prepare(`INSERT INTO submission_reviews (kind, submission_id, status, administrator_id, updated_at)

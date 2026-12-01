@@ -1,6 +1,9 @@
 "use client";
 
 import {useEffect,useMemo,useState} from "react";
+import {useAppFields} from "../application/AppProvider";
+import {AdminModal} from "./AdminModal";
+import {AchievementRewardManagement} from "./AchievementRewardManagement";
 import {useSearchParams} from "next/navigation";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {ACHIEVEMENT_CATEGORY_DETAILS,type Achievement,type AchievementDefinition} from "../../lib/achievements";
@@ -21,6 +24,8 @@ export function AchievementsScreen({achievements,definitions,assignments,configu
   const urlQuery=searchParams.toString();
   const [state,setState]=useState(()=>parseAchievementCatalogue(new URLSearchParams(urlQuery)));
   const [selectedId,setSelectedId]=useState<string|null>(null);
+  const {authUser}=useAppFields(["authUser"]);
+  const [manage,setManage]=useState(false);
   useEffect(()=>{setState(parseAchievementCatalogue(new URLSearchParams(urlQuery)));},[urlQuery]);
   useEffect(()=>{
     const pop=()=>{setState(parseAchievementCatalogue(new URLSearchParams(window.location.search)));setSelectedId(null);};
@@ -43,7 +48,7 @@ export function AchievementsScreen({achievements,definitions,assignments,configu
   return <div className={styles.route}>
     <header className={styles.header}>
       <div className={styles.heading}>
-        <h1>Achievements</h1>
+        <h1>Achievements</h1>{authUser?.roles?.includes("administrator")&&<button className="bb-button" type="button" onClick={()=>setManage(true)}>Manage Achievements</button>}
         <span className={styles.counter} role="status" aria-label={totals.completed+" of "+totals.total+" matching achievements completed"}>{totals.completed} / {totals.total}</span>
       </div>
       <progress className={styles.overallProgress} aria-label="Filtered achievement completion" max={100} value={totals.percentage}/>
@@ -72,6 +77,7 @@ export function AchievementsScreen({achievements,definitions,assignments,configu
       <p>{state.q||state.status!=="all"?"Change your search or completion filter.":"There are no achievements in this category."}</p>
       {(state.q||state.status!=="all")&&<button type="button" className="bb-button" onClick={()=>update({q:"",status:"all"})}>Clear Filters</button>}
     </div>}
+    {manage&&authUser?.roles?.includes("administrator")&&<AdminModal title="Manage Achievements" wide onClose={()=>setManage(false)}><AchievementRewardManagement/></AdminModal>}
     {selected&&<AchievementDetailsDialog key={selected.achievement.id} entry={selected} achievements={achievements} showcaseIds={showcaseIds} editable={configuration==="ready"}
       onToggle={onToggleShowcase} onReplace={onReplaceShowcase} onClose={()=>setSelectedId(null)}/>}
   </div>;

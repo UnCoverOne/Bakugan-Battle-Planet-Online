@@ -133,8 +133,8 @@ export function PublicDeckLibraryScreen() {
 
   return <div className={library.route}><div className={library.shell}>
     <DeckLibraryHeader section="public" />
-    {catalogue.status === "offline" && <DeckState tone="offline" role="status" title="Offline public decks"
-      copy="Showing cached or bundled fallback decks rather than the live community catalogue." />}
+    {catalogue.status === "offline" && <DeckState tone="offline" role="status" title="Public Decks unavailable"
+      copy="Reconnect to the server to browse the community catalogue." />}
     <DeckToolbar query={query} setQuery={setQuery} faction={faction} setFaction={setFaction}
       legality={legality} setLegality={setLegality} formatFilter={formatFilter} setFormatFilter={setFormatFilter}
       sort={sort} setSort={setSort} view={view} setView={setView}

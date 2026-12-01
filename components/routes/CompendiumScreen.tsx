@@ -10,6 +10,7 @@ import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, use
 import { usePathname, useSearchParams } from "next/navigation";
 import { compendiumLocation, compendiumSectionHref, type CompendiumSection } from "../../lib/compendium-navigation";
 import { CardInspector } from "../cards/CardInspector";
+import {AdminCardEditor} from "./AdministratorCardManagement";
 import {
   COMPENDIUM_PAGE_SIZE,
   CORE_COMPENDIUM_PAGE_SIZE,
@@ -61,6 +62,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   const [searchQuery, setSearchQuery] = useState(state.q);
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [editingCard,setEditingCard]=useState(false);
   const [desktopSidebarVisible, setDesktopSidebarVisible] = useState(true);
   const [viewMessage, setViewMessage] = useState("");
   const sidebarTrigger = useRef<HTMLButtonElement>(null);
@@ -328,7 +330,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
                   pageSize={COMPENDIUM_PAGE_SIZE} noun="cards" onPageChange={next => changeResultsPage(next, "cards")} />
               </div>}
             </main>
-            {selected && (
+            {selected && (editingCard && authUser?.roles?.includes("administrator") ? <AdminCardEditor card={selected} onClose={()=>setEditingCard(false)}/> :
               <CardInspector
                 card={selected}
                 allCards={CARDS}
@@ -340,6 +342,8 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
                 onClose={closeInspector}
                 returnFocusRef={inspectorTrigger}
                 onShare={() => void copyCurrentLink(selected.displayName)}
+                onEdit={authUser?.roles?.includes("administrator")?()=>setEditingCard(true):undefined}
+                onManageRestriction={authUser?.roles?.includes("administrator")&&selected.type!=="Character"?()=>{window.location.assign(`/admin?tab=ranked&card=${encodeURIComponent(selected.catalogId)}`)}:undefined}
                 collectionEnabled={Boolean(authUser)}
                 collection={collection}
                 onCollectionChange={changeCollection}

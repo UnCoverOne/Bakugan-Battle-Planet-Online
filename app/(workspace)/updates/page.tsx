@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { publicWebsitePatches } from "../../../lib/patch-notes-public";
 import { patchDate, patchSearchText } from "../../../lib/patch-notes-presentation";
 import { patchElement } from "../../../lib/patch-notes-catalogue";
+import {PatchManagementAction} from "../../../components/routes/PatchManagementAction";
 import { PatchArchive } from "../../../components/routes/PatchArchive";
 import styles from "./page.module.css";
 
@@ -12,7 +13,7 @@ export default async function WebsiteUpdatesPage() {
   const patches = await publicWebsitePatches();
   return <main className={styles.page}>
     <header className={styles.heading}>
-      <h1>Patch Notes</h1>
+      <h1>Patch Notes</h1><PatchManagementAction/>
       <p>Explore the latest features, balance changes and improvements to Battle Planet Online.</p>
     </header>
     <PatchArchive patches={patches.map((patch, index) => ({

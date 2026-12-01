@@ -8,7 +8,6 @@ import { AppProvider } from "../components/application/AppProvider";
 import { AppShell } from "../components/application/AppShell";
 import {ConfirmationProvider} from "../components/application/ConfirmationProvider";
 import { GuestExperienceController } from "../components/application/GuestExperienceController";
-import { PublicDeckFallbackSync } from "../components/application/PublicDeckFallbackSync";
 import { AssetFreshness } from "../components/AssetFreshness";
 import { WebVitalsReporter } from "../components/WebVitalsReporter";
 
@@ -27,7 +26,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <AssetFreshness />
         <WebVitalsReporter />
         <AppProvider>
-          <PublicDeckFallbackSync />
           <AccountHistorySync />
           <GuestExperienceController />
           <LobbySessionProvider><LobbyChatProvider><ConfirmationProvider><AppShell>{children}</AppShell></ConfirmationProvider></LobbyChatProvider></LobbySessionProvider>

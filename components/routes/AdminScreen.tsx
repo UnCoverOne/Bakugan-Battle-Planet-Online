@@ -9,9 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppFields } from "../application/AppProvider";
 import { MusicAdmin } from "./MusicAdmin";
-import { AdminPatchEditor } from "./AdminPatchEditor";
 import { AdminFeedbackManagement } from "./AdminFeedbackManagement";
-import { AdministratorCardManagement } from "./AdministratorCardManagement";
 import {
   ActionButton,
   Field,
@@ -91,13 +89,16 @@ function useAdminData<T>(section: string, refresh: number) {
 export function AdminScreen() {
   const searchParams=useSearchParams();
   const router=useRouter();
-  const {authUser}=useAppFields(["authUser"]);
+  const {authUser,authChecking}=useAppFields(["authUser","authChecking"]);
   const requested=searchParams.get("tab");
   const legacy:Record<string,AdminTab>={feedback:"inbox",ai:"decks",offline:"decks",users:"brawlers"};
   const tab=destinations.some(item=>item.id===requested)?requested as AdminTab:legacy[requested??""]??"inbox";
   useEffect(()=>{
-    if(!authUser?.roles?.includes("administrator"))return;
+    if(authChecking)return <LoadingScreen label="Loading Control Center…"/>;
+  if(!authUser?.roles?.includes("administrator"))return;
     if(!requested){try{const last=sessionStorage.getItem("bbp-admin-tab-v1");if(destinations.some(d=>d.id===last))router.replace("/admin?tab="+last);}catch{}}
+    else if(requested==="cards"){router.replace("/compendium");}
+    else if(requested==="patches"){router.replace("/updates");}
     else if(legacy[requested])router.replace("/admin?tab="+legacy[requested]+(requested==="ai"?"&kind=ai":""));
     else if(destinations.some(d=>d.id===requested)){try{sessionStorage.setItem("bbp-admin-tab-v1",requested);}catch{}}
   },[requested,router,authUser?.id]);
@@ -107,8 +108,7 @@ export function AdminScreen() {
     <nav className={navigation.navigation+" "+styles.adminNav} aria-label="Administrator sections">
       {destinations.map(({id,label,icon})=><Link className={navigation.button} key={id} href={"/admin?tab="+id} aria-current={tab===id?"page":undefined}><LucideIcon name={icon} className={navigation.icon}/><span className={navigation.label}>{label}</span></Link>)}
     </nav>
-    {requested==="cards"?<AdministratorCardManagement/>:requested==="patches"?<AdminPatchEditor/>:
-    tab==="inbox"?<AdminFeedbackManagement/>:tab==="decks"?<AdminDeckLibrary/>:tab==="ranked"?<RankedManagement/>:tab==="brawlers"?<UserManagement/>:tab==="music"?<MusicAdmin/>:<AdminAudit/>}
+    {tab==="inbox"?<AdminFeedbackManagement/>:tab==="decks"?<AdminDeckLibrary/>:tab==="ranked"?<RankedManagement/>:tab==="brawlers"?<UserManagement/>:tab==="music"?<MusicAdmin/>:<AdminAudit/>}
   </div>;
 }
 

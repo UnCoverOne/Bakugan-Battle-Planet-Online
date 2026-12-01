@@ -1,5 +1,6 @@
 "use client";
-import {useMemo,useState} from "react";
+import {useMemo,useState,useEffect,useRef} from "react";
+import {useSearchParams} from "next/navigation";
 import {CARDS} from "../../lib/data";
 import type {GameCard} from "../../lib/game";
 import {DEFAULT_COMPENDIUM_STATE,COMPENDIUM_PAGE_SIZE,filterAndSortCompendiumCards,type CompendiumState} from "../../lib/compendium";
@@ -65,6 +66,9 @@ export function RankedRestrictionGallery({eligible,active,working,onChange}:{eli
   const activeById=new Map(active.map(item=>[item.constructionIdentity,item]));
   const restricted=entries.filter(entry=>draftById.has(entry.identity)||activeById.has(entry.identity));
   const open=(entry:Entry)=>{setSelected(entry);setLimit(String(draftById.get(entry.identity)?.limit??(adding?1:3)));setReason(draftById.get(entry.identity)?.reason??"")};
+  const requested=useSearchParams().get("card");
+  const handled=useRef<string|null>(null);
+  useEffect(()=>{if(!requested||handled.current===requested)return;const entry=entries.find(x=>x.card.catalogId===requested);if(!entry)return;handled.current=requested;setSelected(entry);const restriction=working.find(x=>x.constructionIdentity===entry.identity);setLimit(String(restriction?.limit??1));setReason(restriction?.reason??"");},[requested,entries,working]);
   const close=()=>{setSelected(null);setAdding(false)};
   const apply=()=>{if(!selected)return;const next=working.filter(item=>item.constructionIdentity!==selected.identity);if(limit!=="3")next.push({catalogId:selected.card.catalogId,constructionIdentity:selected.identity,limit:Number(limit) as 0|1|2,reason:reason.trim()});onChange(next);close()};
   const label=(entry:Entry)=>{const item=draftById.get(entry.identity);return !item?"Unrestricted (draft)":item.limit===0?"Banned":item.limit===1?"1 copy":"2 copies"};

@@ -25,7 +25,7 @@ export function PublicDeckDetailScreen({ id }: { id: string }) {
   if (catalogue.status === "loading") {
     return <div className={styles.route}><DeckState tone="loading" role="status" title="Loading public deck" copy="Retrieving the current public catalogue…" /></div>;
   }
-  if (catalogue.status === "error") {
+  if (catalogue.status === "error" || catalogue.status === "offline") {
     return <div className={styles.route}><DeckState tone="error" role="alert" title="Public deck unavailable" copy={catalogue.error ?? "Reconnect and try again."} /></div>;
   }
   const deck = catalogue.decks.find((item) => item.id === id);

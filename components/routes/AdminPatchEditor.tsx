@@ -24,7 +24,7 @@ function newPatch():ManagedPatch {
 function validVersion(v:string){return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(v);}
 type Listing={patches:ManagedPatch[];elements:PatchElement[]};
 
-export function AdminPatchEditor() {
+export function AdminPatchEditor({initialVersion}:{initialVersion?:string}={}) {
   const confirmAction=useConfirmation();
   const [listing,setListing]=useState<Listing>({patches:[],elements:[]});
   const [patch,setPatch]=useState<ManagedPatch|null>(null);
@@ -40,6 +40,7 @@ export function AdminPatchEditor() {
   const [search,setSearch]=useState("");
   const [elementPicker,setElementPicker]=useState<string|false>(false);
   const saveLock=useRef(false);
+  const initialOpened=useRef(false);
 
   const load=useCallback(async()=>{
     setLoading(true);
@@ -53,6 +54,7 @@ export function AdminPatchEditor() {
     finally{setLoading(false);}
   },[]);
   useEffect(()=>{void load();},[load]);
+  useEffect(()=>{if(loading||initialOpened.current||!initialVersion)return;initialOpened.current=true;const item=initialVersion==="new"?newPatch():listing.patches.find(p=>p.version===initialVersion);if(item)setPatch(structuredClone(item));},[loading,initialVersion,listing.patches]);
   useEffect(()=>{
     if(!dirty)return;
     const handler=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
