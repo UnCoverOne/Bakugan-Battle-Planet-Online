@@ -39,7 +39,7 @@ test("administrator identity and authorization are server owned", async () => {
 
 test("profile menu exposes Administrator only for administrator roles", async () => {
   const [shell, provider] = await Promise.all([
-    read("components/application/AppShell.jsx"),
+    read("components/application/ProfileMenu.tsx"),
     read("components/application/AppProvider.jsx"),
   ]);
   assert.match(shell, /authUser\?\.roles\?\.includes\("administrator"\)/);
@@ -157,15 +157,15 @@ test("protected administrator account can reset data without losing its role or 
   const reset = api.slice(api.indexOf('if (action === "reset-user-data")'), api.indexOf('if (action === "ban-user")'));
   assert.ok(reset.includes("await userById(db, userId)"));
   assert.ok(!reset.includes("assertMutableUser"));
-  assert.ok(api.includes("protected: Boolean(bootstrapAdministratorId"));
+  assert.ok(api.includes("protected:protectedAccount"));
   assert.ok(reset.includes("Only the bootstrap administrator can reset its own data."));
   for (const action of ["set-role", "ban-user", "unban-user", "delete-user"]) {
     const beginning = api.indexOf(`if (action === "${action}")`);
     assert.ok(beginning >= 0 && api.slice(beginning, beginning + 350).includes("assertMutableUser"));
   }
-  assert.ok(screen.includes("const protectedUser = user.protected"));
+  assert.ok(screen.includes("selected.protected"));
   assert.ok(!screen.includes('defaultValue="" disabled={protectedUser}'));
-  assert.ok(screen.includes("disabled={protectedUser && user.id !== authUser?.id}"));
+  assert.ok(screen.includes("selected.protected&&selected.id!==authUser?.id"));
   assert.ok(screen.includes("removeAccountCache(localStorage, authUser.id)"));
   assert.ok(screen.includes("markAccountResetReload(localStorage, authUser.id"));
   assert.ok(screen.includes("completedMatchKey(savedMatch)"));
@@ -190,7 +190,7 @@ test("administrators can edit and delete any public deck from its View screen", 
     read("app/(workspace)/builder/[id]/page.tsx"),
   ]);
   assert.match(decks, /Edit as Administrator/);
-  assert.match(decks, /Delete Deck/);
+  assert.match(decks, /Remove Public Listing/);
   assert.match(decks, /admin-public:/);
   assert.match(decks, /action: adminPublicId \? "public-update"/);
   assert.match(publicApi, /listManagedPublicDecks/);

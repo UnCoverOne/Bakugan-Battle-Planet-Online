@@ -18,7 +18,7 @@ type RollingSettings = {
 };
 async function request(section: string) {
   const response = await fetch(`/api/admin?section=${section}`, { cache: "no-store" });
-  const json = await response.json();
+  const json = await response.json() as {error?:string;cards:GameCard[];rollingSettings:RollingSettings[]};
   if (!response.ok) throw new Error(json.error ?? "Administrator data could not be loaded.");
   return json;
 }

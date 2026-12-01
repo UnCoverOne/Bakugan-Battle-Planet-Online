@@ -1,4 +1,5 @@
 "use client";
+import {useConfirmation} from "../application/ConfirmationProvider";
 import { RANKED_DEFAULT_DECK_SIZE } from "../../lib/ranked";
 
 import { useRouter } from "next/navigation";
@@ -52,7 +53,7 @@ export function PublicDeckDetailScreen({ id }: { id: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: nextFavorited ? "favorite" : "unfavorite", deckId: deck.id }),
       });
-      const result = await response.json();
+      const result = await response.json() as {error?:string;favorite?:{favoriteCount:number;viewerHasFavorited:boolean}};
       if (!response.ok || !result.favorite) throw new Error(result.error ?? "Favorite could not be changed.");
       invalidateResponse("public-decks:");
       catalogue.updateFavorite(deck.id, {
@@ -95,18 +96,19 @@ export function PublicDeckDetailScreen({ id }: { id: string }) {
   const editAsAdministrator = () => {
     router.push(`/builder/${encodeURIComponent(`admin-public:${deck.id}`)}?returnTo=${encodeURIComponent(`/decks/public/${deck.id}`)}`);
   };
+  const confirmAction=useConfirmation();
   const deleteAsAdministrator = async () => {
-    if (!globalThis.confirm(`Delete public deck “${deck.name}”? This cannot be undone.`)) return;
+    if(!await confirmAction({title:"Remove public deck",objectName:deck.name,consequence:"Remove this publication from Public Decks? The owner retains their private deck and copies are unaffected.",confirmLabel:"Remove"}))return;
     try {
       const response = await fetch("/api/admin", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "public-delete", id: deck.id }),
       });
-      const result = await response.json();
+      const result = await response.json() as {error?:string;favorite?:{favoriteCount:number;viewerHasFavorited:boolean}};
       if (!response.ok) throw new Error(result.error ?? "Public deck could not be deleted.");
       invalidateResponse("public-decks:");
-      notify(`${deck.name} deleted.`);
+      notify(`${deck.name} removed from Public Decks.`);
       router.push("/decks/public");
       router.refresh();
     } catch (error) {
@@ -125,7 +127,7 @@ export function PublicDeckDetailScreen({ id }: { id: string }) {
     </button> : undefined}
     menuActions={catalogue.status === "online" && authUser?.roles?.includes("administrator") ? <>
       <button type="button" onClick={editAsAdministrator}>Edit as Administrator</button>
-      <button type="button" data-danger="true" onClick={() => void deleteAsAdministrator()}>Delete Public Deck</button>
+      <button type="button" data-danger="true" onClick={() => void deleteAsAdministrator()}>Remove Public Listing</button>
     </> : undefined}
   />;
 }

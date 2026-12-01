@@ -168,7 +168,7 @@ export function AchievementRewardManagement() {
       signal: controller.signal,
     })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await response.json() as {error?:string;achievements:unknown;assignments:unknown};
         if (!response.ok) throw new Error(result.error ?? "Achievements could not be loaded.");
         const nextAchievements = normalizeAchievementDefinitions(result.achievements);
         return {
@@ -254,7 +254,7 @@ export function AchievementRewardManagement() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ assignments: nextAssignments, achievements: nextAchievements }),
       });
-      const result = await response.json();
+      const result = await response.json() as {error?:string;achievements:unknown;assignments:unknown};
       if (!response.ok) throw new Error(result.error ?? "Achievements could not be saved.");
       const normalizedAchievements = normalizeAchievementDefinitions(result.achievements);
       const activeIds = new Set(normalizedAchievements.map((item) => item.id));
@@ -398,7 +398,7 @@ export function AchievementRewardManagement() {
                   >
                     <span className={styles.achievementIdentity}>
                       <StatusChip tone="neutral">
-                        <span aria-hidden="true" style={{ color: categoryDetails.color }}>{categoryDetails.glyph}</span>{" "}
+                        <span aria-hidden="true" style={{ color: categoryDetails.color }}><LucideIcon name="trophy" size={16}/></span>{" "}
                         {achievement.category}
                       </StatusChip>
                       <strong>{achievement.name}</strong>
@@ -502,7 +502,7 @@ function AchievementEditorModal({
     >
       <div className={styles.editorFields}>
         <StatusChip tone="neutral">
-          <span aria-hidden="true" style={{ color: categoryDetails.color }}>{categoryDetails.glyph}</span>{" "}
+          <span aria-hidden="true" style={{ color: categoryDetails.color }}><LucideIcon name="trophy" size={16}/></span>{" "}
           {draft.category} · {categoryDetails.description}
         </StatusChip>
         <Field label="Name">

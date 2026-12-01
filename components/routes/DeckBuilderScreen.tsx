@@ -169,7 +169,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
     const section = adminPublicId ? "public-decks" : adminDefaultId?"default-decks":"ai-decks";
     fetch(`/api/admin?section=${section}&id=${encodeURIComponent(adminResourceId)}`, { cache: "no-store" })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await response.json() as {error?:string;decks?:{deck:DeckRecord}[]};
         if (!response.ok) throw new Error(result.error ?? "Administrator deck could not be loaded.");
         const loaded = result.decks?.[0]?.deck;
         if (!loaded) throw new Error("Administrator deck not found.");
@@ -612,7 +612,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
             deck: next,
           }),
         });
-        const result = await response.json();
+        const result = await response.json() as {error?:string;decks?:{deck:DeckRecord}[]};
         if (!response.ok) throw new Error(result.error ?? "Administrator deck could not be saved.");
         setSaveState("saved");
         setActiveMenu(null);
@@ -708,7 +708,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
           {galleryPagination.items.length ? (
             galleryCategory === "cores" ?
               <CoresGallery cores={galleryPagination.items.flatMap(item => item.kind === "core" ? [item.core] : [])}
-                selectedSets={galleryFilters.set} density={galleryDensity}
+                selectedSets={galleryFilters.set} density={galleryDensity==="detailed"?"gallery":"compact"}
                 resolveCore={galleryCorePrinting}
                 onSelect={core => inspectCore(core.id)}
                 renderControls={core => <BuilderQuantity name={core.name} count={coreCounts.get(core.id) ?? 0}
@@ -716,7 +716,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
                   onAdd={() => addCoreFromGallery(core)} onRemove={() => adjustCore(core.id, -1)} />} />
               :
               <CardsGallery cards={galleryPagination.items.flatMap(item => item.kind === "core" ? [] : [item.card])}
-                density={galleryDensity} resolveCard={card => preferredCardPrinting(card, deck.printingPreferences)}
+                density={galleryDensity==="detailed"?"gallery":"compact"} resolveCard={card => preferredCardPrinting(card, deck.printingPreferences)}
                 onSelect={card => inspectCard(card)}
                 renderControls={card => <BuilderQuantity name={card.displayName}
                   count={galleryCategory === "characters" ? characterCounts.get(cardPrintingKey(card)) ?? 0 : cardCounts.get(cardPrintingKey(card)) ?? 0}
@@ -826,7 +826,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
           <BuilderActiveFilterChips ariaLabel="Main Deck filters" filters={deckFilters}
             facets={BUILDER_MAIN_DECK_FILTER_FACETS} options={cardFilterOptions} onChange={setDeckFilters} />
           {mainDeckCards.length ?
-            <CardsGallery cards={mainDeckCards.map(entry => entry.card)} density={galleryDensity}
+            <CardsGallery cards={mainDeckCards.map(entry => entry.card)} density={galleryDensity==="detailed"?"gallery":"compact"}
               resolveCard={card => preferredCardPrinting(card, deck.printingPreferences)}
               onSelect={card => inspectCard(card)}
               renderControls={card => <BuilderQuantity name={card.displayName}

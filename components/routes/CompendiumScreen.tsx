@@ -54,7 +54,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   const { setCompendiumTab, authUser, notify, collection, setCollection, catalogueRevision } = useAppFields(["setCompendiumTab", "authUser", "notify", "collection", "setCollection", "catalogueRevision"]);
   const changeCollection = useCallback((catalogId: string, field: CollectionField, delta: number) => {
     if (!authUser) return;
-    setCollection((current) => updateCollection(current, catalogId, field, delta));
+    setCollection((current:import("../../lib/collection").Collection) => updateCollection(current, catalogId, field, delta));
   }, [authUser, setCollection]);
   const { section, legacyDetail } = compendiumLocation(pathname, segments);
   const state = useMemo(() => parseCompendiumState(searchParams.toString()), [searchParams]);

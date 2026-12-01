@@ -91,7 +91,7 @@ export function PublicDeckLibraryScreen() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: nextFavorited ? "favorite" : "unfavorite", deckId: deck.id }),
       });
-      const result = await response.json();
+      const result = await response.json() as {error?:string;favorite?:{favoriteCount:number;viewerHasFavorited:boolean}};
       if (!response.ok || !result.favorite) throw new Error(result.error ?? "Favorite could not be changed.");
       invalidateResponse("public-decks:");
       catalogue.updateFavorite(deck.id, {

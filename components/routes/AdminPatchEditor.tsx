@@ -46,7 +46,7 @@ export function AdminPatchEditor({initialVersion}:{initialVersion?:string}={}) {
     setLoading(true);
     try {
       const response=await fetch("/api/admin/patch-notes",{cache:"no-store"});
-      const result=await response.json();
+      const result=await response.json() as Listing & {error?:string;patch:ManagedPatch};
       if(!response.ok) throw new Error(result.error||"Unable to load patch notes.");
       setListing({patches:result.patches,elements:result.elements});
       setError("");

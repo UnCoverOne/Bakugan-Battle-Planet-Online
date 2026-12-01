@@ -30,6 +30,7 @@ import { markAccountResetReload, removeAccountCache } from "../../lib/account-sy
 import { completedMatchKey } from "../../lib/match-result-navigation";
 
 type AdminTab = "inbox"|"decks"|"ranked"|"brawlers"|"music"|"audit";
+const legacy:Record<string,AdminTab>={feedback:"inbox",ai:"decks",offline:"decks",users:"brawlers"};
 const destinations: {id:AdminTab;label:string;icon:LucideIconName}[]=[
   {id:"inbox",label:"Inbox",icon:"inbox"},{id:"decks",label:"Decks",icon:"layers"},{id:"ranked",label:"Ranked",icon:"trophy"},{id:"brawlers",label:"Brawlers",icon:"users"},{id:"music",label:"Music",icon:"play"},{id:"audit",label:"Audit",icon:"history"},
 ];
@@ -47,8 +48,6 @@ type AdminUser = {
   socialHidden: boolean;
   bannedAt?: number;
   banReason: string;
-  deckCount: number;
-  matchCount: number;
 };
 
 async function adminRequest(body: Record<string, unknown>) {
@@ -57,7 +56,7 @@ async function adminRequest(body: Record<string, unknown>) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  const result = await response.json();
+  const result = await response.json() as {error?:string};
   if (!response.ok) throw new Error(result.error ?? "Administrator action failed.");
   if (body.action === "ranked-publish" || body.action === "ranked-rollback") invalidateResponse("competitive-rules");
   if (typeof body.action === "string" && /^public-/.test(body.action)) invalidateResponse("public-decks:");
@@ -92,13 +91,13 @@ export function AdminScreen() {
   const router=useRouter();
   const {authUser,authChecking}=useAppFields(["authUser","authChecking"]);
   const requested=searchParams.get("tab");
-  const legacy:Record<string,AdminTab>={feedback:"inbox",ai:"decks",offline:"decks",users:"brawlers"};
   const tab=destinations.some(item=>item.id===requested)?requested as AdminTab:legacy[requested??""]??"inbox";
   useEffect(()=>{
     if(authChecking||!authUser?.roles?.includes("administrator"))return;
     if(!requested){try{const last=sessionStorage.getItem("bbp-admin-tab-v1");if(destinations.some(d=>d.id===last))router.replace("/admin?tab="+last);}catch{}}
     else if(requested==="cards"){router.replace("/compendium");}
     else if(requested==="patches"){router.replace("/updates");}
+    else if(requested==="achievements"||requested==="rewards"){router.replace("/achievements");}
     else if(legacy[requested])router.replace("/admin?tab="+legacy[requested]+(requested==="ai"?"&kind=ai":""));
     else if(destinations.some(d=>d.id===requested)){try{sessionStorage.setItem("bbp-admin-tab-v1",requested);}catch{}}
   },[requested,router,authUser,authChecking]);
@@ -229,7 +228,7 @@ function UserManagement() {
   const users=state.data?.users??[];
   const selected=selectedState.data?.users.find(user=>user.id===selectedId);
   const total=state.data?.total??0,pageSize=state.data?.pageSize??40;
-  useEffect(()=>{if(state.data&&state.data.page!==page)setPage(state.data.page);},[state.data,page]);
+  useEffect(()=>{if(!state.loading&&state.data&&state.data.page!==page)setPage(state.data.page);},[state.data,state.loading,page]);
   const filter=(setter:(v:string)=>void,value:string)=>{setter(value);setPage(1);};
   const mutate = useCallback(async (body: Record<string, unknown>, message: string) => {
     setBusy(true);

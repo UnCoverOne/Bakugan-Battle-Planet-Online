@@ -9,9 +9,9 @@ import styles from "./AdminScreen.module.css";
 
 type Event={id:string;createdAt:number;actorName:string;actorId:string;category:string;action:string;resourceId:string;resourceName:string;before:Record<string,unknown>|null;after:Record<string,unknown>|null;reason:string};
 type Result={events:Event[];total:number;page:number;pageSize:number;actors:{actor_id:string;actor_name:string}[]};
-const format=(value:unknown)=>value===undefined?"Not recorded":value===null?"None":typeof value==="boolean"?(value?"Yes":"No"):typeof value==="object"?JSON.stringify(value,null,2):String(value);
+import {auditDifferences,formatAuditValue} from "../../lib/admin-audit-diff";
 function resourceHref(event:Event) {
-  if(event.action.startsWith("Deleted"))return null;
+  if(event.action.startsWith("Deleted")||event.action==="Removed public listing")return null;
   switch(event.category){
     case "Ranked":return "/admin?tab=ranked";
     case "Brawlers":return "/admin?tab=brawlers&account="+encodeURIComponent(event.resourceId);
@@ -33,14 +33,14 @@ export function AdminAudit(){
     const search=new URLSearchParams({q,category,actor,action,from,to,sort,page:String(page),resource});
     setLoading(true);setError("");
     fetch("/api/admin/audit?"+search,{cache:"no-store",signal:controller.signal}).then(async response=>{
-      const data=await response.json();if(!response.ok)throw Error(data.error??"Audit history could not be loaded.");
-      setResult(data);
+      const data=await response.json() as Result & {error?:string};if(!response.ok)throw Error(data.error??"Audit history could not be loaded.");
+      if(!controller.signal.aborted)setResult(data);
     }).catch(error=>{if(!controller.signal.aborted)setError(String(error.message??error));}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
   },[q,category,actor,action,from,to,sort,page,resource]);
   const change=(setter:(v:string)=>void,value:string)=>{setter(value);setPage(1);};
   const pages=Math.max(1,Math.ceil((result?.total??0)/(result?.pageSize??30)));
-  const fields=selected?[...new Set([...Object.keys(selected.before??{}),...Object.keys(selected.after??{})])].filter(key=>JSON.stringify(selected.before?.[key])!==JSON.stringify(selected.after?.[key])):[];
+  const fields=selected?auditDifferences(selected.before,selected.after):[];
   return <section className={styles.section}>
     <div className={styles.auditToolbar}>
       <Field label="Search administrative actions"><input className="bb-field" type="search" value={q} onChange={e=>change(setQ,e.target.value)}/></Field>
@@ -63,7 +63,7 @@ export function AdminAudit(){
     {result&&pages>1&&<CompendiumPagination page={page} totalPages={pages} totalResults={result.total} pageSize={result.pageSize} noun="actions" onPageChange={setPage}/>}
     {selected&&<AdminModal title="Action Details" onClose={()=>setSelected(null)}>
       <div className={styles.accountDetails}><h3>{selected.action}</h3><p>{selected.actorName} · {new Date(selected.createdAt).toLocaleString()}</p><strong>{selected.resourceName}</strong><small>{selected.category}</small>
-      {fields.map(key=><div key={key} className={styles.auditDiff}><strong>{key}</strong><div><span>Before</span><pre>{format(selected.before?.[key])}</pre></div><div><span>After</span><pre>{format(selected.after?.[key])}</pre></div></div>)}
+      {fields.map(field=><div key={field.label} className={styles.auditDiff}><strong>{field.label}</strong><div><span>Before</span><pre>{formatAuditValue(field.before)}</pre></div><div><span>After</span><pre>{formatAuditValue(field.after)}</pre></div></div>)}
       {selected.reason&&<p>Reason: {selected.reason}</p>}
       <details><summary>Technical details</summary><p>Event ID: {selected.id}</p><p>Resource ID: {selected.resourceId}</p></details>
       {resourceHref(selected)&&<Link href={resourceHref(selected)!}>Open related interface</Link>}

@@ -24,12 +24,12 @@ export function AdminDeckLibrary(){
   const [query,setQuery]=useState(""),[faction,setFaction]=useState("All"),[legality,setLegality]=useState("All"),[format,setFormat]=useState<DeckFormatFilter>("all"),[availability,setAvailability]=useState("All"),[sort,setSort]=useState("Name"),[view,setView]=useState<LibraryView>("grid");
   useEffect(()=>{
     const controller=new AbortController();setLoading(true);setError("");setItems([]);
-    fetch("/api/admin?section="+kind+"-decks",{cache:"no-store",signal:controller.signal}).then(async res=>{const data=await res.json();if(!res.ok)throw Error(data.error??"Decks unavailable.");if(!controller.signal.aborted)setItems(data.decks);}).catch(e=>{if(!controller.signal.aborted)setError(String(e.message??e));}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+    fetch("/api/admin?section="+kind+"-decks",{cache:"no-store",signal:controller.signal}).then(async res=>{const data=await res.json() as {decks:Item[];error?:string};if(!res.ok)throw Error(data.error??"Decks unavailable.");if(!controller.signal.aborted)setItems(data.decks);}).catch(e=>{if(!controller.signal.aborted)setError(String(e.message??e));}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return()=>controller.abort();
   },[kind,refresh]);
   const mutate=async(action:string,item:Item,extra:Record<string,unknown>={})=>{
     if(busy)return;setBusy(true);
-    try{const response=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,id:item.id,...extra})});const data=await response.json();if(!response.ok)throw Error(data.error??"Deck action failed.");notify("Deck library updated.");setRefresh(n=>n+1);}
+    try{const response=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,id:item.id,...extra})});const data=await response.json() as {error?:string};if(!response.ok)throw Error(data.error??"Deck action failed.");notify("Deck library updated.");setRefresh(n=>n+1);}
     catch(e){notify(e instanceof Error?e.message:"Deck action failed.");}finally{setBusy(false);}
   };
   const returnTo="/admin?tab=decks&kind="+kind;
