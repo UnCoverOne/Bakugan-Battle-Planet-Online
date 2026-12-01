@@ -1,3 +1,4 @@
+import { auditStatement, ensureAuditSchema } from "../../../lib/admin-audit-server";
 import { ensureSocialVisibilitySchema } from "../../../lib/social-server";
 import {
   ACCOUNT_ROLES,
@@ -201,17 +202,21 @@ export async function POST(request: Request) {
       throw new ValidationError("Administrator request is not valid JSON.");
     }
     const action = String(body.action ?? "");
+    const accountAudit = async (target: {id:string;display_name:string}, label:string, before:Record<string,unknown>|null, after:Record<string,unknown>|null, reason?:string) => {
+      await ensureAuditSchema(db);
+      return auditStatement(db,{actorId:administrator.id,category:"Brawlers",action:label,resourceId:target.id,resourceName:target.display_name,before,after,reason});
+    };
 
     if (action === "set-social-hidden") {
       const userId = String(body.userId ?? "");
       if (typeof body.hidden !== "boolean") throw new ValidationError("Social visibility must be true or false.");
-      await assertMutableUser(db, userId);
+      const target = await assertMutableUser(db, userId);
       await ensureSocialVisibilitySchema(db);
-      if (body.hidden) {
-        await db.prepare("INSERT INTO social_hidden_accounts (user_id, updated_at) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET updated_at = excluded.updated_at").bind(userId, Date.now()).run();
-      } else {
-        await db.prepare("DELETE FROM social_hidden_accounts WHERE user_id = ?").bind(userId).run();
-      }
+      const before=Boolean(await db.prepare("SELECT user_id FROM social_hidden_accounts WHERE user_id=?").bind(userId).first());
+      if(before!==body.hidden) await db.batch([
+        body.hidden ? db.prepare("INSERT INTO social_hidden_accounts (user_id, updated_at) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET updated_at = excluded.updated_at").bind(userId,Date.now()) : db.prepare("DELETE FROM social_hidden_accounts WHERE user_id=?").bind(userId),
+        await accountAudit(target,"Changed social visibility",{hidden:before},{hidden:body.hidden}),
+      ]);
       return json({ ok: true, correlationId });
     }
 
@@ -219,13 +224,13 @@ export async function POST(request: Request) {
       const userId = String(body.userId ?? "");
       const role = String(body.role ?? "") as AccountRole;
       if (!ACCOUNT_ROLES.includes(role)) throw new ValidationError("Role is invalid.");
-      await assertMutableUser(db, userId);
-      if (Boolean(body.enabled)) {
-        await db.prepare("INSERT OR IGNORE INTO account_roles (user_id, role, assigned_by, created_at) VALUES (?, ?, ?, ?)")
-          .bind(userId, role, administrator.id, Date.now()).run();
-      } else {
-        await db.prepare("DELETE FROM account_roles WHERE user_id = ? AND role = ?").bind(userId, role).run();
-      }
+      const target=await assertMutableUser(db,userId);
+      if(typeof body.enabled!=="boolean") throw new ValidationError("Role availability must be true or false.");
+      const before=Boolean(await db.prepare("SELECT role FROM account_roles WHERE user_id=? AND role=?").bind(userId,role).first());
+      if(before!==body.enabled) await db.batch([
+        body.enabled ? db.prepare("INSERT OR IGNORE INTO account_roles (user_id, role, assigned_by, created_at) VALUES (?, ?, ?, ?)").bind(userId,role,administrator.id,Date.now()) : db.prepare("DELETE FROM account_roles WHERE user_id=? AND role=?").bind(userId,role),
+        await accountAudit(target,"Changed account role",{role,enabled:before},{role,enabled:body.enabled}),
+      ]);
       return json({ ok: true, correlationId });
     }
 
@@ -242,41 +247,49 @@ export async function POST(request: Request) {
       if (!["all", "decks", "history", "settings", "profile", "achievements"].includes(scope)) {
         throw new ValidationError("Choose a supported account-data type.");
       }
+      const event=await accountAudit(target,"Reset account data",null,{scope});
       await resetAccountData(
         db,
         userId,
         scope as "all" | "decks" | "history" | "settings" | "profile" | "achievements",
         { displayName: target.display_name, faction: target.faction },
       );
+      await event.run();
       return json({ ok: true, correlationId });
     }
 
     if (action === "ban-user") {
       const userId = String(body.userId ?? "");
-      await assertMutableUser(db, userId);
+      const target=await assertMutableUser(db,userId);
       const reason = String(body.reason ?? "").trim().slice(0, 500);
-      await db.prepare(
-        "INSERT INTO account_bans (user_id, reason, banned_by, banned_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET reason = excluded.reason, banned_by = excluded.banned_by, banned_at = excluded.banned_at",
-      ).bind(userId, reason, administrator.id, Date.now()).run();
-      await db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId).run();
+      if(!reason) throw new ValidationError("A ban reason is required.");
+      const before=await db.prepare("SELECT reason FROM account_bans WHERE user_id=?").bind(userId).first<{reason:string}>();
+      await db.batch([
+        db.prepare("INSERT INTO account_bans (user_id, reason, banned_by, banned_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET reason=excluded.reason,banned_by=excluded.banned_by,banned_at=excluded.banned_at").bind(userId,reason,administrator.id,Date.now()),
+        db.prepare("DELETE FROM sessions WHERE user_id=?").bind(userId),
+        await accountAudit(target,"Banned account",{banned:Boolean(before),reason:before?.reason??""},{banned:true},reason),
+      ]);
       return json({ ok: true, correlationId });
     }
 
     if (action === "unban-user") {
       const userId = String(body.userId ?? "");
-      await assertMutableUser(db, userId);
-      await db.prepare("DELETE FROM account_bans WHERE user_id = ?").bind(userId).run();
+      const target=await assertMutableUser(db,userId);
+      const prior=await db.prepare("SELECT reason FROM account_bans WHERE user_id=?").bind(userId).first<{reason:string}>();
+      if(prior) await db.batch([db.prepare("DELETE FROM account_bans WHERE user_id=?").bind(userId),await accountAudit(target,"Unbanned account",{banned:true,reason:prior.reason},{banned:false})]);
       return json({ ok: true, correlationId });
     }
 
     if (action === "delete-user") {
       const userId = String(body.userId ?? "");
-      await assertMutableUser(db, userId);
+      const target=await assertMutableUser(db,userId);
+      const event=await accountAudit(target,"Deleted account",{exists:true},{exists:false});
       await deleteAccountData(db, userId);
       await db.batch([
         db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM account_roles WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM account_bans WHERE user_id = ?").bind(userId),
+        event,
         db.prepare("DELETE FROM users WHERE id = ?").bind(userId),
       ]);
       return json({ ok: true, correlationId });

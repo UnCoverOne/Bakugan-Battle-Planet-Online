@@ -1,3 +1,4 @@
+import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
 import type { AccountDatabase, AccountUser } from "./account-server";
 import { CARDS } from "./data";
 import type { DeckRestriction } from "./deck-validation";
@@ -123,11 +124,6 @@ function normalizedRestrictions(value: unknown) {
   return [...byIdentity.values()];
 }
 
-async function writeAdminResource(db: AccountDatabase, type: string, id: string, value: unknown, administratorId: string) {
-  await db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json = excluded.data_json, enabled = 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at")
-    .bind(type, id, JSON.stringify(value), administratorId, Date.now()).run();
-}
-
 export async function saveRankedRulesDraft(db: AccountDatabase, restrictions: unknown, deckSize: unknown, administratorId: string) {
   const active = await getActiveRankedRuleset(db);
   const draft: RankedRuleset = {
@@ -135,7 +131,13 @@ export async function saveRankedRulesDraft(db: AccountDatabase, restrictions: un
     deckSize: normalizeRankedDeckSize(deckSize, active.deckSize),
     restrictions: normalizedRestrictions(restrictions),
   };
-  await writeAdminResource(db, "ranked-ruleset", "draft", draft, administratorId);
+  await ensureAuditSchema(db);
+  const previous = await db.prepare("SELECT data_json FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'draft'").first<{data_json:string}>();
+  const before = parseRuleset(previous?.data_json) ?? active;
+  await db.batch([
+    db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES ('ranked-ruleset', 'draft', ?, 1, ?, ?) ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json=excluded.data_json,enabled=1,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(draft),administratorId,Date.now()),
+    auditStatement(db,{actorId:administratorId,category:"Ranked",action:"Saved draft",resourceId:"draft",resourceName:"Competitive ruleset draft",before:{deckSize:before.deckSize,restrictions:before.restrictions},after:{deckSize:draft.deckSize,restrictions:draft.restrictions}}),
+  ]);
   return draft;
 }
 
@@ -148,12 +150,14 @@ export async function publishRankedRules(db: AccountDatabase, restrictions: unkn
     publishedAt: Date.now(),
     publishedBy: administratorId,
   };
+  await ensureAuditSchema(db);
   await db.batch([
     db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES ('ranked-ruleset', 'active', ?, 1, ?, ?) ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json = excluded.data_json, enabled = 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at")
       .bind(JSON.stringify(ruleset), administratorId, ruleset.publishedAt),
     db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES ('ranked-ruleset-history', ?, ?, 1, ?, ?)")
       .bind(`v${ruleset.version}`, JSON.stringify(ruleset), administratorId, ruleset.publishedAt),
     db.prepare("DELETE FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'draft'"),
+    auditStatement(db,{actorId:administratorId,category:"Ranked",action:"Published ruleset",resourceId:`v${ruleset.version}`,resourceName:`Version ${ruleset.version}`,before:{version:active.version,deckSize:active.deckSize,restrictions:active.restrictions},after:{version:ruleset.version,deckSize:ruleset.deckSize,restrictions:ruleset.restrictions}}),
   ]);
   return ruleset;
 }

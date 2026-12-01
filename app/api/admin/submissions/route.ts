@@ -1,3 +1,4 @@
+import { auditStatement, ensureAuditSchema } from "../../../../lib/admin-audit-server";
 import { getDatabase, requireAdministrator } from "../../../../lib/account-server";
 import { assertSameOrigin, enforceD1RateLimit, RateLimitError, requestClientKey } from "../../../../lib/request-security";
 import { serverErrorResponse } from "../../../../lib/server-errors";
@@ -68,6 +69,9 @@ export async function POST(request: Request) {
     const table = kind === "question" ? "ruling_requests" : "feedback_reports";
     const existing = await db.prepare(`SELECT id, status FROM ${table} WHERE id = ?`).bind(id).first<{ id: string; status: string }>();
     if (!existing) return json({ error: "This submission no longer exists." }, 404);
+    const review = await db.prepare("SELECT status FROM submission_reviews WHERE kind = ? AND submission_id = ?").bind(kind,id).first<{status:string}>();
+    const priorStatus = review?.status ?? (kind==="question"?(existing.status==="published"||existing.status==="answered"?"resolved":existing.status==="withdrawn"?"closed":"pending"):existing.status==="reviewed"?"in_review":existing.status);
+    await ensureAuditSchema(db);
     const now = Date.now();
     const sourceStatus = sourceSubmissionStatus(kind, status);
     await db.batch([
@@ -82,6 +86,7 @@ export async function POST(request: Request) {
           status = excluded.status,
           administrator_id = excluded.administrator_id, updated_at = excluded.updated_at`)
         .bind(kind, id, status, admin.id, now),
+      ...(priorStatus===status?[]:[auditStatement(db,{actorId:admin.id,category:"Inbox",action:"Updated submission",resourceId:id,resourceName:`${kind} ${id}`,before:{status:priorStatus},after:{status}})]),
     ]);
     return json({ id, kind, status, reviewedAt: now });
   } catch (error) {
