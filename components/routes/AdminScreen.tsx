@@ -6,7 +6,7 @@ import {useConfirmation} from "../application/ConfirmationProvider";
 import Link from "next/link";
 import { invalidateResponse } from "../../lib/response-cache";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAppFields } from "../application/AppProvider";
 import { MusicAdmin } from "./MusicAdmin";
 import { AdminFeedbackManagement } from "./AdminFeedbackManagement";
@@ -18,6 +18,7 @@ import {
   Tabs,
 } from "../design-system/primitives";
 import styles from "./AdminScreen.module.css";
+import { CompendiumPagination } from "./CompendiumPagination";
 import { AdminModal } from "./AdminModal";
 import { AdminDeckLibrary } from "./AdminDeckLibrary";
 import { AdminAudit } from "./AdminAudit";
@@ -63,7 +64,7 @@ async function adminRequest(body: Record<string, unknown>) {
   return result;
 }
 
-function useAdminData<T>(section: string, refresh: number) {
+function useAdminData<T>(section: string, refresh: number, query = "") {
   const [state, setState] = useState<{ loading: boolean; data: T | null; error: string }>({
     loading: true,
     data: null,
@@ -72,7 +73,7 @@ function useAdminData<T>(section: string, refresh: number) {
   useEffect(() => {
     let active = true;
     setState((current) => ({ ...current, loading: true, error: "" }));
-    fetch(`/api/admin?section=${encodeURIComponent(section)}`, { cache: "no-store" })
+    fetch(`/api/admin?section=${encodeURIComponent(section)}${query?"&"+query:""}`, { cache: "no-store" })
       .then(async (response) => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error ?? "Administrator data could not be loaded.");
@@ -82,7 +83,7 @@ function useAdminData<T>(section: string, refresh: number) {
         if (active) setState({ loading: false, data: null, error: error instanceof Error ? error.message : "Administrator data could not be loaded." });
       });
     return () => { active = false; };
-  }, [refresh, section]);
+  }, [refresh, section, query]);
   return state;
 }
 
@@ -211,7 +212,6 @@ function UserManagement() {
   const confirmAction=useConfirmation();
   const { authUser, notify } = useAppFields(["authUser", "notify"]);
   const [refresh, setRefresh] = useState(0);
-  const state = useAdminData<{ users: AdminUser[]; roles: string[] }>("users", refresh);
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("All");
   const [status, setStatus] = useState("All");
@@ -222,19 +222,15 @@ function UserManagement() {
   const [banReason,setBanReason] = useState("");
   const [scope,setScope] = useState("decks");
   const [busy,setBusy] = useState(false);
-  const selected = state.data?.users.find(user=>user.id===selectedId);
-  const users = useMemo(() => (state.data?.users ?? []).filter((user) => {
-    const search = `${user.displayName} ${user.email} ${user.id}`.toLowerCase();
-    return (!query || search.includes(query.toLowerCase()))
-      && (role === "All" || (role==="player"?user.roles.length===0:user.roles.includes(role)))
-      && (visibility==="All" || user.socialHidden===(visibility==="Hidden"))
-      && (status === "All" || (status === "Banned" ? user.banned : !user.banned));
-  }).sort((left, right) => {
-    if (sort === "Name") return left.displayName.localeCompare(right.displayName);
-    if (sort === "Name Z–A") return right.displayName.localeCompare(left.displayName);
-    if (sort === "Oldest") return Number(left.createdAt)-Number(right.createdAt);
-    return Number(right.createdAt) - Number(left.createdAt);
-  }), [query, role, sort, state.data?.users, status, visibility]);
+  const [page,setPage]=useState(1);
+  const filters=new URLSearchParams({q:query,role,status,sort,visibility,page:String(page)}).toString();
+  const state=useAdminData<{users:AdminUser[];roles:string[];total:number;page:number;pageSize:number}>("users",refresh,filters);
+  const selectedState=useAdminData<{users:AdminUser[];roles:string[]}>("users",refresh,selectedId?"id="+encodeURIComponent(selectedId):"id=__none__");
+  const users=state.data?.users??[];
+  const selected=selectedState.data?.users.find(user=>user.id===selectedId);
+  const total=state.data?.total??0,pageSize=state.data?.pageSize??40;
+  useEffect(()=>{if(state.data&&state.data.page!==page)setPage(state.data.page);},[state.data,page]);
+  const filter=(setter:(v:string)=>void,value:string)=>{setter(value);setPage(1);};
   const mutate = useCallback(async (body: Record<string, unknown>, message: string) => {
     setBusy(true);
     try {
@@ -261,16 +257,17 @@ function UserManagement() {
         return;
       }
       notify(message);
+      if(body.action==="delete-user")setSelectedId("");
       setRefresh((value) => value + 1);
     } catch (error) { notify(error instanceof Error ? error.message : "Account action failed."); } finally {setBusy(false);}
   }, [authUser, notify]);
   return <section className={styles.section} aria-label="Brawlers">
     <Surface className={styles.userToolbar}>
-      <Field label="Search Brawlers"><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, email or ID…"/></Field>
-      <Field label="Role"><select value={role} onChange={e=>setRole(e.target.value)}><option>All</option><option value="player">Player</option><option value="administrator">Administrator</option><option value="moderator">Moderator</option></select></Field>
-      <Field label="Status"><select value={status} onChange={e=>setStatus(e.target.value)}><option>All</option><option>Active</option><option>Banned</option></select></Field>
-      <Field label="Social visibility"><select value={visibility} onChange={e=>setVisibility(e.target.value)}><option>All</option><option>Visible</option><option>Hidden</option></select></Field>
-      <Field label="Sort"><select value={sort} onChange={e=>setSort(e.target.value)}><option>Newest</option><option>Oldest</option><option value="Name">Name A–Z</option><option>Name Z–A</option></select></Field>
+      <Field label="Search Brawlers"><input type="search" value={query} onChange={e=>filter(setQuery,e.target.value)} placeholder="Name, email or ID…"/></Field>
+      <Field label="Role"><select value={role} onChange={e=>filter(setRole,e.target.value)}><option>All</option><option value="player">Player</option><option value="administrator">Administrator</option><option value="moderator">Moderator</option></select></Field>
+      <Field label="Status"><select value={status} onChange={e=>filter(setStatus,e.target.value)}><option>All</option><option>Active</option><option>Banned</option></select></Field>
+      <Field label="Social visibility"><select value={visibility} onChange={e=>filter(setVisibility,e.target.value)}><option>All</option><option>Visible</option><option>Hidden</option></select></Field>
+      <Field label="Sort"><select value={sort} onChange={e=>filter(setSort,e.target.value)}><option>Newest</option><option>Oldest</option><option value="Name">Name A–Z</option><option>Name Z–A</option></select></Field>
     </Surface>
     <AdminState loading={state.loading} error={state.error} label="Brawlers"/>
     <div className={styles.directory}>
@@ -282,25 +279,27 @@ function UserManagement() {
       </div>)}
       {!state.loading&&!state.error&&!users.length&&<SystemState tone="empty" title="No matching Brawlers" description="Change your search or filters."/>}
     </div>
-    <small>{users.length} Brawlers</small>
-    {selected&&<AdminModal title="Manage Account" busy={busy||state.loading} onClose={()=>setSelectedId("")}>
+    <small>{total} Brawlers</small>
+    <CompendiumPagination page={page} totalPages={Math.max(1,Math.ceil(total/pageSize))} totalResults={total} pageSize={pageSize} noun="Brawlers" onPageChange={setPage}/>
+    {selectedId&&!selected&&!selectedState.loading&&<SystemState tone="error" title="Account unavailable" description={selectedState.error||"The selected account no longer exists."}/>}
+    {selected&&<AdminModal title="Manage Account" busy={busy||selectedState.loading} onClose={()=>setSelectedId("")}>
       <div className={styles.accountDetails}>
         <header><h3>{selected.displayName}</h3><p>{selected.email}</p><small>Registered {new Date(selected.createdAt).toLocaleDateString()}</small></header>
         {selected.protected&&<p>This account is protected.</p>}
-        <fieldset disabled={busy||state.loading||selected.protected}><legend>Account roles</legend>
-          {(state.data?.roles??[]).map(candidate=><label key={candidate}><input type="checkbox" checked={selected.roles.includes(candidate)} disabled={candidate==="administrator"&&selected.id===authUser?.id} onChange={async e=>{const enabled=e.target.checked;if(await confirmAction({title:"Change account role",objectName:selected.displayName,consequence:`${enabled?"Grant":"Revoke"} ${candidate} privileges?`,confirmLabel:"Confirm",danger:false}))void mutate({action:"set-role",userId:selected.id,role:candidate,enabled},"Account roles updated.");}}/>{candidate==="administrator"?"Administrator":"Moderator"}</label>)}
+        <fieldset disabled={busy||selectedState.loading||selected.protected}><legend>Account roles</legend>
+          {(selectedState.data?.roles??[]).map(candidate=><label key={candidate}><input type="checkbox" checked={selected.roles.includes(candidate)} disabled={candidate==="administrator"&&selected.id===authUser?.id} onChange={async e=>{const enabled=e.target.checked;if(await confirmAction({title:"Change account role",objectName:selected.displayName,consequence:`${enabled?"Grant":"Revoke"} ${candidate} privileges?`,confirmLabel:"Confirm",danger:false}))void mutate({action:"set-role",userId:selected.id,role:candidate,enabled},"Account roles updated.");}}/>{candidate==="administrator"?"Administrator":"Moderator"}</label>)}
           <label><input type="checkbox" checked={!selected.socialHidden} onChange={e=>void mutate({action:"set-social-hidden",userId:selected.id,hidden:!e.target.checked},"Social visibility updated.")}/>Visible in social panel</label>
         </fieldset>
-        <fieldset disabled={busy||state.loading||selected.protected}><legend>Account access</legend>
+        <fieldset disabled={busy||selectedState.loading||selected.protected}><legend>Account access</legend>
           {selected.banned?<><p>Banned: {selected.banReason||"No reason recorded"}</p><ActionButton tone="secondary" onClick={async()=>{if(await confirmAction({title:"Unban account",objectName:selected.displayName,consequence:"Restore account access?",confirmLabel:"Unban",danger:false}))void mutate({action:"unban-user",userId:selected.id},"Account unbanned.");}}>Unban Account</ActionButton></>:<>
-          <Field label="Ban reason"><textarea value={banReason} onChange={e=>setBanReason(e.target.value)} rows={3}/></Field><button className="bb-button bb-button--secondary" type="button" disabled={!banReason.trim()} onClick={async()=>{if(await confirmAction({title:"Ban account",objectName:selected.displayName,consequence:"Revoke account access and authenticated sessions?",confirmLabel:"Ban Account"}))void mutate({action:"ban-user",userId:selected.id,reason:banReason.trim()},"Account banned.");}}>Ban Account</button></>}
+          <Field label="Ban reason"><textarea value={banReason} onChange={e=>setBanReason(e.target.value)} rows={3}/></Field><button className="bb-button bb-button--secondary" type="button" disabled={!banReason.trim()||selected.id===authUser?.id} onClick={async()=>{if(await confirmAction({title:"Ban account",objectName:selected.displayName,consequence:"Revoke account access and authenticated sessions?",confirmLabel:"Ban Account"}))void mutate({action:"ban-user",userId:selected.id,reason:banReason.trim()},"Account banned.");}}>Ban Account</button></>}
         </fieldset>
-        <fieldset disabled={busy||state.loading||(selected.protected&&selected.id!==authUser?.id)}><legend>Reset account data</legend>
+        <fieldset disabled={busy||selectedState.loading||(selected.protected&&selected.id!==authUser?.id)}><legend>Reset account data</legend>
           <Field label="Data to reset"><select value={scope} onChange={e=>setScope(e.target.value)}><option value="decks">Decks and draft</option><option value="history">Match history</option><option value="achievements">Achievements</option><option value="settings">Settings</option><option value="profile">Local profile</option><option value="all">All synced data</option></select></Field>
           <button type="button" className="bb-button bb-button--secondary" onClick={async()=>{if(await confirmAction({title:"Reset account data",objectName:selected.displayName,consequence:`Reset ${scope==="all"?"all synced account data":scope}?`,confirmLabel:"Reset Data"}))void mutate({action:"reset-user-data",userId:selected.id,scope},"Account data reset.");}}>Reset Data</button>
         </fieldset>
         <Link href={"/admin?tab=audit&resource="+encodeURIComponent(selected.id)}>Administrative history</Link>
-        {!selected.protected&&<button type="button" className="bb-button bb-button--secondary" disabled={busy||state.loading||selected.id===authUser?.id} onClick={async()=>{if(await confirmAction({title:"Delete account",objectName:selected.displayName,consequence:"Permanently delete this account and its associated data?",confirmLabel:"Delete Account"}))void mutate({action:"delete-user",userId:selected.id},"Account deleted.");}}>Delete Account</button>}
+        {!selected.protected&&<button type="button" className="bb-button bb-button--secondary" disabled={busy||selectedState.loading||selected.id===authUser?.id} onClick={async()=>{if(await confirmAction({title:"Delete account",objectName:selected.displayName,consequence:"Permanently delete this account and its associated data?",confirmLabel:"Delete Account"}))void mutate({action:"delete-user",userId:selected.id},"Account deleted.");}}>Delete Account</button>}
       </div>
     </AdminModal>}
   </section>;

@@ -4,7 +4,7 @@ import {LoadingScreen} from "../application/LoadingScreen";
 
 import { LucideIcon } from "../design-system/LucideIcon";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   SUBMISSION_KIND_LABELS, SUBMISSION_STATUS_LABELS, SUBMISSION_KINDS, SUBMISSION_STATUSES,
   type SubmissionKind, type SubmissionStatus,
@@ -29,7 +29,6 @@ type Submission = {
   reviewed_at: number | null;
 };
 type SubmissionList = { submissions: Submission[]; total: number; error?: string };
-type Editor = { key: string; status: SubmissionStatus };
 const dateLabel = (stamp: number) => new Date(stamp).toLocaleString();
 
 export function AdminFeedbackManagement() {
@@ -48,7 +47,7 @@ export function AdminFeedbackManagement() {
   const [sort,setSort] = useState("Newest");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [editor, setEditor] = useState<Editor>({ key: "", status: "pending" });
+  const savingLock=useRef(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -64,7 +63,9 @@ export function AdminFeedbackManagement() {
       .then(async (res) => {
         const result = await res.json() as SubmissionList;
         if (!res.ok) throw new Error(result.error || "Could not load submissions.");
+        if(controller.signal.aborted)return;
         setSubmissions(result.submissions);
+        if(page>Math.max(1,Math.ceil(result.total/pageSize)))setPage(Math.max(1,Math.ceil(result.total/pageSize)));
         setTotal(result.total);
       })
       .catch((error: unknown) => {
@@ -78,39 +79,19 @@ export function AdminFeedbackManagement() {
   const selected = filtered.find((entry) => `${entry.kind}:${entry.id}` === selectedKey)
     ?? filtered[0] ?? null;
   const selectedId = selected ? `${selected.kind}:${selected.id}` : "";
-  useEffect(() => {
-    setEditor({ key: selectedId, status: selected?.status ?? "pending" });
-    setSaveError("");
-    setSaveMessage("");
-  }, [selectedId, selected?.status]);
-
-  const unsaved = selected !== null && editor.key === selectedId
-    && editor.status !== selected.status;
-  const save = async () => {
-    if (!selected || saving || !unsaved) return;
-    setSaving(true);
-    setSaveMessage("");
-    setSaveError("");
+  const save = async (status:SubmissionStatus) => {
+    if (!selected || loading || savingLock.current || status===selected.status) return;
+    savingLock.current=true;setSaving(true);setSaveMessage("");setSaveError("");
     try {
-      const response = await fetch("/api/admin/submissions", {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          kind: selected.kind, id: selected.id, status: editor.status,
-        }),
-      });
-      const result = await response.json() as { error?: string; status?: SubmissionStatus; reviewedAt?: number };
-      if (!response.ok) throw new Error(result.error || "Could not save changes.");
-      const updated = {
-        ...selected, status: result.status ?? editor.status,
-        reviewed_at: result.reviewedAt ?? Date.now(),
-      };
-      setSubmissions((items) => items.map((item) => item.id === selected.id && item.kind === selected.kind ? updated : item));
+      const response=await fetch("/api/admin/submissions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({kind:selected.kind,id:selected.id,status,expectedStatus:selected.status})});
+      const result=await response.json() as {error?:string;status?:SubmissionStatus;reviewedAt?:number};
+      if(!response.ok)throw Error(result.error||"Could not update review status.");
+      const updated={...selected,status:result.status??status,reviewed_at:result.reviewedAt??selected.reviewed_at};
+      setSubmissions(items=>items.map(item=>item.id===selected.id&&item.kind===selected.kind?updated:item));
       setSaveMessage("Review status saved.");
-    } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Could not save changes.");
-    } finally {
-      setSaving(false);
-    }
+      setRefresh(n=>n+1);
+    }catch(error){setSaveError(error instanceof Error?error.message:"Could not update review status.");setRefresh(n=>n+1);}
+    finally{savingLock.current=false;setSaving(false);}
   };
 
   return <section className={styles.section} aria-label="Feedback and Reports administration">
@@ -154,7 +135,7 @@ export function AdminFeedbackManagement() {
           {filtered.map((entry) => {
             const key = `${entry.kind}:${entry.id}`;
             return <button key={key} type="button" aria-pressed={selectedId === key}
-              className={styles.entry} onClick={() => { setSelectedKey(key); setMobileDetail(true); setSaveError(""); setSaveMessage(""); }}>
+              className={styles.entry} disabled={saving||loading} onClick={() => { setSelectedKey(key); setMobileDetail(true); setSaveError(""); setSaveMessage(""); }}>
               <span className={styles.entryTop}><strong>{SUBMISSION_KIND_LABELS[entry.kind]}</strong><small>{dateLabel(entry.submitted_at)}</small></span>
               <span className={styles.entryBody}>{entry.message}</span>
               <span className={styles.entryMeta}>{entry.player_name} · {SUBMISSION_STATUS_LABELS[entry.status]}{entry.card_id ? ` · ${entry.card_id}` : ""}</span>
@@ -182,18 +163,14 @@ export function AdminFeedbackManagement() {
           <h4>Player message</h4>
           <p className={styles.message}>{selected.message}</p>
           <label className={styles.editorField}>Review status
-            <select value={editor.key === selectedId ? editor.status : selected.status}
-              disabled={saving} onChange={(e) => setEditor((v) => ({ ...v, status: e.target.value as SubmissionStatus }))}>
+            <select value={selected.status}
+              disabled={saving||loading} onChange={(e) => void save(e.target.value as SubmissionStatus)}>
               {SUBMISSION_STATUSES.map((status) => <option key={status} value={status}>{SUBMISSION_STATUS_LABELS[status]}</option>)}
             </select>
           </label>
           {saveError && <p className={styles.error} role="alert">{saveError}</p>}
           {saveMessage && <p className={styles.saved} role="status">{saveMessage}</p>}
-          <div className={styles.actions}>
-            <button type="button" disabled={!unsaved || saving}
-              onClick={() => void save()}>{saving ? "Saving…" : "Save review"}</button>
-            <button type="button" disabled={!unsaved || saving} onClick={() => setEditor({ key: selectedId, status: selected.status })}>Discard edits</button>
-          </div>
+          {saving&&<p role="status">Saving review status…</p>}
         </> : <div className={styles.emptyDetail}>Select a submission to review its details and status.</div>}
       </Surface>
     </div>

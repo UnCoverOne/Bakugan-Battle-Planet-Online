@@ -541,6 +541,7 @@ export async function resetAccountData(
   userId: string,
   scope: "all" | "decks" | "history" | "settings" | "profile" | "achievements",
   profile?: { displayName: string; faction: string },
+  additionalStatements: D1PreparedStatement[] = [],
 ) {
   await ensureAccountDataSchema(db);
   if (scope !== "all") await migrateLegacyAccountSnapshot(db, userId);
@@ -557,6 +558,7 @@ export async function resetAccountData(
       db.prepare("DELETE FROM user_match_history WHERE user_id = ?").bind(userId),
       db.prepare("DELETE FROM user_data WHERE user_id = ?").bind(userId),
       bumpResetVersion,
+      ...additionalStatements,
     ]);
     return;
   }
@@ -575,6 +577,7 @@ export async function resetAccountData(
         "INSERT INTO user_data_entities (user_id, entity_type, entity_id, revision, data_json, deleted_at, updated_at) VALUES (?, 'preferences', 'main', 1, ?, NULL, ?) ON CONFLICT(user_id, entity_type, entity_id) DO UPDATE SET revision = revision + 1, data_json = excluded.data_json, deleted_at = NULL, updated_at = excluded.updated_at",
       ).bind(userId, preferences, now),
       bumpResetVersion,
+      ...additionalStatements,
     ]);
     return;
   }
@@ -588,6 +591,7 @@ export async function resetAccountData(
         ).bind(userId, JSON.stringify(historyReset!.updatedPreferences), now),
       ] : []),
       bumpResetVersion,
+      ...additionalStatements,
     ]);
     return;
   }
@@ -624,6 +628,7 @@ export async function resetAccountData(
         "INSERT INTO user_data_entities (user_id, entity_type, entity_id, revision, data_json, deleted_at, updated_at) VALUES (?, 'profile', 'main', 1, ?, NULL, ?) ON CONFLICT(user_id, entity_type, entity_id) DO UPDATE SET revision = revision + 1, data_json = excluded.data_json, deleted_at = NULL, updated_at = excluded.updated_at",
       ).bind(userId, JSON.stringify(updatedProfile), now),
       bumpResetVersion,
+      ...additionalStatements,
     ]);
     return;
   }
@@ -643,12 +648,13 @@ export async function resetAccountData(
   ]);
 }
 
-export async function deleteAccountData(db: AccountDatabase, userId: string) {
+export async function deleteAccountData(db: AccountDatabase, userId: string, additionalStatements: D1PreparedStatement[] = []) {
   await ensureAccountDataSchema(db);
   await db.batch([
     db.prepare("DELETE FROM user_data_entities WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM user_match_history WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM user_data WHERE user_id = ?").bind(userId),
+    ...additionalStatements,
   ]);
 }
 

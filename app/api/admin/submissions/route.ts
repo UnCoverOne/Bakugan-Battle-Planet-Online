@@ -76,10 +76,12 @@ export async function POST(request: Request) {
     const db = await ensureSubmissionTables(await getDatabase());
     await enforceD1RateLimit(db, `admin-submissions:${admin.id}:${requestClientKey(request)}`, 60, 60_000);
     const table = kind === "question" ? "ruling_requests" : "feedback_reports";
-    const existing = await db.prepare(`SELECT id, status FROM ${table} WHERE id = ?`).bind(id).first<{ id: string; status: string }>();
+    const existing = await (kind==="question"?db.prepare(`SELECT id,status FROM ${table} WHERE id=?`).bind(id):db.prepare(`SELECT id,status FROM ${table} WHERE id=? AND kind=?`).bind(id,kind)).first<{ id: string; status: string }>();
     if (!existing) return json({ error: "This submission no longer exists." }, 404);
     const review = await db.prepare("SELECT status FROM submission_reviews WHERE kind = ? AND submission_id = ?").bind(kind,id).first<{status:string}>();
     const priorStatus = review?.status ?? (kind==="question"?(existing.status==="published"||existing.status==="answered"?"resolved":existing.status==="withdrawn"?"closed":"pending"):existing.status==="reviewed"?"in_review":existing.status);
+    if(body.expectedStatus!==undefined&&body.expectedStatus!==priorStatus)return json({error:"Review status changed. Reload and retry."},409);
+    if(priorStatus===status)return json({id,kind,status});
     await ensureAuditSchema(db);
     const now = Date.now();
     const sourceStatus = sourceSubmissionStatus(kind, status);

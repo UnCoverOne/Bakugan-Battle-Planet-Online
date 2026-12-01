@@ -10,7 +10,6 @@ import {
   type AccountRole,
 } from "../../../lib/account-server";
 import {
-  accountDataStatsByUser,
   deleteAccountData,
   resetAccountData,
 } from "../../../lib/account-data-server";
@@ -66,46 +65,34 @@ const json = (value: unknown, status = 200) => Response.json(value, {
   headers: { "cache-control": "no-store" },
 });
 
-async function listUsers(db: AccountDatabase) {
+async function listUsers(db: AccountDatabase, params: URLSearchParams) {
   await ensureSocialVisibilitySchema(db);
-  const [usersResult, rolesResult, stats] = await Promise.all([
-    db.prepare(
-      "SELECT users.id, users.email, users.display_name, users.faction, users.created_at, users.updated_at, account_bans.reason AS ban_reason, account_bans.banned_at, CASE WHEN social_hidden_accounts.user_id IS NULL THEN 0 ELSE 1 END AS social_hidden FROM users LEFT JOIN account_bans ON account_bans.user_id = users.id LEFT JOIN social_hidden_accounts ON social_hidden_accounts.user_id = users.id ORDER BY users.created_at DESC",
-    ).all(),
-    db.prepare("SELECT user_id, role FROM account_roles ORDER BY role").all(),
-    accountDataStatsByUser(db),
-  ]);
-  const rolesByUser = new Map<string, string[]>();
-  for (const row of rolesResult.results ?? []) {
-    const roles = rolesByUser.get(String(row.user_id)) ?? [];
-    roles.push(String(row.role));
-    rolesByUser.set(String(row.user_id), roles);
-  }
-  const bootstrapAdministratorId = await getBootstrapAdministratorUserId();
-  return (usersResult.results ?? []).map((row: Record<string, unknown>) => {
-    const roles = rolesByUser.get(String(row.id)) ?? [];
-    if (bootstrapAdministratorId && row.id === bootstrapAdministratorId && !roles.includes("administrator")) {
-      roles.unshift("administrator");
-    }
-    const accountStats = stats.get(String(row.id)) ?? { deckCount: 0, matchCount: 0, updatedAt: 0 };
-    return {
-      id: row.id,
-      email: row.email,
-      displayName: row.display_name,
-      faction: row.faction,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      dataUpdatedAt: accountStats.updatedAt,
-      roles,
-      protected: Boolean(bootstrapAdministratorId && row.id === bootstrapAdministratorId),
-      banned: Boolean(row.banned_at),
-      socialHidden: Boolean(row.social_hidden),
-      bannedAt: row.banned_at,
-      banReason: row.ban_reason ?? "",
-      deckCount: accountStats.deckCount,
-      matchCount: accountStats.matchCount,
-    };
-  });
+  const bootstrap=await getBootstrapAdministratorUserId();
+  const filters:string[]=[], values:(string|number)[]=[];
+  const id=params.get("id"), query=params.get("q")?.trim().toLowerCase().slice(0,200);
+  if(id){filters.push("users.id=?");values.push(id);}
+  if(query){filters.push("(instr(lower(users.display_name),?)>0 OR instr(lower(users.email),?)>0 OR instr(lower(users.id),?)>0)");values.push(query,query,query);}
+  const role=params.get("role");
+  if(role==="player"){filters.push("NOT EXISTS (SELECT 1 FROM account_roles ar WHERE ar.user_id=users.id) AND users.id<>?");values.push(bootstrap??"");}
+  else if(role==="administrator"){filters.push("(EXISTS (SELECT 1 FROM account_roles ar WHERE ar.user_id=users.id AND ar.role='administrator') OR users.id=?)");values.push(bootstrap??"");}
+  else if(role==="moderator"){filters.push("EXISTS (SELECT 1 FROM account_roles ar WHERE ar.user_id=users.id AND ar.role='moderator')");}
+  const status=params.get("status"),visibility=params.get("visibility");
+  if(status==="Banned"||status==="Active")filters.push("account_bans.user_id IS "+(status==="Banned"?"NOT NULL":"NULL"));
+  if(visibility==="Hidden"||visibility==="Visible")filters.push("social_hidden_accounts.user_id IS "+(visibility==="Hidden"?"NOT NULL":"NULL"));
+  const from=" FROM users LEFT JOIN account_bans ON account_bans.user_id=users.id LEFT JOIN social_hidden_accounts ON social_hidden_accounts.user_id=users.id";
+  const where=filters.length?" WHERE "+filters.join(" AND "):"";
+  const sort=params.get("sort"),order=sort==="Name"?"users.display_name COLLATE NOCASE ASC":sort==="Name Z–A"?"users.display_name COLLATE NOCASE DESC":sort==="Oldest"?"users.created_at ASC":"users.created_at DESC";
+  const pageSize=40;
+  const count=await db.prepare("SELECT COUNT(*) AS count"+from+where).bind(...values).first<{count:number}>();
+  const total=Number(count?.count??0);
+  const page=Math.min(Math.max(1,Math.ceil(total/pageSize)),Math.max(1,Math.floor(Number(params.get("page"))||1)));
+  const records=await db.prepare("SELECT users.id, users.email, users.display_name, users.faction, users.created_at, users.updated_at, account_bans.reason AS ban_reason, account_bans.banned_at, CASE WHEN social_hidden_accounts.user_id IS NULL THEN 0 ELSE 1 END AS social_hidden, (SELECT group_concat(ar.role, ',') FROM account_roles ar WHERE ar.user_id=users.id) AS roles"+from+where+" ORDER BY "+order+", users.id ASC LIMIT ? OFFSET ?").bind(...values,pageSize,(page-1)*pageSize).all();
+  return {users:(records.results??[]).map(row=>{
+    const roles=String(row.roles??"").split(",").filter(Boolean);
+    const protectedAccount=Boolean(bootstrap&&row.id===bootstrap);
+    if(protectedAccount&&!roles.includes("administrator"))roles.unshift("administrator");
+    return {id:row.id,email:row.email,displayName:row.display_name,faction:row.faction,createdAt:row.created_at,updatedAt:row.updated_at,roles,protected:protectedAccount,banned:row.banned_at!=null,socialHidden:Boolean(row.social_hidden),banReason:row.ban_reason??""};
+  }),total,page,pageSize,roles:ACCOUNT_ROLES};
 }
 
 async function userById(db: AccountDatabase, userId: string) {
@@ -130,10 +117,10 @@ export async function GET(request: Request) {
     const db = await getDatabase();
     await ensureAdministrationSchema(db);
     const url = new URL(request.url);
-    const section = url.searchParams.get("section") ?? "overview";
+    const section = url.searchParams.get("section") ?? "users";
     const id = url.searchParams.get("id");
     const code = url.searchParams.get("code");
-    if (section === "users") return json({ users: await listUsers(db), roles: ACCOUNT_ROLES, correlationId });
+    if (section === "users") return json({ ...(await listUsers(db,url.searchParams)), correlationId });
     if (section === "cards") {
       await applyDatabaseCardOverrides(db);
       return json({ cards: CARDS, rollingSettings: listBakuganRollingSettings(), correlationId });
@@ -208,6 +195,7 @@ export async function POST(request: Request) {
       const role = String(body.role ?? "") as AccountRole;
       if (!ACCOUNT_ROLES.includes(role)) throw new ValidationError("Role is invalid.");
       const target=await assertMutableUser(db,userId);
+      if(userId===administrator.id&&role==="administrator"&&body.enabled===false)throw new AuthorizationError("You cannot revoke your own administrator role.");
       if(typeof body.enabled!=="boolean") throw new ValidationError("Role availability must be true or false.");
       const before=Boolean(await db.prepare("SELECT role FROM account_roles WHERE user_id=? AND role=?").bind(userId,role).first());
       if(before!==body.enabled) await db.batch([
@@ -236,14 +224,15 @@ export async function POST(request: Request) {
         userId,
         scope as "all" | "decks" | "history" | "settings" | "profile" | "achievements",
         { displayName: target.display_name, faction: target.faction },
+        [event],
       );
-      await event.run();
       return json({ ok: true, correlationId });
     }
 
     if (action === "ban-user") {
       const userId = String(body.userId ?? "");
       const target=await assertMutableUser(db,userId);
+      if(userId===administrator.id)throw new AuthorizationError("You cannot ban your own account.");
       const reason = String(body.reason ?? "").trim().slice(0, 500);
       if(!reason) throw new ValidationError("A ban reason is required.");
       const before=await db.prepare("SELECT reason FROM account_bans WHERE user_id=?").bind(userId).first<{reason:string}>();
@@ -266,9 +255,9 @@ export async function POST(request: Request) {
     if (action === "delete-user") {
       const userId = String(body.userId ?? "");
       const target=await assertMutableUser(db,userId);
+      if(userId===administrator.id)throw new AuthorizationError("You cannot delete your own account.");
       const event=await accountAudit(target,"Deleted account",{exists:true},{exists:false});
-      await deleteAccountData(db, userId);
-      await db.batch([
+      await deleteAccountData(db, userId, [
         db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM account_roles WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM account_bans WHERE user_id = ?").bind(userId),
