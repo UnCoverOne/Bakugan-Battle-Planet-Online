@@ -41,6 +41,7 @@ import {
   captureBoardCardFinalizeSnapshot,
 } from "./boardCardFinalizePresentation";
 import gameStyles from "./GameScreen.module.css";
+import { Playmat } from "./Playmat";
 import discardStyles from "./DiscardPileLayer.module.css";
 import coreStyles from "./HeldBakuCoreZone.module.css";
 import finalizeStyles from "./BoardCardFinalizePresentation.module.css";
@@ -789,6 +790,7 @@ export function GameScreen({
   match,
   playerId,
   presentationMode = "live",
+  playmatId,
   zoneCounts = EMPTY_ZONE_COUNTS,
 }: {
   onExit?: () => void;
@@ -797,6 +799,7 @@ export function GameScreen({
   match?: MatchState | null;
   playerId?: string;
   presentationMode?: "live" | "replay";
+  playmatId?: string;
   zoneCounts?: GameScreenZoneCounts;
 }) {
   const [pendingEnergyCardId, setPendingEnergyCardId] = useState("");
@@ -993,6 +996,7 @@ export function GameScreen({
         data-presentation-mode={presentationMode}
       >
         <div className={styles.playArea} data-gameplay-surface="true" aria-label="Game play area">
+          <Playmat playmatId={playmatId} />
           <svg
             className={styles.hexGrid}
             viewBox={`0 0 ${GRID_WIDTH} ${GRID_HEIGHT}`}

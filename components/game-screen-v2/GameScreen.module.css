@@ -904,22 +904,9 @@
 
 /* Midnight/Pyrus board foundation — visual rules only. */
 .screen {
-  background: radial-gradient(ellipse at center, var(--bb-panel) 0%, var(--bb-page) 66%, var(--bb-black) 100%);
+  background: var(--bb-black);
   color: var(--bb-text);
   font-family: var(--bb-font-interface);
-}
-.playArea {
-  background: radial-gradient(ellipse at center, var(--bb-page) 0%, transparent 64%), linear-gradient(180deg, var(--bb-panel) 0%, var(--bb-nav) 50%, var(--bb-panel) 100%);
-  outline: 1px solid var(--bb-border-hover);
-  box-shadow: 0 0 0 4px var(--bb-black), 0 0 0 5px var(--bb-border), 0 18px 48px #0008;
-}
-.playArea::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(90deg, var(--bb-pyrus), transparent 28%) top left / 100% 2px no-repeat,
-              linear-gradient(270deg, var(--bb-pyrus), transparent 28%) bottom right / 100% 2px no-repeat;
 }
 .hexGrid polygon {
   fill: none;
@@ -982,6 +969,5 @@
   font-family: var(--bb-font-content);
 }
 @media (max-width:760px) and (orientation:portrait) {
-  .playArea { outline: none; box-shadow: none; }
   .zoneLabel { font-size: clamp(.42rem, 1.65vw, .65rem); letter-spacing: 0; }
 }
