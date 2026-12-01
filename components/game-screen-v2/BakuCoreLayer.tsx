@@ -12,7 +12,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {useReducedMotion} from "../application/useReducedMotion";
-import { HEX_CELLS, type CoreType, type MatchState } from "../../lib/game";
+import type { CoreType, MatchState } from "../../lib/game";
+import { GRID_WIDTH, GRID_HEIGHT, MATRIX_CORE_SIZE, MATRIX_VIEW_BOX, cellPosition, matrixDisplayPoint } from "./hideMatrixGeometry";
 import {
   allRollTargetsSelected,
   availableRollTargets,
@@ -30,18 +31,10 @@ import styles from "./BakuCoreLayer.module.css";
 import { matchCommandHeaders, readMatchStore } from "./matchStore";
 import {
   orientMatrixPath,
-  orientMatrixPoint,
   playerUsesOppositeMatrixPerspective,
 } from "./matrixPerspectiveState";
 
-const GRID_WIDTH = 1800;
-const GRID_HEIGHT = 1000;
-const GRID_CENTER_X = GRID_WIDTH / 2;
-const GRID_CENTER_Y = GRID_HEIGHT / 2;
-const HEX_RADIUS = 52 * 0.8;
-const HEX_HEIGHT = Math.sqrt(3) * HEX_RADIUS;
-const HEX_X_STEP = HEX_RADIUS * 1.5;
-const MATRIX_CORE_SIZE = 80;
+
 // The trace draws first, then remains on-screen long enough to read both
 // outcome labels before the detailed result dialog replaces it.
 const ROLL_TRACE_DURATION_MS = 4600;
@@ -56,6 +49,7 @@ const CORE_BACK_ART: Record<CoreType, string> = {
 
 type PortalTargets = {
   playArea: HTMLElement | null;
+  matrixRegion: HTMLElement | null;
   actionSlot: HTMLElement | null;
 };
 
@@ -68,17 +62,9 @@ type TransferGeometry = {
 
 const EMPTY_TARGETS: PortalTargets = {
   playArea: null,
+  matrixRegion: null,
   actionSlot: null,
 };
-
-function cellPosition(cellId: string, oppositePerspective = false) {
-  const cell = HEX_CELLS.find((candidate) => candidate.id === cellId);
-  if (!cell) return null;
-  return orientMatrixPoint({
-    x: GRID_CENTER_X + cell.q * HEX_X_STEP,
-    y: GRID_CENTER_Y + (cell.r + cell.q / 2) * HEX_HEIGHT,
-  }, oppositePerspective, GRID_WIDTH, GRID_HEIGHT);
-}
 
 function rollTracePath(points: readonly { x: number; y: number }[]) {
   if (points.length < 2) return "";
@@ -134,7 +120,7 @@ function RollTraceLayer({
   return (
     <svg
       className={styles.rollTraceLayer}
-      viewBox={`0 0 ${GRID_WIDTH} ${GRID_HEIGHT}`}
+      viewBox={MATRIX_VIEW_BOX}
       preserveAspectRatio="xMidYMid meet"
       role="img"
       aria-label="Animated Bakugan roll paths"
@@ -202,7 +188,7 @@ function RollTraceLayer({
 
 
 function samePortalTargets(previous: PortalTargets, next: PortalTargets) {
-  return previous.playArea === next.playArea && previous.actionSlot === next.actionSlot;
+  return previous.playArea === next.playArea && previous.matrixRegion === next.matrixRegion && previous.actionSlot === next.actionSlot;
 }
 
 function sameTransferGeometry(previous: TransferGeometry | null, next: TransferGeometry) {
@@ -273,17 +259,12 @@ function CoreTransferSprite({
 
         const scaleX = playArea.clientWidth / playRect.width;
         const scaleY = playArea.clientHeight / playRect.height;
-        const matrixScale = window.innerWidth <= 760
-          && window.matchMedia("(orientation: portrait)").matches
-          ? 1.4
-          : 1;
-        const scaledSource = {
-          x: GRID_CENTER_X + (source.x - GRID_CENTER_X) * matrixScale,
-          y: GRID_CENTER_Y + (source.y - GRID_CENTER_Y) * matrixScale,
-        };
+        const region = playArea.querySelector<HTMLElement>('[data-hide-matrix-region="true"]');
+        if (!region) return;
+        const mapped = matrixDisplayPoint(source, region.clientWidth, region.clientHeight);
         const next = {
-          sourceX: scaledSource.x / GRID_WIDTH * playArea.clientWidth,
-          sourceY: scaledSource.y / GRID_HEIGHT * playArea.clientHeight,
+          sourceX: region.offsetLeft + mapped.x,
+          sourceY: region.offsetTop + mapped.y,
           destinationX: (targetRect.left + targetRect.width / 2 - playRect.left) * scaleX,
           destinationY: (targetRect.top + targetRect.height / 2 - playRect.top) * scaleY,
         };
@@ -292,6 +273,7 @@ function CoreTransferSprite({
         if (!resizeObserver && typeof ResizeObserver !== "undefined") {
           resizeObserver = new ResizeObserver(measure);
           resizeObserver.observe(playArea);
+          resizeObserver.observe(region);
           resizeObserver.observe(target);
         }
       });
@@ -392,6 +374,7 @@ export function BakuCoreLayer({
           playArea: document.querySelector<HTMLElement>(
             '[data-gameplay-surface="true"]',
           ),
+          matrixRegion: document.querySelector<HTMLElement>('[data-gameplay-surface="true"] [data-hide-matrix-region="true"]'),
           actionSlot: document.querySelector<HTMLElement>(
             '[aria-label="Available player actions"] [data-slot="primary"]',
           ),
@@ -535,11 +518,11 @@ export function BakuCoreLayer({
 
   return (
     <>
-      {targets.playArea && createPortal(
+      {targets.matrixRegion && createPortal(
         <>
           <svg
             className={styles.matrixLayer}
-            viewBox={`0 0 ${GRID_WIDTH} ${GRID_HEIGHT}`}
+            viewBox={MATRIX_VIEW_BOX}
             preserveAspectRatio="xMidYMid meet"
             aria-label="BakuCores in the Hide Matrix"
             data-perspective={oppositePerspective ? "opposite" : "local"}
@@ -587,6 +570,11 @@ export function BakuCoreLayer({
               playbackRate={rate}
             />
           ) : null}
+        </>,
+        targets.matrixRegion,
+      )}
+      {targets.playArea && createPortal(
+        <>
           {match && preparedTransferCells.length ? (
             <div className={styles.transferLayer} aria-hidden="true">
               {preparedTransferCells.map((cell) => (

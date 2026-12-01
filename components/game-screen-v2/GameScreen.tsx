@@ -42,21 +42,14 @@ import {
 } from "./boardCardFinalizePresentation";
 import gameStyles from "./GameScreen.module.css";
 import { Playmat } from "./Playmat";
+import { LiveHideMatrix } from "./HideMatrix";
 import discardStyles from "./DiscardPileLayer.module.css";
 import coreStyles from "./HeldBakuCoreZone.module.css";
 import finalizeStyles from "./BoardCardFinalizePresentation.module.css";
 import { ResponsiveCardImage } from "./ResponsiveCardImage";
 
 const styles = { ...gameStyles, ...discardStyles, ...coreStyles, ...finalizeStyles };
-const GRID_WIDTH = 1800;
-const GRID_HEIGHT = 1000;
-const GRID_CENTER_X = GRID_WIDTH / 2;
-const GRID_CENTER_Y = GRID_HEIGHT / 2;
-const HEX_RADIUS = 52 * 0.8;
-const HEX_HEIGHT = Math.sqrt(3) * HEX_RADIUS;
-const HEX_X_STEP = HEX_RADIUS * 1.5;
-const COLUMN_RADIUS = Math.ceil(GRID_WIDTH / (HEX_X_STEP * 2)) + 2;
-const ROW_RADIUS = Math.ceil(GRID_HEIGHT / (HEX_HEIGHT * 2)) + 3;
+
 const CARD_BACK_ART = "/assets/card-back.png";
 const ENERGY_SYMBOL_ART = "/assets/symbols/energy.svg";
 const CARD_PREVIEW_CLEAR_EVENT = "bbp-card-preview-clear";
@@ -94,35 +87,6 @@ const OPPONENT_CARD_STACK_ZONES: readonly CardStackZoneDefinition[] = [
   { kind: "deck", lines: ["Deck"] },
   { kind: "discard-pile", lines: ["Discard", "Pile"] },
 ];
-
-function hexPoints(cx: number, cy: number) {
-  return Array.from({ length: 6 }, (_, index) => {
-    const angle = index * Math.PI / 3;
-    return `${cx + Math.cos(angle) * HEX_RADIUS},${cy + Math.sin(angle) * HEX_RADIUS}`;
-  }).join(" ");
-}
-
-const HEX_GRID = Array.from(
-  { length: COLUMN_RADIUS * 2 + 1 },
-  (_, columnIndex) => columnIndex - COLUMN_RADIUS,
-).flatMap((q) => Array.from(
-  { length: ROW_RADIUS * 2 + 1 },
-  (_, rowIndex) => rowIndex - ROW_RADIUS,
-).map((r) => {
-  const cx = GRID_CENTER_X + q * HEX_X_STEP;
-  const cy = GRID_CENTER_Y + (r + q / 2) * HEX_HEIGHT;
-  return {
-    key: `${q}:${r}`,
-    cx,
-    cy,
-    points: hexPoints(cx, cy),
-  };
-})).filter((hex) => (
-  hex.cx >= -HEX_RADIUS
-  && hex.cx <= GRID_WIDTH + HEX_RADIUS
-  && hex.cy >= -HEX_HEIGHT
-  && hex.cy <= GRID_HEIGHT + HEX_HEIGHT
-));
 
 function ownerLabel(owner: ZoneOwner) {
   return owner === "player" ? "Your" : "Opponent";
@@ -997,27 +961,7 @@ export function GameScreen({
       >
         <div className={styles.playArea} data-gameplay-surface="true" aria-label="Game play area">
           <Playmat playmatId={playmatId} />
-          <svg
-            className={styles.hexGrid}
-            viewBox={`0 0 ${GRID_WIDTH} ${GRID_HEIGHT}`}
-            preserveAspectRatio="xMidYMid meet"
-            aria-hidden="true"
-          >
-            <defs>
-              <radialGradient id="game-screen-hex-fade" cx="50%" cy="50%" r="70%">
-                <stop offset="0%" stopColor="white" stopOpacity="0.9" />
-                <stop offset="38%" stopColor="white" stopOpacity="0.72" />
-                <stop offset="59%" stopColor="white" stopOpacity="0.3" />
-                <stop offset="80%" stopColor="black" stopOpacity="0" />
-              </radialGradient>
-              <mask id="game-screen-hex-mask">
-                <rect width={GRID_WIDTH} height={GRID_HEIGHT} fill="url(#game-screen-hex-fade)" />
-              </mask>
-            </defs>
-            <g mask="url(#game-screen-hex-mask)">
-              {HEX_GRID.map((hex) => <polygon key={hex.key} points={hex.points} />)}
-            </g>
-          </svg>
+          <LiveHideMatrix />
 
           <PlayerZoneLayout
             owner="opponent"

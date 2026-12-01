@@ -465,11 +465,11 @@ export type MatchState = {
   log: MatchLogEntry[];
 };
 
-// Radius-four axial board: a true hexagon containing 61 legal cells.
-// Existing radius-three cell IDs stay stable so saved matches remain compatible.
-export const HEX_CELLS = Array.from({ length: 9 }, (_, qIndex) => qIndex - 4).flatMap((q) =>
-  Array.from({ length: 9 }, (_, rIndex) => rIndex - 4)
-    .filter((r) => Math.max(Math.abs(q), Math.abs(r), Math.abs(-q - r)) <= 4)
+// Stable axial IDs preserve every previously valid position.
+export const HIDE_MATRIX_RADIUS = 5;
+export const HEX_CELLS = Array.from({ length: HIDE_MATRIX_RADIUS * 2 + 1 }, (_, qIndex) => qIndex - HIDE_MATRIX_RADIUS).flatMap((q) =>
+  Array.from({ length: HIDE_MATRIX_RADIUS * 2 + 1 }, (_, rIndex) => rIndex - HIDE_MATRIX_RADIUS)
+    .filter((r) => Math.max(Math.abs(q), Math.abs(r), Math.abs(-q - r)) <= HIDE_MATRIX_RADIUS)
     .map((r) => ({ id: `h${q + 3}-${r + 3}`, q, r })),
 );
 export const CENTER_CELL = "h3-3";

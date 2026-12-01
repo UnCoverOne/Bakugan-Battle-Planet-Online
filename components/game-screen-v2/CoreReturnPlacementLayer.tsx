@@ -1,9 +1,8 @@
 "use client";
 
-import { OriginalImage } from "@/components/media/OriginalImage";
 import { BakuCoreArt } from "@/components/bakucore/BakuCoreArt";
 
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { HEX_CELLS, type CoreType, type MatchState } from "../../lib/game";
 import {
   legalCoreReturnCells,
@@ -11,6 +10,7 @@ import {
 } from "../../lib/coreReturns";
 import { dispatchLocalGameAction } from "../../lib/engine/local-command-dispatcher";
 import { CorePlacementMatrix } from "./CorePlacementMatrix";
+import { MatrixPlacementCell } from "./MatrixPlacementCell";
 import {
   matchCommandHeaders,
   publishMatch,
@@ -111,27 +111,10 @@ export function CoreReturnPlacementLayer({
             const placement = match.placements.find((candidate) => (
               candidate.cell === cell.id && !candidate.attachedTo
             ));
-            const available = mine && Boolean(selectedCoreId) && legal.includes(cell.id);
-            const position = {
-              "--q": oppositePerspective ? -cell.q : cell.q,
-              "--r": oppositePerspective ? -cell.r : cell.r,
-            } as CSSProperties;
-            return (
-              <button
-                type="button"
-                key={cell.id}
-                className={styles.cell}
-                style={position}
-                disabled={!available}
-                data-occupied={Boolean(placement)}
-                data-legal={available}
-                onClick={() => void submit(selectedCoreId, cell.id)}
-              >
-                {placement
-                  ? <OriginalImage src={CORE_BACK_ART[placement.core.type]} alt="Face-down BakuCore" width="104" height="90" />
-                  : <span>{available ? "+" : ""}</span>}
-              </button>
-            );
+            const available = mine && !busy && Boolean(selectedCoreId) && legal.includes(cell.id);
+            return <MatrixPlacementCell key={cell.id} cellId={cell.id} oppositePerspective={oppositePerspective}
+              available={available} art={placement ? CORE_BACK_ART[placement.core.type] : undefined}
+              onSelect={() => void submit(selectedCoreId, cell.id)} />;
           })}
         </CorePlacementMatrix>
         <aside className={styles.order}>

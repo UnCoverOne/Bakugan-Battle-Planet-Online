@@ -284,13 +284,7 @@
 
 
 
-@media (max-width: 760px) and (orientation: portrait) {
-  .matrixLayer,
-  .rollTraceLayer {
-    transform: scale(1.4);
-    transform-origin: center;
-  }
-}
+
 
 /* Matrix foundation — retain original SVG geometry and interaction targets. */
 .matrixCore { filter: drop-shadow(0 2px 3px #0008); }
@@ -312,3 +306,20 @@
 .rollActionButton:not(:disabled):hover { background: var(--bb-pyrus-hover); }
 .rollActionButton:focus-visible { outline: 2px solid var(--bb-focus); outline-offset: 2px; }
 .rollActionButton:disabled { opacity: .65; }
+
+/* Matrix region owns scaling; paths may extend outside it. */
+.matrixCore { pointer-events:none; }
+.matrixCoreSelectable { pointer-events:all; }
+.rollTraceVeil { fill:#000; opacity:.26; }
+.rollTraceTarget { fill:none; stroke:rgb(var(--trace-color)); }
+.rollTraceGlow { fill:none; stroke:rgb(var(--trace-color)); opacity:.18; stroke-linecap:round; }
+.rollTracePath { fill:none; stroke:rgb(var(--trace-color)); stroke-linecap:round; stroke-dasharray:1; animation:matrix-trace-draw var(--roll-trace-draw-duration) ease-out both; }
+.rollTraceEndpoint { fill:rgb(var(--trace-color)); stroke:#fff; }
+.rollTraceLabel { fill:#fff; stroke:#10151c; paint-order:stroke; font-size:24px; font-weight:700; }
+@keyframes matrix-trace-draw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+.transferCore { visibility:hidden; }
+.transferCore[data-active="true"] { visibility:visible; animation:core-transfer var(--core-transfer-duration) ease-in-out both; }
+@media (prefers-reduced-motion:reduce) {
+  .rollTracePath { animation:none; }
+  .transferCore[data-active="true"] { animation-duration:1ms; }
+}

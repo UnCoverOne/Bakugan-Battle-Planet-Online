@@ -1,13 +1,13 @@
 "use client";
 
-import { OriginalImage } from "@/components/media/OriginalImage";
 import { BakuCoreArt } from "@/components/bakucore/BakuCoreArt";
 
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { HEX_CELLS, legalPlacementCells, type CoreType, type MatchState } from "../../lib/game";
 import { dispatchLocalGameAction } from "../../lib/engine/local-command-dispatcher";
 import { writeCoordinatedMatch } from "./MatchStateCoordinator";
 import { CorePlacementMatrix } from "./CorePlacementMatrix";
+import { MatrixPlacementCell } from "./MatrixPlacementCell";
 import { matchCommandHeaders, readMatchStore } from "./matchStore";
 import { playerUsesOppositeMatrixPerspective } from "./matrixPerspectiveState";
 import styles from "./CorePlacementLayer.module.css";
@@ -97,14 +97,10 @@ export function CorePlacementLayer({
       <CorePlacementMatrix label="Face-down BakuCore matrix" oppositePerspective={oppositePerspective}>
         {HEX_CELLS.map((cell) => {
           const placement = match.placements.find((candidate) => candidate.cell === cell.id);
-          const available = mine && Boolean(selectedCoreId) && legal.includes(cell.id);
-          const position = {
-            "--q": oppositePerspective ? -cell.q : cell.q,
-            "--r": oppositePerspective ? -cell.r : cell.r,
-          } as CSSProperties;
-          return <button type="button" key={cell.id} className={styles.cell} style={position} disabled={!available} data-occupied={Boolean(placement)} data-legal={available} onClick={() => void submit(selectedCoreId, cell.id)}>
-            {placement ? <OriginalImage src={CORE_BACK_ART[placement.core.type]} alt="Face-down BakuCore" width="104" height="90" /> : <span>{available ? "+" : ""}</span>}
-          </button>;
+          const available = mine && !busy && Boolean(selectedCoreId) && legal.includes(cell.id);
+            return <MatrixPlacementCell key={cell.id} cellId={cell.id} oppositePerspective={oppositePerspective}
+              available={available} art={placement ? CORE_BACK_ART[placement.core.type] : undefined}
+              onSelect={() => void submit(selectedCoreId, cell.id)} />;
         })}
       </CorePlacementMatrix>
       <aside className={styles.order}><strong>PLACEMENT ORDER</strong>{match.log.filter((entry) => entry.kind === "game").slice(-8).reverse().map((entry) => <p key={entry.id}>{entry.message}</p>)}</aside>
