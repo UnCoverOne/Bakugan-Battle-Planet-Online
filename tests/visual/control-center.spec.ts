@@ -11,6 +11,14 @@ test("authorized Control Center navigation stays in one row on wide and narrow s
   expect(rects.every(r=>r.width>0&&r.x>=0&&r.right<=width+1&&Math.abs(r.y-rects[0].y)<1)).toBe(true);
   for(const label of labels)await expect(nav.getByRole("link",{name:label,exact:true})).toBeVisible();
  }
+ const report=page.getByRole("button").filter({hasText:"Control Center fixture report"});
+ await expect(report).toBeVisible({timeout:30000});
+ await report.click();
+ await page.getByLabel("Review status").selectOption("in_review");
+ await expect(page.getByText("Review status saved.")).toBeVisible();
+ const audit=await page.request.get("/api/admin/audit?category=Inbox&resource=f1000000-0000-4000-8000-000000000001");
+ expect(audit.ok()).toBe(true);
+ expect((await audit.json()).events.some((event:{after?:{status?:string}})=>event.after?.status==="in_review")).toBe(true);
  for(const label of labels.slice(1)){
   await nav.getByRole("link",{name:label,exact:true}).click();
   await expect(nav.getByRole("link",{name:label,exact:true})).toHaveAttribute("aria-current","page");
