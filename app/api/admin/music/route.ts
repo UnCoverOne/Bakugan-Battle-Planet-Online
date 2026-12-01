@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     await requireAdministrator(request);
     const db = await getDatabase();
     const preview=new URL(request.url).searchParams.get("track");
-    if(preview)return musicTrackResponse(db,await getMusicBucket(),preview,request,true);
+    if(preview)return await musicTrackResponse(db,await getMusicBucket(),preview,request,true);
     return json({
       tracks: await listMusicTracks(db),
       settings: await getMusicSettings(db),

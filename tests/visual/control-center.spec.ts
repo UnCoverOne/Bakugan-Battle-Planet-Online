@@ -1,0 +1,23 @@
+import {test,expect} from "@playwright/test";
+test("authorized Control Center navigation stays in one row on wide and narrow screens",async({page,context,baseURL})=>{
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
+ await page.goto("/admin?tab=inbox");
+ const nav=page.getByRole("navigation",{name:"Administrator sections"});
+ await expect(nav.getByRole("link")).toHaveCount(6,{timeout:30000});
+ const labels=["Inbox","Decks","Ranked","Brawlers","Music","Audit"];
+ for(const width of [320,390,768,1440]){
+  await page.setViewportSize({width,height:900});
+  const rects=await nav.getByRole("link").evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,width:r.width};}));
+  expect(rects.every(r=>r.width>0&&r.x>=0&&r.right<=width+1&&Math.abs(r.y-rects[0].y)<1)).toBe(true);
+  for(const label of labels)await expect(nav.getByRole("link",{name:label,exact:true})).toBeVisible();
+ }
+ for(const label of labels.slice(1)){
+  await nav.getByRole("link",{name:label,exact:true}).click();
+  await expect(nav.getByRole("link",{name:label,exact:true})).toHaveAttribute("aria-current","page");
+ }
+ const users=await page.request.get("/api/admin?section=users&page=2");
+ expect(users.ok()).toBe(true);const data=await users.json();
+ expect(data.total).toBeGreaterThan(40);expect(data.page).toBe(2);expect(data.users.length).toBeLessThanOrEqual(40);
+ await context.clearCookies();
+ expect((await page.request.get("/api/admin?section=users")).ok()).toBe(false);
+});

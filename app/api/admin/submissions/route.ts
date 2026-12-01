@@ -85,20 +85,21 @@ export async function POST(request: Request) {
     await ensureAuditSchema(db);
     const now = Date.now();
     const sourceStatus = sourceSubmissionStatus(kind, status);
-    await db.batch([
+    const [changed]=await db.batch([
       kind === "question"
-        ? db.prepare("UPDATE ruling_requests SET status = ?, administrator_id = ?, updated_at = ? WHERE id = ?")
-          .bind(existing.status === "published" ? "published" : sourceStatus, admin.id, now, id)
-        : db.prepare("UPDATE feedback_reports SET status = ?, updated_at = ? WHERE id = ?")
-          .bind(sourceStatus, now, id),
+        ? db.prepare("UPDATE ruling_requests SET status = ?, administrator_id = ?, updated_at = ? WHERE id = ? AND status = ? AND COALESCE((SELECT status FROM submission_reviews WHERE kind=? AND submission_id=?),\'\')=?")
+          .bind(existing.status === "published" ? "published" : sourceStatus, admin.id, now, id,existing.status,kind,id,review?.status??"")
+        : db.prepare("UPDATE feedback_reports SET status = ?, updated_at = ? WHERE id = ? AND kind=? AND status=? AND COALESCE((SELECT status FROM submission_reviews WHERE kind=? AND submission_id=?),\'\')=?")
+          .bind(sourceStatus, now, id,kind,existing.status,kind,id,review?.status??""),
       db.prepare(`INSERT INTO submission_reviews (kind, submission_id, status, administrator_id, updated_at)
-        VALUES (?, ?, ?, ?, ?)
+        SELECT ?, ?, ?, ?, ? WHERE changes()>0
         ON CONFLICT(kind, submission_id) DO UPDATE SET
           status = excluded.status,
           administrator_id = excluded.administrator_id, updated_at = excluded.updated_at`)
         .bind(kind, id, status, admin.id, now),
-      ...(priorStatus===status?[]:[auditStatement(db,{actorId:admin.id,category:"Inbox",action:"Updated submission",resourceId:id,resourceName:`${kind} ${id}`,before:{status:priorStatus},after:{status}})]),
+      ...(priorStatus===status?[]:[auditStatement(db,{actorId:admin.id,category:"Inbox",action:"Updated submission",resourceId:id,resourceName:`${kind} ${id}`,before:{status:priorStatus},after:{status}},true)]),
     ]);
+    if(!changed.meta?.changes)return json({error:"Review status changed. Reload and retry."},409);
     return json({ id, kind, status, reviewedAt: now });
   } catch (error) {
     if (error instanceof RateLimitError) return Response.json(

@@ -227,7 +227,14 @@ function safeSourceName(value: string) {
   return name || "imported-track.opus";
 }
 
+async function cleanupPendingMusicObjects(db:AccountDatabase,bucket:R2Bucket){
+  await db.prepare("CREATE TABLE IF NOT EXISTS music_pending_object_deletions (object_key TEXT PRIMARY KEY NOT NULL)").run();
+  const pending=await db.prepare("SELECT object_key FROM music_pending_object_deletions LIMIT 25").all<{object_key:string}>();
+  for(const item of pending.results??[]){try{await bucket.delete(item.object_key);await db.prepare("DELETE FROM music_pending_object_deletions WHERE object_key=?").bind(item.object_key).run();}catch(error){console.warn("Music object cleanup pending",error);}}
+}
+
 async function cleanupStaleMusicUploads(db: AccountDatabase, bucket: R2Bucket) {
+  await cleanupPendingMusicObjects(db,bucket);
   const cutoff = Date.now() - MUSIC_UPLOAD_TTL_MS;
   const stale = await db.prepare("SELECT id FROM music_uploads WHERE created_at < ?").bind(cutoff).all<{ id: string }>();
   const ids = (stale.results ?? []).map((row) => row.id);
@@ -329,8 +336,7 @@ export async function deleteMusicTrack(db: AccountDatabase, bucket: R2Bucket, id
   await db.prepare("CREATE TABLE IF NOT EXISTS music_pending_object_deletions (object_key TEXT PRIMARY KEY NOT NULL)").run();
   const queue=row?.object_key?[db.prepare("INSERT OR IGNORE INTO music_pending_object_deletions (object_key) VALUES (?)").bind(row.object_key)]:[];
   await db.batch([statement,...(administratorId&&current?[auditStatement(db,{actorId:administratorId,category:"Music",action:"Deleted track",resourceId:id,resourceName:current.name,before:{...normalizeMetadata(current)},after:null},true)]:[]),...queue]);
-  const pending=await db.prepare("SELECT object_key FROM music_pending_object_deletions LIMIT 25").all<{object_key:string}>();
-  for(const item of pending.results??[]){try{await bucket.delete(item.object_key);await db.prepare("DELETE FROM music_pending_object_deletions WHERE object_key=?").bind(item.object_key).run();}catch(error){console.warn("Music object cleanup pending",error);}}
+  await cleanupPendingMusicObjects(db,bucket);
 }
 
 function parseRange(range: string | null, length: number) {
