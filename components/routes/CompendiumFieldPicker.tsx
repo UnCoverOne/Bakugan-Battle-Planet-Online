@@ -155,7 +155,7 @@ export function CompendiumFieldPicker({
           <button type="button" className={styles.apply} onClick={apply}>Apply{mode === "multi" && draft.length ? ` (${draft.length})` : ""}</button>
         </footer>
       </section>
-    </div>, document.body) : null;
+    </div>, triggerRef.current?.closest('dialog[open]') ?? document.body) : null;
   return <div className={styles.field}>
     <button type="button" ref={triggerRef} className={styles.trigger}
       onClick={openPicker} aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${selected.length ? selected.map(option => option.label).join(", ") : clearable ? "Any" : "Default"}`}>
@@ -195,7 +195,7 @@ export function CompendiumFieldPicker({
       </button>
       {tipOpen && typeof document !== "undefined" && createPortal(
         <div ref={tooltipRef} id={`${id}-help`} className={styles.tooltip} role="tooltip"
-          style={tooltipPosition ?? { visibility: "hidden" }}>{info}</div>, document.body)}
+          style={tooltipPosition ?? { visibility: "hidden" }}>{info}</div>, triggerRef.current?.closest('dialog[open]') ?? document.body)}
     </>}
     {dialog}
   </div>;

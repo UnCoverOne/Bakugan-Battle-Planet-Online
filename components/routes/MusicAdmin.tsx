@@ -20,6 +20,8 @@ import {
 } from "../../lib/music";
 import { ActionButton, Field, StatusChip, Surface } from "../design-system/primitives";
 import { useAppFields } from "../application/AppProvider";
+import { AdminModal } from "./AdminModal";
+import { LucideIcon } from "../design-system/LucideIcon";
 import styles from "./MusicAdmin.module.css";
 
 type MusicAdminPayload = {
@@ -117,6 +119,18 @@ export function MusicAdmin() {
   const [data, setData] = useState<MusicAdminPayload | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const confirmAction=useConfirmation();
+  const [panel,setPanel]=useState<"import"|"settings"|null>(null);
+  const [selected,setSelected]=useState("");
+  const [query,setQuery]=useState("");
+  const [categoryFilter,setCategoryFilter]=useState<MusicCategory|"all">("all");
+  const [availability,setAvailability]=useState("all");
+  const [sort,setSort]=useState("name");
+  const [preview,setPreview]=useState<string|null>(null);
+  const {settings:audioSettings}=useAppFields(["settings"]);
+  const audioRef=useRef<HTMLAudioElement>(null);
+  const previewTrack=data?.tracks.find(track=>track.id===preview);
+  useEffect(()=>{if(audioRef.current&&previewTrack)audioRef.current.volume=musicGain(audioSettings.musicVolume??55,audioSettings.masterVolume??100,previewTrack.gainDb)},[previewTrack,audioSettings]);
   const [source, setSource] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [artist, setArtist] = useState("");
@@ -217,6 +231,7 @@ export function MusicAdmin() {
       setArtist("");
       setIntenseLeadInSeconds(4);
       setProgress({ value: 0, label: "" });
+      setPanel(null);
       notifyMusicLibraryUpdated();
       await refresh();
     } catch (cause) {
@@ -232,8 +247,8 @@ export function MusicAdmin() {
   };
 
   const sorted = useMemo(
-    () => [...(data?.tracks ?? [])].sort((left, right) => right.updatedAt - left.updatedAt),
-    [data?.tracks],
+    () => (data?.tracks ?? []).filter(track=>(track.name+" "+track.artist).toLowerCase().includes(query.trim().toLowerCase())&&(categoryFilter==="all"||track.categories.includes(categoryFilter))&&(availability==="all"||track.enabled===(availability==="enabled"))).sort((a,b)=>sort==="name"?a.name.localeCompare(b.name):sort==="duration"?a.durationMs-b.durationMs:b.updatedAt-a.updatedAt),
+    [data?.tracks,query,categoryFilter,availability,sort],
   );
 
   const savePlaybackSettings = async () => {
@@ -251,6 +266,7 @@ export function MusicAdmin() {
       setLeadInFadeSeconds(result.settings.leadInFadeMs / 1_000);
       setSavedLeadInFadeMs(result.settings.leadInFadeMs);
       notify(`Music lead-in fade set to ${(result.settings.leadInFadeMs / 1_000).toFixed(1)} seconds.`);
+      setPanel(null);
       notifyMusicLibraryUpdated();
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Music playback settings could not be updated.";
@@ -268,22 +284,15 @@ export function MusicAdmin() {
 
   return (
     <section className={styles.section}>
-      <div className={styles.heading}>
-        <div>
-          <span>MUSIC LIBRARY</span>
-          <h2>Gameplay soundtrack</h2>
-          <p>Import source audio, convert it to efficient 48 kHz Opus in this browser, and control exactly where each track can play.</p>
-        </div>
-        <StatusChip tone="info">{sorted.filter((track) => track.enabled).length} ENABLED</StatusChip>
+      <div className={styles.libraryActions}><ActionButton tone="secondary" onClick={()=>{setLeadInFadeSeconds(savedLeadInFadeMs/1000);setPanel("settings");setPreview(null)}}><LucideIcon name="settings" size={18}/> Playback Settings</ActionButton><ActionButton onClick={()=>{setPanel("import");setPreview(null)}}><LucideIcon name="plus" size={18}/> Import Track</ActionButton></div>
+      <div className={styles.libraryToolbar}>
+        <Field label="Search tracks"><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Track or artist…"/></Field>
+        <Field label="Category"><select value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value as MusicCategory|"all")}><option value="all">All categories</option>{MUSIC_CATEGORIES.map(c=><option key={c} value={c}>{MUSIC_CATEGORY_LABELS[c]}</option>)}</select></Field>
+        <Field label="Availability"><select value={availability} onChange={e=>setAvailability(e.target.value)}><option value="all">All tracks</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select></Field>
+        <Field label="Sort"><select value={sort} onChange={e=>setSort(e.target.value)}><option value="name">Name A–Z</option><option value="recent">Recently updated</option><option value="duration">Duration</option></select></Field>
       </div>
+      {panel==="settings"&&<AdminModal title="Playback Settings" busy={savingSettings} onClose={()=>setPanel(null)}><div className={styles.importer}>
 
-      <Surface className={styles.importer}>
-        <div className={styles.importHeader}>
-          <div>
-            <h3>Playback Settings</h3>
-            <p>Control how the soundtrack enters when there is no outgoing song to crossfade from.</p>
-          </div>
-        </div>
         <div className={styles.importGrid}>
           <Field label="Lead-in fade" hint="Seconds to fade from silence to the configured in-game volume. Set to 0 for an immediate start.">
             <input
@@ -306,12 +315,12 @@ export function MusicAdmin() {
             {savingSettings ? "Saving…" : "Save Playback Settings"}
           </ActionButton>
         </div>
-      </Surface>
+      </div></AdminModal>}
 
-      <Surface className={styles.importer}>
+      {panel==="import"&&<AdminModal title="Import Track" busy={importing} onClose={async()=>{if(!source||await confirmAction({title:"Discard import",consequence:"Close the import and discard its selected audio file?",confirmLabel:"Discard"})){setSource(null);setName("");setArtist("");setPanel(null)}}}><div className={styles.importer}>
         <div className={styles.importHeader}>
           <div>
-            <h3>Import Track</h3>
+
             <p>Conversion is administrator-only and never ships work into the gameplay render loop. Existing .opus files are preserved without re-encoding.</p>
           </div>
           <StatusChip tone="neutral">OPUS · 96 KBPS</StatusChip>
@@ -345,9 +354,9 @@ export function MusicAdmin() {
           <Field label="Volume trim" hint={`${MUSIC_GAIN_MIN_DB} dB to +${MUSIC_GAIN_MAX_DB} dB. Preview and gameplay use the same trim curve.`}>
             <input type="number" min={MUSIC_GAIN_MIN_DB} max={MUSIC_GAIN_MAX_DB} step={.5} value={gainDb} disabled={importing} onChange={(event) => setGainDb(Number(event.target.value))} />
           </Field>
-          <Field label="Intense lead-in" hint="Seconds the Intense track plays silently before the 6-second crossfade begins.">
+          {categories.includes("battle-intense")&&<Field label="Intense lead-in" hint="Seconds the Intense track plays silently before the 6-second crossfade begins.">
             <input type="number" min={0} max={15} step={.5} value={intenseLeadInSeconds} disabled={importing} onChange={(event) => setIntenseLeadInSeconds(Number(event.target.value))} />
-          </Field>
+          </Field>}
         </div>
         <div className={styles.categoryGroup}>
           <strong>Playback categories</strong>
@@ -375,7 +384,7 @@ export function MusicAdmin() {
             {importing ? "Processing…" : "Convert & Import"}
           </ActionButton>
         </div>
-      </Surface>
+      </div></AdminModal>}
 
       {error ? <Surface className={styles.error} role="alert">{error}</Surface> : null}
       {loading ? <LoadingScreen variant="section" label="Loading music library…"/> : null}
@@ -383,13 +392,15 @@ export function MusicAdmin() {
         <SystemState variant="section" tone="empty" title="No tracks" description="No tracks have been imported yet." icon="volume-2"/>
       ) : null}
       <div className={styles.trackList}>
-        {sorted.map((track) => <TrackEditor track={track} key={track.id} onChanged={refresh} />)}
+        {sorted.map(track=><div className={styles.libraryRow} key={track.id}><ActionButton tone="secondary" disabled={!track.enabled} aria-label={`Preview ${track.name}`} onClick={()=>setPreview(old=>old===track.id?null:track.id)}><LucideIcon name={preview===track.id?"x":"play"} size={18}/></ActionButton><div><strong>{track.name}</strong><small>{track.artist||"Unknown artist"} · {formatDuration(track.durationMs)}</small></div><small>{track.categories.map(category=>MUSIC_CATEGORY_LABELS[category]).join(" · ")}</small><small>{track.enabled?"Enabled":"Disabled"}</small><ActionButton tone="secondary" onClick={()=>{setPreview(null);setSelected(track.id)}}>Edit Track</ActionButton></div>)}
       </div>
+      {previewTrack&&<div className={styles.sharedPreview}><strong>{previewTrack.name}</strong><audio key={previewTrack.id} ref={audioRef} autoPlay controls src={previewTrack.url}/><ActionButton tone="quiet" onClick={()=>setPreview(null)}>Close preview</ActionButton></div>}
+      {data?.tracks.find(track=>track.id===selected)&&<TrackEditor key={selected} track={data.tracks.find(track=>track.id===selected)!} onChanged={refresh} onClose={()=>setSelected("")}/>}
     </section>
   );
 }
 
-function TrackEditor({ track, onChanged }: { track: MusicTrack; onChanged: () => Promise<void> }) {
+function TrackEditor({ track, onChanged,onClose }: { track: MusicTrack; onChanged: () => Promise<void>;onClose:()=>void }) {
   const confirmAction=useConfirmation();
   const { notify, settings } = useAppFields(["notify", "settings"]);
   const [draft, setDraft] = useState(track);
@@ -450,7 +461,7 @@ function TrackEditor({ track, onChanged }: { track: MusicTrack; onChanged: () =>
       const result = await musicJson<{ track: MusicTrack }>(response, "Track could not be updated.");
       notify(`${result.track.name} updated.`);
       notifyMusicLibraryUpdated();
-      await onChanged();
+      await onChanged();onClose();
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : "Track could not be updated.");
     } finally {
@@ -466,7 +477,7 @@ function TrackEditor({ track, onChanged }: { track: MusicTrack; onChanged: () =>
       await musicJson<{ ok: boolean }>(response, "Track could not be deleted.");
       notify(`${track.name} deleted from the music library.`);
       notifyMusicLibraryUpdated();
-      await onChanged();
+      await onChanged();onClose();
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : "Track could not be deleted.");
     } finally {
@@ -481,7 +492,7 @@ function TrackEditor({ track, onChanged }: { track: MusicTrack; onChanged: () =>
   };
 
   return (
-    <Surface className={`${styles.track} ${draft.enabled ? "" : styles.disabledTrack}`}>
+    <AdminModal title="Edit Track" busy={busy} onClose={async()=>{if(!changed||await confirmAction({title:"Discard changes",consequence:"Unsaved changes to this track will be lost.",confirmLabel:"Discard"}))onClose()}}><div className={styles.track}>
       <div className={styles.trackTop}>
         <div>
           <div className={styles.trackTitle}>
@@ -528,9 +539,9 @@ function TrackEditor({ track, onChanged }: { track: MusicTrack; onChanged: () =>
         <Field label="Volume trim" hint={`Preview uses current Music (${settings.musicVolume ?? 55}%) and Master (${settings.masterVolume ?? 100}%) volume settings.`}>
           <input type="number" min={MUSIC_GAIN_MIN_DB} max={MUSIC_GAIN_MAX_DB} step={.5} value={draft.gainDb} onChange={(event) => patch("gainDb", Number(event.target.value))} />
         </Field>
-        <Field label="Intense lead-in" hint="Silent buildup before the Battle → Intense crossfade.">
+        {draft.categories.includes("battle-intense")&&<Field label="Intense lead-in" hint="Silent buildup before the Battle → Intense crossfade.">
           <input type="number" min={0} max={15} step={.5} value={draft.intenseLeadInMs / 1000} onChange={(event) => patch("intenseLeadInMs", Math.round(Number(event.target.value) * 1000))} />
-        </Field>
+        </Field>}
         <label className={styles.loopToggle}><input type="checkbox" checked={draft.loop} onChange={(event) => patch("loop", event.target.checked)} /> Loop continuously</label>
       </div>
 
@@ -540,6 +551,6 @@ function TrackEditor({ track, onChanged }: { track: MusicTrack; onChanged: () =>
           {busy ? "Saving…" : "Save Changes"}
         </ActionButton>
       </div>
-    </Surface>
+    </div></AdminModal>
   );
 }

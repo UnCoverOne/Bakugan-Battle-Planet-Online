@@ -26,6 +26,7 @@ import {
 import styles from "./AdminScreen.module.css";
 import { AdminModal } from "./AdminModal";
 import { RANKED_DEFAULT_DECK_SIZE } from "../../lib/ranked";
+import { RankedRestrictionGallery, type RankedRestriction } from "./RankedRestrictionGallery";
 import { markAccountResetReload, removeAccountCache } from "../../lib/account-sync";
 import { completedMatchKey } from "../../lib/match-result-navigation";
 
@@ -128,7 +129,6 @@ export function AdminScreen() {
   );
 }
 
-type RankedRestriction = { catalogId?: string; constructionIdentity: string; limit: 0 | 1 | 2; reason?: string };
 type RankedRulesetAdmin = { version: number; deckSize: number; restrictions: RankedRestriction[]; publishedAt: number };
 type RankedAdminData = {
   active: RankedRulesetAdmin;
@@ -144,6 +144,8 @@ function RankedManagement() {
   const [refresh, setRefresh] = useState(0);
   const [deckSize, setDeckSize] = useState(RANKED_DEFAULT_DECK_SIZE);
   const [view,setView] = useState<"Ruleset"|"History"|"Activity">("Ruleset");
+  const [saving,setSaving]=useState(false);
+  const [review,setReview]=useState(false);
   const [restrictions, setRestrictions] = useState<RankedRestriction[]>([]);
   const state = useAdminData<RankedAdminData>("ranked", refresh);
   useEffect(() => {
@@ -151,14 +153,20 @@ function RankedManagement() {
     setDeckSize(state.data.draft.deckSize ?? RANKED_DEFAULT_DECK_SIZE);
     setRestrictions(state.data.draft.restrictions.map((item) => ({ ...item })));
   }, [state.data]);
+  const signature=(size:number,items:RankedRestriction[])=>JSON.stringify([size,items.map(x=>[x.constructionIdentity,x.limit,x.reason??""]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
+  const dirty=state.data&&signature(deckSize,restrictions)!==signature(state.data.draft.deckSize,state.data.draft.restrictions);
+  const changed=state.data&&signature(deckSize,restrictions)!==signature(state.data.active.deckSize,state.data.active.restrictions);
+  const valid=Number.isInteger(deckSize)&&deckSize>=1&&deckSize<=200;
   const mutate = async (body: Record<string, unknown>, message: string) => {
+    if(saving)return;
+    setSaving(true);
     try {
       await adminRequest(body);
       notify(message);
       setRefresh((value) => value + 1);
     } catch (error) {
       notify(error instanceof Error ? error.message : "Ranked rules could not be updated.");
-    }
+    } finally {setSaving(false);setReview(false);}
   };
   return (
     <section className={styles.section}>
@@ -169,12 +177,25 @@ function RankedManagement() {
           <input type="number" min={1} max={200} step={1} value={deckSize} onChange={(event) => setDeckSize(Number(event.target.value))} />
         </Field>
         <div className={styles.rowActions}>
-          <button disabled={!Number.isInteger(deckSize) || deckSize < 1 || deckSize > 200} onClick={() => void mutate({ action: "ranked-save-draft", restrictions, deckSize }, "Ranked settings saved as a draft.")}>Save Draft</button>
-          <ActionButton disabled={!Number.isInteger(deckSize) || deckSize < 1 || deckSize > 200} onClick={async() => {
-            if (await confirmAction({title:"Publish Ranked ruleset",consequence:`Publish a ${deckSize}-card Competitive format with ${restrictions.length} Ranked restriction${restrictions.length===1?"":"s"} as a new ruleset version?`,confirmLabel:"Publish",danger:false})) void mutate({ action: "ranked-publish", restrictions, deckSize }, "A new Ranked ruleset version was published.");
-          }}>Publish</ActionButton>
+          {dirty&&<ActionButton tone="quiet" disabled={saving} onClick={()=>{setDeckSize(state.data!.draft.deckSize);setRestrictions(state.data!.draft.restrictions)}}>Discard</ActionButton>}
+          <ActionButton tone="secondary" disabled={!dirty||!valid||saving||state.loading} onClick={()=>void mutate({action:"ranked-save-draft",restrictions,deckSize},"Draft saved.")}>Save Draft</ActionButton>
+          <ActionButton disabled={!changed||!valid||saving||state.loading} onClick={()=>setReview(true)}>Review &amp; Publish</ActionButton>
         </div>
-      </Surface><Surface className={styles.rankedHistory}><h3>Card restrictions</h3>{restrictions.map(restriction=><div key={restriction.constructionIdentity}><span>{state.data?.cards.find(card=>card.constructionIdentity===restriction.constructionIdentity)?.name??restriction.constructionIdentity}</span><small>{restriction.limit===0?"Banned":restriction.limit+" copies"}{restriction.reason?` · ${restriction.reason}`:""}</small></div>)}<Link href="/admin?tab=cards">Manage card restrictions</Link></Surface></>}
+      </Surface>
+      <RankedRestrictionGallery eligible={state.data.cards} active={state.data.active.restrictions} working={restrictions} onChange={setRestrictions}/>
+      {review&&<AdminModal title="Review ruleset changes" busy={saving} onClose={()=>setReview(false)}>
+        <div className={styles.accountDetails}>
+          <p>Version {state.data.active.version} → {state.data.active.version+1}</p>
+          {deckSize!==state.data.active.deckSize&&<p>Main Deck size: {state.data.active.deckSize} → {deckSize} cards</p>}
+          {[...new Set([...state.data.active.restrictions,...restrictions].map(x=>x.constructionIdentity))].map(identity=>{
+            const before=state.data!.active.restrictions.find(x=>x.constructionIdentity===identity),after=restrictions.find(x=>x.constructionIdentity===identity);
+            if((before?.limit??3)===(after?.limit??3)&&(before?.reason??"")===(after?.reason??""))return null;
+            return <div key={identity}><strong>{state.data!.cards.find(x=>x.constructionIdentity===identity)?.name??identity}</strong><p>{before?.limit??3} → {after?.limit??3} copies</p>{(before?.reason??"")!==(after?.reason??"")&&<p>Reason: {before?.reason||"None"} → {after?.reason||"None"}</p>}</div>;
+          })}
+          <p>Publishing changes the active Competitive format. Affected decks may require updates.</p>
+          <ActionButton disabled={saving||!valid} onClick={()=>void mutate({action:"ranked-publish",restrictions,deckSize},"Ruleset published.")}>Publish Version {state.data.active.version+1}</ActionButton>
+        </div>
+      </AdminModal>}</>}
       {view==="Activity" && <Surface className={styles.rankedHistory}>
         <h3>Activity indicators</h3>
         <p>Informational only. Ranked play is never blocked or rating-limited automatically.</p>
@@ -212,7 +233,6 @@ function AiManagement() {
   const state = useAdminData<{ decks: AiDeckItem[] }>("ai-decks", refresh);
   const visibilityState = useAdminData<{ revealAiCards: boolean }>("ai-visibility", refresh);
   const mutate = useCallback(async (body: Record<string, unknown>, message: string) => {
-    setBusy(true);
     try {
       await adminRequest(body);
       notify(message);
@@ -435,6 +455,7 @@ function UserManagement() {
     return Number(right.createdAt) - Number(left.createdAt);
   }), [query, role, sort, state.data?.users, status, visibility]);
   const mutate = useCallback(async (body: Record<string, unknown>, message: string) => {
+    setBusy(true);
     try {
       await adminRequest(body);
       if (body.action === "reset-user-data" && body.userId === authUser?.id) {

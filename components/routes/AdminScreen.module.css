@@ -100,3 +100,14 @@
 .accountDetails label{min-width:0}
 .accountDetails textarea{width:100%;box-sizing:border-box}
 @media(max-width:700px){.directoryRow{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}.directoryRow>:nth-child(2),.directoryRow>:nth-child(3){grid-column:1;font-size:.85rem;color:var(--bb-muted)}.directoryRow>:last-child{grid-column:2;grid-row:1/4;align-self:center;min-height:44px}}
+
+.wideDialog{width:min(var(--content-wide),calc(100vw - 32px))!important}
+.inlineHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.inlineHeading h2{margin:0}
+.restrictionGallery{display:grid;gap:12px;min-width:0}
+.restrictionGallery>:first-child{width:100%;margin:0}
+.galleryFilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;background:var(--bb-nav);border:1px solid var(--bb-border);padding:12px}
+.restrictionStatus{color:var(--bb-text);background:var(--bb-panel);border:1px solid var(--bb-border);padding:4px;text-align:center;font-size:.85rem}
+.restrictionInspector{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.restrictionInspector img{width:100%;height:auto}
+@media(max-width:850px){.wideDialog{width:100%!important}}
