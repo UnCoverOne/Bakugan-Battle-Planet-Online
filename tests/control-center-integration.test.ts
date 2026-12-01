@@ -10,7 +10,7 @@ import {STARTER_DECKS} from "../lib/data";
 import type {AccountDatabase} from "../lib/account-server";
 
 test("Control Center persists independent deck templates, audit transactions and music storage",async()=>{
- const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('ok')}}",d1Databases:["DB"],r2Buckets:["MUSIC_BUCKET"],compatibilityDate:"2026-08-13"});
+ const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('ok')}}",d1Databases:["DB"],r2Buckets:["MUSIC_BUCKET"],compatibilityDate:"2026-05-22"});
  try{
   const db=await mf.getD1Database("DB") as unknown as AccountDatabase;
   const bucket=await mf.getR2Bucket("MUSIC_BUCKET") as unknown as R2Bucket;

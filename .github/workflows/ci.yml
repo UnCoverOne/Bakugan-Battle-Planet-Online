@@ -59,4 +59,8 @@ jobs:
           node scripts/control-center-fixture.mjs /tmp/control-center-fixture.sql
           npx wrangler d1 execute DB --local --file /tmp/control-center-fixture.sql
       - name: Responsive authenticated Control Center
-        run: npm run test:visual -- tests/visual/control-center.spec.ts --project=laptop --workers=1 --retries=0
+        run: |
+          # The pinned workerd binary supports dates through 2026-05-22.
+          # Override only this ephemeral local test checkout, never deployment configuration.
+          sed -i 's/"compatibility_date": "2026-08-13"/"compatibility_date": "2026-05-22"/' wrangler.jsonc
+          npm run test:visual -- tests/visual/control-center.spec.ts --project=laptop --workers=1 --retries=0
