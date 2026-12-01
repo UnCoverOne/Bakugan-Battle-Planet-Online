@@ -1,4 +1,4 @@
-/* Redesign: preserve board geometry and input mechanics, remove decorative visual effects. */
+/* Board geometry and input mechanics preserved; Midnight/Pyrus foundation below. */
 .screen {
   position: fixed;
   inset: 0;
@@ -900,4 +900,88 @@
 }
 @media (max-width:760px) and (orientation:landscape) {
   .replayScreen .playArea{width:100%;height:100%;max-height:100%}
+}
+
+/* Midnight/Pyrus board foundation — visual rules only. */
+.screen {
+  background: radial-gradient(ellipse at center, var(--bb-panel) 0%, var(--bb-page) 66%, var(--bb-black) 100%);
+  color: var(--bb-text);
+  font-family: var(--bb-font-interface);
+}
+.playArea {
+  background: radial-gradient(ellipse at center, var(--bb-page) 0%, transparent 64%), linear-gradient(180deg, var(--bb-panel) 0%, var(--bb-nav) 50%, var(--bb-panel) 100%);
+  outline: 1px solid var(--bb-border-hover);
+  box-shadow: 0 0 0 4px var(--bb-black), 0 0 0 5px var(--bb-border), 0 18px 48px #0008;
+}
+.playArea::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--bb-pyrus), transparent 28%) top left / 100% 2px no-repeat,
+              linear-gradient(270deg, var(--bb-pyrus), transparent 28%) bottom right / 100% 2px no-repeat;
+}
+.hexGrid polygon {
+  fill: none;
+  stroke: var(--bb-border-hover);
+  opacity: .46;
+}
+.characterCardZone, .heroZone, .energyZone, .cardStackZone {
+  background: color-mix(in srgb, var(--bb-nav) 88%, transparent);
+  color: var(--bb-muted);
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--bb-border-hover);
+  border-radius: 3px;
+  font-family: var(--bb-font-interface);
+}
+.characterCardZone::before, .heroZone::before, .energyZone::before, .cardStackZone::before {
+  content: "";
+  border: 1px solid var(--bb-border);
+  border-radius: 2px;
+}
+.zoneLabel {
+  font-size: clamp(.48rem, .78vw, .8rem);
+  font-weight: 700;
+  letter-spacing: .035em;
+}
+.zoneCount, .energyIndicator {
+  background: var(--bb-nav);
+  color: var(--bb-text);
+  box-shadow: inset 0 0 0 1px var(--bb-border-hover), 0 2px 6px #0007;
+  border-radius: 3px;
+  font: 700 clamp(.65rem, 1vw, 1rem)/1 var(--bb-font-interface);
+  font-variant-numeric: tabular-nums;
+}
+.energyIndicator { color: var(--bb-aurelus); }
+.energyCard { border: 0; background: transparent; }
+.energyCard:not(:disabled):hover, .energyCard:focus-visible {
+  outline: 2px solid var(--bb-focus);
+  outline-offset: 2px;
+}
+.characterCardZone:has(.characterCardImage):hover,
+.cardStackZone[data-zone-kind="discard-pile"]:has(.discardCardImage):hover {
+  box-shadow: inset 0 0 0 2px var(--bb-focus);
+}
+.cardStackZoneDrawReady {
+  box-shadow: inset 0 0 0 2px var(--bb-focus), 0 0 12px color-mix(in srgb, var(--bb-focus) 24%, transparent);
+}
+.cardStackZoneDrawReady:hover, .cardStackZoneDrawReady:focus-visible {
+  outline: 2px solid var(--bb-focus);
+  outline-offset: 2px;
+}
+.cardStackZoneDrawPending { box-shadow: inset 0 0 0 2px var(--bb-muted); }
+.energyZone[data-energizing="true"]::after {
+  content: "";
+  border: 2px solid var(--bb-aurelus);
+  border-radius: 3px;
+}
+.energyError {
+  background: var(--bb-nav);
+  color: var(--bb-deck-warning-text);
+  border: 1px solid var(--bb-pyrus-border);
+  font-family: var(--bb-font-content);
+}
+@media (max-width:760px) and (orientation:portrait) {
+  .playArea { outline: none; box-shadow: none; }
+  .zoneLabel { font-size: clamp(.42rem, 1.65vw, .65rem); letter-spacing: 0; }
 }

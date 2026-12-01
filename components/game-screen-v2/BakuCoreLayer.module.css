@@ -291,3 +291,24 @@
     transform-origin: center;
   }
 }
+
+/* Matrix foundation — retain original SVG geometry and interaction targets. */
+.matrixCore { filter: drop-shadow(0 2px 3px #0008); }
+.matrixCoreSelectable:hover,
+.matrixLayer g[role="button"]:focus-visible .matrixCoreSelectable,
+.matrixCoreSelected {
+  filter: drop-shadow(0 0 3px var(--bb-focus)) drop-shadow(0 0 1px var(--bb-white));
+}
+.matrixLayer g[role="button"]:focus-visible { outline: 2px solid var(--bb-focus); outline-offset: 2px; }
+.matrixCorePlayerLanded { filter: drop-shadow(0 0 4px var(--bb-focus)); }
+.matrixCoreOpponentLanded { filter: drop-shadow(0 0 4px var(--bb-pyrus-border)); }
+.rollActionButton {
+  background: var(--bb-pyrus);
+  color: var(--bb-white);
+  border: 1px solid var(--bb-pyrus-border);
+  border-radius: 3px;
+  font: 700 clamp(.6rem, 1.1vw, 1rem)/1 var(--bb-font-interface);
+}
+.rollActionButton:not(:disabled):hover { background: var(--bb-pyrus-hover); }
+.rollActionButton:focus-visible { outline: 2px solid var(--bb-focus); outline-offset: 2px; }
+.rollActionButton:disabled { opacity: .65; }
