@@ -1,5 +1,7 @@
 "use client";
 
+import { addDefaultDeckCopies } from "../../lib/default-decks";
+
 import { cachedResponse, invalidateResponse } from "../../lib/response-cache";
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -254,7 +256,12 @@ export function useApp() {
 
 export function AppProvider({ children }) {
   // Run before passive restore effects read device-local guest data.
-  useLayoutEffect(() => { applyPendingGuestReset(); }, []);
+  const newGuestDefaults=useRef(false);
+  useLayoutEffect(() => {
+    applyPendingGuestReset();
+    try {newGuestDefaults.current=localStorage.getItem("bbp-default-decks-initialized-v1")===null&&localStorage.getItem("bbp-decks-complete-set-v4")===null;}
+    catch {}
+  }, []);
   const pathname = usePathname();
   const router = useRouter();
   const route = routeForPath(pathname);
@@ -352,6 +359,28 @@ export function AppProvider({ children }) {
   // Decks are chosen in lobbies; stale global preferences are no longer used.
   useEffect(() => { try { localStorage.removeItem("bbp-selected-deck-v1"); } catch {} }, []);
   const ready = [profileReady, decksReady, deletedDecksReady, (!restoreHistory || historyReady), lifetimeStatsReady, settingsReady, builderReady, deckQueryReady, compendiumQueryReady, compendiumTabReady, formatReady, matchModeReady, (!restoreReplay || replayReady), replayIndexReady, modifiedReady].every(Boolean);
+  useEffect(()=>{
+    if(!ready||authChecking||authUser||persistenceScope!=="local"||!newGuestDefaults.current)return;
+    const controller=new AbortController();
+    const seed=async()=>{
+      try{
+        const response=await fetch("/api/default-decks",{cache:"no-store",signal:controller.signal});
+        const data=await response.json();
+        if(!response.ok||!Array.isArray(data.decks)||controller.signal.aborted)return;
+        // Never overwrite a deck the guest created while the request was in flight.
+        if(decksRef.current.length||localStorage.getItem("bbp-default-decks-initialized-v1")){newGuestDefaults.current=false;return;}
+        const copies=addDefaultDeckCopies([],data.decks);
+        if(!copies.length)return;
+        localStorage.setItem("bbp-decks-complete-set-v4",JSON.stringify(copies));
+        localStorage.setItem("bbp-default-decks-initialized-v1","1");
+        newGuestDefaults.current=false;
+        setDecks(copies);
+      }catch{}
+    };
+    void seed();
+    window.addEventListener("online",seed);
+    return ()=>{controller.abort();window.removeEventListener("online",seed);};
+  },[ready,authChecking,authUser,persistenceScope,setDecks]);
   const notify = useCallback((message) => setToast(message), []);
   const promptAccount = useCallback((reason) => {
     if (!authUser) setAccountPrompt(reason);

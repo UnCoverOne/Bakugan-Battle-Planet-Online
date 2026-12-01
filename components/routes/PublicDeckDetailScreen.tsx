@@ -1,4 +1,5 @@
 "use client";
+import { RANKED_DEFAULT_DECK_SIZE } from "../../lib/ranked";
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -17,7 +18,7 @@ export function PublicDeckDetailScreen({ id }: { id: string }) {
   const router = useRouter();
   const online = useOnlineStatus();
   const competitive = useCompetitiveRules();
-  const { decks, setDecks, setBuilderDeck, notify, authUser, promptAccount, catalogueRevision } = useAppFields(["decks", "setDecks", "setBuilderDeck", "notify", "authUser", "promptAccount", "catalogueRevision"]);
+  const { decks, setDecks, notify, authUser, promptAccount, catalogueRevision } = useAppFields(["decks", "setDecks", "notify", "authUser", "promptAccount", "catalogueRevision"]);
   void catalogueRevision;
   const [favoritePending, setFavoritePending] = useState(false);
   const catalogue = usePublicDeckCatalogue(online, authUser?.id);
@@ -68,10 +69,10 @@ export function PublicDeckDetailScreen({ id }: { id: string }) {
   const copy = () => {
     if (decks.length >= DECK_LIMIT) return notify(`Deck limit reached (${DECK_LIMIT}).`);
     const rulesReady = !competitive.loading && !competitive.error;
-    const formats = legalDeckFormats(deck, rulesReady ? competitive.restrictions : [], rulesReady ? competitive.deckSize : 50)
+    const formats = legalDeckFormats(deck, rulesReady ? competitive.restrictions : [], rulesReady ? competitive.deckSize : RANKED_DEFAULT_DECK_SIZE)
       .filter(format => rulesReady || format !== "competitive");
     if (!formats.length) {
-      const report = validateDeck(deck, rulesReady ? competitive.restrictions : [], rulesReady ? competitive.deckSize : 50);
+      const report = validateDeck(deck, rulesReady ? competitive.restrictions : [], rulesReady ? competitive.deckSize : RANKED_DEFAULT_DECK_SIZE);
       return notify("This public deck cannot be copied: " + (report.issues[0]?.message ?? "No confirmed legal formats."));
     }
     const next = {
@@ -92,7 +93,6 @@ export function PublicDeckDetailScreen({ id }: { id: string }) {
     router.push(`/decks/${encodeURIComponent(next.id)}`);
   };
   const editAsAdministrator = () => {
-    setBuilderDeck(clone(deck));
     router.push(`/builder/${encodeURIComponent(`admin-public:${deck.id}`)}?returnTo=${encodeURIComponent(`/decks/public/${deck.id}`)}`);
   };
   const deleteAsAdministrator = async () => {

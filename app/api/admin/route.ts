@@ -16,6 +16,8 @@ import {
 } from "../../../lib/account-data-server";
 import {
   addAiDeck,
+  listDefaultDecks,
+  mutateDefaultDeck,
   applyDatabaseCardOverrides,
   clearOfflinePublicDeckSlot,
   deleteAiDeck,
@@ -148,6 +150,10 @@ export async function GET(request: Request) {
       const history = await loadAdministratorMatchEngineHistory(db, code.toUpperCase(), administrator.id);
       if (!history) throw new ConflictError("The selected match is no longer available.");
       return json({ history, correlationId });
+    }
+    if(section==="default-decks"){
+      const decks=await listDefaultDecks(db);
+      return json({decks:id?decks.filter(item=>item.id===id):decks,correlationId});
     }
     if (section === "ai-decks") {
       const decks = await listAiDecks(db);
@@ -312,6 +318,11 @@ export async function POST(request: Request) {
         ...(await setAdministratorAiVisibility(db, administrator.id, Boolean(body.enabled))),
         correlationId,
       });
+    }
+    if(["default-add","default-update","default-toggle","default-delete"].includes(action)){
+      if(action==="default-toggle"&&typeof body.enabled!=="boolean")throw new ValidationError("Availability must be true or false.");
+      const deck=await mutateDefaultDeck(db,action.slice(8) as "add"|"update"|"toggle"|"delete",String(body.id??""),body.deck,Boolean(body.enabled),administrator.id);
+      return json({deck,correlationId},action==="default-add"?201:200);
     }
     if (action === "ai-add") return json({ deck: await addAiDeck(db, body.deck, administrator.id), correlationId }, 201);
     if (action === "ai-update") return json({ deck: await updateAiDeck(db, String(body.id ?? ""), body.deck, administrator.id), correlationId });

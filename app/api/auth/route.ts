@@ -1,3 +1,6 @@
+import { availableDefaultDecks } from "../../../lib/administration-server";
+import { addDefaultDeckCopies } from "../../../lib/default-decks";
+import type { DeckRecord } from "../../../lib/data";
 import {
   clearSessionCookie, createPasswordRecord, createSession, getDatabase,
   getAccountBan, getAccountRoles, getSessionUser, getUserByEmail, normalizeEmail, passwordRecordNeedsUpgrade,
@@ -137,6 +140,11 @@ export async function POST(request: Request) {
           error instanceof Error ? error.message : String(error),
         );
       }
+      const initial=body.initialData as Record<string,unknown>&{decks:DeckRecord[]};
+      const templates=(await availableDefaultDecks(db)).map(item=>item.deck);
+      const initialData={...initial,decks:addDefaultDeckCopies(initial.decks,templates)};
+      validateUserSnapshot(initialData);
+      if(encodedJsonBytes(initialData)>MAX_SYNC_BYTES)throw new ValidationError("Account data including Default Decks exceeds the account size limit.");
       const password = await createPasswordRecord(String(body.password));
       const recovery = recoveryCode ? await createPasswordRecord(recoveryCode) : null;
       const id = crypto.randomUUID();
@@ -145,7 +153,7 @@ export async function POST(request: Request) {
         db.prepare("INSERT INTO users (id, email, password_hash, password_salt, password_iterations, recovery_code_hash, recovery_code_salt, recovery_code_iterations, display_name, faction, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
           .bind(id, email, password.hash, password.salt, password.iterations, recovery?.hash ?? null, recovery?.salt ?? null, recovery?.iterations ?? null, displayName, faction, now, now),
         db.prepare("INSERT INTO user_data (user_id, revision, data_json, updated_at) VALUES (?, 1, ?, ?)")
-          .bind(id, JSON.stringify(body.initialData), now),
+          .bind(id, JSON.stringify(initialData), now),
       ]);
       const user = { id, email, displayName, faction, createdAt: now };
       return json({ user: { ...user, roles: await getAccountRoles(db, user) }, revision: 1, correlationId }, 201, await createSession(request, id));

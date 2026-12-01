@@ -39,7 +39,7 @@ export function DeckLibraryEmpty({ title, message, action }: { title: string; me
 export function DeckToolbar({
   query, setQuery, faction, setFaction, legality, setLegality, formatFilter, setFormatFilter,
   sort, setSort, view, setView, sortOptions = ["Updated", "Name", "Set"],
-  favoritesOnly, setFavoritesOnly, favoritesEnabled = true,
+  favoritesOnly, setFavoritesOnly, favoritesEnabled = true, availability="All",setAvailability,
 }: {
   query: string; setQuery: (value: string) => void;
   faction: string; setFaction: (value: string) => void;
@@ -48,10 +48,10 @@ export function DeckToolbar({
   sort: string; setSort: (value: string) => void;
   view: LibraryView; setView: (value: LibraryView) => void;
   sortOptions?: string[]; favoritesOnly?: boolean; setFavoritesOnly?: (value: boolean) => void;
-  favoritesEnabled?: boolean;
+  favoritesEnabled?: boolean; availability?:string; setAvailability?:(value:string)=>void;
 }) {
   const activeFilters = Number(faction !== "All") + Number(legality !== "All") +
-    Number(formatFilter !== "all") + Number(Boolean(favoritesOnly));
+    Number(formatFilter !== "all") + Number(Boolean(favoritesOnly))+Number(availability!=="All");
   return <div className={library.toolbar} role="search" aria-label="Search and filter decks">
     <label className={library.search}>
       <span className={library.srOnly}>Search decks</span>
@@ -77,12 +77,13 @@ export function DeckToolbar({
           <label className={library.filterField}>Format<select value={formatFilter} onChange={(event) => setFormatFilter(event.target.value as DeckFormatFilter)}>
             <option value="all">All formats</option><option value="standard">Standard</option><option value="singleton">Singleton</option><option value="competitive">Competitive</option>
           </select></label>
+          {setAvailability&&<label className={library.filterField}>Availability<select value={availability} onChange={event=>setAvailability(event.target.value)}><option>All</option><option>Enabled</option><option>Disabled</option></select></label>}
           {setFavoritesOnly && <label className={library.favoriteCheck}>
             <input type="checkbox" checked={Boolean(favoritesOnly)} disabled={!favoritesEnabled} onChange={(event) => setFavoritesOnly(event.target.checked)} />My Favorites
           </label>}
         </div>
         {activeFilters > 0 && <button type="button" className={library.filterReset} onClick={() => {
-          setFaction("All");setLegality("All");setFormatFilter("all");setFavoritesOnly?.(false);
+          setFaction("All");setLegality("All");setFormatFilter("all");setFavoritesOnly?.(false);setAvailability?.("All");
         }}>Clear filters</button>}
       </div>
     </details>

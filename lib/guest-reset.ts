@@ -2,7 +2,7 @@
  * or arbitrary bbp-* namespaces. Run on next boot after old pagehide writes. */
 export const GUEST_RESET_MARKER="bbp-guest-reset-pending-v1";
 export const GUEST_DATA_KEYS=[
-  "bbp-profile","bbp-decks-complete-set-v4","bbp-deleted-decks-v1","bbp-history",
+  "bbp-default-decks-initialized-v1","bbp-profile","bbp-decks-complete-set-v4","bbp-deleted-decks-v1","bbp-history",
   "bbp-lifetime-match-stats-v1","bbp-settings","bbp-builder-draft-v1",
   "bbp-match-format-v1","bbp-match-mode-v1","bbp-active-match-v1","bbp-active-match-online-v1",
   "bbp-previous-match-v2","bbp-player-id","bbp-local-modified-at-v1","bbp-route-v1",

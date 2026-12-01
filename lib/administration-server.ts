@@ -1,3 +1,5 @@
+import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
+import { getActiveRankedRuleset } from "./ranked-server";
 import {
   BAKUGAN,
   BUNDLED_OFFLINE_PUBLIC_DECKS,
@@ -561,4 +563,52 @@ export async function deleteAiDeck(db: Database, resourceId: string, administrat
 
 export async function randomAiDeck(db: Database) {
   return (await selectEnabledLegalAiDeck(db))?.deck ?? null;
+}
+
+/** Managed starting templates. IDs are stable; distributed decks are independent copies. */
+const DEFAULT_DECK_RESOURCE="default-deck";
+export async function listDefaultDecks(db:Database) {
+  const rows=await resourceRows(db,DEFAULT_DECK_RESOURCE);
+  const items=rows.flatMap(row=>{
+    const value=parseJson<{deck?:DeckRecord;deleted?:boolean}>(row.data_json,{});
+    return value.deleted||!value.deck?[]:[{id:row.resource_id,deck:cloneDeck(value.deck),enabled:Boolean(row.enabled),updatedAt:row.updated_at}];
+  });
+  for(const starter of STARTER_DECKS){
+    const id="default-"+starter.id;
+    if(!rows.some(row=>row.resource_id===id))items.push({id,deck:{...cloneDeck(starter),id,visibility:"Private",creator:undefined,publishedAt:undefined},enabled:true,updatedAt:0});
+  }
+  return items;
+}
+export async function availableDefaultDecks(db:Database) {
+  await applyDatabaseCardOverrides(db);
+  const rules=await getActiveRankedRuleset(db);
+  return (await listDefaultDecks(db)).filter(item=>item.enabled&&validateDeck(item.deck,rules.restrictions,rules.deckSize).isLegal).slice(0,50);
+}
+function defaultDeckValue(value:unknown,id:string):DeckRecord {
+  if(!value||typeof value!=="object"||Array.isArray(value))throw new ValidationError("Deck data must be an object.");
+  const source=value as DeckRecord;
+  if(![source.factions,source.cardIds,source.coreIds,source.bakuganIds].every(Array.isArray)||typeof source.name!=="string"||!source.name.trim())throw new ValidationError("Deck identity and composition are required.");
+  return {...cloneDeck(source),id,name:source.name.trim().slice(0,60),visibility:"Private",creator:undefined,publishedAt:undefined,sourceDeckId:undefined,sourceCreator:undefined,sourceCreatorUserId:undefined,favourite:undefined,updatedAt:new Date().toISOString()};
+}
+export async function mutateDefaultDeck(db:Database,operation:"add"|"update"|"toggle"|"delete",id:string,value:unknown,enabled:boolean,actorId:string){
+  await applyDatabaseCardOverrides(db);
+  const rules=await getActiveRankedRuleset(db);
+  const records=await listDefaultDecks(db);
+  const current=records.find(item=>item.id===id);
+  if(operation!=="add"&&!current)throw new ValidationError("The Default Deck no longer exists.");
+  const resourceId=operation==="add"?"default-"+crypto.randomUUID():id;
+  const deck=operation==="add"||operation==="update"?defaultDeckValue(value,resourceId):current!.deck;
+  const nextEnabled=operation==="add"?true:operation==="toggle"?enabled:operation==="delete"?false:current!.enabled;
+  const legal=(d:DeckRecord)=>validateDeck(d,rules.restrictions,rules.deckSize).isLegal;
+  if((operation==="add"||operation==="update"||nextEnabled)&&!legal(deck))throw new ValidationError("Default Decks must be legal under the active ruleset.");
+  if(current?.enabled&&legal(current.deck)&&!nextEnabled&&!records.some(item=>item.id!==id&&item.enabled&&legal(item.deck)))throw new ValidationError("At least one enabled legal Default Deck must remain.");
+  if(nextEnabled&&records.filter(item=>item.enabled&&item.id!==resourceId).length>=50)throw new ValidationError("At most 50 Default Decks may be enabled, matching the personal deck limit.");
+  const now=Date.now();
+  await ensureAuditSchema(db);
+  const snapshot=(d:DeckRecord,enabled:boolean)=>({name:d.name,format:d.format??"standard",factions:d.factions,bakuganIds:d.bakuganIds,coreIds:d.coreIds,cardIds:d.cardIds,enabled});
+  await db.batch([
+    db.prepare("INSERT INTO admin_resources (resource_type,resource_id,data_json,enabled,updated_by,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(resource_type,resource_id) DO UPDATE SET data_json=excluded.data_json,enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(DEFAULT_DECK_RESOURCE,resourceId,JSON.stringify(operation==="delete"?{deleted:true}:{deck}),nextEnabled?1:0,actorId,now),
+    auditStatement(db,{actorId,category:"Decks",action:operation==="add"?"Created Default Deck":operation==="delete"?"Deleted Default Deck":operation==="toggle"?(nextEnabled?"Enabled Default Deck":"Disabled Default Deck"):"Updated Default Deck",resourceId,resourceName:deck.name,before:current?snapshot(current.deck,current.enabled):null,after:operation==="delete"?null:snapshot(deck,nextEnabled)}),
+  ]);
+  return {id:resourceId,deck,enabled:nextEnabled,updatedAt:now};
 }

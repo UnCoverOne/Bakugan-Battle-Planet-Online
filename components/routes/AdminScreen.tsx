@@ -7,10 +7,7 @@ import Link from "next/link";
 import { invalidateResponse } from "../../lib/response-cache";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { validateDeck, type DeckRecord } from "../../lib/data";
-import { notifyOfflinePublicDecksUpdated } from "../../lib/public-deck-cache";
 import { useAppFields } from "../application/AppProvider";
-import { notifyAdministratorAiVisibilityChanged } from "../application/useAdministratorAiVisibility";
 import { MusicAdmin } from "./MusicAdmin";
 import { AdminPatchEditor } from "./AdminPatchEditor";
 import { AdminFeedbackManagement } from "./AdminFeedbackManagement";
@@ -18,21 +15,25 @@ import { AdministratorCardManagement } from "./AdministratorCardManagement";
 import {
   ActionButton,
   Field,
-  RouteHero,
   StatusChip,
   Surface,
   Tabs,
 } from "../design-system/primitives";
 import styles from "./AdminScreen.module.css";
 import { AdminModal } from "./AdminModal";
+import { AdminDeckLibrary } from "./AdminDeckLibrary";
+import { AdminAudit } from "./AdminAudit";
+import { LucideIcon, type LucideIconName } from "../design-system/LucideIcon";
+import navigation from "./CompendiumNavigation.module.css";
 import { RANKED_DEFAULT_DECK_SIZE } from "../../lib/ranked";
 import { RankedRestrictionGallery, type RankedRestriction } from "./RankedRestrictionGallery";
 import { markAccountResetReload, removeAccountCache } from "../../lib/account-sync";
 import { completedMatchKey } from "../../lib/match-result-navigation";
 
-type AdminTab = "patches" | "ai" | "offline" | "cards" | "music" | "ranked" | "users" | "feedback";
-type AiDeckItem = { id: string; deck: DeckRecord; enabled: boolean; updatedAt: number };
-type OfflineDeckSlot = { id: string; deck: DeckRecord | null; source: "bundled" | "managed"; updatedAt: number };
+type AdminTab = "inbox"|"decks"|"ranked"|"brawlers"|"music"|"audit";
+const destinations: {id:AdminTab;label:string;icon:LucideIconName}[]=[
+  {id:"inbox",label:"Inbox",icon:"inbox"},{id:"decks",label:"Decks",icon:"layers"},{id:"ranked",label:"Ranked",icon:"trophy"},{id:"brawlers",label:"Brawlers",icon:"users"},{id:"music",label:"Music",icon:"play"},{id:"audit",label:"Audit",icon:"history"},
+];
 type AdminUser = {
   id: string;
   email: string;
@@ -88,45 +89,27 @@ function useAdminData<T>(section: string, refresh: number) {
 }
 
 export function AdminScreen() {
-  const searchParams = useSearchParams();
-  const { authUser } = useAppFields(["authUser"]);
-  const requested = searchParams.get("tab");
-  const tab: AdminTab = requested === "patches" || requested === "offline" || requested === "cards" || requested === "music" || requested === "ranked" || requested === "users" || requested === "feedback" ? requested : "ai";
-  if (!authUser?.roles?.includes("administrator")) {
-    return (
-      <div className={styles.route}>
-        <SystemState tone="denied" title="Administrator access required" description="This route is restricted to accounts with the Administrator role." role="alert" actions={<Link className="bb-button bb-button--primary" href="/">Return to Home</Link>}/>
-      </div>
-    );
-  }
-  return (
-    <div className={styles.route}>
-      <RouteHero
-        eyebrow="ADMINISTRATOR"
-        title="Control Centre"
-        description="Manage AI loadouts, cards, player submissions, soundtrack, public content, and accounts."
-        aside={<StatusChip tone="danger">Restricted</StatusChip>}
-      />
-      <Tabs className={styles.tabs} label="Administrator sections">
-        <Link className={tab === "ai" ? "active" : ""} aria-current={tab === "ai" ? "page" : undefined} href="/admin?tab=ai">AI Management</Link>
-        <Link className={tab === "offline" ? "active" : ""} aria-current={tab === "offline" ? "page" : undefined} href="/admin?tab=offline">Offline Decks</Link>
-        <Link className={tab === "cards" ? "active" : ""} aria-current={tab === "cards" ? "page" : undefined} href="/admin?tab=cards">Card Management</Link>
-        <Link className={tab === "music" ? "active" : ""} aria-current={tab === "music" ? "page" : undefined} href="/admin?tab=music">Music</Link>
-        <Link className={tab === "patches" ? "active" : ""} aria-current={tab === "patches" ? "page" : undefined} href="/admin?tab=patches">Patch Notes</Link>
-        <Link className={tab === "ranked" ? "active" : ""} aria-current={tab === "ranked" ? "page" : undefined} href="/admin?tab=ranked">Ranked Play</Link>
-        <Link className={tab === "users" ? "active" : ""} aria-current={tab === "users" ? "page" : undefined} href="/admin?tab=users">User Management</Link>
-        <Link className={tab === "feedback" ? "active" : ""} aria-current={tab === "feedback" ? "page" : undefined} href="/admin?tab=feedback">Feedback &amp; Reports</Link>
-      </Tabs>
-      {tab === "ai" && <AiManagement />}
-      {tab === "offline" && <OfflineDeckManagement />}
-      {tab === "cards" && <AdministratorCardManagement />}
-      {tab === "music" && <MusicAdmin />}
-      {tab === "patches" && <AdminPatchEditor />}
-      {tab === "ranked" && <RankedManagement />}
-      {tab === "users" && <UserManagement />}
-      {tab === "feedback" && <AdminFeedbackManagement />}
-    </div>
-  );
+  const searchParams=useSearchParams();
+  const router=useRouter();
+  const {authUser}=useAppFields(["authUser"]);
+  const requested=searchParams.get("tab");
+  const legacy:Record<string,AdminTab>={feedback:"inbox",ai:"decks",offline:"decks",users:"brawlers"};
+  const tab=destinations.some(item=>item.id===requested)?requested as AdminTab:legacy[requested??""]??"inbox";
+  useEffect(()=>{
+    if(!authUser?.roles?.includes("administrator"))return;
+    if(!requested){try{const last=sessionStorage.getItem("bbp-admin-tab-v1");if(destinations.some(d=>d.id===last))router.replace("/admin?tab="+last);}catch{}}
+    else if(legacy[requested])router.replace("/admin?tab="+legacy[requested]+(requested==="ai"?"&kind=ai":""));
+    else if(destinations.some(d=>d.id===requested)){try{sessionStorage.setItem("bbp-admin-tab-v1",requested);}catch{}}
+  },[requested,router,authUser?.id]);
+  if(!authUser?.roles?.includes("administrator"))return <div className={styles.route}><SystemState tone="denied" title="Administrator access required" description="This route is restricted to accounts with the Administrator role." role="alert" actions={<Link className="bb-button bb-button--primary" href="/">Return to Home</Link>}/></div>;
+  return <div className={styles.route}>
+    <h1 className={styles.adminTitle}>Administrator Control Center</h1>
+    <nav className={navigation.navigation+" "+styles.adminNav} aria-label="Administrator sections">
+      {destinations.map(({id,label,icon})=><Link className={navigation.button} key={id} href={"/admin?tab="+id} aria-current={tab===id?"page":undefined}><LucideIcon name={icon} className={navigation.icon}/><span className={navigation.label}>{label}</span></Link>)}
+    </nav>
+    {requested==="cards"?<AdministratorCardManagement/>:requested==="patches"?<AdminPatchEditor/>:
+    tab==="inbox"?<AdminFeedbackManagement/>:tab==="decks"?<AdminDeckLibrary/>:tab==="ranked"?<RankedManagement/>:tab==="brawlers"?<UserManagement/>:tab==="music"?<MusicAdmin/>:<AdminAudit/>}
+  </div>;
 }
 
 type RankedRulesetAdmin = { version: number; deckSize: number; restrictions: RankedRestriction[]; publishedAt: number };
@@ -224,209 +207,6 @@ function AdminState({ loading, error, label }: { loading: boolean; error: string
   return null;
 }
 
-function AiManagement() {
-  const confirmAction=useConfirmation();
-  const router = useRouter();
-  const { decks: localDecks, setBuilderDeck, notify } = useAppFields(["decks", "setBuilderDeck", "notify"]);
-  const [refresh, setRefresh] = useState(0);
-  const [selection, setSelection] = useState("");
-  const state = useAdminData<{ decks: AiDeckItem[] }>("ai-decks", refresh);
-  const visibilityState = useAdminData<{ revealAiCards: boolean }>("ai-visibility", refresh);
-  const mutate = useCallback(async (body: Record<string, unknown>, message: string) => {
-    try {
-      await adminRequest(body);
-      notify(message);
-      setRefresh((value) => value + 1);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "AI deck action failed.");
-    }
-  }, [notify]);
-  const updateAiVisibility = async (enabled: boolean) => {
-    try {
-      const result = await adminRequest({ action: "ai-visibility", enabled }) as {
-        revealAiCards: boolean;
-      };
-      notifyAdministratorAiVisibilityChanged(result.revealAiCards);
-      notify(result.revealAiCards
-        ? "Training AI hand and Energy cards will be shown face up."
-        : "Training AI hidden cards will use their card backs.");
-      setRefresh((value) => value + 1);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "AI visibility could not be updated.");
-    }
-  };
-  const add = async () => {
-    const deck = localDecks.find((candidate: DeckRecord) => candidate.id === selection);
-    if (!deck) return;
-    await mutate({ action: "ai-add", deck }, `${deck.name} added to the AI deck pool.`);
-    setSelection("");
-  };
-  const edit = (item: AiDeckItem) => {
-    setBuilderDeck({ ...item.deck, cardIds: [...item.deck.cardIds], coreIds: [...item.deck.coreIds], bakuganIds: [...item.deck.bakuganIds], factions: [...item.deck.factions] });
-    router.push(`/builder/${encodeURIComponent(`admin-ai:${item.id}`)}?returnTo=${encodeURIComponent("/admin?tab=ai")}`);
-  };
-  return (
-    <section className={styles.section}>
-      <div className={styles.sectionHeading}>
-        <div><span>AI MANAGEMENT</span><h2>Deck Management</h2><p>Only enabled, valid decks can be selected for Training AI matches.</p></div>
-        <div className={styles.addDeck}>
-          <Field label="Add one of my decks">
-            <select value={selection} onChange={(event) => setSelection(event.target.value)}>
-              <option value="">Choose a saved deck…</option>
-              {localDecks.map((deck: DeckRecord) => <option value={deck.id} key={deck.id}>{deck.name}{validateDeck(deck).isLegal ? "" : " (invalid)"}</option>)}
-            </select>
-          </Field>
-          <ActionButton disabled={!selection} onClick={add}>Add Deck</ActionButton>
-        </div>
-      </div>
-      <Surface className={styles.aiVisibilityControl}>
-        <div className={styles.aiVisibilityCopy}>
-          <span>ADMINISTRATOR MATCH TOOLS</span>
-          <h3>Reveal Training AI hidden cards</h3>
-          <p>Show the faces of the Training AI opponent’s Hand and Energy cards during local AI matches. Online opponents remain hidden.</p>
-        </div>
-        <label className={`${styles.switch} ${styles.featureSwitch}`}>
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label="Reveal Training AI Hand and Energy cards"
-            checked={Boolean(visibilityState.data?.revealAiCards)}
-            disabled={visibilityState.loading || Boolean(visibilityState.error)}
-            onChange={(event) => void updateAiVisibility(event.target.checked)}
-          />
-          <span>{visibilityState.data?.revealAiCards ? "On" : "Off"}</span>
-        </label>
-      </Surface>
-      <AdminState loading={visibilityState.loading} error={visibilityState.error} label="AI visibility preference" />
-      <AdminState loading={state.loading} error={state.error} label="AI decks" />
-      <div className={styles.deckRows}>
-        {state.data?.decks.map((item) => {
-          const report = validateDeck(item.deck);
-          return (
-            <Surface as="article" className={styles.deckRow} key={item.id}>
-              <label className={styles.switch}>
-                <input
-                  type="checkbox"
-                  checked={item.enabled}
-                  onChange={(event) => void mutate({ action: "ai-toggle", id: item.id, enabled: event.target.checked }, `${item.deck.name} ${event.target.checked ? "enabled" : "disabled"} for AI selection.`)}
-                />
-                <span>{item.enabled ? "Enabled" : "Disabled"}</span>
-              </label>
-              <div><h3>{item.deck.name}</h3><p>{item.deck.factions.join(" · ") || "No factions"}</p></div>
-              <StatusChip tone={report.isLegal ? "success" : "danger"}>{report.isLegal ? "Legal" : `${report.issues.length} issues`}</StatusChip>
-              <div className={styles.rowActions}>
-                <button onClick={() => edit(item)}>Open in Deck Editor</button>
-                <button className={styles.danger} onClick={async() => {
-                  if (await confirmAction({title:"Delete AI deck",objectName:item.deck.name,consequence:"Remove this deck from the AI deck pool?",confirmLabel:"Delete"})) {
-                    void mutate({ action: "ai-delete", id: item.id }, `${item.deck.name} removed from the AI deck pool.`);
-                  }
-                }}>Delete</button>
-              </div>
-            </Surface>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-function OfflineDeckManagement() {
-  const confirmAction=useConfirmation();
-  const router = useRouter();
-  const { decks: localDecks, setBuilderDeck, notify } = useAppFields(["decks", "setBuilderDeck", "notify"]);
-  const [refresh, setRefresh] = useState(0);
-  const [selection, setSelection] = useState<Record<string, string>>({});
-  const state = useAdminData<{ slots: OfflineDeckSlot[] }>("offline-decks", refresh);
-
-  const mutate = async (body: Record<string, unknown>, message: string) => {
-    try {
-      await adminRequest(body);
-      notify(message);
-      notifyOfflinePublicDecksUpdated();
-      setRefresh((value) => value + 1);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "Offline fallback deck action failed.");
-    }
-  };
-
-  const replaceSlot = (slot: OfflineDeckSlot) => {
-    const deckId = selection[slot.id] ?? "";
-    const deck = localDecks.find((candidate: DeckRecord) => candidate.id === deckId);
-    if (!deck) return;
-    void mutate({ action: "offline-update", id: slot.id, deck }, `${deck.name} assigned to ${slot.id}.`);
-  };
-
-  const editSlot = (slot: OfflineDeckSlot) => {
-    if (!slot.deck) return;
-    setBuilderDeck({
-      ...slot.deck,
-      cardIds: [...slot.deck.cardIds],
-      coreIds: [...slot.deck.coreIds],
-      bakuganIds: [...slot.deck.bakuganIds],
-      factions: [...slot.deck.factions],
-      tags: [...(slot.deck.tags ?? [])],
-    });
-    router.push(`/builder/${encodeURIComponent(`admin-offline:${slot.id}`)}?returnTo=${encodeURIComponent("/admin?tab=offline")}`);
-  };
-
-  return (
-    <section className={styles.section}>
-      <div className={styles.sectionHeading}>
-        <div>
-          <span>OFFLINE PUBLIC DECKS</span>
-          <h2>Fallback Deck Slots</h2>
-          <p>These three decks are cached by online clients for offline use only. They never appear in the normal online Public Deck library.</p>
-        </div>
-        <StatusChip tone="info">3 SLOTS</StatusChip>
-      </div>
-      <AdminState loading={state.loading} error={state.error} label="offline fallback decks" />
-      <div className={styles.deckRows}>
-        {state.data?.slots.map((slot, index) => {
-          const report = slot.deck ? validateDeck(slot.deck) : null;
-          const selectedDeck = localDecks.find((deck: DeckRecord) => deck.id === (selection[slot.id] ?? ""));
-          return (
-            <Surface as="article" className={styles.deckRow} key={slot.id}>
-              <StatusChip tone={slot.deck ? "success" : "warning"}>SLOT {index + 1}</StatusChip>
-              <div>
-                <h3>{slot.deck?.name ?? "Empty slot"}</h3>
-                <p>{slot.source === "bundled" ? "Bundled first-run default" : slot.deck ? "Administrator-managed fallback" : "Administrator-cleared slot"}</p>
-              </div>
-              <StatusChip tone={report?.isLegal ? "success" : slot.deck ? "danger" : "neutral"}>
-                {report ? (report.isLegal ? "Legal" : `${report.issues.length} issues`) : "Empty"}
-              </StatusChip>
-              <div className={styles.addDeck}>
-                <Field label="Replace from My Decks">
-                  <select value={selection[slot.id] ?? ""} onChange={(event) => setSelection((current) => ({ ...current, [slot.id]: event.target.value }))}>
-                    <option value="">Choose a saved deck…</option>
-                    {localDecks.map((deck: DeckRecord) => {
-                      const legal = validateDeck(deck).isLegal;
-                      return <option disabled={!legal} value={deck.id} key={deck.id}>{deck.name}{legal ? "" : " (invalid)"}</option>;
-                    })}
-                  </select>
-                </Field>
-                <button disabled={!selectedDeck || !validateDeck(selectedDeck).isLegal} onClick={() => replaceSlot(slot)}>Replace</button>
-              </div>
-              <div className={styles.rowActions}>
-                <button disabled={!slot.deck} onClick={() => editSlot(slot)}>Open in Deck Editor</button>
-                <button className={styles.danger} disabled={!slot.deck} onClick={async() => {
-                  if (await confirmAction({title:"Clear fallback slot",consequence:`Clear offline fallback slot ${index+1}?`,confirmLabel:"Clear Slot"})) {
-                    void mutate({ action: "offline-clear", id: slot.id }, `Offline fallback slot ${index + 1} cleared.`);
-                  }
-                }}>Clear Slot</button>
-                <button disabled={slot.source === "bundled"} onClick={async() => {
-                  if (await confirmAction({title:"Restore fallback slot",consequence:`Restore bundled default for offline fallback slot ${index+1}?`,confirmLabel:"Restore",danger:false})) {
-                    void mutate({ action: "offline-reset", id: slot.id }, `Offline fallback slot ${index + 1} restored to its bundled default.`);
-                  }
-                }}>Restore Default</button>
-              </div>
-            </Surface>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
 function UserManagement() {
   const confirmAction=useConfirmation();
   const { authUser, notify } = useAppFields(["authUser", "notify"]);
@@ -437,7 +217,8 @@ function UserManagement() {
   const [status, setStatus] = useState("All");
   const [sort, setSort] = useState("Newest");
   const [visibility,setVisibility] = useState("All");
-  const [selectedId,setSelectedId] = useState("");
+  const params=useSearchParams();
+  const [selectedId,setSelectedId] = useState(params.get("account")??"");
   const [banReason,setBanReason] = useState("");
   const [scope,setScope] = useState("decks");
   const [busy,setBusy] = useState(false);
@@ -518,6 +299,7 @@ function UserManagement() {
           <Field label="Data to reset"><select value={scope} onChange={e=>setScope(e.target.value)}><option value="decks">Decks and draft</option><option value="history">Match history</option><option value="achievements">Achievements</option><option value="settings">Settings</option><option value="profile">Local profile</option><option value="all">All synced data</option></select></Field>
           <button type="button" className="bb-button bb-button--secondary" onClick={async()=>{if(await confirmAction({title:"Reset account data",objectName:selected.displayName,consequence:`Reset ${scope==="all"?"all synced account data":scope}?`,confirmLabel:"Reset Data"}))void mutate({action:"reset-user-data",userId:selected.id,scope},"Account data reset.");}}>Reset Data</button>
         </fieldset>
+        <Link href={"/admin?tab=audit&resource="+encodeURIComponent(selected.id)}>Administrative history</Link>
         {!selected.protected&&<button type="button" className="bb-button bb-button--secondary" disabled={busy||state.loading||selected.id===authUser?.id} onClick={async()=>{if(await confirmAction({title:"Delete account",objectName:selected.displayName,consequence:"Permanently delete this account and its associated data?",confirmLabel:"Delete Account"}))void mutate({action:"delete-user",userId:selected.id},"Account deleted.");}}>Delete Account</button>}
       </div>
     </AdminModal>}
