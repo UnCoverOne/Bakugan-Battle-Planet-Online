@@ -53,9 +53,9 @@ test("Administrator control centre offers a permissioned unified inbox", async (
     read("lib/submission-moderation.ts"),
     read("migrations/0014_submission_reviews.sql"),
   ]);
-  assert.match(admin, /tab === "feedback"/);
-  assert.match(admin, /href="\/admin\?tab=feedback"/);
-  assert.match(admin, /<AdminFeedbackManagement \/>/);
+  assert.match(admin, /tab\s*===\s*"inbox"/);
+  assert.match(admin, /id:"inbox",label:"Inbox"/);
+  assert.match(admin, /<AdminFeedbackManagement\s*\/>/);
   assert.match(api, /await requireAdministrator\(request\)/);
   assert.match(api, /assertSameOrigin\(request\)/);
   assert.match(api, /enforceD1RateLimit\(/);
@@ -66,7 +66,7 @@ test("Administrator control centre offers a permissioned unified inbox", async (
   assert.match(api, /ON CONFLICT\(kind, submission_id\) DO UPDATE/);
   assert.match(api, /UPDATE ruling_requests SET status = \?, administrator_id = \?/);
   assert.match(api, /UPDATE feedback_reports SET status = \?/);
-  assert.match(view, /Search messages \/ cards/);
+  assert.match(view, /Search submissions/);
   assert.match(view, /From date/);
   assert.match(view, /To date/);
   assert.match(view, /Player/);

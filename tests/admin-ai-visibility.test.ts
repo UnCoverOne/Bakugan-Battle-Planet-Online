@@ -47,12 +47,12 @@ test("the visibility preference is stored and mutated only through the protected
 
 test("AI Management exposes the Administrator-only reveal switch", async () => {
   const [screen, hook] = await Promise.all([
-    read("components/routes/AdminScreen.tsx"),
+    read("components/game-screen-v2/GameMenuHud.tsx"),
     read("components/application/useAdministratorAiVisibility.ts"),
   ]);
-  assert.match(screen, /Reveal Training AI hidden cards/);
-  assert.match(screen, /role="switch"/);
-  assert.match(screen, /action: "ai-visibility"/);
+  assert.match(screen, /Reveal Training AI cards/);
+  assert.match(screen, /aria-pressed=\{reveal\}/);
+  assert.match(screen, /action:\s*"ai-visibility"/);
   assert.match(screen, /notifyAdministratorAiVisibilityChanged/);
   assert.match(hook, /accountIsAdministrator\(authUser\)/);
   assert.match(hook, /\/api\/admin\?section=ai-visibility/);
@@ -83,7 +83,7 @@ test("match engine-history download is exposed only to Administrators and uses t
     read("app/api/admin/route.ts"),
     read("lib/admin-engine-history-server.ts"),
   ]);
-  assert.match(menu, /administrator && onDownloadLog/);
+  assert.match(menu, /administrator\s*&&\s*onDownloadLog/);
   assert.match(menu, /Download Log/);
   assert.match(client, /accountIsAdministrator\(authUser\)/);
   assert.match(client, /section=match-engine-history/);
