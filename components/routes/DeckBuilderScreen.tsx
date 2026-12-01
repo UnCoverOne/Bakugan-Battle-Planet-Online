@@ -617,7 +617,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
         setSaveState("saved");
         setActiveMenu(null);
         if (adminPublicId) invalidateResponse("public-decks:");
-        notify(`${adminPublicId ? "Public" : adminOfflineId ? "Offline fallback" : "AI"} deck updated.`);
+        notify(`${adminPublicId ? "Public" : adminDefaultId ? "Default" : "AI"} deck updated.`);
         router.push(returnTo ?? (adminPublicId?"/decks/public":"/admin?tab=decks"));
       } catch (error) {
         setSaveState("error");

@@ -13,7 +13,6 @@ import { AdminFeedbackManagement } from "./AdminFeedbackManagement";
 import {
   ActionButton,
   Field,
-  StatusChip,
   Surface,
   Tabs,
 } from "../design-system/primitives";
@@ -94,14 +93,14 @@ export function AdminScreen() {
   const legacy:Record<string,AdminTab>={feedback:"inbox",ai:"decks",offline:"decks",users:"brawlers"};
   const tab=destinations.some(item=>item.id===requested)?requested as AdminTab:legacy[requested??""]??"inbox";
   useEffect(()=>{
-    if(authChecking)return <LoadingScreen label="Loading Control Center…"/>;
-  if(!authUser?.roles?.includes("administrator"))return;
+    if(authChecking||!authUser?.roles?.includes("administrator"))return;
     if(!requested){try{const last=sessionStorage.getItem("bbp-admin-tab-v1");if(destinations.some(d=>d.id===last))router.replace("/admin?tab="+last);}catch{}}
     else if(requested==="cards"){router.replace("/compendium");}
     else if(requested==="patches"){router.replace("/updates");}
     else if(legacy[requested])router.replace("/admin?tab="+legacy[requested]+(requested==="ai"?"&kind=ai":""));
     else if(destinations.some(d=>d.id===requested)){try{sessionStorage.setItem("bbp-admin-tab-v1",requested);}catch{}}
-  },[requested,router,authUser?.id]);
+  },[requested,router,authUser,authChecking]);
+  if(authChecking)return <LoadingScreen label="Loading Control Center…"/>;
   if(!authUser?.roles?.includes("administrator"))return <div className={styles.route}><SystemState tone="denied" title="Administrator access required" description="This route is restricted to accounts with the Administrator role." role="alert" actions={<Link className="bb-button bb-button--primary" href="/">Return to Home</Link>}/></div>;
   return <div className={styles.route}>
     <h1 className={styles.adminTitle}>Administrator Control Center</h1>

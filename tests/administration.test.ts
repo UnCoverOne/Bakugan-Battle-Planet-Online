@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { requireTrainingAiDeckSelection } from "../lib/training-ai-deck-selection";
-import { readOfflinePublicDeckCache, writeOfflinePublicDeckCache } from "../lib/public-deck-cache";
+import { addDefaultDeckCopies } from "../lib/default-decks";
 import {
   BAKUGAN,
   CARDS,
@@ -49,25 +49,12 @@ test("profile menu exposes Administrator only for administrator roles", async ()
   assert.match(provider, /admin: "\/admin"/);
 });
 
-test("administrator menu includes AI, Card, and User Management", async () => {
-  const [screen, css] = await Promise.all([
-    read("components/routes/AdminScreen.tsx"),
-    read("components/routes/AdminScreen.module.css"),
-  ]);
-  for (const contract of [
-    "AI Management",
-    "Deck Management",
-    "Card Management",
-    "User Management",
-    "Open in Deck Editor",
-    "Add Deck",
-    "Reset data",
-    "Delete Account",
-  ]) assert.match(screen, new RegExp(contract));
-  assert.match(screen, /Search users/);
-  assert.match(screen, /Most decks/);
-  assert.match(screen, /Banned/);
-  assert.match(css, /@media\(max-width:700px\)/);
+test("administrator navigation exposes only the six Control Center destinations",async()=>{
+ const screen=await read("components/routes/AdminScreen.tsx");
+ const directory=await read("components/routes/AdminScreen.module.css");
+ for(const label of ["Inbox","Decks","Ranked","Brawlers","Music","Audit"])assert.ok(screen.includes('label:"'+label+'"'));
+ assert.match(screen,/Manage Account/);
+ assert.match(directory,/repeat\(6,minmax\(0,1fr\)\)/);
 });
 
 test("managed Training draws from enabled legal administrator decks", async () => {
@@ -205,7 +192,7 @@ test("administrators can edit and delete any public deck from its View screen", 
   assert.match(decks, /Edit as Administrator/);
   assert.match(decks, /Delete Deck/);
   assert.match(decks, /admin-public:/);
-  assert.match(decks, /action: adminPublicId \? "public-update" : adminOfflineId \? "offline-update" : "ai-update"/);
+  assert.match(decks, /action: adminPublicId \? "public-update"/);
   assert.match(publicApi, /listManagedPublicDecks/);
   assert.match(server, /deletePublicDeck/);
   assert.match(server, /updatePublicDeck/);
@@ -217,48 +204,22 @@ test("administrators can edit and delete any public deck from its View screen", 
   assert.match(decks, /status: "online"/);
   assert.match(decks, /decks: result\.decks/);
   assert.match(decks, /status: "offline"/);
-  assert.match(decks, /BUNDLED_OFFLINE_PUBLIC_DECKS/);
+  assert.doesNotMatch(decks, /BUNDLED_OFFLINE_PUBLIC_DECKS/);
   assert.doesNotMatch(decks, /\}, \[fallback\]\);/);
   assert.match(builderPage, /decodedId\.startsWith\("admin-"\)/);
 });
 
-test("offline public deck slots are administrator managed and excluded from the online catalogue", async () => {
-  const [server, endpoint, adminApi, screen, data, sync] = await Promise.all([
-    read("lib/administration-server.ts"),
-    read("app/api/public-decks/route.ts"),
-    read("app/api/admin/route.ts"),
-    read("components/routes/AdminScreen.tsx"),
-    read("lib/data.ts"),
-    read("components/application/PublicDeckFallbackSync.tsx"),
-  ]);
-  assert.match(data, /BUNDLED_OFFLINE_PUBLIC_DECKS/);
-  assert.match(data, /OFFLINE_PUBLIC_DECK_SLOT_IDS/);
-  assert.doesNotMatch(server, /const managed: ManagedDeck\[\] = PUBLIC_DECKS/);
-  assert.match(server, /const managed: ManagedDeck\[\] = \[\]/);
-  assert.match(server, /OFFLINE_PUBLIC_DECK_RESOURCE_TYPE = "offline-public-deck"/);
-  assert.match(server, /listOfflinePublicDeckSlots/);
-  assert.match(server, /updateOfflinePublicDeckSlot/);
-  assert.match(server, /clearOfflinePublicDeckSlot/);
-  assert.match(endpoint, /offlineFallbackDecks/);
-  assert.match(endpoint, /offlineFallbackRevision/);
-  assert.match(adminApi, /section === "offline-decks"/);
-  assert.match(adminApi, /action === "offline-update"/);
-  assert.match(adminApi, /action === "offline-clear"/);
-  assert.match(adminApi, /action === "offline-reset"/);
-  assert.match(screen, /Fallback Deck Slots/);
-  assert.match(screen, /admin-offline:/);
-  assert.match(sync, /OFFLINE_PUBLIC_DECKS_UPDATED_EVENT/);
+test("default deck templates are separate from the public catalogue",async()=>{
+ const [server,api,defaults,screen]=await Promise.all([read("lib/administration-server.ts"),read("app/api/public-decks/route.ts"),read("app/api/default-decks/route.ts"),read("components/routes/AdminDeckLibrary.tsx")]);
+ assert.match(server,/listDefaultDecks/);assert.match(defaults,/availableDefaultDecks/);
+ assert.doesNotMatch(api,/offlineFallbackDecks|listDefaultDecks/);assert.match(screen,/Default Decks/);assert.match(screen,/AI Decks/);
 });
-
-test("offline public deck cache preserves an intentionally empty managed snapshot", () => {
-  const values = new Map<string, string>();
-  const storage = {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => { values.set(key, value); },
-  };
-  assert.equal(readOfflinePublicDeckCache(storage), null);
-  writeOfflinePublicDeckCache(storage, [], 17);
-  assert.deepEqual(readOfflinePublicDeckCache(storage), []);
+test("onboarding makes independent private default deck copies and avoids duplicate templates",()=>{
+ const source={...STARTER_DECKS[0],id:"template"};
+ const copies=addDefaultDeckCopies([], [source], ()=>"copy-id","2026-12-01T00:00:00.000Z");
+ assert.equal(copies.length,1);assert.equal(copies[0].id,"copy-id");assert.equal(copies[0].sourceDeckId,"template");assert.equal(copies[0].visibility,"Private");
+ assert.notEqual(copies[0].cardIds,source.cardIds);assert.deepEqual(copies[0].cardIds,source.cardIds);
+ assert.equal(addDefaultDeckCopies(copies,[source]).length,1);
 });
 
 test("Bakugan rolling overrides validate Character identity and integer percentages", () => {
@@ -358,52 +319,8 @@ test("Replay genesis preserves configured roll values and decodes legacy default
 });
 
 
-test("Administrator Card Management shares the Compendium mobile grid and filter-sheet behavior", async () => {
-  const [admin, adminCss, compendiumCss] = await Promise.all([
-    read("components/routes/AdministratorCardManagement.tsx"),
-    read("components/routes/AdministratorCardManagement.module.css"),
-    read("components/routes/CompendiumScreen.module.css"),
-  ]);
-  assert.match(compendiumCss, /\.cardGrid\s*\{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(adminCss, /@media\(max-width:700px\)\s*\{\s*\.grid\s*\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(adminCss, /\.compact\s*\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(adminCss, /@media\(max-width:420px\)\s*\{\s*\.compact\s*\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(adminCss, /@media\(max-width:850px\)\s*\{\s*\.filterRail\{display:none\}/);
-  assert.match(adminCss, /\.mobileFilterButton\{display:inline-flex/);
-  assert.match(admin, /createPortal\(/);
-  assert.match(admin, /aria-modal="true"/);
-  assert.match(admin, /role="dialog"/);
-  assert.match(admin, /event\.key === "Escape"/);
-  assert.match(admin, /returnFocusRef\.current/);
-  assert.match(admin, /aria-haspopup="dialog"/);
-  assert.match(admin, /\{filterControls\}/);
-  assert.match(admin, /Show \{filtered\.length\} cards/);
-});
-
-
-test("Administrator Card Management remains within narrow and zoomed panel widths", async () => {
-  const [adminCss, routeCss, adminScreen] = await Promise.all([
-    read("components/routes/AdministratorCardManagement.module.css"),
-    read("components/routes/AdminScreen.module.css"),
-    read("components/routes/AdministratorCardManagement.tsx"),
-  ]);
-  assert.match(adminCss, /\.management\{[\s\S]*?container-type:inline-size;/);
-  assert.match(adminCss, /\.management\{[\s\S]*?grid-template-columns:minmax\(0,1fr\);/);
-  assert.match(adminCss, /\.toolbar\{[\s\S]*?display:grid;/);
-  assert.match(adminCss, /\.toolbar>label\{grid-column:1;min-width:0;width:100%\}/);
-  assert.match(adminCss, /\.toolbar input\{min-width:0;width:100%;max-width:100%\}/);
-  assert.match(adminCss, /@container \(max-width:850px\)/);
-  assert.match(adminCss, /\.toolbar>label\{grid-column:1 \/ -1\}/);
-  assert.match(adminCss, /@container \(max-width:700px\)/);
-  assert.match(adminCss, /\.heading\{display:none\}/);
-  assert.match(adminCss, /@container \(max-width:420px\)/);
-  assert.match(adminCss, /\.grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(adminCss, /\.compact\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(routeCss, /\.route\{max-width:100%;min-width:0;overflow-x:clip\}/);
-  assert.match(routeCss, /\.tabs\{min-width:0;max-width:100%\}/);
-  assert.match(adminScreen, /Filters &amp; sort/);
-  assert.match(adminScreen, /Search cards/);
-  assert.match(adminScreen, /const observer = new ResizeObserver\(closeIfWide\)/);
-  assert.match(adminScreen, /container\.clientWidth > 850/);
-  assert.doesNotMatch(adminScreen, /window\.matchMedia\("\(max-width: 850px\)"\)/);
+test("card editing is contextual and Ranked reuses the Compendium gallery",async()=>{
+ const [compendium,editor,ranked,modal]=await Promise.all([read("components/routes/CompendiumScreen.tsx"),read("components/routes/AdministratorCardManagement.tsx"),read("components/routes/RankedRestrictionGallery.tsx"),read("components/routes/AdminModal.tsx")]);
+ assert.match(compendium,/AdminCardEditor/);assert.match(editor,/Card Properties/);assert.doesNotMatch(editor,/administrator-panel-ranked/);
+ assert.match(ranked,/CardsGallery/);assert.match(ranked,/CompendiumPagination/);assert.match(modal,/showModal/);
 });

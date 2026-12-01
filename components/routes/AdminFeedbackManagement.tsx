@@ -4,13 +4,14 @@ import {LoadingScreen} from "../application/LoadingScreen";
 
 import { LucideIcon } from "../design-system/LucideIcon";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   SUBMISSION_KIND_LABELS, SUBMISSION_STATUS_LABELS, SUBMISSION_KINDS, SUBMISSION_STATUSES,
   type SubmissionKind, type SubmissionStatus,
 } from "../../lib/submission-moderation";
 import { Surface } from "../design-system/primitives";
 import styles from "./AdminFeedbackManagement.module.css";
+import {CompendiumPagination} from "./CompendiumPagination";
 
 type Submission = {
   kind: SubmissionKind;
@@ -34,6 +35,8 @@ const dateLabel = (stamp: number) => new Date(stamp).toLocaleString();
 export function AdminFeedbackManagement() {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [total, setTotal] = useState(0);
+  const [page,setPage]=useState(1);
+  const pageSize=40;
   const [loading, setLoading] = useState(true);
   const [loadingError, setLoadingError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -54,7 +57,10 @@ export function AdminFeedbackManagement() {
     const controller = new AbortController();
     setLoading(true);
     setLoadingError("");
-    fetch("/api/admin/submissions", { cache: "no-store", signal: controller.signal })
+    const params=new URLSearchParams({q:search,kind:type,status:statusFilter,sort,page:String(page)});
+    if(fromDate)params.set("from",String(new Date(`${fromDate}T00:00:00`).getTime()));
+    if(toDate)params.set("to",String(new Date(`${toDate}T23:59:59.999`).getTime()));
+    fetch("/api/admin/submissions?"+params, { cache: "no-store", signal: controller.signal })
       .then(async (res) => {
         const result = await res.json() as SubmissionList;
         if (!res.ok) throw new Error(result.error || "Could not load submissions.");
@@ -66,21 +72,9 @@ export function AdminFeedbackManagement() {
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [refresh]);
+  }, [refresh,page,search,type,statusFilter,sort,fromDate,toDate]);
 
-  const filtered = useMemo(() => {
-    const searchTerm = search.trim().toLowerCase();
-
-    const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : -Infinity;
-    const to = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : Infinity;
-    return submissions.filter((entry) => (
-      (type === "all" || entry.kind === type)
-      && (statusFilter === "all" || entry.status === statusFilter)
-      && entry.submitted_at >= from && entry.submitted_at <= to
-      && (!searchTerm || [entry.message, entry.card_id ?? "", entry.id, entry.player_name, entry.user_id??""].some((s) => s.toLowerCase().includes(searchTerm)))
-    )).sort((a,b)=>sort==="Newest"?b.submitted_at-a.submitted_at:a.submitted_at-b.submitted_at);
-  }, [submissions, type, statusFilter, fromDate, toDate, search, sort]);
-
+  const filtered=submissions;
   const selected = filtered.find((entry) => `${entry.kind}:${entry.id}` === selectedKey)
     ?? filtered[0] ?? null;
   const selectedId = selected ? `${selected.kind}:${selected.id}` : "";
@@ -120,41 +114,42 @@ export function AdminFeedbackManagement() {
   };
 
   return <section className={styles.section} aria-label="Feedback and Reports administration">
-    {total > submissions.length && <p className={styles.note}>Showing the {submissions.length} most recent of {total} submissions. Older entries are not included in these filters or counts.</p>}
+    
     {loading && <LoadingScreen variant="section" label="Loading player submissions…"/>}
     {loadingError && <SystemState variant="section" tone="error" title="Submissions unavailable" description={loadingError} actions={<button className="bb-button bb-button--primary" type="button" onClick={()=>setRefresh(n=>n+1)}>Retry</button>}/>}
 
     <Surface className={styles.filters}>
       <label>Submission type
-        <select value={type} onChange={(e) => setType(e.target.value as SubmissionKind | "all")}>
+        <select value={type} onChange={(e) => {setType(e.target.value as SubmissionKind | "all");setPage(1);setMobileDetail(false)}}>
           <option value="all">All types</option>
           {SUBMISSION_KINDS.map((kind) => <option key={kind} value={kind}>{SUBMISSION_KIND_LABELS[kind]}</option>)}
         </select>
       </label>
       <label>Status
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as SubmissionStatus | "all")}>
+        <select value={statusFilter} onChange={(e) => {setStatusFilter(e.target.value as SubmissionStatus | "all");setPage(1);setMobileDetail(false)}}>
           <option value="all">All statuses</option>
           {SUBMISSION_STATUSES.map((status) => <option key={status} value={status}>{SUBMISSION_STATUS_LABELS[status]}</option>)}
         </select>
       </label>
       <label>Search submissions
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Message, Brawler or card ID…" />
+        <input type="search" value={search} onChange={(e) => {setSearch(e.target.value);setPage(1);setMobileDetail(false)}} placeholder="Message, Brawler or card ID…" />
       </label>
-      <label>Sort<select value={sort} onChange={e=>setSort(e.target.value)}><option>Newest</option><option>Oldest</option></select></label>
+      <label>Sort<select value={sort} onChange={e=>{setSort(e.target.value);setPage(1);setMobileDetail(false)}}><option>Newest</option><option>Oldest</option></select></label>
       <label>From date
-        <input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} />
+        <input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => {setFromDate(e.target.value);setPage(1);setMobileDetail(false)}} />
       </label>
       <label>To date
-        <input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} />
+        <input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => {setToDate(e.target.value);setPage(1);setMobileDetail(false)}} />
       </label>
       <button type="button" className={styles.clear} onClick={() => {
-        setType("all"); setStatusFilter("all"); setSearch(""); setFromDate(""); setToDate("");
+        setPage(1);setMobileDetail(false);setType("all"); setStatusFilter("all"); setSearch(""); setFromDate(""); setToDate("");
       }}>Clear filters</button>
     </Surface>
 
     <div className={styles.workspace} data-mobile-detail={mobileDetail}>
       <Surface className={styles.inbox}>
-        <header><h3>Inbox</h3><span>{filtered.length} of {submissions.length}</span></header>
+        <header><h3>Inbox</h3><span>{total} submissions</span></header>
+        <CompendiumPagination page={page} totalPages={Math.max(1,Math.ceil(total/pageSize))} totalResults={total} pageSize={pageSize} noun="submissions" onPageChange={p=>{setPage(p);setMobileDetail(false)}}/>
         <div className={styles.entries} aria-label="Submissions list">
           {filtered.map((entry) => {
             const key = `${entry.kind}:${entry.id}`;

@@ -25,7 +25,7 @@ const cards = new Map(Array.from({ length: 20 }, (_, index) => [`p${index}`, { c
 const catalogue: DeckValidationCatalogue = { cards, characters, cores };
 
 function competitiveDeck(): ValidatableDeck {
-  return { name: "Competitive", format: "competitive", bakuganIds: ["c1", "c2", "c3"], coreIds: [...cores.keys()], cardIds: Array.from({ length: 50 }, (_, index) => `p${index % 20}`) };
+  return { name: "Competitive", format: "competitive", bakuganIds: ["c1", "c2", "c3"], coreIds: [...cores.keys()], cardIds: Array.from({ length: 40 }, (_, index) => `p${index % 20}`) };
 }
 
 test("Competitive uses the configured deck size and applies construction-identity restrictions", () => {
@@ -60,12 +60,12 @@ function competitiveSavedDeck(source: DeckRecord, id: string, offset = 0): DeckR
   const unique = [...new Set(cardIds)];
   for (let step = 0; step < unique.length; step += 1) {
     const cardId = unique[(step + offset) % unique.length];
-    while (cardIds.length < 50 && (counts.get(cardId) ?? 0) < 3) {
+    while (cardIds.length < 40 && (counts.get(cardId) ?? 0) < 3) {
       cardIds.push(cardId);
       counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
     }
   }
-  assert.equal(cardIds.length, 50);
+  assert.equal(cardIds.length, 40);
   return { ...source, id, name: `Competitive ${id}`, cardIds, format: "competitive" };
 }
 

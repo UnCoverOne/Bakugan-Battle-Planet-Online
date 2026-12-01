@@ -171,7 +171,7 @@ export async function saveBakuganRollingOverride(db: Database, value: unknown, a
   const rolling = normalizeBakuganRollingEdit(value);
   await applyDatabaseCardOverrides(db);
   const prior=listBakuganRollingSettings().find(item=>item.catalogId===rolling.catalogId);
-  await upsertResource(db, BAKUGAN_ROLL_RESOURCE_TYPE, rolling.catalogId, rolling, true, administratorId,{category:"Cards",action:"Updated rolling properties",resourceId:rolling.catalogId,resourceName:rolling.catalogId,before:prior??null,after:rolling});
+  await upsertResource(db, BAKUGAN_ROLL_RESOURCE_TYPE, rolling.catalogId, rolling, true, administratorId,{category:"Compendium",action:"Updated rolling properties",resourceId:rolling.catalogId,resourceName:rolling.catalogId,before:prior??null,after:rolling});
   await applyDatabaseCardOverrides(db);
   return rolling;
 }
@@ -184,7 +184,7 @@ export async function resetBakuganRollingOverride(db: Database, catalogId: strin
   await applyDatabaseCardOverrides(db);
   const prior=listBakuganRollingSettings().find(item=>item.catalogId===catalogId);
   const statement=db.prepare("DELETE FROM admin_resources WHERE resource_type = ? AND resource_id = ?").bind(BAKUGAN_ROLL_RESOURCE_TYPE,catalogId);
-  if(administratorId){await ensureAuditSchema(db);await db.batch([statement,auditStatement(db,{actorId:administratorId,category:"Cards",action:"Restored rolling properties",resourceId:catalogId,resourceName:catalogId,before:prior??null,after:defaultBakuganRollingProperties(catalogId)??null})]);}else await statement.run();
+  if(administratorId){await ensureAuditSchema(db);await db.batch([statement,auditStatement(db,{actorId:administratorId,category:"Compendium",action:"Restored rolling properties",resourceId:catalogId,resourceName:catalogId,before:prior??null,after:defaultBakuganRollingProperties(catalogId)??null})]);}else await statement.run();
   await applyDatabaseCardOverrides(db);
 }
 
@@ -230,7 +230,7 @@ export async function saveCardOverride(db: Database, value: unknown, administrat
   await applyDatabaseCardOverrides(db);
   const normalized = normalizeCardEdit(value);
   const previous=CARDS.find(card=>card.catalogId===normalized.catalogId);
-  await upsertResource(db, "card", normalized.catalogId, normalized.card, true, administratorId,{category:"Cards",action:"Updated card",resourceId:normalized.catalogId,resourceName:normalized.merged.displayName,before:previous?{...previous}:null,after:{...normalized.merged}});
+  await upsertResource(db, "card", normalized.catalogId, normalized.card, true, administratorId,{category:"Compendium",action:"Updated card",resourceId:normalized.catalogId,resourceName:normalized.merged.displayName,before:previous?{...previous}:null,after:{...normalized.merged}});
   applyCardOverrides([{ catalogId: normalized.catalogId, card: normalized.card }]);
   return normalized.merged;
 }
@@ -240,7 +240,7 @@ export async function resetCardOverride(db: Database, catalogId: string, adminis
   const previous=CARDS.find(card=>card.catalogId===catalogId);
   if(!previous)throw new ValidationError("Card does not exist.");
   const statement=db.prepare("DELETE FROM admin_resources WHERE resource_type = 'card' AND resource_id = ?").bind(catalogId);
-  if(administratorId){await ensureAuditSchema(db);await db.batch([statement,auditStatement(db,{actorId:administratorId,category:"Cards",action:"Restored original card",resourceId:catalogId,resourceName:previous.displayName,before:{...previous},after:{restored:"Repository defaults"}})]);}else await statement.run();
+  if(administratorId){await ensureAuditSchema(db);await db.batch([statement,auditStatement(db,{actorId:administratorId,category:"Compendium",action:"Restored original card",resourceId:catalogId,resourceName:previous.displayName,before:{...previous},after:{restored:"Repository defaults"}})]);}else await statement.run();
   await applyDatabaseCardOverrides(db);
 }
 

@@ -11,12 +11,14 @@ type Event={id:string;createdAt:number;actorName:string;actorId:string;category:
 type Result={events:Event[];total:number;page:number;pageSize:number;actors:{actor_id:string;actor_name:string}[]};
 const format=(value:unknown)=>value===undefined?"Not recorded":value===null?"None":typeof value==="boolean"?(value?"Yes":"No"):typeof value==="object"?JSON.stringify(value,null,2):String(value);
 function resourceHref(event:Event) {
-  if(event.action==="Deleted account")return null;
+  if(event.action.startsWith("Deleted"))return null;
   switch(event.category){
     case "Ranked":return "/admin?tab=ranked";
     case "Brawlers":return "/admin?tab=brawlers&account="+encodeURIComponent(event.resourceId);
     case "Inbox":return "/admin?tab=inbox";
     case "Music":return "/admin?tab=music";
+    case "Decks":return event.action.toLowerCase().includes("public")?"/decks/public":"/admin?tab=decks&kind="+(event.action.includes("AI")?"ai":"default");
+    case "Patch Notes":return "/updates";
     case "Compendium":return "/compendium?card="+encodeURIComponent(event.resourceId);
     default:return null;
   }

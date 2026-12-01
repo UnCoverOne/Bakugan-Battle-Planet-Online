@@ -23,8 +23,16 @@ export async function GET(request: Request) {
   try {
     await requireAdministrator(request);
     const db = await ensureSubmissionTables(await getDatabase());
-    const [records, totals] = await Promise.all([
-      db.prepare(`
+    const params=new URL(request.url).searchParams;
+    const where:string[]=[],values:(string|number)[]=[];
+    const q=params.get("q")?.trim().toLowerCase().slice(0,200);
+    if(q){where.push("(instr(lower(message),?)>0 OR instr(lower(player_name),?)>0 OR instr(lower(coalesce(card_id,\'\')),?)>0 OR instr(lower(id),?)>0 OR instr(lower(coalesce(user_id,\'\')),?)>0)");values.push(q,q,q,q,q);}
+    for(const [name,column,validate] of [["kind","kind",isSubmissionKind],["status","status",isSubmissionStatus]] as const){const value=params.get(name);if(validate(value)){where.push(column+"=?");values.push(String(value));}}
+    for(const [key,operator] of [["from",">="],["to","<="]] as const){const raw=params.get(key);if(raw&&Number.isFinite(Number(raw))){where.push("submitted_at "+operator+" ?");values.push(Number(raw));}}
+    const clause=where.length?" WHERE "+where.join(" AND "):"";
+    const sort=params.get("sort")==="Oldest"?"ASC":"DESC";
+    const page=Math.min(100000,Math.max(1,Math.floor(Number(params.get("page"))||1))),pageSize=40;
+    const union=`
         SELECT 'question' AS kind, r.id, r.user_id, u.display_name AS player_name,
           u.email AS player_email, r.card_id, r.question AS message, r.source_url,
           COALESCE(v.status, CASE
@@ -41,11 +49,12 @@ export async function GET(request: Request) {
           f.submitted_at, f.updated_at, v.administrator_id AS reviewed_by, v.updated_at AS reviewed_at
         FROM feedback_reports f LEFT JOIN users u ON u.id = f.user_id
         LEFT JOIN submission_reviews v ON v.kind = f.kind AND v.submission_id = f.id
-        ORDER BY submitted_at DESC LIMIT 500
-      `).all(),
-      db.prepare("SELECT ((SELECT COUNT(*) FROM ruling_requests) + (SELECT COUNT(*) FROM feedback_reports)) AS total").first<{ total: number }>(),
+      `;
+    const [records,totals]=await Promise.all([
+      db.prepare("SELECT * FROM ("+union+")"+clause+" ORDER BY submitted_at "+sort+", id "+sort+" LIMIT ? OFFSET ?").bind(...values,pageSize,(page-1)*pageSize).all(),
+      db.prepare("SELECT COUNT(*) AS total FROM ("+union+")"+clause).bind(...values).first<{total:number}>(),
     ]);
-    return json({ submissions: records.results ?? [], total: Number(totals?.total ?? 0) });
+    return json({ submissions: records.results ?? [], total: Number(totals?.total ?? 0),page,pageSize });
   } catch (error) {
     return serverErrorResponse(error, crypto.randomUUID(), "Could not load submissions.", { route: "/api/admin/submissions", method: "GET" });
   }
