@@ -85,3 +85,18 @@
 .tabs{min-width:0;max-width:100%}
 
 .socialVisibility{display:flex;align-items:center;gap:.4rem;font-size:.82rem;white-space:nowrap}.socialVisibility input{width:1rem;height:1rem}
+
+/* Compact administrative directory; account operations live in the modal. */
+.directory{border:1px solid var(--bb-border);background:var(--bb-nav);min-width:0}
+.directoryRow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--bb-border);min-width:0}
+.directoryRow:last-child{border-bottom:0}
+.directoryRow>*{min-width:0;overflow-wrap:anywhere}
+.directoryIdentity{display:grid;gap:4px;color:var(--bb-focus);text-decoration:none}
+.directoryIdentity small{color:var(--bb-muted)}
+.accountDetails,.accountDetails fieldset{display:grid;gap:12px;min-width:0}
+.accountDetails fieldset{border:1px solid var(--bb-border);padding:12px;margin:0}
+.accountDetails legend{font-weight:600}
+.accountDetails header h3,.accountDetails header p{margin:0;overflow-wrap:anywhere}
+.accountDetails label{min-width:0}
+.accountDetails textarea{width:100%;box-sizing:border-box}
+@media(max-width:700px){.directoryRow{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}.directoryRow>:nth-child(2),.directoryRow>:nth-child(3){grid-column:1;font-size:.85rem;color:var(--bb-muted)}.directoryRow>:last-child{grid-column:2;grid-row:1/4;align-self:center;min-height:44px}}

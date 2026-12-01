@@ -41,7 +41,8 @@ export function AdminFeedbackManagement() {
   const [type, setType] = useState<SubmissionKind | "all">("all");
   const [statusFilter, setStatusFilter] = useState<SubmissionStatus | "all">("all");
   const [search, setSearch] = useState("");
-  const [player, setPlayer] = useState("");
+  const [mobileDetail,setMobileDetail] = useState(false);
+  const [sort,setSort] = useState("Newest");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [editor, setEditor] = useState<Editor>({ key: "", status: "pending" });
@@ -69,17 +70,16 @@ export function AdminFeedbackManagement() {
 
   const filtered = useMemo(() => {
     const searchTerm = search.trim().toLowerCase();
-    const playerTerm = player.trim().toLowerCase();
+
     const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : -Infinity;
     const to = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : Infinity;
     return submissions.filter((entry) => (
       (type === "all" || entry.kind === type)
       && (statusFilter === "all" || entry.status === statusFilter)
       && entry.submitted_at >= from && entry.submitted_at <= to
-      && (!playerTerm || [entry.player_name, entry.player_email, entry.user_id ?? ""].some((s) => s.toLowerCase().includes(playerTerm)))
-      && (!searchTerm || [entry.message, entry.card_id ?? "", entry.id].some((s) => s.toLowerCase().includes(searchTerm)))
-    ));
-  }, [submissions, type, statusFilter, fromDate, toDate, search, player]);
+      && (!searchTerm || [entry.message, entry.card_id ?? "", entry.id, entry.player_name, entry.user_id??""].some((s) => s.toLowerCase().includes(searchTerm)))
+    )).sort((a,b)=>sort==="Newest"?b.submitted_at-a.submitted_at:a.submitted_at-b.submitted_at);
+  }, [submissions, type, statusFilter, fromDate, toDate, search, sort]);
 
   const selected = filtered.find((entry) => `${entry.kind}:${entry.id}` === selectedKey)
     ?? filtered[0] ?? null;
@@ -90,12 +90,6 @@ export function AdminFeedbackManagement() {
     setSaveMessage("");
   }, [selectedId, selected?.status]);
 
-  const counts = useMemo(() => ({
-    total: submissions.length,
-    pending: submissions.filter((entry) => entry.status === "pending").length,
-    inReview: submissions.filter((entry) => entry.status === "in_review").length,
-    resolved: submissions.filter((entry) => entry.status === "resolved").length,
-  }), [submissions]);
   const unsaved = selected !== null && editor.key === selectedId
     && editor.status !== selected.status;
   const save = async () => {
@@ -126,22 +120,6 @@ export function AdminFeedbackManagement() {
   };
 
   return <section className={styles.section} aria-label="Feedback and Reports administration">
-    <header className={styles.heading}>
-      <div>
-        <span>PLAYER SUBMISSIONS</span>
-        <h2>Feedback &amp; Reports</h2>
-        <p>Review issues and feature requests, including previously submitted rules questions, suggestions and bug reports.</p>
-      </div>
-      <button type="button" className={styles.refresh} onClick={() => setRefresh((n) => n + 1)}
-        disabled={loading || saving}>Refresh inbox</button>
-    </header>
-
-    <div className={styles.metrics} aria-label="Submission summary">
-      <div><strong>{counts.total}</strong><span>Loaded</span></div>
-      <div><strong>{counts.pending}</strong><span>Pending</span></div>
-      <div><strong>{counts.inReview}</strong><span>Under review</span></div>
-      <div><strong>{counts.resolved}</strong><span>Resolved</span></div>
-    </div>
     {total > submissions.length && <p className={styles.note}>Showing the {submissions.length} most recent of {total} submissions. Older entries are not included in these filters or counts.</p>}
     {loading && <LoadingScreen variant="section" label="Loading player submissions…"/>}
     {loadingError && <SystemState variant="section" tone="error" title="Submissions unavailable" description={loadingError} actions={<button className="bb-button bb-button--primary" type="button" onClick={()=>setRefresh(n=>n+1)}>Retry</button>}/>}
@@ -159,12 +137,10 @@ export function AdminFeedbackManagement() {
           {SUBMISSION_STATUSES.map((status) => <option key={status} value={status}>{SUBMISSION_STATUS_LABELS[status]}</option>)}
         </select>
       </label>
-      <label>Search messages / cards
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Text or card ID…" />
+      <label>Search submissions
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Message, Brawler or card ID…" />
       </label>
-      <label>Player
-        <input type="search" value={player} onChange={(e) => setPlayer(e.target.value)} placeholder="Name, email or user ID…" />
-      </label>
+      <label>Sort<select value={sort} onChange={e=>setSort(e.target.value)}><option>Newest</option><option>Oldest</option></select></label>
       <label>From date
         <input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} />
       </label>
@@ -172,18 +148,18 @@ export function AdminFeedbackManagement() {
         <input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} />
       </label>
       <button type="button" className={styles.clear} onClick={() => {
-        setType("all"); setStatusFilter("all"); setSearch(""); setPlayer(""); setFromDate(""); setToDate("");
+        setType("all"); setStatusFilter("all"); setSearch(""); setFromDate(""); setToDate("");
       }}>Clear filters</button>
     </Surface>
 
-    <div className={styles.workspace}>
+    <div className={styles.workspace} data-mobile-detail={mobileDetail}>
       <Surface className={styles.inbox}>
         <header><h3>Inbox</h3><span>{filtered.length} of {submissions.length}</span></header>
         <div className={styles.entries} aria-label="Submissions list">
           {filtered.map((entry) => {
             const key = `${entry.kind}:${entry.id}`;
             return <button key={key} type="button" aria-pressed={selectedId === key}
-              className={styles.entry} onClick={() => { setSelectedKey(key); setSaveError(""); setSaveMessage(""); }}>
+              className={styles.entry} onClick={() => { setSelectedKey(key); setMobileDetail(true); setSaveError(""); setSaveMessage(""); }}>
               <span className={styles.entryTop}><strong>{SUBMISSION_KIND_LABELS[entry.kind]}</strong><small>{dateLabel(entry.submitted_at)}</small></span>
               <span className={styles.entryBody}>{entry.message}</span>
               <span className={styles.entryMeta}>{entry.player_name} · {SUBMISSION_STATUS_LABELS[entry.status]}{entry.card_id ? ` · ${entry.card_id}` : ""}</span>
@@ -193,6 +169,7 @@ export function AdminFeedbackManagement() {
         </div>
       </Surface>
       <Surface className={styles.detail}>
+        <button type="button" className={styles.mobileBack} onClick={()=>setMobileDetail(false)}>Back to submissions</button>
         {selected ? <>
           <div className={styles.detailHeading}>
             <div><span className={styles.typeLabel}>{SUBMISSION_KIND_LABELS[selected.kind]}</span>
@@ -200,11 +177,9 @@ export function AdminFeedbackManagement() {
             <span className={styles.currentStatus}>{SUBMISSION_STATUS_LABELS[selected.status]}</span>
           </div>
           <dl className={styles.metadata}>
-            <div><dt>Player</dt><dd>{selected.user_id ? <><Link href={`/brawlers/${encodeURIComponent(selected.user_id)}`}>{selected.player_name}</Link> <small>{selected.player_email}</small></> : "Guest"}</dd></div>
+            <div><dt>Player</dt><dd>{selected.user_id ? <><Link href={`/brawlers/${encodeURIComponent(selected.user_id)}`}>{selected.player_name}</Link></> : "Guest"}</dd></div>
             <div><dt>Submitted</dt><dd>{dateLabel(selected.submitted_at)}</dd></div>
-            <div><dt>Related card</dt><dd>{selected.card_id
-              ? <Link href={`/compendium?card=${encodeURIComponent(selected.card_id)}`}>{selected.card_id} <LucideIcon name="arrow-up-right" size={16}/></Link>
-              : "None"}</dd></div>
+            {selected.card_id&&<div><dt>Related card</dt><dd><Link href={`/compendium?card=${encodeURIComponent(selected.card_id)}`}>{selected.card_id} <LucideIcon name="arrow-up-right" size={16}/></Link></dd></div>}
             <div><dt>Request ID</dt><dd className={styles.mono}>{selected.id}</dd></div>
             {selected.reviewed_at && <div><dt>Last reviewed</dt><dd>{dateLabel(selected.reviewed_at)}</dd></div>}
             {selected.source_url && <div><dt>Page (historical)</dt><dd className={styles.source}>{selected.source_url}</dd></div>}

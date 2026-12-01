@@ -1,13 +1,6 @@
 /* Redesign: structural rules only; visual styling intentionally removed. */
 .section{display:grid;gap:1rem;margin-top:1rem;min-width:0}
-.heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.25rem;border:1px solid var(--border-subtle);background:var(--surface-panel)}
-.heading span,.typeLabel{font-size:.74rem;letter-spacing:.1em}
-.heading h2{margin:.25rem 0;font-size:var(--type-section-title)}
-.heading p{margin:.4rem 0 0;color:var(--text-secondary)}
 .refresh,.clear{min-height:2.65rem;padding:.6rem .85rem;background:#073244;font-weight:800;cursor:pointer}
-.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.7rem}
-.metrics>div{display:grid;gap:.25rem;padding:.9rem 1rem;border:1px solid var(--border-subtle);background:var(--surface-panel)}
-.metrics strong{color:var(--text-primary)}.metrics span,.note{color:var(--text-secondary)}.note{margin:0}
 .notice{padding:1rem}.notice button{margin-left:.5rem;color:var(--brand-blue-bright);background:none;cursor:pointer}
 .filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;padding:1rem;align-items:end}
 .filters label,.editorField{display:grid;gap:.35rem;min-width:0;color:var(--text-secondary);font-weight:800}
@@ -46,3 +39,8 @@
 .emptyDetail{min-height:18rem;display:grid;place-items:center}
 @media(max-width:940px){.workspace{grid-template-columns:1fr}.entries{max-height:22rem}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:610px){.heading{align-items:stretch;flex-direction:column}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:1fr}.metadata>div{grid-template-columns:1fr;gap:.2rem}.detail{padding:.85rem}}
+
+.note{margin:0;color:var(--bb-muted)}
+.typeLabel{font-size:.74rem;letter-spacing:.1em}
+.mobileBack{display:none}
+@media(max-width:940px){.workspace[data-mobile-detail="false"] .detail{display:none}.workspace[data-mobile-detail="true"] .inbox{display:none}.mobileBack{display:block;min-height:44px;text-align:left;color:var(--bb-focus)}.entries{max-height:none}}

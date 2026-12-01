@@ -24,6 +24,8 @@ import {
   Tabs,
 } from "../design-system/primitives";
 import styles from "./AdminScreen.module.css";
+import { AdminModal } from "./AdminModal";
+import { RANKED_DEFAULT_DECK_SIZE } from "../../lib/ranked";
 import { markAccountResetReload, removeAccountCache } from "../../lib/account-sync";
 import { completedMatchKey } from "../../lib/match-result-navigation";
 
@@ -140,12 +142,13 @@ function RankedManagement() {
   const confirmAction=useConfirmation();
   const { notify } = useAppFields(["notify"]);
   const [refresh, setRefresh] = useState(0);
-  const [deckSize, setDeckSize] = useState(50);
+  const [deckSize, setDeckSize] = useState(RANKED_DEFAULT_DECK_SIZE);
+  const [view,setView] = useState<"Ruleset"|"History"|"Activity">("Ruleset");
   const [restrictions, setRestrictions] = useState<RankedRestriction[]>([]);
   const state = useAdminData<RankedAdminData>("ranked", refresh);
   useEffect(() => {
     if (!state.data) return;
-    setDeckSize(state.data.draft.deckSize ?? 50);
+    setDeckSize(state.data.draft.deckSize ?? RANKED_DEFAULT_DECK_SIZE);
     setRestrictions(state.data.draft.restrictions.map((item) => ({ ...item })));
   }, [state.data]);
   const mutate = async (body: Record<string, unknown>, message: string) => {
@@ -159,13 +162,10 @@ function RankedManagement() {
   };
   return (
     <section className={styles.section}>
-      <div className={styles.sectionHeading}>
-        <div><span>RANKED PLAY</span><h2>Competitive settings</h2><p>Set the Competitive deck size, publish draft rulesets, and review ranked activity. Adjust individual card limits and bans in Card Management’s Administrator Inspector.</p></div>
-        <StatusChip tone="info">ACTIVE VERSION {state.data?.active.version ?? "…"}</StatusChip>
-      </div>
+      <Tabs label="Ranked sections">{(["Ruleset","History","Activity"] as const).map(item=><button type="button" className={view===item?"active":""} aria-current={view===item?"page":undefined} key={item} onClick={()=>setView(item)}>{item}</button>)}</Tabs>
       <AdminState loading={state.loading} error={state.error} label="Ranked rules" />
-      <Surface className={styles.rankedToolbar}>
-        <Field label="Required Competitive deck size">
+      {view==="Ruleset" && state.data && <><p>Active version {state.data.active.version}</p><Surface className={styles.rankedToolbar}>
+        <Field label="Required Main Deck size">
           <input type="number" min={1} max={200} step={1} value={deckSize} onChange={(event) => setDeckSize(Number(event.target.value))} />
         </Field>
         <div className={styles.rowActions}>
@@ -174,23 +174,23 @@ function RankedManagement() {
             if (await confirmAction({title:"Publish Ranked ruleset",consequence:`Publish a ${deckSize}-card Competitive format with ${restrictions.length} Ranked restriction${restrictions.length===1?"":"s"} as a new ruleset version?`,confirmLabel:"Publish",danger:false})) void mutate({ action: "ranked-publish", restrictions, deckSize }, "A new Ranked ruleset version was published.");
           }}>Publish</ActionButton>
         </div>
-      </Surface>
-      <Surface className={styles.rankedHistory}>
-        <h3>Suspicious activity indicators</h3>
+      </Surface><Surface className={styles.rankedHistory}><h3>Card restrictions</h3>{restrictions.map(restriction=><div key={restriction.constructionIdentity}><span>{state.data?.cards.find(card=>card.constructionIdentity===restriction.constructionIdentity)?.name??restriction.constructionIdentity}</span><small>{restriction.limit===0?"Banned":restriction.limit+" copies"}{restriction.reason?` · ${restriction.reason}`:""}</small></div>)}<Link href="/admin?tab=cards">Manage card restrictions</Link></Surface></>}
+      {view==="Activity" && <Surface className={styles.rankedHistory}>
+        <h3>Activity indicators</h3>
         <p>Informational only. Ranked play is never blocked or rating-limited automatically.</p>
         {state.data?.indicators.length ? state.data.indicators.map((indicator) => <div key={`${indicator.firstName}:${indicator.secondName}`}>
           <span>{indicator.firstName} ↔ {indicator.secondName}</span>
           <small>{indicator.seriesCount} series · {indicator.reason} · {new Date(indicator.lastSeen).toLocaleString()}</small>
           <StatusChip tone="warning">REVIEW</StatusChip>
         </div>) : <p>No repeated-opponent indicators in the last 24 hours.</p>}
-      </Surface>
-      {state.data?.history.length ? <Surface className={styles.rankedHistory}>
+      </Surface>}
+      {view==="History" && state.data?.history.length ? <Surface className={styles.rankedHistory}>
         <h3>Version history</h3>
         {state.data.history.map((version) => <div key={version.version}>
           <span>Version {version.version}</span><small>{version.deckSize}-card Competitive · {version.restrictions.length} restrictions · {new Date(version.publishedAt).toLocaleString()}</small>
           <button onClick={async() => {
-            if (await confirmAction({title:"Restore Ranked ruleset",consequence:`Republish version ${version.version} as a new active version?`,confirmLabel:"Restore",danger:false})) void mutate({ action: "ranked-rollback", version: version.version }, `Version ${version.version} was restored as a new Ranked ruleset.`);
-          }}>Restore</button>
+            if (await confirmAction({title:"Load historical ruleset",consequence:`Replace the working configuration with version ${version.version}? Nothing is published until you explicitly publish it.`,confirmLabel:"Use as Draft",danger:false})) {setDeckSize(version.deckSize);setRestrictions(version.restrictions.map(item=>({...item})));setView("Ruleset");}
+          }}>Use as Draft</button>
         </div>)}
       </Surface> : null}
     </section>
@@ -212,6 +212,7 @@ function AiManagement() {
   const state = useAdminData<{ decks: AiDeckItem[] }>("ai-decks", refresh);
   const visibilityState = useAdminData<{ revealAiCards: boolean }>("ai-visibility", refresh);
   const mutate = useCallback(async (body: Record<string, unknown>, message: string) => {
+    setBusy(true);
     try {
       await adminRequest(body);
       notify(message);
@@ -415,17 +416,24 @@ function UserManagement() {
   const [role, setRole] = useState("All");
   const [status, setStatus] = useState("All");
   const [sort, setSort] = useState("Newest");
+  const [visibility,setVisibility] = useState("All");
+  const [selectedId,setSelectedId] = useState("");
+  const [banReason,setBanReason] = useState("");
+  const [scope,setScope] = useState("decks");
+  const [busy,setBusy] = useState(false);
+  const selected = state.data?.users.find(user=>user.id===selectedId);
   const users = useMemo(() => (state.data?.users ?? []).filter((user) => {
     const search = `${user.displayName} ${user.email} ${user.id}`.toLowerCase();
     return (!query || search.includes(query.toLowerCase()))
-      && (role === "All" || user.roles.includes(role))
+      && (role === "All" || (role==="player"?user.roles.length===0:user.roles.includes(role)))
+      && (visibility==="All" || user.socialHidden===(visibility==="Hidden"))
       && (status === "All" || (status === "Banned" ? user.banned : !user.banned));
   }).sort((left, right) => {
     if (sort === "Name") return left.displayName.localeCompare(right.displayName);
-    if (sort === "Email") return left.email.localeCompare(right.email);
-    if (sort === "Most decks") return right.deckCount - left.deckCount;
+    if (sort === "Name Z–A") return right.displayName.localeCompare(left.displayName);
+    if (sort === "Oldest") return Number(left.createdAt)-Number(right.createdAt);
     return Number(right.createdAt) - Number(left.createdAt);
-  }), [query, role, sort, state.data?.users, status]);
+  }), [query, role, sort, state.data?.users, status, visibility]);
   const mutate = useCallback(async (body: Record<string, unknown>, message: string) => {
     try {
       await adminRequest(body);
@@ -452,80 +460,45 @@ function UserManagement() {
       }
       notify(message);
       setRefresh((value) => value + 1);
-    } catch (error) { notify(error instanceof Error ? error.message : "Account action failed."); }
+    } catch (error) { notify(error instanceof Error ? error.message : "Account action failed."); } finally {setBusy(false);}
   }, [authUser, notify]);
-  return (
-    <section className={styles.section}>
-      <div className={styles.sectionHeading}><div><span>ACCOUNTS</span><h2>User Management</h2><p>Search, sort, filter, assign roles, control social visibility, reset saved data, ban, or remove accounts.</p></div></div>
-      <Surface className={styles.userToolbar}>
-        <Field label="Search users"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, email, or user ID…" /></Field>
-        <Field label="Role"><select value={role} onChange={(event) => setRole(event.target.value)}><option>All</option><option value="administrator">Administrator</option><option value="moderator">Moderator</option></select></Field>
-        <Field label="Status"><select value={status} onChange={(event) => setStatus(event.target.value)}><option>All</option><option>Active</option><option>Banned</option></select></Field>
-        <Field label="Sort"><select value={sort} onChange={(event) => setSort(event.target.value)}><option>Newest</option><option>Name</option><option>Email</option><option>Most decks</option></select></Field>
-      </Surface>
-      <AdminState loading={state.loading} error={state.error} label="users" />
-      <div className={styles.userRows}>
-        {users.map((user) => {
-          const protectedUser = user.protected || user.email.toLowerCase() === "uncover250@gmail.com";
-          return (
-            <Surface as="article" className={styles.userRow} key={user.id}>
-              <div className={styles.userIdentity}>
-                <span>{user.displayName.slice(0, 2).toUpperCase()}</span>
-                <div><h3>{user.displayName}</h3><p>{user.email}</p><small>{user.faction} · joined {new Date(user.createdAt).toLocaleDateString()}</small></div>
-              </div>
-              <div className={styles.userCounts}><span><strong>{user.deckCount}</strong> decks</span><span><strong>{user.matchCount}</strong> matches</span></div>
-              <div className={styles.roles}>
-                {(state.data?.roles ?? []).map((candidate) => (
-                  <label key={candidate}>
-                    <input
-                      type="checkbox"
-                      checked={user.roles.includes(candidate)}
-                      disabled={protectedUser || user.id === authUser?.id && candidate === "administrator"}
-                      onChange={(event) => void mutate({ action: "set-role", userId: user.id, role: candidate, enabled: event.target.checked }, `${user.displayName}'s roles updated.`)}
-                    />
-                    {candidate === "administrator" ? "Administrator" : "Moderator"}
-                  </label>
-                ))}
-              </div>
-              <div className={styles.userStatus}>
-                <label className={styles.socialVisibility}><input type="checkbox" checked={user.socialHidden} disabled={protectedUser} onChange={(event) => void mutate({ action: "set-social-hidden", userId: user.id, hidden: event.target.checked }, `${user.displayName} ${event.target.checked ? "hidden from" : "visible in"} the social panel.`)} /> Hide from social panel</label>
-                <StatusChip tone={user.banned ? "danger" : "success"}>{user.banned ? "Banned" : "Active"}</StatusChip>
-                {user.banReason && <small>{user.banReason}</small>}
-              </div>
-              <div className={styles.userActions}>
-                <select aria-label={`Reset data for ${user.displayName}`} defaultValue="" disabled={protectedUser && user.id !== authUser?.id} onChange={async(event) => {
-                  const scope = event.target.value;
-                  event.target.value = "";
-                  if (scope && await confirmAction({title:"Reset account data",consequence:`Reset ${scope==="all"?"all synced account data":scope} for ${user.displayName}?`,confirmLabel:"Reset Data"})) {
-                    void mutate({ action: "reset-user-data", userId: user.id, scope }, `${user.displayName}'s ${scope} data reset.`);
-                  }
-                }}>
-                  <option value="" disabled>Reset data…</option>
-                  <option value="decks">Decks and draft</option>
-                  <option value="history">Match history</option>
-                  <option value="achievements">Achievements</option>
-                  <option value="settings">Settings</option>
-                  <option value="profile">Local profile</option>
-                  <option value="all">All synced data</option>
-                </select>
-                {user.banned ? (
-                  <button disabled={protectedUser} onClick={() => void mutate({ action: "unban-user", userId: user.id }, `${user.displayName} unbanned.`)}>Unban</button>
-                ) : (
-                  <button disabled={protectedUser} onClick={() => {
-                    const reason = prompt(`Reason for banning ${user.displayName}:`, "");
-                    if (reason !== null) void mutate({ action: "ban-user", userId: user.id, reason }, `${user.displayName} banned.`);
-                  }}>Ban</button>
-                )}
-                <button className={styles.danger} disabled={protectedUser} onClick={async() => {
-                  if (await confirmAction({title:"Delete account",objectName:user.displayName+" ("+user.email+")",consequence:"Permanently delete this account and all account data?",confirmLabel:"Delete Account"})) {
-                    void mutate({ action: "delete-user", userId: user.id }, `${user.displayName}'s account deleted.`);
-                  }
-                }}>Delete Account</button>
-              </div>
-            </Surface>
-          );
-        })}
+  return <section className={styles.section} aria-label="Brawlers">
+    <Surface className={styles.userToolbar}>
+      <Field label="Search Brawlers"><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, email or ID…"/></Field>
+      <Field label="Role"><select value={role} onChange={e=>setRole(e.target.value)}><option>All</option><option value="player">Player</option><option value="administrator">Administrator</option><option value="moderator">Moderator</option></select></Field>
+      <Field label="Status"><select value={status} onChange={e=>setStatus(e.target.value)}><option>All</option><option>Active</option><option>Banned</option></select></Field>
+      <Field label="Social visibility"><select value={visibility} onChange={e=>setVisibility(e.target.value)}><option>All</option><option>Visible</option><option>Hidden</option></select></Field>
+      <Field label="Sort"><select value={sort} onChange={e=>setSort(e.target.value)}><option>Newest</option><option>Oldest</option><option value="Name">Name A–Z</option><option>Name Z–A</option></select></Field>
+    </Surface>
+    <AdminState loading={state.loading} error={state.error} label="Brawlers"/>
+    <div className={styles.directory}>
+      {users.map(user=><div className={styles.directoryRow} key={user.id}>
+        <Link className={styles.directoryIdentity} href={`/brawlers/${encodeURIComponent(user.id)}`}><strong>{user.displayName}</strong><small>{new Date(user.createdAt).toLocaleDateString()}</small></Link>
+        <span>{user.roles.length?user.roles.map(role=>role==="administrator"?"Administrator":"Moderator").join(" · "):"Player"}</span>
+        <span>{[user.banned?"Banned":null,user.socialHidden?"Hidden":null,user.protected?"Protected":null].filter(Boolean).join(" · ")||"Active"}</span>
+        <ActionButton tone="secondary" onClick={()=>{setSelectedId(user.id);setBanReason("");setScope("decks");}}>Manage Account</ActionButton>
+      </div>)}
+      {!state.loading&&!state.error&&!users.length&&<SystemState tone="empty" title="No matching Brawlers" description="Change your search or filters."/>}
+    </div>
+    <small>{users.length} Brawlers</small>
+    {selected&&<AdminModal title="Manage Account" busy={busy||state.loading} onClose={()=>setSelectedId("")}>
+      <div className={styles.accountDetails}>
+        <header><h3>{selected.displayName}</h3><p>{selected.email}</p><small>Registered {new Date(selected.createdAt).toLocaleDateString()}</small></header>
+        {selected.protected&&<p>This account is protected.</p>}
+        <fieldset disabled={busy||state.loading||selected.protected}><legend>Account roles</legend>
+          {(state.data?.roles??[]).map(candidate=><label key={candidate}><input type="checkbox" checked={selected.roles.includes(candidate)} disabled={candidate==="administrator"&&selected.id===authUser?.id} onChange={async e=>{const enabled=e.target.checked;if(await confirmAction({title:"Change account role",objectName:selected.displayName,consequence:`${enabled?"Grant":"Revoke"} ${candidate} privileges?`,confirmLabel:"Confirm",danger:false}))void mutate({action:"set-role",userId:selected.id,role:candidate,enabled},"Account roles updated.");}}/>{candidate==="administrator"?"Administrator":"Moderator"}</label>)}
+          <label><input type="checkbox" checked={!selected.socialHidden} onChange={e=>void mutate({action:"set-social-hidden",userId:selected.id,hidden:!e.target.checked},"Social visibility updated.")}/>Visible in social panel</label>
+        </fieldset>
+        <fieldset disabled={busy||state.loading||selected.protected}><legend>Account access</legend>
+          {selected.banned?<><p>Banned: {selected.banReason||"No reason recorded"}</p><ActionButton tone="secondary" onClick={async()=>{if(await confirmAction({title:"Unban account",objectName:selected.displayName,consequence:"Restore account access?",confirmLabel:"Unban",danger:false}))void mutate({action:"unban-user",userId:selected.id},"Account unbanned.");}}>Unban Account</ActionButton></>:<>
+          <Field label="Ban reason"><textarea value={banReason} onChange={e=>setBanReason(e.target.value)} rows={3}/></Field><button className="bb-button bb-button--secondary" type="button" disabled={!banReason.trim()} onClick={async()=>{if(await confirmAction({title:"Ban account",objectName:selected.displayName,consequence:"Revoke account access and authenticated sessions?",confirmLabel:"Ban Account"}))void mutate({action:"ban-user",userId:selected.id,reason:banReason.trim()},"Account banned.");}}>Ban Account</button></>}
+        </fieldset>
+        <fieldset disabled={busy||state.loading||(selected.protected&&selected.id!==authUser?.id)}><legend>Reset account data</legend>
+          <Field label="Data to reset"><select value={scope} onChange={e=>setScope(e.target.value)}><option value="decks">Decks and draft</option><option value="history">Match history</option><option value="achievements">Achievements</option><option value="settings">Settings</option><option value="profile">Local profile</option><option value="all">All synced data</option></select></Field>
+          <button type="button" className="bb-button bb-button--secondary" onClick={async()=>{if(await confirmAction({title:"Reset account data",objectName:selected.displayName,consequence:`Reset ${scope==="all"?"all synced account data":scope}?`,confirmLabel:"Reset Data"}))void mutate({action:"reset-user-data",userId:selected.id,scope},"Account data reset.");}}>Reset Data</button>
+        </fieldset>
+        {!selected.protected&&<button type="button" className="bb-button bb-button--secondary" disabled={busy||state.loading||selected.id===authUser?.id} onClick={async()=>{if(await confirmAction({title:"Delete account",objectName:selected.displayName,consequence:"Permanently delete this account and its associated data?",confirmLabel:"Delete Account"}))void mutate({action:"delete-user",userId:selected.id},"Account deleted.");}}>Delete Account</button>}
       </div>
-    </section>
-  );
+    </AdminModal>}
+  </section>;
 }

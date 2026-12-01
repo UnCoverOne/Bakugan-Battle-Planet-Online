@@ -1,3 +1,4 @@
+import { RANKED_DEFAULT_DECK_SIZE } from "./ranked";
 export type DeckValidationSection = "identity" | "team" | "cores" | "mainDeck";
 
 export const deckConstructionIdentity = (card: ValidationCard) => card.constructionIdentity
@@ -189,7 +190,7 @@ export function validateDeckConstruction(
   const unknownCards = deck.cardIds.filter((id) => !catalogue.cards.has(id));
   const configuredCompetitiveDeckSize = Number(options.competitiveDeckSize);
   const requiredCardCount = format === "competitive"
-    ? Number.isInteger(configuredCompetitiveDeckSize) && configuredCompetitiveDeckSize > 0 ? configuredCompetitiveDeckSize : 50
+    ? Number.isInteger(configuredCompetitiveDeckSize) && configuredCompetitiveDeckSize > 0 ? configuredCompetitiveDeckSize : RANKED_DEFAULT_DECK_SIZE
     : 40;
   if (deck.cardIds.length !== requiredCardCount) {
     issues.push(issue(

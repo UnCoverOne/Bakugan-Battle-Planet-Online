@@ -1,3 +1,4 @@
+import { RANKED_DEFAULT_DECK_SIZE } from "./ranked";
 import { CONTROLLED_CATALOGUE } from "./content/catalogue";
 import type { Bakugan, Core, CorePrinting, CoreType, Faction, GameCard, PlayerState } from "./game";
 import { deckValidationMessages, validateDeckConstruction, type DeckRestriction } from "./deck-validation";
@@ -333,27 +334,27 @@ const deckValidationCatalogue = {
 export const validateDeck = (
   deck: DeckRecord,
   restrictions: readonly DeckRestriction[] = [],
-  competitiveDeckSize = 50,
+  competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
 ) => validateDeckConstruction(deck, deckValidationCatalogue, { restrictions, competitiveDeckSize });
 
 export const validateDeckForFormat = (
   deck: DeckRecord,
   format: DeckFormat,
   restrictions: readonly DeckRestriction[] = [],
-  competitiveDeckSize = 50,
+  competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
 ) => validateDeck({ ...deck, format }, restrictions, competitiveDeckSize);
 
 export const legalDeckFormats = (
   deck: DeckRecord,
   restrictions: readonly DeckRestriction[] = [],
-  competitiveDeckSize = 50,
+  competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
 ) => DECK_FORMATS.filter((format) => validateDeckForFormat(deck, format, restrictions, competitiveDeckSize).isLegal);
 
 export const deckIsLegalForFormat = (
   deck: DeckRecord,
   format: DeckFormat,
   restrictions: readonly DeckRestriction[] = [],
-  competitiveDeckSize = 50,
+  competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
 ) => validateDeckForFormat(deck, format, restrictions, competitiveDeckSize).isLegal;
 
 export const deckErrors = (deck: DeckRecord) => deckValidationMessages(validateDeck(deck));
@@ -426,7 +427,7 @@ function applyCanonicalCosmetics(player: PlayerState, selection: CanonicalPlayer
 export function makeCanonicalPlayerWithRestrictions(
   selection: CanonicalPlayerSelection,
   restrictions: readonly DeckRestriction[],
-  competitiveDeckSize = 50,
+  competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
 ): PlayerState {
   const playerId = String(selection.playerId ?? "").trim().slice(0, 80);
   const name = String(selection.name ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 40);
