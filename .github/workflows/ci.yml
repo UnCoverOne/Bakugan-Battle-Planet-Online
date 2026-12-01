@@ -4,10 +4,12 @@ on:
   pull_request:
     branches:
       - main
+      - redesign/frontend-clean-slate
   push:
     branches:
       - main
       - redesign/frontend-clean-slate
+      - redesign/control-center-rebuild
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
