@@ -645,6 +645,7 @@ export async function resetAccountData(
       "INSERT INTO user_data_entities (user_id, entity_type, entity_id, revision, data_json, deleted_at, updated_at) VALUES (?, ?, 'main', 1, ?, NULL, ?) ON CONFLICT(user_id, entity_type, entity_id) DO UPDATE SET revision = revision + 1, data_json = excluded.data_json, deleted_at = NULL, updated_at = excluded.updated_at",
     ).bind(userId, type, data == null ? null : JSON.stringify(data), now),
     bumpResetVersion,
+    ...additionalStatements,
   ]);
 }
 

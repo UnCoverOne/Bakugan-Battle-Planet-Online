@@ -318,84 +318,68 @@ export async function listPublicDecks(db: Database) {
   return (await listManagedPublicDecks(db)).map((item) => item.deck);
 }
 
-async function writeUserDeck(
-  db: Database,
-  userId: string,
-  deckId: string,
-  replacement: DeckRecord | null,
-) {
-  let entity: { revision: number; data_json: string | null; deleted_at: string | null } | null = null;
+async function writeUserDeck(db:Database,userId:string,deckId:string,replacement:DeckRecord, event:AuditEventInput,removeListing=false) {
+  type Entity={revision:number;data_json:string|null;deleted_at:string|null};
+  let entity:Entity|null=null;
   try {
-    entity = await db.prepare(
-      "SELECT revision, data_json, deleted_at FROM user_data_entities WHERE user_id = ? AND entity_type = 'deck' AND entity_id = ?",
-    ).bind(userId, deckId).first() as typeof entity;
-  } catch (error) {
-    if (
-      !(error instanceof Error) ||
-      !/no such table:\s*user_data_entities/i.test(error.message)
-    ) {
-      throw error;
-    }
-  }
-
-  if (entity?.data_json && !entity.deleted_at) {
-    const now = Date.now();
-    const result = replacement
-      ? await db.prepare(
-        "UPDATE user_data_entities SET revision = revision + 1, data_json = ?, deleted_at = NULL, updated_at = ? WHERE user_id = ? AND entity_type = 'deck' AND entity_id = ? AND revision = ?",
-      ).bind(JSON.stringify(replacement), now, userId, deckId, entity.revision).run()
-      : await db.prepare(
-        "UPDATE user_data_entities SET revision = revision + 1, data_json = NULL, deleted_at = ?, updated_at = ? WHERE user_id = ? AND entity_type = 'deck' AND entity_id = ? AND revision = ?",
-      ).bind(new Date(now).toISOString(), now, userId, deckId, entity.revision).run();
-    if (!result.meta?.changes) throw new Error("The public deck changed. Reload and try again.");
-    return;
-  }
-
-  const row = await db.prepare("SELECT revision, data_json FROM user_data WHERE user_id = ?")
-    .bind(userId).first() as { revision: number; data_json: string } | null;
-  if (!row) throw new Error("The deck owner's account data no longer exists.");
-  const snapshot = parseJson<Record<string, unknown>>(row.data_json, {});
-  const decks = Array.isArray(snapshot.decks) ? snapshot.decks as DeckRecord[] : [];
-  if (!decks.some((deck) => deck.id === deckId)) throw new Error("The public deck no longer exists.");
-  snapshot.decks = replacement
-    ? [replacement, ...decks.filter((deck) => deck.id !== deckId)]
-    : decks.filter((deck) => deck.id !== deckId);
-  snapshot.updatedAt = Date.now();
-  await db.prepare("UPDATE user_data SET revision = ?, data_json = ?, updated_at = ? WHERE user_id = ?")
-    .bind(row.revision + 1, JSON.stringify(snapshot), Date.now(), userId).run();
-}
-
-export async function updatePublicDeck(db: Database, deckId: string, value: unknown, administratorId: string) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Deck data must be an object.");
-  const current = (await listManagedPublicDecks(db)).find((item) => item.deck.id === deckId);
-  if (!current) throw new Error("The public deck no longer exists.");
-  const deck = { ...cloneDeck(value as DeckRecord), id: deckId, visibility: "Public" as const, creator:current.deck.creator,publishedAt:current.deck.publishedAt,updatedAt: new Date().toISOString() };
-  await applyDatabaseCardOverrides(db);
-  const rules=await getActiveRankedRuleset(db);
-  const validation = validateDeck(deck,rules.restrictions,rules.deckSize);
-  if (!validation.isLegal) throw new Error(`Public deck [${validation.issues[0].code}]: ${validation.issues[0].message}`);
-  if (current.source.kind === "user" && current.source.userId) {
-    await writeUserDeck(db, current.source.userId, deckId, deck);
-  } else {
-    await upsertResource(db, "public-deck", deckId, { deck, source: current.source }, true, administratorId);
+    entity=await db.prepare("SELECT revision,data_json,deleted_at FROM user_data_entities WHERE user_id=? AND entity_type='deck' AND entity_id=?").bind(userId,deckId).first<Entity>();
+  } catch(error) {
+    if(!(error instanceof Error)||!/no such table:\s*user_data_entities/i.test(error.message))throw error;
   }
   await ensureAuditSchema(db);
-  await auditStatement(db,{actorId:administratorId,category:"Decks",action:"Updated public deck",resourceId:deckId,resourceName:deck.name,before:auditDeckSnapshot(current.deck),after:auditDeckSnapshot(deck)}).run();
+  let update:D1PreparedStatement;
+  const now=Date.now();
+  if(entity){
+    if(!entity.data_json||entity.deleted_at)throw new ValidationError("The public deck no longer exists.");
+    const prior=parseJson<DeckRecord|null>(entity.data_json,null);
+    if(prior?.visibility!=="Public")throw new ValidationError("The deck is no longer public.");
+    update=db.prepare("UPDATE user_data_entities SET revision = revision + 1, data_json = ?, deleted_at = NULL, updated_at = ? WHERE user_id = ? AND entity_type = 'deck' AND entity_id = ? AND revision = ?").bind(JSON.stringify({...replacement,revision:(prior.revision??0)+1}),now,userId,deckId,entity.revision);
+  }else{
+    const row=await db.prepare("SELECT revision,data_json FROM user_data WHERE user_id=?").bind(userId).first<{revision:number;data_json:string}>();
+    if(!row)throw new ValidationError("The deck owner's account no longer exists.");
+    const snapshot=parseJson<Record<string,unknown>>(row.data_json,{});
+    const decks=Array.isArray(snapshot.decks)?snapshot.decks as DeckRecord[]:[];
+    const prior=decks.find(d=>d.id===deckId&&d.visibility==="Public");
+    if(!prior)throw new ValidationError("The public deck no longer exists.");
+    snapshot.decks=decks.map(d=>d.id===deckId?{...replacement,revision:(prior.revision??0)+1}:d);
+    snapshot.updatedAt=now;
+    update=db.prepare("UPDATE user_data SET revision = revision + 1,data_json=?,updated_at=? WHERE user_id=? AND revision=?").bind(JSON.stringify(snapshot),now,userId,row.revision);
+  }
+  const [result]=await db.batch([update,auditStatement(db,event,true),...(removeListing?[db.prepare("DELETE FROM public_deck_favorites WHERE deck_id=? AND changes()>0").bind(deckId)]:[])]);
+  if(!result.meta?.changes)throw new ValidationError("The public deck changed. Reload and try again.");
+}
+
+export async function updatePublicDeck(db:Database,deckId:string,value:unknown,administratorId:string){
+  const current=(await listManagedPublicDecks(db)).find(item=>item.deck.id===deckId);
+  if(!current)throw new ValidationError("The public deck no longer exists.");
+  const deck={...defaultDeckValue(value,deckId),visibility:"Public" as const,creator:current.deck.creator,publishedAt:current.deck.publishedAt,sourceCreator:current.deck.sourceCreator,sourceCreatorUserId:current.deck.sourceCreatorUserId,sourceDeckId:current.deck.sourceDeckId,favourite:current.deck.favourite};
+  await applyDatabaseCardOverrides(db);const rules=await getActiveRankedRuleset(db);
+  const validation=validateDeck(deck,rules.restrictions,rules.deckSize);
+  if(!validation.isLegal)throw new ValidationError(validation.issues[0].message);
+  const event={actorId:administratorId,category:"Decks",action:"Updated public deck",resourceId:deckId,resourceName:deck.name,before:auditDeckSnapshot(current.deck),after:auditDeckSnapshot(deck)};
+  if(current.source.kind==="user"&&current.source.userId)await writeUserDeck(db,current.source.userId,deckId,deck,event);
+  else await upsertResource(db,"public-deck",deckId,{deck,source:current.source},true,administratorId,event);
   return deck;
 }
 
-export async function deletePublicDeck(db: Database, deckId: string, administratorId: string) {
-  const current = (await listManagedPublicDecks(db)).find((item) => item.deck.id === deckId);
-  if (!current) throw new Error("The public deck no longer exists.");
-  if (current.source.kind === "user" && current.source.userId) {
-    await writeUserDeck(db, current.source.userId, deckId, null);
+export async function deletePublicDeck(db:Database,deckId:string,administratorId:string){
+  const current=(await listManagedPublicDecks(db)).find(item=>item.deck.id===deckId);
+  if(!current)throw new ValidationError("The public deck no longer exists.");
+  const event={actorId:administratorId,category:"Decks",action:"Removed public listing",resourceId:deckId,resourceName:current.deck.name,before:auditDeckSnapshot(current.deck),after:{visibility:"Private"}};
+  // Remove a publication without destroying the owner's private deck.
+  if(current.source.kind==="user"&&current.source.userId){
+    await writeUserDeck(db,current.source.userId,deckId,{...current.deck,visibility:"Private",publishedAt:undefined,updatedAt:new Date().toISOString()},event,true);
+  }else{
+    await ensureAuditSchema(db);
+    await db.batch([
+      db.prepare("INSERT INTO admin_resources (resource_type,resource_id,data_json,enabled,updated_by,updated_at) VALUES ('public-deck',?,?,0,?,?) ON CONFLICT(resource_type,resource_id) DO UPDATE SET data_json=excluded.data_json,enabled=0,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(deckId,JSON.stringify({deleted:true,source:current.source}),administratorId,Date.now()),
+      auditStatement(db,{...event,after:null}),
+      db.prepare("DELETE FROM public_deck_favorites WHERE deck_id=?").bind(deckId),
+    ]);
   }
-  await upsertResource(db, "public-deck", deckId, { deleted: true, source: current.source }, false, administratorId,{category:"Decks",action:"Deleted public deck",resourceId:deckId,resourceName:current.deck.name,before:auditDeckSnapshot(current.deck),after:null});
-  await ensureAdministrationSchema(db);
-  await db.prepare("DELETE FROM public_deck_favorites WHERE deck_id = ?").bind(deckId).run();
 }
 
-const auditDeckSnapshot=(deck:DeckRecord,enabled?:boolean)=>({name:deck.name,format:deck.format??"standard",factions:deck.factions,bakuganIds:deck.bakuganIds,coreIds:deck.coreIds,cardIds:deck.cardIds,description:deck.description??"",enabled});
+const auditDeckSnapshot=(deck:DeckRecord,enabled?:boolean)=>({name:deck.name,visibility:deck.visibility,format:deck.format??"standard",factions:deck.factions,bakuganIds:deck.bakuganIds,coreIds:deck.coreIds,cardIds:deck.cardIds,description:deck.description??"",enabled});
 const DEFAULT_AI_RESOURCE = "default-ai-aquos";
 
 export async function listAiDecks(db: Database) {

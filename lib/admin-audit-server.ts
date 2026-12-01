@@ -17,8 +17,8 @@ export async function ensureAuditSchema(db: AccountDatabase) {
 }
 
 /** Call with explicitly selected, non-secret properties, never a request body or account snapshot. */
-export function auditStatement(db: AccountDatabase, event: AuditEventInput) {
-  return db.prepare("INSERT INTO admin_audit_events (id, created_at, actor_id, actor_name, category, action, resource_id, resource_name, before_json, after_json, reason) VALUES (?, ?, ?, COALESCE((SELECT display_name FROM users WHERE id = ?), ?), ?, ?, ?, ?, ?, ?, ?)")
+export function auditStatement(db: AccountDatabase, event: AuditEventInput, onlyAfterChange=false) {
+  return db.prepare("INSERT INTO admin_audit_events (id, created_at, actor_id, actor_name, category, action, resource_id, resource_name, before_json, after_json, reason) SELECT ?, ?, ?, COALESCE((SELECT display_name FROM users WHERE id = ?), ?), ?, ?, ?, ?, ?, ?, ?"+(onlyAfterChange?" WHERE changes()>0":""))
     .bind(crypto.randomUUID(), Date.now(), event.actorId, event.actorId, event.actorId,
       event.category, event.action, event.resourceId, event.resourceName,
       event.before == null ? null : JSON.stringify(event.before),

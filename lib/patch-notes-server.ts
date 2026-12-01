@@ -1,3 +1,4 @@
+import {auditStatement,ensureAuditSchema} from "./admin-audit-server";
 import { ensureAdministrationSchema, type AccountDatabase } from "./account-server";
 import { ValidationError, ConflictError } from "./server-errors";
 import { WEBSITE_PATCHES, type WebsitePatch } from "./content/website-updates";
@@ -100,7 +101,7 @@ function defaultAsManaged(p:WebsitePatch):ManagedPatch {
 }
 export async function listPublishedPatches(db:AccountDatabase):Promise<ManagedPatch[]> {
   const managed = (await rows(db,false)).map(parseRow)
-    .filter((x):x is ManagedPatch => Boolean(x) && x.status==="published");
+    .filter((x):x is ManagedPatch => x!==null && x.status==="published");
   const ids = new Set((await rows(db,true)).map(r=>r.resource_id));
   return [...managed,...WEBSITE_PATCHES.filter(p=>!ids.has(p.version)).map(defaultAsManaged)]
     .sort((a,b)=>b.version.localeCompare(a.version,undefined,{numeric:true}));
@@ -123,14 +124,19 @@ export async function saveManagedPatch(db:AccountDatabase,input:unknown,administ
       ? patch.publishedAt || (!prior && WEBSITE_PATCHES.some(p=>p.version===patch.version)
         ? null : new Date(now).toISOString())
       : patch.publishedAt};
+  const previous=prior?normalizePatch(JSON.parse(prior.data_json)):WEBSITE_PATCHES.find(p=>p.version===patch.version);
+  const priorPatch=prior?previous as ManagedPatch:previous?defaultAsManaged(previous as WebsitePatch):null;
+  const snapshot=(item:ManagedPatch)=>({title:item.title,summary:item.summary,status:item.status,publishedAt:item.publishedAt,sections:item.sections,revision:item.revision});
+  await ensureAuditSchema(db);
+  const event={actorId:administratorId,category:"Patch Notes",action:priorPatch?"Updated patch":"Created patch",resourceId:next.version,resourceName:next.title,before:priorPatch?snapshot(priorPatch):null,after:snapshot(next)};
   // A conditional update prevents lost work when two administrators save concurrently.
   if(prior) {
-    const result=await db.prepare("UPDATE admin_resources SET data_json=?,enabled=?,updated_by=?,updated_at=? WHERE resource_type=? AND resource_id=? AND json_extract(data_json,'$.revision')=?")
-      .bind(JSON.stringify(next),next.status==="published"?1:0,administratorId,now,RESOURCE,patch.version,oldRevision).run();
+    const [result]=await db.batch([db.prepare("UPDATE admin_resources SET data_json=?,enabled=?,updated_by=?,updated_at=? WHERE resource_type=? AND resource_id=? AND json_extract(data_json,'$.revision')=?")
+      .bind(JSON.stringify(next),next.status==="published"?1:0,administratorId,now,RESOURCE,patch.version,oldRevision),auditStatement(db,event,true)]);
     if(!result.meta.changes) throw new ConflictError("A newer revision exists. Reload before saving.");
   } else {
-    await db.prepare("INSERT INTO admin_resources (resource_type,resource_id,data_json,enabled,updated_by,updated_at) VALUES (?,?,?,?,?,?)")
-      .bind(RESOURCE,patch.version,JSON.stringify(next),next.status==="published"?1:0,administratorId,now).run();
+    await db.batch([db.prepare("INSERT INTO admin_resources (resource_type,resource_id,data_json,enabled,updated_by,updated_at) VALUES (?,?,?,?,?,?)")
+      .bind(RESOURCE,patch.version,JSON.stringify(next),next.status==="published"?1:0,administratorId,now),auditStatement(db,event)]);
   }
   return next;
 }

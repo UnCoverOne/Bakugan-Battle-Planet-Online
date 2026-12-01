@@ -48,14 +48,13 @@ export async function loadAchievementDefinitions(
     : normalizeAchievementDefinitions(ACHIEVEMENT_DEFINITIONS);
 }
 
-export async function saveAchievementDefinitions(
+export function prepareAchievementDefinitions(
   db: AccountDatabase,
   value: unknown,
   administratorId: string,
-): Promise<AchievementDefinition[]> {
-  await ensureAdministrationSchema(db);
+) {
   const definitions = normalizeAchievementDefinitions(value);
-  await db.prepare(
+  const statement=db.prepare(
     "INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json = excluded.data_json, enabled = 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
   ).bind(
     RESOURCE_TYPE,
@@ -63,6 +62,12 @@ export async function saveAchievementDefinitions(
     JSON.stringify({ version: ACHIEVEMENT_CATALOGUE_VERSION, definitions }),
     administratorId,
     Date.now(),
-  ).run();
-  return definitions;
+  );
+  return {definitions,statement};
+}
+
+export async function saveAchievementDefinitions(db:AccountDatabase,value:unknown,administratorId:string):Promise<AchievementDefinition[]> {
+  await ensureAdministrationSchema(db);
+  const {definitions,statement}=prepareAchievementDefinitions(db,value,administratorId);
+  await statement.run();return definitions;
 }

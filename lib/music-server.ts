@@ -310,13 +310,12 @@ export async function updateMusicTrack(db: AccountDatabase, id: string, metadata
   const current = (await listMusicTracks(db)).find((track) => track.id === id);
   if (!current) throw new ValidationError("The selected music track no longer exists.");
   const normalized = normalizeMetadata({ ...current, ...metadata, durationMs: current.durationMs });
-  const result = await db.prepare(
-    "UPDATE music_tracks SET name = ?, artist = ?, intense_lead_in_ms = ?, enabled = ?, categories_json = ?, weight = ?, loop = ?, gain_db = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?",
-  ).bind(normalized.name, normalized.artist, normalized.intenseLeadInMs, normalized.enabled ? 1 : 0, JSON.stringify(normalized.categories), normalized.weight, normalized.loop ? 1 : 0, normalized.gainDb, Date.now(), administratorId, id).run();
-  if (!result.meta?.changes) throw new ValidationError("The selected music track no longer exists.");
   await ensureAuditSchema(db);
   const before=normalizeMetadata(current);
-  await auditStatement(db,{actorId:administratorId,category:"Music",action:"Updated track",resourceId:id,resourceName:normalized.name,before:{...before},after:{...normalized}}).run();
+  const [result] = await db.batch([db.prepare(
+    "UPDATE music_tracks SET name = ?, artist = ?, intense_lead_in_ms = ?, enabled = ?, categories_json = ?, weight = ?, loop = ?, gain_db = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?",
+  ).bind(normalized.name, normalized.artist, normalized.intenseLeadInMs, normalized.enabled ? 1 : 0, JSON.stringify(normalized.categories), normalized.weight, normalized.loop ? 1 : 0, normalized.gainDb, Date.now(), administratorId, id),auditStatement(db,{actorId:administratorId,category:"Music",action:"Updated track",resourceId:id,resourceName:normalized.name,before:{...before},after:{...normalized}},true)]);
+  if (!result.meta?.changes) throw new ValidationError("The selected music track no longer exists.");
   return (await listMusicTracks(db)).find((track) => track.id === id)!;
 }
 
@@ -325,9 +324,13 @@ export async function deleteMusicTrack(db: AccountDatabase, bucket: R2Bucket, id
   const row = await db.prepare("SELECT object_key FROM music_tracks WHERE id = ?").bind(id).first<{ object_key: string }>();
   const current=(await listMusicTracks(db)).find(track=>track.id===id);
   if( administratorId && current)await ensureAuditSchema(db);
-  if (row?.object_key) await bucket.delete(row.object_key);
   const statement=db.prepare("DELETE FROM music_tracks WHERE id = ?").bind(id);
-  if(administratorId&&current)await db.batch([statement,auditStatement(db,{actorId:administratorId,category:"Music",action:"Deleted track",resourceId:id,resourceName:current.name,before:{...normalizeMetadata(current)},after:null})]);else await statement.run();
+  // Commit metadata and audit together before deleting the external object. If R2 is unavailable the object is no longer served and the cleanup remains recorded.
+  await db.prepare("CREATE TABLE IF NOT EXISTS music_pending_object_deletions (object_key TEXT PRIMARY KEY NOT NULL)").run();
+  const queue=row?.object_key?[db.prepare("INSERT OR IGNORE INTO music_pending_object_deletions (object_key) VALUES (?)").bind(row.object_key)]:[];
+  await db.batch([statement,...(administratorId&&current?[auditStatement(db,{actorId:administratorId,category:"Music",action:"Deleted track",resourceId:id,resourceName:current.name,before:{...normalizeMetadata(current)},after:null},true)]:[]),...queue]);
+  const pending=await db.prepare("SELECT object_key FROM music_pending_object_deletions LIMIT 25").all<{object_key:string}>();
+  for(const item of pending.results??[]){try{await bucket.delete(item.object_key);await db.prepare("DELETE FROM music_pending_object_deletions WHERE object_key=?").bind(item.object_key).run();}catch(error){console.warn("Music object cleanup pending",error);}}
 }
 
 function parseRange(range: string | null, length: number) {
