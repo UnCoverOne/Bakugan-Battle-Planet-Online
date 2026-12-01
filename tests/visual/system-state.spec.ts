@@ -1,4 +1,4 @@
-import {expect,test} from "@playwright/test";
+import {expect,test,type Route} from "@playwright/test";
 
 test("startup and account requirement use borderless shared states with reduced motion",async({page})=>{
   await page.emulateMedia({reducedMotion:"reduce"});
@@ -24,7 +24,7 @@ test("startup and account requirement use borderless shared states with reduced 
 });
 
 test("a different tab changing authentication invalidates the displayed identity",async({page,context})=>{
-  const authRoute=(route:any)=>route.fulfill({json:{user:null}});
+  const authRoute=(route:Route)=>route.fulfill({json:{user:null}});
   await context.route(url=>url.pathname==="/api/auth"&&url.search==="",authRoute);
   await context.route(url=>url.pathname==="/api/lobby/session",route=>route.fulfill({json:{status:"none",accountId:null}}));
   await page.goto("/profile");

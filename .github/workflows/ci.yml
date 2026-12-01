@@ -31,5 +31,9 @@ jobs:
         run: npm ci
       - name: Lint
         run: npm run lint
+      - name: TypeScript diagnostics
+        if: always()
+        run: npx tsc --noEmit --pretty false
       - name: Test
+        if: always()
         run: npm test

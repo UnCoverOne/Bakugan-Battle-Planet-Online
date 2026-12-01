@@ -116,9 +116,9 @@ export function ProfileMenu({open,onClose,triggerRef,onLogout}:{
     const generation=++loadGeneration.current;
     setFeedbackLoading(true);setFeedbackError("");
     try{
-      const module=await import("./FeedbackReportsDialog");
+      const feedbackModule=await import("./FeedbackReportsDialog");
       if(generation!==loadGeneration.current||!openRef.current)return;
-      setFeedbackDialog(()=>module.default);
+      setFeedbackDialog(()=>feedbackModule.default);
       onClose();setFeedbackOpen(true);
     }catch{
       if(generation===loadGeneration.current&&openRef.current)setFeedbackError("Feedback could not be loaded. Please try again.");

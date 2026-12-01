@@ -12,6 +12,7 @@ const OPTIONS = [
   { kind: "issue", title: "Report an issue", action: "Submit report", success: "Report submitted", placeholder: "Describe the issue, what you expected to happen, and how it can be reproduced…" },
   { kind: "suggestion", title: "Request a feature", action: "Submit request", success: "Feature request submitted", placeholder: "Describe the feature you would like to see and how it would benefit players…" },
 ] as const;
+const clockNow = () => Date.now();
 type View = "form" | "card" | "discard" | "sent";
 
 export default function FeedbackReportsDialog({ onClose }: { onClose: () => void }) {
@@ -62,7 +63,7 @@ export default function FeedbackReportsDialog({ onClose }: { onClose: () => void
   useEffect(() => {
     if (!retryUntil) return;
     const tick = () => {
-      const current = Date.now();
+      const current = clockNow();
       setNow(current);
       if (current >= retryUntil) setRetryUntil(0);
     };
@@ -96,7 +97,7 @@ export default function FeedbackReportsDialog({ onClose }: { onClose: () => void
       const result = await response.json().catch(() => null) as { id?: string; error?: string; retryAfter?: number } | null;
       if (response.status === 429) {
         const seconds = Number(response.headers.get("retry-after") ?? result?.retryAfter ?? 60);
-        const current = Date.now();
+        const current = clockNow();
         setNow(current);
         setRetryUntil(current + (Number.isFinite(seconds) ? Math.max(1, seconds) : 60) * 1000);
         setError("Too many submissions. Please wait before trying again.");
