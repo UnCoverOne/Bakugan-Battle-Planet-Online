@@ -1,10 +1,8 @@
-import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
+import { auditStatement, ensureAuditSchema, type AuditEventInput } from "./admin-audit-server";
 import { getActiveRankedRuleset } from "./ranked-server";
 import {
   BAKUGAN,
-  BUNDLED_OFFLINE_PUBLIC_DECKS,
   CARDS,
-  OFFLINE_PUBLIC_DECK_SLOT_IDS,
   STARTER_DECKS,
   applyBakuganRollingOverrides,
   applyCardOverrides,
@@ -13,7 +11,6 @@ import {
   type BakuganRollingOverride,
   type CardOverrideRecord,
   type DeckRecord,
-  type OfflinePublicDeckSlotId,
 } from "./data";
 import { ensureAdministrationSchema, type AccountDatabase } from "./account-server";
 import type { GameCard } from "./game";
@@ -30,7 +27,6 @@ const LEGACY_BUILTIN_PUBLIC_DECK_IDS = new Set([
   "public-pyrus-fury",
   "public-darkus-strike",
 ]);
-const OFFLINE_PUBLIC_DECK_RESOURCE_TYPE = "offline-public-deck";
 
 const cloneDeck = (deck: DeckRecord): DeckRecord => ({
   ...deck,
@@ -62,11 +58,13 @@ async function upsertResource(
   data: unknown,
   enabled: boolean,
   administratorId: string,
+  event?: Omit<AuditEventInput,"actorId">,
 ) {
   await ensureAdministrationSchema(db);
-  await db.prepare(
+  const statement=db.prepare(
     "INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json = excluded.data_json, enabled = excluded.enabled, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
-  ).bind(resourceType, resourceId, JSON.stringify(data), enabled ? 1 : 0, administratorId, Date.now()).run();
+  ).bind(resourceType, resourceId, JSON.stringify(data), enabled ? 1 : 0, administratorId, Date.now());
+  if(event){await ensureAuditSchema(db);await db.batch([statement,auditStatement(db,{...event,actorId:administratorId})]);}else await statement.run();
 }
 
 export type AdministratorAiVisibility = { revealAiCards: boolean };
@@ -171,18 +169,22 @@ export function listBakuganRollingSettings() {
 
 export async function saveBakuganRollingOverride(db: Database, value: unknown, administratorId: string) {
   const rolling = normalizeBakuganRollingEdit(value);
-  await upsertResource(db, BAKUGAN_ROLL_RESOURCE_TYPE, rolling.catalogId, rolling, true, administratorId);
+  await applyDatabaseCardOverrides(db);
+  const prior=listBakuganRollingSettings().find(item=>item.catalogId===rolling.catalogId);
+  await upsertResource(db, BAKUGAN_ROLL_RESOURCE_TYPE, rolling.catalogId, rolling, true, administratorId,{category:"Cards",action:"Updated rolling properties",resourceId:rolling.catalogId,resourceName:rolling.catalogId,before:prior??null,after:rolling});
   await applyDatabaseCardOverrides(db);
   return rolling;
 }
 
-export async function resetBakuganRollingOverride(db: Database, catalogId: string) {
+export async function resetBakuganRollingOverride(db: Database, catalogId: string, administratorId?:string) {
   if (!defaultBakuganRollingProperties(catalogId)) {
     throw new ValidationError("The selected Bakugan does not have rolling properties.");
   }
   await ensureAdministrationSchema(db);
-  await db.prepare("DELETE FROM admin_resources WHERE resource_type = ? AND resource_id = ?")
-    .bind(BAKUGAN_ROLL_RESOURCE_TYPE, catalogId).run();
+  await applyDatabaseCardOverrides(db);
+  const prior=listBakuganRollingSettings().find(item=>item.catalogId===catalogId);
+  const statement=db.prepare("DELETE FROM admin_resources WHERE resource_type = ? AND resource_id = ?").bind(BAKUGAN_ROLL_RESOURCE_TYPE,catalogId);
+  if(administratorId){await ensureAuditSchema(db);await db.batch([statement,auditStatement(db,{actorId:administratorId,category:"Cards",action:"Restored rolling properties",resourceId:catalogId,resourceName:catalogId,before:prior??null,after:defaultBakuganRollingProperties(catalogId)??null})]);}else await statement.run();
   await applyDatabaseCardOverrides(db);
 }
 
@@ -225,98 +227,21 @@ export function normalizeCardEdit(value: unknown) {
 }
 
 export async function saveCardOverride(db: Database, value: unknown, administratorId: string) {
+  await applyDatabaseCardOverrides(db);
   const normalized = normalizeCardEdit(value);
-  await upsertResource(db, "card", normalized.catalogId, normalized.card, true, administratorId);
+  const previous=CARDS.find(card=>card.catalogId===normalized.catalogId);
+  await upsertResource(db, "card", normalized.catalogId, normalized.card, true, administratorId,{category:"Cards",action:"Updated card",resourceId:normalized.catalogId,resourceName:normalized.merged.displayName,before:previous?{...previous}:null,after:{...normalized.merged}});
   applyCardOverrides([{ catalogId: normalized.catalogId, card: normalized.card }]);
   return normalized.merged;
 }
 
-export async function resetCardOverride(db: Database, catalogId: string) {
-  await ensureAdministrationSchema(db);
-  await db.prepare("DELETE FROM admin_resources WHERE resource_type = 'card' AND resource_id = ?")
-    .bind(catalogId).run();
-}
-
-export type OfflinePublicDeckSlot = {
-  id: OfflinePublicDeckSlotId;
-  deck: DeckRecord | null;
-  source: "bundled" | "managed";
-  updatedAt: number;
-};
-
-const isOfflinePublicDeckSlotId = (value: string): value is OfflinePublicDeckSlotId => (
-  OFFLINE_PUBLIC_DECK_SLOT_IDS.includes(value as OfflinePublicDeckSlotId)
-);
-
-const normalizeOfflinePublicDeck = (slotId: OfflinePublicDeckSlotId, source: DeckRecord): DeckRecord => ({
-  ...cloneDeck(source),
-  id: `offline-${slotId}`,
-  visibility: "Public",
-  creator: source.creator ?? "Offline Fallback",
-  publishedAt: source.publishedAt ?? source.updatedAt,
-});
-
-export async function listOfflinePublicDeckSlots(db: Database): Promise<OfflinePublicDeckSlot[]> {
-  const rows = await resourceRows(db, OFFLINE_PUBLIC_DECK_RESOURCE_TYPE);
-  const rowsById = new Map(rows.map((row) => [row.resource_id, row]));
-  return OFFLINE_PUBLIC_DECK_SLOT_IDS.map((id, index) => {
-    const row = rowsById.get(id);
-    if (!row) {
-      return {
-        id,
-        deck: normalizeOfflinePublicDeck(id, BUNDLED_OFFLINE_PUBLIC_DECKS[index]),
-        source: "bundled" as const,
-        updatedAt: 0,
-      };
-    }
-    const value = parseJson<{ deck?: DeckRecord; cleared?: boolean }>(row.data_json, {});
-    if (!row.enabled || value.cleared || !value.deck) {
-      return { id, deck: null, source: "managed" as const, updatedAt: row.updated_at };
-    }
-    return {
-      id,
-      deck: normalizeOfflinePublicDeck(id, value.deck),
-      source: "managed" as const,
-      updatedAt: row.updated_at,
-    };
-  });
-}
-
-export async function updateOfflinePublicDeckSlot(
-  db: Database,
-  slotId: string,
-  value: unknown,
-  administratorId: string,
-) {
-  if (!isOfflinePublicDeckSlotId(slotId)) throw new Error("Offline public deck slot is invalid.");
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Deck data must be an object.");
-  const now = new Date().toISOString();
-  const source = cloneDeck(value as DeckRecord);
-  const deck = normalizeOfflinePublicDeck(slotId, {
-    ...source,
-    updatedAt: now,
-    publishedAt: source.publishedAt ?? now,
-  });
-  const validation = validateDeck(deck);
-  if (!validation.isLegal) throw new Error(`Offline fallback deck [${validation.issues[0].code}]: ${validation.issues[0].message}`);
-  const updatedAt = Date.now();
-  await upsertResource(db, OFFLINE_PUBLIC_DECK_RESOURCE_TYPE, slotId, { deck }, true, administratorId);
-  return { id: slotId, deck, source: "managed" as const, updatedAt };
-}
-
-export async function clearOfflinePublicDeckSlot(db: Database, slotId: string, administratorId: string) {
-  if (!isOfflinePublicDeckSlotId(slotId)) throw new Error("Offline public deck slot is invalid.");
-  const updatedAt = Date.now();
-  await upsertResource(db, OFFLINE_PUBLIC_DECK_RESOURCE_TYPE, slotId, { cleared: true }, false, administratorId);
-  return { id: slotId, deck: null, source: "managed" as const, updatedAt };
-}
-
-export async function resetOfflinePublicDeckSlot(db: Database, slotId: string) {
-  if (!isOfflinePublicDeckSlotId(slotId)) throw new Error("Offline public deck slot is invalid.");
-  await ensureAdministrationSchema(db);
-  await db.prepare("DELETE FROM admin_resources WHERE resource_type = ? AND resource_id = ?")
-    .bind(OFFLINE_PUBLIC_DECK_RESOURCE_TYPE, slotId).run();
-  return (await listOfflinePublicDeckSlots(db)).find((slot) => slot.id === slotId)!;
+export async function resetCardOverride(db: Database, catalogId: string, administratorId?:string) {
+  await applyDatabaseCardOverrides(db);
+  const previous=CARDS.find(card=>card.catalogId===catalogId);
+  if(!previous)throw new ValidationError("Card does not exist.");
+  const statement=db.prepare("DELETE FROM admin_resources WHERE resource_type = 'card' AND resource_id = ?").bind(catalogId);
+  if(administratorId){await ensureAuditSchema(db);await db.batch([statement,auditStatement(db,{actorId:administratorId,category:"Cards",action:"Restored original card",resourceId:catalogId,resourceName:previous.displayName,before:{...previous},after:{restored:"Repository defaults"}})]);}else await statement.run();
+  await applyDatabaseCardOverrides(db);
 }
 
 export async function listManagedPublicDecks(db: Database): Promise<ManagedDeck[]> {
@@ -370,7 +295,7 @@ export async function listManagedPublicDecks(db: Database): Promise<ManagedDeck[
   }
   const overrides = await resourceRows(db, "public-deck");
   for (const row of overrides) {
-    // These IDs belonged to repository-seeded showcase decks. They are now offline-only slots.
+    // These IDs belonged to repository-seeded showcase decks. They are no longer public decks.
     if (LEGACY_BUILTIN_PUBLIC_DECK_IDS.has(row.resource_id)) continue;
     const value = parseJson<{ deck?: DeckRecord; deleted?: boolean; source?: ManagedDeck["source"] }>(row.data_json, {});
     const index = managed.findIndex((item) => item.deck.id === row.resource_id);
@@ -444,14 +369,18 @@ export async function updatePublicDeck(db: Database, deckId: string, value: unkn
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Deck data must be an object.");
   const current = (await listManagedPublicDecks(db)).find((item) => item.deck.id === deckId);
   if (!current) throw new Error("The public deck no longer exists.");
-  const deck = { ...cloneDeck(value as DeckRecord), id: deckId, visibility: "Public" as const, updatedAt: new Date().toISOString() };
-  const validation = validateDeck(deck);
+  const deck = { ...cloneDeck(value as DeckRecord), id: deckId, visibility: "Public" as const, creator:current.deck.creator,publishedAt:current.deck.publishedAt,updatedAt: new Date().toISOString() };
+  await applyDatabaseCardOverrides(db);
+  const rules=await getActiveRankedRuleset(db);
+  const validation = validateDeck(deck,rules.restrictions,rules.deckSize);
   if (!validation.isLegal) throw new Error(`Public deck [${validation.issues[0].code}]: ${validation.issues[0].message}`);
   if (current.source.kind === "user" && current.source.userId) {
     await writeUserDeck(db, current.source.userId, deckId, deck);
   } else {
     await upsertResource(db, "public-deck", deckId, { deck, source: current.source }, true, administratorId);
   }
+  await ensureAuditSchema(db);
+  await auditStatement(db,{actorId:administratorId,category:"Decks",action:"Updated public deck",resourceId:deckId,resourceName:deck.name,before:auditDeckSnapshot(current.deck),after:auditDeckSnapshot(deck)}).run();
   return deck;
 }
 
@@ -461,11 +390,12 @@ export async function deletePublicDeck(db: Database, deckId: string, administrat
   if (current.source.kind === "user" && current.source.userId) {
     await writeUserDeck(db, current.source.userId, deckId, null);
   }
-  await upsertResource(db, "public-deck", deckId, { deleted: true, source: current.source }, false, administratorId);
+  await upsertResource(db, "public-deck", deckId, { deleted: true, source: current.source }, false, administratorId,{category:"Decks",action:"Deleted public deck",resourceId:deckId,resourceName:current.deck.name,before:auditDeckSnapshot(current.deck),after:null});
   await ensureAdministrationSchema(db);
   await db.prepare("DELETE FROM public_deck_favorites WHERE deck_id = ?").bind(deckId).run();
 }
 
+const auditDeckSnapshot=(deck:DeckRecord,enabled?:boolean)=>({name:deck.name,format:deck.format??"standard",factions:deck.factions,bakuganIds:deck.bakuganIds,coreIds:deck.coreIds,cardIds:deck.cardIds,description:deck.description??"",enabled});
 const DEFAULT_AI_RESOURCE = "default-ai-aquos";
 
 export async function listAiDecks(db: Database) {
@@ -503,25 +433,29 @@ export async function selectEnabledLegalAiDeck(db: Database): Promise<SelectedAi
   };
 }
 
-export async function addAiDeck(db: Database, value: unknown, administratorId: string) {
+export async function addAiDeck(db: Database, value: unknown, administratorId: string,enabled=true) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Deck data must be an object.");
+  await applyDatabaseCardOverrides(db);
+  const rules=await getActiveRankedRuleset(db);
   const source = cloneDeck(value as DeckRecord);
-  const validation = validateDeck(source);
+  const validation = validateDeck(source,rules.restrictions,rules.deckSize);
   if (!validation.isLegal) throw new Error(`AI decks must be valid: ${validation.issues[0].message}`);
   const id = `ai-${crypto.randomUUID()}`;
   const deck = { ...source, id, visibility: "Private" as const, updatedAt: new Date().toISOString() };
-  await upsertResource(db, "ai-deck", id, { deck }, true, administratorId);
-  return { id, deck, enabled: true, updatedAt: Date.now() };
+  await upsertResource(db, "ai-deck", id, { deck }, enabled, administratorId,{category:"Decks",action:"Created AI Deck",resourceId:id,resourceName:deck.name,before:null,after:auditDeckSnapshot(deck,enabled)});
+  return { id, deck, enabled, updatedAt: Date.now() };
 }
 
 export async function updateAiDeck(db: Database, resourceId: string, value: unknown, administratorId: string) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Deck data must be an object.");
   const deck = { ...cloneDeck(value as DeckRecord), id: resourceId, visibility: "Private" as const, updatedAt: new Date().toISOString() };
-  const validation = validateDeck(deck);
+  await applyDatabaseCardOverrides(db);
+  const rules=await getActiveRankedRuleset(db);
+  const validation = validateDeck(deck,rules.restrictions,rules.deckSize);
   if (!validation.isLegal) throw new Error(`AI decks must be valid: ${validation.issues[0].message}`);
   const current = (await listAiDecks(db)).find((item) => item.id === resourceId);
   if (!current) throw new Error("The AI deck no longer exists.");
-  await upsertResource(db, "ai-deck", resourceId, { deck }, current.enabled, administratorId);
+  await upsertResource(db, "ai-deck", resourceId, { deck }, current.enabled, administratorId,{category:"Decks",action:"Updated AI Deck",resourceId,resourceName:deck.name,before:auditDeckSnapshot(current.deck,current.enabled),after:auditDeckSnapshot(deck,current.enabled)});
   return { ...current, deck, updatedAt: Date.now() };
 }
 
@@ -540,7 +474,7 @@ export async function setAiDeckEnabled(db: Database, resourceId: string, enabled
       throw new Error("At least one enabled legal AI deck must remain available.");
     }
   }
-  await upsertResource(db, "ai-deck", resourceId, { deck: current.deck }, enabled, administratorId);
+  await upsertResource(db, "ai-deck", resourceId, { deck: current.deck }, enabled, administratorId,{category:"Decks",action:enabled?"Enabled AI Deck":"Disabled AI Deck",resourceId,resourceName:current.deck.name,before:{enabled:current.enabled},after:{enabled}});
 }
 
 export async function deleteAiDeck(db: Database, resourceId: string, administratorId: string) {
@@ -553,12 +487,7 @@ export async function deleteAiDeck(db: Database, resourceId: string, administrat
   if (current.enabled && validateDeck(current.deck).isLegal && !remaining.length) {
     throw new Error("At least one enabled legal AI deck must remain available.");
   }
-  if (resourceId === DEFAULT_AI_RESOURCE) {
-    await upsertResource(db, "ai-deck", resourceId, { deleted: true }, false, administratorId);
-    return;
-  }
-  await db.prepare("DELETE FROM admin_resources WHERE resource_type = 'ai-deck' AND resource_id = ?")
-    .bind(resourceId).run();
+  await upsertResource(db,"ai-deck",resourceId,{deleted:true},false,administratorId,{category:"Decks",action:"Deleted AI Deck",resourceId,resourceName:current.deck.name,before:auditDeckSnapshot(current.deck,current.enabled),after:null});
 }
 
 export async function randomAiDeck(db: Database) {
@@ -598,7 +527,7 @@ export async function mutateDefaultDeck(db:Database,operation:"add"|"update"|"to
   if(operation!=="add"&&!current)throw new ValidationError("The Default Deck no longer exists.");
   const resourceId=operation==="add"?"default-"+crypto.randomUUID():id;
   const deck=operation==="add"||operation==="update"?defaultDeckValue(value,resourceId):current!.deck;
-  const nextEnabled=operation==="add"?true:operation==="toggle"?enabled:operation==="delete"?false:current!.enabled;
+  const nextEnabled=operation==="add"?enabled:operation==="toggle"?enabled:operation==="delete"?false:current!.enabled;
   const legal=(d:DeckRecord)=>validateDeck(d,rules.restrictions,rules.deckSize).isLegal;
   if((operation==="add"||operation==="update"||nextEnabled)&&!legal(deck))throw new ValidationError("Default Decks must be legal under the active ruleset.");
   if(current?.enabled&&legal(current.deck)&&!nextEnabled&&!records.some(item=>item.id!==id&&item.enabled&&legal(item.deck)))throw new ValidationError("At least one enabled legal Default Deck must remain.");

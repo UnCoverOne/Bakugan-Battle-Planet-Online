@@ -19,7 +19,6 @@ import type { CardInspectorTab } from "../../lib/compendium";
 import { DECK_LIMIT } from "../../lib/deck-transfer";
 import { invalidateResponse } from "../../lib/response-cache";
 import { cardSearchText, frequencyMap } from "../../lib/catalogue-index";
-import { notifyOfflinePublicDecksUpdated } from "../../lib/public-deck-cache";
 import { useAppFields } from "../application/AppProvider";
 import { copyText } from "../application/ui";
 import { CardInspector } from "../cards/CardInspector";
@@ -106,9 +105,8 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
   const competitiveRulesReady = !competitiveRules.loading && !competitiveRules.error;
   const adminPublicId = id.startsWith("admin-public:") ? id.slice("admin-public:".length) : null;
   const adminAiId = id.startsWith("admin-ai:") ? id.slice("admin-ai:".length) : null;
-  const adminOfflineId = id.startsWith("admin-offline:") ? id.slice("admin-offline:".length) : null;
   const adminDefaultId=id.startsWith("admin-default:")?id.slice("admin-default:".length):null;
-  const adminResourceId = adminPublicId ?? adminAiId ?? adminDefaultId ?? adminOfflineId;
+  const adminResourceId = adminPublicId ?? adminAiId ?? adminDefaultId;
   const adminNew=(Boolean(adminAiId)||Boolean(adminDefaultId))&&adminResourceId==="new";
   const administratorEdit = Boolean(adminResourceId);
   const source = administratorEdit ? undefined : id === "new" ? builderDeck : decks.find((item: DeckRecord) => item.id === id);
@@ -168,19 +166,19 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
       return;
     }
     let active = true;
-    const section = adminPublicId ? "public-decks" : adminDefaultId?"default-decks":adminOfflineId ? "offline-decks" : "ai-decks";
+    const section = adminPublicId ? "public-decks" : adminDefaultId?"default-decks":"ai-decks";
     fetch(`/api/admin?section=${section}&id=${encodeURIComponent(adminResourceId)}`, { cache: "no-store" })
       .then(async (response) => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error ?? "Administrator deck could not be loaded.");
-        const loaded = adminOfflineId ? result.slots?.[0]?.deck : result.decks?.[0]?.deck;
+        const loaded = result.decks?.[0]?.deck;
         if (!loaded) throw new Error("Administrator deck not found.");
         if (active) {
           const next = clone(loaded);
           setDeck(next);
           setSaveName(next.name);
           setSaveDescription(next.description ?? "");
-          setSaveVisibility(adminPublicId || adminOfflineId ? "Public" : "Private");
+          setSaveVisibility(adminPublicId ? "Public" : "Private");
           setSaveLeadCardId(next.leadCardId && next.cardIds.includes(next.leadCardId) ? next.leadCardId : next.cardIds[0] ?? "");
           setRemoteLoading(false);
         }
@@ -192,7 +190,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
         }
       });
     return () => { active = false; };
-  }, [adminOfflineId, adminDefaultId, adminNew, adminPublicId, adminResourceId, administratorEdit]);
+  }, [adminDefaultId, adminNew, adminPublicId, adminResourceId, administratorEdit]);
 
   const latestDraft = useRef<BuilderDraft | null>(null);
   const sessionEnded = useRef(false);
@@ -561,7 +559,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
   const activeDeckFilterCount = activeCardFilterCount(deckFilters, BUILDER_MAIN_DECK_FILTER_FACETS);
 
   const openSaveDialog = () => {
-    if (administratorEdit) setSaveVisibility(adminPublicId || adminOfflineId ? "Public" : "Private");
+    if (administratorEdit) setSaveVisibility(adminPublicId ? "Public" : "Private");
     setActiveMenu({ surface: "deck", panel: "save" });
   };
 
@@ -577,7 +575,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
       return;
     }
     if ((saveVisibility === "Public" || administratorEdit) && !latest.isLegal) {
-      notify(`${adminDefaultId?"Default":adminAiId ? "AI" : adminOfflineId ? "Offline fallback" : "Public"} decks must be valid: ${latest.issues[0].message}`);
+      notify(`${adminDefaultId?"Default":adminAiId ? "AI" : "Public"} decks must be valid: ${latest.issues[0].message}`);
       return;
     }
     const savedSource = decks.find((item: DeckRecord) => item.id === id);
@@ -588,10 +586,10 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
     }
     const next = {
       ...deck,
-      id: adminOfflineId ? `offline-${adminOfflineId}` : administratorEdit ? adminResourceId! : saveAsCopy ? crypto.randomUUID() : id === "new" ? deck.id : id,
+      id: administratorEdit ? adminResourceId! : saveAsCopy ? crypto.randomUUID() : id === "new" ? deck.id : id,
       name,
       description: saveDescription.trim() || undefined,
-      visibility: adminPublicId || adminOfflineId ? "Public" as const : administratorEdit ? "Private" as const : saveVisibility,
+      visibility: adminPublicId ? "Public" as const : administratorEdit ? "Private" as const : saveVisibility,
       leadCardId: (() => {
         const selected = CARD_BY_ID.get(saveLeadCardId);
         const matching = selected && deck.cardIds.find(id => {
@@ -609,7 +607,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            action: adminPublicId ? "public-update" : adminOfflineId ? "offline-update" : adminDefaultId?(adminNew?"default-add":"default-update"):(adminNew?"ai-add":"ai-update"),
+            action: adminPublicId ? "public-update" : adminDefaultId?(adminNew?"default-add":"default-update"):(adminNew?"ai-add":"ai-update"),
             id: adminResourceId,
             deck: next,
           }),
@@ -618,8 +616,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
         if (!response.ok) throw new Error(result.error ?? "Administrator deck could not be saved.");
         setSaveState("saved");
         setActiveMenu(null);
-        if (adminPublicId || adminOfflineId) invalidateResponse("public-decks:");
-        if (adminOfflineId) notifyOfflinePublicDecksUpdated();
+        if (adminPublicId) invalidateResponse("public-decks:");
         notify(`${adminPublicId ? "Public" : adminOfflineId ? "Offline fallback" : "AI"} deck updated.`);
         router.push(returnTo ?? (adminPublicId?"/decks/public":"/admin?tab=decks"));
       } catch (error) {

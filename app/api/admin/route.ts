@@ -19,23 +19,19 @@ import {
   listDefaultDecks,
   mutateDefaultDeck,
   applyDatabaseCardOverrides,
-  clearOfflinePublicDeckSlot,
   deleteAiDeck,
   deletePublicDeck,
   getAdministratorAiVisibility,
   listBakuganRollingSettings,
   listAiDecks,
   listManagedPublicDecks,
-  listOfflinePublicDeckSlots,
   resetBakuganRollingOverride,
   resetCardOverride,
-  resetOfflinePublicDeckSlot,
   saveBakuganRollingOverride,
   saveCardOverride,
   setAdministratorAiVisibility,
   setAiDeckEnabled,
   updateAiDeck,
-  updateOfflinePublicDeckSlot,
   updatePublicDeck,
 } from "../../../lib/administration-server";
 import { loadAdministratorMatchEngineHistory } from "../../../lib/admin-engine-history-server";
@@ -163,27 +159,8 @@ export async function GET(request: Request) {
       const decks = await listManagedPublicDecks(db);
       return json({ decks: id ? decks.filter((item) => item.deck.id === id) : decks, correlationId });
     }
-    if (section === "offline-decks") {
-      const slots = await listOfflinePublicDeckSlots(db);
-      return json({ slots: id ? slots.filter((slot) => slot.id === id) : slots, correlationId });
-    }
     if (section === "ranked") return json({ ...(await getRankedRulesAdministration(db)), correlationId });
-    const [users, aiDecks, publicDecks] = await Promise.all([
-      listUsers(db),
-      listAiDecks(db),
-      listManagedPublicDecks(db),
-    ]);
-    return json({
-      counts: {
-        users: users.length,
-        bannedUsers: users.filter((user: { banned: boolean }) => user.banned).length,
-        aiDecks: aiDecks.length,
-        enabledAiDecks: aiDecks.filter((deck) => deck.enabled).length,
-        publicDecks: publicDecks.length,
-        cards: CARDS.length,
-      },
-      correlationId,
-    });
+    throw new ValidationError("Unknown administration section.");
   } catch (error) {
     return serverErrorResponse(error, correlationId, "Administrator data is unavailable.", { route: "/api/admin", method: "GET" });
   }
@@ -305,12 +282,12 @@ export async function POST(request: Request) {
       return json({ rolling: await saveBakuganRollingOverride(db, body.rolling, administrator.id), correlationId });
     }
     if (action === "bakugan-roll-reset") {
-      await resetBakuganRollingOverride(db, String(body.catalogId ?? ""));
+      await resetBakuganRollingOverride(db, String(body.catalogId ?? ""), administrator.id);
       return json({ ok: true, correlationId });
     }
     if (action === "card-save") return json({ card: await saveCardOverride(db, body.card, administrator.id), correlationId });
     if (action === "card-reset") {
-      await resetCardOverride(db, String(body.catalogId ?? ""));
+      await resetCardOverride(db, String(body.catalogId ?? ""), administrator.id);
       return json({ ok: true, correlationId });
     }
     if (action === "ai-visibility") {
@@ -321,10 +298,10 @@ export async function POST(request: Request) {
     }
     if(["default-add","default-update","default-toggle","default-delete"].includes(action)){
       if(action==="default-toggle"&&typeof body.enabled!=="boolean")throw new ValidationError("Availability must be true or false.");
-      const deck=await mutateDefaultDeck(db,action.slice(8) as "add"|"update"|"toggle"|"delete",String(body.id??""),body.deck,Boolean(body.enabled),administrator.id);
+      const deck=await mutateDefaultDeck(db,action.slice(8) as "add"|"update"|"toggle"|"delete",String(body.id??""),body.deck,body.enabled!==false,administrator.id);
       return json({deck,correlationId},action==="default-add"?201:200);
     }
-    if (action === "ai-add") return json({ deck: await addAiDeck(db, body.deck, administrator.id), correlationId }, 201);
+    if (action === "ai-add") return json({ deck: await addAiDeck(db, body.deck, administrator.id,body.enabled!==false), correlationId }, 201);
     if (action === "ai-update") return json({ deck: await updateAiDeck(db, String(body.id ?? ""), body.deck, administrator.id), correlationId });
     if (action === "ai-toggle") {
       await setAiDeckEnabled(db, String(body.id ?? ""), Boolean(body.enabled), administrator.id);
@@ -338,15 +315,6 @@ export async function POST(request: Request) {
     if (action === "public-delete") {
       await deletePublicDeck(db, String(body.id ?? ""), administrator.id);
       return json({ ok: true, correlationId });
-    }
-    if (action === "offline-update") {
-      return json({ slot: await updateOfflinePublicDeckSlot(db, String(body.id ?? ""), body.deck, administrator.id), correlationId });
-    }
-    if (action === "offline-clear") {
-      return json({ slot: await clearOfflinePublicDeckSlot(db, String(body.id ?? ""), administrator.id), correlationId });
-    }
-    if (action === "offline-reset") {
-      return json({ slot: await resetOfflinePublicDeckSlot(db, String(body.id ?? "")), correlationId });
     }
     if (action === "ranked-save-draft") {
       return json({ draft: await saveRankedRulesDraft(db, body.restrictions, rankedDeckSizeInput(body.deckSize), administrator.id), correlationId });

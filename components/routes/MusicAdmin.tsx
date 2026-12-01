@@ -392,9 +392,9 @@ export function MusicAdmin() {
         <SystemState variant="section" tone="empty" title="No tracks" description="No tracks have been imported yet." icon="volume-2"/>
       ) : null}
       <div className={styles.trackList}>
-        {sorted.map(track=><div className={styles.libraryRow} key={track.id}><ActionButton tone="secondary" disabled={!track.enabled} aria-label={`Preview ${track.name}`} onClick={()=>setPreview(old=>old===track.id?null:track.id)}><LucideIcon name={preview===track.id?"x":"play"} size={18}/></ActionButton><div><strong>{track.name}</strong><small>{track.artist||"Unknown artist"} · {formatDuration(track.durationMs)}</small></div><small>{track.categories.map(category=>MUSIC_CATEGORY_LABELS[category]).join(" · ")}</small><small>{track.enabled?"Enabled":"Disabled"}</small><ActionButton tone="secondary" onClick={()=>{setPreview(null);setSelected(track.id)}}>Edit Track</ActionButton></div>)}
+        {sorted.map(track=><div className={styles.libraryRow} key={track.id}><ActionButton tone="secondary" aria-label={`Preview ${track.name}`} onClick={()=>setPreview(old=>old===track.id?null:track.id)}><LucideIcon name={preview===track.id?"x":"play"} size={18}/></ActionButton><div><strong>{track.name}</strong><small>{track.artist||"Unknown artist"} · {formatDuration(track.durationMs)}</small></div><small>{track.categories.map(category=>MUSIC_CATEGORY_LABELS[category]).join(" · ")}</small><small>{track.enabled?"Enabled":"Disabled"}</small><ActionButton tone="secondary" onClick={()=>{setPreview(null);setSelected(track.id)}}>Edit Track</ActionButton></div>)}
       </div>
-      {previewTrack&&<div className={styles.sharedPreview}><strong>{previewTrack.name}</strong><audio key={previewTrack.id} ref={audioRef} autoPlay controls src={previewTrack.url}/><ActionButton tone="quiet" onClick={()=>setPreview(null)}>Close preview</ActionButton></div>}
+      {previewTrack&&<div className={styles.sharedPreview}><strong>{previewTrack.name}</strong><audio key={previewTrack.id} ref={audioRef} autoPlay controls src={"/api/admin/music?track="+encodeURIComponent(previewTrack.id)}/><ActionButton tone="quiet" onClick={()=>setPreview(null)}>Close preview</ActionButton></div>}
       {data?.tracks.find(track=>track.id===selected)&&<TrackEditor key={selected} track={data.tracks.find(track=>track.id===selected)!} onChanged={refresh} onClose={()=>setSelected("")}/>}
     </section>
   );
@@ -511,7 +511,7 @@ function TrackEditor({ track, onChanged,onClose }: { track: MusicTrack; onChange
         className={styles.preview}
         controls
         preload="none"
-        src={track.url}
+        src={"/api/admin/music?track="+encodeURIComponent(track.id)}
         title={`Preview at in-game volume: ${Math.round(previewVolume * 100)}%`}
       >
         Your browser does not support audio preview.

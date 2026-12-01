@@ -1,3 +1,4 @@
+import {auditStatement,ensureAuditSchema} from "../../../../lib/admin-audit-server";
 import {
   ensureAdministrationSchema,
   getDatabase,
@@ -71,6 +72,9 @@ export async function POST(request: Request) {
     } catch {
       throw new ValidationError("Achievement administration request is not valid JSON.");
     }
+    const beforeDefinitions=await loadAchievementDefinitions(db);
+    const beforeAssignments=await loadAchievementRewardAssignments(db,new Set(beforeDefinitions.map(item=>item.id)));
+    await ensureAuditSchema(db);
     const achievements = body.achievements === undefined
       ? await loadAchievementDefinitions(db)
       : await saveAchievementDefinitions(db, body.achievements, administrator.id);
@@ -83,6 +87,7 @@ export async function POST(request: Request) {
           administrator.id,
           activeAchievementIds,
         );
+    await auditStatement(db,{actorId:administrator.id,category:"Achievements",action:"Updated achievements",resourceId:"configuration",resourceName:"Achievement definitions and rewards",before:{achievements:beforeDefinitions,assignments:beforeAssignments},after:{achievements,assignments}}).run();
     return json({ achievements, assignments, correlationId });
   } catch (error) {
     return serverErrorResponse(

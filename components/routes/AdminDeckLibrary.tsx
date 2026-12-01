@@ -54,8 +54,8 @@ export function AdminDeckLibrary(){
         <div className={library.cardFooter}><Link className="bb-button" href={builder(item.id)}>Edit Deck</Link>
           <details className={styles.deckMenu}><summary className="bb-button" aria-label="Deck actions">Actions</summary><div>
             <ActionButton tone="secondary" disabled={busy||(!item.enabled&&!valid(item))} onClick={()=>void mutate(kind+"-toggle",item,{enabled:!item.enabled})}>{item.enabled?"Disable":"Enable"}</ActionButton>
-            <ActionButton tone="secondary" disabled={busy||!valid(item)} onClick={()=>void mutate(kind+"-add",item,{deck:{...item.deck,name:item.deck.name+" (Copy)"}})}>Duplicate</ActionButton>
-            <ActionButton tone="secondary" disabled={busy||!valid(item)} onClick={()=>void mutate((kind==="ai"?"default":"ai")+"-add",item,{deck:item.deck})}>Copy to {kind==="ai"?"Default":"AI"} Decks</ActionButton>
+            <ActionButton tone="secondary" disabled={busy||!valid(item)} onClick={()=>void mutate(kind+"-add",item,{deck:{...item.deck,name:item.deck.name+" (Copy)"},enabled:false})}>Duplicate</ActionButton>
+            <ActionButton tone="secondary" disabled={busy||!valid(item)} onClick={()=>void mutate((kind==="ai"?"default":"ai")+"-add",item,{deck:item.deck,enabled:false})}>Copy to {kind==="ai"?"Default":"AI"} Decks</ActionButton>
             <ActionButton tone="danger" disabled={busy} onClick={async()=>{if(await confirm({title:"Delete deck",objectName:item.deck.name,consequence:"Remove this managed deck? Personal copies are unaffected.",confirmLabel:"Delete"}))void mutate(kind+"-delete",item)}}>Delete</ActionButton>
           </div></details>
         </div>

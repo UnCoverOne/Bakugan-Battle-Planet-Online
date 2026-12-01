@@ -59,7 +59,7 @@ async function adminRequest(body: Record<string, unknown>) {
   const result = await response.json();
   if (!response.ok) throw new Error(result.error ?? "Administrator action failed.");
   if (body.action === "ranked-publish" || body.action === "ranked-rollback") invalidateResponse("competitive-rules");
-  if (typeof body.action === "string" && /^(public|offline)-/.test(body.action)) invalidateResponse("public-decks:");
+  if (typeof body.action === "string" && /^public-/.test(body.action)) invalidateResponse("public-decks:");
   return result;
 }
 
