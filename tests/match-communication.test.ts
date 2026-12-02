@@ -105,7 +105,7 @@ test("discard choices stay on the hand and Action HUD instead of the modal queue
   const hand = readFileSync(new URL("../components/game-screen-v2/CardHandLayer.tsx", import.meta.url), "utf8");
   const queue = readFileSync(new URL("../components/game-screen-v2/ChoiceQueueLayer.tsx", import.meta.url), "utf8");
   const runtime = readFileSync(new URL("../components/game-screen-v2/GameplayRuntime.tsx", import.meta.url), "utf8");
-  assert.match(hud, /label:\s*discardRequirement[\s\S]*`Discard \$\{selectedDiscardCardIds\.length\}\/\$\{discardRequirement\.maximum\}`/);
+  assert.match(hud, /handChoiceActionLabel\(discardRequirement, selectedDiscardCardIds.length\)/);
   assert.match(hand, /actionMode === "discard"[\s\S]*onDiscardCardSelect/);
   assert.match(queue, /field\.id !== "discardCardIds"/);
   assert.doesNotMatch(runtime, /MatchDecisionLayer/);
@@ -160,6 +160,8 @@ test("match chat uses lobby history outside the game command stream", () => {
 });
 
 test("closed gameplay chat stays hidden until its drawer opens", () => {
-  assert.match(css, /\.chatBox\{display:none\}/);
-  assert.match(css, /\.chatDock\[data-open="true"\] \.chatBox\{display:flex/);
+  const source = readFileSync("components/game-screen-v2/MatchCommunicationLayer.tsx", "utf8");
+  assert.match(source, /\{chatOpen && <div ref=\{chatDock\}/);
+  assert.match(source, /\{eventLogOpen && <div ref=\{eventDock\}/);
+  assert.doesNotMatch(source, /chatHandle|eventToggle/);
 });

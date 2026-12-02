@@ -32,6 +32,7 @@ function actionState(overrides: Partial<MatchHudActions> = {}): MatchHudActions 
     "draw-card": false,
     "flip-tie-break": false,
     "activate-reroll": false,
+    fuse: false,
     discard: false,
     "play-card": false,
     "energize-card": false,

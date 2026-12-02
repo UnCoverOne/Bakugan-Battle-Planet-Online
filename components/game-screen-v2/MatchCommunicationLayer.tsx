@@ -34,7 +34,7 @@ function cardEventActor(match: MatchState | null, playerId: string | undefined) 
   return match?.players.find((player) => player.id === playerId)?.name ?? "Unknown player";
 }
 
-export function MatchCommunicationLayer() {
+export function MatchCommunicationLayer({placement=false}:{placement?:boolean}={}) {
   const lobby=useLobbySession(),lobbyChat=useLobbyChat();
   const systemOnly=lobby.recovery?.lobby?.mode==="training";
   const communication = useMatchSelector((state): CommunicationState => ({
@@ -89,8 +89,14 @@ export function MatchCommunicationLayer() {
       setChatOpen(false);
     };
 
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector("dialog[open]:modal")) return;
+      setEventLogOpen(false); setChatOpen(false);
+      communicationButtons.current?.querySelector<HTMLButtonElement>(`button[aria-expanded="true"]`)?.focus();
+    };
+    document.addEventListener("keydown", onEscape);
     document.addEventListener("pointerdown", closeOnOutsidePress);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePress);
+    return () => { document.removeEventListener("pointerdown", closeOnOutsidePress); document.removeEventListener("keydown", onEscape); };
   }, [eventLogOpen, chatOpen]);
 
   const toggleEventLog = () => {
@@ -111,7 +117,7 @@ export function MatchCommunicationLayer() {
     <>
       <div
         ref={communicationButtons}
-        className={hudStyles.utilityGroup}
+        className={`${hudStyles.utilityGroup}${placement?` ${styles.placementUtilities}`:""}`}
         data-hud-region="lower"
         aria-label="Match communication controls"
       >

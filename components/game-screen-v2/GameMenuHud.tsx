@@ -32,7 +32,7 @@ export function GameMenuHud({completed=false,administrator=false,undoAvailable,o
   const action=async(operation:AsyncAction,confirm=false)=>{
     if(busy)return;
     setBusy(true);setError("");
-    try{if(confirm&&!await confirmAction({title:"Concede game",consequence:"You will lose this game. The series will continue if another game is required.",confirmLabel:"Concede"}))return;await operation();close();}
+    try{if(confirm&&!await confirmAction({title:"Concede game",consequence:"You will lose this game. The series will continue if another game is required.",confirmLabel:"Concede"}))return;await operation();if(open)close();}
     catch(cause){setError(cause instanceof Error?cause.message:"The match action could not be completed.");}
     finally{setBusy(false);}
   };

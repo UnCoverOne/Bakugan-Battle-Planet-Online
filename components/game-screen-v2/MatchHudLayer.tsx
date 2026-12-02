@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { ProfileAvatar } from "../profile/ProfileAvatar";
 import { useAppFields } from "../application/AppProvider";
 import { PhaseTransitionStepIcon } from "./PhaseTransitionStepIcon";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cardChoiceSpec, fusionActivationRequirements, type CardChoices, type MatchState, type PlayerState } from "../../lib/game";
 import { cardEnergyPaymentState } from "../../lib/cardPayment";
 import { drawStepIsPending } from "../../lib/turnStart";
@@ -130,6 +130,16 @@ export function MatchHudLayer({
   onExit: MatchActionHandler;
 }) {
   const { profile } = useAppFields(["profile"]);
+  const [mounted,setMounted]=useState(false);
+  const contextRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{setMounted(true);},[]);
+  useEffect(()=>{
+    const element=contextRef.current;
+    if(!mounted||!element)return;
+    const update=()=>document.documentElement.style.setProperty("--hud-context-overflow",`${Math.max(0,element.offsetHeight-(element.parentElement?.offsetHeight??32))}px`);
+    const observer=new ResizeObserver(update);observer.observe(element);update();
+    return()=>{observer.disconnect();document.documentElement.style.removeProperty("--hud-context-overflow");};
+  },[mounted,match?.id]);
   const [abilityZones, setAbilityZones] = useState<HTMLElement[]>([]);
   const [busy, setBusy] = useState(false);
   const [flipChoiceOpen, setFlipChoiceOpen] = useState(false);
@@ -379,14 +389,15 @@ export function MatchHudLayer({
   };
 
   const prompt = activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.phase==="result"?"Game complete":match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
-  const fusionIds=new Set(fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
+  const abilityLocked=Boolean(activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
+  const fusionIds=new Set(abilityLocked?[]:fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
   const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;
   return (<>
     <PlayerStatusHud match={match} player={opponent} position="opponent"/>
     <PlayerStatusHud match={match} player={player} position="player" avatar={profile?.avatar}/>
-    <section className={styles.contextHud} data-hud-region="context" aria-label="Gameplay context">
-      <div className={styles.contextMessage} data-error={Boolean(displayedError)} role={displayedError?"alert":"status"}>{displayedError||prompt}</div>
-    </section>
+    {mounted&&createPortal(<section className={styles.contextHud} data-hud-region="context" aria-label="Gameplay context">
+      <div ref={contextRef} className={styles.contextMessage} data-error={Boolean(displayedError)} role={displayedError?"alert":"status"}>{displayedError||prompt}</div>
+    </section>,document.body)}
     <section className={styles.actionHud} data-hud-region="action" aria-label="Available player actions">
       <div className={styles.actionGrid}>
         {actionSlots.map((action,slotIndex)=><div className={styles.actionSlot} data-slot={slotIndex===0?"secondary":"primary"} key={slotIndex}>
@@ -399,7 +410,7 @@ export function MatchHudLayer({
     {abilityZones.map(zone=>{
       const bakugan=player.bakugan[Number(zone.dataset.slot)-1];
       if(!bakugan)return null;
-      const reroll=actions["activate-reroll"]&&bakugan.id===rerollId;
+      const reroll=!abilityLocked&&actions["activate-reroll"]&&bakugan.id===rerollId;
       const fuse=fusionIds.has(bakugan.id);
       if(!reroll&&!fuse)return null;
       return createPortal(<div className={styles.abilityControls} onPointerDown={event=>event.stopPropagation()} onKeyDown={event=>event.stopPropagation()}>
@@ -408,7 +419,7 @@ export function MatchHudLayer({
         {fuse&&bakugan.id===selectedCharacterId&&fusionRequirements.length>1&&<select className={styles.fusionRequirement} aria-label="Fusion requirement" value={selectedFusionRequirement?.id??""} onChange={event=>setFusionRequirementId(event.target.value)}>{fusionRequirements.map(requirement=><option key={requirement.id} value={requirement.id}>{requirement.label}</option>)}</select>}
       </div>,zone.parentElement??zone,bakugan.id);
     })}
-      {flipChoiceOpen && match.revealedFlip ? (
+      {mounted && flipChoiceOpen && match.revealedFlip ? createPortal(
         <CardChoiceEditor
           match={match}
           playerId={player.id}
@@ -416,7 +427,7 @@ export function MatchHudLayer({
           title={`Play ${match.revealedFlip.displayName || match.revealedFlip.name}`}
           onCancel={() => setFlipChoiceOpen(false)}
           onSubmit={confirmFlipChoices}
-        />
+        />,document.body
       ) : null}
     </>
   );

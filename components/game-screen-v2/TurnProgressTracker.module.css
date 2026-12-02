@@ -1,4 +1,4 @@
-.tracker{grid-area:progression;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:24px minmax(0,1fr);gap:3px;align-items:center;box-sizing:border-box;height:var(--hud-progression-height,88px);min-width:0;padding:4px 8px;background:var(--bb-page);border-bottom:1px solid var(--bb-border);color:var(--bb-text);font-family:var(--bb-font-interface);pointer-events:auto}
+.tracker{container-type:inline-size;grid-area:progression;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:24px minmax(0,1fr);gap:3px;align-items:center;box-sizing:border-box;height:var(--hud-progression-height,88px);min-width:0;padding:4px 8px;background:var(--bb-page);border-bottom:1px solid var(--bb-border);color:var(--bb-text);font-family:var(--bb-font-interface);pointer-events:auto}
 .roundLabel,.timer{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
 .roundLabel span,.rowTitle{color:var(--bb-muted);font:700 10px/1 var(--bb-font-interface);text-transform:uppercase;letter-spacing:.06em}
 .roundLabel strong,.timer strong{font:700 20px/1 var(--bb-font-display);font-variant-numeric:tabular-nums}
@@ -13,7 +13,7 @@
 .item:not(:last-child)::after{content:"";position:absolute;width:var(--slot-gap);height:1px;left:100%;top:50%;background:var(--bb-border);pointer-events:none}
 .item[data-completed=true]::after{background:var(--bb-muted)}
 .glyph{display:block;width:20px;height:20px}
-.itemLabel{display:grid;place-items:center;box-sizing:border-box;width:100%;height:100%;padding:0 2px;white-space:nowrap;font:700 clamp(9px,2.9vw,12px)/1 var(--bb-font-interface);text-transform:uppercase;color:var(--bb-text);background:var(--bb-panel);border:1px solid var(--bb-border)}
+.itemLabel{display:grid;place-items:center;box-sizing:border-box;width:100%;height:100%;padding:0 2px;white-space:nowrap;font:700 clamp(9px,3cqw,12px)/1 var(--bb-font-interface);text-transform:uppercase;color:var(--bb-text);background:var(--bb-panel);border:1px solid var(--bb-border)}
 .row:first-child .itemLabel{background:color-mix(in srgb,var(--bb-pyrus) 10%,var(--bb-page));border-color:var(--bb-pyrus)}
 .item[data-active=false]:is(:hover,:focus)::before{content:attr(data-tooltip);position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);z-index:20;padding:4px 7px;color:var(--bb-text);background:var(--bb-nav);border:1px solid var(--bb-border);font:600 12px/1.2 var(--bb-font-interface);white-space:nowrap;pointer-events:none}
 .item:focus-visible{outline:2px solid var(--bb-focus);outline-offset:-2px}

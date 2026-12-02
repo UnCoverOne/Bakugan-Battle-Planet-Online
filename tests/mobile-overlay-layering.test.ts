@@ -9,9 +9,9 @@ function firstLayer(css: string, selector: string) {
   return Number(match[1]);
 }
 
-test("portrait mobile Tips render below Roll Result and Brawl Preview", () => {
+test("Context HUD renders below Roll Result and Brawl Preview", () => {
   const tipsCss = readFileSync(
-    new URL("../components/game-screen-v2/SelectionInteractionLayer.module.css", import.meta.url),
+    new URL("../components/game-screen-v2/MatchHudLayer.module.css", import.meta.url),
     "utf8",
   );
   const brawlCss = readFileSync(
@@ -23,17 +23,12 @@ test("portrait mobile Tips render below Roll Result and Brawl Preview", () => {
     "utf8",
   );
 
-  const portraitTips = tipsCss.match(
-    /@media \(max-width: 760px\) and \(orientation: portrait\)[\s\S]*?\.actionTooltip\s*\{[^}]*z-index:\s*(\d+)/,
-  );
-  assert.ok(portraitTips, "Expected a portrait-mobile Tips layer override");
-
-  const tipsLayer = Number(portraitTips[1]);
+  const tipsLayer = firstLayer(tipsCss, ".contextHud");
   const brawlLayer = firstLayer(brawlCss, ".brawlHud");
   const rollLayer = firstLayer(rollCss, ".backdrop");
 
-  assert.ok(tipsLayer < brawlLayer, "Brawl Preview must paint above Tips");
-  assert.ok(tipsLayer < rollLayer, "Roll Result must paint above Tips");
+  assert.ok(tipsLayer < brawlLayer, "Brawl Preview must paint above Context HUD");
+  assert.ok(tipsLayer < rollLayer, "Roll Result must paint above Context HUD");
 });
 
 

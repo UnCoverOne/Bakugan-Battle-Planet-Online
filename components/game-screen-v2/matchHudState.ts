@@ -314,7 +314,7 @@ export function visibleMatchHudActions({
   const cardPlayLocked = alternateWinEffectPending(match);
   const discard = handDiscardRequirement(match, player?.id);
   const completed = match?.phase === "result";
-  const effectPlay = match?.pendingEffectPlay?.controllerId === player?.id
+  const effectPlay = match && player && match.pendingEffectPlay?.controllerId === player.id
     ? match.pendingEffectPlay
     : undefined;
   if (!completed && effectPlay) {

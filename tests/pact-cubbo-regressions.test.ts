@@ -56,7 +56,7 @@ test("Pact of Darkness uses the generic Sacrifice payment route", () => {
     selectedCardId: "",
     selectionPending: false,
   });
-  assert.deepEqual(compactMatchHudSlots(actions), ["discard", "skip-flip"]);
+  assert.deepEqual(compactMatchHudSlots(actions), ["skip-flip", "discard"]);
 
   next = submitCardChoice(next, first.id, { discardCardIds: [sacrificed.id] });
   assert.equal(next.pendingChoice, undefined);

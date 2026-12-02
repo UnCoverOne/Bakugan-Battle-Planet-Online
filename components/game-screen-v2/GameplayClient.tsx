@@ -1085,7 +1085,7 @@ export function GameplayClient() {
       && (storedState.match.phase === "startingPlayer" || storedState.match.phase === "placement");
 
     if (placementActive) {
-      return (
+      return (<>
         <CorePlacementLayer
           match={storedState.match}
           playerId={storedState.playerId}
@@ -1097,7 +1097,8 @@ export function GameplayClient() {
             });
           }}
         />
-      );
+        <MatchCommunicationLayer placement />
+      </>);
     }
 
     return (

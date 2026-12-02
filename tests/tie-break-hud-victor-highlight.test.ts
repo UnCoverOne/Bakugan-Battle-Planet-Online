@@ -42,7 +42,7 @@ test("the Action HUD offers the local tie-break flip in its primary slot", () =>
   });
 
   assert.equal(actions["flip-tie-break"], true);
-  assert.deepEqual(compactMatchHudSlots(actions), ["flip-tie-break", null]);
+  assert.deepEqual(compactMatchHudSlots(actions), [null, "flip-tie-break"]);
 });
 
 test("the Brawl Preview highlights the stat that currently decides Victor", () => {

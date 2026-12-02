@@ -65,7 +65,7 @@ test("completed games freeze engine decisions and expose only Exit in the Action
   assert.equal(state.pendingChoice, undefined);
   assert.equal(state.undoWindow, undefined);
   assert.deepEqual(Object.entries(actions).filter(([, visible]) => visible).map(([action]) => action), ["exit"]);
-  assert.deepEqual(compactMatchHudSlots(actions), ["exit"]);
+  assert.deepEqual(compactMatchHudSlots(actions), [null, "exit"]);
 });
 
 test("practice records are excluded from competition statistics", () => {
