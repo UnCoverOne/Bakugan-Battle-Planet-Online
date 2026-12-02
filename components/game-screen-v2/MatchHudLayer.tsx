@@ -2,6 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { ProfileAvatar } from "../profile/ProfileAvatar";
+import { useHudProfiles } from "./useHudProfiles";
 import { useAppFields } from "../application/AppProvider";
 import { PhaseTransitionStepIcon } from "./PhaseTransitionStepIcon";
 import { useEffect, useRef, useState } from "react";
@@ -34,14 +35,14 @@ type SelectCharacterHandler = (bakuganId: string) => void | Promise<void>;
 type ActivateFusionHandler = (bakuganId: string, requirementId: string) => void | Promise<void>;
 type DiscardCardsHandler = (cardIds: string[]) => void | Promise<void>;
 
-function PlayerStatusHud({match,player,position,avatar}: {match:MatchState;player:PlayerState;position:"player"|"opponent";avatar?:string}) {
+function PlayerStatusHud({match,player,position,avatar,rank}: {match:MatchState;player:PlayerState;position:"player"|"opponent";avatar?:string;rank?:string|null}) {
   const hasPriority=match.priority===player.id;
   const target=matchRoundTarget(match);
   const wins=match.series[player.id]??0;
   return <section className={styles.playerHud} data-hud-region={position} data-priority={hasPriority}
     aria-label={`${position==="player"?"Your":"Opponent"} player details: ${player.name}${hasPriority?", has priority":""}`}>
     <ProfileAvatar profile={{name:player.name,avatar}} className={styles.avatar}/>
-    <div className={styles.playerCopy}><strong title={player.name}>{player.name}</strong><span>{player.connected?"":"RECONNECTING"}</span></div>
+    <div className={styles.playerCopy}><strong title={player.name}>{player.name}</strong><span data-disconnected={!player.connected}>{player.connected?(rank??""):"RECONNECTING"}</span></div>
     <div className={styles.roundWins} aria-label={match.format==="bo3"?`${wins} of ${target} games won`:undefined}>
       {match.format==="bo3"&&Array.from({length:target},(_,index)=><span key={index} data-won={index<wins} aria-hidden="true"/>)}
     </div>
@@ -130,6 +131,7 @@ export function MatchHudLayer({
   onExit: MatchActionHandler;
 }) {
   const { profile } = useAppFields(["profile"]);
+  const hudProfiles=useHudProfiles(match?.id);
   const [mounted,setMounted]=useState(false);
   const contextRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{setMounted(true);},[]);
@@ -393,8 +395,8 @@ export function MatchHudLayer({
   const fusionIds=new Set(abilityLocked?[]:fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
   const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;
   return (<>
-    <PlayerStatusHud match={match} player={opponent} position="opponent"/>
-    <PlayerStatusHud match={match} player={player} position="player" avatar={profile?.avatar}/>
+    <PlayerStatusHud match={match} player={opponent} position="opponent" avatar={hudProfiles[opponent.id]?.avatar} rank={hudProfiles[opponent.id]?.rank}/>
+    <PlayerStatusHud match={match} player={player} position="player" avatar={hudProfiles[player.id]?.avatar??profile?.avatar} rank={hudProfiles[player.id]?.rank}/>
     {mounted&&createPortal(<section className={styles.contextHud} data-hud-region="context" aria-label="Gameplay context">
       <div ref={contextRef} className={styles.contextMessage} data-error={Boolean(displayedError)} role={displayedError?"alert":"status"}>{displayedError||prompt}</div>
     </section>,document.body)}

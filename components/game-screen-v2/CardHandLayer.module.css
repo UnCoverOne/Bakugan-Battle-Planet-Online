@@ -137,9 +137,11 @@
     width: 96vw !important;
   }
 
-  :global([data-replay-viewer]) .opponentHandLayer{top:var(--replay-header-height,44px)}
-  :global([data-replay-viewer]) .playerHandLayer{bottom:var(--replay-footer-height,68px)}
 }
+
+/* Replay retains its independent header and footer reservation. */
+:global([data-replay-viewer]) .opponentHandLayer{top:var(--replay-header-height,44px)}
+:global([data-replay-viewer]) .playerHandLayer{bottom:var(--replay-footer-height,68px)}
 
 
 

@@ -77,32 +77,32 @@ export function playerActionTooltip({
   if (!match || !player) return "";
 
   if (playerCanDrawTurnCard(match, player.id, now)) {
-    return "Press Draw in the Action HUD for the next card.";
+    return "Draw your next card.";
   }
 
   if (match.phase === "energize" && !player.energizedThisTurn) {
     return selectedHandCardId
-      ? "Press Energize Card to place the selected card into your Energy zone."
-      : "Select a card from your hand, then press Energize Card — or Skip Energizing.";
+      ? "Energize the selected card."
+      : "Select a card to Energize, or skip.";
   }
 
   if (match.phase === "selection" && !match.selected[player.id]) {
     const selected = player.bakugan.find((bakugan) => bakugan.id === selectedCharacterId);
     return selected
       ? `Press Select to confirm ${selected.name}.`
-      : "Select a Character Card, then press Select in the Action HUD.";
+      : "Select a Character Card.";
   }
 
   if (playerCanSelectRollTarget(match, player.id)) {
     return match.phase === "reroll"
-      ? "Select an available BakuCore for the Reroll, then press Select."
-      : "Select an available BakuCore on the playmat, then press Select.";
+      ? "Select a BakuCore for the reroll."
+      : "Select a BakuCore.";
   }
 
   if (playerCanConfirmRoll(match, player.id)) {
     return match.phase === "reroll"
-      ? "The Reroll target is locked. Press Roll in the Action HUD."
-      : "Both targets are locked. Press Roll in the Action HUD.";
+      ? "Reroll target locked."
+      : "Both targets locked.";
   }
 
   if (PRIORITY_PHASES.has(match.phase) && match.priority === player.id) {
@@ -110,8 +110,8 @@ export function playerActionTooltip({
       .find((bakugan) => bakugan.id === selectedCharacterId);
     if (fusionTarget) return `Press Fuse to activate ${fusionTarget.name}'s Fusion ability.`;
     return selectedHandCardId
-      ? "Press Play Card to use the selected card, or deselect it to choose another action."
-      : "Select a playable card from your hand, or press Pass Turn.";
+      ? "Play the selected card, or choose another."
+      : "Select a playable card, or pass.";
   }
 
   if (match.phase === "handLimit" && match.priority === player.id && player.hand.length > 7) {
