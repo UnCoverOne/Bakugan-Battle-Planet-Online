@@ -14,7 +14,6 @@ import { DiscardFlipAnimationLayer } from "./DiscardFlipAnimationLayer";
 import { DrawAnimationLayer } from "./DrawAnimationLayer";
 import { GameplayCardPresentationLayer } from "./GameplayCardPresentationLayer";
 import { GameplaySoundLayer } from "./GameplaySoundLayer";
-import { MatchCommunicationLayer } from "./MatchCommunicationLayer";
 import { MatchStateCoordinator } from "./MatchStateCoordinator";
 import { GameplayClient } from "./GameplayClient";
 import { ViewportStabilityGuard } from "./ViewportStabilityGuard";
@@ -31,7 +30,6 @@ export function GameplayRuntime() {
       <ViewportStabilityGuard />
       <GameplayClient />
       <GameplayCardPresentationLayer />
-      <MatchCommunicationLayer />
       <DrawAnimationLayer />
       <DiscardFlipAnimationLayer />
       <BrawlExperienceLayer />

@@ -44,6 +44,8 @@ import { DamageStepLayer } from "./DamageStepLayer";
 import { EnergyAffordabilityLayer } from "./EnergyAffordabilityLayer";
 import { EnergyArrivalLayer } from "./EnergyArrivalLayer";
 import { GameMenuHud } from "./GameMenuHud";
+import { MatchCommunicationLayer } from "./MatchCommunicationLayer";
+import hudLayout from "./PersistentGameplayHud.module.css";
 import { GameScreen } from "./GameScreen";
 import { MatchHudLayer } from "./MatchHudLayer";
 import { PhaseTransitionLayer } from "./PhaseTransitionLayer";
@@ -1118,14 +1120,15 @@ export function GameplayClient() {
           onCharacterSelectionChange={toggleCharacterSelection}
           onClearSelections={clearSelections}
         />
-        <TurnProgressTracker match={storedState.match} />
         <PhaseTransitionLayer match={storedState.match} />
         <CoinFlipLayer
           match={storedState.match}
           playerId={storedState.playerId}
           onCompleteCoinFlip={completeCoinFlip}
         />
-        <MatchHudLayer
+        <div className={hudLayout.layout} data-persistent-gameplay-hud="true">
+          <TurnProgressTracker match={storedState.match} />
+          <MatchHudLayer
           match={storedState.match}
           playerId={storedState.playerId}
           handMode={handActionMode}
@@ -1149,7 +1152,17 @@ export function GameplayClient() {
           onSkipFlip={skipFlip}
           onSelectCharacter={selectCharacter}
           onExit={exitCompletedMatch}
+          />
+        <GameMenuHud
+          completed={completed}
+          administrator={administrator}
+          undoAvailable={canUndoLatest(storedState.match, storedState.playerId ?? storedState.match?.players[0]?.id)}
+          onUndo={undo}
+          onConcede={concede}
+          onDownloadLog={administrator ? downloadMatchEngineHistory : undefined}
         />
+          <MatchCommunicationLayer />
+        </div>
         <DamageStepLayer
           match={storedState.match}
           playerId={storedState.playerId}
@@ -1163,14 +1176,6 @@ export function GameplayClient() {
         <EnergyAffordabilityLayer
           match={storedState.match}
           playerId={storedState.playerId}
-        />
-        <GameMenuHud
-          completed={completed}
-          administrator={administrator}
-          undoAvailable={canUndoLatest(storedState.match, storedState.playerId ?? storedState.match?.players[0]?.id)}
-          onUndo={undo}
-          onConcede={concede}
-          onDownloadLog={administrator ? downloadMatchEngineHistory : undefined}
         />
         <BakuCoreLayer
           match={storedState.match}

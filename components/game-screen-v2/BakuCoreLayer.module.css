@@ -141,40 +141,11 @@
 .transferCore[data-active="true"] {
 }
 
-.rollActionButton {
-  position: absolute;
-  inset: clamp(0.16rem, 0.28vw, 0.28rem);
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: auto;
-  height: auto;
-  margin: 0;
-  padding: 0 clamp(0.35rem, 0.8vw, 0.72rem);
 
 
 
 
 
-
-
-
-
-  line-height: 1;
-
-
-  cursor: pointer;
-}
-
-.rollActionButton:hover,
-.rollActionButton:focus-visible {
-
-
-}
-
-.rollActionButton:disabled {
-  cursor: wait;
-}
 
 .visuallyHidden {
   position: fixed;
@@ -261,8 +232,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .matrixCore,
-  .rollActionButton {
+  .matrixCore {
   }
 
   .matrixCorePlayerLanded,
@@ -296,16 +266,10 @@
 .matrixLayer g[role="button"]:focus-visible { outline: 2px solid var(--bb-focus); outline-offset: 2px; }
 .matrixCorePlayerLanded { filter: drop-shadow(0 0 4px var(--bb-focus)); }
 .matrixCoreOpponentLanded { filter: drop-shadow(0 0 4px var(--bb-pyrus-border)); }
-.rollActionButton {
-  background: var(--bb-pyrus);
-  color: var(--bb-white);
-  border: 1px solid var(--bb-pyrus-border);
-  border-radius: 3px;
-  font: 700 clamp(.6rem, 1.1vw, 1rem)/1 var(--bb-font-interface);
-}
-.rollActionButton:not(:disabled):hover { background: var(--bb-pyrus-hover); }
-.rollActionButton:focus-visible { outline: 2px solid var(--bb-focus); outline-offset: 2px; }
-.rollActionButton:disabled { opacity: .65; }
+
+
+
+
 
 /* Matrix region owns scaling; paths may extend outside it. */
 .matrixCore { pointer-events:none; }

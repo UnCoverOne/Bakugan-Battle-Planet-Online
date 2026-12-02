@@ -1,51 +1,25 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState } from "react";
-import type { CSSProperties } from "react";
+import { useEffect } from "react";
 import type { MatchState, PlayerState } from "../../lib/game";
-import { drawStepIsPending } from "../../lib/turnStart";
 import {
-  playerActionTooltip,
   selectableCharacterBakugan,
   fusionSelectableCharacterBakugan,
   selectionPlayer,
 } from "./selectionState";
-import { useBoardChoiceHud } from "./boardChoiceHud";
 import styles from "./SelectionInteractionLayer.module.css";
 
 const CHARACTER_ZONE_SELECTOR = '[data-zone-kind="character-card"]';
 const PLAYER_CHARACTER_ZONE_SELECTOR = `${CHARACTER_ZONE_SELECTOR}[data-zone-owner="player"]`;
-const PLAYER_CHARACTER_AREA_SELECTOR = '[data-zone-owner="player"][data-zone-group="character-cards"]';
-const PLAYER_SELECTED_HAND_CARD_SELECTOR = '[data-zone-kind="hand"][data-zone-owner="player"] li[data-selected="true"][data-card-id]';
 const PLAY_AREA_SELECTOR = '[data-gameplay-surface="true"]';
 
 type SelectionInteractionLayerProps = {
   match: MatchState | null;
   playerId?: string;
   selectedCharacterId: string;
-  selectedHandCardId?: string;
   onCharacterSelectionChange: (bakuganId: string) => void;
   onClearSelections: () => void;
 };
-
-type TooltipPosition = {
-  left: number;
-  top: number;
-  maxWidth: number;
-};
-
-function clamp(value: number, minimum: number, maximum: number) {
-  return Math.min(maximum, Math.max(minimum, value));
-}
-
-function sameTooltipPosition(previous: TooltipPosition | null, next: TooltipPosition) {
-  return Boolean(
-    previous
-    && Math.abs(previous.left - next.left) < 0.5
-    && Math.abs(previous.top - next.top) < 0.5
-    && Math.abs(previous.maxWidth - next.maxWidth) < 0.5
-  );
-}
 
 function playerForZone(
   match: MatchState | null,
@@ -58,60 +32,13 @@ function playerForZone(
     : match.players.find((player) => player.id !== localPlayer.id) ?? null;
 }
 
-function selectedHandCardFromDocument() {
-  return document.querySelector<HTMLElement>(PLAYER_SELECTED_HAND_CARD_SELECTOR)?.dataset.cardId ?? "";
-}
-
 export function SelectionInteractionLayer({
   match,
   playerId,
   selectedCharacterId,
-  selectedHandCardId = "",
   onCharacterSelectionChange,
   onClearSelections,
 }: SelectionInteractionLayerProps) {
-  const [now, setNow] = useState(() => Date.now());
-  const [tooltipPosition, setTooltipPosition] = useState<TooltipPosition | null>(null);
-  const [domSelectedHandCardId, setDomSelectedHandCardId] = useState("");
-  const boardChoice = useBoardChoiceHud();
-  const effectiveSelectedHandCardId = selectedHandCardId || domSelectedHandCardId;
-  const localPlayer = selectionPlayer(match, playerId);
-  const drawPending = drawStepIsPending(match);
-  const activeBoardChoice = boardChoice
-    && boardChoice.matchId === match?.id
-    && boardChoice.playerId === localPlayer?.id
-    ? boardChoice
-    : null;
-  const prompt = activeBoardChoice?.prompt
-    ?? playerActionTooltip({
-      match,
-      playerId,
-      selectedCharacterId,
-      selectedHandCardId: effectiveSelectedHandCardId,
-      now,
-    });
-
-  useEffect(() => {
-    const update = () => setDomSelectedHandCardId(selectedHandCardFromDocument());
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-selected", "data-card-id"],
-    });
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!drawPending) return;
-    const update = () => setNow(Date.now());
-    update();
-    const interval = window.setInterval(update, 250);
-    return () => window.clearInterval(interval);
-  }, [drawPending]);
-
   useEffect(() => {
     const player = selectionPlayer(match, playerId);
     const normalSelectableIds = new Set(
@@ -218,83 +145,9 @@ export function SelectionInteractionLayer({
     match,
     playerId,
     selectedCharacterId,
-    effectiveSelectedHandCardId,
     onCharacterSelectionChange,
     onClearSelections,
   ]);
 
-  useLayoutEffect(() => {
-    if (!prompt) {
-      setTooltipPosition(null);
-      return;
-    }
-
-    const area = document.querySelector<HTMLElement>(PLAYER_CHARACTER_AREA_SELECTOR);
-    if (!area) return;
-    let frame = 0;
-    let observer: ResizeObserver | null = null;
-
-    const measure = () => {
-      window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => {
-        const rect = area.getBoundingClientRect();
-        const viewport = window.visualViewport;
-        const viewportLeft = viewport?.offsetLeft ?? 0;
-        const viewportWidth = viewport?.width ?? window.innerWidth;
-        const edgeGap = 8;
-        const maxWidth = Math.min(
-          Math.max(180, rect.width * 1.55),
-          Math.max(1, viewportWidth - edgeGap * 2),
-        );
-        const halfWidth = maxWidth / 2;
-        const next = {
-          left: clamp(
-            rect.left + rect.width / 2,
-            viewportLeft + edgeGap + halfWidth,
-            viewportLeft + viewportWidth - edgeGap - halfWidth,
-          ),
-          top: Math.max(8, rect.top - 10),
-          maxWidth,
-        };
-        setTooltipPosition((previous) => sameTooltipPosition(previous, next) ? previous : next);
-      });
-    };
-
-    measure();
-    if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(measure);
-      observer.observe(area);
-    }
-    window.addEventListener("resize", measure);
-    window.visualViewport?.addEventListener("resize", measure);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      observer?.disconnect();
-      window.removeEventListener("resize", measure);
-      window.visualViewport?.removeEventListener("resize", measure);
-    };
-  }, [prompt]);
-
-  const tooltipStyle = tooltipPosition ? {
-    left: tooltipPosition.left,
-    top: tooltipPosition.top,
-    "--action-tooltip-max-width": `${tooltipPosition.maxWidth}px`,
-  } as CSSProperties : undefined;
-
-  return (
-    <>
-      <span className={styles.selectionStyleAnchor} aria-hidden="true" />
-      {prompt && tooltipPosition ? (
-        <aside
-          className={styles.actionTooltip}
-          style={tooltipStyle}
-          role="status"
-          aria-live="polite"
-        >
-          <span className={styles.actionTooltipMarker}>◆</span>
-          <span>{prompt}</span>
-        </aside>
-      ) : null}
-    </>
-  );
+  return <span className={styles.selectionStyleAnchor} aria-hidden="true" />;
 }

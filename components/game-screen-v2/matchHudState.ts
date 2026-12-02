@@ -53,7 +53,7 @@ export type HudPlayerPair = {
 };
 
 export type MatchHudActions = Record<MatchHudActionKey, boolean>;
-export type CompactMatchHudSlots = readonly (MatchHudActionKey | null)[];
+export type CompactMatchHudSlots = readonly [MatchHudActionKey | null, MatchHudActionKey | null];
 
 export type HandDiscardRequirement = {
   minimum: number;
@@ -357,44 +357,14 @@ export function visibleMatchHudActions({
   };
 }
 
-/**
- * The compact Action HUD owns two permanent positions. Flip decisions override
- * the normal priority controls so Play and Skip remain the only available
- * actions until the selected Flip is resolved.
- */
+/** Secondary left, primary right. Intrinsic rerolls are board abilities. */
 export function compactMatchHudSlots(actions: MatchHudActions): CompactMatchHudSlots {
-  if (actions.exit) return ["exit"];
-  if (actions["flip-tie-break"]) return ["flip-tie-break", null];
-  if (actions["play-flip"] || actions["skip-flip"]) {
-    return [
-      actions.discard ? "discard" : actions["play-flip"] ? "play-flip" : null,
-      actions["skip-flip"] ? "skip-flip" : null,
-    ];
-  }
-  const primary: MatchHudActionKey | null = actions.select
-    ? "select"
-    : actions.fuse
-      ? "fuse"
-    : actions.discard
-      ? "discard"
-    : actions["draw-card"]
-      ? "draw-card"
-      : actions["energize-card"]
-        ? "energize-card"
-        : actions["play-card"]
-          ? "play-card"
-          : actions["activate-reroll"]
-            ? "activate-reroll"
-            : null;
-  const fallback: MatchHudActionKey | null = actions["pass-turn"]
-    ? "pass-turn"
-    : actions["skip-energize"]
-      ? "skip-energize"
-      : null;
-  if (actions["activate-reroll"] && primary !== "activate-reroll") {
-    return [primary, "activate-reroll", fallback];
-  }
-  return [primary, fallback];
+  if (actions.exit) return [null, "exit"];
+  if (actions["flip-tie-break"]) return [null, "flip-tie-break"];
+  if (actions["play-flip"] || actions["skip-flip"]) return [actions["skip-flip"] ? "skip-flip" : null, actions.discard ? "discard" : actions["play-flip"] ? "play-flip" : null];
+  const primary = actions.select ? "select" : actions.fuse ? "fuse" : actions.discard ? "discard" : actions["draw-card"] ? "draw-card" : actions["energize-card"] ? "energize-card" : actions["play-card"] ? "play-card" : null;
+  const secondary = actions["pass-turn"] ? "pass-turn" : actions["skip-energize"] ? "skip-energize" : null;
+  return [secondary, primary];
 }
 
 function cardHasLegalPriorityPlay(

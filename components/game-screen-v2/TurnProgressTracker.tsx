@@ -16,7 +16,7 @@ import {
   type TurnStepKey,
 } from "./turnProgressState";
 import styles from "./TurnProgressTracker.module.css";
-import tooltipStyles from "./TurnProgressTooltip.module.css";
+import { LucideIcon } from "../design-system/LucideIcon";
 
 export const TURN_PROGRESS_PHASE_ICON_STEP_BY_KEY = {
   start: "draw",
@@ -41,26 +41,23 @@ function ProgressRow<Key extends string>({
   return (
     <div className={styles.row}>
       <span className={styles.rowTitle}>{label}</span>
-      <ol className={styles.track}>
+      <ol className={styles.track} data-count={items.length}>
         {items.map((item, index) => {
           const active = item.key === activeKey;
           const completed = index < activeIndex;
           return (
             <li
-              className={`${styles.item} ${tooltipStyles.tooltipItem} ${active ? styles.active : ""} ${completed ? styles.completed : ""}`}
+              className={styles.item}
               data-active={active ? "true" : "false"}
               data-completed={completed ? "true" : "false"}
               data-tooltip={item.label}
               aria-current={active ? "step" : undefined}
               aria-label={`${item.label}${active ? ", active" : completed ? ", completed" : ""}`}
-              tabIndex={0}
+              tabIndex={active ? undefined : 0}
+              onClick={event => { if (!active) event.currentTarget.focus(); }}
               key={item.key}
             >
-              <PhaseTransitionStepIcon
-                step={iconStepForItem(item)}
-                className={styles.glyph}
-              />
-              <span className={styles.itemLabel}>{item.label}</span>
+              {active ? <span className={styles.itemLabel}>{item.label}</span> : <PhaseTransitionStepIcon step={iconStepForItem(item)} className={styles.glyph} />}
             </li>
           );
         })}
@@ -94,7 +91,7 @@ function StepCountdown({ match }: { match: MatchState }) {
       dateTime={seconds == null ? undefined : `PT${seconds}S`}
       aria-label={seconds == null ? "Step timer loading" : `${seconds} seconds remaining for ${timerLabel}`}
     >
-      <span>{timerLabel}</span>
+      <LucideIcon name="clock" size={18} />
       <strong>{display}</strong>
     </time>
   );
@@ -102,7 +99,8 @@ function StepCountdown({ match }: { match: MatchState }) {
 
 export function TurnProgressTracker({ match }: { match: MatchState | null }) {
   const progress = resolveTurnProgress(match);
-  if (!progress || !match) return null;
+  if (!match) return null;
+  if (!progress) return <aside className={styles.tracker} data-hud-region="progression" aria-label="Match progression" />;
 
   const activePhase = TURN_PHASES[progress.phaseIndex];
   const activeStep = TURN_STEPS[progress.stepIndex];
@@ -113,14 +111,16 @@ export function TurnProgressTracker({ match }: { match: MatchState | null }) {
   return (
     <aside
       className={styles.tracker}
+      data-hud-region="progression"
       data-turn-progress-tracker
       aria-label={`Round ${round}: ${activePhase.label}, ${activeStep.label}`}
     >
       <span className={styles.roundLabel} aria-label={`Current round ${round}`}>
-        <span>Round Count</span>
-        <strong>{round}</strong>
+        <span>Round</span>
+        <strong>{String(round).padStart(2, "0")}</strong>
       </span>
 
+      <StepCountdown match={match} />
       <div className={styles.progressHud} aria-label="Turn progress">
         <ProgressRow
           label="Phase"
@@ -138,7 +138,6 @@ export function TurnProgressTracker({ match }: { match: MatchState | null }) {
         />
       </div>
 
-      <StepCountdown match={match} />
     </aside>
   );
 }

@@ -1,5 +1,0 @@
-/* Redesign: preserve board geometry and input mechanics, remove decorative visual effects. */
-.opponentShape::before,
-.opponentShape::after {
-}
-

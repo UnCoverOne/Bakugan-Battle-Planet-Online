@@ -1,6 +1,9 @@
 "use client";
 
-import { LucideIcon } from "../design-system/LucideIcon";
+import { createPortal } from "react-dom";
+import { ProfileAvatar } from "../profile/ProfileAvatar";
+import { useAppFields } from "../application/AppProvider";
+import { PhaseTransitionStepIcon } from "./PhaseTransitionStepIcon";
 import { useEffect, useState } from "react";
 import { cardChoiceSpec, fusionActivationRequirements, type CardChoices, type MatchState, type PlayerState } from "../../lib/game";
 import { cardEnergyPaymentState } from "../../lib/cardPayment";
@@ -18,11 +21,11 @@ import {
   type HandActionMode,
   type MatchHudActionKey,
 } from "./matchHudState";
-import { characterSelectionCanConfirm } from "./selectionState";
+import { characterSelectionCanConfirm, playerActionTooltip, fusionSelectableCharacterBakugan } from "./selectionState";
 import { useBoardChoiceHud } from "./boardChoiceHud";
 import { CardChoiceEditor } from "./CardChoiceEditor";
 import styles from "./MatchHudLayer.module.css";
-import shapeStyles from "./PlayerHudShape.module.css";
+
 
 type MatchActionHandler = () => void | Promise<void>;
 type PlayCardHandler = (cardId: string, choices: CardChoices) => void | Promise<void>;
@@ -31,50 +34,21 @@ type SelectCharacterHandler = (bakuganId: string) => void | Promise<void>;
 type ActivateFusionHandler = (bakuganId: string, requirementId: string) => void | Promise<void>;
 type DiscardCardsHandler = (cardIds: string[]) => void | Promise<void>;
 
-function PlayerStatusHud({
-  match,
-  player,
-  position,
-}: {
-  match: MatchState;
-  player: PlayerState;
-  position: "player" | "opponent";
-}) {
-  const hasPriority = match.priority === player.id;
-  const target = matchRoundTarget(match);
-  const wins = match.series[player.id] ?? 0;
-  const multipleRounds = match.format === "bo3";
-
-  return (
-    <section
-      className={`${styles.playerHud} ${position === "player" ? styles.localPlayerHud : styles.opponentPlayerHud} ${position === "opponent" ? shapeStyles.opponentShape : ""}`}
-      data-priority={hasPriority ? "true" : "false"}
-      data-multiple-rounds={multipleRounds ? "true" : "false"}
-      aria-label={`${position === "player" ? "Your" : "Opponent"} player details: ${player.name}${hasPriority ? ", has priority" : ""}`}
-    >
-      <div className={styles.playerCopy}>
-        <small>{position === "player" ? "PLAYER" : "OPPONENT"}</small>
-        <strong title={player.name}>{player.name}</strong>
-        <span>{player.connected ? "CONNECTED" : "RECONNECTING"}</span>
-      </div>
-      <div
-        className={styles.roundWins}
-        data-visible={multipleRounds ? "true" : "false"}
-        aria-hidden={!multipleRounds}
-      >
-        <span>ROUNDS WON</span>
-        <strong>{wins}/{target}</strong>
-      </div>
-      <span
-        className={styles.priorityIcon}
-        data-active={hasPriority ? "true" : "false"}
-        aria-label={hasPriority ? "Priority active" : "Priority inactive"}
-        title={hasPriority ? "This player has priority" : "This player does not have priority"}
-      >
-        ◆
-      </span>
-    </section>
-  );
+function PlayerStatusHud({match,player,position,avatar}: {match:MatchState;player:PlayerState;position:"player"|"opponent";avatar?:string}) {
+  const hasPriority=match.priority===player.id;
+  const target=matchRoundTarget(match);
+  const wins=match.series[player.id]??0;
+  return <section className={styles.playerHud} data-hud-region={position} data-priority={hasPriority}
+    aria-label={`${position==="player"?"Your":"Opponent"} player details: ${player.name}${hasPriority?", has priority":""}`}>
+    <ProfileAvatar profile={{name:player.name,avatar}} className={styles.avatar}/>
+    <div className={styles.playerCopy}><strong title={player.name}>{player.name}</strong><span>{player.connected?"":"RECONNECTING"}</span></div>
+    <div className={styles.roundWins} aria-label={match.format==="bo3"?`${wins} of ${target} games won`:undefined}>
+      {match.format==="bo3"&&Array.from({length:target},(_,index)=><span key={index} data-won={index<wins} aria-hidden="true"/>)}
+    </div>
+    <svg className={styles.priorityIcon} viewBox="0 0 100 86.6" data-active={hasPriority} role="img" aria-label={hasPriority?"Has priority":"Does not have priority"}>
+      <polygon points="26,2 74,2 98,43.3 74,84.6 26,84.6 2,43.3" className={styles.priorityCore}/><path d="M50 22 63 43.3 50 64.6 37 43.3Z" className={styles.priorityMark}/>
+    </svg>
+  </section>;
 }
 
 function ActionButton({
@@ -155,7 +129,8 @@ export function MatchHudLayer({
   onSelectCharacter: SelectCharacterHandler;
   onExit: MatchActionHandler;
 }) {
-  const [selectionPending, setSelectionPending] = useState(false);
+  const { profile } = useAppFields(["profile"]);
+  const [abilityZones, setAbilityZones] = useState<HTMLElement[]>([]);
   const [busy, setBusy] = useState(false);
   const [flipChoiceOpen, setFlipChoiceOpen] = useState(false);
   const [error, setError] = useState("");
@@ -166,7 +141,6 @@ export function MatchHudLayer({
   const drawPending = drawStepIsPending(match);
 
   useEffect(() => {
-    setSelectionPending(false);
     setFlipChoiceOpen(false);
     setError("");
     setFusionRequirementId("");
@@ -180,6 +154,9 @@ export function MatchHudLayer({
     return () => window.clearInterval(interval);
   }, [drawPending]);
 
+  useEffect(() => {
+    setAbilityZones(Array.from(document.querySelectorAll<HTMLElement>('[data-zone-kind="character-card"][data-zone-owner="player"]')));
+  }, [match?.id, match?.version, player?.id]);
   if (!match || !player || !opponent) return null;
 
   const effectiveHandMode = resolvedHandActionMode(match, player.id, handMode);
@@ -193,7 +170,7 @@ export function MatchHudLayer({
     mode: effectiveHandMode,
     selectedCardId: selectedHandCardId,
     selectedCharacterId,
-    selectionPending,
+    selectionPending: false,
     now,
   });
   const characterSelectionReady = characterSelectionCanConfirm(
@@ -212,7 +189,7 @@ export function MatchHudLayer({
     : null;
   const actionSlots = activeBoardChoice
     ? [activeBoardChoice.canCancel ? "cancel-choice" as const : null, "confirm-choice" as const]
-    : optionalHandEnergize ? ["discard" as const, "skip-energize" as const] : compactMatchHudSlots(actions);
+    : optionalHandEnergize ? ["skip-energize" as const, "discard" as const] : compactMatchHudSlots(actions);
   const displayedError = activeBoardChoice?.error || error;
   const fusionRequirements = fusionActivationRequirements(match, player.id, selectedCharacterId)
     .filter((requirement) => requirement.legal);
@@ -228,7 +205,6 @@ export function MatchHudLayer({
       onSelectedHandCardChange("");
       onSelectedDiscardCardsChange([]);
       onSelectedCharacterChange("");
-      setSelectionPending(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The action could not be completed.");
     } finally {
@@ -253,7 +229,6 @@ export function MatchHudLayer({
 
   const energizeSelectedCard = () => {
     if (handMode !== "energize") onHandModeChange("energize");
-    setSelectionPending(false);
     if (!selectedCard || !handCardIsActionable(match, player.id, selectedCard, "energize")) {
       setError("Choose a highlighted card from your hand, then press Energize Card.");
       return;
@@ -279,7 +254,7 @@ export function MatchHudLayer({
       void run(() => onSelectCharacter(selectedCharacterId));
       return;
     }
-    if (!selectedCard || !selectionPending) return;
+
   };
 
   const activateSelectedFusion = () => {
@@ -348,7 +323,7 @@ export function MatchHudLayer({
       onClick: () => void run(onActivateReroll),
     },
     fuse: {
-      label: selectedFusionRequirement ? `Fuse • ${selectedFusionRequirement.label}` : "Fuse",
+      label: "Fuse",
       active: Boolean(selectedFusionRequirement),
       onClick: activateSelectedFusion,
     },
@@ -364,12 +339,12 @@ export function MatchHudLayer({
       label: match.pendingEffectPlay?.controllerId === player.id && match.pendingEffectPlay.free
         ? "Play for Free"
         : "Play Card",
-      active: effectiveHandMode === "play" && !selectionPending,
+      active: Boolean(selectedCard && playable.some(card => card.id === selectedCard.id)),
       onClick: playSelectedCard,
     },
     "energize-card": {
       label: "Energize Card",
-      active: effectiveHandMode === "energize",
+      active: Boolean(selectedCard && handCardIsActionable(match, player.id, selectedCard, "energize")),
       onClick: energizeSelectedCard,
     },
     "skip-energize": {
@@ -398,88 +373,41 @@ export function MatchHudLayer({
     },
     select: {
       label: "Select",
-      active: selectionPending || characterSelectionReady,
+      active: characterSelectionReady,
       onClick: confirmSelection,
     },
   };
 
-  return (
-    <>
-      <PlayerStatusHud match={match} player={opponent} position="opponent" />
-      <PlayerStatusHud match={match} player={player} position="player" />
-
-      <section className={styles.actionHud} data-slots={actionSlots.length} aria-label="Available player actions">
-        <header>
-          <span>ACTIONS</span>
-          {fusionRequirements.length > 1 ? (
-            <label className={styles.fusionRequirement}>
-              <span>Fusion requirement</span>
-              <select
-                value={selectedFusionRequirement?.id ?? ""}
-                onChange={(event) => setFusionRequirementId(event.target.value)}
-                aria-label="Fusion requirement"
-              >
-                {fusionRequirements.map((requirement) => (
-                  <option value={requirement.id} key={requirement.id}>
-                    {requirement.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-        </header>
-        <div className={styles.actionGrid} data-slots={actionSlots.length}>
-          {actionSlots.map((action, slotIndex) => (
-            <div
-              className={styles.actionSlot}
-              data-filled={action ? "true" : "false"}
-              data-slot={slotIndex === 0 ? "primary" : slotIndex === 1 ? "secondary" : "pass"}
-              key={slotIndex}
-            >
-              {action === "cancel-choice" ? (
-                <ActionButton
-                  action={action}
-                  label="Cancel Card"
-                  active={false}
-                  busy={activeBoardChoice?.busy ?? false}
-                  onClick={() => activeBoardChoice?.cancel()}
-                />
-              ) : action === "confirm-choice" ? (
-                <ActionButton
-                  action={action}
-                  label={activeBoardChoice?.busy ? "Locking…" : "Confirm Target"}
-                  active={Boolean(activeBoardChoice?.canConfirm)}
-                  busy={activeBoardChoice?.busy ?? false}
-                  disabled={!activeBoardChoice?.canConfirm}
-                  onClick={() => activeBoardChoice?.confirm()}
-                />
-              ) : action ? (
-                <ActionButton
-                  action={action}
-                  label={actionConfig[action].label}
-                  active={actionConfig[action].active}
-                  busy={busy}
-                  onClick={actionConfig[action].onClick}
-                />
-              ) : null}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {displayedError ? (
-        <div className={styles.errorPopup} role="alertdialog" aria-modal="true" aria-label="Action unavailable">
-          <div>
-            <strong>Action unavailable</strong>
-            <p>{displayedError}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => activeBoardChoice?.error ? activeBoardChoice.clearError() : setError("")}
-            aria-label="Close message"
-          ><LucideIcon name="x" size={20}/></button>
-        </div>
-      ) : null}
+  const prompt = activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.phase==="result"?"Game complete":match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
+  const fusionIds=new Set(fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
+  const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;
+  return (<>
+    <PlayerStatusHud match={match} player={opponent} position="opponent"/>
+    <PlayerStatusHud match={match} player={player} position="player" avatar={profile?.avatar}/>
+    <section className={styles.contextHud} data-hud-region="context" aria-label="Gameplay context">
+      <div className={styles.contextMessage} data-error={Boolean(displayedError)} role={displayedError?"alert":"status"}>{displayedError||prompt}</div>
+    </section>
+    <section className={styles.actionHud} data-hud-region="action" aria-label="Available player actions">
+      <div className={styles.actionGrid}>
+        {actionSlots.map((action,slotIndex)=><div className={styles.actionSlot} data-slot={slotIndex===0?"secondary":"primary"} key={slotIndex}>
+          {action==="cancel-choice"?<ActionButton action={action} label="Cancel Card" busy={activeBoardChoice?.busy??false} onClick={()=>activeBoardChoice?.cancel()}/>:
+          action==="confirm-choice"?<ActionButton action={action} label={activeBoardChoice?.busy?"Locking…":"Confirm Target"} active={Boolean(activeBoardChoice?.canConfirm)} busy={activeBoardChoice?.busy??false} disabled={!activeBoardChoice?.canConfirm} onClick={()=>activeBoardChoice?.confirm()}/>:
+          action?<ActionButton action={action} label={actionConfig[action].label} active={actionConfig[action].active} busy={busy} disabled={["play-card","energize-card","discard","select","fuse"].includes(action)&&!actionConfig[action].active} onClick={actionConfig[action].onClick}/>:null}
+        </div>)}
+      </div>
+    </section>
+    {abilityZones.map(zone=>{
+      const bakugan=player.bakugan[Number(zone.dataset.slot)-1];
+      if(!bakugan)return null;
+      const reroll=actions["activate-reroll"]&&bakugan.id===rerollId;
+      const fuse=fusionIds.has(bakugan.id);
+      if(!reroll&&!fuse)return null;
+      return createPortal(<div className={styles.abilityControls} onPointerDown={event=>event.stopPropagation()} onKeyDown={event=>event.stopPropagation()}>
+        {reroll&&<button type="button" className={styles.abilityButton} data-contextual-ability="reroll" aria-label={`Reroll ${bakugan.name}`} title="Reroll" disabled={busy} onClick={actionConfig["activate-reroll"].onClick}><PhaseTransitionStepIcon step="rolling"/></button>}
+        {fuse&&<button type="button" className={styles.abilityButton} data-contextual-ability="fusion" aria-label={`Fuse ${bakugan.name}`} title="Fuse" disabled={busy} onClick={()=>{onSelectedHandCardChange("");onSelectedCharacterChange(bakugan.id);}}><img src="/assets/symbols/fusion.png" alt=""/></button>}
+        {fuse&&bakugan.id===selectedCharacterId&&fusionRequirements.length>1&&<select className={styles.fusionRequirement} aria-label="Fusion requirement" value={selectedFusionRequirement?.id??""} onChange={event=>setFusionRequirementId(event.target.value)}>{fusionRequirements.map(requirement=><option key={requirement.id} value={requirement.id}>{requirement.label}</option>)}</select>}
+      </div>,zone.parentElement??zone,bakugan.id);
+    })}
       {flipChoiceOpen && match.revealedFlip ? (
         <CardChoiceEditor
           match={match}

@@ -8,6 +8,7 @@ import {useAppFields} from "../application/AppProvider";
 import {trainingAiOpponent} from "../../lib/admin-ai-visibility";
 import {useAdministratorAiVisibility,notifyAdministratorAiVisibilityChanged} from "../application/useAdministratorAiVisibility";
 import styles from "./GameMenuHud.module.css";
+import hudStyles from "./PersistentGameplayHud.module.css";
 
 type AsyncAction=()=>void|Promise<void>;
 export function GameMenuHud({completed=false,administrator=false,undoAvailable,onUndo,onConcede,onDownloadLog}:{
@@ -43,16 +44,19 @@ export function GameMenuHud({completed=false,administrator=false,undoAvailable,o
     finally{setDownloadingLog(false);}
   };
   return <>
-    <button ref={trigger} type="button" className={styles.menuButton} aria-label="Open match menu" aria-expanded={open} aria-haspopup="dialog" aria-controls="game-menu-drawer" onClick={()=>{setError("");setOpen(true);}}>
-      <LucideIcon name="menu" size={22}/><strong>MENU</strong>
+    <div className={hudStyles.utilityGroup} data-hud-region="upper" aria-label="Match utilities">
+      <button type="button" className={hudStyles.utilityButton} title="Undo" aria-label="Undo latest card" disabled={completed||busy||!undoAvailable} onClick={()=>void action(onUndo)}><LucideIcon name="undo-2" size={22}/></button>
+    <button ref={trigger} type="button" className={hudStyles.utilityButton} title="Menu" aria-label="Open match menu" aria-expanded={open} aria-haspopup="dialog" aria-controls="game-menu-drawer" onClick={()=>{setError("");setOpen(true);}}>
+      <LucideIcon name="menu" size={22}/>
     </button>
+    {!open&&error&&<p role="alert" className={hudStyles.utilityError}>{error}</p>}
+    </div>
     {open&&<dialog id="game-menu-drawer" data-match-menu="true" ref={drawer} className={styles.drawer} aria-label="Match menu"
       onCancel={event=>{event.preventDefault();if(!busy)close();}}
       onClick={event=>{if(event.target!==event.currentTarget||busy)return;const rect=event.currentTarget.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)close();}}>
       <header className={styles.header}><h2>Match Menu</h2><button ref={closeButton} type="button" aria-label="Close match menu" disabled={busy} onClick={close}><LucideIcon name="x" size={24}/></button></header>
       <div className={styles.actions}>
         <button type="button" className={styles.row} disabled={busy} onClick={()=>{setOpen(false);openSettings(trigger.current);}}><LucideIcon name="settings"/>Settings</button>
-        {!completed&&<button type="button" className={styles.row} disabled={busy||!undoAvailable} onClick={()=>void action(onUndo)}><LucideIcon name="history"/>Undo Latest Card</button>}
         {trainingAdmin&&<button type="button" className={styles.row} disabled={busy} aria-pressed={reveal} onClick={()=>void action(async()=>{const res=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"ai-visibility",enabled:!reveal})});if(!res.ok)throw Error("Could not change AI visibility.");notifyAdministratorAiVisibilityChanged(!reveal);})}><LucideIcon name="eye"/>{reveal?"Hide Training AI cards":"Reveal Training AI cards"}</button>}
         {administrator&&onDownloadLog&&<button type="button" className={styles.row} disabled={downloadingLog} onClick={()=>void download()}><LucideIcon name="download"/>{downloadingLog?"Downloading Log…":"Download Log"}</button>}
       </div>

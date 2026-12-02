@@ -28,6 +28,7 @@ import { coreTransferDestination } from "./bakuCorePresentationState";
 import { writeCoordinatedMatch } from "./MatchStateCoordinator";
 import { RollResultLayer } from "./RollResultLayer";
 import styles from "./BakuCoreLayer.module.css";
+import actionStyles from "./MatchHudLayer.module.css";
 import { matchCommandHeaders, readMatchStore } from "./matchStore";
 import {
   orientMatrixPath,
@@ -437,16 +438,7 @@ export function BakuCoreLayer({
     rollResultOpen && opponent ? match?.rolls[opponent.id]?.cores ?? [] : [],
   );
 
-  useEffect(() => {
-    const slot = targets.actionSlot;
-    if (!slot) return;
-    const previous = slot.dataset.filled;
-    if (primaryAction) slot.dataset.filled = "true";
-    return () => {
-      if (previous == null) delete slot.dataset.filled;
-      else slot.dataset.filled = previous;
-    };
-  }, [targets.actionSlot, primaryAction]);
+
 
   const submit = async (
     action: "target" | "roll",
@@ -598,7 +590,7 @@ export function BakuCoreLayer({
       {targets.actionSlot && primaryAction ? createPortal(
         <button
           type="button"
-          className={styles.rollActionButton}
+          className={actionStyles.actionButton}
           data-action={primaryAction}
           data-active="true"
           disabled={busy}

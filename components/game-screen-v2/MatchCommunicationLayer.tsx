@@ -12,6 +12,7 @@ import { useMatchSelector } from "./matchStore";
 import {eventLogFilter} from "../../lib/settings-preferences";
 import batchStyles from "./BrawlExperienceLayer.module.css";
 import styles from "./MatchCommunicationLayer.module.css";
+import hudStyles from "./PersistentGameplayHud.module.css";
 
 const EVENT_FILTERS = ["cards", "all", "game", "random", "system", "connection"] as const;
 type EventFilter = typeof EVENT_FILTERS[number];
@@ -110,35 +111,36 @@ export function MatchCommunicationLayer() {
     <>
       <div
         ref={communicationButtons}
-        className={styles.communicationButtons}
+        className={hudStyles.utilityGroup}
+        data-hud-region="lower"
         aria-label="Match communication controls"
       >
         <button
           type="button"
-          className={styles.communicationButton}
-          data-active={eventLogOpen ? "true" : "false"}
+          className={hudStyles.utilityButton}
+          title="Event Log"
           aria-controls="match-event-log-panel"
           aria-expanded={eventLogOpen}
           aria-label={eventLogOpen ? "Close Event Log" : "Open Event Log"}
           onClick={toggleEventLog}
         >
-          <LucideIcon name="list" className={styles.buttonIcon}/>
+          <LucideIcon name="list" size={22}/>
         </button>
         <button
           type="button"
-          className={styles.communicationButton}
-          data-active={chatOpen ? "true" : "false"}
+          className={hudStyles.utilityButton}
+          title="Chat"
           aria-controls="match-chat-panel"
           aria-expanded={chatOpen}
           aria-label={chatOpen ? "Close chat" : lobbyChat.unread ? `Open lobby chat, ${lobbyChat.unread} unread messages` : "Open match chat"}
           onClick={toggleChat}
         >
-          <LucideIcon name="message-square" className={styles.buttonIcon}/>
+          <LucideIcon name="message-square" size={22}/>
           {lobbyChat.unread>0&&<span className={styles.chatUnread} aria-hidden="true"/>}
         </button>
       </div>
 
-      <div ref={eventDock} className={styles.eventDock} data-open={eventLogOpen ? "true" : "false"}>
+      {eventLogOpen && <div ref={eventDock} className={styles.eventDock}>
         <aside id="match-event-log-panel" className={styles.eventPanel} aria-label="Event Log" aria-hidden={!eventLogOpen}>
           <header>
             <div>
@@ -197,30 +199,9 @@ export function MatchCommunicationLayer() {
             </div>
           )}
         </aside>
-        <button
-          type="button"
-          className={styles.eventToggle}
-          aria-expanded={eventLogOpen}
-          aria-label={eventLogOpen ? "Close Event Log" : "Open Event Log"}
-          onClick={toggleEventLog}
-        >
-          <LucideIcon name="list" className={styles.handleIcon}/>
-          <LucideIcon name={eventLogOpen?"chevron-left":"chevron-right"} className={styles.handleChevron}/>
-        </button>
-      </div>
+      </div>}
 
-      <div ref={chatDock} className={styles.chatDock} data-open={chatOpen ? "true" : "false"}>
-        <button
-          type="button"
-          className={styles.chatHandle}
-          aria-controls="match-chat-panel"
-          aria-expanded={chatOpen}
-          aria-label={chatOpen ? "Close match chat" : "Open match chat"}
-          onClick={toggleChat}
-        >
-          <LucideIcon name="message-square" className={styles.handleIcon}/>
-          <LucideIcon name={chatOpen?"chevron-right":"chevron-left"} className={styles.handleChevron}/>
-        </button>
+      {chatOpen && <div ref={chatDock} className={styles.chatDock}>
         <section
           id="match-chat-panel"
           className={styles.chatBox}
@@ -228,9 +209,9 @@ export function MatchCommunicationLayer() {
           data-chat-box="true"
           aria-hidden={!chatOpen?true:undefined}
         >
-          {chatOpen && <LobbyChatPanel systemOnly={systemOnly} />}
+          <LobbyChatPanel systemOnly={systemOnly} />
         </section>
-      </div>
+      </div>}
     </>
   );
 }

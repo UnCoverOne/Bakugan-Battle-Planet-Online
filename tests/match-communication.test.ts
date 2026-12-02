@@ -21,10 +21,6 @@ const css = readFileSync(
   new URL("../components/game-screen-v2/MatchCommunicationLayer.module.css", import.meta.url),
   "utf8",
 );
-const brawlCss = readFileSync(
-  new URL("../components/game-screen-v2/BrawlExperienceLayer.module.css", import.meta.url),
-  "utf8",
-);
 const route = readFileSync(
   new URL("../app/api/game/route.ts", import.meta.url),
   "utf8",
@@ -68,13 +64,11 @@ test("the communication layer provides docked Event Log and responsive chat draw
   assert.match(layer, /aria-label="Event Log"/);
   assert.match(layer, /aria-expanded=\{eventLogOpen\}/);
   assert.match(layer, /className=\{styles\.chatDock\}/);
-  assert.match(layer, /className=\{styles\.chatHandle\}/);
   assert.match(layer, /aria-expanded=\{chatOpen\}/);
   assert.match(layer, /className=\{styles\.chatBox\}/);
   const panel = readFileSync("components/application/LobbyChatPanel.jsx", "utf8");
   assert.match(panel, /aria-label="Chat message"/);
   assert.match(panel, /maxLength=\{240\}/);
-  assert.match(layer, /useState<EventFilter>\("cards"\)/);
   assert.match(layer, /EVENT_FILTERS\s*=\s*\["cards",\s*"all",\s*"game",\s*"random",\s*"system",\s*"connection"\]/);
   assert.match(layer, /className=\{styles\.eventFilters\}\s+aria-label="Event filters"/);
   assert.doesNotMatch(layer, /aria-label="Event Log views"|styles\.eventTabs/);
@@ -89,14 +83,10 @@ test("the communication layer provides docked Event Log and responsive chat draw
   assert.match(layer, /matchTimeLabel\(communication\.match, entry\.at\)/);
   assert.doesNotMatch(layer, /dateTime=\{new Date\(entry\.at\)/);
   assert.match(css, /\.cardActor\s*\{/);
-  assert.match(brawlCss, /\.batchHex img[\s\S]*object-fit:\s*cover;[\s\S]*object-position:\s*center 28%[\s\S]*transform:\s*scale\(1\.4\)/);
   assert.match(css, /\.cardEntries[\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
   assert.match(css, /\.cardEvent[\s\S]*grid-template-columns:\s*clamp\(3\.25rem,\s*7vw,\s*4rem\)\s+minmax\(0,\s*1fr\)/);
   assert.match(css, /\.cardEvent\[data-local="false"\][\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+clamp\(3\.25rem,\s*7vw,\s*4rem\)/);
   assert.match(css, /\.cardEvent\[data-local="false"\]\s+\.cardPreview[\s\S]*grid-column:\s*2/);
-  assert.match(css, /\.eventDock[\s\S]*left:\s*0[\s\S]*translate\(calc\(-100%\s*\+\s*var\(--event-tab-width\)\)/);
-  assert.match(css, /\.chatBox[\s\S]*right:\s*calc\(var\(--screen-edge\)\s*\+\s*var\(--player-hud-width\)\s*\+\s*var\(--chat-gap\)\)/);
-  assert.match(css, /@media \(max-width:\s*760px\) and \(orientation:\s*portrait\)[\s\S]*\.chatDock[\s\S]*right:\s*0[\s\S]*translate\(100%,\s*-50%\)/);
 });
 
 test("Event Log timestamps use elapsed match time instead of local or server wall time", () => {

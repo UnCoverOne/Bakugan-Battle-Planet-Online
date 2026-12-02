@@ -1,5 +1,8 @@
 // Exact glyph geometry from Lucide 0.468.0. See THIRD-PARTY-NOTICES.md.
 export const utilityGlyphs = {
+  // Lucide clock and undo-2, v0.468.0.
+  "clock": <><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></>,
+  "undo-2": <><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></>,
   // Lucide locate-fixed (v0.468.0).
   "locate-fixed": <><line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></>,
   // upstream blob b2b32d1293ad7b767e5b7907daaa2846e3898910

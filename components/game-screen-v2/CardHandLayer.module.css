@@ -137,15 +137,8 @@
     width: 96vw !important;
   }
 
-  .opponentHandLayer {
-    top: calc(env(safe-area-inset-top, 0px) + 5.35rem);
-    transform: translate(-50%, -20%);
-  }
-
-  .playerHandLayer {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 6.2rem);
-    transform: translate(-50%, 20%);
-  }
+  :global([data-replay-viewer]) .opponentHandLayer{top:var(--replay-header-height,44px)}
+  :global([data-replay-viewer]) .playerHandLayer{bottom:var(--replay-footer-height,68px)}
 }
 
 
@@ -155,3 +148,6 @@
   :global([data-replay-viewer]) .opponentHandLayer{top:var(--replay-header-height,44px)}
   :global([data-replay-viewer]) .playerHandLayer{bottom:var(--replay-footer-height,68px)}
 }
+
+:global(html:has([data-persistent-gameplay-hud])) .opponentHandLayer{top:max(var(--hud-top-space),var(--hand-anchor-offset))}
+:global(html:has([data-persistent-gameplay-hud])) .playerHandLayer{bottom:max(var(--hud-bottom-space),var(--hand-anchor-offset))}
