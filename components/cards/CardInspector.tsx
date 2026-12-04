@@ -17,7 +17,7 @@ import { collectionEntry, type Collection, type CollectionField } from "../../li
 import { isCancelledEvo } from "../../lib/evo-relationships";
 import { coreEffects } from "../../lib/core-preview";
 import type { Core, GameCard } from "../../lib/game";
-import { SYMBOL_ENTRIES } from "../../lib/reference";
+import { GameEffectText } from "./GameEffectText";
 import { MotionValue } from "../design-system/MotionValue";
 import { BakuganRollingStat, bakuganRollingValues } from "./BakuganRollingStats";
 import { ResponsiveCardImage } from "./ResponsiveCardImage";
@@ -57,17 +57,6 @@ const tabLabels: Record<CardInspectorTab, string> = {
 };
 
 const signed = (value: number) => value > 0 ? "+" + value : String(value);
-
-function EffectText({ text }: { text: string }) {
-  const pattern = /(\[[^\]]+\])/g;
-  return <>{text.split(pattern).map((part, index) => {
-    const icon = SYMBOL_ENTRIES.find(entry => entry.token === part);
-    return icon
-      ? <OriginalImage key={index} className={styles.inlineSymbol}
-          src={icon.asset} alt={icon.name} width="18" height="18" />
-      : <span key={index}>{part}</span>;
-  })}</>;
-}
 
 function CollectionPanel({ id, collection, onChange }: {
   id: string;
@@ -127,7 +116,7 @@ function CardOverview({ card, allCards, onSelectCard }: {
     </section>}
     {card.effect.trim() && <section className={styles.section}>
       <h3 className={styles.sectionTitle}>Printed effect</h3>
-      <p className={styles.effect}><EffectText text={card.effect} /></p>
+      <p className={styles.effect}><GameEffectText text={card.effect} symbolClassName={styles.inlineSymbol} /></p>
     </section>}
     {card.coreTypes.length > 0 && <section className={styles.section}>
       <h3 className={styles.sectionTitle}>BakuCore requirements</h3>

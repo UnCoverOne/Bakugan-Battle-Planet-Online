@@ -65,3 +65,17 @@ export const SYMBOL_ENTRIES = [
   { token: "[Pyrus]", name: "Pyrus", asset: "/assets/symbols/factions/pyrus.png", description: "Identifies the Pyrus faction on a card." },
   { token: "[Ventus]", name: "Ventus", asset: "/assets/symbols/factions/ventus.png", description: "Identifies the Ventus faction on a card." },
 ];
+
+/** Printed abbreviations and the canonical type artwork used on the Hide Matrix. */
+export const BAKUCORE_SYMBOLS = {
+  Fist: {token:"[FT]",name:"Fist",asset:"/assets/core-backs/fist.png"},
+  "Flaming Fist": {token:"[FF]",name:"Flaming Fist",asset:"/assets/core-backs/flaming-fist.png"},
+  Shield: {token:"[SD]",name:"Shield",asset:"/assets/core-backs/shield.png"},
+  "Magic Shield": {token:"[MS]",name:"Magic Shield",asset:"/assets/core-backs/magic-shield.png"},
+  Helix: {token:"[HE]",name:"Helix",asset:"/assets/core-backs/helix.png"},
+} as const;
+const SYMBOL_ALIASES:Record<string,string>={"[d]":"[Damage Rating]","[damage]":"[Damage Rating]","[v]":"[Victor]","[draw]":"[DrawCard]","[baku-gear]":"[BakuGear]"};
+export function gameSymbolForToken(token:string):{name:string;asset:string}|undefined{
+  const canonical=(SYMBOL_ALIASES[token.toLowerCase()]??token).toLowerCase();
+  return [...SYMBOL_ENTRIES,...Object.values(BAKUCORE_SYMBOLS)].find(s=>s.token.toLowerCase()===canonical);
+}

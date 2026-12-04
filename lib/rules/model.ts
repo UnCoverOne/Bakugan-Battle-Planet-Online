@@ -234,6 +234,9 @@ export type AbilityDefinition = {
   id: string;
   kind: "spell" | "triggered" | "activated" | "static" | "character";
   trigger?: TriggerDefinition;
+  /** Reviewed presentation scope for an ability explicitly granted by a source.
+   * Execution remains owned by the typed trigger and instructions. */
+  presentationGrant?: {subject:"controller-bakugan";text:string};
   instructions: RuleInstruction[];
 };
 

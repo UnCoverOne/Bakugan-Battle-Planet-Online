@@ -29,6 +29,7 @@ test("card previews accept only explicit card and revealed-Core zones", () => {
   ]) {
     assert.equal(cardPreviewZoneAllowed(zone), true, `${zone} should be previewable`);
   }
+  assert.equal(cardPreviewZoneAllowed("brawl-source"), true);
   assert.equal(cardPreviewZoneAllowed("deck"), false);
   assert.equal(cardPreviewZoneAllowed("energy"), false);
   assert.equal(cardPreviewZoneAllowed(""), false);

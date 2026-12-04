@@ -1,293 +1,3 @@
-/* Redesign: preserve board geometry and input mechanics, remove decorative visual effects. */
-.brawlHud {
-  --brawl-dock-handle-width: 2rem;
-  position: fixed;
-  z-index: 10074;
-  box-sizing: border-box;
-  max-height: min(42dvh, 25rem);
-  transform: translate(-50%, -100%);
-  overflow: visible;
-
-
-
-
-
-
-  pointer-events: none;
-
-
-
-}
-
-.brawlHud[data-docked="true"] {
-  transform: translate(calc(-50% + var(--brawl-dock-offset)), -100%);
-}
-
-.brawlDockHandle {
-  position: absolute;
-  left: calc(0px - var(--brawl-dock-handle-width));
-  top: 50%;
-  z-index: 4;
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: var(--brawl-dock-handle-width);
-  height: 3.5rem;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  transform: translateY(-50%);
-
-
-
-
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.brawlDockHandle:hover,
-.brawlDockHandle:focus-visible,
-.brawlDockHandle[aria-pressed="true"] {
-
-
-}
-
-.brawlDockHandle svg {
-  display: block;
-  width: 0.9rem;
-  height: 0.9rem;
-
-
-  stroke-width: 2.5;
-
-
-}
-
-.brawlHeader {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.65rem;
-  min-height: 1.75rem;
-  padding: 0.34rem 0.72rem;
-
-
-
-}
-
-.brawlHeader span,
-.brawlHeader small {
-
-
-
-  white-space: nowrap;
-}
-
-.brawlHeader strong {
-  overflow: hidden;
-
-
-
-
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-}
-
-.combatants {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 2.1rem minmax(0, 1fr);
-  gap: 0.25rem;
-  align-items: stretch;
-  padding: 0.5rem;
-}
-
-.combatant {
-  min-width: 0;
-  padding: 0.45rem;
-
-
-
-}
-
-.combatant[data-owner="player"] {
-}
-
-.combatant[data-owner="opponent"] {
-}
-
-.combatant[data-pulse="true"] {
-}
-
-.combatantHeading {
-  display: grid;
-  grid-template-columns: clamp(2.2rem, 3.7vw, 3.6rem) minmax(0, 1fr);
-  gap: 0.48rem;
-  align-items: center;
-}
-
-.combatantArtFrame {
-  position: relative;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  overflow: hidden;
-
-
-}
-
-.combatantArtFrame span {
-  position: absolute;
-  z-index: 0;
-
-
-}
-
-.combatantArtFrame img {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.combatantName {
-  display: grid;
-  min-width: 0;
-}
-
-.combatantName small,
-.combatantName span {
-  overflow: hidden;
-
-
-
-
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.combatantName strong {
-  overflow: hidden;
-
-
-
-  text-overflow: ellipsis;
-
-  white-space: nowrap;
-}
-
-.statRow {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.35rem;
-  margin-top: 0.42rem;
-}
-
-.stat {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  min-width: 0;
-  padding: 0.28rem 0.4rem;
-
-
-}
-
-.stat span,
-.stat small {
-
-
-
-}
-
-.stat small {
-  grid-column: 1 / -1;
-}
-
-.stat strong {
-
-
-  line-height: 0.9;
-}
-
-.combatant[data-owner="opponent"] .stat strong {
-}
-
-.stat[data-deciding="true"] {
-  position: relative;
-
-
-
-}
-
-.stat[data-deciding="true"]::after {
-  position: absolute;
-  top: 0.14rem;
-  right: 0.22rem;
-
-
-
-
-  line-height: 1;
-}
-
-.stat[data-deciding="true"] > span,
-.stat[data-deciding="true"] > strong {
-
-}
-
-.detailColumns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.35rem;
-  margin-top: 0.4rem;
-}
-
-.detailColumns section {
-  min-width: 0;
-}
-
-.detailColumns h3 {
-  margin: 0 0 0.18rem;
-
-
-
-}
-
-.detailColumns ul {
-  display: grid;
-  gap: 0.12rem;
-  max-height: 3.5rem;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  list-style: none;
-}
-
-.detailColumns li {
-  overflow: hidden;
-
-
-
-
-  line-height: 1.23;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.versus {
-  align-self: center;
-
-
-
-
-  text-align: center;
-
-}
-
 .batchVisibilityToggle {
   position: fixed;
   top: max(0.65rem, env(safe-area-inset-top));
@@ -298,15 +8,6 @@
   padding: 0.38rem 0.78rem;
   transform: translateX(-50%);
 
-
-
-
-
-
-
-
-
-
   cursor: pointer;
   pointer-events: auto;
 }
@@ -314,8 +15,6 @@
 .batchVisibilityToggle:hover,
 .batchVisibilityToggle:focus-visible,
 .batchVisibilityToggle[aria-expanded="true"] {
-
-
 
 }
 
@@ -330,7 +29,6 @@
   max-width: calc(100vw - 2rem);
   transform: translate(-50%, -50%);
 
-
   pointer-events: none;
 }
 
@@ -340,18 +38,13 @@
   gap: 0.55rem;
   padding: 0.18rem 0.55rem;
 
-
-
 }
 
 .batchTitle strong {
 
-
 }
 
 .batchTitle span {
-
-
 
 }
 
@@ -374,10 +67,7 @@
   width: clamp(3.5rem, 5.7vw, 5.8rem);
   margin: 0;
 
-
 }
-
-
 
 .batchHex{width:100%;max-width:80px}
 .batchEffect[data-resolving="true"] .batchHex{outline:2px solid var(--bb-focus);filter:brightness(1.15)}
@@ -391,16 +81,12 @@
 
 .batchEffect figcaption small {
 
-
-
 }
 
 .batchEffect figcaption strong {
   display: block;
   width: 100%;
   overflow: hidden;
-
-
 
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -416,9 +102,6 @@
   width: min(24rem, calc(100vw - 2rem));
   transform: translate(-50%, -50%);
   padding: 0.7rem 1rem;
-
-
-
 
   text-align: center;
   pointer-events: none;
@@ -440,8 +123,6 @@
 
 .effectBurst span {
 
-
-
 }
 
 .effectBurst strong {
@@ -454,22 +135,8 @@
   margin: 0.18rem 0 0;
   overflow: hidden;
 
-
-
   line-height: 1.3;
 
-
-}
-
-@keyframes brawl-hud-enter {
-  from { transform: translate(-50%, calc(-100% + 0.45rem)) scale(0.98); }
-  to { transform: translate(-50%, -100%) scale(1); }
-}
-
-@keyframes combatant-stat-pulse {
-  0% { box-shadow: none; }
-  38% { box-shadow: inset 0 0 1rem rgba(255, 255, 255, 0.18); }
-  100% { box-shadow: none; }
 }
 
 @keyframes batch-row-shift {
@@ -496,54 +163,9 @@
 }
 
 @media (max-width: 760px) {
-  .brawlHud {
-    max-height: 44dvh;
-  }
-
-  .brawlHeader {
-    grid-template-columns: 1fr;
-    gap: 0.1rem;
-    text-align: center;
-  }
-
-  .brawlHeader small {
-    display: none;
-  }
-
-  .combatants {
-    grid-template-columns: minmax(0, 1fr) 1.45rem minmax(0, 1fr);
-  }
-
-  .detailColumns {
-    grid-template-columns: 1fr;
-  }
-
-  .detailColumns section:nth-child(2) {
-    display: none;
-  }
-
-  .batchEffect {
-    width: clamp(2.8rem, 12vw, 4rem);
-  }
+  .batchEffect { width: clamp(2.8rem, 12vw, 4rem); }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .brawlHud,
-  .combatant[data-pulse="true"],
-  .batchRow,
-  .batchEffect,
-  .batchEffect[data-resolving="true"],
-  .effectBurst {
-
-
-  }
-}
-
-
-
-
 .batchTitle[data-alternate-win="true"] {
-
 
 }
 
@@ -559,16 +181,3 @@
 
 }
 
-
-
-
-
-
-
-
-
-
-
-
-.keywordModifier{display:flex;align-items:center;gap:.35rem}
-.keywordModifier img{width:18px;height:18px;object-fit:contain}

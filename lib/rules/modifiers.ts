@@ -13,6 +13,9 @@ export type AppliedModifier = {
   layer: ContinuousModifier["layer"];
   sourceCategory: NonNullable<ContinuousModifier["sourceCategory"]>;
   sourceId: string;
+  source: ContinuousModifier["source"];
+  duration: ContinuousModifier["duration"];
+  controllerId: string;
 };
 
 export type EvaluatedBakuganCharacteristics = {
@@ -353,9 +356,16 @@ export function evaluateBakuganCharacteristics(
     return result;
   });
 
-  const storedModifiers = ensureRulesState(state).modifiers.filter((modifier) => !(
-    modifier.duration === "while-source-active" && modifier.source.kind === "card"
-  ));
+  const storedModifiers = ensureRulesState(state).modifiers.filter((modifier) => {
+    if(modifier.duration==="while-source-active"&&modifier.source.kind==="card")return false;
+    // Provenance records mirror the existing boolean flags. They may not
+    // resurrect a flag that has already been cleared by the kernel.
+    if(modifier.id.includes(":legacy-keyword:")&&modifier.targetBakuganId){
+      if(modifier.keyword==="ShadowStrike"&&!state.shadowStrike[modifier.targetBakuganId])return false;
+      if(modifier.keyword==="DoubleStrike"&&!state.doubleStrike[modifier.targetBakuganId])return false;
+    }
+    return true;
+  });
   const mirrored = storedModifiers.filter((modifier) => (
     modifier.id.includes(":legacy-mirror:") && modifier.targetBakuganId === bakugan.id
   ));
@@ -401,6 +411,9 @@ export function evaluateBakuganCharacteristics(
       layer: modifier.layer,
       sourceCategory: category,
       sourceId: sourceId(modifier),
+      source: modifier.source,
+      duration: modifier.duration,
+      controllerId: modifier.controllerId,
     };
     if (shadowStrike && modifier.amount < 0 && (modifier.stat === "power" || modifier.stat === "damage")
       && ["card", "bakucore", "temporary", "continuous"].includes(category)) {

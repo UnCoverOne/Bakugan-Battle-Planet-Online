@@ -9,11 +9,17 @@ import {
   type PendingEffect,
 } from "../lib/game";
 import { playCardAndPassPriority } from "../lib/priority";
+import { ensureRulesState } from "../lib/rules/state";
+import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import {
   brawlCombatants,
   brawlIsEngaged,
   orderedBatchEffects,
   powerStepStatus,
+  brawlRollView,
+  brawlStanding,
+  brawlTopCard,
+  publicBrawlCards,
 } from "../components/game-screen-v2/brawlState";
 
 function engagedPowerMatch() {
@@ -72,7 +78,7 @@ test("the Brawl HUD exposes both engaged active Bakugan and live modifiers", () 
   assert.equal(views[0].bakuganId, active.id);
   assert.equal(views[0].power, views[0].basePower + 300);
   assert.equal(views[0].damage, views[0].baseDamage + 2);
-  assert.match(views[0].modifiers.join(" "), /\+300 B/i);
+  assert.ok(views[0].sources.some(row=>row.contributions.some(c=>c.kind==="modifier"&&c.stat==="power"&&c.amount===300)));
   assert.equal(powerStepStatus(match).active, true);
 });
 
@@ -108,4 +114,85 @@ test("two consecutive passes with an empty Power Step batch advance to Victor", 
   const afterSecondPass = passPriority(afterFirstPass, opponent.id);
   assert.equal(afterSecondPass.phase, "victor");
   assert.ok(afterSecondPass.brawlWinner);
+});
+
+test("roll pickup history is independent of current core membership and collision flags",()=>{
+  const match=engagedPowerMatch(),player=match.players[0],roll=match.rolls[player.id];
+  assert.equal(brawlRollView(roll).label,"Open — No Core");
+  roll.doubleCore=true;
+  roll.cores=["one"];
+  assert.equal(brawlRollView(roll).label,"Open — Single Core");
+  roll.cores=["one","two"];
+  assert.equal(brawlRollView(roll).label,"Open — Double Core");
+  assert.equal(brawlCombatants(match,player.id)[0].roll.coreCount,2);
+  assert.equal(player.bakugan[0].heldCoreCells.length,0);
+  roll.result="miss-closed";
+  assert.equal(brawlRollView(roll).label,"Closed");
+});
+test("Victor is authoritative even when current numbers differ",()=>{
+  const match=engagedPowerMatch(),[player,opponent]=match.players;
+  match.powerBoost[player.bakugan[0].id]=10000;
+  assert.equal(brawlStanding(match,brawlCombatants(match,player.id)).playerId,player.id);
+  match.phase="victor";match.brawlWinner=opponent.id;
+  assert.deepEqual(brawlStanding(match,brawlCombatants(match,player.id)),{kind:"victor",playerId:opponent.id});
+});
+test("fused top card is used instead of the original character",()=>{
+  const match=engagedPowerMatch(),b=match.players[0].bakugan[0];
+  b.fusionCharacter={...b.character,id:"fusion-test",bPower:999,damage:9};
+  b.fused=true;
+  assert.equal(brawlTopCard(b).id,"fusion-test");
+  assert.equal(brawlCombatants(match,match.players[0].id)[0].basePower,999);
+});
+test("legacy unowned values reconcile without identifying a hidden card",()=>{
+  const match=engagedPowerMatch(),player=match.players[0],b=player.bakugan[0];
+  match.powerBoost[b.id]=-100000;
+  const view=brawlCombatants(match,player.id)[0];
+  const power=view.sources.flatMap(r=>r.contributions).filter(c=>(c.kind==="base"||c.kind==="modifier")&&c.stat==="power");
+  assert.equal(power.reduce((sum,c)=>sum+("amount" in c?c.amount:0),0),view.power);
+  assert.equal(view.power,0);
+});
+
+test("roll type snapshots survive later attachment changes",()=>{
+  const match=engagedPowerMatch(),p=match.players[0],roll=match.rolls[p.id];
+  roll.cores=["a","b"];roll.capturedCoreTypes=["Shield","Helix"];
+  assert.deepEqual(brawlCombatants(match,p.id)[0].roll.coreTypes,["Shield","Helix"]);
+  roll.capturedCoreTypes=undefined;
+  assert.deepEqual(brawlRollView(roll).coreTypes,[]);
+});
+test("source instance grouping distinguishes applied and prevented effects",()=>{
+  const match=engagedPowerMatch(),player=match.players[0],b=player.bakugan[0];
+  const action=CARDS.find(c=>c.type==="Action")!;
+  const a={...action,id:"source-a"},copy={...action,id:"source-b"},secret={...action,id:"private-source"};
+  player.discard.push(a,copy);player.hand.push(secret);
+  match.shadowStrike[b.id]=true;
+  const rules=ensureRulesState(match);
+  for(const [card,id,stat,amount] of [[a,"first","power",400],[a,"second","damage",2],[copy,"third","power",-300],[secret,"fourth","damage",1]] as const){
+    rules.modifiers.push({id,source:{kind:"card",instanceId:card.id,catalogId:card.catalogId as `bb-${number}`},controllerId:player.id,target:"chosen-bakugan",targetBakuganId:b.id,stat,amount,layer:"temporary",duration:"turn",createdTurn:match.turn,sourceCategory:"card"});
+  }
+  const view=brawlCombatants(match,player.id)[0];
+  const sourceA=view.sources.find(r=>r.source.kind==="card"&&r.source.id===a.id)!;
+  assert.equal(sourceA.contributions.filter(c=>c.kind==="modifier").length,2);
+  assert.ok(view.sources.find(r=>r.source.kind==="card"&&r.source.id===copy.id)?.contributions.some(c=>c.kind==="prevented"&&c.amount===-300));
+  assert.ok(!publicBrawlCards(match).some(c=>c.id===secret.id));
+  assert.ok(!view.sources.some(r=>r.source.kind==="card"&&r.source.id===secret.id));
+  assert.ok(view.sources.some(r=>r.source.kind==="system"&&r.contributions.some(c=>c.kind==="modifier"&&c.id==="fourth")));
+});
+test("reviewed Mc Q granted Victor text is attributed to the actual Hero",()=>{
+  const match=engagedPowerMatch(),player=match.players[0];
+  const card=CARDS.find(c=>c.catalogId==="sv-100")!;
+  assert.ok(card);
+  assert.ok(ruleDefinitionForCard(card).abilities.some(a=>a.presentationGrant?.subject==="controller-bakugan"));
+  const hero={...card,id:"hero-mcq"};
+  player.heroes.push(hero);
+  const row=brawlCombatants(match,player.id)[0].sources.find(r=>r.source.kind==="card"&&r.source.id===hero.id);
+  assert.ok(row?.contributions.some(c=>c.kind==="ability"&&c.scope==="granted"&&c.text.includes("[Victor]")&&c.text.includes("[DrawCard]")));
+});
+test("closed redacted opponent does not invoke unknown card definitions",()=>{
+  const match=engagedPowerMatch(),[player,opponent]=match.players,b=opponent.bakugan[0];
+  b.open=false;match.rolls[opponent.id].result="miss-closed";
+  b.character={...b.character,catalogId:"hidden",name:"Hidden Card",displayName:"Hidden Card",effect:"",art:"/assets/card-back.png"};
+  const views=brawlCombatants(match,player.id);
+  assert.equal(views.length,2);
+  assert.equal(views[1].statsAvailable,false);
+  assert.equal(brawlStanding(match,views).kind,"automatic");
 });

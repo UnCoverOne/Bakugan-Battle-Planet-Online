@@ -211,6 +211,8 @@ export type RollOutcome = {
   resolvedTarget: string;
   result: RollResult;
   cores: string[];
+  /** Public type of each successfully collected Core at the time of this roll. */
+  capturedCoreTypes?: CoreType[];
   accuracyRoll: number;
   deviationRoll: number;
   doubleRoll: number;
@@ -682,6 +684,7 @@ export const normalizeMatchState = (input: MatchState): MatchState => {
     roll.secondCoreRoll = Number.isFinite(roll.secondCoreRoll) ? roll.secondCoreRoll : roll.doubleRoll * 100;
     roll.doubleCore = typeof roll.doubleCore === "boolean" ? roll.doubleCore : roll.cores.length > 1;
     roll.path = Array.isArray(roll.path) ? roll.path : [];
+    if(!Array.isArray(roll.capturedCoreTypes)||roll.capturedCoreTypes.length!==roll.cores.length||roll.capturedCoreTypes.some(t=>!["Fist","Flaming Fist","Shield","Magic Shield","Helix"].includes(t)))delete roll.capturedCoreTypes;
   }
   state.log = Array.isArray(state.log) ? state.log : [];
   return state;
@@ -999,6 +1002,7 @@ const performRolls = (state: MatchState) => {
   state.undoWindow = undefined;
   const openedPlayerIds: string[] = [];
   for (const roll of outcomes) {
+    captureRollCoreTypes(state,roll);
     state.rolls[roll.playerId] = roll;
     const player = playerById(state, roll.playerId);
     const bakugan = player.bakugan.find((candidate) => candidate.id === roll.bakuganId)!;
@@ -1025,6 +1029,10 @@ const performRolls = (state: MatchState) => {
     playerIds: openedPlayerIds,
   });
 };
+function captureRollCoreTypes(state:MatchState,roll:RollOutcome){
+  const types=roll.cores.map(cell=>state.placements.find(p=>p.cell===cell)?.core.type);
+  if(types.every((type):type is CoreType=>Boolean(type)))roll.capturedCoreTypes=types;
+}
 export const targetCore = (input: MatchState, playerId: string, cell: string) => {
   const state = cloneMatch(input);
   if (state.phase !== "target" || !state.placements.some((placement) => placement.cell === cell && !placement.attachedTo)) throw new Error("Choose an available Core in the Hide Matrix.");
@@ -1271,6 +1279,7 @@ export function confirmReroll(
   state.rerollSequence += 1;
   outcome.rerollSequence = state.rerollSequence;
   outcome.rerollSource = pending.sourceName;
+  captureRollCoreTypes(state,outcome);
   state.rolls[playerId] = outcome;
   const opened = outcome.result !== "miss-closed";
   bakugan.open = opened;
@@ -3058,9 +3067,21 @@ const executeRuleAction = (
     case "grant-keyword":
       if (pending.kind === "card" && ["Hero", "Evo"].includes(card.type) && action.duration === "while-source-active") return;
       if (!target) return;
-      if (action.keyword === "DoubleStrike") state.doubleStrike[target.id] = true;
-      else if (action.keyword === "ShadowStrike") state.shadowStrike[target.id] = true;
-      else if (action.keyword === "FrostStrike") state.frostStrike[target.id] = (state.frostStrike[target.id] ?? 0) + resolveNumber(action.value ?? 1);
+      if (action.keyword === "DoubleStrike" || action.keyword === "ShadowStrike") {
+        if(action.keyword==="DoubleStrike")state.doubleStrike[target.id]=true;
+        else state.shadowStrike[target.id]=true;
+        // The flag remains authoritative; this mirror retains the granting
+        // physical card and target, including independent copied effects.
+        const rules=ensureRulesState(state);
+        const id=`${pending.id}:legacy-keyword:${instructionIndex}:${actionIndex}:${target.id}:${action.keyword}`;
+        const modifier:ContinuousModifier={id,source:{kind:"card",instanceId:pending.sourceId??card.id,catalogId:card.catalogId as RulesCardId},controllerId,target:"chosen-bakugan",targetBakuganId:target.id,keyword:action.keyword,amount:1,layer:"temporary",duration:"turn",createdTurn:state.turn,sourceCategory:"card"};
+        rules.modifiers=rules.modifiers.filter(m=>m.id!==id);
+        rules.modifiers.push(modifier);
+      } else if (action.keyword === "FrostStrike") {
+        const amount=resolveNumber(action.value??1);
+        state.frostStrike[target.id]=(state.frostStrike[target.id]??0)+amount;
+        recordTemporaryCardStatModifier(state,pending,{kind:"modify-stat",stat:"frost",amount,duration:"turn"},target.id,amount,instructionIndex,actionIndex);
+      }
       else if (action.keyword === "Stop" && flipStopsDamage(state, card)) {
         state.pendingDamage = 0;
         state.revealedFlip = undefined;

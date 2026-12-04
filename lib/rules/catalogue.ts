@@ -275,6 +275,14 @@ function definitionForCard(card: GameCard, useReviewedNormalizations = true): Ru
         : ability
     ));
   }
+  // Mc Q, Fusion Brawler explicitly grants each friendly Bakugan the
+  // following conditional Victor ability. Record that scope in the reviewed
+  // rule definition so consumers never infer it from a generic Hero trigger.
+  if(useReviewedNormalizations&&ruleCardId(card)==="sv-100"){
+    normalized.abilities=normalized.abilities.map(ability=>ability.trigger?.event==="VICTOR_DECLARED"?{
+      ...ability,presentationGrant:{subject:"controller-bakugan" as const,text:"[Victor]: If this attacks for 10 [Damage Rating] or more, you may [DrawCard] 1."}
+    }:ability);
+  }
   return {
     cardId: ruleCardId(card),
     printingId: ruleCardId(card),

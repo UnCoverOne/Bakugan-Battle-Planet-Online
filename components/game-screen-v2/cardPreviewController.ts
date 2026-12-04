@@ -1,3 +1,4 @@
+import {publicBrawlCards} from "./brawlState";
 import {cardTimelineEntries} from "../../lib/chat";
 import {effectInteraction,type InteractionTarget,type PreviewOutcome} from "../../lib/gameplay-interactions";
 import type { CardType, Core, GameCard, MatchState } from "../../lib/game";
@@ -109,7 +110,7 @@ export function corePreviewSourceIsRevealed(
 
 function coreImageSource(element: PreviewElement): string {
   const image = element.querySelector("image");
-  return image?.getAttribute("href") ?? image?.getAttribute("xlink:href") ?? "";
+  return image?.getAttribute("href") ?? image?.getAttribute("xlink:href") ?? imageSource(element.querySelector<HTMLImageElement>("img"));
 }
 
 function cardsInMatch(match: MatchState | null): GameCard[] {
@@ -204,6 +205,8 @@ export function previewElementFromTarget(target: EventTarget | null): PreviewEle
   const metadata = zoneMetadata(target);
   if (!metadata) return null;
   switch (metadata.zoneKind) {
+    case "brawl-source":
+      return elementData(metadata.zone,"cardId")?metadata.zone:null;
     case "event-log":
       return elementData(metadata.zone,"logId")?metadata.zone:null;
     case "character-card":
@@ -240,6 +243,7 @@ function cardImage(element: PreviewElement, metadata: ZoneMetadata) {
 }
 
 function resolveCard(match: MatchState | null, element: PreviewElement, metadata: ZoneMetadata) {
+  if(metadata.zoneKind==="brawl-source")return publicBrawlCards(match).find(c=>c.id===elementData(metadata.zone,"cardId"))??null;
   const cards = cardsInMatch(match);
   const cardId = metadata.zoneKind === "discard-pile"
     ? elementData(metadata.zone, "topCardId") || elementData(metadata.zone, "cardId")
@@ -284,7 +288,8 @@ function describeCorePreview(
     placement.core.art,
     Boolean(placement.attachedTo),
   );
-  if (!revealed || placement.core.catalogId==="hidden" || placement.core.art.includes("/core-backs/")) return null;
+  const brawlCore=elementData(element,"brawlCore")==="true"&&Boolean(placement.revealed||placement.attachedTo||match?.players.some(p=>p.bakugan.some(b=>b.heldCoreCells.includes(cell))));
+  if ((!revealed&&!brawlCore) || placement.core.catalogId==="hidden" || placement.core.art.includes("/core-backs/")) return null;
   const core = placement.core;
   const identity = [cell, core.id, core.art, core.name, "left", "core"].join("\u0000");
   return {

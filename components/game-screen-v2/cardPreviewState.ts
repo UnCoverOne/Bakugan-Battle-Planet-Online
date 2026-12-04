@@ -10,6 +10,7 @@ export type CardPreviewZoneKind =
   | "discard-browser"
   | "hero"
   | "batch"
+  | "brawl-source"
   | "event-log"
   | "bakucore";
 
@@ -34,6 +35,7 @@ const ALLOWED_PREVIEW_ZONES = new Set<CardPreviewZoneKind>([
   "hero",
   "batch",
   "event-log",
+  "brawl-source",
   "bakucore",
 ]);
 
