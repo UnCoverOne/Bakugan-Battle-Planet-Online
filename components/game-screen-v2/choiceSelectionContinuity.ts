@@ -1,27 +1,7 @@
 import type { CardChoices } from "../../lib/game";
 import type { ChoiceField } from "../../lib/rules/choices";
 
-function valuesFor(answers: CardChoices, field: ChoiceField) {
-  const value = answers[field.id];
-  if (Array.isArray(value)) return value.map(String);
-  if (typeof value === "boolean") return [value ? "yes" : "no"];
-  if (value == null) return [];
-  return [String(value)];
-}
-
-function assign(answers: CardChoices, field: ChoiceField, values: string[]) {
-  const next = { ...answers };
-  if (["discardCardIds", "handCardIds", "targetEnergyIds", "orderedCardIds"].includes(field.id)) {
-    Object.assign(next, { [field.id]: values });
-  } else if (field.id === "xValue") {
-    next.xValue = Number(values[0] ?? 0);
-  } else if (field.id === "confirmed") {
-    next.confirmed = values[0] === "yes";
-  } else {
-    Object.assign(next, { [field.id]: values[0] });
-  }
-  return next;
-}
+import {choiceValues as valuesFor,assignChoice as assign} from "./targetingState";
 
 export function reconcileOrderedIds(current: readonly string[], legal: readonly string[]) {
   const legalSet = new Set(legal);

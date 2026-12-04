@@ -216,3 +216,13 @@
   }
 }
 
+
+.discardModal[data-discard-targeting=true]{grid-template-rows:auto minmax(0,1fr) auto}
+.discardTargetTabs,.discardTargetFooter{display:flex;gap:8px;align-items:center}
+.discardTargetFooter{justify-content:flex-end;padding:10px;border-top:1px solid var(--bb-border);background:var(--bb-nav)}
+.discardTargetFooter button,.discardTargetTabs button{background:var(--bb-panel);border:1px solid var(--bb-border);color:var(--bb-text);padding:8px;min-height:36px;border-radius:0}
+.discardTargetFooter button:disabled,.discardTargetTabs button:disabled{opacity:.45}
+.discardTargetTabs button[aria-pressed=true]{border-color:var(--bb-aurelus)}
+.discardTargetFooter p{margin:0;color:var(--bb-deck-warning-text);flex:1}
+
+.discardTargetSource{display:flex!important;align-items:center;gap:8px}.discardTargetSource>[data-target-source-proxy]{width:34px;flex:none;cursor:pointer}

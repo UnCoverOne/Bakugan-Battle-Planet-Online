@@ -37,9 +37,11 @@ export function renderableDeckInspectionField(
   fields: readonly ChoiceField[] | undefined,
   viewerId: string | undefined,
 ) {
-  return fields?.find((field) => (
+  const inspected=fields?.find((field) => (
     isDeckInspectionField(field)
     && field.options.some((option) => Boolean(option.card))
     && (field.visibility === "public" || field.chooserId === viewerId)
   ));
+  if(inspected)return inspected;
+  return fields?.find(field=>field.kind==="deck-card"&&field.maximum<=1&&field.options.some(o=>Boolean(o.card))&&(field.visibility==="public"||field.chooserId===viewerId)&&fields.every(other=>other.chooserId!==field.chooserId||other===field||other.id==="confirmed"));
 }

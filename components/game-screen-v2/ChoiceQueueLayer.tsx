@@ -5,7 +5,7 @@ import { OriginalImage } from "@/components/media/OriginalImage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type CardChoices, type MatchState } from "../../lib/game";
 import { dispatchLocalGameAction } from "../../lib/engine/local-command-dispatcher";
-import type { ChoiceField, ChoiceKind } from "../../lib/rules/choices";
+import type { ChoiceField } from "../../lib/rules/choices";
 import { cardCostBreakdown } from "../../lib/rules/costs";
 import { writeCoordinatedMatch } from "./MatchStateCoordinator";
 import { matchCommandHeaders, readMatchStore, useMatchSelector } from "./matchStore";
@@ -13,26 +13,9 @@ import styles from "./ChoiceQueueLayer.module.css";
 import { isTopDeckField, renderableDeckInspectionField } from "./deckInspectionPresentation";
 import { boardChoicePrompt, clearBoardChoiceHud, publishBoardChoiceHud } from "./boardChoiceHud";
 import { reconcileChoiceAnswers, reconcileOrderedIds } from "./choiceSelectionContinuity";
-
-const BOARD_TARGET_KINDS = new Set<ChoiceKind>(["batch-object", "hero", "evo", "energy", "bakugan", "core", "card"]);
-
-function valuesFor(answers: CardChoices, field: ChoiceField) {
-  const value = answers[field.id];
-  if (Array.isArray(value)) return value.map(String);
-  if (typeof value === "boolean") return [value ? "yes" : "no"];
-  if (value == null) return [];
-  return [String(value)];
-}
-
-function assign(answers: CardChoices, field: ChoiceField, values: string[]) {
-  const next = { ...answers };
-  if (field.maximum > 1 || ["discardCardIds", "handCardIds", "targetEnergyIds", "orderedCardIds"].includes(field.id)) {
-    Object.assign(next, { [field.id]: values });
-  } else if (field.id === "xValue") next.xValue = Number(values[0] ?? 0);
-  else if (field.id === "confirmed") next.confirmed = values[0] === "yes";
-  else Object.assign(next, { [field.id]: values[0] });
-  return next;
-}
+import {choiceValues as valuesFor,assignChoice as assign,toggleChoice,choiceComplete as fieldComplete,isPhysicalTarget,discardTargetOwners,normalizeTargetField} from "./targetingState";
+import {TargetingLayer} from "./TargetingLayer";
+import {publicInteractionCards} from "../../lib/gameplay-interactions";
 
 function EnergyIcon() {
   return (
@@ -52,31 +35,6 @@ function renderEnergyIcons(text: string) {
       ? <EnergyIcon key={`energy-${index}`} />
       : <span key={`text-${index}`}>{part}</span>
   ));
-}
-
-function boardSelector(field: ChoiceField) {
-  if (field.kind === "batch-object") return '[data-zone-kind="batch"] [data-rule-object-id]';
-  if (field.kind === "hero") return '[data-zone-kind="hero"] [data-card-id]';
-  if (field.kind === "evo") return '[data-zone-kind="character-card"][data-evo-card-id]';
-  if (field.kind === "card") return '[data-zone-kind="hero"] [data-card-id], [data-zone-kind="character-card"][data-evo-card-id]';
-  if (field.kind === "energy") return '[data-zone-kind="energy"] [data-card-id]';
-  if (field.kind === "bakugan") return '[data-zone-kind="character-card"][data-bakugan-id]';
-  if (field.kind === "core") return '[data-core-cell]';
-  return "";
-}
-
-function boardOptionId(field: ChoiceField, element: HTMLElement) {
-  if (field.kind === "batch-object") return element.dataset.ruleObjectId;
-  if (field.kind === "evo") return element.dataset.evoCardId;
-  if (field.kind === "card") return element.dataset.evoCardId ?? element.dataset.cardId;
-  if (field.kind === "bakugan") return element.dataset.bakuganId;
-  if (field.kind === "core") return element.dataset.coreCell;
-  return element.dataset.cardId;
-}
-
-function fieldComplete(answers: CardChoices, field: ChoiceField) {
-  const count = valuesFor(answers, field).length;
-  return count >= field.minimum && count <= field.maximum;
 }
 
 async function command(
@@ -118,9 +76,10 @@ export function ChoiceQueueLayer() {
     && (field.id !== "discardCardIds" || field.kind === "discard-pile-cards" || pending?.controllerId !== playerId)
     && !(field.id === "handCardIds" && field.kind === "hand-cards" && pending?.controllerId === playerId && field.minimum === 0 && field.maximum === 1 && /Energize/i.test(field.label))
     && !isTopDeckField(field)
-  )) ?? [], [pending, playerId]);
-  const boardFields = useMemo(() => fields.filter((field) => BOARD_TARGET_KINDS.has(field.kind)), [fields]);
-  const modalFields = useMemo(() => fields.filter((field) => !BOARD_TARGET_KINDS.has(field.kind)), [fields]);
+    && !pending?.answers[playerId??""]
+  )).map(field=>normalizeTargetField(field,match)) ?? [], [pending, playerId,match]);
+  const boardFields = useMemo(() => fields.filter((field) => isPhysicalTarget(field,match,playerId)), [fields,match,playerId]);
+  const modalFields = useMemo(() => fields.filter((field) => !isPhysicalTarget(field,match,playerId)), [fields,match,playerId]);
   const empowerField = modalFields.find((field) => field.id === "empower");
   const pendingCard = useMemo(() => {
     if (!match || !pending) return undefined;
@@ -137,7 +96,7 @@ export function ChoiceQueueLayer() {
         ...(bakugan.bakuGear ?? []),
       ]),
     ]);
-    return cards.find((card) => card.id === pending.cardId)
+    return match.batch.find(effect=>effect.id===pending.pendingEffectId)?.card??cards.find((card) => card.id === pending.cardId)
       ?? (match.revealedFlip?.id === pending.cardId ? match.revealedFlip : undefined);
   }, [match, pending]);
   const empowerEffect = pendingCard?.effect
@@ -157,6 +116,7 @@ export function ChoiceQueueLayer() {
     : printedEmpowerCost;
   const triggerOrder = match?.triggerOrders.find((request) => request.controllerId === playerId && !request.orderedIds);
   const [answers, setAnswers] = useState<CardChoices>({});
+  const [completedSteps,setCompletedSteps]=useState<string[]>([]);
   const [orderedIds, setOrderedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -175,7 +135,7 @@ export function ChoiceQueueLayer() {
         ? assign(next, empower, ["no"])
         : next;
     });
-    if (isNewChoice) setError("");
+    if (isNewChoice) {setError("");setCompletedSteps([]);}
   }, [fields, pendingChoiceId]);
 
   useEffect(() => {
@@ -186,27 +146,8 @@ export function ChoiceQueueLayer() {
     if (isNewOrder) setError("");
   }, [triggerOrder, triggerOrderId]);
 
-  const incompleteBoardField = boardFields.find((field) => !fieldComplete(answers, field));
-  const boardFieldsComplete = boardFields.every((field) => fieldComplete(answers, field));
-  const activeBoardField = incompleteBoardField
-    ?? (boardFields.length && !modalFields.length ? boardFields.at(-1) : undefined);
-
-  const toggle = useCallback((field: ChoiceField, id: string) => {
-    if (field.options.find((option) => option.id === id)?.disabled) return;
-    setAnswers((current) => {
-      const selected = valuesFor(current, field);
-      const candidateType = field.options.find((option) => option.id === id)?.card?.type;
-      if (!selected.includes(id) && field.maxPerCardType != null && candidateType
-        && field.options.filter((option) => selected.includes(option.id) && option.card?.type === candidateType).length >= field.maxPerCardType) {
-        return current;
-      }
-      const next = selected.includes(id)
-        ? selected.filter((candidate) => candidate !== id)
-        : field.maximum === 1 ? [id] : [...selected, id].slice(0, field.maximum);
-      return assign(current, field, next);
-    });
-  }, []);
-
+  const activeBoardField=boardFields.find(field=>!completedSteps.includes(String(field.id))||!fieldComplete(answers,field));
+  const toggle=useCallback((field:ChoiceField,id:string)=>setAnswers(current=>toggleChoice(current,field,id)),[]);
   const submitChoices = useCallback(async () => {
     if (!pending || busy) return;
     setBusy(true); setError("");
@@ -229,12 +170,15 @@ export function ChoiceQueueLayer() {
     () => activeBoardField ? valuesFor(answers, activeBoardField) : [],
     [activeBoardField, answers],
   );
-  const selectedBoardSignature = selectedBoardIds.join("|");
-  const activeBoardOptionSignature = activeBoardField?.options.map((option) => option.id).join("|") ?? "";
   const selectedBoardNames = activeBoardField?.options
     .filter((option) => selectedBoardIds.includes(option.id))
     .map((option) => option.label) ?? [];
   const allFieldsComplete = fields.every((field) => fieldComplete(answers, field));
+  const declineField=fields.find(field=>field.id==="confirmed"&&field.options.some(option=>option.id==="no"&&!option.disabled));
+  const decline=async()=>{if(!pending||busy||!declineField)return;setBusy(true);setError("");try{await command("choice",{choices:{confirmed:false}});}catch(cause){setError(cause instanceof Error?cause.message:"The choice could not be completed.");}finally{setBusy(false);}};
+  const sourceCard=pendingCard&&match&&pendingCard.catalogId!=="hidden"&&!pendingCard.art?.includes("/card-back.png")&&(match.players.find(p=>p.id===playerId)?.hand.some(card=>card.id===pendingCard.id)||publicInteractionCards(match).some(card=>card.id===pendingCard.id)||match.revealedFlip?.id===pendingCard.id)?pendingCard:undefined;
+  const previousStep=completedSteps.at(-1);
+  const back=()=>{if(!busy&&previousStep)setCompletedSteps(current=>current.slice(0,-1));};
   const canCancelBoardChoice = Boolean(
     pending?.kind === "card-play"
     && pending.cancellable !== false
@@ -246,7 +190,7 @@ export function ChoiceQueueLayer() {
     && match
     && playerId
     && activeBoardField
-    && (!boardFieldsComplete || !modalFields.length),
+    && !deckInspectionActive && !triggerOrder,
   );
   const boardHudId = boardHudActive
     ? `${match?.id}:${pending?.id}:${activeBoardField?.id}`
@@ -259,11 +203,13 @@ export function ChoiceQueueLayer() {
       selectedNames: selectedBoardNames,
       minimum: activeBoardField.minimum,
       maximum: activeBoardField.maximum,
-      complete: allFieldsComplete,
+      complete: fieldComplete(answers,activeBoardField),
       canCancel: canCancelBoardChoice,
     })
     : "";
 
+  const lastPhysical=boardFields.filter(f=>!completedSteps.includes(String(f.id))||!fieldComplete(answers,f)).length===1;
+  const advance=()=>{if(!activeBoardField||busy||!fieldComplete(answers,activeBoardField))return;if(lastPhysical&&!modalFields.length){if(allFieldsComplete)void submitChoices();}else setCompletedSteps(current=>[...new Set([...current,String(activeBoardField.id)])]);};
   useEffect(() => {
     if (!boardHudActive || !match || !playerId || !boardHudId) return;
     publishBoardChoiceHud({
@@ -272,18 +218,27 @@ export function ChoiceQueueLayer() {
       playerId,
       prompt: boardHudPrompt,
       targetKind: activeBoardField?.kind,
+      sourceId: pending?.schema.sourceId??"",
+      sourceName: pending?.schema.sourceName??"",
+      sourceCard,
+      sourceEffectId:pending?.pendingEffectId,
+      field: activeBoardField!,
+      selectedIds:selectedBoardIds,
+      discardOwners:discardTargetOwners(activeBoardField,match,playerId),
+      confirmLabel:lastPhysical&&!modalFields.length?"Confirm targets":"Next",
       canCancel: canCancelBoardChoice,
-      canConfirm: allFieldsComplete,
+      canDecline:Boolean(declineField),decline:()=>void decline(),canBack:Boolean(previousStep),back,
+      canConfirm: Boolean(activeBoardField&&fieldComplete(answers,activeBoardField)&&(!lastPhysical||modalFields.length||allFieldsComplete)),
       busy,
       error,
-      confirm: () => void submitChoices(),
+      confirm: advance,
       cancel: () => void cancel(),
       clearError,
     });
     return () => clearBoardChoiceHud(boardHudId);
   }, [
     allFieldsComplete,
-    activeBoardField?.kind,
+    activeBoardField,answers,selectedBoardIds,completedSteps,lastPhysical,modalFields.length,pending,sourceCard,declineField,previousStep,
     boardHudActive,
     boardHudId,
     boardHudPrompt,
@@ -296,91 +251,6 @@ export function ChoiceQueueLayer() {
     playerId,
     submitChoices,
   ]);
-
-  useEffect(() => {
-    if (!activeBoardField || busy || state.route !== "match") return;
-    const selector = boardSelector(activeBoardField);
-    if (!selector) return;
-    const legalIds = new Set(activeBoardField.options.filter(option=>!option.disabled).map((option) => option.id));
-    const root = document.documentElement;
-    root.dataset.choiceTargeting = "true";
-    root.dataset.choiceTargetKind = activeBoardField.kind;
-
-    const priorAttributes = new Map<HTMLElement, Record<string, string | null>>();
-    const markTargets=()=>{
-      for(const element of priorAttributes.keys()){
-        if(element.matches(selector)&&element.isConnected)continue;
-        delete element.dataset.choiceTargetCandidate;
-        delete element.dataset.choiceTargetValid;
-        delete element.dataset.choiceTargetId;
-        priorAttributes.delete(element);
-      }
-      for(const element of document.querySelectorAll<HTMLElement>(selector)){
-        if(priorAttributes.has(element))continue;
-      priorAttributes.set(element, Object.fromEntries(
-        ["role", "tabindex", "aria-pressed", "aria-label"].map((name) => [name, element.getAttribute(name)]),
-      ));
-      const id = boardOptionId(activeBoardField, element);
-      const legal = Boolean(id && legalIds.has(id));
-      element.dataset.choiceTargetCandidate = "true";
-      element.dataset.choiceTargetValid = legal ? "true" : "false";
-      if (id && legal) {
-        const option = activeBoardField.options.find((candidate) => candidate.id === id);
-        const selected = selectedBoardIds.includes(id);
-        element.dataset.choiceTargetId = id;
-        element.tabIndex = 0;
-        element.setAttribute("role", "button");
-        element.setAttribute("aria-pressed", selected ? "true" : "false");
-        element.setAttribute("aria-label", `${option?.label ?? "Legal target"}${selected ? ", selected" : ""}`);
-      }
-      }
-    };
-    markTargets();
-    // The collapsed Batch may expand after this effect runs. Mark any new
-    // instance elements without changing the existing selection/confirmation flow.
-    const batchObserver=activeBoardField.kind==="batch-object"?new MutationObserver(markTargets):null;
-    batchObserver?.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["data-rule-object-id"]});
-
-    const activate = (target: EventTarget | null) => {
-      const element = target instanceof Element
-        ? target.closest<HTMLElement>('[data-choice-target-valid="true"][data-choice-target-id]')
-        : null;
-      if (!element?.dataset.choiceTargetId) return false;
-      toggle(activeBoardField, element.dataset.choiceTargetId);
-      return true;
-    };
-    const click = (event: MouseEvent) => {
-      if (!activate(event.target)) return;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    const keydown = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      if (!activate(event.target)) return;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    document.addEventListener("click", click, true);
-    document.addEventListener("keydown", keydown, true);
-    return () => {
-      batchObserver?.disconnect();
-      document.removeEventListener("click", click, true);
-      document.removeEventListener("keydown", keydown, true);
-      delete root.dataset.choiceTargeting;
-      delete root.dataset.choiceTargetKind;
-      for (const element of priorAttributes.keys()) {
-        delete element.dataset.choiceTargetCandidate;
-        delete element.dataset.choiceTargetValid;
-        delete element.dataset.choiceTargetId;
-        const previous = priorAttributes.get(element);
-        for (const name of ["role", "tabindex", "aria-pressed", "aria-label"]) {
-          const value = previous?.[name];
-          if (value == null) element.removeAttribute(name);
-          else element.setAttribute(name, value);
-        }
-      }
-    };
-  }, [activeBoardField, activeBoardOptionSignature, busy, selectedBoardIds, selectedBoardSignature, state.route, toggle]);
 
   if (state.route !== "match" || !match || !playerId) return null;
   if (deckInspectionActive && !triggerOrder) return null;
@@ -405,8 +275,8 @@ export function ChoiceQueueLayer() {
     });
   };
 
-  if (activeBoardField && (!boardFieldsComplete || !modalFields.length)) {
-    return null;
+  if(boardHudActive&&activeBoardField&&pending){
+    return <TargetingLayer session={{id:boardHudId,field:activeBoardField,selected:selectedBoardIds,sourceId:pending.schema.sourceId,sourceEffectId:pending.pendingEffectId,busy,toggle:id=>toggle(activeBoardField,id)}}/>;
   }
 
   return (
@@ -474,8 +344,9 @@ export function ChoiceQueueLayer() {
         ) : null}
 
         <footer>
-          {pending?.kind === "card-play" && pending.controllerId === playerId && !Object.keys(pending.answers).length ? <button type="button" className={styles.secondary} disabled={busy} onClick={() => void cancel()}>Cancel card</button> : null}
-          <button type="button" disabled={busy || Boolean(fields.some((field) => !fieldComplete(answers, field)))} onClick={() => void (triggerOrder ? submitOrder() : submitChoices())}>
+          {previousStep&&!triggerOrder&&<button type="button" className={styles.secondary} disabled={busy} onClick={back}>Back to targets</button>}
+          {canCancelBoardChoice ? <button type="button" className={styles.secondary} disabled={busy} onClick={() => void cancel()}>Cancel card</button> : null}
+          <button type="button" disabled={busy || (!triggerOrder&&!allFieldsComplete)} onClick={() => void (triggerOrder ? submitOrder() : submitChoices())}>
             {busy ? "Locking…" : triggerOrder ? "Confirm order" : empowerField ? "Confirm choice" : "Lock choices"}
           </button>
         </footer>

@@ -207,6 +207,7 @@ export function previewElementFromTarget(target: EventTarget | null): PreviewEle
   const metadata = zoneMetadata(target);
   if (!metadata) return null;
   switch (metadata.zoneKind) {
+    case "target-source":
     case "brawl-source":
       return elementData(metadata.zone,"cardId")?metadata.zone:null;
     case "event-log":
@@ -246,6 +247,11 @@ function cardImage(element: PreviewElement, metadata: ZoneMetadata) {
 
 function resolveCard(match: MatchState | null, element: PreviewElement, metadata: ZoneMetadata) {
   if(metadata.zoneKind==="brawl-source")return publicBrawlCards(match).find(c=>c.id===elementData(metadata.zone,"cardId"))??null;
+  if(metadata.zoneKind==="target-source"){
+    const id=elementData(metadata.zone,"cardId");
+    if(!match?.pendingChoice||match.pendingChoice.cardId!==id&&match.pendingChoice.schema.sourceId!==id)return null;
+    return cardsInMatch(match).find(c=>c.id===id&&c.catalogId!=="hidden"&&!c.art.includes("/card-back.png"))??null;
+  }
   const cards = cardsInMatch(match);
   const cardId = metadata.zoneKind === "discard-pile"
     ? elementData(metadata.zone, "topCardId") || elementData(metadata.zone, "cardId")

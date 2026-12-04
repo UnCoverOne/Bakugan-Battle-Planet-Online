@@ -80,7 +80,8 @@ export function DeckInspectionLayer() {
     renderableDeckInspectionField(pending?.schema.fields, playerId)
   ), [pending, playerId]);
   const searchMode = Boolean(deckField && isFullDeckSearchField(deckField));
-  const selectionField = useMemo(() => pending?.schema.fields.find((field) => (
+  const directSelection=deckField?.kind==="deck-card";
+  const selectionField = useMemo(() => directSelection?deckField:pending?.schema.fields.find((field) => (
     field.id === "deckCardId"
     && field.chooserId === deckField?.chooserId
     && (
@@ -88,7 +89,7 @@ export function DeckInspectionLayer() {
         ? /\bfrom your deck\b/i.test(field.label)
         : /\btop\s+\d+\s+cards?\b/i.test(field.label)
     )
-  )), [deckField, pending, searchMode]);
+  )), [deckField, pending, searchMode,directSelection]);
   const confirmationField = useMemo(() => pending?.schema.fields.find((field) => (
     field.id === "confirmed" && field.chooserId === deckField?.chooserId
   )), [deckField, pending]);
@@ -147,14 +148,14 @@ export function DeckInspectionLayer() {
   const inspectedCard = selectionField
     ? cardOptionById(displayedOptions, selectedId)?.card
     : displayedOptions[0]?.card;
-  const eligibleIds = new Set(selectionField?.options.map((option) => option.id) ?? []);
+  const eligibleIds = new Set(selectionField?.options.filter(option=>!option.disabled).map((option) => option.id) ?? []);
   const inspectedCardPlayable = !inspectedDeckPlay
     || isInspectedDeckPlayCardPlayable(
       inspectedCard?.type,
       Boolean(inspectedCard && eligibleIds.has(inspectedCard.id)),
     );
   const selectionRequired = Boolean(selectionField && selectionField.minimum > 0);
-  const orderComplete = searchMode || (
+  const orderComplete = searchMode || directSelection || (
     orderedIds.length >= deckField.minimum
     && orderedIds.length <= deckField.maximum
   );
@@ -173,7 +174,7 @@ export function DeckInspectionLayer() {
     const answers: CardChoices = confirmationField && !confirmed
       ? { confirmed: false }
       : {
-        ...(searchMode ? {} : { orderedCardIds: resolvedOrder }),
+        ...(searchMode||directSelection ? {} : { orderedCardIds: resolvedOrder }),
         ...(selectionField && selectedId ? { deckCardId: selectedId } : {}),
         ...(confirmationField ? { confirmed: true } : {}),
       };

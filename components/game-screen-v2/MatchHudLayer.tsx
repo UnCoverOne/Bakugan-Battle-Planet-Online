@@ -24,6 +24,7 @@ import {
 } from "./matchHudState";
 import { characterSelectionCanConfirm, playerActionTooltip, fusionSelectableCharacterBakugan } from "./selectionState";
 import { useBoardChoiceHud } from "./boardChoiceHud";
+import {CardToken} from "../cards/CardToken";
 import { CardChoiceEditor } from "./CardChoiceEditor";
 import styles from "./MatchHudLayer.module.css";
 
@@ -39,7 +40,7 @@ function PlayerStatusHud({match,player,position,avatar,rank}: {match:MatchState;
   const hasPriority=match.priority===player.id;
   const target=matchRoundTarget(match);
   const wins=match.series[player.id]??0;
-  return <section className={styles.playerHud} data-hud-region={position} data-priority={hasPriority}
+  return <section className={styles.playerHud} data-hud-region={position} data-target-player-id={player.id} data-priority={hasPriority}
     aria-label={`${position==="player"?"Your":"Opponent"} player details: ${player.name}${hasPriority?", has priority":""}`}>
     <ProfileAvatar profile={{name:player.name,avatar}} className={styles.avatar}/>
     <div className={styles.playerCopy}><strong title={player.name}>{player.name}</strong><span data-disconnected={!player.connected}>{player.connected?(rank??""):"RECONNECTING"}</span></div>
@@ -398,13 +399,13 @@ export function MatchHudLayer({
     <PlayerStatusHud match={match} player={opponent} position="opponent" avatar={hudProfiles[opponent.id]?.avatar} rank={hudProfiles[opponent.id]?.rank}/>
     <PlayerStatusHud match={match} player={player} position="player" avatar={hudProfiles[player.id]?.avatar??profile?.avatar} rank={hudProfiles[player.id]?.rank}/>
     {mounted&&createPortal(<section className={styles.contextHud} data-hud-region="context" aria-label="Gameplay context">
-      <div ref={contextRef} className={styles.contextMessage} data-error={Boolean(displayedError)} role={displayedError?"alert":"status"}>{displayedError||prompt}</div>
+      <div ref={contextRef} className={styles.contextMessage} data-error={Boolean(displayedError)} role={displayedError?"alert":"status"}>{displayedError|| (activeBoardChoice?<div className={styles.targetContext}>{activeBoardChoice.sourceCard&&<span data-target-source-proxy={activeBoardChoice.sourceId} data-zone-kind="target-source" data-card-id={activeBoardChoice.sourceCard.id} tabIndex={0} className={styles.targetSource}><CardToken card={activeBoardChoice.sourceCard}/></span>}<span><strong>{activeBoardChoice.sourceName}</strong><br/>{prompt}</span>{activeBoardChoice.canBack&&<button type="button" onClick={activeBoardChoice.back} disabled={activeBoardChoice.busy}>Back</button>}{activeBoardChoice.canDecline&&<button type="button" onClick={activeBoardChoice.decline} disabled={activeBoardChoice.busy}>Skip</button>}</div>:prompt)}</div>
     </section>,document.body)}
     <section className={styles.actionHud} data-hud-region="action" aria-label="Available player actions">
       <div className={styles.actionGrid}>
         {actionSlots.map((action,slotIndex)=><div className={styles.actionSlot} data-slot={slotIndex===0?"secondary":"primary"} key={slotIndex}>
           {action==="cancel-choice"?<ActionButton action={action} label="Cancel Card" busy={activeBoardChoice?.busy??false} onClick={()=>activeBoardChoice?.cancel()}/>:
-          action==="confirm-choice"?<ActionButton action={action} label={activeBoardChoice?.busy?"Locking…":"Confirm Target"} active={Boolean(activeBoardChoice?.canConfirm)} busy={activeBoardChoice?.busy??false} disabled={!activeBoardChoice?.canConfirm} onClick={()=>activeBoardChoice?.confirm()}/>:
+          action==="confirm-choice"?<ActionButton action={action} label={activeBoardChoice?.busy?"Locking…":activeBoardChoice?.confirmLabel??"Confirm targets"} active={Boolean(activeBoardChoice?.canConfirm)} busy={activeBoardChoice?.busy??false} disabled={!activeBoardChoice?.canConfirm} onClick={()=>activeBoardChoice?.confirm()}/>:
           action?<ActionButton action={action} label={actionConfig[action].label} active={actionConfig[action].active} busy={busy} disabled={["play-card","energize-card","discard","select","fuse"].includes(action)&&!actionConfig[action].active} onClick={actionConfig[action].onClick}/>:null}
         </div>)}
       </div>

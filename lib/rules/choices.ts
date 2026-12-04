@@ -407,7 +407,7 @@ function optionsFor(
 
 function kindFor(spec: ChoiceSpec): ChoiceKind {
   if (spec.selector === "batch-object") return "batch-object";
-  if (spec.selector === "discarded-card-this-turn") return "card";
+  if (spec.selector === "discarded-card-this-turn") return "discard-pile-cards";
   if (["chosen-bakugan", "active-friendly", "active-enemy", "all-friendly", "all-enemy"].includes(spec.selector)) return "bakugan";
   if (spec.selector === "player" || spec.selector === "controller" || spec.selector === "opponent") return "player";
   if (spec.selector === "hero") return "hero";

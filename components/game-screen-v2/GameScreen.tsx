@@ -48,6 +48,8 @@ import finalizeStyles from "./BoardCardFinalizePresentation.module.css";
 import { ResponsiveCardImage } from "./ResponsiveCardImage";
 import { boardStackPositions, gearOffsets, deckOffsets } from "./boardZoneGeometry";
 import { ZoneCounter } from "./ZoneCounter";
+import {useBoardChoiceHud,type BoardChoiceHudState} from "./boardChoiceHud";
+import {CardToken} from "../cards/CardToken";
 
 const styles = { ...gameStyles, ...discardStyles, ...coreStyles, ...finalizeStyles };
 
@@ -455,6 +457,7 @@ function EnergyCardStack({
   revealFaces?: boolean;
   temporaryRevealCardIds?: ReadonlySet<string>;
 }) {
+  const targeting=useBoardChoiceHud()?.targetKind==="energy";
   if (!energy.cards.length) return null;
   const tappedIds = new Set(energy.unchargedEnergyIds);
   const positions = boardStackPositions(energy.cards.map(card => tappedIds.has(card.id)));
@@ -486,8 +489,8 @@ function EnergyCardStack({
             aria-label={tapped
               ? `${ownerLabel(owner)} Energy card ${index + 1}, tapped`
               : `${ownerLabel(owner)} Energy card ${index + 1}${owner === "player" ? ", tap to generate 1 Energy" : ""}`}
-            disabled={!actionable}
-            onClick={() => onTap?.(card.id)}
+            disabled={!actionable&&!targeting}
+            onClick={() => {if(!targeting)onTap?.(card.id);}}
             key={card.id}
           >
             <OriginalImage
@@ -667,22 +670,25 @@ function PlayerZoneLayout({
 function DiscardPileModal({
   owner,
   cards,
-  onClose,
+  onClose,targeting,onSwitch,
 }: {
   owner: ZoneOwner;
   cards: readonly GameCard[];
   onClose: () => void;
+  targeting?: BoardChoiceHudState|null;
+  onSwitch: (owner:ZoneOwner)=>void;
 }) {
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
   const closeButton = useRef<HTMLButtonElement | null>(null);
+  const panel=useRef<HTMLElement|null>(null);
 
   useEffect(() => {
     setPortalRoot(document.body);
   }, []);
 
   useEffect(() => {
-    closeButton.current?.focus();
-  }, [portalRoot]);
+    if(targeting)panel.current?.focus();else closeButton.current?.focus();
+  }, [portalRoot,Boolean(targeting)]);
 
   if (!portalRoot) return null;
   const newestFirst = [...cards].reverse();
@@ -692,28 +698,35 @@ function DiscardPileModal({
     <div
       className={styles.discardModalBackdrop}
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (!targeting&&event.target === event.currentTarget) onClose();
       }}
     >
       <section
+        ref={panel}
+        tabIndex={-1}
+        onKeyDown={event=>{if(!targeting||event.key!=="Tab")return;const nodes=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),[tabindex="0"]')).filter(el=>el.tabIndex>=0);if(!nodes.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&(document.activeElement===first||document.activeElement===event.currentTarget)){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}}
         className={styles.discardModal}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         data-zone-kind="discard-browser"
         data-zone-owner={owner}
+        data-discard-targeting={Boolean(targeting)}
       >
         <header className={styles.discardModalHeader}>
           <div>
             <span>{owner === "player" ? "YOUR CARDS" : "OPPONENT CARDS"}</span>
             <h2 id={titleId}>DISCARD PILE</h2>
             <p>{cards.length} card{cards.length === 1 ? "" : "s"} • newest first</p>
+            {targeting&&<div className={styles.discardTargetSource}>{targeting.sourceCard&&<span data-target-source-proxy={targeting.sourceId} data-zone-kind="target-source" data-card-id={targeting.sourceCard.id} tabIndex={0}><CardToken card={targeting.sourceCard}/></span>}<p role="status">{targeting.sourceName} · {targeting.prompt}</p></div>}
+            {targeting&&targeting.discardOwners&&targeting.discardOwners.length>1&&<div className={styles.discardTargetTabs}>{targeting.discardOwners.map(side=><button type="button" key={side} aria-pressed={side===owner} onClick={()=>onSwitch(side)}>{side==="player"?"Your pile":"Opponent pile"}</button>)}</div>}
           </div>
           <button
             ref={closeButton}
             type="button"
             className={styles.discardModalClose}
             onClick={onClose}
+            disabled={Boolean(targeting)}
             aria-label="Close discard pile"
           >
             <LucideIcon name="x" size={20}/>
@@ -740,6 +753,7 @@ function DiscardPileModal({
             </figure>
           ))}
         </div>
+        {targeting&&<footer className={styles.discardTargetFooter}>{targeting.error&&<p role="alert">{targeting.error}</p>}{targeting.canBack&&<button type="button" disabled={targeting.busy} onClick={targeting.back}>Back</button>}{targeting.canDecline&&<button type="button" disabled={targeting.busy} onClick={targeting.decline}>Skip</button>}{targeting.canCancel&&<button type="button" disabled={targeting.busy} onClick={targeting.cancel}>Cancel</button>}<button type="button" disabled={targeting.busy||!targeting.canConfirm} onClick={targeting.confirm}>{targeting.confirmLabel??"Confirm targets"}</button></footer>}
       </section>
     </div>,
     portalRoot,
@@ -772,6 +786,18 @@ export function GameScreen({
   const [drawClock, setDrawClock] = useState(() => Date.now());
   const [energyRevealClock, setEnergyRevealClock] = useState(() => Date.now());
   const [openDiscardOwner, setOpenDiscardOwner] = useState<ZoneOwner | null>(null);
+  const targetingSession=useBoardChoiceHud();
+  const activeTargeting=presentationMode!=="replay"&&targetingSession&&targetingSession.matchId===match?.id?targetingSession:null;
+  const discardTargeting=activeTargeting?.targetKind==="discard-pile-cards"?activeTargeting:null;
+  const previousDiscard=useRef<{id:string;owner:ZoneOwner|null}|null>(null);
+  const discardTargetId=activeTargeting?.id??"";
+  useEffect(()=>{
+    if(!discardTargetId){if(previousDiscard.current){setOpenDiscardOwner(previousDiscard.current.owner);previousDiscard.current=null;}return;}
+    if(previousDiscard.current?.id!==discardTargetId){if(!previousDiscard.current)previousDiscard.current={id:discardTargetId,owner:openDiscardOwner};else previousDiscard.current.id=discardTargetId;}
+    const owners=discardTargeting?.discardOwners??[];
+    if(!owners.length&&openDiscardOwner)setOpenDiscardOwner(null);
+    else if(owners.length&&(!openDiscardOwner||!owners.includes(openDiscardOwner)))setOpenDiscardOwner(owners[0]);
+  },[discardTargetId,discardTargeting?.discardOwners,openDiscardOwner]);
   const [slammingCardIds, setSlammingCardIds] = useState<ReadonlySet<string>>(() => new Set());
   const previousBoardSnapshot = useRef<{
     matchId: string;
@@ -897,8 +923,9 @@ export function GameScreen({
     return () => window.clearTimeout(timeout);
   }, [match?.id, match?.version, turnStartState?.drawReadyAt]);
 
-  const closeDiscard = () => setOpenDiscardOwner(null);
+  const closeDiscard = () => {if(!discardTargeting)setOpenDiscardOwner(null);};
   const openDiscard = (owner: ZoneOwner) => {
+    if(activeTargeting&&(!discardTargeting||!discardTargeting.discardOwners?.includes(owner)))return;
     if (!zoneState[owner].discardCards.length) return;
     window.dispatchEvent(new Event(CARD_PREVIEW_CLEAR_EVENT));
     setOpenDiscardOwner(owner);
@@ -907,14 +934,14 @@ export function GameScreen({
   useEffect(() => {
     if (!onExit && !openDiscardOwner) return;
     const exitOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape"||event.defaultPrevented||discardTargeting) return;
       event.preventDefault();
       if (openDiscardOwner) closeDiscard();
       else onExit?.();
     };
     window.addEventListener("keydown", exitOnEscape);
     return () => window.removeEventListener("keydown", exitOnEscape);
-  }, [onExit, openDiscardOwner]);
+  }, [onExit, openDiscardOwner,discardTargeting]);
 
   useEffect(() => {
     if (openDiscardOwner && !zoneState[openDiscardOwner].discardCards.length) {
@@ -999,6 +1026,8 @@ export function GameScreen({
           owner={openDiscardOwner}
           cards={openDiscardCards}
           onClose={closeDiscard}
+          targeting={discardTargeting}
+          onSwitch={openDiscard}
         />
       ) : null}
     </>

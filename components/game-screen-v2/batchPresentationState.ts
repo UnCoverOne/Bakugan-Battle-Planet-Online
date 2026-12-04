@@ -1,6 +1,7 @@
 import type {MatchState,PendingEffect,MatchLogEntry} from "../../lib/game";
 import type {RuleObject} from "../../lib/rules/model";
 import type {ChoiceKind} from "../../lib/rules/choices";
+import {playerCanSelectRollTarget} from "../../lib/rolling";
 
 export type BatchStatus="pending"|"resolving"|"decision"|"resolved"|"negated";
 export type BatchTerminal={id:string;effect:PendingEffect;status:"resolved"|"negated";index:number;logId:string};
@@ -34,13 +35,13 @@ export function batchEffectStatus(match:MatchState,effect:PendingEffect):BatchSt
     ||match.pendingEffectDamageResume?.sourceEffectId===effect.id&&Boolean(match.revealedFlip))return "decision";
   return typed.status==="resolving"||match.pendingCoinFlip?.sourceEffectId===effect.id||match.pendingEffectDamageResume?.sourceEffectId===effect.id?"resolving":"pending";
 }
-const boardKinds=new Set<ChoiceKind>(["batch-object","hero","evo","energy","bakugan","core","card"]);
+import {TARGET_KINDS as boardKinds} from "./targetingState";
 export type BatchTargeting="normal"|"board"|"batch";
 export function batchTargeting(match:MatchState,playerId:string|undefined,mode:"live"|"replay",activeKind?:ChoiceKind):BatchTargeting{
   if(mode==="replay"||!playerId)return "normal";
   if(activeKind==="batch-object")return "batch";
   if(activeKind&&boardKinds.has(activeKind))return "board";
-  if((match.phase==="target"&&match.priority===playerId)||(match.pendingReroll?.playerId===playerId&&!match.pendingReroll.targetCell))return "board";
+  if(playerCanSelectRollTarget(match,playerId)||(match.pendingReroll?.playerId===playerId&&!match.pendingReroll.targetCell))return "board";
   // During the initial render before the choice HUD publishes, keep the full
   // sequence available for any imminent Batch selection.
   const field=match.pendingChoice?.schema.fields.find(f=>f.chooserId===playerId&&boardKinds.has(f.kind)&&!match.pendingChoice?.answers[playerId]);

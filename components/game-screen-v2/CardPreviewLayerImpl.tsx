@@ -35,7 +35,7 @@ const CARD_PREVIEW_CLEAR_EVENT = "bbp-card-preview-clear";
  */
 export function previewElementFromFocusTarget(target: EventTarget | null): PreviewElement | null {
   const element = previewElementFromTarget(target);
-  if (!element || element.closest('[data-zone-kind="hand"]')) return null;
+  if (!element || element.closest('[data-zone-kind="hand"]')&&!element.closest("[data-target-valid=true]")) return null;
   return element;
 }
 
@@ -141,8 +141,15 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
       clearPreview();
     };
 
+    let touchInspectTimer:number|null=null;
+    let touchOrigin:{x:number;y:number}|null=null;
+    const cancelTouchInspect=()=>{if(touchInspectTimer!==null)window.clearTimeout(touchInspectTimer);touchInspectTimer=null;touchOrigin=null;};
+    const onTouchMove=(event:PointerEvent)=>{if(touchOrigin&&Math.hypot(event.clientX-touchOrigin.x,event.clientY-touchOrigin.y)>10)cancelTouchInspect();};
     const onPointerDown = (event: PointerEvent) => {
       if (event.pointerType !== "touch"||inPreview(event.target)) return;
+      cancelTouchInspect();
+      const candidate=event.target instanceof Element?event.target.closest("[data-target-candidate]"):null;
+      if(candidate){const element=previewElementFromTarget(event.target);setPointerTarget(null);touchOrigin={x:event.clientX,y:event.clientY};if(element)touchInspectTimer=window.setTimeout(()=>{touchInspectTimer=null;setPointerTarget(element);},450);return;}
       // Touch devices have no persistent hover target. Keep the tapped card as
       // the inspection target until the player taps another card or UI area.
       setPointerTarget(previewElementFromTarget(event.target));
@@ -195,6 +202,7 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
     const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"&&ownership.current.targetId&&!document.querySelector("dialog[open]:modal,[role=dialog][aria-modal=true]")){event.preventDefault();event.stopPropagation();clearAllTargets();}};
     document.addEventListener("keydown",escape,true);
     document.addEventListener("pointerdown", onPointerDown, { passive: true });
+    document.addEventListener("pointermove",onTouchMove,{passive:true});document.addEventListener("pointerup",cancelTouchInspect);document.addEventListener("pointercancel",cancelTouchInspect);
     document.addEventListener("pointerover", onPointerOver, { passive: true });
     document.addEventListener("pointerout", onPointerOut, { passive: true });
     document.addEventListener("focusin", onFocusIn);
@@ -210,6 +218,7 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
       cancelPendingFrame();
       ownership.current = clearCardPreviewTarget(ownership.current);
       document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("pointermove",onTouchMove);document.removeEventListener("pointerup",cancelTouchInspect);document.removeEventListener("pointercancel",cancelTouchInspect);cancelTouchInspect();
       document.removeEventListener("pointerover", onPointerOver);
       document.removeEventListener("pointerout", onPointerOut);
       document.removeEventListener("focusin", onFocusIn);

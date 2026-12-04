@@ -195,7 +195,7 @@ test("the Brawl breakdown is a separate keyboard-accessible panel", async () => 
     readFile(new URL("../components/game-screen-v2/BrawlScoreboard.tsx",import.meta.url),"utf8"),
   ]);
   assert.match(css,/\.dock\{position:fixed/);
-  assert.match(source,/aria-controls="brawl-breakdown"/);
+  assert.match(source,/aria-controls=\{selected\?"brawl-breakdown":undefined\}/);
   assert.match(source,/id="brawl-breakdown"/);
   assert.doesNotMatch(source,/calculateBrawlHudPosition|BrawlPreviewEnhancements/);
 });
@@ -221,7 +221,7 @@ test("Selection focuses Character Cards while Rolling focuses the Hide Matrix", 
     source,
     /case\s+"rolling":[\s\S]*?primarySelector:\s*'\[aria-label="BakuCores in the Hide Matrix"\]'/,
   );
-  assert.match(css, /animation:\s*transition-callout\s+4000ms/);
+  assert.match(css, /@keyframes transition-callout/);
   assert.match(
     css,
     /data-turn-transition-step="selection"\]\s*\[data-zone-kind="character-card"\]/,

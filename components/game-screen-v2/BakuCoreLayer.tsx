@@ -8,7 +8,6 @@ import {
   useMemo,
   useState,
   type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import {useReducedMotion} from "../application/useReducedMotion";
@@ -28,6 +27,9 @@ import { coreTransferDestination } from "./bakuCorePresentationState";
 import { writeCoordinatedMatch } from "./MatchStateCoordinator";
 import { RollResultLayer } from "./RollResultLayer";
 import styles from "./BakuCoreLayer.module.css";
+import {TargetingLayer} from "./TargetingLayer";
+import type {ChoiceField} from "../../lib/rules/choices";
+import {useBoardChoiceHud} from "./boardChoiceHud";
 import actionStyles from "./MatchHudLayer.module.css";
 import { matchCommandHeaders, readMatchStore } from "./matchStore";
 import {
@@ -416,14 +418,15 @@ export function BakuCoreLayer({
     ?? match?.players[0];
   const actorId = playerId ?? localPlayer?.id;
   const oppositePerspective = playerUsesOppositeMatrixPerspective(match, actorId);
-  const selectable = !readOnly && playerCanSelectRollTarget(match, actorId);
+  const activeChoice=useBoardChoiceHud();
+  const selectable = !readOnly && !activeChoice && !match?.pendingChoice && playerCanSelectRollTarget(match, actorId);
   const availableCells = useMemo(
     () => new Set(availableRollTargets(match).map((placement) => placement.cell)),
     [match],
   );
   const selectReady = rollTargetCanConfirm(match, actorId, selectedCoreCell);
   const rollReady = playerCanConfirmRoll(match, actorId);
-  const primaryAction = readOnly ? null : selectReady ? "select" : rollReady ? "roll" : null;
+  const primaryAction = readOnly||activeChoice||match?.pendingChoice ? null : selectReady ? "select" : rollReady ? "roll" : null;
   const deferredSet = new Set(deferredCoreCells);
   const transferringSet = new Set(transferringCoreCells);
   const preparedTransferCells = [...new Set([...deferredCoreCells, ...transferringCoreCells])];
@@ -502,14 +505,12 @@ export function BakuCoreLayer({
     setSelectedCoreCell((current) => current === cell ? "" : cell);
   };
 
-  const coreKeyDown = (event: ReactKeyboardEvent<SVGGElement>, cell: string) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    toggleCore(cell);
-  };
+  const rollField=useMemo<ChoiceField|null>(()=>selectable&&match&&actorId?{id:"coreCell",kind:"core",label:"Select a roll target",chooserId:actorId,visibility:"secret-until-reveal",timing:"announce",minimum:1,maximum:1,required:true,options:availableRollTargets(match).map(placement=>({id:placement.cell,label:placement.revealed?placement.core.name:"Face-down "+placement.core.type+" BakuCore"}))}:null,[selectable,match,actorId]);
+  const rollSelection=useMemo(()=>selectedCoreCell?[selectedCoreCell]:[],[selectedCoreCell]);
 
   return (
     <>
+      {rollField&&match&&actorId&&<TargetingLayer session={{id:match.id+":roll:"+match.turn+":"+actorId,field:rollField,selected:rollSelection,sourceId:match.pendingReroll?.bakuganId??match.selected[actorId]??"",sourceKind:"bakugan",busy,toggle:toggleCore}}/>}
       {targets.matrixRegion && createPortal(
         <>
           <svg
@@ -536,12 +537,11 @@ export function BakuCoreLayer({
                   tabIndex={canSelect ? 0 : undefined}
                   aria-pressed={canSelect ? selected : undefined}
                   aria-label={`${revealed ? placement.core.name : `Face-down ${placement.core.type} BakuCore`}${canSelect ? ", select as roll target" : ""}`}
-                  onClick={() => toggleCore(placement.cell)}
-                  onKeyDown={(event) => coreKeyDown(event, placement.cell)}
+
                 >
                   <title>{revealed ? placement.core.name : `Face-down ${placement.core.type} BakuCore`}</title>
                   <image
-                    className={`${styles.matrixCore} ${canSelect ? styles.matrixCoreSelectable : ""} ${selected ? styles.matrixCoreSelected : ""} ${playerLanded ? styles.matrixCorePlayerLanded : ""} ${opponentLanded ? styles.matrixCoreOpponentLanded : ""}`}
+                    className={`${styles.matrixCore} ${canSelect ? styles.matrixCoreSelectable : ""} ${playerLanded ? styles.matrixCorePlayerLanded : ""} ${opponentLanded ? styles.matrixCoreOpponentLanded : ""}`}
                     href={revealed ? placement.core.art : CORE_BACK_ART[placement.core.type]}
                     x={position.x - MATRIX_CORE_SIZE / 2}
                     y={position.y - MATRIX_CORE_SIZE / 2}

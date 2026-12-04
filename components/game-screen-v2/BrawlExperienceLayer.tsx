@@ -4,6 +4,7 @@ import {useBakuCorePresentation} from "./BakuCorePresentation";
 import {useMatchSelector} from "./matchStore";
 import {BrawlScoreboard} from "./BrawlScoreboard";
 import {BatchPresentation} from "./BatchPresentation";
+import {TargetObservationLayer} from "./TargetObservationLayer";
 
 type BrawlExperienceLayerProps={
   match?:MatchState|null;playerId?:string;presentationMode?:"live"|"replay";playbackRate?:number;
@@ -19,5 +20,6 @@ export function BrawlExperienceLayer({match:replayMatch,playerId:replayPlayerId,
   return <>
     <BrawlScoreboard match={match} playerId={playerId} rollPresentationPending={rollPresentationPending} presentationMode={presentationMode}/>
     <BatchPresentation key={match.id+":"+match.gameNumber+":"+presentationMode} match={match} playerId={playerId} presentationMode={presentationMode} playbackRate={rate}/>
+    <TargetObservationLayer match={match} mode={presentationMode} playbackRate={rate}/>
   </>;
 }

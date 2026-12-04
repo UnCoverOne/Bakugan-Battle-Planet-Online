@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { MatchState } from "../../lib/game";
 import { useBakuCorePresentation } from "./BakuCorePresentation";
-import { batchHudShouldRender, brawlIsEngaged } from "./brawlState";
+import { brawlIsEngaged } from "./brawlState";
 import { useMatchSelector } from "./matchStore";
 import { PhaseTransitionStepIcon } from "./PhaseTransitionStepIcon";
 import {
@@ -97,14 +97,14 @@ function transitionPlan(
     case "power":
       return {
         hint: "Compare B-Power, play cards, and pass priority when ready.",
-        primarySelector: '[aria-label^="Active Brawl statistics"]',
+        primarySelector: '[data-brawl-scoreboard="true"]',
         secondarySelector: '[aria-label="Available player actions"]',
       };
     case "victor": {
       const winnerOwner = ownerForPlayer(match, localPlayerId, match?.brawlWinner ?? "");
       return {
         hint: "Resolve Victor abilities before the Damage step begins.",
-        primarySelector: `[aria-label^="Active Brawl statistics"] [data-owner="${winnerOwner}"]`,
+        primarySelector: `[data-brawl-scoreboard="true"] [data-owner="${winnerOwner}"]`,
         secondarySelector: '[data-zone-kind="batch"]',
       };
     }
@@ -235,7 +235,7 @@ export function PhaseTransitionLayer({ match }: { match: MatchState | null }) {
   const transitionBlocked = phaseTransitionIsBlocked(
     rollResultOpen || rollPresentationPending,
     brawlIsEngaged(match),
-    Boolean(match?.batch.length && batchHudShouldRender(match)),
+    Boolean(match?.batch.length),
   );
 
   useEffect(() => {

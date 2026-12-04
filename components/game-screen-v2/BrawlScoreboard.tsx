@@ -7,6 +7,7 @@ import {CardToken} from "../cards/CardToken";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {brawlCombatants,brawlStanding,brawlVictorStat,type BrawlCombatantView,type BrawlContribution,type BrawlSourceRow,type BrawlStanding} from "./brawlState";
 import styles from "./BrawlScoreboard.module.css";
+import {useBoardChoiceHud} from "./boardChoiceHud";
 
 const statTokens={power:"[B]",damage:"[Damage Rating]",frost:"[FrostStrike]",shadow:"[ShadowStrike]",double:"[DoubleStrike]"} as const;
 function Symbol({token}:{token:string}){return <GameSymbol token={token} className={styles.symbol}/>;}
@@ -60,7 +61,8 @@ export function BrawlScoreboard({match,playerId,rollPresentationPending,presenta
   const returnFocus=useRef<HTMLElement|null>(null);
   const active=!rollPresentationPending&&views.length===2;
   const scope=match.id+":"+match.gameNumber+":"+match.turn+":"+views.map(v=>v.bakuganId).join("|");
-  const targeting=presentationMode==="live"&&Boolean(match.pendingReroll||match.pendingChoice?.schema.fields.some(f=>f.chooserId===(playerId??match.players[0]?.id)&&f.kind==="core"));
+  const targetSession=useBoardChoiceHud();
+  const targeting=presentationMode==="live"&&Boolean(match.pendingReroll||targetSession?.matchId===match.id||match.pendingChoice?.schema.fields.some(f=>f.chooserId===(playerId??match.players[0]?.id)&&f.kind==="core"));
   useEffect(()=>{
     const query=window.matchMedia("(max-width: 760px), (max-height: 500px)");
     const update=()=>{setCompact(query.matches);setSelected(null);};
