@@ -23,7 +23,7 @@ export function GameMenuHud({completed=false,administrator=false,undoAvailable,o
   completedRef.current=completed;
   const trigger=useRef<HTMLButtonElement>(null),drawer=useRef<HTMLDialogElement>(null),closeButton=useRef<HTMLButtonElement>(null),concedeButton=useRef<HTMLButtonElement>(null);
   const {open:settingsOpen,openSettings}=useSettingsMenu();
-  useLayoutEffect(()=>{if(settingsOpen)setOpen(false);},[settingsOpen]);
+  useLayoutEffect(()=>{if(settingsOpen||completed)setOpen(false);},[settingsOpen,completed]);
   useLayoutEffect(()=>{
     const dialog=drawer.current;if(!open||!dialog)return;
     const previous=document.body.style.overflow;
@@ -72,7 +72,7 @@ export function GameMenuHud({completed=false,administrator=false,undoAvailable,o
       </header>
       <div className={styles.content}>
         <div className={styles.group} role="group" aria-label="Gameplay">
-          <button type="button" className={styles.row} disabled={busy} onClick={close}><LucideIcon name="play"/>Resume Match</button>
+          <button type="button" className={styles.row} disabled={busy} onClick={close}><LucideIcon name="play"/>{completed?"Close Menu":"Resume Match"}</button>
           {!completed&&<button ref={concedeButton} type="button" className={styles.row} data-danger="true" disabled={busy} onClick={()=>void action(onConcede,{confirm:true})}><LucideIcon name="flag"/>{busy?"Working…":"Concede"}</button>}
         </div>
         {(trainingAdmin||canDownload)&&<div className={styles.group} role="group" aria-label="Administration">

@@ -75,7 +75,7 @@ export function DeckInspectionLayer() {
   const snapshot = useMatchSelector((state) => state);
   const match = snapshot.match;
   const playerId = snapshot.playerId ?? match?.players[0]?.id;
-  const pending = match?.pendingChoice;
+  const pending = match?.phase==="result"?undefined:match?.pendingChoice;
   const deckField = useMemo(() => (
     renderableDeckInspectionField(pending?.schema.fields, playerId)
   ), [pending, playerId]);

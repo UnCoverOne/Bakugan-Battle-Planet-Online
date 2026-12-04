@@ -8,6 +8,7 @@ import { PhaseTransitionStepIcon } from "./PhaseTransitionStepIcon";
 import { useEffect, useRef, useState } from "react";
 import { cardChoiceSpec, fusionActivationRequirements, type CardChoices, type MatchState, type PlayerState } from "../../lib/game";
 import { cardEnergyPaymentState } from "../../lib/cardPayment";
+import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import { drawStepIsPending } from "../../lib/turnStart";
 import {
   compactMatchHudSlots,
@@ -105,7 +106,7 @@ export function MatchHudLayer({
   onPlayFlip,
   onSkipFlip,
   onSelectCharacter,
-  onExit,
+  onExit,resultReady=true,
 }: {
   match: MatchState | null;
   playerId?: string;
@@ -130,6 +131,7 @@ export function MatchHudLayer({
   onSkipFlip: MatchActionHandler;
   onSelectCharacter: SelectCharacterHandler;
   onExit: MatchActionHandler;
+  resultReady?:boolean;
 }) {
   const { profile } = useAppFields(["profile"]);
   const hudProfiles=useHudProfiles(match?.id);
@@ -195,15 +197,15 @@ export function MatchHudLayer({
     ...baseActions,
     select: baseActions.select || characterSelectionReady,
   };
-  const activeBoardChoice = boardChoice
+  const activeBoardChoice = match.phase!=="result"&&boardChoice
     && boardChoice.matchId === match.id
     && boardChoice.playerId === player.id
     ? boardChoice
     : null;
-  const actionSlots = activeBoardChoice
+  const actionSlots = match.phase==="result" ? [null,"exit" as const] : activeBoardChoice
     ? [activeBoardChoice.canCancel ? "cancel-choice" as const : null, "confirm-choice" as const]
     : optionalHandEnergize ? ["skip-energize" as const, "discard" as const] : compactMatchHudSlots(actions);
-  const displayedError = activeBoardChoice?.error || error;
+  const displayedError = match.phase==="result"?"":activeBoardChoice?.error || error;
   const fusionRequirements = fusionActivationRequirements(match, player.id, selectedCharacterId)
     .filter((requirement) => requirement.legal);
   const selectedFusionRequirement = fusionRequirements.find((requirement) => requirement.id === fusionRequirementId)
@@ -316,9 +318,9 @@ export function MatchHudLayer({
     onClick: () => void;
   }> = {
     exit: {
-      label: "Exit",
-      active: true,
-      onClick: () => void run(onExit),
+      label: "View Result",
+      active: resultReady,
+      onClick: () => void onExit(),
     },
     "draw-card": {
       label: "Draw",
@@ -391,8 +393,8 @@ export function MatchHudLayer({
     },
   };
 
-  const prompt = activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.phase==="result"?"Game complete":match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
-  const abilityLocked=Boolean(activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
+  const prompt = match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
+  const abilityLocked=Boolean(match.phase==="result"||activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
   const fusionIds=new Set(abilityLocked?[]:fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
   const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;
   return (<>
@@ -406,7 +408,7 @@ export function MatchHudLayer({
         {actionSlots.map((action,slotIndex)=><div className={styles.actionSlot} data-slot={slotIndex===0?"secondary":"primary"} key={slotIndex}>
           {action==="cancel-choice"?<ActionButton action={action} label="Cancel Card" busy={activeBoardChoice?.busy??false} onClick={()=>activeBoardChoice?.cancel()}/>:
           action==="confirm-choice"?<ActionButton action={action} label={activeBoardChoice?.busy?"Locking…":activeBoardChoice?.confirmLabel??"Confirm targets"} active={Boolean(activeBoardChoice?.canConfirm)} busy={activeBoardChoice?.busy??false} disabled={!activeBoardChoice?.canConfirm} onClick={()=>activeBoardChoice?.confirm()}/>:
-          action?<ActionButton action={action} label={actionConfig[action].label} active={actionConfig[action].active} busy={busy} disabled={["play-card","energize-card","discard","select","fuse"].includes(action)&&!actionConfig[action].active} onClick={actionConfig[action].onClick}/>:null}
+          action?<ActionButton action={action} label={actionConfig[action].label} active={actionConfig[action].active} busy={busy} disabled={(action==="exit"&&!resultReady)||(["play-card","energize-card","discard","select","fuse"].includes(action)&&!actionConfig[action].active)} onClick={actionConfig[action].onClick}/>:null}
         </div>)}
       </div>
     </section>

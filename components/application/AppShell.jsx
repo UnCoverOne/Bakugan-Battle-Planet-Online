@@ -68,7 +68,7 @@ export function AppShell({ children }) {
         {!immersiveMatch && <SiteNavigation onLogout={logout} />}
         {!isOnline && <p role="status">Offline: network features are unavailable.</p>}
         <main id="main-content">{children}</main>
-        {accountPrompt && !authUser && !isAccountRequiredPage(pathname) && <GuestAccountPrompt reason={accountPrompt}
+        {accountPrompt && !(pathname==="/play/match"&&accountPrompt==="match-complete") && !authUser && !isAccountRequiredPage(pathname) && <GuestAccountPrompt reason={accountPrompt}
           onLogin={() => requestAccountAccess("login", true)}
           onRegister={() => requestAccountAccess("signup", true)}
           onDismiss={dismissAccountPrompt} />}

@@ -21,7 +21,6 @@ import {
   withOpponentAiRecoveryDiagnostic,
 } from "../../lib/opponentAiCanAct";
 import { canUndoLatest } from "../../lib/undo";
-import { isCompletedSeriesResult } from "../../lib/match-result-navigation";
 import { loadLocalReplayHistory } from "../../lib/replay-local-store";
 import { flushLocalReplayJournalAndWait } from "../../lib/replay-journal";
 import {
@@ -49,8 +48,8 @@ import hudLayout from "./PersistentGameplayHud.module.css";
 import { GameScreen } from "./GameScreen";
 import { MatchHudLayer } from "./MatchHudLayer";
 import { PhaseTransitionLayer } from "./PhaseTransitionLayer";
-import { writeCoordinatedMatch } from "./MatchStateCoordinator";
-import { finalizeCompletedMatchExit, matchCommandHeaders, readMatchStore, matchRuntimeGeneration, useMatchSelector } from "./matchStore";
+import { writeCoordinatedMatch,useMatchEndWindow } from "./MatchStateCoordinator";
+import { matchCommandHeaders, readMatchStore, matchRuntimeGeneration, useMatchSelector } from "./matchStore";
 import { SelectionInteractionLayer } from "./SelectionInteractionLayer";
 import { TieBreakLayer } from "./TieBreakLayer";
 import { TurnProgressTracker } from "./TurnProgressTracker";
@@ -150,7 +149,8 @@ function opponentAiFailureMetadata(cause: unknown) {
 
 export function GameplayClient() {
   const router = useRouter();
-  const { authUser, nextSeriesGame } = useAppFields(["authUser", "nextSeriesGame"]);
+  const { authUser } = useAppFields(["authUser"]);
+  const matchEnd=useMatchEndWindow();
   const administrator = accountIsAdministrator(authUser);
   const storedState = useMatchSelector((state): StoredGameScreenState => {
     return {
@@ -1068,17 +1068,6 @@ export function GameplayClient() {
 
   const exit = () => router.push("/play/lobby");
 
-  const exitCompletedMatch = () => {
-    const match = readMatchStore().match;
-    if (!match || match.phase !== "result") return;
-    if (!isCompletedSeriesResult(match)) {
-      void Promise.resolve(nextSeriesGame()).then(()=>router.replace("/play/lobby"));
-      return;
-    }
-    finalizeCompletedMatchExit();
-    router.replace("/play/result?seriesId="+encodeURIComponent(match.id)+"&fresh=1");
-  };
-
   if (storedState.route === "match") {
     const completed = storedState.match?.phase === "result";
     const placementActive = storedState.match != null
@@ -1106,7 +1095,7 @@ export function GameplayClient() {
         <GameScreen
           match={storedState.match}
           playerId={storedState.playerId}
-          onExit={storedState.match?.phase === "result" ? exitCompletedMatch : exit}
+          onExit={completed ? undefined : exit}
           onDrawCard={completed ? undefined : drawCard}
           onTapEnergyCard={completed ? undefined : tapEnergy}
         />
@@ -1152,7 +1141,8 @@ export function GameplayClient() {
           onPlayFlip={playFlip}
           onSkipFlip={skipFlip}
           onSelectCharacter={selectCharacter}
-          onExit={exitCompletedMatch}
+          onExit={matchEnd.reopen}
+          resultReady={matchEnd.ready}
           />
         <GameMenuHud
           completed={completed}

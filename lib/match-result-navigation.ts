@@ -71,3 +71,23 @@ export function completedMatchKey(match: MatchResultSnapshot | null | undefined)
   return `${match.id}-${match.gameNumber}`;
 }
 
+
+/** A verified completed result belonging to the lobby's previous series can
+ * remain mounted after the server advances the lobby back to preparation.
+ * Never use an unrelated or unfinished snapshot as a terminal battlefield. */
+export function canRetainCompletedBattlefield(match:MatchResultSnapshot|null|undefined,previousSeriesId:string|null|undefined){
+  return Boolean(previousSeriesId&&match?.id===previousSeriesId&&isCompletedSeriesResult(match));
+}
+export type MatchEndView={
+  key:string;complete:boolean;outcome:"victory"|"defeat"|"draw"|"cancelled"|"abandoned"|"unknown";
+  reason:string;score:readonly [number|null,number|null];gameNumber:number;format?:string;
+};
+export function matchEndView(match:MatchResultSnapshot|null|undefined,playerId:string|undefined,opponentId:string|undefined):MatchEndView|null{
+  if(!match||match.phase!=="result"||(!match.winner&&!match.seriesEnd))return null;
+  const complete=isCompletedSeriesResult(match);
+  const end=complete?match.seriesEnd:undefined;
+  const winner=end?end.winnerId:match.winner;
+  const outcome=end&&end.outcome!=="winner"?end.outcome:winner&&playerId&&opponentId&&(winner===playerId||winner===opponentId)?winner===playerId?"victory":"defeat":"unknown";
+  const score=(id:string|undefined)=>{const n=id?match.series?.[id]:undefined;return typeof n==="number"&&Number.isInteger(n)&&n>=0?n:null;};
+  return {key:match.id+":"+match.gameNumber,complete,outcome,reason:(end?.reason??match.resultReason??"").trim(),score:[score(playerId),score(opponentId)],gameNumber:match.gameNumber,format:match.format};
+}

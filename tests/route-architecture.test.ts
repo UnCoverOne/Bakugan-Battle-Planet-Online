@@ -89,7 +89,7 @@ test("completed-series result guards distinguish intermissions and invalid snaps
   assert.equal(isCompletedSeriesResult({ ...result, phase: "power" }), false);
 });
 
-test("both completed-match exits share a guarded terminal route and result rendering fails safely", () => {
+test("the match end window owns the guarded terminal route and result rendering fails safely", () => {
   const coordinator = source("components/game-screen-v2/MatchStateCoordinator.tsx");
   const gameplay = source("components/game-screen-v2/GameplayClient.tsx");
   const store = source("components/game-screen-v2/matchStore.ts");
@@ -97,7 +97,8 @@ test("both completed-match exits share a guarded terminal route and result rende
   const routes = source("app/(workspace)/play/page.tsx");
 
   assert.match(coordinator, /finalizeCompletedMatchExit\(\)/);
-  assert.match(gameplay, /finalizeCompletedMatchExit\(\)/);
+  assert.doesNotMatch(gameplay, /finalizeCompletedMatchExit\(\)|nextSeriesGame\(/);
+  assert.match(gameplay, /onExit=\{matchEnd.reopen\}/);
   assert.match(store, /isCompletedSeriesResult\(snapshot\.match\)/);
   assert.match(store, /matchRuntimeGeneration/);
   assert.match(store, /writeStorage\(localStorage, ROUTE_KEY, "result"\)/);

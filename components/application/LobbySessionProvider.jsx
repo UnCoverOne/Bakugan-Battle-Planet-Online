@@ -2,7 +2,7 @@
 import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {usePathname,useRouter} from "next/navigation";
 import {shouldEnterStartedSeries} from "../../lib/lobby-client-routing";
-import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
+import {isCompletedSeriesResult,canRetainCompletedBattlefield} from "../../lib/match-result-navigation";
 import {useAppFields} from "./AppProvider";
 import {registerIdentityPreflight,readControllerCache,writeControllerCache,removeControllerCache} from "../../lib/identity-transition";
 import {readMatchStore} from "../game-screen-v2/matchStore";
@@ -73,7 +73,10 @@ export function LobbySessionProvider({children}){
     const installed=appRef.current.match?.id;
     if(installed&&installed!==next?.lobby.currentSeriesId&&installed!==next?.lobby.previousSeriesId)appRef.current.clearManagedMatch(installed);
     const ended=prior?.lobby.currentSeriesId;
-    if(ended && (result.status==="none" || next?.lobby.previousSeriesId===ended && !next.lobby.currentSeriesId) && ["/play/match","/play/lobby"].includes(pathRef.current))router.replace("/play/result?seriesId="+encodeURIComponent(ended)+"&fresh=1");
+    const retainFinal=pathRef.current==="/play/match"&&prior?.membership.id===next?.membership.id&&!next?.lobby.currentSeriesId&&(canRetainCompletedBattlefield(appRef.current.match,next?.lobby.previousSeriesId)||Boolean(appRef.current.match?.id===ended&&canRetainCompletedBattlefield(readMatchStore().match,next?.lobby.previousSeriesId)));
+    // Do not navigate away from an observed final battlefield. If recovery
+    // has no matching final snapshot, the durable result route remains the fallback.
+    if(!retainFinal&&ended && (result.status==="none" || next?.lobby.previousSeriesId===ended && !next.lobby.currentSeriesId) && ["/play/match","/play/lobby"].includes(pathRef.current))router.replace("/play/result?seriesId="+encodeURIComponent(ended)+"&fresh=1");
     else if(shouldEnterStartedSeries(pathRef.current,seriesOf(old),seriesOf(result)))router.push("/play/match");
     return result;
   },[router]);
@@ -207,6 +210,14 @@ export function LobbySessionProvider({children}){
     window.addEventListener("bbp-match-session-replaced",replaced);
     return ()=>window.removeEventListener("bbp-match-session-replaced",replaced);
   },[refresh]);
+  const finalizeTrainingResult=useCallback(async(seriesId)=>{
+    const generation=epoch.current;
+    await flushTraining();
+    if(checkpoint.current?.seriesId===seriesId)await flushTraining();
+    if(generation!==epoch.current)throw Error("Lobby identity changed.");
+    const saved=checkpoint.current;
+    if(saved?.seriesId===seriesId)throw Error("Could not save the training result. Please retry.");
+  },[flushTraining]);
   const returnToLobby=useCallback(async()=>{const generation=epoch.current;await flushTraining();if(generation===epoch.current)router.push("/play/lobby");},[flushTraining,router]);
   const returnToGame=useCallback(()=>router.push("/play/match"),[router]);
   const recoverResult=useCallback(async()=>{
@@ -215,7 +226,7 @@ export function LobbySessionProvider({children}){
     const response=await command({action:"recover-result",membershipId:current.membership.id,seriesId});
     return response.result;
   },[command]);
-  const value=useMemo(()=>({recovery,error,unavailable,busy,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,returnToLobby,returnToGame,recoverResult}),
-    [recovery,error,unavailable,busy,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,returnToLobby,returnToGame,recoverResult]);
+  const value=useMemo(()=>({recovery,error,unavailable,busy,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,finalizeTrainingResult,returnToLobby,returnToGame,recoverResult}),
+    [recovery,error,unavailable,busy,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,finalizeTrainingResult,returnToLobby,returnToGame,recoverResult]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

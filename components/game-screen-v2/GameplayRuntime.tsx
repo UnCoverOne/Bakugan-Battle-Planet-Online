@@ -25,17 +25,18 @@ import { ViewportStabilityGuard } from "./ViewportStabilityGuard";
 export function GameplayRuntime() {
   return (
     <BakuCorePresentationProvider>
-      <MatchStateCoordinator />
-      <ViewportStabilityGuard />
-      <GameplayClient />
-      <GameplayCardPresentationLayer />
-      <DrawAnimationLayer />
-      <DiscardFlipAnimationLayer />
-      <BrawlExperienceLayer />
-      <AlternateWinPresentationLayer />
-      <DeckInspectionLayer />
-      <ChoiceQueueLayer />
-      <GameplaySoundLayer />
+      <MatchStateCoordinator>
+        <ViewportStabilityGuard />
+        <GameplayClient />
+        <GameplayCardPresentationLayer />
+        <DrawAnimationLayer />
+        <DiscardFlipAnimationLayer />
+        <BrawlExperienceLayer />
+        <AlternateWinPresentationLayer />
+        <DeckInspectionLayer />
+        <ChoiceQueueLayer />
+        <GameplaySoundLayer />
+      </MatchStateCoordinator>
     </BakuCorePresentationProvider>
   );
 }
