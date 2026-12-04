@@ -36,6 +36,9 @@ jobs:
       - name: TypeScript diagnostics
         if: always()
         run: npx tsc --noEmit --pretty false
+      - name: Gameplay preview and communication regression tests
+        if: always()
+        run: npm run test:preview
       - name: Test
         if: always()
         run: npm test

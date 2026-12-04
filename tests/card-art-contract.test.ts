@@ -56,7 +56,8 @@ test("card-art presentation keeps the compact readable Flip fallback", () => {
   assert.match(component, /isFlipCardType\(cardType\)/);
   assert.match(css, /data-card-art-presentation="readable"/);
   assert.match(css, /data-card-art-kind="flip"/);
-  assert.match(css, /rotate:\s*-90deg/);
+  assert.match(component, /rotate: isFlip \? `\$\{cardArtworkRotation\(cardType\)\}deg`/);
+  assert.doesNotMatch(css, /rotate:\s*-90deg|rotate\(-90deg\)/);
   assert.match(css, /scale:\s*0\.7142857143/);
 });
 

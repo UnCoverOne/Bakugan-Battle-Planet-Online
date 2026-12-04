@@ -139,7 +139,8 @@ test("Inspector artwork, responsive tabs, printings, zoom and focus controls use
   assert.match(css, /@media\(max-width: 900px\)/);
   assert.match(css, /overflow-y: auto/);
   assert.match(css, /touch-action: pan-y/);
-  assert.match(modal, /dataUi !== "inspector-art-zoom"/);
+  assert.match(modal, /stack\[stack.length-1\]!==panel/);
+  assert.match(view, /Edit illustration/);
   for (const route of [compendium, collection]) {
     assert.match(route, /onPrintingChange/);
     assert.doesNotMatch(route, /rules=\{ruleReferences\}|rulings=\{PUBLISHED_RULINGS\}/);

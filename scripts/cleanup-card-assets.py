@@ -101,6 +101,9 @@ def find_unused(repo: Path, keep: set[str]) -> tuple[list[Path], int, set[str]]:
         if not path.is_file():
             continue
         relative = path.relative_to(root).as_posix()
+        # Generated illustrations are pruned by the deterministic generator.
+        if relative.startswith("illustration/"):
+            continue
         if relative in keep or path.name in keep:
             continue
         if relative not in references:

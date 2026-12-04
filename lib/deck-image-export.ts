@@ -1,6 +1,6 @@
 import { BAKUGAN, CORES, type DeckRecord } from "./data";
 import { fingerprintedAsset } from "./assets";
-import { cardArtSource, isFlipCardType } from "./content/card-art";
+import { cardArtSource, isFlipCardType, cardArtworkRotation } from "./content/card-art";
 import { deckExportFilename, groupedDeckCards } from "./deck-presentation";
 import { preferredCardPrinting, preferredCorePrinting } from "./deck-printings";
 import type { Core } from "./game";
@@ -74,7 +74,7 @@ function drawContainedImage(
     const drawHeight = image.naturalHeight * scale;
     context.save();
     context.translate(x + width / 2, y + height / 2);
-    context.rotate(-Math.PI / 2);
+    context.rotate(cardArtworkRotation("Flip") * Math.PI / 180);
     context.drawImage(image, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
     context.restore();
     return;
