@@ -42,6 +42,8 @@ export function CardArt({
       data-card-art-presentation={presentation}
       onError={(event) => {
         if (!event.currentTarget.src.includes(CARD_ART_PLACEHOLDER)) {
+          event.currentTarget.style.rotate="0deg";
+          event.currentTarget.dataset.cardArtKind="standard";
           event.currentTarget.src = fingerprintedAsset(CARD_ART_PLACEHOLDER);
         }
         onError?.(event);

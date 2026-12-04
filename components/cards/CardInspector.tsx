@@ -22,6 +22,9 @@ import { MotionValue } from "../design-system/MotionValue";
 import { BakuganRollingStat, bakuganRollingValues } from "./BakuganRollingStats";
 import { ResponsiveCardImage } from "./ResponsiveCardImage";
 import { InspectorModal } from "./InspectorModal";
+import { IllustrationCropEditor } from "./IllustrationCropEditor";
+import { CardArt } from "./CardArt";
+import { useAppFields } from "../application/AppProvider";
 import styles from "./CardInspector.module.css";
 
 type SharedProps = {
@@ -256,6 +259,8 @@ export function CardInspector(props: InspectorProps) {
   const [localPrinting, setLocalPrinting] = useState(printingId || defaultPrinting);
   const [fusionFace, setFusionFace] = useState<"a" | "b">(card?.fusionFace === "b" ? "b" : "a");
   const [zoom, setZoom] = useState(false);
+  const [cropEditing,setCropEditing]=useState(false);
+  const {authUser}=useAppFields(["authUser"]);
   const zoomTrigger = useRef<HTMLElement | null>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
@@ -373,6 +378,7 @@ export function CardInspector(props: InspectorProps) {
       </div>
       <div className={styles.headerActions}>
         {onEdit && <button type="button" onClick={onEdit}>Edit Card</button>}
+        {authUser?.roles?.includes("administrator")&&displayedCard?.hasProvidedScan&&<button type="button" onClick={()=>setCropEditing(true)}><LucideIcon name="pencil" size={16}/> Edit illustration</button>}
         {onManageRestriction && <button type="button" onClick={onManageRestriction}>Manage restriction</button>}
         {onShare && <button type="button" onClick={onShare} aria-label={"Copy link to " + label}
           title="Copy link">Share</button>}
@@ -464,9 +470,9 @@ export function CardInspector(props: InspectorProps) {
         <button type="button" onClick={() => setZoom(false)} aria-label="Close enlarged artwork">Close</button>
       </div>
       <div className={styles.zoomImage}>
-        {displayedCard && <OriginalImage src={cardArtSource(displayedCard, "full")}
+        {displayedCard && <CardArt src={cardArtSource(displayedCard, "full")} cardType={displayedCard.type} presentation="readable"
           alt={label} width="720" height="1008" />}
         {displayedCore && <BakuCoreArt core={displayedCore} alt={label} />}
       </div>
-    </InspectorModal>}</>;
+    </InspectorModal>}{cropEditing&&displayedCard&&authUser?.roles?.includes("administrator")&&<IllustrationCropEditor key={displayedCard.catalogId} card={displayedCard} onClose={()=>setCropEditing(false)}/>}</>;
 }

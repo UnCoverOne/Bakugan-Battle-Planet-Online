@@ -34,7 +34,7 @@ button:has(> img.image[data-responsive-card-presentation="tile"][data-card-art-k
 }
 
 
-div:has(> img.image[data-responsive-card-presentation="inspector"][data-card-art-kind="flip"]) {
+*:is(div,button):has(> img.image[data-responsive-card-presentation="inspector"][data-card-art-kind="flip"]) {
   position: relative;
   width: min(100%, 504px);
   aspect-ratio: 500 / 359;
@@ -43,7 +43,7 @@ div:has(> img.image[data-responsive-card-presentation="inspector"][data-card-art
   overflow: hidden;
 }
 
-div:has(> img.image[data-responsive-card-presentation="inspector"][data-card-art-kind="flip"])
+*:is(div,button):has(> img.image[data-responsive-card-presentation="inspector"][data-card-art-kind="flip"])
   > img.image[data-responsive-card-presentation="inspector"][data-card-art-kind="flip"] {
   position: absolute;
   top: 50%;

@@ -1,3 +1,5 @@
 .token{display:block;position:relative;width:100%;isolation:isolate;overflow:hidden;background:var(--bb-panel,#15202d);color:var(--bb-text,#e6ecf2)}
 .token .image{position:absolute;max-width:none;max-height:none;translate:-50% -50%;object-fit:fill;clip-path:none!important;border-radius:0!important;transform-origin:center}
 .fallback{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:1.2em}
+
+.generated{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;clip-path:none!important;border-radius:0!important}

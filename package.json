@@ -46,7 +46,8 @@
     "test:quarantine": "node scripts/run-regression-tests.mjs --quarantined",
     "check:palette": "node scripts/check-design-palette.mjs",
     "audit:lobby": "node scripts/audit-lobby-retirement.mjs",
-    "inspect:lobby-cutover": "node scripts/inspect-lobby-cutover.mjs"
+    "inspect:lobby-cutover": "node scripts/inspect-lobby-cutover.mjs",
+    "assets:illustrations": "node --import tsx scripts/generate-card-illustrations.mts"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",

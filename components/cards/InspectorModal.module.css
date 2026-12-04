@@ -8,7 +8,7 @@
   padding: var(--space-5);
   background: rgba(0, 5, 8, .82);
 }
-.backdrop:has([data-ui="inspector-art-zoom"]) { z-index: 1400; }
+.backdrop:has([data-ui="inspector-art-zoom"]), .backdrop:has([data-ui="inspector-illustration-crop"]) { z-index: 1400; }
 .panel {
   position: relative;
   min-width: 0;
