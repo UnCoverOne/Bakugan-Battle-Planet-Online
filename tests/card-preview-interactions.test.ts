@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const brawlCss = readFileSync(
-  new URL("../components/game-screen-v2/BrawlExperienceLayer.module.css", import.meta.url),
+  new URL("../components/game-screen-v2/BatchPresentation.module.css", import.meta.url),
   "utf8",
 );
 const previewLayerSource = readFileSync(

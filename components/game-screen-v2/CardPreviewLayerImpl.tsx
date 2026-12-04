@@ -107,8 +107,9 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
   }, [cancelPendingFrame, clearPreview]);
 
   const reconcileTargets = useCallback(() => {
-    if (pointerElement.current && !pointerElement.current.isConnected) pointerElement.current = null;
-    if (focusElement.current && !focusElement.current.isConnected) focusElement.current = null;
+    const unavailable=(element:PreviewElement|null)=>Boolean(element&&(!element.isConnected||element.closest('[data-batch-pass-through="true"],[data-batch-terminal="true"]')));
+    if (unavailable(pointerElement.current)) pointerElement.current = null;
+    if (unavailable(focusElement.current)) focusElement.current = null;
     const activeElement = pointerElement.current ?? focusElement.current;
     requestPreview(activeElement
       ? describePreviewElement(matchRef.current, activeElement, tokenForElement(activeElement))
@@ -184,12 +185,12 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
         mutationFrame = 0;
         synchronizeDiscardCardTypes(matchRef.current, document);
         if (
-          (pointerElement.current && !pointerElement.current.isConnected)
-          || (focusElement.current && !focusElement.current.isConnected)
+          (pointerElement.current && (!pointerElement.current.isConnected||pointerElement.current.closest('[data-batch-pass-through="true"],[data-batch-terminal="true"]')))
+          || (focusElement.current && (!focusElement.current.isConnected||focusElement.current.closest('[data-batch-pass-through="true"],[data-batch-terminal="true"]')))
         ) reconcileTargets();
       });
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributes:true, attributeFilter:["data-batch-pass-through","data-batch-terminal"] });
 
     const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"&&ownership.current.targetId&&!document.querySelector("dialog[open]:modal,[role=dialog][aria-modal=true]")){event.preventDefault();event.stopPropagation();clearAllTargets();}};
     document.addEventListener("keydown",escape,true);

@@ -1,0 +1,152 @@
+"use client";
+import {Fragment,useLayoutEffect,useRef,useState,type CSSProperties} from "react";
+import type {MatchState,PendingEffect} from "../../lib/game";
+import {BAKUGAN_HEX_CLIP,BAKUGAN_HEX_WIDTH,BAKUGAN_HEX_HEIGHT} from "../../lib/content/card-illustration";
+import {CardToken} from "../cards/CardToken";
+import {LucideIcon} from "../design-system/LucideIcon";
+import {useBoardChoiceHud} from "./boardChoiceHud";
+import {batchSnapshot,batchDepartures,batchEffectStatus,batchEffectIsPublic,batchTargeting,batchTokenLabel,type BatchSnapshot,type BatchTerminal,type BatchStatus} from "./batchPresentationState";
+import styles from "./BatchPresentation.module.css";
+
+type BatchItem={effect:PendingEffect;status:BatchStatus;terminal:boolean};
+const motionAllowed=()=>!window.matchMedia("(prefers-reduced-motion: reduce)").matches&&!document.documentElement.hasAttribute("data-viewport-changing");
+function Token({item,local,next,blocked,remaining}:{item:BatchItem;local:boolean;next:boolean;blocked:boolean;remaining:number}){
+  const {effect,status,terminal}=item;
+  const visible=batchEffectIsPublic(effect);
+  const label=batchTokenLabel(effect,status,next);
+  const inspectable=!terminal&&visible;
+  return <figure className={styles.batchEffect} data-owner={local?"player":"opponent"} data-status={status}
+    data-next={next} data-batch-terminal={terminal?"true":undefined}
+    data-rule-object-id={terminal?undefined:effect.id} data-card-id={inspectable?effect.card.id:undefined}
+    role="img" aria-label={label} tabIndex={blocked||terminal||!visible?-1:0}>
+    <div className={styles.tokenBody}>
+      {remaining>0&&<div className={styles.stack} aria-hidden="true"><span/><span/></div>}
+      {next&&status==="pending"&&<span className={styles.next} aria-hidden="true"><LucideIcon name="chevron-down" size={18}/></span>}
+      <div className={styles.frame} style={{clipPath:BAKUGAN_HEX_CLIP,aspectRatio:BAKUGAN_HEX_WIDTH+" / "+BAKUGAN_HEX_HEIGHT}}>
+        {visible?<CardToken card={effect.card} className={styles.art}/>:<span className={styles.hiddenArt}><LucideIcon name="lock" size={24}/></span>}
+      </div>
+      {(effect.kind!=="card"||effect.alternateWin)&&<span className={styles.kind} aria-hidden="true">
+        {effect.kind==="trigger"&&<LucideIcon name="zap" size={15}/>}
+        {effect.kind==="copy"&&<LucideIcon name="copy" size={15}/>}
+        {effect.alternateWin&&<LucideIcon name="lock" size={15}/>}
+      </span>}
+      {status!=="pending"&&<span className={styles.status} aria-hidden="true">
+        {status==="resolving"?<LucideIcon name="loader-circle" size={22}/>:status==="decision"?<LucideIcon name="circle-help" size={22}/>:status==="resolved"?<LucideIcon name="check" size={22}/>:<LucideIcon name="circle-slash" size={22}/>}
+      </span>}
+      {remaining>0&&<span className={styles.count} aria-label={remaining+" additional effects"}>+{remaining}</span>}
+    </div>
+  </figure>;
+}
+
+export function BatchPresentation({match,playerId,presentationMode,playbackRate}:{match:MatchState;playerId?:string;presentationMode:"live"|"replay";playbackRate:number}){
+  const localId=playerId??match.players[0]?.id;
+  const boardChoice=useBoardChoiceHud();
+  const activeKind=boardChoice?.matchId===match.id&&boardChoice.playerId===localId?boardChoice.targetKind:undefined;
+  const targeting=batchTargeting(match,localId,presentationMode,activeKind);
+  const blocked=targeting==="board";
+  const [collapsed,setCollapsed]=useState(false);
+  const [departures,setDepartures]=useState<BatchTerminal[]>([]);
+  const previous=useRef<BatchSnapshot|null>(null);
+  const scroller=useRef<HTMLDivElement>(null);
+  const root=useRef<HTMLElement>(null);
+  const oldRects=useRef(new Map<string,DOMRect>());
+  const pendingEntries=useRef(new Set<string>());
+  const timers=useRef(new Map<string,number>());
+  const running=useRef(new Map<string,Animation>());
+  const lastLayout=useRef("");
+  const firstRender=useRef(true);
+  const snapshot=batchSnapshot(match);
+  const live=snapshot.effects;
+  const effectiveCollapsed=collapsed&&targeting!=="batch";
+  const prevSnapshot=previous.current;
+  const forward=Boolean(prevSnapshot&&snapshot.version>prevSnapshot.version&&(presentationMode!=="replay"||snapshot.version===prevSnapshot.version+1));
+  const newExits=prevSnapshot?batchDepartures(prevSnapshot,snapshot,presentationMode):[];
+  // Match snapshots, not DOM removals, determine the transition. Do not animate
+  // the initial mount, backward seeks, undo or unknown legacy outcomes.
+  useLayoutEffect(()=>{
+    const prev=previous.current;previous.current=snapshot;
+    if(!prev||prev.scope!==snapshot.scope){pendingEntries.current.clear();return;}
+    if(snapshot.version===prev.version)return;
+    const forward=snapshot.version>prev.version&&(presentationMode!=="replay"||snapshot.version===prev.version+1);
+    if(!forward){
+      pendingEntries.current.clear();
+      for(const timer of timers.current.values())clearTimeout(timer);
+      timers.current.clear();setDepartures([]);return;
+    }
+    const before=new Set(prev.effects.map(e=>e.id)),now=new Set(live.map(e=>e.id));
+    pendingEntries.current=new Set(live.filter(e=>!before.has(e.id)).map(e=>e.id));
+    const completed=batchDepartures(prev,snapshot,presentationMode);
+    for(const exit of completed){
+      const existing=timers.current.get(exit.id);if(existing)clearTimeout(existing);
+      timers.current.set(exit.id,window.setTimeout(()=>{
+        timers.current.delete(exit.id);setDepartures(items=>items.filter(item=>item.id!==exit.id));
+      },motionAllowed()?420/playbackRate:100));
+    }
+    setDepartures(items=>[...items.filter(e=>!now.has(e.id)&&!completed.some(c=>c.id===e.id)),...completed]);
+  },[match,presentationMode,playbackRate]);
+  useLayoutEffect(()=>()=>{for(const t of timers.current.values())clearTimeout(t);for(const anim of running.current.values())anim.cancel();timers.current.clear();running.current.clear();},[]);
+  const activeIds=new Set(live.map(e=>e.id));
+  const exits=(prevSnapshot&&snapshot.version!==prevSnapshot.version&&!forward?[]:[...departures.filter(e=>!newExits.some(n=>n.id===e.id)),...newExits]).filter(e=>!activeIds.has(e.id));
+  const items:BatchItem[]=live.map(effect=>({effect,status:batchEffectStatus(match,effect),terminal:false}));
+  if(targeting!=="batch"){
+    for(const exit of [...exits].sort((a,b)=>a.index-b.index))items.splice(Math.min(exit.index,items.length),0,{effect:exit.effect,status:exit.status,terminal:true});
+  }
+  // A collapsed top token completes its terminal animation before revealing
+  // the next item. During an active Batch choice all live targets are shown.
+  const topExit=items.find(item=>item.terminal&&exits.some(exit=>exit.id===item.effect.id&&exit.index===0));
+  const shown=effectiveCollapsed?(topExit?[topExit]:live.length?[items.find(item=>!item.terminal)!]:items.slice(0,1)):items;
+  const nextId=live[0]?.id;
+  const layoutSignature=shown.map(item=>item.effect.id).join("|");
+  useLayoutEffect(()=>{
+    const el=scroller.current;
+    if(!el){oldRects.current.clear();firstRender.current=true;pendingEntries.current.clear();return;}
+    const layout=String(effectiveCollapsed)+":"+targeting;
+    const switched=lastLayout.current!==layout;
+    lastLayout.current=layout;
+    const frames=Array.from(el.querySelectorAll<HTMLElement>("[data-batch-layout-id]"));
+    const nextRects=new Map<string,DOMRect>();
+    // Keep the new top item visible, not the most recently hovered item.
+    if(!effectiveCollapsed&&nextId&&pendingEntries.current.has(nextId))el.scrollLeft=0;
+    // Capture final, untransformed positions and do not restart an animation on
+    // unrelated match renders (for example during a resolving choice).
+    for(const animation of running.current.values())animation.cancel();
+    running.current.clear();
+    for(const frame of frames){
+      const id=frame.dataset.batchLayoutId!,rect=frame.getBoundingClientRect();
+      nextRects.set(id,rect);
+      const old=oldRects.current.get(id);
+      const entering=pendingEntries.current.has(id);
+      if((!firstRender.current||entering)&&(!switched||entering)&&motionAllowed()&&typeof frame.animate==="function"){
+        const dx=old?old.left-rect.left:0;
+        const dy=old?old.top-rect.top:0;
+        if(entering||Math.abs(dx)>.5||Math.abs(dy)>.5){
+          const local=frame.dataset.owner==="player";
+          const animation=frame.animate(entering
+            ?[{transform:`translateY(${local?54:-54}px)`,opacity:0},{transform:"translateY(0)",opacity:1}]
+            :[{transform:`translate(${dx}px,${dy}px)`},{transform:"translate(0,0)"}],
+          {duration:300/playbackRate,easing:"cubic-bezier(.2,.8,.2,1)"});
+          running.current.set(id,animation);
+          animation.onfinish=()=>{if(running.current.get(id)===animation)running.current.delete(id);};
+        }
+      }
+    }
+    oldRects.current=nextRects;pendingEntries.current.clear();firstRender.current=false;
+  },[layoutSignature,effectiveCollapsed,targeting,playbackRate,nextId]);
+  // An inspection focus cannot continue to obstruct a board target.
+  useLayoutEffect(()=>{
+    if(blocked&&root.current?.contains(document.activeElement)&&document.activeElement instanceof HTMLElement)document.activeElement.blur();
+  },[blocked]);
+  if(!shown.length)return null;
+  return <aside ref={root} id="active-batch-hud" className={styles.batchHud} aria-label={live.length+" effects in the Batch"} data-zone-kind="batch" data-batch-presentation="true" data-batch-pass-through={blocked?"true":undefined} data-collapsed={effectiveCollapsed}
+    style={{"--batch-motion":`${420/playbackRate}ms`,"--batch-hex":BAKUGAN_HEX_CLIP} as CSSProperties}>
+    <div ref={scroller} id="batch-token-sequence" className={styles.batchRow} aria-label="Resolution order, left to right" role="group">
+      {shown.map((item,index)=><Fragment key={item.effect.id}>
+        <div className={styles.slot} data-batch-layout-id={item.effect.id} data-owner={item.effect.controllerId===localId?"player":"opponent"}>
+          <Token item={item} local={item.effect.controllerId===localId} next={!item.terminal&&item.effect.id===nextId} blocked={blocked} remaining={effectiveCollapsed&&!item.terminal?Math.max(0,live.length-1):0}/>
+        </div>
+        {index<shown.length-1&&<span className={styles.arrow} aria-hidden="true"><LucideIcon name="arrow-right" size={17}/></span>}
+      </Fragment>)}
+    </div>
+    {live.length>0&&<button type="button" className={styles.collapse} disabled={blocked||targeting==="batch"} aria-label={effectiveCollapsed?"Expand Batch":"Collapse Batch"} title={effectiveCollapsed?"Expand Batch":"Collapse Batch"} aria-controls="batch-token-sequence" aria-expanded={!effectiveCollapsed} onClick={()=>setCollapsed(v=>!v)}><LucideIcon name={effectiveCollapsed?"chevron-up":"chevron-down"} size={19}/></button>}
+  </aside>;
+}

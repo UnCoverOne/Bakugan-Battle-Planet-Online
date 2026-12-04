@@ -20,13 +20,12 @@ import {
   selectRollTarget,
 } from "../lib/rolling";
 import {
-  batchHudShouldRender,
   brawlCombatants,
   brawlIsEngaged,
-  brawlRollLabel,
+  brawlRollView,
 } from "../components/game-screen-v2/brawlState";
 import { turnProgressSnapshot } from "../components/game-screen-v2/turnProgressState";
-import { calculateBrawlHudPosition } from "../components/game-screen-v2/brawlHudPosition";
+import { batchTargeting } from "../components/game-screen-v2/batchPresentationState";
 
 function roll(
   playerId: string,
@@ -129,12 +128,12 @@ test("the Batch HUD yields the Hide Matrix while a Reroll target is required", (
     resumeStepLabel: "Brawl Phase • Power Step",
   };
 
-  assert.equal(batchHudShouldRender(match), false);
+  assert.equal(batchTargeting(match,match.players[0].id,"live"), "board");
   match.phase = "power";
-  assert.equal(batchHudShouldRender(match), false, "pending target selection owns the Hide Matrix even before phase synchronization");
+  assert.equal(batchTargeting(match,match.players[0].id,"live"), "board", "pending target selection owns the Hide Matrix even before phase synchronization");
   match.phase = "reroll";
   match.pendingReroll.targetCell = match.placements[0]?.cell ?? "h3-3";
-  assert.equal(batchHudShouldRender(match), true);
+  assert.equal(batchTargeting(match,match.players[0].id,"live"), "normal");
 });
 
 test("the Brawl Preview keeps both selected Bakugan visible when one roll misses", () => {
@@ -145,11 +144,12 @@ test("the Brawl Preview keeps both selected Bakugan visible when one roll misses
   assert.equal(views.length, 2);
   assert.equal(views[0].participating, true);
   assert.equal(views[1].participating, false);
-  assert.equal(views[1].rollResult, "miss-closed");
-  assert.equal(views[1].rollLabel, "MISS • CLOSED");
+  assert.equal(views[1].roll.result, "miss-closed");
+  assert.equal(views[1].roll.label, "Closed");
   assert.equal(views[1].power, 0);
   assert.equal(views[1].damage, 0);
-  assert.match(views[1].modifiers[0], /Missed and remained closed/);
+  assert.equal(views[1].statsAvailable, false);
+  assert.ok(views[1].sources.some(row=>row.source.kind==="system"&&row.source.label==="Closed — not participating"));
 });
 
 test("the Brawl Preview persists through Victor and closes when Damage begins", () => {
@@ -162,11 +162,13 @@ test("contested Brawls still expose two active combatants and descriptive roll l
   const views = brawlCombatants(previewMatch("power", false), "player");
   assert.equal(views.length, 2);
   assert.ok(views.every((view) => view.participating));
-  assert.equal(brawlRollLabel("intended-core"), "OPEN • INTENDED CORE");
-  assert.equal(brawlRollLabel("path-intercept"), "OPEN • PATH INTERCEPT");
+  const match=previewMatch("power",false);
+  const outcome=match.rolls.player;
+  assert.match(brawlRollView({...outcome,result:"intended-core",cores:["a"]}).note,/Hit target/);
+  assert.match(brawlRollView({...outcome,result:"path-intercept",cores:["a"]}).note,/Path interception/);
 });
 
-test("the Bakugan Effects Tooltip includes only Hero effects applied to that Bakugan", () => {
+test("the Brawl ledger represents actual Hero sources without empty contributions", () => {
   const match = previewMatch("power", false);
   const player = match.players[0];
   const strata = CARDS.find((card) => card.catalogId === "br-80");
@@ -180,31 +182,22 @@ test("the Bakugan Effects Tooltip includes only Hero effects applied to that Bak
   ];
 
   const view = brawlCombatants(match, player.id)[0];
-  assert.ok(view.effects.some((effect) => effect.startsWith("Dan Kouzo:")));
-  assert.ok(view.effects.every((effect) => !effect.startsWith("Strata:")));
-  assert.ok(view.effects.every((effect) => !effect.startsWith("Lia:")));
+  assert.ok(view.statsAvailable);
+  for(const row of view.sources){
+    if(row.source.kind==="card"&&player.heroes.some(hero=>hero.id===row.source.id))assert.ok(row.contributions.length>0);
+  }
+  assert.ok(!view.sources.some(row=>row.source.kind==="card"&&row.source.id==="strata-in-play"&&row.contributions.some(c=>c.kind==="modifier"&&c.amount===0)));
 });
 
-test("the larger Brawl Preview uses a floating hover window for Effects and Modifiers", async () => {
-  const css = await readFile(
-    new URL("../components/game-screen-v2/BrawlPreviewEnhancements.module.css", import.meta.url),
-    "utf8",
-  );
-
-  assert.match(css, /max-width:\s*min\(32rem/);
-  assert.match(
-    css,
-    /article\s*>\s*div:first-child\s*>\s*div:last-child\s+strong\s*\{[\s\S]*?white-space:\s*normal;/,
-  );
-  assert.match(
-    css,
-    /article\s*>\s*div:nth-child\(3\)\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?visibility:\s*hidden;/,
-  );
-  assert.match(
-    css,
-    /article:hover\s*>\s*div:nth-child\(3\)\s*\{[\s\S]*?visibility:\s*visible;/,
-  );
-  assert.match(css, /\.brawlPreview::before\s*\{/);
+test("the Brawl breakdown is a separate keyboard-accessible panel", async () => {
+  const [css,source]=await Promise.all([
+    readFile(new URL("../components/game-screen-v2/BrawlScoreboard.module.css",import.meta.url),"utf8"),
+    readFile(new URL("../components/game-screen-v2/BrawlScoreboard.tsx",import.meta.url),"utf8"),
+  ]);
+  assert.match(css,/\.dock\{position:fixed/);
+  assert.match(source,/aria-controls="brawl-breakdown"/);
+  assert.match(source,/id="brawl-breakdown"/);
+  assert.doesNotMatch(source,/calculateBrawlHudPosition|BrawlPreviewEnhancements/);
 });
 
 test("Selection focuses Character Cards while Rolling focuses the Hide Matrix", async () => {
@@ -352,44 +345,9 @@ test("Rolling Step deadlines advance the player who still needs to act", () => {
 });
 
 
-test("desktop Brawl Preview uses the mobile vertical stat treatment without gold victor decoration", async () => {
-  const css = await readFile(
-    new URL("../components/game-screen-v2/BrawlPreviewEnhancements.module.css", import.meta.url),
-    "utf8",
-  );
-  const desktop = css.split("@media (max-width: 760px)")[0];
-  assert.match(
-    desktop,
-    /article\s*>\s*div:nth-child\(2\)\s*>\s*div\s*\{[\s\S]*?grid-template-rows:\s*auto minmax\(1\.9rem, 1fr\) auto;/,
-  );
-  assert.match(
-    desktop,
-    /div\[data-deciding="true"\]::after\s*\{[\s\S]*?content:\s*none;/,
-  );
-  assert.match(
-    desktop,
-    /div\[data-deciding="true"\]\s*>\s*strong\s*\{[\s\S]*?color:\s*#fff;[\s\S]*?text-shadow:\s*none;/,
-  );
-  assert.match(
-    desktop,
-    /article\[data-owner="opponent"\][\s\S]*?div\[data-deciding="true"\]\s*>\s*strong\s*\{[\s\S]*?color:\s*#ff5a4d;/,
-  );
-});
-
-test("Brawl Preview docking uses one capped width and keeps the handle at the viewport edge", () => {
-  const viewport = { left: 36, top: 20, width: 1440 };
-  const position = calculateBrawlHudPosition(
-    { left: 1120, top: 700, width: 300 },
-    viewport,
-    16,
-  );
-  assert.equal(position.maxWidth, 512, "the 32rem CSS cap is part of the positioning calculation");
-  assert.equal(
-    position.dockedLeft - position.maxWidth / 2,
-    viewport.left + viewport.width,
-    "the rendered preview begins exactly outside the viewport while its left handle remains visible",
-  );
-  assert.ok(position.left - position.maxWidth / 2 >= viewport.left + 12 + 32);
-  assert.ok(position.left + position.maxWidth / 2 <= viewport.left + viewport.width - 12);
-  assert.equal(position.top, 690);
+test("the side-mounted Brawl scoreboard remains within the gameplay viewport", async () => {
+  const css=await readFile(new URL("../components/game-screen-v2/BrawlScoreboard.module.css",import.meta.url),"utf8");
+  assert.match(css,/max-width:calc\(100vw - 12px\)/);
+  assert.match(css,/max-height:100%/);
+  assert.doesNotMatch(css,/clip-path|gold/);
 });

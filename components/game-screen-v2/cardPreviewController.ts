@@ -1,4 +1,5 @@
 import {publicBrawlCards} from "./brawlState";
+import {batchEffectIsPublic} from "./batchPresentationState";
 import {cardTimelineEntries} from "../../lib/chat";
 import {effectInteraction,type InteractionTarget,type PreviewOutcome} from "../../lib/gameplay-interactions";
 import type { CardType, Core, GameCard, MatchState } from "../../lib/game";
@@ -188,6 +189,7 @@ function detailsForCore(core: Core): CardPreviewDetails {
 }
 
 function zoneMetadata(element: Element): ZoneMetadata | null {
+  if(element.closest('[data-batch-pass-through="true"],[data-batch-terminal="true"]'))return null;
   const zone = element.closest("[data-zone-kind]");
   const zoneKind = zone ? elementData(zone, "zoneKind") : "";
   if (!zone || !isPreviewElement(zone) || !cardPreviewZoneAllowed(zoneKind)) return null;
@@ -259,7 +261,7 @@ function resolveCard(match: MatchState | null, element: PreviewElement, metadata
     if (byCatalog) return byCatalog;
   }
 
-  if (metadata.zoneKind !== "hero" && metadata.zoneKind !== "batch") return null;
+  if (metadata.zoneKind !== "hero") return null;
   const image = cardImage(element, metadata);
   const sourcePath = canonicalPreviewPath(imageSource(image));
   const label = image?.alt.trim().toLowerCase() ?? "";
@@ -317,13 +319,15 @@ export function describePreviewElement(
   if (!metadata || metadata.zoneKind === "bakucore") return null;
   const timeline=metadata.zoneKind==="event-log"?cardTimelineEntries(match).find(e=>e.id===elementData(element,"logId")):undefined;
   const batchEffect=metadata.zoneKind==="batch"?match?.batch.find(e=>e.id===elementData(element,"ruleObjectId")):undefined;
+  if(metadata.zoneKind==="batch"&&(!batchEffect||!batchEffectIsPublic(batchEffect)))return null;
   const interaction=timeline?.interaction??(match&&batchEffect?effectInteraction(match,batchEffect,"pending"):undefined);
   const card=timeline?.card??batchEffect?.card??resolveCard(match,element,metadata);
   if (!card || card.catalogId==="hidden") return null;
   const side = cardPreviewSideForZone(metadata.zoneKind, metadata.zoneOwner);
   const orientation = cardPreviewOrientation(card.type);
   const targets=interaction?.targets.map(describeInteractionTarget)??[];
-  const identity = [card.id,card.art,card.type,card.effect,side,orientation,interaction?.effectId,interaction?.status,JSON.stringify(targets)].join("\u0000");
+  const scopedText=batchEffect?.effect?.trim()||card.effect;
+  const identity = [card.id,card.art,card.type,scopedText,side,orientation,batchEffect?.id??interaction?.effectId,interaction?.status,JSON.stringify(targets)].join("\u0000");
   return {
     targetId: `${elementToken}:${identity}`,
     src: card.art,
@@ -332,7 +336,7 @@ export function describePreviewElement(
     orientation,
     previewKind: "card",
     cardType: card.type,
-    details: detailsForCard(card),
+    details: {...detailsForCard(card),effect:scopedText||detailsForCard(card).effect},
     targets,
     outcome:interaction?.status==="negated"?"negated":undefined,
     dock:metadata.zoneKind==="event-log"?"event-log":undefined,

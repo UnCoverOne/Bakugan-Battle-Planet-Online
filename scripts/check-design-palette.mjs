@@ -41,6 +41,7 @@ const targets = [
   "components/application/ConfirmationDialog.module.css",
   "components/game-screen-v2/GameMenuHud.module.css",
   "components/game-screen-v2/BrawlScoreboard.module.css",
+  "components/game-screen-v2/BatchPresentation.module.css",
   "components/social/MatchResultSocial.module.css",
 ];
 const errors = [];

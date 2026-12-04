@@ -213,29 +213,6 @@ export function batchTopEffect(match: MatchState | null | undefined) {
   return match?.batch.at(-1) ?? null;
 }
 
-/**
- * A resolving Reroll remains in the batch while its controller chooses a new
- * BakuCore target. Keep that modal HUD out of the way until targeting is done.
- */
-export function batchHudShouldRender(match: MatchState | null | undefined) {
-  return !Boolean(
-    match?.pendingReroll
-    && !match.pendingReroll.targetCell
-  );
-}
-
-export type EffectAnimationKind = "power" | "damage" | "draw" | "energy" | "negate" | "ability";
-
-export function effectAnimationKind(effect: PendingEffect): EffectAnimationKind {
-  const text = `${effect.card.name} ${effect.card.effect}`.toLowerCase();
-  if (/negate|cancel/.test(text)) return "negate";
-  if (/\[b\]|b-power|bpower|power/.test(text)) return "power";
-  if (/damage|double ?strike/.test(text)) return "damage";
-  if (/draw|discard|hand/.test(text)) return "draw";
-  if (/energy|energize|uncharg/.test(text)) return "energy";
-  return "ability";
-}
-
 export function powerStepStatus(match: MatchState | null | undefined) {
   return {
     active: match?.phase === "power",

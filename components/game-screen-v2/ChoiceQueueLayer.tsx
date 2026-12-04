@@ -271,6 +271,7 @@ export function ChoiceQueueLayer() {
       matchId: match.id,
       playerId,
       prompt: boardHudPrompt,
+      targetKind: activeBoardField?.kind,
       canCancel: canCancelBoardChoice,
       canConfirm: allFieldsComplete,
       busy,
@@ -282,6 +283,7 @@ export function ChoiceQueueLayer() {
     return () => clearBoardChoiceHud(boardHudId);
   }, [
     allFieldsComplete,
+    activeBoardField?.kind,
     boardHudActive,
     boardHudId,
     boardHudPrompt,
@@ -299,14 +301,22 @@ export function ChoiceQueueLayer() {
     if (!activeBoardField || busy || state.route !== "match") return;
     const selector = boardSelector(activeBoardField);
     if (!selector) return;
-    const legalIds = new Set(activeBoardField.options.map((option) => option.id));
-    const elements = Array.from(document.querySelectorAll<HTMLElement>(selector));
+    const legalIds = new Set(activeBoardField.options.filter(option=>!option.disabled).map((option) => option.id));
     const root = document.documentElement;
     root.dataset.choiceTargeting = "true";
     root.dataset.choiceTargetKind = activeBoardField.kind;
 
     const priorAttributes = new Map<HTMLElement, Record<string, string | null>>();
-    for (const element of elements) {
+    const markTargets=()=>{
+      for(const element of priorAttributes.keys()){
+        if(element.matches(selector)&&element.isConnected)continue;
+        delete element.dataset.choiceTargetCandidate;
+        delete element.dataset.choiceTargetValid;
+        delete element.dataset.choiceTargetId;
+        priorAttributes.delete(element);
+      }
+      for(const element of document.querySelectorAll<HTMLElement>(selector)){
+        if(priorAttributes.has(element))continue;
       priorAttributes.set(element, Object.fromEntries(
         ["role", "tabindex", "aria-pressed", "aria-label"].map((name) => [name, element.getAttribute(name)]),
       ));
@@ -323,7 +333,13 @@ export function ChoiceQueueLayer() {
         element.setAttribute("aria-pressed", selected ? "true" : "false");
         element.setAttribute("aria-label", `${option?.label ?? "Legal target"}${selected ? ", selected" : ""}`);
       }
-    }
+      }
+    };
+    markTargets();
+    // The collapsed Batch may expand after this effect runs. Mark any new
+    // instance elements without changing the existing selection/confirmation flow.
+    const batchObserver=activeBoardField.kind==="batch-object"?new MutationObserver(markTargets):null;
+    batchObserver?.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["data-rule-object-id"]});
 
     const activate = (target: EventTarget | null) => {
       const element = target instanceof Element
@@ -347,11 +363,12 @@ export function ChoiceQueueLayer() {
     document.addEventListener("click", click, true);
     document.addEventListener("keydown", keydown, true);
     return () => {
+      batchObserver?.disconnect();
       document.removeEventListener("click", click, true);
       document.removeEventListener("keydown", keydown, true);
       delete root.dataset.choiceTargeting;
       delete root.dataset.choiceTargetKind;
-      for (const element of elements) {
+      for (const element of priorAttributes.keys()) {
         delete element.dataset.choiceTargetCandidate;
         delete element.dataset.choiceTargetValid;
         delete element.dataset.choiceTargetId;

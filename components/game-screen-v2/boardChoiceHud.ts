@@ -7,6 +7,7 @@ export type BoardChoiceHudState = {
   matchId: string;
   playerId: string;
   prompt: string;
+  targetKind?: import("../../lib/rules/choices").ChoiceKind;
   canCancel: boolean;
   canConfirm: boolean;
   busy: boolean;
