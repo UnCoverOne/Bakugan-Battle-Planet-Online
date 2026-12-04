@@ -7,6 +7,7 @@ import { fingerprintedAsset } from "../../lib/assets";
 import {
   CARD_ART_PLACEHOLDER,
   isFlipCardType,
+  cardArtworkRotation,
   type CardArtPresentation,
 } from "../../lib/content/card-art";
 import styles from "./CardArt.module.css";
@@ -26,6 +27,7 @@ export function CardArt({
   presentation = "physical",
   className,
   onError,
+  style,
   ...props
 }: CardArtProps) {
   const isPlaceholder = src.includes(CARD_ART_PLACEHOLDER);
@@ -35,6 +37,7 @@ export function CardArt({
       {...props}
       className={[styles.image, className].filter(Boolean).join(" ")}
       src={fingerprintedAsset(src)}
+      style={{...style, rotate: isFlip ? `${cardArtworkRotation(cardType)}deg` : undefined}}
       data-card-art-kind={isFlip ? "flip" : "standard"}
       data-card-art-presentation={presentation}
       onError={(event) => {

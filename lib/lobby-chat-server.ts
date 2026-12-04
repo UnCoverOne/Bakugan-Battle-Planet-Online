@@ -37,13 +37,12 @@ export async function readLobbyChat(database:D1Database,identity:LobbyIdentity,m
   const summary=results[1].results?.[0] as {readThrough:number;latest:number;unread:number}|undefined;
   if(!summary)throw new AuthorizationError("Lobby membership ended.");
   const rows=(results[0].results??[]) as MessageRow[];
-  return {membershipId,lobbyId:seat.lobby_id,systemOnly:seat.mode==="training",
+  return {membershipId,lobbyId:seat.lobby_id,systemOnly:false,
     messages:rows.slice(0,PAGE_SIZE).reverse().map(row=>({id:row.sequence,kind:row.kind,playerId:row.membership_id,author:row.author,message:row.message,at:row.created_at})),
     hasOlder:rows.length>PAGE_SIZE,...summary};
 }
 export async function sendLobbyChat(database:D1Database,identity:LobbyIdentity,membershipId:string,commandId:string,raw:unknown,now=Date.now()) {
-  const seat=await seatFor(database,identity,membershipId,now);
-  if(seat.mode==="training")throw new AuthorizationError("Training chat displays system messages only.");
+  await seatFor(database,identity,membershipId,now);
   if(typeof raw!=="string"||raw.length>2000||!/^[A-Za-z0-9_-]{1,128}$/.test(commandId))throw new ValidationError("Invalid chat message.");
   const message=normalizeChatMessage(raw);
   if(!message)throw new ValidationError("Enter a chat message.");
@@ -54,7 +53,7 @@ export async function sendLobbyChat(database:D1Database,identity:LobbyIdentity,m
     try{
       await database.prepare(`INSERT INTO lobby_chat_messages(lobby_id,membership_id,kind,author,message,created_at,command_id)
         SELECT m.lobby_id,m.id,'chat',n.name,?,?,? FROM lobby_memberships m JOIN lobby_sessions l ON l.id=m.lobby_id
-        JOIN lobby_chat_member_names n ON n.id=m.id WHERE ${activePredicate} AND l.mode<>'training'
+        JOIN lobby_chat_member_names n ON n.id=m.id WHERE ${activePredicate}
         AND NOT EXISTS(SELECT 1 FROM lobby_chat_messages WHERE membership_id=m.id AND command_id=?)`)
         .bind(message,now,commandId,membershipId,key(identity),now,commandId).run();
     }catch(error){

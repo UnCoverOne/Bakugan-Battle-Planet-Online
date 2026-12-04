@@ -1,223 +1,53 @@
 "use client";
-
-import { LucideIcon } from "../design-system/LucideIcon";
-import { useLobbySession } from "../application/LobbySessionProvider";
-import { useLobbyChat } from "../application/LobbyChatProvider";
-import { LobbyChatPanel } from "../application/LobbyChatPanel";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { cardEventLogEntries, eventLogEntries, matchTimeLabel } from "../../lib/chat";
-import type { MatchState } from "../../lib/game";
-import { CardArt } from "../cards/CardArt";
-import { useMatchSelector } from "./matchStore";
-import {eventLogFilter} from "../../lib/settings-preferences";
-import batchStyles from "./BrawlExperienceLayer.module.css";
+import {LucideIcon} from "../design-system/LucideIcon";
+import {useLobbySession} from "../application/LobbySessionProvider";
+import {useLobbyChat} from "../application/LobbyChatProvider";
+import {LobbyChatPanel} from "../application/LobbyChatPanel";
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
+import {cardEventLogEntries,eventLogEntries} from "../../lib/chat";
+import {CardToken} from "../cards/CardToken";
+import {useMatchSelector} from "./matchStore";
+import {eventLogFilter,type EventLogFilter} from "../../lib/settings-preferences";
+import {GameplayUtilityWindow} from "./GameplayUtilityWindow";
 import styles from "./MatchCommunicationLayer.module.css";
 import hudStyles from "./PersistentGameplayHud.module.css";
 
-const EVENT_FILTERS = ["cards", "all", "game", "random", "system", "connection"] as const;
-type EventFilter = typeof EVENT_FILTERS[number];
-
-type CommunicationState = {
-  active: boolean;
-  match: MatchState | null;
-  playerId?: string;
-};
-
-function eventKindLabel(kind: string) {
-  if (kind === "connection") return "CONNECTION";
-  if (kind === "random") return "RANDOM";
-  if (kind === "system") return "SYSTEM";
-  return "GAME";
-}
-
-function cardEventActor(match: MatchState | null, playerId: string | undefined) {
-  return match?.players.find((player) => player.id === playerId)?.name ?? "Unknown player";
-}
-
-export function MatchCommunicationLayer({placement=false}:{placement?:boolean}={}) {
-  const lobby=useLobbySession(),lobbyChat=useLobbyChat();
-  const systemOnly=lobby.recovery?.lobby?.mode==="training";
-  const communication = useMatchSelector((state): CommunicationState => ({
-    active: state.route === "match",
-    match: state.match,
-    playerId: state.playerId,
-  }));
-  const [eventLogOpen, setEventLogOpen] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-  const preferredFilter=useMatchSelector(state=>eventLogFilter(state.settings.logDetail));
-  const [eventFilter, setEventFilter] = useState<EventFilter>(preferredFilter);
-  useEffect(()=>setEventFilter(preferredFilter),[preferredFilter]);
-  const eventScroll = useRef<HTMLDivElement | null>(null);
-  const eventDock = useRef<HTMLDivElement | null>(null);
-  const chatDock = useRef<HTMLDivElement | null>(null);
-  const communicationButtons = useRef<HTMLDivElement | null>(null);
-
-  const events = useMemo(
-    () => eventLogEntries(communication.match),
-    [communication.match],
-  );
-  const filteredEvents = useMemo(
-    () => eventFilter === "all" || eventFilter === "cards"
-      ? events
-      : events.filter((entry) => entry.kind === eventFilter),
-    [events, eventFilter],
-  );
-  const cardEvents = useMemo(
-    () => cardEventLogEntries(communication.match),
-    [communication.match],
-  );
-  const actorId = communication.playerId ?? communication.match?.players[0]?.id;
-
-  useEffect(() => {
-    if (!eventLogOpen) return;
-    const element = eventScroll.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, [eventLogOpen, eventFilter, filteredEvents.length, cardEvents.length]);
-
-  useEffect(() => {
-    if (!eventLogOpen && !chatOpen) return;
-
-    const closeOnOutsidePress = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (
-        communicationButtons.current?.contains(target)
-        || eventDock.current?.contains(target)
-        || chatDock.current?.contains(target)
-      ) return;
-      setEventLogOpen(false);
-      setChatOpen(false);
-    };
-
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector("dialog[open]:modal")) return;
-      setEventLogOpen(false); setChatOpen(false);
-      communicationButtons.current?.querySelector<HTMLButtonElement>(`button[aria-expanded="true"]`)?.focus();
-    };
-    document.addEventListener("keydown", onEscape);
-    document.addEventListener("pointerdown", closeOnOutsidePress);
-    return () => { document.removeEventListener("pointerdown", closeOnOutsidePress); document.removeEventListener("keydown", onEscape); };
-  }, [eventLogOpen, chatOpen]);
-
-  const toggleEventLog = () => {
-    const next = !eventLogOpen;
-    setEventLogOpen(next);
-    if (next) setChatOpen(false);
-  };
-
-  const toggleChat = () => {
-    const next = !chatOpen;
-    setChatOpen(next);
-    if (next) setEventLogOpen(false);
-  };
-
-  if (!communication.active || !communication.match || !actorId) return null;
-
-  return (
-    <>
-      <div
-        ref={communicationButtons}
-        className={`${hudStyles.utilityGroup}${placement?` ${styles.placementUtilities}`:""}`}
-        data-hud-region="lower"
-        aria-label="Match communication controls"
-      >
-        <button
-          type="button"
-          className={hudStyles.utilityButton}
-          title="Event Log"
-          aria-controls="match-event-log-panel"
-          aria-expanded={eventLogOpen}
-          aria-label={eventLogOpen ? "Close Event Log" : "Open Event Log"}
-          onClick={toggleEventLog}
-        >
-          <LucideIcon name="list" size={22}/>
-        </button>
-        <button
-          type="button"
-          className={hudStyles.utilityButton}
-          title="Chat"
-          aria-controls="match-chat-panel"
-          aria-expanded={chatOpen}
-          aria-label={chatOpen ? "Close chat" : lobbyChat.unread ? `Open lobby chat, ${lobbyChat.unread} unread messages` : "Open match chat"}
-          onClick={toggleChat}
-        >
-          <LucideIcon name="message-square" size={22}/>
-          {lobbyChat.unread>0&&<span className={styles.chatUnread} aria-hidden="true"/>}
-        </button>
+const NARROW="(max-width: 760px)";
+export function MatchCommunicationLayer({placement=false}:{placement?:boolean}={}){
+  const lobby=useLobbySession(),chat=useLobbyChat();
+  const training=lobby.recovery?.lobby?.mode==="training";
+  const communication=useMatchSelector(state=>({active:state.route==="match",match:state.match,playerId:state.playerId}));
+  const preferred=useMatchSelector(state=>eventLogFilter(state.settings.logDetail));
+  const [view,setView]=useState<EventLogFilter>(preferred);
+  const [eventOpen,setEventOpen]=useState(false),[chatOpen,setChatOpen]=useState(false);
+  const [lastOpened,setLastOpened]=useState<"event"|"chat">("event");
+  const [narrow,setNarrow]=useState(false);
+  const scroll=useRef<HTMLDivElement|null>(null);
+  const positions=useRef<Record<EventLogFilter,{top:number;pinned:boolean}>>({cards:{top:0,pinned:true},all:{top:0,pinned:true}});
+  const [atEnd,setAtEnd]=useState(true);
+  useEffect(()=>setView(preferred),[preferred]);
+  useEffect(()=>{const media=matchMedia(NARROW);const sync=()=>setNarrow(media.matches);sync();media.addEventListener("change",sync);return()=>media.removeEventListener("change",sync);},[]);
+  useEffect(()=>{if(narrow&&eventOpen&&chatOpen){if(lastOpened==="chat")setEventOpen(false);else setChatOpen(false);}},[narrow,eventOpen,chatOpen,lastOpened]);
+  useEffect(()=>{if(!eventOpen&&!chatOpen)return;const escape=(e:KeyboardEvent)=>{if(e.key!=="Escape"||document.querySelector("dialog[open]:modal"))return;if(lastOpened==="chat"&&chatOpen)setChatOpen(false);else if(eventOpen)setEventOpen(false);else setChatOpen(false);};document.addEventListener("keydown",escape);return()=>document.removeEventListener("keydown",escape);},[eventOpen,chatOpen,lastOpened]);
+  const events=useMemo(()=>eventLogEntries(communication.match),[communication.match]);
+  const cards=useMemo(()=>cardEventLogEntries(communication.match).filter(e=>e.cardEvent==="played"||!e.message.endsWith("finished resolving its typed rule program.")),[communication.match]);
+  const actorId=communication.playerId??communication.match?.players[0]?.id;
+  useLayoutEffect(()=>{const el=scroll.current;if(!eventOpen||!el)return;const pos=positions.current[view];el.scrollTop=pos.pinned?el.scrollHeight:pos.top;setAtEnd(pos.pinned);},[eventOpen,view,cards.length,events.length]);
+  const onScroll=()=>{const el=scroll.current;if(!el)return;const pinned=el.scrollHeight-el.scrollTop-el.clientHeight<=20;positions.current[view]={pinned,top:el.scrollTop};setAtEnd(pinned);};
+  const jump=()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;positions.current[view].pinned=true;setAtEnd(true);};
+  if(!communication.active||!communication.match||!actorId)return null;
+  return <>
+    <div className={hudStyles.utilityGroup+(placement?" "+styles.placementUtilities:"")} data-hud-region="lower" aria-label="Match communication controls">
+      <button type="button" className={hudStyles.utilityButton} title="Event Log" aria-label={eventOpen?"Close Event Log":"Open Event Log"} aria-controls="match-event-log-panel" aria-expanded={eventOpen} onClick={()=>{setLastOpened("event");setEventOpen(!eventOpen);if(!eventOpen&&narrow)setChatOpen(false);}}><LucideIcon name="list" size={22}/></button>
+      <button type="button" className={hudStyles.utilityButton} title="Chat" aria-label={chatOpen?"Close Chat":"Open Chat"} aria-controls="match-chat-panel" aria-expanded={chatOpen} onClick={()=>{setLastOpened("chat");setChatOpen(!chatOpen);if(!chatOpen&&narrow)setEventOpen(false);}}><LucideIcon name="message-square" size={22}/>{chat.unread>0&&<span className={styles.chatUnread} aria-hidden="true"/>}</button>
+    </div>
+    {eventOpen&&<GameplayUtilityWindow id="match-event-log-panel" title="Event Log" side="left" storageKey={"event-"+view} defaultWidth={view==="cards"?112:320} minWidth={view==="cards"?104:260} onClose={()=>setEventOpen(false)}>
+      <nav className={styles.eventFilters} aria-label="Event Log view">{(["cards","all"] as const).map(mode=><button type="button" key={mode} aria-pressed={view===mode} onClick={()=>setView(mode)}>{mode==="cards"?"Default":"Detailed"}</button>)}</nav>
+      <div key={view} className={view==="cards"?styles.cardEntries:styles.eventEntries} ref={scroll} onScroll={onScroll} aria-label={view==="cards"?"Card timeline":"Detailed match history"}>
+        {view==="cards"?(cards.length?cards.map(entry=><button type="button" className={styles.cardEvent} data-zone-kind="event-log" data-log-id={entry.id} data-card-id={entry.card.id} data-card-catalog-id={entry.card.catalogId} data-local={entry.playerId===actorId?"true":"false"} key={entry.id} aria-label={(entry.playerId===actorId?"Your ":"Opponent's ")+(entry.card.displayName||entry.card.name)}><CardToken card={entry.card}/></button>):<p className={styles.emptyState}>No cards played</p>):(events.length?events.map(entry=><p className={styles.eventEntry} key={entry.id}>{entry.message.replace(/ finished resolving its typed rule program\.$/," resolved.").replace(/ added (.+) to the batch for /," played $1 for ")}</p>):<p className={styles.emptyState}>No match events</p>)}
       </div>
-
-      {eventLogOpen && <div ref={eventDock} className={styles.eventDock}>
-        <aside id="match-event-log-panel" className={styles.eventPanel} aria-label="Event Log" aria-hidden={!eventLogOpen}>
-          <header>
-            <div>
-              <span>MATCH RECORD</span>
-              <h2>EVENT LOG</h2>
-            </div>
-            <strong>{eventFilter === "cards" ? cardEvents.length : filteredEvents.length}</strong>
-          </header>
-          <nav className={styles.eventFilters} aria-label="Event filters">
-            {EVENT_FILTERS.map((kind) => (
-              <button type="button" key={kind} aria-pressed={eventFilter === kind} onClick={() => setEventFilter(kind)}>{kind}</button>
-            ))}
-          </nav>
-          {eventFilter === "cards" ? (
-            <div className={styles.cardEntries} ref={eventScroll} aria-live="polite">
-              {cardEvents.length ? cardEvents.map((entry) => (
-                <figure
-                  className={styles.cardEvent}
-                  data-event={entry.cardEvent}
-                  data-card-type={entry.card.type.toLowerCase()}
-                  data-local={entry.playerId === actorId ? "true" : "false"}
-                  key={entry.id}
-                  title={`${cardEventActor(communication.match, entry.playerId)} • ${entry.card.displayName || entry.card.name} • ${entry.cardEvent === "played" ? "Played" : "Effect resolved"} • ${matchTimeLabel(communication.match, entry.at)}`}
-                >
-                  <div className={`${batchStyles.batchHex} ${styles.cardPreview}`}>
-                    <span aria-hidden="true">{(entry.card.displayName || entry.card.name).slice(0, 1)}</span>
-                    <CardArt
-                      src={entry.card.art}
-                      cardType={entry.card.type}
-                      alt={entry.card.displayName || entry.card.name}
-                      draggable={false}
-                    />
-                  </div>
-                  <figcaption>
-                    <small>{entry.cardEvent === "played" ? "PLAYED" : "EFFECT"}</small>
-                    <strong>{entry.card.displayName || entry.card.name}</strong>
-                    <span className={styles.cardActor}>
-                      {cardEventActor(communication.match, entry.playerId)} {entry.cardEvent === "played" ? "PLAYED THIS CARD" : "USED THIS EFFECT"}
-                    </span>
-                    <time>{matchTimeLabel(communication.match, entry.at)}</time>
-                  </figcaption>
-                </figure>
-              )) : <p className={styles.emptyState}>No cards or card effects have been played.</p>}
-            </div>
-          ) : (
-            <div className={styles.eventEntries} ref={eventScroll}>
-              {filteredEvents.length ? filteredEvents.map((entry) => (
-                <article className={styles.eventEntry} data-kind={entry.kind} key={entry.id}>
-                  <div>
-                    <span>{eventKindLabel(entry.kind)}</span>
-                    <time>{matchTimeLabel(communication.match, entry.at)}</time>
-                  </div>
-                  <p>{entry.message}</p>
-                </article>
-              )) : <p className={styles.emptyState}>No match events have been recorded.</p>}
-            </div>
-          )}
-        </aside>
-      </div>}
-
-      {chatOpen && <div ref={chatDock} className={styles.chatDock}>
-        <section
-          id="match-chat-panel"
-          className={styles.chatBox}
-          aria-label="Match chat"
-          data-chat-box="true"
-          aria-hidden={!chatOpen?true:undefined}
-        >
-          <LobbyChatPanel systemOnly={systemOnly} />
-        </section>
-      </div>}
-    </>
-  );
+      {!atEnd&&<button type="button" className={styles.jump} onClick={jump} aria-label="Jump to latest event"><LucideIcon name="arrow-down" size={16}/></button>}
+    </GameplayUtilityWindow>}
+    {chatOpen&&<GameplayUtilityWindow id="match-chat-panel" title="Chat" side="right" storageKey="chat" defaultWidth={320} minWidth={260} onClose={()=>setChatOpen(false)}><div className={styles.chatBox} data-chat-box="true"><LobbyChatPanel training={training} gameplay showHeader={false}/></div></GameplayUtilityWindow>}
+  </>;
 }

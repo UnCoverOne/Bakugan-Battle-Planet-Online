@@ -72,7 +72,7 @@ function ActiveLobbyChat({member,children}){
   const send=useCallback(async()=>{
     const controller=lifecycle.current;
     const message=draftRef.current.trim();
-    if(!message||sendPending.current||pageRef.current?.systemOnly)return false;
+    if(!message||sendPending.current)return false;
     const attempt=retry.current?.message===message?retry.current:{message,commandId:crypto.randomUUID()};
     retry.current=attempt;sendPending.current=true;setSending(true);
     try{

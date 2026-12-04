@@ -8,8 +8,8 @@
 }
 
 
-.image[data-card-art-presentation="readable"][data-card-art-kind="flip"] {
-
+.image[data-card-art-kind="flip"]:not([data-card-art-presentation="crop"]):not([data-card-art-presentation="landscape"]) {
+  scale: 0.7142857143;
 }
 
 
@@ -24,6 +24,8 @@ button:has(> img.image[data-responsive-card-presentation="tile"][data-card-art-k
   top: 50%;
   left: 50%;
   width: 71.8%;
+  translate: -50% -50%;
+  scale: 1;
   height: auto;
   max-width: none;
   margin: 0;
@@ -47,6 +49,8 @@ div:has(> img.image[data-responsive-card-presentation="inspector"][data-card-art
   top: 50%;
   left: 50%;
   width: 71.8%;
+  translate: -50% -50%;
+  scale: 1;
   height: auto;
   max-width: none;
   margin: 0;
@@ -67,6 +71,8 @@ div:has(> img.image[data-card-art-presentation="readable"][data-card-art-kind="f
   top: 50%;
   left: 50%;
   width: 71.8%;
+  translate: -50% -50%;
+  scale: 1;
   height: auto;
   max-width: none;
   margin: 0;

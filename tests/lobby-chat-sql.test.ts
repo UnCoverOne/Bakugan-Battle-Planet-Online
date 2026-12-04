@@ -13,6 +13,7 @@ function fixture(){
     CREATE TABLE lobby_training_series(id TEXT,lobby_id TEXT,state_json TEXT,status TEXT);
     ALTER TABLE lobby_sessions ADD COLUMN preparation_json TEXT NOT NULL DEFAULT '{"members":{},"aiDeck":null,"ruleset":null}';`);
   db.exec(readFileSync("migrations/0020_lobby_chat.sql","utf8"));
+  db.exec(readFileSync("migrations/0026_training_chat_notes.sql","utf8"));
   const at=100000;
   const room=(id:string,mode="casual")=>db.prepare("INSERT INTO lobby_sessions(id,code,mode,configuration_json,created_at) VALUES(?,?,?,?,?)").run(id,id,mode,'{"structure":"bo1","format":"standard","meta":"battle-brawlers"}',at);
   const join=(id:string,lobbyId:string,now=at)=>db.prepare("INSERT INTO lobby_memberships(id,lobby_id,identity_key,joined_at,last_seen_at,expires_at) VALUES(?,?,?,?,?,?)").run(id,lobbyId,"account:"+id,now,now,now+3600000);
@@ -39,13 +40,14 @@ test("history survives series and excludes messages before a replacement's admis
   assert.throws(()=>send("b","casual","late"),/LOBBY_CHAT_FORBIDDEN/);
   db.close();
 });
-test("chat rejects duplicate commands, cross-room writes, expired members and Training messages",()=>{
+test("chat rejects duplicate commands, cross-room writes, expired members and allows private Training notes",()=>{
   const {db,at,room,join,send}=fixture();
   room("one");room("two","training");join("a","one");join("b","two");
   send("a","one","first");
   assert.throws(()=>send("a","one","first"),/UNIQUE/);
   assert.throws(()=>send("a","two","cross"),/LOBBY_CHAT_FORBIDDEN/);
-  assert.throws(()=>send("b","two","training"),/LOBBY_CHAT_FORBIDDEN/);
+  send("b","two","training","Training note");
+  assert.equal(db.prepare("SELECT message FROM lobby_chat_messages WHERE command_id=\x27training\x27").get()?.message,"Training note");
   assert.throws(()=>send("a","one","expired","Hello",at+3600000),/LOBBY_CHAT_FORBIDDEN/);
   for(let i=0;i<11;i++)send("a","one","msg-"+i);
   assert.throws(()=>send("a","one","rate"),/LOBBY_CHAT_RATE_LIMIT/);

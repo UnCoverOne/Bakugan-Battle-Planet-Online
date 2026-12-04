@@ -16,24 +16,21 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   masterVolume: 100,
   automaticDraw: false,
   automaticPass: false,
-  logDetail: "Cards",
+  logDetail: "Default",
   replayLinks: true,
 };
 
 export const LOG_DETAIL_OPTIONS=[
-  {label:"Cards",filter:"cards"},
-  {label:"All events",filter:"all"},
-  {label:"Gameplay only",filter:"game"},
-  {label:"Random results",filter:"random"},
-  {label:"System",filter:"system"},
-  {label:"Connection",filter:"connection"},
+  {label:"Default",filter:"cards"},
+  {label:"Detailed",filter:"all"},
 ] as const;
 export type EventLogFilter=typeof LOG_DETAIL_OPTIONS[number]["filter"];
 export function normalizeLogDetail(value:unknown){
-  return LOG_DETAIL_OPTIONS.find(option=>option.label===value)?.label??"Cards";
+  if(value==="Detailed"||["All events","Gameplay only","Random results","System","Connection"].includes(String(value)))return "Detailed";
+  return "Default";
 }
 export function eventLogFilter(value:unknown):EventLogFilter{
-  return LOG_DETAIL_OPTIONS.find(option=>option.label===normalizeLogDetail(value))?.filter??"cards";
+  return normalizeLogDetail(value)==="Detailed"?"all":"cards";
 }
 
 export function normalizeAppSettings(value: unknown): AppSettings {

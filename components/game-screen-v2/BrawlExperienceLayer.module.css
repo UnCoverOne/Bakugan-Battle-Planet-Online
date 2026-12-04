@@ -378,51 +378,8 @@
 .batchEffect[data-resolving="true"] {
 }
 
-.batchHex {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  aspect-ratio: 1;
-  overflow: hidden;
-
-
-
-}
-
-.batchEffect[data-owner="opponent"] .batchHex {
-}
-
-.batchHex::after {
-  position: absolute;
-  inset: 0.18rem;
-  z-index: 3;
-
-
-  pointer-events: none;
-}
-
-.batchEffect[data-owner="opponent"] .batchHex::after {
-}
-
-.batchHex > span {
-  position: absolute;
-  z-index: 0;
-
-
-}
-
-.batchHex img {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 28%;
-  transform: scale(1.4);
-  transform-origin: center 28%;
-}
-
+.batchHex{width:100%;max-width:80px}
+.batchEffect[data-resolving="true"] .batchHex{outline:2px solid var(--bb-focus);filter:brightness(1.15)}
 .batchEffect figcaption {
   display: grid;
   justify-items: center;

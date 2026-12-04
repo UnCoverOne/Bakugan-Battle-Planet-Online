@@ -12,7 +12,7 @@ import {
   type CSSProperties,
 } from "react";
 import type { MatchState, PendingEffect } from "../../lib/game";
-import { CardArt } from "../cards/CardArt";
+import { CardToken } from "../cards/CardToken";
 import {
   batchHudShouldRender,
   brawlCombatants,
@@ -449,11 +449,9 @@ export function BrawlExperienceLayer({
                   style={{ "--batch-order": index } as CSSProperties}
                   title={`${effect.card.displayName || effect.card.name}: ${effect.card.effect}`}
                   key={effect.id}
+                  tabIndex={0}
                 >
-                  <div className={styles.batchHex}>
-                    <span aria-hidden="true">{(effect.card.displayName || effect.card.name).slice(0, 1)}</span>
-                    <CardArt src={effect.card.art} cardType={effect.card.type} alt={effect.card.displayName || effect.card.name} draggable={false} />
-                  </div>
+                  <CardToken card={effect.card} className={styles.batchHex} />
                   <figcaption>
                     <small>{effectLabel(effect)}</small>
                     <strong>{effect.card.displayName || effect.card.name}</strong>

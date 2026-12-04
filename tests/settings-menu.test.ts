@@ -18,7 +18,7 @@ test("canonical defaults and older snapshots normalize consistently",()=>{
   assert.equal(old.automaticDraw,true);
   assert.equal(old.cardScale,140);
   assert.equal(old.masterVolume,0);
-  assert.equal(eventLogFilter(old.logDetail),"random");
+  assert.equal(eventLogFilter(old.logDetail),"all");
   assert.equal(eventLogFilter(undefined),"cards");
   assert.equal(eventLogFilter("invalid"),"cards");
   assert.equal(hasCustomPreferences({uiSoundVolume:12}),true);
@@ -28,9 +28,9 @@ test("category defaults affect only that category and preserve legacy audio comp
   assert.equal(edited.sound,false);assert.equal(edited.soundEnabled,false);assert.equal(edited.soundVolume,.2);
   const audio=restorePreferenceCategory(edited,"Audio");
   assert.equal(audio.gameSoundsEnabled,true);assert.equal(audio.gameSoundVolume,55);assert.equal(audio.masterVolume,100);
-  assert.equal(audio.automaticDraw,true);assert.equal(audio.cardScale,130);assert.equal(audio.logDetail,"All events");
+  assert.equal(audio.automaticDraw,true);assert.equal(audio.cardScale,130);assert.equal(audio.logDetail,"Detailed");
   const gameplay=restorePreferenceCategory(audio,"Gameplay");
-  assert.equal(gameplay.automaticDraw,false);assert.equal(gameplay.logDetail,"Cards");assert.equal(gameplay.cardScale,130);
+  assert.equal(gameplay.automaticDraw,false);assert.equal(gameplay.logDetail,"Default");assert.equal(gameplay.cardScale,130);
 });
 test("guest reset deletes only named keys and preserves account recovery",()=>{
   const storage=(keys:string[])=>{

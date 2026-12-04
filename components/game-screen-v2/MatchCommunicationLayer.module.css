@@ -1,8 +1,30 @@
 .chatUnread{position:absolute;top:5px;right:5px;width:7px;height:7px;background:var(--bb-link);border-radius:50%;pointer-events:none}
-.eventDock,.chatDock{position:fixed;z-index:20055;right:max(6px,env(safe-area-inset-right,0px));bottom:calc(var(--hud-bottom-space,56px) + 6px);width:min(340px,calc(100vw - 12px));height:min(440px,calc(100dvh - var(--hud-top-space,0px) - var(--hud-bottom-space,56px) - 12px));color:var(--bb-text);background:var(--bb-nav);border:1px solid var(--bb-border);box-sizing:border-box;pointer-events:auto}
-.eventPanel{display:grid;grid-template-rows:auto auto minmax(0,1fr);width:100%;height:100%;min-height:0;overflow:hidden}.eventPanel > header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--bb-border)}.eventPanel header span,.eventEntry span,.eventEntry time,.cardActor,.cardEvent time{color:var(--bb-muted);font-size:11px}.eventPanel h2{font:700 20px/1.1 var(--bb-font-display);margin:0}
-.eventFilters{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border-bottom:1px solid var(--bb-border)}.eventFilters button{background:var(--bb-panel);color:var(--bb-text);border:1px solid var(--bb-border);padding:4px 7px;font:600 12px var(--bb-font-interface);cursor:pointer}.eventFilters button[aria-pressed=true]{border-color:var(--bb-pyrus)}.eventFilters button:focus-visible{outline:2px solid var(--bb-focus)}
-.eventEntries,.cardEntries{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:6px;min-height:0;overflow:auto;padding:8px}.cardEvent{display:grid;grid-template-columns:clamp(3.25rem,7vw,4rem) minmax(0,1fr);align-items:center;gap:8px;margin:0;padding:6px;background:var(--bb-panel);border:1px solid var(--bb-border)}.cardEvent[data-local="false"]{grid-template-columns:minmax(0,1fr) clamp(3.25rem,7vw,4rem)}.cardEvent[data-local="false"] .cardPreview{grid-column:2;grid-row:1}.cardEvent[data-local="false"] figcaption{grid-column:1;grid-row:1;text-align:right}.cardPreview{width:100%}.cardEvent figcaption{min-width:0;display:grid;gap:2px}.cardEvent figcaption small{color:var(--bb-aurelus);font-size:10px}.cardEvent figcaption strong,.cardActor{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.eventEntry{padding:6px;background:var(--bb-panel);border:1px solid var(--bb-border)}.eventEntry > div{display:flex;align-items:center;justify-content:space-between}.eventEntry p{margin:4px 0 0;overflow-wrap:anywhere;font-size:13px;line-height:1.3}.emptyState{margin:8px;color:var(--bb-muted);text-align:center;font-size:13px}.chatBox{display:flex;flex-direction:column;box-sizing:border-box;padding:8px;width:100%;height:100%;min-height:0;overflow:hidden}
-
+.utilityWindow{position:fixed;z-index:20055;bottom:calc(var(--hud-bottom-space,56px) + 6px);max-width:45vw;max-height:calc(100dvh - var(--hud-top-space,0px) - var(--hud-bottom-space,56px) - 12px);color:var(--bb-text);background:color-mix(in srgb,var(--bb-nav,#111923) 80%,transparent);border:1px solid var(--bb-border);box-sizing:border-box;pointer-events:auto;display:flex;flex-direction:column;min-height:0}
+.utilityWindow[data-side=left]{left:max(6px,env(safe-area-inset-left,0px))}
+.utilityWindow[data-side=right]{right:max(6px,env(safe-area-inset-right,0px))}
+.windowHeader{display:flex;align-items:center;justify-content:space-between;padding:5px 6px;border-bottom:1px solid var(--bb-border);gap:4px}
+.windowHeader h2{margin:0;font:700 13px/1.2 var(--bb-font-display);text-transform:uppercase;white-space:nowrap}
+.close,.jump{display:grid;place-items:center;color:inherit;background:transparent;border:0;cursor:pointer;padding:4px}
+.windowBody{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.resizeHandle{position:absolute;z-index:1;touch-action:none}
+.resizeHandle[data-axis=y]{top:-4px;left:8px;right:8px;height:8px;cursor:ns-resize}
+.resizeHandle[data-axis=x]{top:8px;bottom:0;width:8px;cursor:ew-resize}
+.utilityWindow[data-side=left] .resizeHandle[data-axis=x]{right:-4px}
+.utilityWindow[data-side=right] .resizeHandle[data-axis=x]{left:-4px}
+.resizeHandle[data-axis=both]{top:-4px;width:12px;height:12px}
+.utilityWindow[data-side=left] .resizeHandle[data-axis=both]{right:-4px;cursor:nesw-resize}
+.utilityWindow[data-side=right] .resizeHandle[data-axis=both]{left:-4px;cursor:nwse-resize}
+.eventFilters{display:flex;border-bottom:1px solid var(--bb-border);flex:none}
+.eventFilters button{flex:1;min-width:0;background:transparent;color:var(--bb-muted);border:0;border-bottom:2px solid transparent;padding:6px 2px;font:600 10px var(--bb-font-interface);cursor:pointer}
+.eventFilters button[aria-pressed=true]{color:var(--bb-text);border-bottom-color:var(--bb-pyrus)}
+.cardEntries,.eventEntries{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;display:flex;flex-direction:column;gap:4px}
+.cardEvent{position:relative;display:grid;place-items:center;flex:none;width:100%;border:0;background:transparent;color:inherit;padding:2px 6px;cursor:pointer}
+.cardEvent>span{width:64px;max-width:100%}
+.cardEvent::after{content:"";position:absolute;top:4px;bottom:4px;width:4px;background:#3295ed;left:0}
+.cardEvent[data-local=false]::after{background:#ed414f;left:auto;right:0}
+.cardEvent:focus-visible,.close:focus-visible,.eventFilters button:focus-visible,.jump:focus-visible{outline:2px solid var(--bb-focus);outline-offset:-2px}
+.eventEntry{margin:0;padding:4px 2px;font-size:13px;line-height:1.35;overflow-wrap:anywhere;border-bottom:1px solid color-mix(in srgb,var(--bb-border) 55%,transparent)}
+.emptyState{margin:8px;color:var(--bb-muted);text-align:center;font-size:11px}
+.chatBox{display:flex;flex-direction:column;box-sizing:border-box;padding:8px;width:100%;height:100%;min-height:0}
 .placementUtilities{position:fixed;z-index:20020;right:max(6px,env(safe-area-inset-right,0px));bottom:max(6px,env(safe-area-inset-bottom,0px))}
+@media(max-width:760px){.utilityWindow[data-side]{left:auto;right:max(6px,env(safe-area-inset-right,0px));width:min(320px,calc(100vw - 12px))!important;max-width:calc(100vw - 12px);height:400px!important}.utilityWindow[data-side=left]:has(.cardEntries){width:112px!important}.resizeHandle{display:none}}
