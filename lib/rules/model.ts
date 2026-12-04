@@ -1,3 +1,4 @@
+import type {InteractionTarget} from "../gameplay-interactions";
 import type { CardChoices, CardType, CoreType, Faction, GameCard, Phase } from "../game";
 import type { ChooserOwner, PlayerScope, ZoneOwner } from "./primitives";
 import type { BooleanExpression, NumberValue } from "./values";
@@ -298,6 +299,7 @@ export type RuleObject = {
   sourceRef: RuleSourceReference;
   status: RulesObjectStatus;
   negated?: boolean;
+  previewTargets?: InteractionTarget[];
   cursor: { instructionIndex: number; effectIndex: number };
   resolvedChoices?: Record<string, CardChoices>;
   createdByEventId?: string;

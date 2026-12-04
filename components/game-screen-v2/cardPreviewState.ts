@@ -1,3 +1,4 @@
+import {cardArtworkRotation} from "../../lib/content/card-art";
 export type CardPreviewKind = "face" | "back";
 export type CardPreviewSide = "left" | "right";
 export type CardPreviewOrientation = "vertical" | "horizontal" | "core";
@@ -9,6 +10,7 @@ export type CardPreviewZoneKind =
   | "discard-browser"
   | "hero"
   | "batch"
+  | "event-log"
   | "bakucore";
 
 export type CardPreviewOwnership = Readonly<{
@@ -31,6 +33,7 @@ const ALLOWED_PREVIEW_ZONES = new Set<CardPreviewZoneKind>([
   "discard-browser",
   "hero",
   "batch",
+  "event-log",
   "bakucore",
 ]);
 
@@ -68,6 +71,7 @@ export function cardPreviewSideForZone(
   zoneKind: string | null | undefined,
   zoneOwner: string | null | undefined,
 ): CardPreviewSide {
+  if(zoneKind==="event-log")return "right";
   if (zoneKind === "character-card" || zoneKind === "baku-gear") {
     return zoneOwner === "player" ? "right" : "left";
   }
@@ -86,8 +90,7 @@ export function cardPreviewSideForZone(
 export function cardPreviewOrientation(
   cardType: string | null | undefined,
 ): CardPreviewOrientation {
-  void cardType;
-  return "vertical";
+  return cardArtworkRotation(cardType)===-90?"horizontal":"vertical";
 }
 
 /**

@@ -1,3 +1,5 @@
+import { CARD_BY_ID } from "./data";
+import { effectInteraction,interactionTargetLabel,mergeInteractionTargets,type GameplayInteraction } from "./gameplay-interactions";
 import {
   cloneMatch,
   uid,
@@ -111,9 +113,9 @@ export function cardEventLogEntries(
 
   return eventLogEntries(match).flatMap((entry) => {
     if ((entry.cardEvent === "played" || entry.cardEvent === "effect") && (entry.cardInstanceId || entry.cardCatalogId)) {
-      const card = (entry.cardInstanceId ? byInstance.get(entry.cardInstanceId) : undefined)
-        ?? (entry.cardCatalogId ? byCatalogue.get(entry.cardCatalogId) : undefined);
-      return card ? [{
+      const card = entry.interaction?.source ?? (entry.cardInstanceId ? byInstance.get(entry.cardInstanceId) : undefined)
+        ?? (entry.cardCatalogId ? byCatalogue.get(entry.cardCatalogId) ?? CARD_BY_ID.get(entry.cardCatalogId) : undefined);
+      return card && card.catalogId !== "hidden" ? [{
         ...entry,
         card,
         cardEvent: entry.cardEvent,
@@ -157,3 +159,33 @@ export function addChatMessage(
   state.version += 1;
   return state;
 }
+
+/** One token per declared effect. Resolution updates its historical interaction
+ * without inserting a duplicate token. Legacy entries keep their safe identity. */
+export function cardTimelineEntries(match:MatchState|null|undefined):CardEventLogEntry[]{
+  const result:CardEventLogEntry[]=[];
+  const byEffect=new Map<string,number>();
+  for(const e of cardEventLogEntries(match)){
+    const id=e.interaction?.effectId;
+    if(id&&byEffect.has(id)){
+      const i=byEffect.get(id)!;
+      const previous=result[i],latest=e.interaction!;
+      result[i]={...previous,interaction:{...latest,targets:mergeInteractionTargets(previous.interaction?.targets??[],latest.targets)}};
+      continue;
+    }
+    if(!id&&e.cardEvent==="effect"&&e.message.endsWith("finished resolving its typed rule program.")&&result.some(p=>p.card.id===e.card.id&&p.cardEvent==="played"))continue;
+    if(id)byEffect.set(id,result.length);
+    result.push(e);
+  }
+  if(match)for(const effect of match.batch){const i=byEffect.get(effect.id);if(i===undefined)continue;const live=effectInteraction(match,effect,"pending");if(live&&result[i].interaction?.status==="pending")result[i]={...result[i],interaction:{...live,targets:mergeInteractionTargets(result[i].interaction?.targets??[],live.targets)}};}
+  return result;
+}
+export function detailedEventText(entry:MatchLogEntry){
+  const base=entry.message.replace(/ finished resolving its typed rule program\.$/," resolved.").replace(/ added (.+) to the batch for /," played $1 for ");
+  if(!entry.interaction)return base;
+  const {targets,status}=entry.interaction;
+  if(!targets.length)return base;
+  const parts=targets.map(t=>interactionTargetLabel(t)+(status==="resolved"&&t.outcome?" ("+(t.detail??t.outcome)+")":""));
+  return base+" "+(status==="pending"?"Targets: ":"Affected/targeted: ")+parts.join(", ")+".";
+}
+export function timelineInteraction(entry:CardEventLogEntry):GameplayInteraction|undefined{return entry.interaction;}

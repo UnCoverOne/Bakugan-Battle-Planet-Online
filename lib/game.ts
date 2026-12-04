@@ -1,3 +1,4 @@
+import {cardInteractionTarget,coreInteractionTarget,effectInteraction,mergeInteractionTargets,publicBakuganCard,publicPermanentCards,selectedInteractionTargets,type GameplayInteraction,type InteractionTarget} from "./gameplay-interactions";
 import {
   buildChoiceSchema,
   buildChoiceSchemaFromSpecs,
@@ -332,6 +333,8 @@ export type PendingEffect = {
   /** Event that created this trigger, used for timing and information redaction. */
   createdByEventId?: string;
   negated?: boolean;
+  /** Public historical target observations, independent of mutable board locations. */
+  previewTargets?: InteractionTarget[];
   /** Next compiled instruction to execute. Persisted so a choice can suspend resolution. */
   instructionIndex?: number;
   /** Clause-scoped answers keyed by compiled instruction index. */
@@ -377,6 +380,9 @@ export type MatchLogEntry = {
   cardCatalogId?: string;
   cardInstanceId?: string;
   cardEvent?: CardLogEvent;
+  turn?: number;
+  phase?: Phase;
+  interaction?: GameplayInteraction;
   /** Player who played the card or controlled the resolving effect. */
   playerId?: string;
 };
@@ -505,12 +511,16 @@ const entry = (
   card?: Pick<GameCard, "catalogId" | "id">,
   cardEvent?: CardLogEvent,
   playerId?: string,
+  interaction?: GameplayInteraction,
 ) => {
   state.log.push({
     id: `${Date.now()}-${state.log.length}-${Math.random().toString(36).slice(2, 5)}`,
     at: Date.now(),
     kind,
     message,
+    turn: state.turn,
+    phase: state.phase,
+    ...(interaction ? {interaction} : {}),
     ...(card && cardEvent ? {
       cardCatalogId: card.catalogId,
       cardInstanceId: card.id,
@@ -1780,6 +1790,7 @@ function commitCardPlayMutable(state: MatchState, request: PendingCardPlay) {
   });
   batchObject.valueSnapshots = structuredClone(request.valueSnapshots ?? {});
   state.batch.push(batchObject);
+  batchObject.previewTargets = selectedInteractionTargets(state, choices, played.type === "Evo");
   state.passes = [];
   if (played.type === "Action") {
     if ((state.copyNextAction[request.controllerId] ?? 0) > 0) {
@@ -1812,7 +1823,7 @@ function commitCardPlayMutable(state: MatchState, request: PendingCardPlay) {
   }
 
   const freeWording = mode.freeBase ? " after its base Energy cost became free" : "";
-  entry(state, "game", `${controller.name} added ${played.name} to the batch for ${payment.calculatedCost} Energy${freeWording}.`, played, "played", request.controllerId);
+  entry(state, "game", `${controller.name} added ${played.name} to the batch for ${payment.calculatedCost} Energy${freeWording}.`, played, "played", request.controllerId, effectInteraction(state,batchObject,"pending"));
 
   if (request.origin === "priority") {
     state.undoWindow = {
@@ -3022,6 +3033,8 @@ const executeRuleAction = (
           : action.scope === "all-bakugan" ? allBakugan
             : selectedTarget ? [selectedTarget] : [];
       for (const selected of targets) {
+        const visibleTarget=publicBakuganCard(selected);
+        if(visibleTarget&&amount!==0)pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],[cardInteractionTarget(visibleTarget,choices.targetBakuganId===selected.id||choices.secondaryTargetBakuganId===selected.id?"target":"affected",amount>0?"increased":"decreased",`${amount>0?"+":""}${amount} ${action.stat==="power"?"B-Power":action.stat==="damage"?"Damage":"FrostStrike"}`)]);
         // Keep the legacy aggregate maps for snapshot/UI compatibility, but
         // also retain each card modifier as an independently filterable rules
         // object. The modifier evaluator subtracts these mirrored entries from
@@ -3780,6 +3793,10 @@ case "swap-bakucore": {
       if (index >= 0) {
         const [negated] = state.batch.splice(index, 1);
         if (isRuleObject(negated)) negateRuleObject(negated);
+        if(!negated.createdByEventId?.startsWith("game-start:")){
+          pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],[{...cardInteractionTarget(negated.card,"target","negated"),key:"effect:"+negated.id}]);
+          entry(state,"game",`${negated.card.displayName||negated.card.name} was negated.`,negated.card,"effect",negated.controllerId,effectInteraction(state,negated,"negated"));
+        }
         if (negated.kind === "card" && ["Action", "Flip", "Flip Hero", "Hero", "Baku-Gear", "Evo"].includes(negated.card.type)) {
           if (action.destination?.zone === "energy" && action.destination.player === "target-controller") {
             const destination = playerById(state, negated.controllerId);
@@ -3910,6 +3927,30 @@ case "swap-bakucore": {
   }
 };
 
+/** Record observations at the action boundary, not by comparing unrelated commands.
+ * Only actual destruction of previously public permanents gets a red X. */
+function executeTrackedRuleAction(state:MatchState,pending:PendingEffect,instruction:RuleInstruction,action:RuleAction,instructionIndex:number,actionIndex:number){
+  const choices=instructionChoices(pending,instructionIndex);
+  pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],selectedInteractionTargets(state,choices,pending.card.type==="Evo"));
+  const before=action.kind==="move"&&action.verb==="destroy"?publicPermanentCards(state):[];
+  const coreBefore=(action.kind==="move"||action.kind==="swap-bakucore")?state.placements.filter(p=>p.attachedTo||p.revealed).map(p=>({cell:p.cell,attachedTo:p.attachedTo,core:structuredClone(p.core)})):[];
+  const discardedBefore=action.kind==="discard"?new Set(state.players.flatMap(p=>p.discard.map(c=>c.id))):null;
+  executeRuleAction(state,pending,instruction,action,instructionIndex,actionIndex);
+  if(before.length){
+    const remaining=new Set(publicPermanentCards(state).map(c=>c.id));
+    const discarded=new Set(state.players.flatMap(p=>p.discard.map(c=>c.id)));
+    pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],before.filter(c=>!remaining.has(c.id)&&discarded.has(c.id)).map(c=>cardInteractionTarget(c,"affected","destroyed")));
+  }
+  if(discardedBefore){
+    const now=state.players.flatMap(p=>p.discard).filter(c=>!discardedBefore.has(c.id));
+    pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],now.map(c=>cardInteractionTarget(c,"affected","discarded")));
+  }
+  for(const old of coreBefore){
+    const next=state.placements.find(p=>p.cell===old.cell);
+    if(old.attachedTo!==next?.attachedTo)pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],[coreInteractionTarget(old.core,"affected",next?.attachedTo?"attached":"removed")]);
+  }
+}
+
 /** Execute and consume deterministic effects promised for the end of an attack. */
 export function completeScheduledAttackActions(state: MatchState) {
   const rules = ensureRulesState(state);
@@ -3942,7 +3983,7 @@ export function completeScheduledAttackActions(state: MatchState) {
       sourceId: scheduled.sourceId,
     });
     for (const [index, effect] of scheduled.effects.entries()) {
-      executeRuleAction(state, object, instruction, effect, 0, index);
+      executeTrackedRuleAction(state, object, instruction, effect, 0, index);
     }
   }
 }
@@ -4223,7 +4264,7 @@ function resolvePendingEffect(state: MatchState, pending: PendingEffect) {
         return stageResolutionInstructionChoice(state, pending, instruction, instructionIndex);
       },
       execute: (action, instruction, cursor) => {
-        executeRuleAction(state, pending, instruction, action, cursor.instructionIndex, cursor.effectIndex);
+        executeTrackedRuleAction(state, pending, instruction, action, cursor.instructionIndex, cursor.effectIndex);
         pending.instructionIndex = cursor.instructionIndex;
       },
       afterInstruction: (instruction, instructionIndex) => {
@@ -4356,7 +4397,9 @@ function resolvePendingEffect(state: MatchState, pending: PendingEffect) {
   state.batch = state.batch.filter((candidate) => candidate.id !== pending.id);
   delete state.coinFlipResults[pending.id];
   if (!pending.alternateWin) stageDragonoidMaximusWinEffect(state);
-  entry(state, "game", `${pending.card.name} finished resolving its typed rule program.`, pending.card, "effect", pending.controllerId);
+  const interaction=effectInteraction(state,pending,"resolved");
+  if(interaction)entry(state, "game", `${pending.card.name} finished resolving its typed rule program.`, pending.card, "effect", pending.controllerId,interaction);
+  else entry(state,"game","Start-of-game effect resolved.");
   return true;
 }
 
@@ -5072,7 +5115,7 @@ export const redactForPlayer = (input: MatchState, playerId: string) => {
   }
   const redactStartTrigger = (effect: PendingEffect) => (
     effect.createdByEventId?.startsWith("game-start:") && effect.controllerId !== playerId
-      ? { ...effect, card: hiddenCard(`hidden-start-effect-${effect.id}`), effect: "Start-of-game effect", sourceId: undefined }
+      ? { ...effect, card: hiddenCard(`hidden-start-effect-${effect.id}`), effect: "Start-of-game effect", sourceId: undefined, previewTargets: undefined }
       : effect
   );
   state.batch = state.batch.map(redactStartTrigger);

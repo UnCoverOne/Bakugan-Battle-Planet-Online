@@ -24,9 +24,10 @@ test("Batch effects restore pointer hit testing inside the non-interactive HUD",
   assert.match(block, /pointer-events:\s*auto\s*!important/);
 });
 
-test("BakuCore previews use half of the original 23rem by 32vw footprint", () => {
-  assert.match(interactionCss, /width:\s*min\(11\.5rem,\s*16vw\)\s*!important/);
-  assert.match(interactionCss, /max-height:\s*min\(36dvh,\s*11\.5rem\)\s*!important/);
+test("BakuCore previews use 60% of the shared card width without global overrides",()=>{
+  const css=readFileSync(new URL("../components/game-screen-v2/CardPreviewLayer.module.css",import.meta.url),"utf8");
+  assert.match(css,/calc\(var\(--preview-card-width\) \* \.6\)/);
+  assert.doesNotMatch(interactionCss,/data-card-preview-kind="core"/);
 });
 
 test("hand focus cannot own a preview after selection", () => {

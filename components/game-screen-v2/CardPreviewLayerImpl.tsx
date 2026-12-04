@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MatchState } from "../../lib/game";
-import { CardArt } from "../cards/CardArt";
+import { LucideIcon } from "../design-system/LucideIcon";
+import { GameplayPreviewArtwork } from "./GameplayPreviewArtwork";
 import {
   activateCardPreviewTarget,
   cardPreviewRequestIsCurrent,
@@ -50,6 +51,9 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
   const nextElementToken = useRef(1);
   const ownership = useRef<CardPreviewOwnership>(EMPTY_CARD_PREVIEW_OWNERSHIP);
   const pendingFrame = useRef<number | null>(null);
+  const previewRef=useRef<HTMLElement|null>(null);
+  const linger=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const [dock,setDock]=useState<{left:number;maxWidth:number}|null>(null);
 
   matchRef.current = match ?? null;
 
@@ -117,7 +121,10 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
   }, [match, reconcileTargets]);
 
   useEffect(() => {
+    const cancelLinger=()=>{if(linger.current!==null){clearTimeout(linger.current);linger.current=null;}};
+    const inPreview=(target:EventTarget|null)=>target instanceof Node&&Boolean(previewRef.current?.contains(target));
     const setPointerTarget = (element: PreviewElement | null) => {
+      cancelLinger();
       if (pointerElement.current === element) return;
       pointerElement.current = element;
       reconcileTargets();
@@ -134,26 +141,33 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
     };
 
     const onPointerDown = (event: PointerEvent) => {
-      if (event.pointerType !== "touch") return;
+      if (event.pointerType !== "touch"||inPreview(event.target)) return;
       // Touch devices have no persistent hover target. Keep the tapped card as
       // the inspection target until the player taps another card or UI area.
       setPointerTarget(previewElementFromTarget(event.target));
     };
     const onPointerOver = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
-      setPointerTarget(previewElementFromTarget(event.target));
+      if(inPreview(event.target)){cancelLinger();return;}
+      const next=previewElementFromTarget(event.target);
+      if(next)setPointerTarget(next);
+      else if(!linger.current)setPointerTarget(null);
     };
     const onPointerOut = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
+      if(inPreview(event.relatedTarget)){cancelLinger();return;}
       const current = previewElementFromTarget(event.target);
-      if (!current || pointerElement.current !== current) return;
-      const next = previewElementFromTarget(event.relatedTarget);
-      if (next !== current) setPointerTarget(next);
+      if(!inPreview(event.target)&&(!current||pointerElement.current!==current))return;
+      const next=previewElementFromTarget(event.relatedTarget);
+      if(next&&next!==current)setPointerTarget(next);
+      else if(!next){cancelLinger();linger.current=setTimeout(()=>{linger.current=null;setPointerTarget(null);},180);}
     };
     const onFocusIn = (event: FocusEvent) => {
-      setFocusTarget(previewElementFromFocusTarget(event.target));
+      if(!inPreview(event.target))setFocusTarget(previewElementFromFocusTarget(event.target));
     };
     const onFocusOut = (event: FocusEvent) => {
+      if(inPreview(event.relatedTarget))return;
+      if(inPreview(event.target)){setFocusTarget(previewElementFromFocusTarget(event.relatedTarget));return;}
       const current = previewElementFromFocusTarget(event.target);
       if (!current || focusElement.current !== current) return;
       const next = previewElementFromFocusTarget(event.relatedTarget);
@@ -177,6 +191,8 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
+    const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"&&ownership.current.targetId){event.preventDefault();event.stopPropagation();clearAllTargets();}};
+    document.addEventListener("keydown",escape,true);
     document.addEventListener("pointerdown", onPointerDown, { passive: true });
     document.addEventListener("pointerover", onPointerOver, { passive: true });
     document.addEventListener("pointerout", onPointerOut, { passive: true });
@@ -188,6 +204,8 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
     return () => {
       if (mutationFrame) window.cancelAnimationFrame(mutationFrame);
       observer.disconnect();
+      cancelLinger();
+      document.removeEventListener("keydown",escape,true);
       cancelPendingFrame();
       ownership.current = clearCardPreviewTarget(ownership.current);
       document.removeEventListener("pointerdown", onPointerDown);
@@ -203,11 +221,15 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
 
   const descriptor = renderState.descriptor;
   const visible = renderState.status === "visible" || renderState.status === "fallback";
+  useEffect(()=>{if(descriptor?.dock!=="event-log"){setDock(null);return;}const el=document.getElementById("match-event-log-panel");if(!el)return;const update=()=>{const rect=el.getBoundingClientRect();const room=innerWidth-rect.right-14;if(room>=160)setDock({left:rect.right+8,maxWidth:room});else if(rect.left>=160)setDock({left:8,maxWidth:rect.left-14});else setDock({left:8,maxWidth:innerWidth-16});};update();const observer=new ResizeObserver(update);observer.observe(el);window.addEventListener("resize",update);return()=>{observer.disconnect();window.removeEventListener("resize",update);};},[descriptor?.dock]);
   const fallback = renderState.status === "fallback";
 
   return (
     <aside
+      ref={previewRef}
       className={styles.preview}
+      style={dock?{left:dock.left,right:"auto",maxWidth:dock.maxWidth}:undefined}
+      data-interaction={descriptor?.targets?.length?"true":"false"}
       aria-hidden={!visible}
       aria-label={visible && descriptor ? `${descriptor.label} enlarged preview` : undefined}
       data-card-preview="true"
@@ -218,33 +240,15 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
       data-card-preview-kind={descriptor?.previewKind ?? "card"}
       data-card-preview-type={descriptor?.cardType}
     >
-      {descriptor && !fallback ? (
-        <CardArt
-          className={styles.previewImage}
-          src={descriptor.src}
-          cardType={descriptor.cardType}
-          presentation="readable"
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-        />
-      ) : descriptor ? (
-        <article className={styles.placeholder}>
-          <span className={styles.placeholderLabel}>ARTWORK UNAVAILABLE</span>
-          <header>
-            <strong>{descriptor.details.name}</strong>
-            <span>{[
-              descriptor.details.faction,
-              descriptor.details.type,
-              descriptor.details.cost,
-            ].filter(Boolean).join(" • ")}</span>
-          </header>
-          {descriptor.details.stats ? <p className={styles.placeholderStats}>{descriptor.details.stats}</p> : null}
-          {descriptor.details.cores ? <p className={styles.placeholderCores}>{descriptor.details.cores}</p> : null}
-          <p className={styles.placeholderEffect}>{descriptor.details.effect}</p>
-          {descriptor.details.mechanics ? <p className={styles.placeholderMechanics}>{descriptor.details.mechanics}</p> : null}
-        </article>
-      ) : null}
+      {descriptor&&visible&&<div className={styles.row}>
+        <GameplayPreviewArtwork key={descriptor.targetId} item={descriptor} initialLoaded={!fallback}/>
+        {Boolean(descriptor.targets?.length)&&<>
+          <span className={styles.arrow} aria-label={descriptor.targets?.some(t=>t.relation==="target")?"Targets":"Affects"}><LucideIcon name="arrow-right" size={24}/></span>
+          <div className={styles.targets} tabIndex={0} aria-label="Affected and targeted elements">
+            {descriptor.targets?.map((target,index)=><GameplayPreviewArtwork key={target.key??index} item={target}/>)}
+          </div>
+        </>}
+      </div>}
     </aside>
   );
 }

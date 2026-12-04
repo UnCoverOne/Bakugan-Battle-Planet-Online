@@ -1,3 +1,5 @@
+import {cardTimelineEntries} from "../../lib/chat";
+import {effectInteraction,type InteractionTarget,type PreviewOutcome} from "../../lib/gameplay-interactions";
 import type { CardType, Core, GameCard, MatchState } from "../../lib/game";
 import { fingerprintedAsset } from "../../lib/assets";
 import {
@@ -20,6 +22,19 @@ export type CardPreviewDetails = {
   cores: string;
 };
 
+export type PreviewArtworkDescriptor = {
+  src:string;
+  label:string;
+  orientation:CardPreviewOrientation;
+  previewKind:"card"|"core";
+  cardType?:CardType;
+  details:CardPreviewDetails;
+  outcome?:PreviewOutcome;
+  detail?:string;
+  relation?:"target"|"affected";
+  key?:string;
+};
+
 export type CardPreviewDescriptor = {
   targetId: string;
   src: string;
@@ -29,6 +44,9 @@ export type CardPreviewDescriptor = {
   previewKind: "card" | "core";
   cardType?: CardType;
   details: CardPreviewDetails;
+  targets?:PreviewArtworkDescriptor[];
+  outcome?:PreviewOutcome;
+  dock?:"event-log";
 };
 
 export type PreviewElement = HTMLElement | SVGElement;
@@ -186,6 +204,8 @@ export function previewElementFromTarget(target: EventTarget | null): PreviewEle
   const metadata = zoneMetadata(target);
   if (!metadata) return null;
   switch (metadata.zoneKind) {
+    case "event-log":
+      return elementData(metadata.zone,"logId")?metadata.zone:null;
     case "character-card":
     case "discard-pile":
       return elementData(metadata.zone, "cardId") || elementData(metadata.zone, "topCardId")
@@ -246,6 +266,11 @@ function resolveCard(match: MatchState | null, element: PreviewElement, metadata
   )) ?? null;
 }
 
+function describeInteractionTarget(t:InteractionTarget):PreviewArtworkDescriptor{
+  const item=t.kind==="card"?{src:t.card.art,label:t.card.displayName||t.card.name,orientation:cardPreviewOrientation(t.card.type),previewKind:"card" as const,cardType:t.card.type,details:detailsForCard(t.card)}:{src:t.core.art,label:t.core.name,orientation:"core" as const,previewKind:"core" as const,details:detailsForCore(t.core)};
+  return {...item,key:t.key,outcome:t.outcome,detail:t.detail,relation:t.relation};
+}
+
 function describeCorePreview(
   match: MatchState | null,
   element: PreviewElement,
@@ -259,7 +284,7 @@ function describeCorePreview(
     placement.core.art,
     Boolean(placement.attachedTo),
   );
-  if (!revealed) return null;
+  if (!revealed || placement.core.catalogId==="hidden" || placement.core.art.includes("/core-backs/")) return null;
   const core = placement.core;
   const identity = [cell, core.id, core.art, core.name, "left", "core"].join("\u0000");
   return {
@@ -285,11 +310,15 @@ export function describePreviewElement(
 
   const metadata = zoneMetadata(element);
   if (!metadata || metadata.zoneKind === "bakucore") return null;
-  const card = resolveCard(match, element, metadata);
-  if (!card) return null;
+  const timeline=metadata.zoneKind==="event-log"?cardTimelineEntries(match).find(e=>e.id===elementData(element,"logId")):undefined;
+  const batchEffect=metadata.zoneKind==="batch"?match?.batch.find(e=>e.id===elementData(element,"ruleObjectId")):undefined;
+  const interaction=timeline?.interaction??(match&&batchEffect?effectInteraction(match,batchEffect,"pending"):undefined);
+  const card=timeline?.card??batchEffect?.card??resolveCard(match,element,metadata);
+  if (!card || card.catalogId==="hidden") return null;
   const side = cardPreviewSideForZone(metadata.zoneKind, metadata.zoneOwner);
   const orientation = cardPreviewOrientation(card.type);
-  const identity = [card.id, card.art, card.type, card.effect, side, orientation].join("\u0000");
+  const targets=interaction?.targets.map(describeInteractionTarget)??[];
+  const identity = [card.id,card.art,card.type,card.effect,side,orientation,interaction?.effectId,interaction?.status,JSON.stringify(targets)].join("\u0000");
   return {
     targetId: `${elementToken}:${identity}`,
     src: card.art,
@@ -299,6 +328,9 @@ export function describePreviewElement(
     previewKind: "card",
     cardType: card.type,
     details: detailsForCard(card),
+    targets,
+    outcome:interaction?.status==="negated"?"negated":undefined,
+    dock:metadata.zoneKind==="event-log"?"event-log":undefined,
   };
 }
 

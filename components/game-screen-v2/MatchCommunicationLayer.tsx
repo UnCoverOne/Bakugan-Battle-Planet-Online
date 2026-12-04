@@ -4,7 +4,7 @@ import {useLobbySession} from "../application/LobbySessionProvider";
 import {useLobbyChat} from "../application/LobbyChatProvider";
 import {LobbyChatPanel} from "../application/LobbyChatPanel";
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
-import {cardEventLogEntries,eventLogEntries} from "../../lib/chat";
+import {cardTimelineEntries,detailedEventText,eventLogEntries} from "../../lib/chat";
 import {CardToken} from "../cards/CardToken";
 import {useMatchSelector} from "./matchStore";
 import {eventLogFilter,type EventLogFilter} from "../../lib/settings-preferences";
@@ -30,7 +30,7 @@ export function MatchCommunicationLayer({placement=false}:{placement?:boolean}={
   useEffect(()=>{if(narrow&&eventOpen&&chatOpen){if(lastOpened==="chat")setEventOpen(false);else setChatOpen(false);}},[narrow,eventOpen,chatOpen,lastOpened]);
   useEffect(()=>{if(!eventOpen&&!chatOpen)return;const escape=(e:KeyboardEvent)=>{if(e.key!=="Escape"||document.querySelector("dialog[open]:modal"))return;if(lastOpened==="chat"&&chatOpen)setChatOpen(false);else if(eventOpen)setEventOpen(false);else setChatOpen(false);};document.addEventListener("keydown",escape);return()=>document.removeEventListener("keydown",escape);},[eventOpen,chatOpen,lastOpened]);
   const events=useMemo(()=>eventLogEntries(communication.match),[communication.match]);
-  const cards=useMemo(()=>cardEventLogEntries(communication.match).filter(e=>e.cardEvent==="played"||!e.message.endsWith("finished resolving its typed rule program.")),[communication.match]);
+  const cards=useMemo(()=>cardTimelineEntries(communication.match),[communication.match]);
   const actorId=communication.playerId??communication.match?.players[0]?.id;
   useLayoutEffect(()=>{const el=scroll.current;if(!eventOpen||!el)return;const pos=positions.current[view];el.scrollTop=pos.pinned?el.scrollHeight:pos.top;setAtEnd(pos.pinned);},[eventOpen,view,cards.length,events.length]);
   const onScroll=()=>{const el=scroll.current;if(!el)return;const pinned=el.scrollHeight-el.scrollTop-el.clientHeight<=20;positions.current[view]={pinned,top:el.scrollTop};setAtEnd(pinned);};
@@ -44,7 +44,7 @@ export function MatchCommunicationLayer({placement=false}:{placement?:boolean}={
     {eventOpen&&<GameplayUtilityWindow id="match-event-log-panel" title="Event Log" side="left" storageKey={"event-"+view} defaultWidth={view==="cards"?112:320} minWidth={view==="cards"?104:260} onClose={()=>setEventOpen(false)}>
       <nav className={styles.eventFilters} aria-label="Event Log view">{(["cards","all"] as const).map(mode=><button type="button" key={mode} aria-pressed={view===mode} onClick={()=>setView(mode)}>{mode==="cards"?"Default":"Detailed"}</button>)}</nav>
       <div key={view} className={view==="cards"?styles.cardEntries:styles.eventEntries} ref={scroll} onScroll={onScroll} aria-label={view==="cards"?"Card timeline":"Detailed match history"}>
-        {view==="cards"?(cards.length?cards.map(entry=><button type="button" className={styles.cardEvent} data-zone-kind="event-log" data-log-id={entry.id} data-card-id={entry.card.id} data-card-catalog-id={entry.card.catalogId} data-local={entry.playerId===actorId?"true":"false"} key={entry.id} aria-label={(entry.playerId===actorId?"Your ":"Opponent's ")+(entry.card.displayName||entry.card.name)}><CardToken card={entry.card}/></button>):<p className={styles.emptyState}>No cards played</p>):(events.length?events.map(entry=><p className={styles.eventEntry} key={entry.id}>{entry.message.replace(/ finished resolving its typed rule program\.$/," resolved.").replace(/ added (.+) to the batch for /," played $1 for ")}</p>):<p className={styles.emptyState}>No match events</p>)}
+        {view==="cards"?(cards.length?cards.map((entry,index)=><div className={styles.timelineItem} key={entry.id}>{entry.turn!=null&&entry.turn!==cards[index-1]?.turn&&<div className={styles.turn}>Turn {entry.turn}</div>}<button type="button" className={styles.cardEvent} data-zone-kind="event-log" data-log-id={entry.id} data-card-id={entry.card.id} data-card-catalog-id={entry.card.catalogId} data-local={entry.playerId===actorId?"true":"false"} key={entry.id} aria-label={(entry.playerId===actorId?"Your ":"Opponent's ")+(entry.card.displayName||entry.card.name)}><CardToken card={entry.card}/></button></div>):<p className={styles.emptyState}>No cards played</p>):(events.length?events.map((entry,index)=><div key={entry.id}>{entry.turn!=null&&entry.turn!==events[index-1]?.turn&&<div className={styles.turn}>Turn {entry.turn}</div>}<p className={styles.eventEntry}>{detailedEventText(entry)}</p></div>):<p className={styles.emptyState}>No match events</p>)}
       </div>
       {!atEnd&&<button type="button" className={styles.jump} onClick={jump} aria-label="Jump to latest event"><LucideIcon name="arrow-down" size={16}/></button>}
     </GameplayUtilityWindow>}

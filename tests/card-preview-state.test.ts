@@ -24,6 +24,7 @@ test("card previews accept only explicit card and revealed-Core zones", () => {
     "discard-browser",
     "hero",
     "batch",
+    "event-log",
     "bakucore",
   ]) {
     assert.equal(cardPreviewZoneAllowed(zone), true, `${zone} should be previewable`);
@@ -52,9 +53,9 @@ test("preview sides follow hard zone rules without geometry", () => {
   assert.equal(cardPreviewSideForZone("bakucore", "opponent"), "left");
 });
 
-test("all card previews retain the canonical physical-card footprint", () => {
-  assert.equal(cardPreviewOrientation("Flip"), "vertical");
-  assert.equal(cardPreviewOrientation("Flip Hero"), "vertical");
+test("Flip previews use the canonical readable landscape orientation", () => {
+  assert.equal(cardPreviewOrientation("Flip"), "horizontal");
+  assert.equal(cardPreviewOrientation("Flip Hero"), "horizontal");
   assert.equal(cardPreviewOrientation("Action"), "vertical");
   assert.equal(cardPreviewOrientation("Character"), "vertical");
 });
