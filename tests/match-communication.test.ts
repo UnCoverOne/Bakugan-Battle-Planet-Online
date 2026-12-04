@@ -6,6 +6,7 @@ import {
   CHAT_MESSAGE_LIMIT,
   addChatMessage,
   cardEventLogEntries,
+  cardTimelineEntries,
   chatEntries,
   eventLogEntries,
   matchTimeLabel,
@@ -59,34 +60,26 @@ test("chat validation rejects empty messages and caps the payload", () => {
   assert.equal(normalizeChatMessage("x".repeat(CHAT_MESSAGE_LIMIT + 20)).length, CHAT_MESSAGE_LIMIT);
 });
 
-test("the communication layer provides docked Event Log and responsive chat drawers", () => {
-  assert.match(layer, /className=\{styles\.eventDock\}/);
-  assert.match(layer, /aria-label="Event Log"/);
-  assert.match(layer, /aria-expanded=\{eventLogOpen\}/);
-  assert.match(layer, /className=\{styles\.chatDock\}/);
-  assert.match(layer, /aria-expanded=\{chatOpen\}/);
-  assert.match(layer, /className=\{styles\.chatBox\}/);
+test("communication uses independent anchored utility windows and the shared card timeline", () => {
+  assert.ok(layer.includes('title="Event Log" side="left"'));
+  assert.ok(layer.includes('title="Chat" side="right"'));
+  assert.ok(layer.includes('narrow&&eventOpen&&chatOpen'));
+  assert.ok(layer.includes('cardTimelineEntries(communication.match)'));
+  assert.ok(layer.includes('<CardToken card={entry.card}/>'));
+  assert.ok(layer.includes('positions.current[view]'));
+  assert.ok(layer.includes('aria-pressed={view===mode}'));
+  assert.doesNotMatch(layer, /EVENT_FILTERS|styles\.eventDock|cardEventActor|matchTimeLabel/);
+  assert.ok(css.includes('background:#3295ed;left:0'));
+  assert.ok(css.includes('background:#ed414f;left:auto;right:0'));
+  assert.ok(css.includes('80%,transparent'));
+  assert.ok(css.includes('@media(max-width:760px)'));
   const panel = readFileSync("components/application/LobbyChatPanel.jsx", "utf8");
-  assert.match(panel, /aria-label="Chat message"/);
-  assert.match(panel, /maxLength=\{240\}/);
-  assert.match(layer, /EVENT_FILTERS\s*=\s*\["cards",\s*"all",\s*"game",\s*"random",\s*"system",\s*"connection"\]/);
-  assert.match(layer, /className=\{styles\.eventFilters\}\s+aria-label="Event filters"/);
-  assert.doesNotMatch(layer, /aria-label="Event Log views"|styles\.eventTabs/);
-  assert.match(layer, /cardEventLogEntries\(communication\.match\)/);
-  // The Event Log deliberately keeps the shared CardArt renderer and original scan.
-  assert.match(layer, /<CardArt\s+src=\{entry\.card\.art\}/);
-  assert.match(layer, /cardType=\{entry\.card\.type\}/);
-  assert.doesNotMatch(layer, /cardArtSource\(entry\.card, "thumbnail"\)/);
-  assert.match(layer, /batchStyles\.batchHex/);
-  assert.match(layer, /cardEventActor\(communication\.match, entry\.playerId\)/);
-  assert.match(layer, /data-local=\{entry\.playerId === actorId/);
-  assert.match(layer, /matchTimeLabel\(communication\.match, entry\.at\)/);
-  assert.doesNotMatch(layer, /dateTime=\{new Date\(entry\.at\)/);
-  assert.match(css, /\.cardActor\s*\{/);
-  assert.match(css, /\.cardEntries[\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-  assert.match(css, /\.cardEvent[\s\S]*grid-template-columns:\s*clamp\(3\.25rem,\s*7vw,\s*4rem\)\s+minmax\(0,\s*1fr\)/);
-  assert.match(css, /\.cardEvent\[data-local="false"\][\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+clamp\(3\.25rem,\s*7vw,\s*4rem\)/);
-  assert.match(css, /\.cardEvent\[data-local="false"\]\s+\.cardPreview[\s\S]*grid-column:\s*2/);
+  assert.ok(panel.includes('aria-label="Chat message"'));
+  assert.ok(panel.includes('maxLength={240}'));
+  assert.doesNotMatch(panel, /System messages only/);
+  const window = readFileSync("components/game-screen-v2/GameplayUtilityWindow.tsx", "utf8");
+  assert.ok(window.includes('setPointerCapture'));
+  assert.ok(window.includes('localStorage'));
 });
 
 test("Event Log timestamps use elapsed match time instead of local or server wall time", () => {
@@ -147,7 +140,7 @@ test("saved legacy matches derive card plays and resolutions without showing unr
 
 test("paid, free, revealed, and Flip plays record structured card identities", () => {
   assert.match(game, /function commitCardPlayMutable/);
-  assert.match(game, /entry\(state, "game", `\$\{controller\.name\} added \$\{played\.name\} to the batch[\s\S]*played, "played", request\.controllerId\)/);
+  assert.ok(game.includes('played, "played", request.controllerId, effectInteraction(state,batchObject,"pending")'));
   assert.match(game, /type: "card-play"[\s\S]*sourceCards: \[played\]/);
   assert.match(game, /finished resolving its typed rule program[\s\S]*pending\.card, "effect", pending\.controllerId/);
   assert.match(game, /request\.origin === "damage"/);
@@ -155,13 +148,28 @@ test("paid, free, revealed, and Flip plays record structured card identities", (
 
 test("match chat uses lobby history outside the game command stream", () => {
   const communication = readFileSync("components/game-screen-v2/MatchCommunicationLayer.tsx", "utf8");
-  assert.match(communication, /<LobbyChatPanel systemOnly=\{systemOnly\}/);
+  assert.ok(communication.includes('<LobbyChatPanel training={training}'));
   assert.doesNotMatch(communication, /"\/api\/game"/);
 });
 
 test("closed gameplay chat stays hidden until its drawer opens", () => {
   const source = readFileSync("components/game-screen-v2/MatchCommunicationLayer.tsx", "utf8");
-  assert.match(source, /\{chatOpen && <div ref=\{chatDock\}/);
-  assert.match(source, /\{eventLogOpen && <div ref=\{eventDock\}/);
+  assert.ok(source.includes("{chatOpen&&<GameplayUtilityWindow"));
+  assert.ok(source.includes("{eventOpen&&<GameplayUtilityWindow"));
   assert.doesNotMatch(source, /chatHandle|eventToggle/);
+});
+
+test("replaying the same card creates separate historical effect instances", () => {
+  const player = makePlayer("player-a", "Dan", STARTER_DECKS[0]);
+  const opponent = makePlayer("player-b", "Magnus", STARTER_DECKS[1]);
+  const match = createMatch("HIST01", "bo1", [player, opponent]);
+  const card = player.hand[0];
+  const base = { kind: "game" as const, message: "Played", playerId: player.id, cardCatalogId: card.catalogId, cardInstanceId: card.id };
+  match.log = [
+    { ...base, id: "play-1", at: 10, cardEvent: "played", interaction: { effectId: "fx-1", source: card, targets: [], status: "pending" } },
+    { ...base, id: "play-2", at: 20, cardEvent: "played", interaction: { effectId: "fx-2", source: card, targets: [], status: "pending" } },
+    { ...base, id: "resolved-1", at: 30, cardEvent: "effect", interaction: { effectId: "fx-1", source: card, targets: [], status: "resolved" } },
+  ];
+  const entries = cardTimelineEntries(match);
+  assert.deepEqual(entries.map(e=>[e.id,e.interaction?.effectId,e.interaction?.status]), [["play-1","fx-1","resolved"],["play-2","fx-2","pending"]]);
 });

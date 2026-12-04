@@ -82,11 +82,12 @@ test("discard browser keeps card rows at content height so large piles scroll", 
   assert.match(imageRule, /aspect-ratio:\s*5\s*\/\s*7/);
 });
 
-test("Flip cards fill the same vertical hand silhouette as regular cards", () => {
+test("Flip art rotates once within the existing hand slot", () => {
   assert.match(cardArt, /presentation\s*=\s*"physical"/);
   assert.match(cardArt, /data-card-art-presentation=\{presentation\}/);
   assert.match(cardArtCss, /data-card-art-presentation="readable"/);
-  assert.match(cardArtCss, /rotate:\s*-90deg/);
+  assert.ok(cardArt.includes("cardArtworkRotation(cardType)"));
+  assert.doesNotMatch(cardArtCss, /rotate:\s*-90deg/);
   assert.match(cardArtCss, /scale:\s*0\.7142857143/);
   assert.doesNotMatch(css, /data-art-orientation/);
   assert.match(layer, /element\.dataset\.cardType\s*=\s*card\.type/);

@@ -63,7 +63,7 @@ export function InspectorModal({
     const onKeyDown = (event: KeyboardEvent) => {
       // An enlarged card image opens a second dialog above the Inspector.
       // Only the topmost dialog may handle Escape or trap the Tab key.
-      const stack=document.querySelectorAll('[data-ui="card-inspector"][role="dialog"],[data-ui="inspector-art-zoom"],[data-ui="inspector-illustration-crop"]');
+      const stack=document.querySelectorAll('[data-inspector-dialog="true"]');
       if(stack[stack.length-1]!==panel)return;
       if (event.key === "Escape") {
         event.preventDefault();
@@ -114,6 +114,7 @@ export function InspectorModal({
       <aside
         ref={panelRef}
         data-ui={dataUi}
+        data-inspector-dialog="true"
         className={[styles.panel, className].filter(Boolean).join(" ")}
         role="dialog"
         aria-modal="true"
