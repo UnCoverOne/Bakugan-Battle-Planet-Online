@@ -23,7 +23,7 @@ export const EMPTY_CARD_PREVIEW_OWNERSHIP: CardPreviewOwnership = {
   generation: 0,
 };
 
-const CARD_FACE_PATH = "/assets/cards/full/";
+const CARD_FACE_PATH = /\/assets\/cards\/(?:sets\/[a-z0-9-]+\/)?(?:full|thumb)\//i;
 const CARD_BACK_PATH = "/assets/card-back.png";
 const ALLOWED_PREVIEW_ZONES = new Set<CardPreviewZoneKind>([
   "character-card",
@@ -48,7 +48,7 @@ function sourcePathname(source: string): string {
 
 export function cardPreviewKind(source: string): CardPreviewKind | null {
   const pathname = sourcePathname(source);
-  if (pathname.includes(CARD_FACE_PATH)) return "face";
+  if (CARD_FACE_PATH.test(pathname)) return "face";
   if (pathname.endsWith(CARD_BACK_PATH)) return "back";
   return null;
 }

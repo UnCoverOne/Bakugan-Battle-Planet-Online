@@ -9,7 +9,7 @@ export type InteractionTarget=(
 export type GameplayInteraction={effectId:string;source:GameCard;targets:InteractionTarget[];status:"pending"|"resolved"|"negated"};
 export function publicCardSnapshot(c:GameCard):GameCard{
   const {id,catalogId,number,name,displayName,faction,factions,type,cost,rarity,effect,mechanics,bPower,damage,coreTypes,evolvesFrom,art,hasProvidedScan,collectorNumber,armorRating,fusionPairId,fusionFace}=c;
-  return {id,catalogId,number,name,displayName,faction,factions:[...factions],type,cost,rarity,effect,mechanics:[...mechanics],bPower,damage,coreTypes:[...coreTypes],evolvesFrom,art,hasProvidedScan,collectorNumber,armorRating,fusionPairId,fusionFace};
+  return {id,catalogId,number,name,displayName,faction,factions:[...(factions??[])],type,cost,rarity,effect,mechanics:[...(mechanics??[])],bPower,damage,coreTypes:[...(coreTypes??[])],evolvesFrom,art,hasProvidedScan,collectorNumber,armorRating,fusionPairId,fusionFace};
 }
 const known=(card:GameCard|undefined):card is GameCard=>Boolean(card&&card.catalogId!=="hidden"&&card.art);
 export function publicBakuganCard(b:Bakugan):GameCard|undefined{

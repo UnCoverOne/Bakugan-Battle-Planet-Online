@@ -2966,7 +2966,7 @@ const executeRuleAction = (
       state.deadline = now + 35_000;
       state.informationEpoch += 1;
       state.undoWindow = undefined;
-      entry(state, "random", `${player.name}: ${card.displayName || card.name} coin flip → ${result}.`, card, "effect", controllerId);
+      entry(state, "random", `${player.name}: ${card.displayName || card.name} coin flip → ${result}.`, card, "effect", controllerId, effectInteraction(state,pending,"pending"));
       throw new CoinFlipResolutionSuspended();
     }
     case "reroll": {
@@ -3932,7 +3932,9 @@ case "swap-bakucore": {
 function executeTrackedRuleAction(state:MatchState,pending:PendingEffect,instruction:RuleInstruction,action:RuleAction,instructionIndex:number,actionIndex:number){
   const choices=instructionChoices(pending,instructionIndex);
   pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],selectedInteractionTargets(state,choices,pending.card.type==="Evo"));
-  const before=action.kind==="move"&&action.verb==="destroy"?publicPermanentCards(state):[];
+  const destroying=action.kind==="move"&&action.verb==="destroy";
+  const before=destroying?publicPermanentCards(state):[];
+  const energyBefore=destroying?new Set(state.players.flatMap(p=>p.energyZone.map(c=>c.id))):null;
   const coreBefore=(action.kind==="move"||action.kind==="swap-bakucore")?state.placements.filter(p=>p.attachedTo||p.revealed).map(p=>({cell:p.cell,attachedTo:p.attachedTo,core:structuredClone(p.core)})):[];
   const discardedBefore=action.kind==="discard"?new Set(state.players.flatMap(p=>p.discard.map(c=>c.id))):null;
   executeRuleAction(state,pending,instruction,action,instructionIndex,actionIndex);
@@ -3940,6 +3942,10 @@ function executeTrackedRuleAction(state:MatchState,pending:PendingEffect,instruc
     const remaining=new Set(publicPermanentCards(state).map(c=>c.id));
     const discarded=new Set(state.players.flatMap(p=>p.discard.map(c=>c.id)));
     pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],before.filter(c=>!remaining.has(c.id)&&discarded.has(c.id)).map(c=>cardInteractionTarget(c,"affected","destroyed")));
+  }
+  if(energyBefore){
+    const revealed=state.players.flatMap(p=>p.discard).filter(c=>energyBefore.has(c.id));
+    pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],revealed.map(c=>cardInteractionTarget(c,"affected","destroyed")));
   }
   if(discardedBefore){
     const now=state.players.flatMap(p=>p.discard).filter(c=>!discardedBefore.has(c.id));

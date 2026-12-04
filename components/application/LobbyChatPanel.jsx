@@ -5,10 +5,9 @@ import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {useLobbyChat} from "./LobbyChatProvider";
 import styles from "./LobbyChatPanel.module.css";
 
-export function LobbyChatPanel({systemOnly=false,showHeader=true,training=false,gameplay=false}){
+export function LobbyChatPanel({showHeader=true,training=false,gameplay=false}){
   const chat=useLobbyChat(),page=chat.page,scroll=useRef(null),pinned=useRef(true),anchor=useRef(null),visibleLatest=useRef(0);
   const [atEnd,setAtEnd]=useState(true);
-  const onlySystem=!training&&(systemOnly||page?.systemOnly);
   const messages=page?.messages??[];
   const [scope,setScope]=useState(page?.membershipId);
   const latest=messages.at(-1)?.id??0;
@@ -70,7 +69,7 @@ export function LobbyChatPanel({systemOnly=false,showHeader=true,training=false,
     </div>
     {!atEnd&&chat.unread>0&&<button type="button" className={styles.historyButton} onClick={jump}>Jump to latest ({chat.unread} unread)</button>}
     {chat.error&&<div className={styles.error} role="alert">{chat.error} <button type="button" onClick={()=>void chat.refresh()}>Retry</button></div>}
-    {onlySystem?<p className={styles.footer}>System messages only</p>:<form className={styles.composer} onKeyDown={event=>{if(event.key!=="Escape")event.stopPropagation();}} onSubmit={event=>{event.preventDefault();void chat.send().then(ok=>{if(ok)jump();});}}>
+    {<form className={styles.composer} onKeyDown={event=>{if(event.key!=="Escape")event.stopPropagation();}} onSubmit={event=>{event.preventDefault();void chat.send().then(ok=>{if(ok)jump();});}}>
       <input className="bb-field" aria-label="Chat message" placeholder={training?"Write a note…":"Type a message…"} autoComplete="off" maxLength={240} value={chat.draft} onChange={event=>chat.setDraft(event.target.value)} disabled={!page||chat.sending}/>
       <button className="bb-button" type="submit" disabled={!page||chat.sending||!chat.draft.trim()}><LucideIcon name="send" size={18}/><span className={styles.srOnly}>{chat.sending?"Sending…":"Send"}</span></button>
     </form>}

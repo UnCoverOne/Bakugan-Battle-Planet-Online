@@ -1,2 +1,0 @@
-/* Batch HUD stays non-modal; each effect is a shared inspection target. */
-[data-zone-kind="batch"] figure[data-card-id]{pointer-events:auto!important;cursor:pointer}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { MatchState } from "../../lib/game";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { GameplayPreviewArtwork } from "./GameplayPreviewArtwork";
@@ -191,7 +191,7 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
-    const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"&&ownership.current.targetId){event.preventDefault();event.stopPropagation();clearAllTargets();}};
+    const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"&&ownership.current.targetId&&!document.querySelector("dialog[open]:modal,[role=dialog][aria-modal=true]")){event.preventDefault();event.stopPropagation();clearAllTargets();}};
     document.addEventListener("keydown",escape,true);
     document.addEventListener("pointerdown", onPointerDown, { passive: true });
     document.addEventListener("pointerover", onPointerOver, { passive: true });
@@ -228,7 +228,7 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
     <aside
       ref={previewRef}
       className={styles.preview}
-      style={dock?{left:dock.left,right:"auto",maxWidth:dock.maxWidth}:undefined}
+      style={dock?{left:dock.left,right:"auto",maxWidth:dock.maxWidth,"--preview-available-width":dock.maxWidth+"px"} as CSSProperties:undefined}
       data-interaction={descriptor?.targets?.length?"true":"false"}
       aria-hidden={!visible}
       aria-label={visible && descriptor ? `${descriptor.label} enlarged preview` : undefined}

@@ -366,6 +366,8 @@
 }
 
 .batchEffect {
+  pointer-events: auto;
+  cursor: pointer;
   display: grid;
   justify-items: center;
   gap: 0.18rem;
@@ -375,8 +377,7 @@
 
 }
 
-.batchEffect[data-resolving="true"] {
-}
+
 
 .batchHex{width:100%;max-width:80px}
 .batchEffect[data-resolving="true"] .batchHex{outline:2px solid var(--bb-focus);filter:brightness(1.15)}
@@ -558,33 +559,15 @@
 
 }
 
-.batchEffect[data-alternate-win="true"] .batchHex {
-
-
-}
-
-.batchEffect[data-alternate-win="true"] .batchHex::before {
-  position: absolute;
-  inset: 0.08rem;
-  z-index: 4;
 
 
 
-  pointer-events: none;
-}
 
-.batchEffect[data-alternate-win="true"] .batchHex::after {
-}
 
-@keyframes alternate-win-batch-pulse {
-  from { transform: scale(1); filter: brightness(1); }
-  to { transform: scale(1.055); filter: brightness(1.28); }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .batchEffect[data-alternate-win="true"] .batchHex {
-  }
-}
+
+
+
 
 
 .keywordModifier{display:flex;align-items:center;gap:.35rem}

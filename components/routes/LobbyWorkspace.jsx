@@ -7,7 +7,7 @@ import { LucideIcon } from "../design-system/LucideIcon";
 import { LobbyModal } from "./LobbyDeckPicker";
 import styles from "./ManagedLobby.module.css";
 
-export function LobbyWorkspace({ children, actions, systemOnly }) {
+export function LobbyWorkspace({ children, actions, training }) {
   const { unread } = useLobbyChat();
   const [wide, setWide] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -39,7 +39,7 @@ export function LobbyWorkspace({ children, actions, systemOnly }) {
           {actions}
         </div>
       </div>
-      {wide && <aside className={styles.chatColumn}><LobbyChatPanel systemOnly={systemOnly} /></aside>}
+      {wide && <aside className={styles.chatColumn}><LobbyChatPanel training={training} /></aside>}
       {!wide && chatOpen && (
         <LobbyModal className={styles.chatModal} labelledBy="lobby-chat-title" onCancel={() => setChatOpen(false)}>
           <div className={styles.modalContent}>
@@ -49,7 +49,7 @@ export function LobbyWorkspace({ children, actions, systemOnly }) {
                 <LucideIcon name="x" />
               </button>
             </header>
-            <div className={styles.chatModalBody}><LobbyChatPanel systemOnly={systemOnly} showHeader={false} /></div>
+            <div className={styles.chatModalBody}><LobbyChatPanel training={training} showHeader={false} /></div>
           </div>
         </LobbyModal>
       )}
