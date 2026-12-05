@@ -76,6 +76,19 @@
   --bb-haos: #f3e7b8;
   --bb-ventus: #58c76c;
   --bb-aurelus: #d6a83f;
+  /* Roll traces: same faction hue, distinct local/opposing ownership shades. */
+  --bb-roll-pyrus-player: #ff6673;
+  --bb-roll-pyrus-opponent: #e60012;
+  --bb-roll-aquos-player: #7bd7f4;
+  --bb-roll-aquos-opponent: #009bd9;
+  --bb-roll-ventus-player: #9ae8a2;
+  --bb-roll-ventus-opponent: #32ad48;
+  --bb-roll-haos-player: #fff7df;
+  --bb-roll-haos-opponent: #d9c489;
+  --bb-roll-darkus-player: #c7a0f4;
+  --bb-roll-darkus-opponent: #9654ce;
+  --bb-roll-aurelus-player: #f5d478;
+  --bb-roll-aurelus-opponent: #c3932b;
   --bb-selection: #087ac7;
   --bb-active-border: #664c56;
   --bb-home-title-mid: #dadde2;

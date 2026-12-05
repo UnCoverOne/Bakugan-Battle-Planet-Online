@@ -23,8 +23,8 @@ type ReplayBattlefieldProps = {
   playbackRate: number;
   presentationEpoch: number;
   portalRoot: HTMLElement | null;
-  onRollResultOpen?: () => void;
-  onRollResultDismiss?: () => void;
+  onRollPresentationStart?: () => void;
+  onRollPresentationEnd?: () => void;
 };
 
 /**
@@ -38,8 +38,8 @@ export function ReplayBattlefield({
   playbackRate,
   presentationEpoch,
   portalRoot,
-  onRollResultOpen,
-  onRollResultDismiss,
+  onRollPresentationStart,
+  onRollPresentationEnd,
 }: ReplayBattlefieldProps) {
   return (
     <BakuCorePresentationProvider
@@ -48,8 +48,8 @@ export function ReplayBattlefield({
       playerId={playerId}
       presentationMode="replay"
       playbackRate={playbackRate}
-      onReplayRollResultOpen={onRollResultOpen}
-      onReplayRollResultDismiss={onRollResultDismiss}
+      onRollPresentationStart={onRollPresentationStart}
+      onRollPresentationEnd={onRollPresentationEnd}
     >
       <GameScreen
         match={match}

@@ -16,7 +16,7 @@ import { ReplayBattlefield } from "./ReplayBattlefield";
 import styles from "./ReplayTheatre.module.css";
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
-const POST_ROLL_RESUME_HOLD_MS = 2000;
+const POST_ROLL_RESUME_HOLD_MS = 250;
 
 function legacyLabel(record: MatchResultRecord, index: number) {
   return record.log?.[index]?.message ?? "Legacy match event";
@@ -91,7 +91,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [debugDownloading, setDebugDownloading] = useState(false);
   const [debugDownloadError, setDebugDownloadError] = useState("");
-  const [rollResultBlocking, setRollResultBlocking] = useState(false);
+  const [rollPresentationBlocking, setRollPresentationBlocking] = useState(false);
   const [postRollResume, setPostRollResume] = useState(false);
   const [logOpen,setLogOpen]=useState(false);
   const logId=useId(),logTrigger=useRef<HTMLButtonElement>(null),logClose=useRef<HTMLButtonElement>(null),activeLogItem=useRef<HTMLButtonElement>(null),backButton=useRef<HTMLButtonElement>(null);
@@ -100,7 +100,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   useEffect(()=>{if(logOpen)logClose.current?.focus();},[logOpen]);
   useEffect(()=>{if(logOpen)activeLogItem.current?.scrollIntoView({block:"nearest"});},[logOpen,index]);
   const playingRef = useRef(false);
-  const resumeAfterRollResultRef = useRef(false);
+  const resumeAfterRollPresentationRef = useRef(false);
 
   useEffect(() => {
     playingRef.current = playing;
@@ -113,8 +113,8 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     setIndex(0);
     setPlaying(false);
     playingRef.current = false;
-    resumeAfterRollResultRef.current = false;
-    setRollResultBlocking(false);
+    resumeAfterRollPresentationRef.current = false;
+    setRollPresentationBlocking(false);
     setPostRollResume(false);
     setPresentationEpoch(0);
     setError("");
@@ -165,26 +165,26 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const frame = bundle?.frames[Math.min(index, Math.max(0, frameCount - 1))];
   const currentLabel = frame?.label ?? legacyLabel(record, index);
   const seek = useCallback((next: number, animateAdjacentForward = false) => {
-    if(rollResultBlocking||!frameCount)return;
+    if(rollPresentationBlocking||!frameCount)return;
     const clamped = Math.max(0, Math.min(Math.max(0, frameCount - 1), next));
     const animate = animateAdjacentForward && clamped === index + 1;
     if (clamped !== index) setPostRollResume(false);
     if (clamped !== index && !animate) setPresentationEpoch((value) => value + 1);
     setIndex(clamped);
-  }, [frameCount, index,rollResultBlocking]);
+  }, [frameCount, index,rollPresentationBlocking]);
 
-  const handleRollResultOpen = useCallback(() => {
-    setRollResultBlocking(true);
-    resumeAfterRollResultRef.current = playingRef.current;
+  const handleRollPresentationStart = useCallback(() => {
+    setRollPresentationBlocking(true);
+    resumeAfterRollPresentationRef.current = playingRef.current;
     if (!playingRef.current) return;
     playingRef.current = false;
     setPlaying(false);
   }, []);
 
-  const handleRollResultDismiss = useCallback(() => {
-    setRollResultBlocking(false);
-    if (!resumeAfterRollResultRef.current) return;
-    resumeAfterRollResultRef.current = false;
+  const handleRollPresentationEnd = useCallback(() => {
+    setRollPresentationBlocking(false);
+    if (!resumeAfterRollPresentationRef.current) return;
+    resumeAfterRollPresentationRef.current = false;
     setPostRollResume(true);
     playingRef.current = true;
     setPlaying(true);
@@ -244,7 +244,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   }, [administrator, debugDownloading, record]);
 
   useEffect(() => {
-    if (!playing || rollResultBlocking || frameCount < 2) return;
+    if (!playing || rollPresentationBlocking || frameCount < 2) return;
     if (index >= frameCount - 1) {
       setPlaying(false);
       return;
@@ -261,13 +261,13 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
       });
     }, holdMs / speed);
     return () => window.clearTimeout(timer);
-  }, [bundle, frameCount, index, playing, postRollResume, rollResultBlocking, speed]);
+  }, [bundle, frameCount, index, playing, postRollResume, rollPresentationBlocking, speed]);
 
   const togglePlayback=useCallback(()=>{
-    if(rollResultBlocking||frameCount<2)return;
+    if(rollPresentationBlocking||frameCount<2)return;
     if(!playing&&index>=frameCount-1)seek(0);
     setPlaying(value=>!value);
-  },[rollResultBlocking,frameCount,playing,index,seek]);
+  },[rollPresentationBlocking,frameCount,playing,index,seek]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if(event.defaultPrevented)return;
@@ -276,7 +276,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
         if(logOpen)closeLog();else onBack();
         return;
       }
-      if(rollResultBlocking)return;
+      if(rollPresentationBlocking)return;
       const target=event.target;
       if(target instanceof HTMLElement&&target.closest("input,select,textarea,button,a,[contenteditable=true]"))return;
       if(event.key===" "){event.preventDefault();togglePlayback();}
@@ -287,7 +287,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [frameCount,index,onBack,rollResultBlocking,seek,togglePlayback,logOpen,closeLog]);
+  }, [frameCount,index,onBack,rollPresentationBlocking,seek,togglePlayback,logOpen,closeLog]);
 
   const participants=useMemo(()=>replayParticipants(bundle?.frames??[],bundle?.perspectivePlayerId),[bundle]);
   const markers=useMemo(()=>{
@@ -305,7 +305,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
 
   const logEntries=useMemo(()=>!logOpen?[]:status==="legacy"?(record.log??[]).map((entry,index)=>({index,label:entry.message})):(bundle?.frames??[]).map(entry=>({index:entry.index,label:entry.label})),[logOpen,status,record.log,bundle]);
   const first=participants.first,second=bundle?participants.second:{name:record.opponent||"Unknown Brawler",score:"—",winner:false};
-  const canSeek=frameCount>0&&!rollResultBlocking;
+  const canSeek=frameCount>0&&!rollPresentationBlocking;
   const position=Math.min(index,Math.max(0,frameCount-1));
   return (
     <section className={styles.theatre} data-replay-viewer aria-label="Replay viewer">
@@ -317,8 +317,8 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
             playbackRate={speed}
             presentationEpoch={presentationEpoch}
             portalRoot={portalRoot}
-            onRollResultOpen={handleRollResultOpen}
-            onRollResultDismiss={handleRollResultDismiss}
+            onRollPresentationStart={handleRollPresentationStart}
+            onRollPresentationEnd={handleRollPresentationEnd}
           />
         ) : (
           <div className={styles.stageStatus} data-status={status} role={status==="error"?"alert":"status"}>

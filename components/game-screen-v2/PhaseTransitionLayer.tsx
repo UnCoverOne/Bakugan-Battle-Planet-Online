@@ -195,7 +195,7 @@ function connectorStyle(box: TargetBox) {
 }
 
 export function PhaseTransitionLayer({ match }: { match: MatchState | null }) {
-  const { rollResultOpen, rollPresentationPending } = useBakuCorePresentation();
+  const { rollPresentationPending } = useBakuCorePresentation();
   const localPlayerId = useMatchSelector((state) => state.playerId);
   const previousProgress = useRef<TurnProgressSnapshot | null>(null);
   const initializedProgress = useRef(false);
@@ -233,7 +233,7 @@ export function PhaseTransitionLayer({ match }: { match: MatchState | null }) {
     [transition, match, localPlayerId],
   );
   const transitionBlocked = phaseTransitionIsBlocked(
-    rollResultOpen || rollPresentationPending,
+    rollPresentationPending,
     brawlIsEngaged(match),
     Boolean(match?.batch.length),
   );

@@ -4,13 +4,13 @@ import { OriginalImage } from "@/components/media/OriginalImage";
 
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useState,
   type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
-import {useReducedMotion} from "../application/useReducedMotion";
 import type { CoreType, MatchState } from "../../lib/game";
 import { GRID_WIDTH, GRID_HEIGHT, MATRIX_CORE_SIZE, MATRIX_VIEW_BOX, cellPosition, matrixDisplayPoint } from "./hideMatrixGeometry";
 import {
@@ -23,7 +23,8 @@ import {
 } from "../../lib/rolling";
 import { dispatchLocalGameAction } from "../../lib/engine/local-command-dispatcher";
 import { useBakuCorePresentation } from "./BakuCorePresentation";
-import { coreTransferDestination } from "./bakuCorePresentationState";
+import { coreTransferDestination, CORE_TRANSFER_DURATION_MS, ROLL_TRACE_MS } from "./bakuCorePresentationState";
+import { rollPresentationViews } from "./rollPresentationView";
 import { writeCoordinatedMatch } from "./MatchStateCoordinator";
 import { RollResultLayer } from "./RollResultLayer";
 import styles from "./BakuCoreLayer.module.css";
@@ -37,10 +38,6 @@ import {
   playerUsesOppositeMatrixPerspective,
 } from "./matrixPerspectiveState";
 
-
-// The trace draws first, then remains on-screen long enough to read both
-// outcome labels before the detailed result dialog replaces it.
-const ROLL_TRACE_DURATION_MS = 4600;
 
 const CORE_BACK_ART: Record<CoreType, string> = {
   Fist: "/assets/core-backs/fist.png",
@@ -77,118 +74,44 @@ function rollTracePath(points: readonly { x: number; y: number }[]) {
     + (secondary ? ` L ${secondary.x} ${secondary.y}` : "");
 }
 
-function traceResultLabel(result: MatchState["rolls"][string]["result"]) {
-  switch (result) {
-    case "miss-closed": return "MISS • CLOSED";
-    case "open-no-core": return "OPEN • NO CORE";
-    case "intended-core": return "INTENDED CORE";
-    case "overshoot": return "OVERSHOOT";
-    case "undershoot": return "UNDERSHOOT";
-    case "skew-left": return "SKEW LEFT";
-    case "skew-right": return "SKEW RIGHT";
-    case "path-intercept": return "MAGNET-PHASE INTERCEPT";
-  }
+function RollTraceLayer({match,localPlayerId,signature,oppositePerspective,playbackRate,phase,elapsedInPhase}:{
+  match:MatchState;localPlayerId:string;signature:string;oppositePerspective:boolean;playbackRate:number;
+  phase:"target"|"trace"|"results";elapsedInPhase:number;
+}){
+  const id=useId();
+  const views=rollPresentationViews(match,localPlayerId);
+  const traceStyle={"--roll-trace-duration":`${ROLL_TRACE_MS/playbackRate}ms`,"--roll-trace-offset":`${-elapsedInPhase/playbackRate}ms`} as CSSProperties;
+  return <svg className={styles.rollTraceLayer} viewBox={MATRIX_VIEW_BOX} preserveAspectRatio="xMidYMid meet" role="img"
+    aria-label="Bakugan roll trajectories" data-phase={phase} style={traceStyle}>
+    {views.map((view,index)=>{
+      const roll=view.outcome;
+      const target=cellPosition(roll.target,oppositePerspective);
+      const path=orientMatrixPath(roll.path??[],oppositePerspective,GRID_WIDTH,GRID_HEIGHT);
+      const endpoint=path.at(-1);
+      const gradientId=id+"-roll-"+index;
+      const multi=view.colors.length>1;
+      const stroke=multi?`url(#${gradientId})`:view.colors[0];
+      const endColor=view.colors.at(-1);
+      return <g key={signature+":"+roll.playerId} data-owner={view.owner}
+        style={{"--trace-color":view.colors[0],"--trace-end-color":endColor,"--trace-stroke":stroke} as CSSProperties}>
+        {multi&&path.length>=2&&<defs><linearGradient id={gradientId} gradientUnits="userSpaceOnUse"
+          x1={path[0].x} y1={path[0].y} x2={endpoint!.x} y2={endpoint!.y}>
+          {view.colors.map((color,i)=><stop key={i} offset={i/(view.colors.length-1)} stopColor={color}/>)}
+        </linearGradient></defs>}
+        {target&&<circle className={styles.rollTraceTarget} cx={target.x} cy={target.y} r={MATRIX_CORE_SIZE*.62}/>}
+        {phase!=="target"&&path.length>=2&&<g key={phase==="trace"?"drawing":"complete"}>
+          <path className={styles.rollTraceOutline} d={rollTracePath(path)} pathLength={1}/>
+          <path className={styles.rollTracePath} d={rollTracePath(path)} pathLength={1}/>
+        </g>}
+        {phase==="results"&&endpoint&&<circle className={styles.rollTraceEndpoint} cx={endpoint.x} cy={endpoint.y} r={9}/>}
+        {phase==="results"&&view.cores.map(p=>{
+          const point=cellPosition(p.cell,oppositePerspective);
+          return point?<circle key={p.cell} className={styles.rollTraceImpact} cx={point.x} cy={point.y} r={MATRIX_CORE_SIZE*.63}/>:null;
+        })}
+      </g>;
+    })}
+  </svg>;
 }
-
-function RollTraceLayer({
-  match,
-  localPlayerId,
-  signature,
-  oppositePerspective,
-  playbackRate,
-}: {
-  match: MatchState;
-  localPlayerId: string;
-  signature: string;
-  oppositePerspective: boolean;
-  playbackRate: number;
-}) {
-  const rate = Math.max(0.25, Math.min(4, playbackRate || 1));
-  const currentRerollPlayers = new Set(match.players
-    .filter((player) => match.rolls[player.id]?.rerollSequence === match.rerollSequence)
-    .map((player) => player.id));
-  const ordered = [
-    match.players.find((player) => player.id === localPlayerId) ?? match.players[0],
-    ...match.players.filter((player) => player.id !== localPlayerId),
-  ].filter((player) => !currentRerollPlayers.size || currentRerollPlayers.has(player.id));
-  const traceStyle = {
-    "--roll-trace-target-duration": `${1100 / rate}ms`,
-    "--roll-trace-draw-duration": `${1800 / rate}ms`,
-    "--roll-trace-stagger": `${250 / rate}ms`,
-    "--roll-trace-endpoint-duration": `${260 / rate}ms`,
-    "--roll-trace-endpoint-delay": `${1650 / rate}ms`,
-    "--roll-trace-label-duration": `${300 / rate}ms`,
-    "--roll-trace-label-delay": `${1800 / rate}ms`,
-  } as CSSProperties;
-  return (
-    <svg
-      className={styles.rollTraceLayer}
-      viewBox={MATRIX_VIEW_BOX}
-      preserveAspectRatio="xMidYMid meet"
-      role="img"
-      aria-label="Animated Bakugan roll paths"
-      style={traceStyle}
-    >
-      <rect
-        className={styles.rollTraceVeil}
-        x={-GRID_WIDTH}
-        y={-GRID_HEIGHT * 2}
-        width={GRID_WIDTH * 3}
-        height={GRID_HEIGHT * 5}
-      />
-      {ordered.map((player, index) => {
-        const roll = match.rolls[player.id];
-        if (!roll?.path?.length) return null;
-        const target = cellPosition(roll.target, oppositePerspective);
-        const path = orientMatrixPath(roll.path, oppositePerspective, GRID_WIDTH, GRID_HEIGHT);
-        const endpoint = path.at(-1)!;
-        const local = player.id === localPlayerId;
-        return (
-          <g
-            className={styles.rollTrace}
-            data-owner={local ? "player" : "opponent"}
-            style={{ "--trace-order": index } as CSSProperties}
-            key={`${signature}:${player.id}`}
-          >
-            {target ? (
-              <circle
-                className={styles.rollTraceTarget}
-                cx={target.x}
-                cy={target.y}
-                r={MATRIX_CORE_SIZE * 0.62}
-              />
-            ) : null}
-            <path
-              className={styles.rollTraceGlow}
-              d={rollTracePath(path)}
-              pathLength={1}
-            />
-            <path
-              className={styles.rollTracePath}
-              d={rollTracePath(path)}
-              pathLength={1}
-            />
-            <circle
-              className={styles.rollTraceEndpoint}
-              cx={endpoint.x}
-              cy={endpoint.y}
-              r={13}
-            />
-            <text
-              className={styles.rollTraceLabel}
-              x={Math.min(GRID_WIDTH - 250, Math.max(250, endpoint.x))}
-              y={Math.min(GRID_HEIGHT - 42, Math.max(42, endpoint.y - 62))}
-              textAnchor="middle"
-            >
-              {traceResultLabel(roll.result)}{roll.doubleCore ? " • DOUBLE CORE" : ""}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
 
 function samePortalTargets(previous: PortalTargets, next: PortalTargets) {
   return previous.playArea === next.playArea && previous.matrixRegion === next.matrixRegion && previous.actionSlot === next.actionSlot;
@@ -212,6 +135,7 @@ function CoreTransferSprite({
   oppositePerspective,
   active,
   playbackRate,
+  elapsedInPhase,
 }: {
   match: MatchState;
   playerId?: string;
@@ -220,6 +144,7 @@ function CoreTransferSprite({
   oppositePerspective: boolean;
   active: boolean;
   playbackRate: number;
+  elapsedInPhase: number;
 }) {
   const [geometry, setGeometry] = useState<TransferGeometry | null>(null);
   const placement = match.placements.find((candidate) => candidate.cell === cell);
@@ -301,7 +226,8 @@ function CoreTransferSprite({
     "--transfer-source-y": `${geometry.sourceY}px`,
     "--transfer-destination-x": `${geometry.destinationX}px`,
     "--transfer-destination-y": `${geometry.destinationY}px`,
-    "--core-transfer-duration": `${920 / rate}ms`,
+    "--core-transfer-duration": `${CORE_TRANSFER_DURATION_MS / rate}ms`,
+    "--core-transfer-offset": `${-elapsedInPhase / rate}ms`,
   } as CSSProperties;
 
   return (
@@ -332,41 +258,14 @@ export function BakuCoreLayer({
   presentationRate?: number;
 }) {
   const rate = Math.max(0.25, Math.min(4, presentationRate || 1));
-  const reducedMotion=useReducedMotion();
   const [targets, setTargets] = useState<PortalTargets>(EMPTY_TARGETS);
   const [selectedCoreCell, setSelectedCoreCell] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [completedTraceSignature, setCompletedTraceSignature] = useState("");
-  const {
-    rollResultOpen,
-    deferredCoreCells,
-    transferringCoreCells,
-    dismissRollResult,
-  } = useBakuCorePresentation();
-  const resultSignature = rollResultSignature(match);
-  const hasRollPaths = Boolean(
-    resultSignature
-    && match?.players.some((player) => (match.rolls[player.id]?.path?.length ?? 0) >= 2),
-  );
-
-  // Derive the trace synchronously from a new authoritative result signature.
-  // The result dialog therefore never receives an open frame before the trace starts.
-  const tracingRoll = Boolean(
-    rollResultOpen
-    && hasRollPaths
-    && resultSignature
-    && completedTraceSignature !== resultSignature
-  );
-
-  useEffect(() => {
-    if (!tracingRoll || !resultSignature) return;
-    const timeout = window.setTimeout(
-      () => setCompletedTraceSignature(resultSignature),
-      reducedMotion ? 40 : ROLL_TRACE_DURATION_MS / rate,
-    );
-    return () => window.clearTimeout(timeout);
-  }, [rate, tracingRoll, resultSignature, reducedMotion]);
+  const {phase,elapsedInPhase,rollPresentationPending,deferredCoreCells,transferringCoreCells,skipRollPresentation}=useBakuCorePresentation();
+  const resultSignature=rollResultSignature(match);
+  const showPresentation=(!readOnly||allowReadOnlyRollPresentation)&&Boolean(resultSignature);
+  const showTrace=showPresentation&&(phase==="target"||phase==="trace"||phase==="results");
 
   useEffect(() => {
     let frame = 0;
@@ -419,29 +318,26 @@ export function BakuCoreLayer({
   const actorId = playerId ?? localPlayer?.id;
   const oppositePerspective = playerUsesOppositeMatrixPerspective(match, actorId);
   const activeChoice=useBoardChoiceHud();
-  const selectable = !readOnly && !activeChoice && !match?.pendingChoice && playerCanSelectRollTarget(match, actorId);
+  const selectable = !readOnly && !rollPresentationPending && !activeChoice && !match?.pendingChoice && playerCanSelectRollTarget(match, actorId);
   const availableCells = useMemo(
     () => new Set(availableRollTargets(match).map((placement) => placement.cell)),
     [match],
   );
   const selectReady = rollTargetCanConfirm(match, actorId, selectedCoreCell);
   const rollReady = playerCanConfirmRoll(match, actorId);
-  const primaryAction = readOnly||activeChoice||match?.pendingChoice ? null : selectReady ? "select" : rollReady ? "roll" : null;
+  const primaryAction = readOnly||rollPresentationPending||activeChoice||match?.pendingChoice ? null : selectReady ? "select" : rollReady ? "roll" : null;
   const deferredSet = new Set(deferredCoreCells);
   const transferringSet = new Set(transferringCoreCells);
   const preparedTransferCells = [...new Set([...deferredCoreCells, ...transferringCoreCells])];
   const visiblePlacements = match?.placements.filter((placement) => (
     !placement.attachedTo || deferredSet.has(placement.cell)
   )) ?? [];
-  const localRollCells = new Set(
-    rollResultOpen && localPlayer ? match?.rolls[localPlayer.id]?.cores ?? [] : [],
-  );
-  const opponent = match?.players.find((candidate) => candidate.id !== localPlayer?.id);
-  const opponentRollCells = new Set(
-    rollResultOpen && opponent ? match?.rolls[opponent.id]?.cores ?? [] : [],
-  );
-
-
+  const landedColors=new Map<string,string>();
+  if(match&&showPresentation&&phase==="results"){
+    for(const view of rollPresentationViews(match,playerId)){
+      for(const placement of view.cores)landedColors.set(placement.cell,view.colors.at(-1)??"var(--bb-muted)");
+    }
+  }
 
   const submit = async (
     action: "target" | "roll",
@@ -525,9 +421,9 @@ export function BakuCoreLayer({
               if (!position) return null;
               const canSelect = selectable && availableCells.has(placement.cell);
               const selected = selectedCoreCell === placement.cell && canSelect;
-              const playerLanded = localRollCells.has(placement.cell);
-              const opponentLanded = opponentRollCells.has(placement.cell);
-              const revealed = Boolean(placement.revealed) || playerLanded || opponentLanded || deferredSet.has(placement.cell);
+              const landedColor=landedColors.get(placement.cell);
+              const awaitingReveal=showPresentation&&deferredSet.has(placement.cell)&&(phase==="target"||phase==="trace");
+              const revealed=!awaitingReveal&&(Boolean(placement.revealed)||Boolean(landedColor)||deferredSet.has(placement.cell));
               return (
                 <g
                   key={placement.cell}
@@ -541,7 +437,8 @@ export function BakuCoreLayer({
                 >
                   <title>{revealed ? placement.core.name : `Face-down ${placement.core.type} BakuCore`}</title>
                   <image
-                    className={`${styles.matrixCore} ${canSelect ? styles.matrixCoreSelectable : ""} ${playerLanded ? styles.matrixCorePlayerLanded : ""} ${opponentLanded ? styles.matrixCoreOpponentLanded : ""}`}
+                    className={`${styles.matrixCore} ${canSelect ? styles.matrixCoreSelectable : ""} ${landedColor?styles.matrixCoreLanded:""}`}
+                    style={landedColor?{"--roll-core-accent":landedColor} as CSSProperties:undefined}
                     href={revealed ? placement.core.art : CORE_BACK_ART[placement.core.type]}
                     x={position.x - MATRIX_CORE_SIZE / 2}
                     y={position.y - MATRIX_CORE_SIZE / 2}
@@ -553,13 +450,15 @@ export function BakuCoreLayer({
               );
             })}
           </svg>
-          {match && tracingRoll ? (
+          {match && showTrace && (phase==="target"||phase==="trace"||phase==="results") ? (
             <RollTraceLayer
               match={match}
               localPlayerId={playerId ?? match.players[0]?.id}
               signature={resultSignature}
               oppositePerspective={oppositePerspective}
               playbackRate={rate}
+              phase={phase}
+              elapsedInPhase={elapsedInPhase}
             />
           ) : null}
         </>,
@@ -578,7 +477,8 @@ export function BakuCoreLayer({
                   oppositePerspective={oppositePerspective}
                   active={transferringSet.has(cell)}
                   playbackRate={rate}
-                  key={`${match.id}:${match.turn}:${cell}`}
+                  elapsedInPhase={phase==="transfer"?elapsedInPhase:0}
+                  key={`${resultSignature}:${cell}`}
                 />
               ))}
             </div>
@@ -601,12 +501,10 @@ export function BakuCoreLayer({
         targets.actionSlot,
       ) : null}
 
-      <RollResultLayer
-        match={match}
-        playerId={playerId}
-        open={(!readOnly || allowReadOnlyRollPresentation) && rollResultOpen && !tracingRoll}
-        onDismiss={dismissRollResult}
-      />
+      {targets.playArea&&match&&showPresentation&&phase!=="settled"&&createPortal(
+        <RollResultLayer match={match} playerId={playerId} phase={phase} onSkip={skipRollPresentation} playbackRate={rate}/>,
+        targets.playArea,
+      )}
       {error ? <p className={styles.visuallyHidden} role="alert">{error}</p> : null}
       {["target", "reroll"].includes(match?.phase ?? "") && allRollTargetsSelected(match) && !rollReady && !primaryAction ? (
         <span className={styles.visuallyHidden}>{match?.phase === "reroll" ? "Waiting for the Reroll." : "Waiting for the opponent to roll."}</span>

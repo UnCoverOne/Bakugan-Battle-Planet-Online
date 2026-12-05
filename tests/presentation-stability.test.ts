@@ -139,10 +139,8 @@ test("presentation systems discard stale phase callouts and avoid document-wide 
   assert.doesNotMatch(cores, /new MutationObserver/);
   assert.match(cores, /preparedTransferCells/);
   assert.match(cores, /data-active=\{active/);
-  assert.match(cores, /completedTraceSignature !== resultSignature/);
-  assert.doesNotMatch(cores, /\[tracingSignature,/);
-  assert.match(cores, /y=\{-GRID_HEIGHT \* 2\}/);
-  assert.match(cores, /height=\{GRID_HEIGHT \* 5\}/);
+  assert.match(cores, /showTrace/);
+  assert.doesNotMatch(cores, /completedTraceSignature|rollTraceVeil|rollTraceGlow/);
 });
 
 test("batch rows remain mounted, docking is transform-only, and modal exits are explicit", () => {
@@ -153,7 +151,8 @@ test("batch rows remain mounted, docking is transform-only, and modal exits are 
   assert.doesNotMatch(brawl, /key=\{batchKey\}/);
   assert.match(brawlCss, /--brawl-dock-offset/);
   assert.doesNotMatch(brawlCss, /transition:\s*left/);
-  assert.match(roll, /data-state=\{presence\}/);
+  assert.match(roll, /data-roll-presentation=\{phase\}/);
+  assert.doesNotMatch(roll, /aria-modal|onDismiss|backdrop/);
   assert.match(tie, /presenceState/);
   assert.match(tie, /forceVisible/);
 });

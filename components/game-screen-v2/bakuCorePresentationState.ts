@@ -1,20 +1,23 @@
 import type { MatchState } from "../../lib/game";
 import type { ZoneOwner } from "./gameScreenState";
 
-export const CORE_TRANSFER_DELAY_MS = 1000;
-export const CORE_TRANSFER_DURATION_MS = 920;
+export const ROLL_TARGET_MS = 250;
+export const ROLL_TRACE_MS = 1200;
+export const ROLL_RESULTS_MS = 1200;
+export const CORE_TRANSFER_DURATION_MS = 650;
+export const ROLL_TOTAL_MS = ROLL_TARGET_MS + ROLL_TRACE_MS + ROLL_RESULTS_MS + CORE_TRANSFER_DURATION_MS;
 
 export type RollPresentationRecord = {
   signature: string;
-  dismissedAt: number | null;
+  startedAt: number;
 };
-
+export type RollPresentationPhase = "target" | "trace" | "results" | "transfer" | "settled";
 export type RollPresentationStage = {
-  open: boolean;
+  phase: RollPresentationPhase;
   deferredCoreCells: readonly string[];
   transferringCoreCells: readonly string[];
-  transferDelayMs: number | null;
-  transferEndMs: number | null;
+  nextMs: number | null;
+  elapsedInPhase: number;
 };
 
 export type CoreTransferDestination = {
@@ -24,80 +27,47 @@ export type CoreTransferDestination = {
 };
 
 const EMPTY_STAGE: RollPresentationStage = {
-  open: false,
-  deferredCoreCells: [],
-  transferringCoreCells: [],
-  transferDelayMs: null,
-  transferEndMs: null,
+  phase: "settled", deferredCoreCells: [], transferringCoreCells: [], nextMs: null, elapsedInPhase: 0,
 };
 
 export function rollPresentationStorageKey(matchId: string, playerId?: string) {
   return `bbp-roll-presentation-v1:${matchId}:${playerId ?? "local"}`;
 }
 
-/**
- * Reconstruct the complete visual stage from a persisted dismissal timestamp.
- * A component remount therefore cannot strand an attached Core in an invisible
- * deferred state or replay an already completed transfer indefinitely.
- */
+/** Preserve completed legacy presentations; never revive a dismissed modal on reload. */
+export function restoreRollPresentationRecord(raw: unknown, signature: string, now: number): RollPresentationRecord {
+  if (raw && typeof raw === "object" && "signature" in raw && raw.signature === signature) {
+    if ("startedAt" in raw && typeof raw.startedAt === "number" && Number.isFinite(raw.startedAt)) {
+      return {signature, startedAt: Math.min(now, raw.startedAt)};
+    }
+    if ("dismissedAt" in raw && typeof raw.dismissedAt === "number") {
+      return {signature, startedAt: now - ROLL_TOTAL_MS};
+    }
+  }
+  return {signature, startedAt: now};
+}
+
+/** One absolute timeline for trace, results and transfer. Remounts resume or settle. */
 export function rollPresentationStage(
-  signature: string,
-  cells: readonly string[],
-  record: RollPresentationRecord | null,
-  now: number,
+  signature: string, cells: readonly string[], record: RollPresentationRecord | null,
+  now: number, reducedMotion = false,
 ): RollPresentationStage {
   if (!signature) return EMPTY_STAGE;
-  const uniqueCells = [...new Set(cells)];
-  if (!record || record.signature !== signature || record.dismissedAt == null) {
-    return {
-      open: true,
-      deferredCoreCells: uniqueCells,
-      transferringCoreCells: [],
-      transferDelayMs: null,
-      transferEndMs: null,
-    };
-  }
-
-  const elapsed = Math.max(0, now - record.dismissedAt);
-  if (elapsed < CORE_TRANSFER_DELAY_MS) {
-    return {
-      open: false,
-      deferredCoreCells: uniqueCells,
-      transferringCoreCells: [],
-      transferDelayMs: CORE_TRANSFER_DELAY_MS - elapsed,
-      transferEndMs: null,
-    };
-  }
-
-  const transferElapsed = elapsed - CORE_TRANSFER_DELAY_MS;
-  if (transferElapsed < CORE_TRANSFER_DURATION_MS) {
-    return {
-      open: false,
-      deferredCoreCells: [],
-      transferringCoreCells: uniqueCells,
-      transferDelayMs: null,
-      transferEndMs: CORE_TRANSFER_DURATION_MS - transferElapsed,
-    };
-  }
-
+  const unique = [...new Set(cells)];
+  const elapsed = record?.signature === signature ? Math.max(0, now - record.startedAt) : 0;
+  const targetEnd = reducedMotion ? 0 : ROLL_TARGET_MS;
+  const traceEnd = targetEnd + (reducedMotion ? 0 : ROLL_TRACE_MS);
+  const resultsEnd = traceEnd + ROLL_RESULTS_MS;
+  const transferEnd = resultsEnd + (reducedMotion || !unique.length ? 0 : CORE_TRANSFER_DURATION_MS);
+  if (elapsed < targetEnd) return {phase:"target", deferredCoreCells:unique, transferringCoreCells:[], nextMs:targetEnd-elapsed, elapsedInPhase:elapsed};
+  if (elapsed < traceEnd) return {phase:"trace", deferredCoreCells:unique, transferringCoreCells:[], nextMs:traceEnd-elapsed, elapsedInPhase:elapsed-targetEnd};
+  if (elapsed < resultsEnd) return {phase:"results", deferredCoreCells:unique, transferringCoreCells:[], nextMs:resultsEnd-elapsed, elapsedInPhase:elapsed-traceEnd};
+  if (elapsed < transferEnd) return {phase:"transfer", deferredCoreCells:[], transferringCoreCells:unique, nextMs:transferEnd-elapsed, elapsedInPhase:elapsed-resultsEnd};
   return EMPTY_STAGE;
 }
 
-export function rollPresentationIsPending(
-  signature: string,
-  record: RollPresentationRecord | null,
-  stage: Pick<RollPresentationStage, "open" | "deferredCoreCells" | "transferringCoreCells">,
-) {
-  return Boolean(
-    signature
-    && (
-      record?.signature !== signature
-      || record.dismissedAt == null
-      || stage.open
-      || stage.deferredCoreCells.length
-      || stage.transferringCoreCells.length
-    )
-  );
+export function rollPresentationIsPending(stage: RollPresentationStage) {
+  return stage.phase !== "settled";
 }
 
 export function coreTransferDestination(
