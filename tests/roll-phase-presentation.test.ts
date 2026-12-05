@@ -11,7 +11,7 @@ import {
   turnStepsForPhase,
 } from "../components/game-screen-v2/turnProgressState";
 
-test("Tips stay hidden while Roll Results or the Brawl Preview is visible", () => {
+test("Tips stay hidden throughout rolling and while the Brawl Preview is visible", () => {
   assert.equal(phaseTransitionIsBlocked(true, false, false), true);
   assert.equal(phaseTransitionIsBlocked(false, true, false), true);
   assert.equal(phaseTransitionIsBlocked(false, false, true), true);
