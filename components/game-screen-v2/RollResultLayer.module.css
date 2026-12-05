@@ -20,3 +20,7 @@
 @media(max-width:760px){.panel{gap:6px;min-height:56px;padding:5px 7px 5px 9px;min-width:0;max-width:calc(100% - 12px)}.token{width:46px}.identity{font-size:12px}.outcome{font-size:16px}.qualifiers{font-size:10px}.core{width:34px}.panel[data-owner=opponent]{top:4px}.panel[data-owner=player]{bottom:36px}.skip{bottom:4px;right:6px;padding:5px 8px}}
 @media(max-height:500px) and (orientation:landscape){.panel{min-height:48px;gap:5px;padding:4px 6px 4px 9px}.token{width:42px}.identity{font-size:12px}.outcome{font-size:15px}.qualifiers{font-size:10px}.core{width:30px}}
 @media(prefers-reduced-motion:reduce){.panel,.core{animation:none}}
+
+/* Preserve exact trace shades on borders; brighten opposing result text for contrast. */
+.panel[data-owner=opponent] .outcome{color:color-mix(in srgb,var(--roll-accent) 65%,var(--bb-text))}
+.overlay[data-reduced-motion=true] .panel,.overlay[data-reduced-motion=true] .core{animation:none}

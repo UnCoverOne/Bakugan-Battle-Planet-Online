@@ -373,7 +373,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
             <button className={styles.iconButton} type="button" onClick={()=>seek(frameCount-1)} disabled={!canSeek||position>=frameCount-1} aria-label="Last replay frame" title="Last replay frame"><LucideIcon name="skip-forward" size={18}/></button>
           </div>
           <span className={styles.frameCount} aria-label="Current replay frame">{frameCount?position+1:0}/{frameCount}</span>
-          <select className={styles.speed} aria-label="Playback speed" value={speed} onChange={event=>setSpeed(Number(event.target.value) as typeof speed)} disabled={frameCount<2}>
+          <select className={styles.speed} aria-label="Playback speed" value={speed} onChange={event=>setSpeed(Number(event.target.value) as typeof speed)} disabled={!canSeek||frameCount<2}>
             {SPEEDS.map(value=><option value={value} key={value}>{value}×</option>)}
           </select>
         </div>

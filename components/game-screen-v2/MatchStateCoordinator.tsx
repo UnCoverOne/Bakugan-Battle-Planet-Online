@@ -26,7 +26,7 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
   useMatchTransport();
   const {match,playerId,route}=useMatchSelector(state=>({match:state.match,playerId:state.playerId,route:state.route}));
   const reduced=useReducedMotion();
-  const {rollResultOpen}=useBakuCorePresentation();
+  const {rollPresentationPending}=useBakuCorePresentation();
   const local=playerId??match?.players[0]?.id,opponent=match?.players.find(p=>p.id!==local)?.id;
   const view=route==="match"?matchEndView(match,local,opponent):null;
   const key=view?.key??"";
@@ -34,7 +34,7 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
   const [pendingKey,setPendingKey]=useState(""),[failure,setFailure]=useState<{key:string;message:string}|null>(null);
   const inFlight=useRef("");
   const busy=Boolean(key&&pendingKey===key);
-  const canShow=Boolean(key&&ready===key&&!rollResultOpen);
+  const canShow=Boolean(key&&ready===key&&!rollPresentationPending);
   useEffect(()=>{
     if(!key||!match)return;
     const reveal=()=>setSkipped(key);
@@ -75,7 +75,7 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
   };
   return <ResultContext.Provider value={{reopen,ready:canShow}}>
     {children}
-    {route==="match"&&match?.phase==="retract"&&<CoreReturnPlacementLayer match={match} playerId={playerId}/>}
+    {route==="match"&&!rollPresentationPending&&match?.phase==="retract"&&<CoreReturnPlacementLayer match={match} playerId={playerId}/>}
     {view&&canShow&&dismissed!==key&&<MatchEndWindow key={key} view={view} busy={busy} error={failure?.key===key?failure.message:""} onClose={()=>{if(!inFlight.current)setDismissed(key);}} onContinue={()=>void proceed()}/>}
   </ResultContext.Provider>;
 }

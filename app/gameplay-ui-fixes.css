@@ -1,18 +1,13 @@
 :root {
   --bbp-action-tooltip-layer: 20018;
   --bbp-card-preview-layer: 20120;
-  --bbp-roll-result-layer: 20140;
 }
 
-/* Enlarged card previews and the modal Roll Results must remain readable above
-   contextual action guidance. */
+/* Enlarged card previews remain readable above contextual action guidance. */
 [data-card-preview-side] {
   z-index: var(--bbp-card-preview-layer) !important;
 }
 
-body > div:has(#roll-result-title) {
-  z-index: var(--bbp-roll-result-layer) !important;
-}
 
 /* Keep the transformed battlefield on one composited paint island. Browser zoom
    otherwise repeatedly promotes and demotes the SVG, card, and HUD layers. */
@@ -36,8 +31,7 @@ html[data-viewport-changing="true"] [data-gameplay-surface="true"] *,
 html[data-viewport-changing="true"] [data-zone-kind="hand"] *,
 html[data-viewport-changing="true"] [aria-label="BakuCores in the Hide Matrix"] *,
 html[data-viewport-changing="true"] [data-batch-presentation] *,
-html[data-viewport-changing="true"] [data-card-preview-side],
-html[data-viewport-changing="true"] body > div:has(#roll-result-title) * {
+html[data-viewport-changing="true"] [data-card-preview-side] {
   transition: none !important;
   animation-play-state: paused !important;
 }

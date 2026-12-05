@@ -152,7 +152,7 @@ test("batch rows remain mounted, docking is transform-only, and modal exits are 
   assert.match(brawlCss, /--brawl-dock-offset/);
   assert.doesNotMatch(brawlCss, /transition:\s*left/);
   assert.match(roll, /data-roll-presentation=\{phase\}/);
-  assert.doesNotMatch(roll, /aria-modal|onDismiss|backdrop/);
+  assert.doesNotMatch(roll, /aria-modal|onDismiss|role="dialog"/);
   assert.match(tie, /presenceState/);
   assert.match(tie, /forceVisible/);
 });

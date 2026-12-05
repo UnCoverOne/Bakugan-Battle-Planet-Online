@@ -74,15 +74,15 @@ function rollTracePath(points: readonly { x: number; y: number }[]) {
     + (secondary ? ` L ${secondary.x} ${secondary.y}` : "");
 }
 
-function RollTraceLayer({match,localPlayerId,signature,oppositePerspective,playbackRate,phase,elapsedInPhase}:{
+function RollTraceLayer({match,localPlayerId,signature,oppositePerspective,playbackRate,phase,elapsedInPhase,reducedMotion}:{
   match:MatchState;localPlayerId:string;signature:string;oppositePerspective:boolean;playbackRate:number;
-  phase:"target"|"trace"|"results";elapsedInPhase:number;
+  phase:"target"|"trace"|"results";elapsedInPhase:number;reducedMotion:boolean;
 }){
   const id=useId();
   const views=rollPresentationViews(match,localPlayerId);
-  const traceStyle={"--roll-trace-duration":`${ROLL_TRACE_MS/playbackRate}ms`,"--roll-trace-offset":`${-elapsedInPhase/playbackRate}ms`} as CSSProperties;
+  const traceStyle={"--roll-trace-duration":`${ROLL_TRACE_MS/playbackRate}ms`,"--roll-trace-offset":`${-elapsedInPhase/playbackRate}ms`,"--roll-impact-duration":`${220/playbackRate}ms`} as CSSProperties;
   return <svg className={styles.rollTraceLayer} viewBox={MATRIX_VIEW_BOX} preserveAspectRatio="xMidYMid meet" role="img"
-    aria-label="Bakugan roll trajectories" data-phase={phase} style={traceStyle}>
+    aria-label="Bakugan roll trajectories" data-phase={phase} data-reduced-motion={reducedMotion} style={traceStyle}>
     {views.map((view,index)=>{
       const roll=view.outcome;
       const target=cellPosition(roll.target,oppositePerspective);
@@ -262,10 +262,11 @@ export function BakuCoreLayer({
   const [selectedCoreCell, setSelectedCoreCell] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const {phase,elapsedInPhase,rollPresentationPending,deferredCoreCells,transferringCoreCells,skipRollPresentation}=useBakuCorePresentation();
+  const {phase,presentationMatch,reducedMotion,elapsedInPhase,rollPresentationPending,deferredCoreCells,transferringCoreCells,skipRollPresentation}=useBakuCorePresentation();
   const resultSignature=rollResultSignature(match);
   const showPresentation=(!readOnly||allowReadOnlyRollPresentation)&&Boolean(resultSignature);
   const showTrace=showPresentation&&(phase==="target"||phase==="trace"||phase==="results");
+  const rollSnapshot=presentationMatch??match;
 
   useEffect(() => {
     let frame = 0;
@@ -333,9 +334,9 @@ export function BakuCoreLayer({
     !placement.attachedTo || deferredSet.has(placement.cell)
   )) ?? [];
   const landedColors=new Map<string,string>();
-  if(match&&showPresentation&&phase==="results"){
-    for(const view of rollPresentationViews(match,playerId)){
-      for(const placement of view.cores)landedColors.set(placement.cell,view.colors.at(-1)??"var(--bb-muted)");
+  if(rollSnapshot&&showPresentation&&phase==="results"){
+    for(const view of rollPresentationViews(rollSnapshot,playerId)){
+      for(const placement of view.cores)if(deferredSet.has(placement.cell))landedColors.set(placement.cell,view.colors.at(-1)??"var(--bb-muted)");
     }
   }
 
@@ -450,15 +451,16 @@ export function BakuCoreLayer({
               );
             })}
           </svg>
-          {match && showTrace && (phase==="target"||phase==="trace"||phase==="results") ? (
+          {rollSnapshot && showTrace && (phase==="target"||phase==="trace"||phase==="results") ? (
             <RollTraceLayer
-              match={match}
-              localPlayerId={playerId ?? match.players[0]?.id}
+              match={rollSnapshot}
+              localPlayerId={playerId ?? rollSnapshot.players[0]?.id}
               signature={resultSignature}
               oppositePerspective={oppositePerspective}
               playbackRate={rate}
               phase={phase}
               elapsedInPhase={elapsedInPhase}
+              reducedMotion={reducedMotion}
             />
           ) : null}
         </>,
@@ -501,8 +503,8 @@ export function BakuCoreLayer({
         targets.actionSlot,
       ) : null}
 
-      {targets.playArea&&match&&showPresentation&&phase!=="settled"&&createPortal(
-        <RollResultLayer match={match} playerId={playerId} phase={phase} onSkip={skipRollPresentation} playbackRate={rate}/>,
+      {targets.playArea&&rollSnapshot&&showPresentation&&phase!=="settled"&&createPortal(
+        <RollResultLayer match={rollSnapshot} playerId={playerId} phase={phase} onSkip={skipRollPresentation} playbackRate={rate} reducedMotion={reducedMotion}/>,
         targets.playArea,
       )}
       {error ? <p className={styles.visuallyHidden} role="alert">{error}</p> : null}

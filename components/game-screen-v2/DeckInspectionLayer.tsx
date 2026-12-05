@@ -1,5 +1,6 @@
 "use client";
 
+import {useBakuCorePresentation} from "./BakuCorePresentation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type CardChoices, type MatchState } from "../../lib/game";
 import { dispatchLocalGameAction } from "../../lib/engine/local-command-dispatcher";
@@ -62,9 +63,10 @@ function moveValue(values: readonly string[], sourceId: string, targetId: string
 }
 
 export function DeckInspectionLayer(){
+  const {rollPresentationPending}=useBakuCorePresentation();
   const snapshot=useMatchSelector(state=>state),match=snapshot.match;
   const playerId=snapshot.playerId??match?.players[0]?.id;
-  const pending=match?.phase==="result"?undefined:match?.pendingChoice;
+  const pending=rollPresentationPending||match?.phase==="result"?undefined:match?.pendingChoice;
   const deckField=useMemo(()=>renderableDeckInspectionField(pending?.schema.fields,playerId),[pending,playerId]);
   const searchMode=Boolean(deckField&&isFullDeckSearchField(deckField)),directSelection=deckField?.kind==="deck-card";
   const selectionField=useMemo(()=>directSelection?deckField:pending?.schema.fields.find(field=>

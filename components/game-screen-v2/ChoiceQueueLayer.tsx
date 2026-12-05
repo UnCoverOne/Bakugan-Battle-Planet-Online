@@ -1,5 +1,6 @@
 "use client";
 
+import {useBakuCorePresentation} from "./BakuCorePresentation";
 import { OriginalImage } from "@/components/media/OriginalImage";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -61,10 +62,11 @@ async function command(
 }
 
 export function ChoiceQueueLayer() {
+  const {rollPresentationPending}=useBakuCorePresentation();
   const state = useMatchSelector((snapshot) => snapshot);
   const match = state.match;
   const playerId = state.playerId ?? match?.players[0]?.id;
-  const pending = match?.phase==="result"?undefined:match?.pendingChoice;
+  const pending = rollPresentationPending||match?.phase==="result"?undefined:match?.pendingChoice;
   const deckInspectionActive = Boolean(
     renderableDeckInspectionField(pending?.schema.fields, playerId),
   );
@@ -114,7 +116,7 @@ export function ChoiceQueueLayer() {
         { ...(pending.playRequest?.choices ?? {}), empower: "yes" },
       ).empowerCost
     : printedEmpowerCost;
-  const triggerOrder = match?.phase==="result"?undefined:match?.triggerOrders.find((request) => request.controllerId === playerId && !request.orderedIds);
+  const triggerOrder = rollPresentationPending||match?.phase==="result"?undefined:match?.triggerOrders.find((request) => request.controllerId === playerId && !request.orderedIds);
   const [answers, setAnswers] = useState<CardChoices>({});
   const [completedSteps,setCompletedSteps]=useState<string[]>([]);
   const [orderedIds, setOrderedIds] = useState<string[]>([]);

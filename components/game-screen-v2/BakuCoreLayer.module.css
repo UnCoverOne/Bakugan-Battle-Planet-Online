@@ -9,7 +9,8 @@
 .rollTraceLayer{z-index:46}
 .rollTraceTarget,.rollTraceImpact{fill:none;stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .rollTraceTarget{stroke:var(--trace-color);stroke-dasharray:3 4;opacity:.85}
-.rollTraceImpact{stroke:var(--trace-end-color)}
+.rollTraceImpact{stroke:var(--trace-end-color);transform-box:fill-box;transform-origin:center;animation:roll-impact var(--roll-impact-duration,220ms) ease-out both}
+@keyframes roll-impact{from{opacity:.55;transform:scale(1.13)}to{opacity:1;transform:scale(1)}}
 .rollTraceOutline,.rollTracePath{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .rollTraceOutline{stroke:var(--bb-black);stroke-width:5px;opacity:.8}
 .rollTracePath{stroke:var(--trace-stroke);stroke-width:2.5px}
@@ -21,4 +22,6 @@
 .transferCore[data-active=true]{visibility:visible;animation:core-transfer var(--core-transfer-duration) var(--core-transfer-offset,0ms) ease-in-out both}
 @keyframes core-transfer{from{transform:translate(calc(var(--transfer-source-x) - 50%),calc(var(--transfer-source-y) - 50%))}to{transform:translate(calc(var(--transfer-destination-x) - 50%),calc(var(--transfer-destination-y) - 50%)) scale(.92)}}
 .visuallyHidden{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media(prefers-reduced-motion:reduce){.rollTraceOutline,.rollTracePath,.transferCore[data-active=true]{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.rollTraceOutline,.rollTracePath,.rollTraceImpact,.transferCore[data-active=true]{animation:none!important}}
+
+.rollTraceLayer[data-reduced-motion=true] .rollTraceImpact,.rollTraceLayer[data-reduced-motion=true] .rollTracePath,.rollTraceLayer[data-reduced-motion=true] .rollTraceOutline{animation:none}

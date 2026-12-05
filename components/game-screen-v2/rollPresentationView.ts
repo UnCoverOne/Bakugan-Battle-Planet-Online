@@ -39,7 +39,7 @@ export function rollPresentationViews(match:MatchState,playerId?:string){
       return placement?[placement]:[];
     });
     const collision=outcome.collisionDecisions?.find(d=>d.affectedPlayerId===outcome.playerId);
-    const contested=collision?.kind==="primary-contested";
+    const contested=collision?.kind==="primary-contested"&&collision.winnerPlayerId!==outcome.playerId;
     const secondaryYielded=collision?.kind==="secondary-yielded";
     return {outcome,owner,card,factions,colors,cores,name:card?.displayName||card?.name||"Bakugan",
       headline:cores.length>=2?"Double Core":rollOutcomeLabel(outcome.result),

@@ -1096,9 +1096,9 @@ export function GameplayClient() {
           match={storedState.match}
           playerId={storedState.playerId}
           onExit={completed ? undefined : exit}
-          onDrawCard={completed ? undefined : drawCard}
-          onTapEnergyCard={completed ? undefined : tapEnergy}
-          onPlayDiscard={completed?undefined:async id=>{await submitMatchAction("prepare-play",{cardId:id,choices:{}});}}
+          onDrawCard={completed||rollPresentationPending ? undefined : drawCard}
+          onTapEnergyCard={completed||rollPresentationPending ? undefined : tapEnergy}
+          onPlayDiscard={completed||rollPresentationPending?undefined:async id=>{await submitMatchAction("prepare-play",{cardId:id,choices:{}});}}
         />
         <EnergyArrivalLayer
           match={storedState.match}
@@ -1148,7 +1148,7 @@ export function GameplayClient() {
         <GameMenuHud
           completed={completed}
           administrator={administrator}
-          undoAvailable={canUndoLatest(storedState.match, storedState.playerId ?? storedState.match?.players[0]?.id)}
+          undoAvailable={!rollPresentationPending&&canUndoLatest(storedState.match, storedState.playerId ?? storedState.match?.players[0]?.id)}
           onUndo={undo}
           onConcede={concede}
           onDownloadLog={administrator ? downloadMatchEngineHistory : undefined}

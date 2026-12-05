@@ -1,6 +1,6 @@
 "use client";
 
-import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
+import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import type {MatchState} from "../../lib/game";
 import {rollResultCells,rollResultSignature} from "../../lib/rolling";
 import {ROLL_TOTAL_MS,restoreRollPresentationRecord,rollPresentationIsPending,rollPresentationStage,rollPresentationStorageKey,type RollPresentationRecord,type RollPresentationPhase} from "./bakuCorePresentationState";
@@ -20,6 +20,8 @@ type BakuCorePresentationProviderProps = {
 type BakuCorePresentationValue = {
   presentationMode: PresentationMode;
   phase: RollPresentationPhase;
+  presentationMatch: MatchState | null;
+  reducedMotion: boolean;
   elapsedInPhase: number;
   rollPresentationPending: boolean;
   deferredCoreCells: readonly string[];
@@ -28,7 +30,7 @@ type BakuCorePresentationValue = {
   skipRollPresentation: () => void;
 };
 const EMPTY_PRESENTATION:BakuCorePresentationValue = {
-  presentationMode:"live", phase:"settled",elapsedInPhase:0,rollPresentationPending:false,
+  presentationMode:"live", phase:"settled",presentationMatch:null,reducedMotion:false,elapsedInPhase:0,rollPresentationPending:false,
   deferredCoreCells:[],transferringCoreCells:[],hiddenCoreCells:new Set(),skipRollPresentation:()=>undefined,
 };
 const BakuCorePresentationContext=createContext<BakuCorePresentationValue>(EMPTY_PRESENTATION);
@@ -50,20 +52,21 @@ export function BakuCorePresentationProvider({children,match:replayMatch,playerI
   const scope=stored.match?.id+":"+(stored.playerId??"local");
   const storageKey=presentationMode==="live"&&stored.match?.id?rollPresentationStorageKey(stored.match.id,stored.playerId):"";
   const [clock,setClock]=useState(()=>Date.now());
-  const [entry,setEntry]=useState<{scope:string;record:RollPresentationRecord}|null>(()=>signature&&presentationMode==="replay"?{scope,record:{signature,startedAt:clock-(ROLL_TOTAL_MS+1)/rate}}:null);
+  const presentationKey=scope+":"+signature;
+  const [entry,setEntry]=useState<{scope:string;record:RollPresentationRecord;snapshot:MatchState|null}|null>(()=>signature&&presentationMode==="replay"?{scope,record:{signature,startedAt:clock-(ROLL_TOTAL_MS+1)/rate},snapshot:stored.match}:null);
   const record=entry?.scope===scope&&entry.record.signature===signature?entry.record:null;
-  const initialReplay=useRef(presentationMode==="replay"?signature:"");
-  useEffect(()=>{
-    if(!signature){setEntry(null);return;}
-    if(initialReplay.current===signature){initialReplay.current="";return;}
-    initialReplay.current="";
+  // Initial replay seeks settle immediately. Preserve the first publication for
+  // each subsequent roll even as the authoritative live match advances.
+  const initializedKey=useRef(presentationMode==="replay"&&signature?presentationKey:"");
+  useLayoutEffect(()=>{
+    if(!signature){initializedKey.current="";setEntry(null);return;}
+    if(initializedKey.current===presentationKey)return;
+    initializedKey.current=presentationKey;
     const now=Date.now();
     const next=restoreRollPresentationRecord(storageKey?readRecord(storageKey):null,signature,now);
     if(storageKey)writeRecord(storageKey,next);
-    setEntry({scope,record:next});setClock(now);
-  // A replay mount at a sought frame is already settled, but an adjacent
-  // frame with a new signature starts a fresh presentation.
-  },[signature,scope,storageKey]);
+    setEntry({scope,record:next,snapshot:stored.match});setClock(now);
+  },[signature,scope,storageKey,presentationKey,stored.match]);
   const stageClock=record&&presentationMode==="replay"?record.startedAt+Math.max(0,clock-record.startedAt)*rate:clock;
   const stage=useMemo(()=>rollPresentationStage(signature,cells,record,stageClock,reducedMotion),[signature,cells,record,stageClock,reducedMotion]);
   const pending=rollPresentationIsPending(stage);
@@ -80,12 +83,12 @@ export function BakuCorePresentationProvider({children,match:replayMatch,playerI
   },[pending,presentationMode,onRollPresentationStart,onRollPresentationEnd]);
   const skipRollPresentation=useCallback(()=>{
     if(!signature)return;
-    const now=Date.now(),next={signature,startedAt:now-ROLL_TOTAL_MS/rate};
+    const now=Date.now(),next={signature,startedAt:now-(ROLL_TOTAL_MS+1)/rate};
     if(storageKey)writeRecord(storageKey,next);
-    setEntry({scope,record:next});setClock(now);
-  },[signature,scope,storageKey,rate]);
+    setEntry(current=>({scope,record:next,snapshot:current?.scope===scope?current.snapshot:stored.match}));setClock(now);
+  },[signature,scope,storageKey,rate,stored.match]);
   const hiddenCoreCells=useMemo(()=>new Set([...stage.deferredCoreCells,...stage.transferringCoreCells]),[stage.deferredCoreCells,stage.transferringCoreCells]);
-  const value:BakuCorePresentationValue={presentationMode,phase:stage.phase,elapsedInPhase:stage.elapsedInPhase,rollPresentationPending:pending,deferredCoreCells:stage.deferredCoreCells,transferringCoreCells:stage.transferringCoreCells,hiddenCoreCells,skipRollPresentation};
+  const value:BakuCorePresentationValue={presentationMode,phase:stage.phase,presentationMatch:pending?(record?entry?.snapshot??stored.match:stored.match):null,reducedMotion,elapsedInPhase:stage.elapsedInPhase,rollPresentationPending:pending,deferredCoreCells:stage.deferredCoreCells,transferringCoreCells:stage.transferringCoreCells,hiddenCoreCells,skipRollPresentation};
   return <BakuCorePresentationContext.Provider value={value}>{children}</BakuCorePresentationContext.Provider>;
 }
 export function useBakuCorePresentation(){return useContext(BakuCorePresentationContext);}

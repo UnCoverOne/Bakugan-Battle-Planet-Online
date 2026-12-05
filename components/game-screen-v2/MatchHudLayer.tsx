@@ -25,6 +25,7 @@ import {
 } from "./matchHudState";
 import { characterSelectionCanConfirm, playerActionTooltip, fusionSelectableCharacterBakugan } from "./selectionState";
 import { useBoardChoiceHud } from "./boardChoiceHud";
+import {useBakuCorePresentation} from "./BakuCorePresentation";
 import {CardToken} from "../cards/CardToken";
 import { CardChoiceEditor } from "./CardChoiceEditor";
 import styles from "./MatchHudLayer.module.css";
@@ -152,6 +153,7 @@ export function MatchHudLayer({
   const [now, setNow] = useState(() => Date.now());
   const [fusionRequirementId, setFusionRequirementId] = useState("");
   const boardChoice = useBoardChoiceHud();
+  const {rollPresentationPending}=useBakuCorePresentation();
   const { player, opponent } = resolveHudPlayers(match, playerId);
   const drawPending = drawStepIsPending(match);
 
@@ -197,12 +199,12 @@ export function MatchHudLayer({
     ...baseActions,
     select: baseActions.select || characterSelectionReady,
   };
-  const activeBoardChoice = match.phase!=="result"&&boardChoice
+  const activeBoardChoice = !rollPresentationPending&&match.phase!=="result"&&boardChoice
     && boardChoice.matchId === match.id
     && boardChoice.playerId === player.id
     ? boardChoice
     : null;
-  const actionSlots = match.phase==="result" ? [null,"exit" as const] : activeBoardChoice
+  const actionSlots = rollPresentationPending ? [null,null] : match.phase==="result" ? [null,"exit" as const] : activeBoardChoice
     ? [activeBoardChoice.canCancel ? "cancel-choice" as const : null, "confirm-choice" as const]
     : optionalHandEnergize ? ["skip-energize" as const, "discard" as const] : compactMatchHudSlots(actions);
   const displayedError = match.phase==="result"?"":activeBoardChoice?.error || error;
@@ -393,8 +395,8 @@ export function MatchHudLayer({
     },
   };
 
-  const prompt = match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
-  const abilityLocked=Boolean(match.phase==="result"||activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
+  const prompt = rollPresentationPending?"Rolling…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
+  const abilityLocked=Boolean(rollPresentationPending||match.phase==="result"||activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
   const fusionIds=new Set(abilityLocked?[]:fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
   const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;
   return (<>
@@ -424,7 +426,7 @@ export function MatchHudLayer({
         {fuse&&bakugan.id===selectedCharacterId&&fusionRequirements.length>1&&<select className={styles.fusionRequirement} aria-label="Fusion requirement" value={selectedFusionRequirement?.id??""} onChange={event=>setFusionRequirementId(event.target.value)}>{fusionRequirements.map(requirement=><option key={requirement.id} value={requirement.id}>{requirement.label}</option>)}</select>}
       </div>,zone.parentElement??zone,bakugan.id);
     })}
-      {mounted && flipChoiceOpen && match.revealedFlip ? createPortal(
+      {mounted && !rollPresentationPending && flipChoiceOpen && match.revealedFlip ? createPortal(
         <CardChoiceEditor
           match={match}
           playerId={player.id}
