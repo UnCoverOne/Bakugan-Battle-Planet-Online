@@ -442,7 +442,7 @@ test("Toshi opens a private full-deck browser while limiting selection to Action
   assert.equal(viewer.maximum, 0);
   assert.deepEqual(
     viewer.options.map((option) => option.id),
-    state.players[0].deckCards.map((card) => card.id),
+    [...state.players[0].deckCards].sort((a,b)=>(a.displayName||a.name).localeCompare(b.displayName||b.name)||a.id.localeCompare(b.id)).map(card=>card.id),
   );
   assert.ok(viewer.options.every((option) => option.card?.id === option.id));
   assert.ok(selection.options.length > 0);
@@ -525,46 +525,14 @@ test("Lia search moves the selected Hero to hand and leaves every other card in 
   )));
 });
 
-test("the gameplay runtime mounts distinct draggable, reveal, and full-deck search presentations", async () => {
-  const [layer, styles, searchStyles, runtime, genericChoices, engine] = await Promise.all([
-    readFile(new URL("../components/game-screen-v2/DeckInspectionLayer.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../components/game-screen-v2/DeckInspectionLayer.module.css", import.meta.url), "utf8"),
-    readFile(new URL("../components/game-screen-v2/DeckSearchLayer.module.css", import.meta.url), "utf8"),
-    readFile(new URL("../components/game-screen-v2/GameplayRuntime.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../components/game-screen-v2/ChoiceQueueLayer.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../lib/game.ts", import.meta.url), "utf8"),
-  ]);
-  assert.match(layer, /data-deck-inspection-mode/);
-  assert.match(layer, /draggable=\{allowReorder/);
-  assert.match(layer, /onDrop=\{\(event\) => dropCard/);
-  assert.match(layer, /deckCardId: selectedId/);
-  assert.match(layer, /resolvedOrder/);
-  assert.match(layer, /PUBLIC DECK REVEAL/);
-  assert.match(layer, /inspectedDeckPlay/);
-  assert.match(layer, /inspectedDeckPlay \? "Skip"/);
-  assert.match(layer, /<CardArt[\s\S]*src=\{card\.art\}[\s\S]*presentation="readable"/);
-  assert.doesNotMatch(layer, /<ResponsiveCardImage/);
-  assert.match(layer, /"Play card"/);
-  assert.match(layer, /PRIVATE DECK VIEW/);
-  assert.match(layer, /PRIVATE DECK SEARCH/);
-  assert.match(layer, /isFullDeckSearchField/);
-  assert.match(layer, /emptyWindowSlots/);
-  assert.match(layer, /data-empty-slot/);
-  assert.match(layer, /eligibleIds/);
-  assert.match(styles, /\.revealPanel/);
-  assert.match(styles, /\.moveControls/);
-  assert.match(styles, /\.emptySlot/);
-  assert.doesNotMatch(styles, /minmax\(clamp\(8rem, 13vw, 10\.5rem\), 1fr\)/);
-  assert.match(searchStyles, /\.searchPanel/);
-  assert.match(searchStyles, /\.searchCards/);
-  assert.match(searchStyles, /\[data-eligible="false"\]/);
-  assert.match(runtime, /<DeckInspectionLayer \/>/);
-  assert.ok(runtime.indexOf("<DeckInspectionLayer />") < runtime.indexOf("<ChoiceQueueLayer />"));
-  assert.match(genericChoices, /deckInspectionActive/);
-  assert.match(genericChoices, /renderableDeckInspectionField/);
-  assert.match(engine, /case "search": \{[\s\S]*shuffle\(player\.deckCards\)/);
+test("deck and discard share a compact card zone browser",async()=>{
+ const read=(path:string)=>readFile(new URL("../"+path,import.meta.url),"utf8");
+ const [browser,deck,screen,style]=await Promise.all(["components/game-screen-v2/CardZoneBrowser.tsx","components/game-screen-v2/DeckInspectionLayer.tsx","components/game-screen-v2/GameScreen.tsx","components/game-screen-v2/CardZoneBrowser.module.css"].map(read));
+ assert.match(deck,/<CardZoneBrowser/);assert.match(screen,/<CardZoneBrowser zone="discard"/);
+ assert.match(browser,/presentation="readable"/);assert.match(browser,/onDrop=/);assert.match(browser,/data-browser-selected/);
+ assert.doesNotMatch(browser,/cardCaption|searchPanel|filterControls|emptyWindowSlots/);
+ assert.match(style,/--zone-columns/);assert.match(browser,/observer/);
 });
-
 
 test("Age of Aurelus Lia keeps its top-three Hero selection in one optional play window", () => {
   const initial = matchWithMixedDeck();
@@ -670,4 +638,32 @@ test("skipping Age of Aurelus Lia leaves every inspected card on the deck", () =
   state = submitCardChoice(state, "a", { confirmed: false });
   assert.deepEqual(state.players[0].deckCards.slice(0, 3).map((card) => card.id), before);
   assert.equal(state.pendingChoice, undefined);
+});
+
+
+test("compound deck workflows expose typed scope, destinations and quotas",()=>{
+  for(const [id,count,destination] of [["ff-46",5,"bottom"],["ps1-4",5,"top"],["sv-76",4,"bottom"]] as const){
+    const card=catalogueCard(id),instruction=compileCardEffect(card).instructions.find(i=>i.choices.some(c=>c.deckDestination===destination));
+    assert.ok(instruction,id);
+    const viewer=instruction.choices.find(c=>c.id==="orderedCardIds");
+    assert.deepEqual(viewer?.deckScope,{kind:"top",count});
+    assert.ok(instruction.actions.some(a=>a.kind==="reorder-deck"&&a.destination===destination));
+    const selected=instruction.choices.find(c=>c.id==="deckCardId"||c.id==="deckCardIds");
+    assert.equal(selected?.minimum,0);
+    if(id==="sv-76")assert.equal(selected?.cardTypeLimits?.length,4);
+  }
+});
+test("dual faction search requires two effective factions",()=>{
+ const card=catalogueCard("av-127");
+ const instruction=compileCardEffect(card).instructions.find(i=>i.choices.some(c=>c.deckScope?.kind==="all"));
+ assert.ok(instruction);
+ assert.equal(instruction.choices.find(c=>c.id==="deckCardId")?.minimumFactions,2);
+});
+
+
+test("discard recovery choices refer to discard instances rather than the hand",()=>{
+ for(const id of ["bb-253","bb-255","ff-128","sv-243b","ps1-16","av-148"]){
+ const definition=ruleDefinitionForCard(catalogueCard(id));assert.ok(definition.abilities.some(a=>a.instructions.some(i=>i.choices.some(c=>c.selector==="discard-card"))),id);
+ }
+ assert.ok(ruleDefinitionForCard(catalogueCard("br-116")).play.sourceZones.includes("discard"));
 });

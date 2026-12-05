@@ -970,6 +970,9 @@ if (swapsBakucore) {
     selected.maximum = /any number/i.test(text) ? 99 : Math.max(1, amount);
     result.push(selected);
   }
+  const shuffleFromDiscard=text.match(/\bshuffle\s+(a|an|one|two|three|\d+)\s+cards?\s+from your discard pile into your deck/i);
+  if(shuffleFromDiscard){const amount=({a:1,an:1,one:1,two:2,three:3} as Record<string,number>)[shuffleFromDiscard[1].toLowerCase()]??Number(shuffleFromDiscard[1]);result.push({...choice("discardCardIds","resolve","discard-card","Choose cards to shuffle into deck",false,"controller","private"),owner:"controller",minimum:amount,maximum:amount});}
+  if(/return a Baku-Gear from (?:your |the )?discard pile to your hand/i.test(text)){result.push({...choice("discardCardIds","resolve","discard-card","Choose a Baku-Gear to return",false,"controller","private"),owner:"controller",cardType:"Baku-Gear"});}
   const energizeFromDiscard = text.match(/\benergize\s+(?:(a|an|one|two|three|\d+)\s+)?cards?\s+(?:in|from)\s+(?:your|their)\s+discard\s+pile\b/i);
   if (energizeFromDiscard) {
     const words: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 };

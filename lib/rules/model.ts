@@ -116,6 +116,13 @@ export type ChoiceSpec = {
   playForFree?: boolean;
   /** Omit this choice entirely unless its legal pool exceeds the threshold. */
   onlyIfAvailableMoreThan?: number;
+  /** Explicit deck scope and permitted presentation; independent of selection count. */
+  deckScope?: {kind:"top";count:number}|{kind:"all"};
+  deckInteraction?: "look"|"reveal"|"search"|"reorder";
+  deckDestination?: "top"|"bottom";
+  orderRemainder?:boolean;
+  cardTypeLimits?:Array<{types:CardType[];maximum:number}>;
+  minimumFactions?:number;
   /** Display-only hidden-zone viewer paired with a separately validated selection. */
   viewerOnly?: boolean;
 };
@@ -196,13 +203,13 @@ export type RuleAction =
   | { kind: "damage-to-hand" }
   | { kind: "end-turn"; recharge: boolean }
   | { kind: "shuffle-deck" }
-  | { kind: "move"; object: "card" | "hero" | "evo" | "energy" | "bakucore" | "baku-gear" | "bakugan"; verb: "destroy" | "return" | "retract" | "attach" | "remove" | "shuffle" | "control"; amount: NumberValue; playerScope?: PlayerScope; subject?: "self" | "chosen"; destination?: "owner-hand" | "owner-deck-bottom"; retainChoiceId?: keyof CardChoices; excludeSource?: boolean }
+  | { kind: "move"; object: "card" | "hero" | "evo" | "energy" | "bakucore" | "baku-gear" | "bakugan"; verb: "destroy" | "return" | "retract" | "attach" | "remove" | "shuffle" | "control"; amount: NumberValue; playerScope?: PlayerScope; subject?: "self" | "chosen"; destination?: "owner-hand" | "owner-deck-bottom"; retainChoiceId?: keyof CardChoices; excludeSource?: boolean; sourceZone?:"discard" }
   | { kind: "reveal"; object: "bakucore" | "deck-top"; amount: NumberValue; sourceOwner?: ZoneOwner }
-  | { kind: "reorder-deck"; amount: NumberValue }
-  | { kind: "play"; source: "revealed-deck" | "hand" | "discard" | "self" | "self-hand" | "revealed-hand"; free: boolean; cardType?: CardType; excludedCardTypes?: CardType[]; factions?: Faction[]; cardName?: string; cardMechanic?: string; maximumCost?: NumberValue; sourceOwner?: ZoneOwner; destinationOwner?: ZoneOwner }
+  | { kind: "reorder-deck"; amount: NumberValue; sourceOwner?:ZoneOwner; destination?:"top"|"bottom"; order?:"chosen"|"random"; selectedDisposition?:"hand"|"retain-for-play" }
+  | { kind: "play"; source: "revealed-deck" | "hand" | "discard" | "self" | "self-hand" | "revealed-hand"; free: boolean; requiresDeckSelection?:boolean; randomDiscard?:boolean; cardType?: CardType; excludedCardTypes?: CardType[]; factions?: Faction[]; cardName?: string; cardMechanic?: string; maximumCost?: NumberValue; sourceOwner?: ZoneOwner; destinationOwner?: ZoneOwner }
   | { kind: "attack"; amount: NumberValue; faction?: Faction }
   | { kind: "negate"; cardType: "Action" | "Hero" | "Baku-Gear" | "any"; copy: boolean; targetChoiceId?: keyof CardChoices; maximumCost?: NumberValue; targetKinds?: Array<"card" | "trigger" | "copy">; destination?: { zone: "energy"; player: "target-controller"; enters: "charged" | "uncharged" } }
-  | { kind: "search"; cardType?: string; amount: NumberValue }
+  | { kind: "search"; cardType?: string; minimumFactions?:number; amount: NumberValue }
   | { kind: "copy"; target: "next-action" | "batch-action" | "chosen-batch-object" | "played-action" | "revealed-action" | "discarded-action-this-turn"; independentChoices: boolean; targetChoiceId?: keyof CardChoices; count?: NumberValue; controller?: PlayerScope; sourceOwner?: ZoneOwner }
   | { kind: "cost"; amount: NumberValue; operation: "reduce" | "increase" | "free"; duration: RulesDuration; cardType?: CardType; playerScope?: PlayerScope; costScope?: "base" | "empower" }
   | { kind: "fusion"; operation?: "fuse" | "unfuse"; targetChoiceId?: keyof CardChoices; requirement?: string }

@@ -163,6 +163,12 @@ export function playableHandCards(
   ));
 }
 
+export function playableDiscardCards(match:MatchState|null|undefined,playerId?:string):readonly GameCard[]{
+  const {player}=resolveHudPlayers(match,playerId);
+  if(!match||!player||match.pendingChoice||match.pendingEffectPlay||match.pendingReroll||match.pendingCoinFlip||match.triggerOrders.some(r=>!r.orderedIds)||hasPendingDraws(match)||alternateWinEffectPending(match)||!isPriorityWindow(match)||match.priority!==player.id)return [];
+  return player.discard.filter(card=>ruleDefinitionForCard(card).play.sourceZones.includes("discard")&&card.type!=="Character"&&card.type!=="Flip"&&card.type!=="Flip Hero"&&cardRerollTimingLegal(match,player.id,card)&&(card.type!=="Evo"||legalEvoTargets(match,player.id,card).length>0)&&cardPaymentModes(match,player.id,card).some(mode=>mode.legal));
+}
+
 export function canEnergizeCard(
   match: MatchState | null | undefined,
   playerId?: string,

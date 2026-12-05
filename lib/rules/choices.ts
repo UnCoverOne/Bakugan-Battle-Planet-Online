@@ -43,6 +43,11 @@ export type ChoiceField = {
   maximum: number;
   required: boolean;
   options: ChoiceOption[];
+  deckScope?: ChoiceSpec["deckScope"];
+  deckInteraction?: ChoiceSpec["deckInteraction"];
+  deckDestination?:ChoiceSpec["deckDestination"];
+  orderRemainder?:boolean;
+  cardTypeLimits?:ChoiceSpec["cardTypeLimits"];
   /** Printed size of a top-deck inspection window before deck scarcity is applied. */
   requestedWindowSize?: number;
   /** This field exposes a hidden-zone viewer but does not select a card. */
@@ -138,7 +143,7 @@ function rangeFor(
 ) {
   const printedMinimum = Math.max(0, Math.floor(choiceNumber(match, controllerId, spec.minimum, priorChoices, chooserId, spec.optional ? 0 : 1)));
   const printedMaximum = Math.max(printedMinimum, Math.floor(choiceNumber(match, controllerId, spec.maximum, priorChoices, chooserId, 1)));
-  const scarcityBounded = spec.selector === "deck-card" && topDeckCount(match, controllerId, spec, priorChoices, chooserId) > 0;
+  const scarcityBounded = spec.selector === "discard-card" && !spec.playForFree && !spec.optional && /shuffle into deck/.test(spec.label) || spec.selector === "deck-card" && (topDeckCount(match, controllerId, spec, priorChoices, chooserId) > 0 || spec.deckScope?.kind==="all"&&available===0);
   const availableMaximum = Math.min(available, printedMaximum);
   const maximum = scarcityBounded
     ? availableMaximum
@@ -153,6 +158,7 @@ function topDeckCount(
   priorChoices: CardChoices,
   chooserId = controllerId,
 ) {
+  if(spec.deckScope)return spec.deckScope.kind==="top"?spec.deckScope.count:0;
   if (spec.id === "orderedCardIds" && spec.maximum != null) {
     return Math.max(0, Math.floor(choiceNumber(match, controllerId, spec.maximum, priorChoices, chooserId)));
   }
@@ -185,6 +191,7 @@ function cardMatchesSpecValue(
   if (types.length && !types.some((type) => cardTypeMatches(candidate.type, type))) return false;
   if (spec.excludedCardTypes?.some((type) => cardTypeMatches(candidate.type, type))) return false;
   if (spec.factions?.length && !effectiveCardFactions(candidate).some((faction) => spec.factions!.includes(faction))) return false;
+  if(spec.minimumFactions!=null&&new Set(effectiveCardFactions(candidate)).size<spec.minimumFactions)return false;
   if (spec.cardMechanic && !cardHasMechanic(candidate, spec.cardMechanic)) return false;
   if (spec.cardName) {
     const normalize = (value: string) => value
@@ -375,6 +382,8 @@ function optionsFor(
       return targetOwners(match, controllerId, ownerSpec, chooserId, priorChoices).flatMap((owner) => {
         const candidates = (count ? owner.deckCards.slice(0, count) : owner.deckCards)
           .filter((candidate) => cardMatchesSpec(candidate, spec));
+        // A search grants card identity, never the shuffled physical order.
+        if(spec.deckScope?.kind==="all")candidates.sort((a,b)=>(a.displayName||a.name).localeCompare(b.displayName||b.name)||a.id.localeCompare(b.id));
         const revealedId = (owner as { revealedDeckCardId?: string }).revealedDeckCardId;
         const revealedCandidates = spec.revealedOnly
           ? candidates.filter((candidate) => candidate.id === revealedId)
@@ -466,6 +475,11 @@ export function buildChoiceSchemaFromSpecs(
         required: range.minimum > 0,
         options,
         ...(spec.viewerOnly ? { viewerOnly: true } : {}),
+        ...(spec.deckScope ? {deckScope:spec.deckScope}:{}),
+        ...(spec.deckInteraction ? {deckInteraction:spec.deckInteraction}:{}),
+        ...(spec.deckDestination ? {deckDestination:spec.deckDestination}:{}),
+        ...(spec.orderRemainder ? {orderRemainder:true}:{}),
+        ...(spec.cardTypeLimits ? {cardTypeLimits:spec.cardTypeLimits}:{}),
         ...(spec.maxPerCardType != null ? { maxPerCardType: spec.maxPerCardType } : {}),
         ...(kind === "deck-order" && topDeckCount(match, controllerId, spec, priorChoices, chooserId) > 0
           ? { requestedWindowSize: topDeckCount(match, controllerId, spec, priorChoices, chooserId) }
@@ -546,6 +560,10 @@ export function validateChoices(schema: ChoiceSchema, chooserId: string, choices
     const legal = new Set(item.options.filter((candidate) => !candidate.disabled).map((candidate) => candidate.id));
     if (values.some((value) => !legal.has(value))) throw new Error(`${item.label} contains an illegal selection.`);
     if (new Set(values).size !== values.length) throw new Error(`${item.label} cannot contain duplicate selections.`);
+    for(const limit of item.cardTypeLimits??[]){
+      const count=item.options.filter(o=>values.includes(o.id)&&o.card&&limit.types.includes(o.card.type)).length;
+      if(count>limit.maximum)throw Error(item.label+" exceeds a card-type selection limit.");
+    }
     if (item.maxPerCardType != null) {
       const selectedOptions = item.options.filter((candidate) => values.includes(candidate.id));
       const counts = new Map<string, number>();

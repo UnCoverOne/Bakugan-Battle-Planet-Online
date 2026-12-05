@@ -3,6 +3,7 @@ import {batchEffectIsPublic} from "./batchPresentationState";
 import {cardTimelineEntries} from "../../lib/chat";
 import {effectInteraction,type InteractionTarget,type PreviewOutcome} from "../../lib/gameplay-interactions";
 import type { CardType, Core, GameCard, MatchState } from "../../lib/game";
+import {CARD_BY_ID} from "../../lib/data";
 import { fingerprintedAsset } from "../../lib/assets";
 import {
   cardPreviewOrientation,
@@ -225,6 +226,7 @@ export function previewElementFromTarget(target: EventTarget | null): PreviewEle
       const card = target.closest("li[data-card-id]");
       return card && isPreviewElement(card) ? card : null;
     }
+    case "deck-browser":
     case "discard-browser":
     case "batch": {
       const card = target.closest("figure[data-card-id]");
@@ -251,6 +253,14 @@ function resolveCard(match: MatchState | null, element: PreviewElement, metadata
     const id=elementData(metadata.zone,"cardId");
     if(!match?.pendingChoice||match.pendingChoice.cardId!==id&&match.pendingChoice.schema.sourceId!==id)return null;
     return cardsInMatch(match).find(c=>c.id===id&&c.catalogId!=="hidden"&&!c.art.includes("/card-back.png"))??null;
+  }
+  if(metadata.zoneKind==="deck-browser"){
+    const id=elementData(element,"cardId");
+    const option=match?.pendingChoice?.schema.fields.filter(f=>f.kind==="deck-card"||f.kind==="deck-order").flatMap(f=>f.options).find(o=>o.id===id&&o.card);
+    if(!option?.card||option.card.catalogId==="hidden")return null;
+    const canonical=cardsInMatch(match).find(c=>c.id===id&&c.catalogId===option.card!.catalogId);
+    const definition=CARD_BY_ID.get(option.card.catalogId);
+    return canonical??(definition?{...definition,...option.card}:null);
   }
   const cards = cardsInMatch(match);
   const cardId = metadata.zoneKind === "discard-pile"

@@ -325,6 +325,7 @@ function triggerFor(text: string): TriggerDefinition | undefined {
   ];
   for (const [pattern, event, relationship, source] of table) {
     if (!pattern.test(text)) continue;
+    if(verb==="shuffle"&&/shuffle your discard pile,? then randomly reveal/i.test(text))continue;
     const printedCardType = text.match(/plays? an? (Action|Hero|Evo|Flip)/i)?.[1];
     const cardType = printedCardType
       ? `${printedCardType[0].toUpperCase()}${printedCardType.slice(1).toLowerCase()}` as CardType
@@ -713,6 +714,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
         ? { subject: "self" as const, destination: "owner-hand" as const }
         : {}),
       ...(/destroy all other Evos/i.test(text) ? { excludeSource: true } : {}),
+      ...(verb==="return"&&/from (?:your |the )?discard\s+pile to your hand/i.test(text)?{sourceZone:"discard" as const}:{}),
     };
     actions.push(/after this attack/i.test(text)
       ? { kind: "schedule", timing: "after-attack", effects: [movementAction] }
@@ -760,6 +762,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     source: /(?:this is discarded|discard this card)/i.test(text) ? "self" : "revealed-deck",
     free: true,
   });
+  if(/randomly reveal one card from (?:it|your discard pile)/i.test(text))actions.push({kind:"play",source:"discard",free:true,randomDiscard:true,excludedCardTypes:["Flip","Flip Hero","Character"],sourceOwner:"controller"});
   if (/play a Rapid Fire in your discard pile for free/i.test(text)) actions.push({
     kind: "play",
     source: "discard",

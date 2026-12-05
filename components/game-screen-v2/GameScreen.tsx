@@ -6,7 +6,6 @@ import { BakuCoreArt } from "@/components/bakucore/BakuCoreArt";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { createPortal } from "react-dom";
 import type { GameCard, MatchState } from "../../lib/game";
 import {
   energyCardCanTap,
@@ -48,8 +47,10 @@ import finalizeStyles from "./BoardCardFinalizePresentation.module.css";
 import { ResponsiveCardImage } from "./ResponsiveCardImage";
 import { boardStackPositions, gearOffsets, deckOffsets } from "./boardZoneGeometry";
 import { ZoneCounter } from "./ZoneCounter";
-import {useBoardChoiceHud,type BoardChoiceHudState} from "./boardChoiceHud";
-import {CardToken} from "../cards/CardToken";
+import {useBoardChoiceHud} from "./boardChoiceHud";
+import {CardZoneBrowser,ZoneBrowserButton} from "./CardZoneBrowser";
+import {renderableDeckInspectionField} from "./deckInspectionPresentation";
+import {playableDiscardCards} from "./matchHudState";
 
 const styles = { ...gameStyles, ...discardStyles, ...coreStyles, ...finalizeStyles };
 
@@ -667,103 +668,10 @@ function PlayerZoneLayout({
   );
 }
 
-function DiscardPileModal({
-  owner,
-  cards,
-  onClose,targeting,onSwitch,
-}: {
-  owner: ZoneOwner;
-  cards: readonly GameCard[];
-  onClose: () => void;
-  targeting?: BoardChoiceHudState|null;
-  onSwitch: (owner:ZoneOwner)=>void;
-}) {
-  const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
-  const closeButton = useRef<HTMLButtonElement | null>(null);
-  const panel=useRef<HTMLElement|null>(null);
-
-  useEffect(() => {
-    setPortalRoot(document.body);
-  }, []);
-
-  useEffect(() => {
-    if(targeting)panel.current?.focus();else closeButton.current?.focus();
-  }, [portalRoot,Boolean(targeting)]);
-
-  if (!portalRoot) return null;
-  const newestFirst = [...cards].reverse();
-  const titleId = `${owner}-discard-pile-title`;
-
-  return createPortal(
-    <div
-      className={styles.discardModalBackdrop}
-      onPointerDown={(event) => {
-        if (!targeting&&event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section
-        ref={panel}
-        tabIndex={-1}
-        onKeyDown={event=>{if(!targeting||event.key!=="Tab")return;const nodes=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),[tabindex="0"]')).filter(el=>el.tabIndex>=0);if(!nodes.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&(document.activeElement===first||document.activeElement===event.currentTarget)){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}}
-        className={styles.discardModal}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        data-zone-kind="discard-browser"
-        data-zone-owner={owner}
-        data-discard-targeting={Boolean(targeting)}
-      >
-        <header className={styles.discardModalHeader}>
-          <div>
-            <span>{owner === "player" ? "YOUR CARDS" : "OPPONENT CARDS"}</span>
-            <h2 id={titleId}>DISCARD PILE</h2>
-            <p>{cards.length} card{cards.length === 1 ? "" : "s"} • newest first</p>
-            {targeting&&<div className={styles.discardTargetSource}>{targeting.sourceCard&&<span data-target-source-proxy={targeting.sourceId} data-zone-kind="target-source" data-card-id={targeting.sourceCard.id} tabIndex={0}><CardToken card={targeting.sourceCard}/></span>}<p role="status">{targeting.sourceName} · {targeting.prompt}</p></div>}
-            {targeting&&targeting.discardOwners&&targeting.discardOwners.length>1&&<div className={styles.discardTargetTabs}>{targeting.discardOwners.map(side=><button type="button" key={side} aria-pressed={side===owner} onClick={()=>onSwitch(side)}>{side==="player"?"Your pile":"Opponent pile"}</button>)}</div>}
-          </div>
-          <button
-            ref={closeButton}
-            type="button"
-            className={styles.discardModalClose}
-            onClick={onClose}
-            disabled={Boolean(targeting)}
-            aria-label="Close discard pile"
-          >
-            <LucideIcon name="x" size={20}/>
-          </button>
-        </header>
-        <div className={styles.discardModalGrid}>
-          {newestFirst.map((card, index) => (
-            <figure
-              className={styles.discardModalCard}
-              data-card-id={card.id}
-              data-card-type={card.type}
-              key={card.id}
-            >
-              <ResponsiveCardImage
-                src={card.art}
-                cardType={card.type}
-                alt={card.displayName || card.name}
-                draggable={false}
-              />
-              <figcaption>
-                <strong>{card.displayName || card.name}</strong>
-                <span>{index === 0 ? "Newest" : `#${cards.length - index}`}</span>
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-        {targeting&&<footer className={styles.discardTargetFooter}>{targeting.error&&<p role="alert">{targeting.error}</p>}{targeting.canBack&&<button type="button" disabled={targeting.busy} onClick={targeting.back}>Back</button>}{targeting.canDecline&&<button type="button" disabled={targeting.busy} onClick={targeting.decline}>Skip</button>}{targeting.canCancel&&<button type="button" disabled={targeting.busy} onClick={targeting.cancel}>Cancel</button>}<button type="button" disabled={targeting.busy||!targeting.canConfirm} onClick={targeting.confirm}>{targeting.confirmLabel??"Confirm targets"}</button></footer>}
-      </section>
-    </div>,
-    portalRoot,
-  );
-}
-
 export function GameScreen({
   onExit,
   onDrawCard,
-  onTapEnergyCard,
+  onTapEnergyCard,onPlayDiscard,
   match,
   playerId,
   presentationMode = "live",
@@ -773,6 +681,7 @@ export function GameScreen({
   onExit?: () => void;
   onDrawCard?: DrawHandler;
   onTapEnergyCard?: EnergyTapHandler;
+  onPlayDiscard?:(id:string)=>Promise<void>|void;
   match?: MatchState | null;
   playerId?: string;
   presentationMode?: "live" | "replay";
@@ -786,6 +695,8 @@ export function GameScreen({
   const [drawClock, setDrawClock] = useState(() => Date.now());
   const [energyRevealClock, setEnergyRevealClock] = useState(() => Date.now());
   const [openDiscardOwner, setOpenDiscardOwner] = useState<ZoneOwner | null>(null);
+  const [discardPlayError,setDiscardPlayError]=useState(""),[discardPlayBusy,setDiscardPlayBusy]=useState(false);
+  const discardPlayLock=useRef(false);
   const targetingSession=useBoardChoiceHud();
   const activeTargeting=presentationMode!=="replay"&&targetingSession&&targetingSession.matchId===match?.id?targetingSession:null;
   const discardTargeting=activeTargeting?.targetKind==="discard-pile-cards"?activeTargeting:null;
@@ -814,6 +725,9 @@ export function GameScreen({
   const energyState = energyZoneViews(match, playerId);
   const revealOpponentAiCards = useAdministratorAiVisibility(match, playerId);
   const localPlayerId = playerId ?? match?.players[0]?.id;
+  const deckBrowserActive=presentationMode!=="replay"&&Boolean(renderableDeckInspectionField(match?.pendingChoice?.schema.fields,localPlayerId));
+  const discardPlayable=onPlayDiscard&&openDiscardOwner==="player"&&!activeTargeting?new Set(playableDiscardCards(match,localPlayerId).map(c=>c.id)):undefined;
+  const playDiscard=async(id:string)=>{if(!onPlayDiscard||discardPlayLock.current||!discardPlayable?.has(id))return;discardPlayLock.current=true;setDiscardPlayBusy(true);setDiscardPlayError("");try{await onPlayDiscard(id);setOpenDiscardOwner(null);}catch(cause){setDiscardPlayError(cause instanceof Error?cause.message:"Could not play card.");}finally{discardPlayLock.current=false;setDiscardPlayBusy(false);}};
   const temporaryEnergyFaceCardIds = new Set(
     energyState.player.cards
       .filter((card) => deckEnergyFaceVisible(card, energyRevealClock))
@@ -925,7 +839,8 @@ export function GameScreen({
 
   const closeDiscard = () => {if(!discardTargeting)setOpenDiscardOwner(null);};
   const openDiscard = (owner: ZoneOwner) => {
-    if(activeTargeting&&(!discardTargeting||!discardTargeting.discardOwners?.includes(owner)))return;
+    if(deckBrowserActive||activeTargeting&&(!discardTargeting||!discardTargeting.discardOwners?.includes(owner)))return;
+    setDiscardPlayError("");
     if (!zoneState[owner].discardCards.length) return;
     window.dispatchEvent(new Event(CARD_PREVIEW_CLEAR_EVENT));
     setOpenDiscardOwner(owner);
@@ -1021,13 +936,14 @@ export function GameScreen({
         {energyError && <div className={styles.energyError} role="alert">{energyError}</div>}
         {drawError && <div className={styles.energyError} role="alert">{drawError}</div>}
       </div>
-      {openDiscardOwner && openDiscardCards.length ? (
-        <DiscardPileModal
-          owner={openDiscardOwner}
-          cards={openDiscardCards}
-          onClose={closeDiscard}
-          targeting={discardTargeting}
-          onSwitch={openDiscard}
+      {!deckBrowserActive&&openDiscardOwner && openDiscardCards.length ? (
+        <CardZoneBrowser zone="discard" owner={openDiscardOwner} cards={[...openDiscardCards].reverse()}
+          onClose={discardTargeting?undefined:closeDiscard} targeting={Boolean(discardTargeting)} busy={Boolean(discardTargeting?.busy||discardPlayBusy)}
+          playable={discardPlayable} onPlay={id=>void playDiscard(id)}
+          owners={discardTargeting?.discardOwners} onSwitch={openDiscard}
+          selection={discardTargeting?.field?{selected:discardTargeting.selectedIds??[],eligible:new Set(discardTargeting.field.options.filter(o=>!o.disabled).map(o=>o.id)),minimum:discardTargeting.field.minimum,maximum:discardTargeting.field.maximum,instruction:discardTargeting.field.label}:undefined}
+          error={discardTargeting?.error||discardPlayError}
+          footer={discardTargeting&&<>{discardTargeting.canBack&&<ZoneBrowserButton secondary disabled={discardTargeting.busy} onClick={()=>discardTargeting.back?.()}>Back</ZoneBrowserButton>}{discardTargeting.canDecline&&<ZoneBrowserButton secondary disabled={discardTargeting.busy} onClick={()=>discardTargeting.decline?.()}>Skip</ZoneBrowserButton>}{discardTargeting.canCancel&&<ZoneBrowserButton secondary disabled={discardTargeting.busy} onClick={discardTargeting.cancel}>Cancel</ZoneBrowserButton>}<ZoneBrowserButton disabled={discardTargeting.busy||!discardTargeting.canConfirm} onClick={discardTargeting.confirm}>{discardTargeting.confirmLabel==="Next"?"Next":"Confirm"}</ZoneBrowserButton></>}
         />
       ) : null}
     </>

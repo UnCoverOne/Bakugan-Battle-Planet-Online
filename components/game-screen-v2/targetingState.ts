@@ -8,7 +8,7 @@ export function choiceValues(answers:CardChoices,field:ChoiceField):string[]{
 }
 export function assignChoice(answers:CardChoices,field:ChoiceField,values:string[]):CardChoices{
   const next={...answers};
-  if(field.maximum>1||["discardCardIds","handCardIds","targetEnergyIds","orderedCardIds","targetCardIds"].includes(field.id))Object.assign(next,{[field.id]:values});
+  if(field.maximum>1||["discardCardIds","handCardIds","targetEnergyIds","orderedCardIds","targetCardIds","deckCardIds"].includes(field.id))Object.assign(next,{[field.id]:values});
   else if(field.id==="xValue")next.xValue=Number(values[0]??0);
   else if(field.id==="confirmed"){if(values.length)next.confirmed=values[0]==="yes";else delete next.confirmed;}
   else Object.assign(next,{[field.id]:values[0]});
@@ -19,6 +19,7 @@ export function canToggleTarget(field:ChoiceField,selected:readonly string[],id:
   if(!option||option.disabled)return false;
   if(selected.includes(id))return true;
   if(field.maximum===0||field.maximum>1&&selected.length>=field.maximum)return false;
+  if(field.maximum!==1&&field.cardTypeLimits?.some(limit=>option.card&&limit.types.includes(option.card.type)&&field.options.filter(o=>selected.includes(o.id)&&o.card&&limit.types.includes(o.card.type)).length>=limit.maximum))return false;
   if(field.maxPerCardType!=null&&option.card?.type&&field.maximum!==1&&field.options.filter(o=>selected.includes(o.id)&&o.card?.type===option.card?.type).length>=field.maxPerCardType)return false;
   return true;
 }
@@ -29,7 +30,7 @@ export function toggleChoice(answers:CardChoices,field:ChoiceField,id:string):Ca
 }
 export function choiceComplete(answers:CardChoices,field:ChoiceField):boolean{
   const selected=choiceValues(answers,field);
-  return selected.length>=field.minimum&&selected.length<=field.maximum&&new Set(selected).size===selected.length&&selected.every(id=>field.options.some(o=>o.id===id&&!o.disabled));
+  return selected.length>=field.minimum&&selected.length<=field.maximum&&new Set(selected).size===selected.length&&selected.every(id=>field.options.some(o=>o.id===id&&!o.disabled))&&!(field.cardTypeLimits??[]).some(limit=>field.options.filter(o=>selected.includes(o.id)&&o.card&&limit.types.includes(o.card.type)).length>limit.maximum);
 }
 /** The chooser's own hand has a physical identity for each card. Never
  * manufacture identities for an opponent's concealed hand. */
@@ -63,7 +64,7 @@ export function targetRepresentations(element:Element):TargetRepresentation[]{
   };
   if(zone==="batch"&&!element.hasAttribute("data-batch-terminal")){add("effect","data-rule-object-id","hex");add("card","data-card-id","hex");}
   if(zone==="character-card"){add("bakugan","data-bakugan-id");add("card","data-evo-card-id");if(!element.hasAttribute("data-evo-card-id"))add("card","data-card-id");}
-  if(["hero","baku-gear","energy","hand","discard-browser"].includes(zone))add("card","data-card-id");
+  if(["hero","baku-gear","energy","hand","discard-browser","deck-browser"].includes(zone))add("card","data-card-id");
   if(element.hasAttribute("data-core-cell")&&!element.closest("[data-brawl-core]"))add("core","data-core-cell","hex");
   if(element.hasAttribute("data-target-player-id"))add("player","data-target-player-id");
   return values;
@@ -82,6 +83,7 @@ export function fieldRepresentation(field:ChoiceField,representations:readonly T
     if(kind==="energy")return r.zone==="energy";
     if(kind==="hand-cards")return r.zone==="hand";
     if(kind==="discard-pile-cards")return r.zone==="discard-browser";
+    if(kind==="deck-card")return r.zone==="deck-browser";
     return (kind==="card"||kind==="permanent-cards")&&["hero","baku-gear","character-card"].includes(r.zone);
   });
 }

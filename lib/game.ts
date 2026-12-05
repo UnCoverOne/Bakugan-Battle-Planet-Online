@@ -184,6 +184,7 @@ export type PlayerState = {
   discardedCardIdsThisTurn?: string[];
   /** Publicly revealed top-deck card awaiting a linked free-play decision. */
   revealedDeckCardId?: string;
+  revealedDeckCardIds?:string[];
 };
 
 export type Placement = { playerId: string; core: Core; cell: string; order: number; attachedTo?: string; revealed?: boolean };
@@ -251,6 +252,7 @@ export type CardChoices = {
   handCardIds?: string[];
   orderedCardIds?: string[];
   deckCardId?: string;
+  deckCardIds?: string[];
   /** Physical event card used by generic play-triggered copy effects. */
   eventCardId?: string;
   /** Card revealed from hand to satisfy a Sync clause. */
@@ -1395,6 +1397,7 @@ export const cardChoiceSpec = (_state: MatchState, _playerId: string, card: Game
     handCardIds: "multiHand",
     orderedCardIds: "deckOrder",
     deckCardId: "deckCard",
+    deckCardIds: "deckCard",
     xValue: "xValue",
     mode: "mode",
     paymentMode: "mode",
@@ -1568,7 +1571,7 @@ function removePlaySourceCard(state: MatchState, request: PendingCardPlay) {
   else if (request.sourceZone === "deck") {
     owner.deckCards = owner.deckCards.filter((candidate) => candidate.id !== card.id);
     syncDeck(owner);
-    delete owner.revealedDeckCardId;
+    delete owner.revealedDeckCardId;delete owner.revealedDeckCardIds;
   } else {
     owner.discard = owner.discard.filter((candidate) => candidate.id !== card.id);
     if (request.sourceZone === "damage-reveal") state.revealedFlip = undefined;
@@ -1590,9 +1593,7 @@ function validateCardPlayRequest(state: MatchState, request: PendingCardPlay, ch
     if (!["preRoll", "power", "victor", "postDamage", "endPlay"].includes(state.phase) || state.priority !== request.controllerId) {
       throw new Error("You do not have priority in a card-play window.");
     }
-    if (request.sourceZone !== "hand" || request.sourceOwnerId !== request.controllerId) {
-      throw new Error("An ordinary priority play must begin in your hand.");
-    }
+    if(request.sourceOwnerId!==request.controllerId||!(request.sourceZone==="hand"||request.sourceZone==="discard"&&ruleDefinitionForCard(card).play.sourceZones.includes("discard"))){throw Error("This card cannot be played from that zone.");}
     if (card.type === "Flip" || card.type === "Flip Hero") throw new Error("Flip cards are played only when revealed by damage.");
   }
   if (request.origin === "damage") {
@@ -2057,12 +2058,12 @@ export const prepareCardPlay = (
     return withVersion(state);
   }
   const player = playerById(state, playerId);
-  const card = player.hand.find((candidate) => candidate.id === cardId);
-  if (!card) throw new Error("That card is not in your hand.");
+  const card = player.hand.find(candidate=>candidate.id===cardId)??player.discard.find(candidate=>candidate.id===cardId&&ruleDefinitionForCard(candidate).play.sourceZones.includes("discard"));
+  if(!card)throw Error("That card is not available to play.");
   const request: PendingCardPlay = {
     controllerId: playerId,
     cardId,
-    sourceZone: "hand",
+    sourceZone: player.hand.some(c=>c.id===cardId)?"hand":"discard",
     sourceOwnerId: playerId,
     cardOwnerId: playerId,
     origin: "priority",
@@ -2324,7 +2325,7 @@ export const playCard = (input: MatchState, playerId: string, cardId: string, ch
   const request: PendingCardPlay = {
     controllerId: playerId,
     cardId,
-    sourceZone: "hand",
+    sourceZone:playerById(state,playerId).hand.some(c=>c.id===cardId)?"hand":"discard",
     sourceOwnerId: playerId,
     cardOwnerId: playerId,
     origin: "priority",
@@ -3375,6 +3376,14 @@ case "swap-bakucore": {
 }
     case "move": {
       const actionAmount = Math.max(0, Math.floor(resolveNumber(action.amount)));
+      if(action.sourceZone==="discard"&&action.verb==="return"){
+        if(choices.confirmed===false)return;
+        const ids=new Set(choices.discardCardIds??[]);
+        const moved=player.discard.filter(c=>ids.has(c.id)&&(action.object!=="baku-gear"||c.type==="Baku-Gear")).slice(0,actionAmount);
+        if(moved.length!==ids.size)return;
+        player.discard=player.discard.filter(c=>!ids.has(c.id));player.hand.push(...moved);
+        for(const c of moved)entry(state,"game",player.name+" returned "+c.name+" to hand.");return;
+      }
       const destroyCount = (owner: PlayerState) => action.object === "hero"
         ? owner.heroes.length
         : action.object === "evo"
@@ -3603,9 +3612,10 @@ case "swap-bakucore": {
         }
       } else {
         const revealOwnerId = zoneOwnerIdsFor(state, action.sourceOwner ?? "controller", { controllerId, choices })[0] ?? controllerId;
-        const revealed = revealTopDeckCard(state, playerById(state, revealOwnerId));
+        const revealedCards = revealTopDeckCards(state, playerById(state, revealOwnerId), Math.max(0,Math.floor(resolveNumber(action.amount))));
+        const revealed=revealedCards[0];
         recordResult({
-          amount: revealed ? 1 : 0,
+          amount: revealedCards.length,
           ...(revealed ? { cardCost: revealed.cost === "X" ? 0 : revealed.cost } : {}),
         });
       }
@@ -3613,14 +3623,27 @@ case "swap-bakucore": {
     }
     case "reorder-deck": {
       const ids = choices.orderedCardIds ?? [];
-      const top = player.deckCards.slice(0, Math.max(0, Math.floor(resolveNumber(action.amount))));
+      const owner=playerById(state,zoneOwnerIdsFor(state,action.sourceOwner??"controller",{controllerId,choices})[0]??controllerId);
+      const top = owner.deckCards.slice(0, Math.max(0, Math.floor(resolveNumber(action.amount))));
       if (ids.length !== top.length || new Set(ids).size !== ids.length || ids.some((id) => !top.some((card) => card.id === id))) return;
       const byId = new Map(top.map((candidate) => [candidate.id, candidate]));
-      player.deckCards.splice(0, top.length, ...ids.map((id) => byId.get(id)!));
-      syncDeck(player);
+      const ordered=ids.map(id=>byId.get(id)!);
+      if(action.selectedDisposition){
+        const selectedIds=choices.deckCardIds??(choices.deckCardId?[choices.deckCardId]:[]);
+        if(new Set(selectedIds).size!==selectedIds.length||selectedIds.some(id=>!byId.has(id)))return;
+        const selected=new Set(selectedIds),taken=ordered.filter(c=>selected.has(c.id)),rest=ordered.filter(c=>!selected.has(c.id));
+        if(action.order==="random")shuffle(rest);
+        owner.deckCards.splice(0,top.length);
+        if(action.selectedDisposition==="hand"){
+          player.hand.push(...taken.map(c=>({...c,revealedToOpponentsUntil:undefined,revealedToOpponents:undefined})));
+          for(const c of taken)entry(state,"game",player.name+" took "+c.name+" into hand.");
+        }else owner.deckCards.unshift(...taken);
+        if(action.destination==="bottom")owner.deckCards.push(...rest);else owner.deckCards.splice(action.selectedDisposition==="retain-for-play"?taken.length:0,0,...rest);
+      }else owner.deckCards.splice(0, top.length, ...ordered);
+      syncDeck(owner);
       state.informationEpoch += 1;
       state.undoWindow = undefined;
-      entry(state, "game", `${player.name} reordered the top ${top.length} cards of their deck.`);
+      entry(state, "game", `${player.name} reordered ${top.length} cards in ${owner.name}’s deck.`);
       return;
     }
     case "play": {
@@ -3674,8 +3697,10 @@ case "swap-bakucore": {
       } else if (action.source === "discard") {
         const ownerId = zoneOwnerIdsFor(state, action.sourceOwner ?? "controller", { controllerId, choices })[0] ?? controllerId;
         const owner = playerById(state, ownerId);
-        const selectedId = choices.discardCardIds?.[0];
-        selected = owner.discard.find((candidate) => candidate.id === selectedId);
+        if(action.randomDiscard){
+          shuffle(owner.discard);selected=owner.discard[0];
+          if(selected){entry(state,"game",owner.name+" randomly revealed "+selected.name+" from the discard pile.");state.informationEpoch+=1;state.undoWindow=undefined;}
+        }else{const selectedId=choices.discardCardIds?.[0];selected=owner.discard.find(candidate=>candidate.id===selectedId);}
         sourceZone = "discard";
         sourceOwnerId = ownerId;
       } else if (action.source === "self") {
@@ -3688,8 +3713,10 @@ case "swap-bakucore": {
         selected = playerById(state, sourceOwnerId).hand.find((candidate) => candidate.id === card.id);
       } else {
         sourceZone = "deck";
-        const revealedId = player.revealedDeckCardId ?? choices.deckCardId;
-        selected = player.deckCards.find((candidate) => candidate.id === revealedId);
+        sourceOwnerId=zoneOwnerIdsFor(state,action.sourceOwner??"controller",{controllerId,choices})[0]??controllerId;
+        const owner=playerById(state,sourceOwnerId);
+        const revealedId=action.requiresDeckSelection?choices.deckCardId:choices.deckCardId??owner.revealedDeckCardId;
+        selected=owner.deckCards.find(candidate=>candidate.id===revealedId);
       }
       if (!selected || (action.cardType && !cardTypeMatches(selected.type, action.cardType))) return;
       if (action.excludedCardTypes?.some((type) => cardTypeMatches(selected.type, type))) return;
@@ -3842,17 +3869,19 @@ case "swap-bakucore": {
     case "search": {
       const index = player.deckCards.findIndex((candidate) => (
         candidate.id === choices.deckCardId
-        && (!action.cardType || candidate.type === action.cardType)
+        && (!action.cardType || cardTypeMatches(candidate.type,action.cardType as CardType))
+        && (!action.minimumFactions||new Set(effectiveCardFactions(candidate)).size>=action.minimumFactions)
       ));
       if (index >= 0) {
         const [found] = player.deckCards.splice(index, 1);
         player.hand.push({ ...found, revealedToOpponentsUntil: undefined, revealedToOpponents: undefined });
-        shuffle(player.deckCards);
-        syncDeck(player);
-        state.informationEpoch += 1;
-        state.undoWindow = undefined;
         entry(state, "game", `${player.name} searched, revealed ${found.name}, put it into hand, then shuffled.`);
       }
+      shuffle(player.deckCards);
+      syncDeck(player);
+      state.informationEpoch += 1;
+      state.undoWindow = undefined;
+      if(index<0)entry(state,"game",player.name+" shuffled their deck.");
       return;
     }
     case "copy": {
@@ -4051,35 +4080,25 @@ function instructionOffersRevealedDeckPlay(instruction: RuleInstruction) {
   ));
 }
 
-function revealTopDeckCard(state: MatchState, player: PlayerState) {
-  const revealed = player.deckCards[0];
-  if (!revealed || player.revealedDeckCardId === revealed.id) return revealed;
-  player.revealedDeckCardId = revealed.id;
-  state.informationEpoch += 1;
-  state.undoWindow = undefined;
-  entry(state, "game", `${player.name} revealed ${revealed.name} from the top of their deck.`);
-  return revealed;
+function revealTopDeckCards(state:MatchState,owner:PlayerState,count:number){
+  const cards=owner.deckCards.slice(0,count);
+  const known=new Set(owner.revealedDeckCardIds??(owner.revealedDeckCardId?[owner.revealedDeckCardId]:[]));
+  const newlyRevealed=cards.filter(c=>!known.has(c.id));
+  owner.revealedDeckCardIds=cards.map(c=>c.id);
+  owner.revealedDeckCardId=cards[0]?.id;
+  if(newlyRevealed.length){state.informationEpoch+=1;state.undoWindow=undefined;for(const c of newlyRevealed)entry(state,"game",owner.name+" revealed "+c.name+" from the top of their deck.");}
+  return cards;
 }
 
-function stageMandatoryDeckReveal(
-  state: MatchState,
-  pending: PendingEffect,
-  instruction: RuleInstruction,
-  schema: ReturnType<typeof buildChoiceSchema>,
-) {
-  const publicReveal = schema.fields.some((field) => (
-    field.kind === "deck-order"
-    && field.visibility === "public"
-    && /^Reveal the top \d+ cards?$/i.test(field.label)
-  ));
-  if (!publicReveal || !/reveal the top card of your deck/i.test(instruction.sourceText)) return;
-  const revealed = revealTopDeckCard(state, playerById(state, pending.controllerId));
-  if (
-    (revealed?.type !== "Flip" && revealed?.type !== "Flip Hero")
-    || !instructionOffersRevealedDeckPlay(instruction)
-  ) return;
-  const confirmation = schema.fields.find((field) => field.id === "confirmed");
-  if (confirmation) confirmation.options = confirmation.options.filter((option) => option.id === "no");
+function stageMandatoryDeckReveal(state:MatchState,pending:PendingEffect,instruction:RuleInstruction,schema:ReturnType<typeof buildChoiceSchema>){
+  const field=schema.fields.find(f=>f.kind==="deck-order"&&f.visibility==="public"&&(f.deckScope?.kind==="top"||f.requestedWindowSize));
+  if(!field)return;
+  const ownerId=field.options[0]?.ownerId??pending.controllerId;
+  const cards=revealTopDeckCards(state,playerById(state,ownerId),field.deckScope?.kind==="top"?field.deckScope.count:field.requestedWindowSize??1);
+  const revealed=cards[0];
+  if(cards.length!==1||(revealed?.type!=="Flip"&&revealed?.type!=="Flip Hero")||!instructionOffersRevealedDeckPlay(instruction))return;
+  const confirmation=schema.fields.find(f=>f.id==="confirmed");
+  if(confirmation)confirmation.options=confirmation.options.filter(o=>o.id==="no");
 }
 
 function captureResolvedInstructionValues(
@@ -4184,7 +4203,7 @@ function stageResolutionInstructionChoice(
     return "continue";
   }
   stageMandatoryDeckReveal(state, pending, instruction, schema);
-  const topDeckSelection = schema.fields.find((field) => field.id === "deckCardId");
+  const topDeckSelection = schema.fields.find((field) => field.kind==="deck-card");
   if (
     schema.fields.some((field) => field.kind === "deck-order" && field.requestedWindowSize)
     && topDeckSelection
@@ -4224,7 +4243,7 @@ function stageResolutionInstructionChoice(
     entry(state, "game", `${pending.card.name}: the clause had no legal choice and did nothing.`);
     return "skip";
   }
-  const handViewer = schema.fields.find((field) => field.viewerOnly);
+  const handViewer = schema.fields.find((field) => field.viewerOnly&&field.kind==="hand-cards");
   if (handViewer) {
     const revealedIds = new Set(handViewer.options.map((option) => option.id));
     const revealedCards = state.players.flatMap((owner) => owner.hand)
@@ -4415,7 +4434,7 @@ function resolvePendingEffect(state: MatchState, pending: PendingEffect) {
     cardOwner.discard.push(pending.card);
   }
   for (const owner of state.players) {
-    if (owner.id === player.id || choices.orderedCardIds?.includes(owner.revealedDeckCardId ?? "")) delete owner.revealedDeckCardId;
+    if (owner.id === player.id || choices.orderedCardIds?.includes(owner.revealedDeckCardId ?? "")){delete owner.revealedDeckCardId;delete owner.revealedDeckCardIds;}
   }
   if (isRuleObject(pending)) completeRuleObject(pending);
   // Completion and removal are one transaction. Self-moving effects such as
@@ -5062,7 +5081,7 @@ export const redactForPlayer = (input: MatchState, playerId: string) => {
     delete state.pendingChoice.beforeState;
     for (const chooserId of Object.keys(state.pendingChoice.answers)) if (chooserId !== playerId) delete state.pendingChoice.answers[chooserId];
     state.pendingChoice.schema.fields = state.pendingChoice.schema.fields.map((field) => (
-      field.visibility === "private" && field.chooserId !== playerId
+      field.visibility !== "public" && field.chooserId !== playerId
         ? { ...field, options: [] }
         : field
     ));

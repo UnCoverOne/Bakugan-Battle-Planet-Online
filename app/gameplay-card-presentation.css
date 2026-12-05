@@ -1,9 +1,3 @@
-/* Keep the discard browser approximately twenty percent narrower at every
-   viewport scale while retaining the existing modal's internal responsive grid. */
-[data-zone-kind="discard-browser"] {
-  width: min(54.4rem, calc(80vw - 1.6rem)) !important;
-}
-
 /* The Character zone clips its card artwork, so an outer box-shadow on that
    clipped element cannot produce a reliable halo. Draw the active halo on the
    unclipped Character slot instead, sized only to the card row. Character-card
@@ -91,8 +85,3 @@
   }
 }
 
-@media (max-width: 760px) {
-  [data-zone-kind="discard-browser"] {
-    width: calc(80vw - 0.8rem) !important;
-  }
-}

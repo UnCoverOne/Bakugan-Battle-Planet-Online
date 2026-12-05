@@ -1098,6 +1098,7 @@ export function GameplayClient() {
           onExit={completed ? undefined : exit}
           onDrawCard={completed ? undefined : drawCard}
           onTapEnergyCard={completed ? undefined : tapEnergy}
+          onPlayDiscard={completed?undefined:async id=>{await submitMatchAction("prepare-play",{cardId:id,choices:{}});}}
         />
         <EnergyArrivalLayer
           match={storedState.match}

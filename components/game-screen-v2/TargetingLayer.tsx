@@ -55,7 +55,7 @@ export function TargetingLayer({session}:{session:Session|null}){
         if(!representation||!rendered(element))continue;
         if(element.parentElement?.closest("[data-target-candidate]")&&[...marks.values()].some(m=>m.element!==element&&m.element.contains(element)&&m.representation.identity.id===representation.identity.id))continue;
         seen.add(element);
-        const id=representation.identity.id,valid=legal.has(id),selected=current.selected.includes(id);
+        const id=representation.identity.id,valid=legal.has(id)&&canToggleTarget(current.field,current.selected,id),selected=current.selected.includes(id);
         if(!originals.has(element))originals.set(element,new Map(attrNames.map(name=>[name,element.getAttribute(name)])));
         marks.set(element,{element,representation,valid,selected});
         element.setAttribute("data-target-candidate","true");
@@ -92,7 +92,7 @@ export function TargetingLayer({session}:{session:Session|null}){
       if(dirty)scan();
       const nodes:SVGElement[]=[];
       const candidates=[...marks.values()].filter(m=>visible(m.element));
-      const modal=document.querySelector('[data-zone-kind="discard-browser"][data-discard-targeting="true"]');
+      const modal=document.querySelector('[data-card-zone-browser="true"][data-zone-targeting="true"]');
       const usable=(el:Element)=>visible(el)&&(!modal||modal.contains(el))&&!el.closest('[data-batch-pass-through="true"]');
       const sourceElements=Array.from(document.querySelectorAll(TARGET_REPRESENTATION_SELECTOR));
       const usableSource=sourceElements.find(el=>usable(el)&&current.sourceEffectId&&el.getAttribute("data-rule-object-id")===current.sourceEffectId)

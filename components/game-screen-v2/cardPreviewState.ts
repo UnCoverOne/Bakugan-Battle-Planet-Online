@@ -7,6 +7,7 @@ export type CardPreviewZoneKind =
   | "baku-gear"
   | "hand"
   | "discard-pile"
+  | "deck-browser"
   | "discard-browser"
   | "hero"
   | "batch"
@@ -33,6 +34,7 @@ const ALLOWED_PREVIEW_ZONES = new Set<CardPreviewZoneKind>([
   "hand",
   "discard-pile",
   "discard-browser",
+  "deck-browser",
   "hero",
   "batch",
   "event-log",
