@@ -1,7 +1,7 @@
 /** Deterministic, renderer-agnostic motion clock. A job owns a resource until
  * it settles, and settlement is exactly-once even when its renderer fails. */
 export type SettlementReason="complete"|"superseded"|"cancelled"|"budget";
-export type AnimationJob<T>={id:string;resource:string;duration:number;delay?:number;payload:T;settle:(reason:SettlementReason)=>void};
+export type AnimationJob<T>={id:string;resource:string;duration:number;delay?:number;essential?:boolean;payload:T;settle:(reason:SettlementReason)=>void};
 type Active<T>=AnimationJob<T>&{start:number};
 export type AnimationFrame<T>={id:string;payload:T;progress:number};
 export const MAX_ACTIVE_ANIMATIONS=16;
@@ -26,6 +26,10 @@ export class AnimationScheduler<T>{
     this.seen.add(job.id);
     if(this.seen.size>512)this.seen.delete(this.seen.values().next().value!);
     for(const active of [...this.jobs.values()])if(active.resource===job.resource)this.finish(active.id,"superseded");
+    if(job.essential&&this.jobs.size>=this.maxActive){
+      const expendable=[...this.jobs.values()].find(active=>!active.essential);
+      if(expendable)this.finish(expendable.id,"budget");
+    }
     if(this.jobs.size>=this.maxActive||!Number.isFinite(job.duration)||job.duration<=0){job.settle("budget");return false;}
     this.jobs.set(job.id,{...job,start:this.elapsed+Math.max(0,job.delay??0)});return true;
   }

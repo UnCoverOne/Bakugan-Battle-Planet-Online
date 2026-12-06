@@ -34,8 +34,9 @@ export function resolveAnchor(anchor:CardAnchor,viewerId:string,root:ParentNode=
     case "batch":{
       zone=find(root,'[data-batch-presentation="true"]');
       element=zone&&anchor.effectId?find(zone,`[data-rule-object-id="${esc(anchor.effectId)}"]`):null;
-      const bounds=element?rect(element):null;
-      return bounds?{rect:fitted(bounds,0),element}:null;
+      const boardCenter=find(board,'[data-hide-matrix-region="true"]');
+      const bounds=element?rect(element):zone?rect(zone):boardCenter?rect(boardCenter):null;
+      return bounds?{rect:fitted(element?bounds:{...bounds,left:bounds.left+bounds.width/2-24,top:bounds.top+bounds.height/2-34,width:48,height:68},0),element}:null;
     }
     case "evo":
     case "gear":{

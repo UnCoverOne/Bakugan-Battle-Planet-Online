@@ -1,12 +1,13 @@
 import type {GameCard,MatchState} from "../../../../lib/game";
 import type {PublicGameEvent} from "../../../../lib/engine/projection";
 import {deckEnergyFaceVisible} from "../../../../lib/energyVisibility";
+import {energyZoneView} from "../../../../lib/energy";
 import {batchEffectIsPublic} from "../../batchPresentationState";
 
 export type CardZone="deck"|"hand"|"energy"|"discard"|"hero"|"evo"|"gear"|"batch";
 export type CardAnchor={ownerId:string;zone:CardZone;cardId?:string;slot?:number;effectId?:string;index?:number};
 export type CardFace={art:string;type:GameCard["type"]};
-export type CardMovement={id:string;resource:string;from:CardAnchor;to:CardAnchor;sourceFace:CardFace|null;destinationFace:CardFace|null;duration:number;delay:number};
+export type CardMovement={id:string;resource:string;from:CardAnchor;to:CardAnchor;sourceFace:CardFace|null;destinationFace:CardFace|null;duration:number;delay:number;kind?:"rotation"};
 type Location={anchor:CardAnchor;card:GameCard;face:CardFace|null};
 export const CARD_MOVEMENT_MS={draw:450,energize:400,play:350,discard:300,damage:500,hero:400,evo:450,gear:350,recover:400,recycle:350} as const;
 function face(card:GameCard):CardFace|null{
@@ -59,7 +60,7 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
     if(!changed(from,to)||moved.has(identity))return;
     moved.add(identity);
     const group=result.filter(item=>item.from.ownerId===from.ownerId&&item.from.zone===from.zone&&item.to.zone===to.zone).length;
-    const resourceIdentity=identity.startsWith("hidden-")?`${from.ownerId}:${after.version}:${identity}`:identity;
+    const resourceIdentity=identity.startsWith("hidden-")?`${from.ownerId}:${identity}`:identity;
     result.push({id:`${after.id}:${after.gameNumber}:${after.version}:${resourceIdentity}`,resource:`${after.id}:${resourceIdentity}`,from,to,sourceFace,destinationFace,duration:duration(from.zone,to.zone),delay:Math.min(group,5)*65});
     if(from.zone==="deck")deckUsed.set(from.ownerId,(deckUsed.get(from.ownerId)??0)+1);
     if(from.zone==="hand")handUsed.set(from.ownerId,(handUsed.get(from.ownerId)??0)+1);
@@ -108,6 +109,18 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
       }else if(loc.anchor.zone==="energy"&&deckLoss>0&&handLoss===0){
         add({ownerId:player.id,zone:"deck"},loc.anchor,null,loc.face,loc.card.id);deckLoss--;
       }
+    }
+  }
+  for(const player of after.players){
+    const prior=before.players.find(candidate=>candidate.id===player.id);if(!prior)continue;
+    const was=new Set(energyZoneView(prior,before.turn).unchargedEnergyIds),is=new Set(energyZoneView(player,after.turn).unchargedEnergyIds);
+    let recharge=0;
+    for(const [index,card] of player.energyZone.entries()){
+      if(moved.has(card.id)||!prior.energyZone.some(candidate=>candidate.id===card.id)||was.has(card.id)===is.has(card.id))continue;
+      const anchor:CardAnchor={ownerId:player.id,zone:"energy",cardId:card.id,index};
+      const identity=card.id.startsWith("hidden-")?player.id+":"+card.id:card.id;
+      const visible=player.id===viewerId&&deckEnergyFaceVisible(card,now)?face(card):null;
+      result.push({id:`${after.id}:${after.gameNumber}:${after.version}:rotate:${identity}`,resource:`${after.id}:${identity}`,from:anchor,to:anchor,sourceFace:visible,destinationFace:visible,kind:"rotation",duration:is.has(card.id)?180:220,delay:is.has(card.id)?0:Math.min(recharge++,5)*35});
     }
   }
   return result;

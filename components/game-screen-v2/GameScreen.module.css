@@ -123,7 +123,7 @@
 .heroCardImage,.energyCard { top:50%; transform:translateY(-50%); pointer-events:auto; }
 .heroCardImage { left:var(--hero-left); z-index:calc(2 + var(--hero-order)); cursor:pointer; }
 .heroCardImage:hover { z-index:100; outline:1px solid var(--bb-focus); }
-.energyCard { left:var(--energy-left); z-index:calc(2 + var(--energy-order)); margin:0; padding:0; border:0; background:transparent; cursor:pointer; --energy-rotation:0deg; transform:translateY(-50%) rotate(var(--energy-rotation)); transition:transform 190ms ease; }
+.energyCard { left:var(--energy-left); z-index:calc(2 + var(--energy-order)); margin:0; padding:0; border:0; background:transparent; cursor:pointer; --energy-rotation:0deg; transform:translateY(-50%) rotate(var(--energy-rotation)); }
 .opponentCardStackArea .energyCard { --energy-rotation:180deg; }
 .energyCardTapped { --energy-rotation:90deg; }
 .opponentCardStackArea .energyCardTapped { --energy-rotation:270deg; }
@@ -161,7 +161,6 @@
   .playerCharacterCardArea { bottom:var(--board-edge-y); }
   .opponentCharacterCardArea { top:var(--board-edge-y); }
 }
-@media (prefers-reduced-motion:reduce) { .energyCard { transition:none; } }
 /* Replay reserves edge space for the compact HUD without changing live play. */
 @media (min-width:761px), (orientation:landscape) {
   .replayScreen{inset:var(--replay-header-height,44px) 0 var(--replay-footer-height,68px);width:100%;height:auto}

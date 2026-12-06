@@ -40,8 +40,8 @@ export function ReplayBattlefield({
   onRollPresentationEnd,
 }: ReplayBattlefieldProps) {
   return (
+    <GameplayAnimationProvider key={`${match.id}:replay:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" rate={playbackRate} portalRoot={portalRoot}>
     <BakuCorePresentationProvider
-      key={`${match.id}:replay:${presentationEpoch}`}
       match={match}
       playerId={playerId}
       presentationMode="replay"
@@ -49,7 +49,6 @@ export function ReplayBattlefield({
       onRollPresentationStart={onRollPresentationStart}
       onRollPresentationEnd={onRollPresentationEnd}
     >
-      <GameplayAnimationProvider match={match} playerId={playerId} mode="replay" rate={playbackRate} portalRoot={portalRoot}>
       <GameScreen
         match={match}
         playerId={playerId}
@@ -79,7 +78,7 @@ export function ReplayBattlefield({
         presentationMode="replay"
         playbackRate={playbackRate}
       />
-      </GameplayAnimationProvider>
     </BakuCorePresentationProvider>
+    </GameplayAnimationProvider>
   );
 }

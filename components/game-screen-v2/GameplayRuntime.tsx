@@ -23,8 +23,8 @@ import { ViewportStabilityGuard } from "./ViewportStabilityGuard";
  */
 export function GameplayRuntime() {
   return (
-    <BakuCorePresentationProvider>
-      <LiveGameplayAnimationProvider>
+    <LiveGameplayAnimationProvider>
+      <BakuCorePresentationProvider>
       <MatchStateCoordinator>
         <ViewportStabilityGuard />
         <GameplayClient />
@@ -35,7 +35,7 @@ export function GameplayRuntime() {
         <ChoiceQueueLayer />
         <GameplaySoundLayer />
       </MatchStateCoordinator>
-      </LiveGameplayAnimationProvider>
-    </BakuCorePresentationProvider>
+      </BakuCorePresentationProvider>
+    </LiveGameplayAnimationProvider>
   );
 }
