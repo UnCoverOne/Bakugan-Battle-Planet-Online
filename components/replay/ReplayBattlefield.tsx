@@ -18,6 +18,7 @@ type ReplayBattlefieldProps = {
   match: MatchState;
   playerId?: string;
   playbackRate: number;
+  paused: boolean;
   presentationEpoch: number;
   portalRoot: HTMLElement | null;
   onRollPresentationStart?: () => void;
@@ -33,13 +34,14 @@ export function ReplayBattlefield({
   match,
   playerId,
   playbackRate,
+  paused,
   presentationEpoch,
   portalRoot,
   onRollPresentationStart,
   onRollPresentationEnd,
 }: ReplayBattlefieldProps) {
   return (
-    <GameplayAnimationProvider key={`${match.id}:replay:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" rate={playbackRate} portalRoot={portalRoot}>
+    <GameplayAnimationProvider key={`${match.id}:replay:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" rate={playbackRate} paused={paused} portalRoot={portalRoot}>
     <BakuCorePresentationProvider
       match={match}
       playerId={playerId}

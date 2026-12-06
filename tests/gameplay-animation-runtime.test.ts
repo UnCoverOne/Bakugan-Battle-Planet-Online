@@ -132,3 +132,9 @@ test("physical deployment and resolution distinguish the actual card from copied
 test("scheduler ignores a backward timestamp without counting the interval twice",()=>{
   const s=new AnimationScheduler<string>();s.advance(100);s.add(job("a","a",()=>{}));s.advance(200);s.advance(190);s.advance(300);assert.equal(s.frames()[0].progress,.5);
 });
+
+test("a resized concealed Energy fan does not invent a physical rotation",()=>{
+  const before=state(1);before.turn=1;before.players[1].energyZone=[{...card("hidden-energy-0"),catalogId:"hidden"}];before.players[1].unchargedEnergyIds=["hidden-energy-0"];
+  const after=structuredClone(before);after.version=2;after.players[1].energyZone.push({...card("hidden-energy-1"),catalogId:"hidden"});after.players[1].unchargedEnergyIds=[];
+  assert.equal(cardMovements(before,after,"local").filter(move=>move.kind==="rotation").length,0);
+});

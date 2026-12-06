@@ -131,6 +131,8 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
     const was=new Set(energyZoneView(prior,before.turn).unchargedEnergyIds),is=new Set(energyZoneView(player,after.turn).unchargedEnergyIds);
     let recharge=0;
     for(const [index,card] of player.energyZone.entries()){
+      // A changed concealed fan cannot identify which physical slot rotated.
+      if(hiddenSlot(card.id)&&prior.energyZone.length!==player.energyZone.length)continue;
       if(moved.has(physicalKey(player.id,card.id))||!prior.energyZone.some(candidate=>candidate.id===card.id)||was.has(card.id)===is.has(card.id))continue;
       const anchor:CardAnchor={ownerId:player.id,zone:"energy",cardId:card.id,index};
       const identity=physicalKey(player.id,card.id);

@@ -99,21 +99,12 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   useEffect(()=>{backButton.current?.focus();},[]);
   useEffect(()=>{if(logOpen)logClose.current?.focus();},[logOpen]);
   useEffect(()=>{if(logOpen)activeLogItem.current?.scrollIntoView({block:"nearest"});},[logOpen,index]);
-  const playingRef = useRef(false);
-  const resumeAfterRollPresentationRef = useRef(false);
-
-  useEffect(() => {
-    playingRef.current = playing;
-  }, [playing]);
-
   useEffect(() => {
     let cancelled = false;
     const controller=new AbortController();
     setBundle(null);
     setIndex(0);
     setPlaying(false);
-    playingRef.current = false;
-    resumeAfterRollPresentationRef.current = false;
     setRollPresentationBlocking(false);
     setPostRollResume(false);
     setPresentationEpoch(0);
@@ -164,31 +155,24 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const frameCount = status==="ready" ? bundle?.frames.length??0 : status==="legacy" ? record.log?.length??0 : 0;
   const frame = bundle?.frames[Math.min(index, Math.max(0, frameCount - 1))];
   const currentLabel = frame?.label ?? legacyLabel(record, index);
-  const seek = useCallback((next: number, animateAdjacentForward = false) => {
-    if(rollPresentationBlocking||!frameCount)return;
-    const clamped = Math.max(0, Math.min(Math.max(0, frameCount - 1), next));
-    const animate = animateAdjacentForward && clamped === index + 1;
-    if (clamped !== index) setPostRollResume(false);
-    if (clamped !== index && !animate) setPresentationEpoch((value) => value + 1);
-    setIndex(clamped);
-  }, [frameCount, index,rollPresentationBlocking]);
-
-  const handleRollPresentationStart = useCallback(() => {
-    setRollPresentationBlocking(true);
-    resumeAfterRollPresentationRef.current = playingRef.current;
-    if (!playingRef.current) return;
-    playingRef.current = false;
-    setPlaying(false);
-  }, []);
-
-  const handleRollPresentationEnd = useCallback(() => {
+  // Seeking settles presentation immediately. Only sequential autoplay animates.
+  const seek = useCallback((next: number) => {
+    if(!frameCount)return;
+    const clamped=Math.max(0,Math.min(frameCount-1,next));
+    if(clamped===index&&!rollPresentationBlocking)return;
+    setPostRollResume(false);
     setRollPresentationBlocking(false);
-    if (!resumeAfterRollPresentationRef.current) return;
-    resumeAfterRollPresentationRef.current = false;
+    setPresentationEpoch(value=>value+1);
+    setIndex(clamped);
+  },[frameCount,index,rollPresentationBlocking]);
+
+  // A roll blocks frame advancement, not the shared presentation clock.
+  // The user's play/pause intention remains independent of that barrier.
+  const handleRollPresentationStart=useCallback(()=>setRollPresentationBlocking(true),[]);
+  const handleRollPresentationEnd=useCallback(()=>{
+    setRollPresentationBlocking(false);
     setPostRollResume(true);
-    playingRef.current = true;
-    setPlaying(true);
-  }, []);
+  },[]);
 
   const downloadReplayDebugData = useCallback(async () => {
     if (!administrator || debugDownloading) return;
@@ -246,8 +230,9 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   useEffect(() => {
     if (!playing || rollPresentationBlocking || frameCount < 2) return;
     if (index >= frameCount - 1) {
-      setPlaying(false);
-      return;
+      // Allow the final frame's ordinary movements to settle before stopping.
+      const timer=window.setTimeout(()=>setPlaying(false),Math.max(900,replayFrameHoldMs(bundle,index))/speed);
+      return ()=>window.clearTimeout(timer);
     }
     const holdMs = postRollResume ? POST_ROLL_RESUME_HOLD_MS : replayFrameHoldMs(bundle, index);
     const timer = window.setTimeout(() => {
@@ -264,8 +249,8 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   }, [bundle, frameCount, index, playing, postRollResume, rollPresentationBlocking, speed]);
 
   const togglePlayback=useCallback(()=>{
-    if(rollPresentationBlocking||frameCount<2)return;
-    if(!playing&&index>=frameCount-1)seek(0);
+    if(frameCount<2)return;
+    if(!playing&&index>=frameCount-1&&!rollPresentationBlocking)seek(0);
     setPlaying(value=>!value);
   },[rollPresentationBlocking,frameCount,playing,index,seek]);
   useEffect(() => {
@@ -276,12 +261,11 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
         if(logOpen)closeLog();else onBack();
         return;
       }
-      if(rollPresentationBlocking)return;
       const target=event.target;
       if(target instanceof HTMLElement&&target.closest("input,select,textarea,button,a,[contenteditable=true]"))return;
       if(event.key===" "){event.preventDefault();togglePlayback();}
       else if(event.key==="ArrowLeft"){event.preventDefault();seek(index-1);}
-      else if(event.key==="ArrowRight"){event.preventDefault();seek(index+1,true);}
+      else if(event.key==="ArrowRight"){event.preventDefault();seek(index+1);}
       else if(event.key==="Home"){event.preventDefault();seek(0);}
       else if(event.key==="End"){event.preventDefault();seek(frameCount-1);}
     };
@@ -305,7 +289,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
 
   const logEntries=useMemo(()=>!logOpen?[]:status==="legacy"?(record.log??[]).map((entry,index)=>({index,label:entry.message})):(bundle?.frames??[]).map(entry=>({index:entry.index,label:entry.label})),[logOpen,status,record.log,bundle]);
   const first=participants.first,second=bundle?participants.second:{name:record.opponent||"Unknown Brawler",score:"—",winner:false};
-  const canSeek=frameCount>0&&!rollPresentationBlocking;
+  const canSeek=frameCount>0;
   const position=Math.min(index,Math.max(0,frameCount-1));
   return (
     <section className={styles.theatre} data-replay-viewer aria-label="Replay viewer">
@@ -315,6 +299,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
             match={frame.state}
             playerId={bundle?.perspectivePlayerId}
             playbackRate={speed}
+            paused={!playing}
             presentationEpoch={presentationEpoch}
             portalRoot={portalRoot}
             onRollPresentationStart={handleRollPresentationStart}
@@ -369,7 +354,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
             <button className={styles.iconButton} type="button" onClick={()=>seek(0)} disabled={!canSeek||!position} aria-label="First replay frame" title="First replay frame"><LucideIcon name="skip-back" size={18}/></button>
             <button className={styles.iconButton} type="button" onClick={()=>seek(position-1)} disabled={!canSeek||!position} aria-label="Previous replay frame" title="Previous replay frame"><LucideIcon name="step-back" size={20}/></button>
             <button className={styles.iconButton} type="button" onClick={togglePlayback} disabled={!canSeek||frameCount<2} aria-label={playing?"Pause replay":"Play replay"} title={playing?"Pause replay":"Play replay"}><LucideIcon name={playing?"pause":"play"} size={22}/></button>
-            <button className={styles.iconButton} type="button" onClick={()=>seek(position+1,true)} disabled={!canSeek||position>=frameCount-1} aria-label="Next replay frame" title="Next replay frame"><LucideIcon name="step-forward" size={20}/></button>
+            <button className={styles.iconButton} type="button" onClick={()=>seek(position+1)} disabled={!canSeek||position>=frameCount-1} aria-label="Next replay frame" title="Next replay frame"><LucideIcon name="step-forward" size={20}/></button>
             <button className={styles.iconButton} type="button" onClick={()=>seek(frameCount-1)} disabled={!canSeek||position>=frameCount-1} aria-label="Last replay frame" title="Last replay frame"><LucideIcon name="skip-forward" size={18}/></button>
           </div>
           <span className={styles.frameCount} aria-label="Current replay frame">{frameCount?position+1:0}/{frameCount}</span>

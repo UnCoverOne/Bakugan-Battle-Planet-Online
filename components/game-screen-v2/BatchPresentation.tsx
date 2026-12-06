@@ -58,6 +58,7 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
   const root=useRef<HTMLElement>(null);
   const oldRects=useRef(new Map<string,DOMRect>());
   const pendingEntries=useRef(new Set<string>());
+  const pendingTop=useRef<string|undefined>(undefined);
   const exitsRunning=useRef(new Map<string,MotionHandle>());
   const running=useRef(new Map<string,MotionHandle>());
   const layoutGeneration=useRef(0);
@@ -73,15 +74,18 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
   // the initial mount, backward seeks, undo or unknown legacy outcomes.
   useLayoutEffect(()=>{
     const prev=previous.current;previous.current=snapshot;
-    if(!prev||prev.scope!==snapshot.scope){pendingEntries.current.clear();return;}
-    if(snapshot.version===prev.version)return;
-    const forward=snapshot.version===prev.version+1;
-    if(!forward){
-      pendingEntries.current.clear();
-      for(const item of [...exitsRunning.current.values()])item.cancel();
-      exitsRunning.current.clear();setDepartures([]);return;
+    if(prev&&prev.scope===snapshot.scope&&snapshot.version===prev.version)return;
+    const forward=prev&&prev.scope===snapshot.scope&&snapshot.version===prev.version+1;
+    if(!prev||!forward){
+      pendingEntries.current.clear();pendingTop.current=undefined;
+      const handles=[...exitsRunning.current.values(),...running.current.values()];
+      exitsRunning.current.clear();running.current.clear();
+      for(const item of handles)item.cancel();
+      oldRects.current.clear();firstRender.current=true;
+      setDepartures([]);return;
     }
     const before=new Set(prev.effects.map(e=>e.id)),now=new Set(live.map(e=>e.id));
+    pendingTop.current=live[0]&&!before.has(live[0].id)?live[0].id:undefined;
     // Physical card arrivals already use the shared flight renderer.
     pendingEntries.current=new Set(live.filter(e=>!before.has(e.id)&&(e.kind!=="card"||!batchEffectIsPublic(e))).map(e=>e.id));
     const completed=batchDepartures(prev,snapshot,presentationMode);
@@ -113,14 +117,14 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
   const layoutSignature=shown.map(item=>item.effect.id).join("|");
   useLayoutEffect(()=>{
     const el=scroller.current;
-    if(!el){oldRects.current.clear();firstRender.current=true;pendingEntries.current.clear();return;}
+    if(!el){oldRects.current.clear();firstRender.current=true;pendingEntries.current.clear();pendingTop.current=undefined;for(const item of [...running.current.values()])item.cancel();running.current.clear();return;}
     const layout=String(effectiveCollapsed)+":"+targeting;
     const switched=lastLayout.current!==layout;
     lastLayout.current=layout;
     const frames=Array.from(el.querySelectorAll<HTMLElement>("[data-batch-layout-id]"));
     const nextRects=new Map<string,DOMRect>();
     // Keep the new top item visible, not the most recently hovered item.
-    if(!effectiveCollapsed&&nextId&&pendingEntries.current.has(nextId))el.scrollLeft=0;
+    if(!effectiveCollapsed&&nextId&&pendingTop.current===nextId)el.scrollLeft=0;
     // Capture final, untransformed positions and do not restart an animation on
     // unrelated match renders (for example during a resolving choice).
     const movingRects=new Map(frames.filter(frame=>running.current.has(frame.dataset.batchLayoutId!)).map(frame=>[frame.dataset.batchLayoutId!,frame.getBoundingClientRect()]));
@@ -145,7 +149,7 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
         }
       }
     }
-    oldRects.current=nextRects;pendingEntries.current.clear();firstRender.current=false;
+    oldRects.current=nextRects;pendingEntries.current.clear();pendingTop.current=undefined;firstRender.current=false;
   },[layoutSignature,effectiveCollapsed,targeting,nextId,runtime,motionAllowed]);
   // An inspection focus cannot continue to obstruct a board target.
   useLayoutEffect(()=>{
