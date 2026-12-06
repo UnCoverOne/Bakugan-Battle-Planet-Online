@@ -175,15 +175,18 @@ test("Training AI Worker construction failures reject instead of escaping startu
 test("Training startup remains independent from Worker preflight and READY timeout", async () => {
   const client = await readFile(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
 
-  const startupEffect = client.indexOf('match?.phase !== "startingPlayer"');
-  const placementPrewarm = client.indexOf('storedState.match?.phase === "placement"');
-  const tacticalStartingPlayerGuard = client.indexOf('|| match.phase === "startingPlayer"');
-  const readyTimeout = client.indexOf("OPPONENT_AI_WORKER_READY_TIMEOUT_MS");
+  const coinLayer = await readFile(new URL("../components/game-screen-v2/CoinFlipLayer.tsx", import.meta.url), "utf8");
 
-  assert.ok(startupEffect >= 0);
-  assert.ok(placementPrewarm >= 0);
-  assert.ok(tacticalStartingPlayerGuard >= 0);
-  assert.ok(readyTimeout >= 0);
-  assert.match(client.slice(startupEffect, startupEffect + 2_000), /await beginPlacement\(\)/);
+  const beginPlacement = client.slice(
+    client.indexOf("const beginPlacement ="),
+    client.indexOf("const undo ="),
+  );
+  assert.match(beginPlacement, /await submitMatchAction\("begin-placement"/);
+  assert.doesNotMatch(beginPlacement, /[Ww]orker/);
+  assert.match(coinLayer, /onComplete=\{onBeginPlacement\}/);
+  assert.match(client, /onBeginPlacement=\{beginPlacement\}/);
+  assert.match(client, /storedState\.match\?\.phase === "placement"/);
+  assert.match(client, /\|\| match\.phase === "startingPlayer"/);
+  assert.match(client, /OPPONENT_AI_WORKER_READY_TIMEOUT_MS/);
   assert.match(client, /WorkerReadyTimeout/);
 });

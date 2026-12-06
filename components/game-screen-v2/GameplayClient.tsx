@@ -169,7 +169,6 @@ export function GameplayClient() {
   const [selectedHandCardId, setSelectedHandCardId] = useState("");
   const [selectedDiscardCardIds, setSelectedDiscardCardIds] = useState<string[]>([]);
   const [selectedCharacterId, setSelectedCharacterId] = useState("");
-  const [startupError, setStartupError] = useState("");
   const [resumeEpoch, setResumeEpoch] = useState(0);
   const [commandPending,setCommandPending]=useState(false);
   const commandInFlight=useRef(false);
@@ -574,10 +573,11 @@ export function GameplayClient() {
     { cardId },
   );
 
-  const beginPlacement = useCallback(() => submitMatchAction(
-    "begin-placement",
-    {},
-  ), [submitMatchAction]);
+  const beginPlacement = useCallback(async (openingId: string) => {
+    const current = readMatchStore().match;
+    if (current?.phase !== "startingPlayer" || (current.startingPlayerCoinFlip?.id ?? current.id) !== openingId) return;
+    await submitMatchAction("begin-placement", {});
+  }, [submitMatchAction]);
 
   const undo = () => submitMatchAction(
     "undo",
@@ -637,10 +637,11 @@ export function GameplayClient() {
     {},
   ), [submitMatchAction]);
 
-  const completeCoinFlip = () => submitMatchAction(
-    "complete-coin-flip",
-    {},
-  );
+  const completeCoinFlip = useCallback(async (flipId: string) => {
+    const current = readMatchStore().match;
+    if (current?.phase === "result" || current?.pendingCoinFlip?.id !== flipId) return;
+    await submitMatchAction("complete-coin-flip", {});
+  }, [submitMatchAction]);
 
   const advanceEndPhase = useCallback(() => submitMatchAction(
     "next-turn",
@@ -725,35 +726,6 @@ export function GameplayClient() {
     }
     downloadJsonFile(engineHistoryFilename(match, exportedAt), history);
   }, [administrator, authUser?.id]);
-
-  useEffect(() => {
-    const match = storedState.match;
-    if (storedState.route !== "match" || match?.phase !== "startingPlayer") return;
-    const delay = Math.max(0, match.startingPlayerRevealedAt - Date.now());
-    let cancelled = false;
-    let retryTimer = 0;
-    const attempt = async (remainingAttempts: number) => {
-      if (cancelled || readMatchStore().match?.phase !== "startingPlayer") return;
-      try {
-        await beginPlacement();
-        if (!cancelled) setStartupError("");
-      } catch (cause) {
-        if (cancelled || readMatchStore().match?.phase !== "startingPlayer") return;
-        if (remainingAttempts > 0) {
-          retryTimer = window.setTimeout(() => void attempt(remainingAttempts - 1), 900);
-          return;
-        }
-        setStartupError(cause instanceof Error ? cause.message : "The server did not advance the match.");
-      }
-    };
-    setStartupError("");
-    const timeout = window.setTimeout(() => void attempt(2), delay);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-      if (retryTimer) window.clearTimeout(retryTimer);
-    };
-  }, [beginPlacement, resumeEpoch, storedState.match, storedState.route]);
 
   useEffect(() => {
     const match = storedState.match;
@@ -1105,24 +1077,27 @@ export function GameplayClient() {
 
   if (storedState.route === "match") {
     const completed = storedState.match?.phase === "result";
-    const placementActive = storedState.match != null
-      && (storedState.match.phase === "startingPlayer" || storedState.match.phase === "placement");
+    const coinFlipLayer = (
+      <CoinFlipLayer
+        match={storedState.match}
+        playerId={storedState.playerId}
+        onCompleteCoinFlip={completeCoinFlip}
+        onBeginPlacement={beginPlacement}
+      />
+    );
 
-    if (placementActive) {
-      return (<>
-        <CorePlacementLayer
-          match={storedState.match}
-          playerId={storedState.playerId}
-          startupError={startupError}
-          onRetryStart={() => {
-            setStartupError("");
-            void beginPlacement().catch((cause) => {
-              setStartupError(cause instanceof Error ? cause.message : "The server did not advance the match.");
-            });
-          }}
-        />
+    if (storedState.match?.phase === "startingPlayer") {
+      return <>
+        <GameScreen match={storedState.match} playerId={storedState.playerId} />
+        {coinFlipLayer}
+      </>;
+    }
+
+    if (storedState.match?.phase === "placement") {
+      return <>
+        <CorePlacementLayer match={storedState.match} playerId={storedState.playerId} />
         <MatchCommunicationLayer placement />
-      </>);
+      </>;
     }
 
     return (
@@ -1143,11 +1118,7 @@ export function GameplayClient() {
           onClearSelections={clearSelections}
         />
         <PhaseTransitionLayer match={storedState.match} />
-        <CoinFlipLayer
-          match={storedState.match}
-          playerId={storedState.playerId}
-          onCompleteCoinFlip={completeCoinFlip}
-        />
+        {coinFlipLayer}
         <div className={hudLayout.layout} data-persistent-gameplay-hud="true">
           <TurnProgressTracker match={storedState.match} />
           <MatchHudLayer

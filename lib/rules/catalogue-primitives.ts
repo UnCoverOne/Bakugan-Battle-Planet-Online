@@ -325,7 +325,6 @@ function triggerFor(text: string): TriggerDefinition | undefined {
   ];
   for (const [pattern, event, relationship, source] of table) {
     if (!pattern.test(text)) continue;
-    if(verb==="shuffle"&&/shuffle your discard pile,? then randomly reveal/i.test(text))continue;
     const printedCardType = text.match(/plays? an? (Action|Hero|Evo|Flip)/i)?.[1];
     const cardType = printedCardType
       ? `${printedCardType[0].toUpperCase()}${printedCardType.slice(1).toLowerCase()}` as CardType
@@ -695,6 +694,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   }
   for (const [pattern, verb, object] of movement) {
     if (!pattern.test(text)) continue;
+    if (verb === "shuffle" && /shuffle your discard pile,? then randomly reveal/i.test(text)) continue;
     if (verb === "destroy" && object === "energy" && /destroy all but/i.test(text)) continue;
     const amount: NumberValue = /any number/i.test(text)
       ? { kind: "choice-count", choiceId: /from your hand/i.test(text) ? "handCardIds" : "discardCardIds" }

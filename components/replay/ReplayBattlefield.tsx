@@ -3,7 +3,6 @@
 import "../../app/gameplay-ui-fixes.css";
 import "../../app/energy-payment.css";
 import "../../app/discard-flip-orientation.css";
-import "../../app/card-preview-interactions.css";
 import "../../app/gameplay-card-presentation.css";
 import type { MatchState } from "../../lib/game";
 import { AlternateWinPresentationLayer } from "../game-screen-v2/AlternateWinPresentationLayer";

@@ -1,0 +1,15 @@
+.focus {
+  box-sizing: border-box;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  margin: auto;
+  padding: 1rem;
+  border: 0;
+  background: transparent;
+  color: var(--bb-text);
+  text-align: center;
+}
+
+.focus::backdrop {
+  background: color-mix(in srgb, var(--bb-black) 72%, transparent);
+}

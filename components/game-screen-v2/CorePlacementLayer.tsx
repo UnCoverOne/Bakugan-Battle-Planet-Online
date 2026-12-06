@@ -20,16 +20,9 @@ const CORE_BACK_ART: Record<CoreType, string> = {
   Helix: "/assets/core-backs/helix.png",
 };
 
-export function CorePlacementLayer({
-  match,
-  playerId,
-  startupError = "",
-  onRetryStart,
-}: {
+export function CorePlacementLayer({ match, playerId }: {
   match: MatchState | null;
   playerId?: string;
-  startupError?: string;
-  onRetryStart?: () => void;
 }) {
   const [selectedCoreId, setSelectedCoreId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,10 +30,9 @@ export function CorePlacementLayer({
   const actorId = playerId ?? match?.players[0]?.id;
   const oppositePerspective = playerUsesOppositeMatrixPerspective(match, actorId);
   const player = match?.players.find((candidate) => candidate.id === actorId);
-  const startingPlayer = match?.players.find((candidate) => candidate.id === match.initialStartingPlayer);
   const legal = match ? legalPlacementCells(match) : [];
 
-  if (!match || !actorId || !player || !["startingPlayer", "placement"].includes(match.phase)) return null;
+  if (!match || !actorId || !player || match.phase !== "placement") return null;
 
   const submit = async (coreId: string, cell: string) => {
     if (busy || match.priority !== actorId) return;
@@ -66,21 +58,6 @@ export function CorePlacementLayer({
       setError(caught instanceof Error ? caught.message : "The BakuCore could not be placed.");
     } finally { setBusy(false); }
   };
-
-  if (match.phase === "startingPlayer") {
-    return <section className={styles.reveal} role="status" aria-live="polite">
-      <div className={styles.coin} aria-hidden="true"><span>◆</span><span>◆</span></div>
-      <small>SERVER STARTING-PLAYER SELECTION</small>
-      <h1>{startingPlayer?.name ?? "Selecting…"}</h1>
-      <p>places the first BakuCore</p>
-      <span className={styles.audit}>Audited random event • {match.code}</span>
-      {startupError ? <div className={styles.startupError} role="alert">
-        <strong>The match could not start automatically.</strong>
-        <span>{startupError}</span>
-        <button type="button" onClick={onRetryStart}>Retry</button>
-      </div> : null}
-    </section>;
-  }
 
   const mine = match.priority === actorId;
   const unused = player.cores.filter((core) => !match.placements.some((placement) => placement.playerId === actorId && placement.core.id === core.id));
