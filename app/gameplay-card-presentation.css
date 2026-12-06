@@ -71,14 +71,6 @@
   --active-character-glow: rgba(212, 153, 34, 0.4);
 }
 
-/* The base Character image remains in the DOM for the zone's permanent structure,
-   but it must not compete with an Evo pile. Only direct child images are hidden;
-   the nested Evo artwork and badge remain visible above the empty card face. */
-[data-zone-kind="character-card"][data-evo-count]:not([data-evo-count="0"]) > img {
-  visibility: hidden !important;
-  opacity: 0 !important;
-}
-
 @media (prefers-reduced-motion: reduce) {
   [data-character-slot]::after {
     transition: none;

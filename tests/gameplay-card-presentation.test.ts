@@ -13,14 +13,8 @@ const handCss = readFileSync(
   "utf8",
 );
 
-const layer = readFileSync(
-  new URL("../components/game-screen-v2/GameplayCardPresentationLayer.tsx", import.meta.url),
-  "utf8",
-);
-const layerCss = readFileSync(
-  new URL("../components/game-screen-v2/GameplayCardPresentationLayer.module.css", import.meta.url),
-  "utf8",
-);
+const hand=readFileSync(new URL("../components/game-screen-v2/CardHandLayer.tsx",import.meta.url),"utf8");
+const layerCss=readFileSync(new URL("../components/game-screen-v2/CharacterCardPresentation.module.css",import.meta.url),"utf8");
 const gameScreen = readFileSync(
   new URL("../components/game-screen-v2/GameScreen.tsx", import.meta.url),
   "utf8",
@@ -90,7 +84,7 @@ test("Flip art rotates once within the existing hand slot", () => {
   assert.doesNotMatch(cardArtCss, /rotate:\s*-90deg/);
   assert.match(cardArtCss, /scale:\s*0\.7142857143/);
   assert.doesNotMatch(css, /data-art-orientation/);
-  assert.match(layer, /element\.dataset\.cardType\s*=\s*card\.type/);
+  assert.match(hand, /data-card-type=\{card\.type\}/);
 });
 
 test("cards that cannot be played remain at full visual opacity", () => {
@@ -102,8 +96,8 @@ test("cards that cannot be played remain at full visual opacity", () => {
 });
 
 test("the active Character halo is drawn on the unclipped slot", () => {
-  assert.match(layer, /slot\.dataset\.characterActive\s*=\s*active\s*\?\s*"true"\s*:\s*"false"/);
-  assert.match(layer, /slot\.dataset\.faction\s*=\s*bakugan\.faction/);
+  assert.match(gameScreen, /data-character-active=\{active\?"true":"false"\}/);
+  assert.match(gameScreen, /data-faction=\{bakugan\?\.faction\}/);
   assert.match(css, /\[data-character-slot\]::after[\s\S]*aspect-ratio:\s*5\s*\/\s*7/);
   assert.match(css, /data-character-slot\]\[data-character-active="true"\]::after[\s\S]*box-shadow/);
   assert.doesNotMatch(css, /data-zone-kind="character-card"\]\[data-character-active="true"\][\s\S]*box-shadow/);
@@ -120,13 +114,15 @@ test("Haos uses a light-blue active Character glow", () => {
   assert.match(haosRule, /rgba\(92,\s*188,\s*255/);
 });
 
-test("Evo presentation hides the base Character and owns the top layer", () => {
-  assert.match(layer, /bakugan\.evoStack\.at\(-1\)\s*\?\?[\s\S]*bakugan\.fusionCharacter[\s\S]*\?\?\s*bakugan\.character/);
-  assert.match(layer, /zone\.dataset\.cardId\s*=\s*topCard\.id/);
-  assert.match(layer, /zone\.dataset\.evoCount\s*=\s*String\(bakugan\.evoStack\.length\)/);
-  assert.match(layer, /bakugan\.evoStack\.map/);
-  assert.match(css, /data-evo-count\]:not\(\[data-evo-count="0"\]\)\s*>\s*img[\s\S]*visibility:\s*hidden\s*!important/);
-  assert.match(layerCss, /\.evoStack[\s\S]*z-index:\s*var\(--character-evo-layer,\s*120\)/);
+test("Evo deployment renders each physical card once in the permanent Character stack",()=>{
+  assert.match(gameScreen,/const baseCard=fusionCard\?\?characterCard/);
+  assert.match(gameScreen,/const card=evoCard\?\?baseCard/);
+  assert.match(gameScreen,/data-card-id=\{card\?\.id\}/);
+  assert.match(gameScreen,/bakugan\.evoStack\.map/);
+  assert.match(gameScreen,/dataCardId=\{baseCard\.id\}/);
+  assert.match(gameScreen,/dataCardId=\{evo\.id\}/);
+  assert.doesNotMatch(css,/data-evo-count[^\n]*> img/);
+  assert.match(layerCss,/\.evoStack[\s\S]*z-index:var\(--character-evo-layer,120\)/);
 });
 
 test("attached Baku-Gear is rendered beneath its Character slot and remains previewable", () => {

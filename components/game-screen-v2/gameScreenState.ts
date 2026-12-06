@@ -115,6 +115,12 @@ export function heldCoreFanLayout(coreCount: number) {
   };
 }
 
+/** Same fan slot geometry for settled artwork and incoming Core motion. */
+export function heldCoreFanSlot(count:number,index:number){
+  const layout=heldCoreFanLayout(count),center=index-(count-1)/2;
+  return {leftPercent:50+center*layout.stepPercent,widthPercent:layout.widthPercent,rotationDegrees:center*layout.rotationStepDegrees};
+}
+
 export function hideMatrixPlacements(
   match: MatchState | null | undefined,
 ): readonly Placement[] {

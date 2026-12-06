@@ -13,7 +13,6 @@ import { BrawlExperienceLayer } from "../game-screen-v2/BrawlExperienceLayer";
 import { CardHandLayer } from "../game-screen-v2/CardHandLayer";
 import { GameplayAnimationProvider } from "../game-screen-v2/animation/GameplayAnimationProvider";
 import { GameScreen } from "../game-screen-v2/GameScreen";
-import { GameplayCardPresentationLayer } from "../game-screen-v2/GameplayCardPresentationLayer";
 
 type ReplayBattlefieldProps = {
   match: MatchState;
@@ -60,11 +59,6 @@ export function ReplayBattlefield({
         allowReadOnlyRollPresentation
       />
       <CardHandLayer match={match} playerId={playerId} revealOpponentCards />
-      <GameplayCardPresentationLayer
-        match={match}
-        playerId={playerId}
-        presentationMode="replay"
-      />
       <BrawlExperienceLayer
         match={match}
         playerId={playerId}

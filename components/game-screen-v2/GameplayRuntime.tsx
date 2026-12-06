@@ -10,7 +10,6 @@ import { BrawlExperienceLayer } from "./BrawlExperienceLayer";
 import { ChoiceQueueLayer } from "./ChoiceQueueLayer";
 import { DeckInspectionLayer } from "./DeckInspectionLayer";
 import { LiveGameplayAnimationProvider } from "./animation/GameplayAnimationProvider";
-import { GameplayCardPresentationLayer } from "./GameplayCardPresentationLayer";
 import { GameplaySoundLayer } from "./GameplaySoundLayer";
 import { MatchStateCoordinator } from "./MatchStateCoordinator";
 import { GameplayClient } from "./GameplayClient";
@@ -28,7 +27,6 @@ export function GameplayRuntime() {
       <MatchStateCoordinator>
         <ViewportStabilityGuard />
         <GameplayClient />
-        <GameplayCardPresentationLayer />
         <BrawlExperienceLayer />
         <AlternateWinPresentationLayer />
         <DeckInspectionLayer />

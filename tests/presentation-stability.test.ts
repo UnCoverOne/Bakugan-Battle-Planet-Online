@@ -113,7 +113,7 @@ test("viewport stability ignores scroll and match publication is selector-aware 
 test("presentation systems discard stale phase callouts and avoid document-wide mutation observers", () => {
   const phase = read("components/game-screen-v2/PhaseTransitionLayer.tsx");
   const brawl = read("components/game-screen-v2/BrawlExperienceLayer.tsx");
-  const cards = read("components/game-screen-v2/GameplayCardPresentationLayer.tsx");
+  const cards = read("components/game-screen-v2/GameScreen.tsx");
   const cores = read("components/game-screen-v2/BakuCoreLayer.tsx");
   assert.doesNotMatch(phase, /transitionQueue/);
   assert.match(phase, /seenTransitionSignatures/);

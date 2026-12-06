@@ -1,0 +1,5 @@
+/* Permanent Character artwork and status, rendered in the same commit as the board. */
+.evoStack{position:absolute;inset:0;z-index:var(--character-evo-layer,120);overflow:hidden;pointer-events:none}
+.evoCard{position:absolute;left:50%;top:50%;z-index:calc(8 + var(--evo-order));display:block;box-sizing:border-box;width:90%;height:90%;transform:translate(calc(-50% + var(--evo-offset-x)),calc(-50% + var(--evo-offset-y)));object-fit:contain;object-position:center;user-select:none;pointer-events:none}
+.evoBadge{position:absolute;right:4%;bottom:4%;z-index:80;display:grid;place-items:center;min-width:1.35rem;min-height:1.35rem;padding:.12rem .28rem;line-height:1;pointer-events:none}
+.openIndicator{position:absolute;top:clamp(.2rem,.42vw,.42rem);right:clamp(.2rem,.42vw,.42rem);z-index:var(--character-status-layer,130);display:inline-flex;align-items:center;justify-content:center;min-width:clamp(2.2rem,3.4vw,3.6rem);min-height:clamp(1rem,1.55vw,1.55rem);padding:clamp(.1rem,.18vw,.18rem) clamp(.25rem,.45vw,.48rem);line-height:1;pointer-events:none}

@@ -27,7 +27,7 @@ import {
   buildGameScreenZoneState,
   buildHeldCoreZoneState,
   deckBackAssetCount,
-  heldCoreFanLayout,
+  heldCoreFanSlot,
   safeCardCount,
   type CharacterCardSlot,
   type GameScreenOwnerState,
@@ -39,6 +39,7 @@ import { Playmat } from "./Playmat";
 import { LiveHideMatrix } from "./HideMatrix";
 import discardStyles from "./DiscardPileLayer.module.css";
 import coreStyles from "./HeldBakuCoreZone.module.css";
+import characterStyles from "./CharacterCardPresentation.module.css";
 import { ResponsiveCardImage } from "./ResponsiveCardImage";
 import { boardStackPositions, gearOffsets, deckOffsets } from "./boardZoneGeometry";
 import { ZoneCounter } from "./ZoneCounter";
@@ -47,7 +48,7 @@ import {CardZoneBrowser,ZoneBrowserButton} from "./CardZoneBrowser";
 import {renderableDeckInspectionField} from "./deckInspectionPresentation";
 import {playableDiscardCards} from "./matchHudState";
 
-const styles = { ...gameStyles, ...discardStyles, ...coreStyles };
+const styles = { ...gameStyles, ...discardStyles, ...coreStyles, ...characterStyles };
 
 const CARD_BACK_ART = "/assets/card-back.png";
 const ENERGY_SYMBOL_ART = "/assets/symbols/energy.svg";
@@ -101,14 +102,16 @@ function ZoneLabel({ lines }: { lines: readonly string[] }) {
 function HeldCoreZone({
   owner,
   zone,
+  hiddenCells,
 }: {
   owner: ZoneOwner;
   zone: HeldCoreZoneView;
+  hiddenCells: ReadonlySet<string>;
 }) {
   const { slot, bakugan, placements } = zone;
-  const layout = heldCoreFanLayout(placements.length);
+  const visibleCount=placements.filter(placement=>!hiddenCells.has(placement.cell)).length;
   const label = bakugan
-    ? `${bakugan.name} BakuCore zone, ${placements.length} BakuCore${placements.length === 1 ? "" : "s"}`
+    ? `${bakugan.name} BakuCore zone, ${visibleCount} BakuCore${visibleCount === 1 ? "" : "s"}`
     : `${ownerLabel(owner)} Character Card ${slot} BakuCore zone, 0 BakuCores`;
 
   return (
@@ -118,16 +121,17 @@ function HeldCoreZone({
       data-zone-owner={owner}
       data-slot={slot}
       data-bakugan-id={bakugan?.id}
-      data-core-count={placements.length}
+      data-core-count={visibleCount}
       aria-label={label}
     >
       <span className={styles.heldCoreZoneLabel} aria-hidden="true">BAKUCORE</span>
       {placements.map((placement, index) => {
-        const centredIndex = index - (placements.length - 1) / 2;
+        if(hiddenCells.has(placement.cell))return null;
+        const fan=heldCoreFanSlot(placements.length,index);
         const style = {
-          "--held-core-left": `${50 + centredIndex * layout.stepPercent}%`,
-          "--held-core-width": `${layout.widthPercent}%`,
-          "--held-core-rotation": `${centredIndex * layout.rotationStepDegrees}deg`,
+          "--held-core-left": `${fan.leftPercent}%`,
+          "--held-core-width": `${fan.widthPercent}%`,
+          "--held-core-rotation": `${fan.rotationDegrees}deg`,
           "--held-core-order": index,
         } as CSSProperties;
         return (
@@ -199,23 +203,29 @@ function BakuGearZone({
 function CharacterCardZone({
   owner,
   zone,
+  activeBakuganId,
+  hiddenCells,
 }: {
   owner: ZoneOwner;
   zone: HeldCoreZoneView;
+  activeBakuganId?:string;
+  hiddenCells:ReadonlySet<string>;
 }) {
   const { slot, bakugan } = zone;
   const characterCard = bakugan?.character;
   const evoCard = bakugan?.evoStack.at(-1);
   const fusionCard = bakugan?.fused ? bakugan.fusionCharacter : undefined;
-  const card = evoCard ?? fusionCard ?? characterCard;
+  const baseCard=fusionCard??characterCard;
+  const card=evoCard??baseCard;
+  const active=Boolean(bakugan&&activeBakuganId===bakugan.id);
   const cardKind = evoCard ? "Evo" : fusionCard ? "Fusion Character" : "Character";
   const label = card
     ? `${ownerLabel(owner)} ${cardKind} Card ${slot}: ${card.displayName || card.name}`
     : `${ownerLabel(owner)} Character Card ${slot} zone`;
 
   return (
-    <li className={styles.characterCardSlot} data-character-slot={slot}>
-      <HeldCoreZone owner={owner} zone={zone} />
+    <li className={styles.characterCardSlot} data-character-slot={slot} data-character-active={active?"true":"false"} data-faction={bakugan?.faction} data-evo-count={bakugan?.evoStack.length}>
+      <HeldCoreZone owner={owner} zone={zone} hiddenCells={hiddenCells} />
       <div className={styles.characterCardLayer}>
         <BakuGearZone owner={owner} bakugan={bakugan} />
         <div
@@ -226,6 +236,10 @@ function CharacterCardZone({
           data-slot={slot}
           data-bakugan-id={bakugan?.id}
           data-card-id={card?.id}
+          data-card-type={card?.type}
+          data-faction={bakugan?.faction}
+          data-evo-count={bakugan?.evoStack.length}
+          data-evo-top-id={evoCard?.id}
           data-base-character-card-id={characterCard?.id}
           data-fusion-character-card-id={fusionCard?.id}
           data-fused={bakugan?.fused ? "true" : "false"}
@@ -233,18 +247,27 @@ function CharacterCardZone({
           data-character-open={bakugan?.open ? "true" : "false"}
           aria-label={label}
         >
-          {card ? (
+          {baseCard ? (
             <ResponsiveCardImage
               className={styles.characterCardImage}
-              src={card.art}
-              cardType={card.type}
-              alt={card.displayName || card.name}
+              src={baseCard.art}
+              cardType={baseCard.type}
+              alt={baseCard.displayName || baseCard.name}
               eager={bakugan?.open}
               draggable={false}
-              dataCardId={card.id}
-              key={card.id}
+              dataCardId={baseCard.id}
+              key={baseCard.id}
             />
           ) : <ZoneLabel lines={["Character", `Card ${slot}`]} />}
+          {bakugan&&bakugan.evoStack.length>0&&<div className={styles.evoStack} data-evo-stack="true" data-evo-count={bakugan.evoStack.length} aria-label={`${bakugan.name} Evo stack, ${bakugan.evoStack.length} cards`}>
+            {bakugan.evoStack.map((evo,index)=>{
+              const depth=bakugan.evoStack.length-index-1;
+              return <ResponsiveCardImage className={styles.evoCard} src={evo.art} cardType={evo.type} alt={evo.displayName||evo.name} draggable={false} dataCardId={evo.id} key={evo.id}
+                style={{"--evo-order":index,"--evo-offset-x":`${Math.min(4,depth)*-1.2}%`,"--evo-offset-y":`${Math.min(4,depth)*-.8}%`} as CSSProperties}/>;
+            })}
+            <span className={styles.evoBadge} aria-hidden="true">EVO {bakugan.evoStack.length}</span>
+          </div>}
+          {bakugan?.open&&<span className={styles.openIndicator} data-character-open-indicator="true" aria-hidden="true">OPEN</span>}
         </div>
       </div>
     </li>
@@ -547,6 +570,8 @@ function PlayerZoneLayout({
   counts,
   state,
   coreZones,
+  hiddenCoreCells,
+  activeBakuganId,
   energy,
   pendingEnergyCardId,
   onTapEnergyCard,
@@ -563,6 +588,8 @@ function PlayerZoneLayout({
   counts: OwnerZoneCounts;
   state: GameScreenOwnerState;
   coreZones: readonly HeldCoreZoneView[];
+  hiddenCoreCells:ReadonlySet<string>;
+  activeBakuganId?:string;
   energy: EnergyZoneView;
   pendingEnergyCardId?: string;
   onTapEnergyCard?: EnergyTapHandler;
@@ -599,6 +626,8 @@ function PlayerZoneLayout({
               key={`${owner}-${slot}`}
               owner={owner}
               zone={coreZones[slot - 1] ?? { slot, bakugan: null, placements: [] }}
+              hiddenCells={hiddenCoreCells}
+              activeBakuganId={activeBakuganId}
             />
           ))}
         </ol>
@@ -695,10 +724,11 @@ export function GameScreen({
   const zoneState = match
     ? buildGameScreenZoneState(match, playerId)
     : EMPTY_GAME_SCREEN_ZONE_STATE;
-  const heldCoreZones = buildHeldCoreZoneState(match, playerId, hiddenCoreCells);
+  const heldCoreZones = buildHeldCoreZoneState(match, playerId);
   const energyState = energyZoneViews(match, playerId);
   const revealOpponentAiCards = useAdministratorAiVisibility(match, playerId);
   const localPlayerId = playerId ?? match?.players[0]?.id;
+  const opposingPlayerId=match?.players.find(player=>player.id!==localPlayerId)?.id;
   const deckBrowserActive=presentationMode!=="replay"&&Boolean(renderableDeckInspectionField(match?.pendingChoice?.schema.fields,localPlayerId));
   const discardPlayable=onPlayDiscard&&openDiscardOwner==="player"&&!activeTargeting?new Set(playableDiscardCards(match,localPlayerId).map(c=>c.id)):undefined;
   const playDiscard=async(id:string)=>{if(!onPlayDiscard||discardPlayLock.current||!discardPlayable?.has(id))return;discardPlayLock.current=true;setDiscardPlayBusy(true);setDiscardPlayError("");try{await onPlayDiscard(id);setOpenDiscardOwner(null);}catch(cause){setDiscardPlayError(cause instanceof Error?cause.message:"Could not play card.");}finally{discardPlayLock.current=false;setDiscardPlayBusy(false);}};
@@ -825,6 +855,8 @@ export function GameScreen({
             counts={resolvedCounts.opponent}
             state={zoneState.opponent}
             coreZones={heldCoreZones.opponent}
+            hiddenCoreCells={hiddenCoreCells}
+            activeBakuganId={opposingPlayerId?match?.selected[opposingPlayerId]:undefined}
             energy={energyState.opponent}
             revealEnergyFaces={revealOpponentAiCards}
             openDiscardOwner={openDiscardOwner}
@@ -835,6 +867,8 @@ export function GameScreen({
             counts={resolvedCounts.player}
             state={zoneState.player}
             coreZones={heldCoreZones.player}
+            hiddenCoreCells={hiddenCoreCells}
+            activeBakuganId={localPlayerId?match?.selected[localPlayerId]:undefined}
             energy={energyState.player}
             pendingEnergyCardId={pendingEnergyCardId}
             onTapEnergyCard={tapEnergy}

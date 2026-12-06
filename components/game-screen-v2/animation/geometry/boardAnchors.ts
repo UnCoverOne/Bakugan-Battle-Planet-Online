@@ -36,14 +36,19 @@ export function resolveAnchor(anchor:CardAnchor,viewerId:string,root:ParentNode=
       element=zone&&anchor.effectId?find(zone,`[data-rule-object-id="${esc(anchor.effectId)}"]`):null;
       const boardCenter=find(board,'[data-hide-matrix-region="true"]');
       const bounds=element?rect(element):zone?rect(zone):boardCenter?rect(boardCenter):null;
-      return bounds?{rect:fitted(element?bounds:{...bounds,left:bounds.left+bounds.width/2-24,top:bounds.top+bounds.height/2-34,width:48,height:68},0),element}:null;
+      if(!bounds)return null;
+      const sample=find(board,'[data-zone-kind="character-card"]');
+      const size=sample?rect(sample):null;
+      const width=Math.min(bounds.width,size?.width??bounds.width*.18),height=Math.min(bounds.height,size?.height??width*7/5);
+      return {rect:fitted(element?bounds:{...bounds,left:bounds.left+(bounds.width-width)/2,top:bounds.top+(bounds.height-height)/2,width,height},0),element};
     }
     case "evo":
     case "gear":{
       const character=find(board,`[data-zone-id="${owner}-character-card-${anchor.slot}"]`);
       zone=anchor.zone==="gear"?character?.parentElement?.querySelector<HTMLElement>('[data-zone-kind="baku-gear"]')??null:character;
       element=zone&&selector?find(zone,selector):null;
-      if(anchor.zone==="evo"&&zone?.dataset.cardId===anchor.cardId){element=zone.querySelector<HTMLElement>('[data-evo-stack] img:last-of-type')??element;}
+      // Each Evo image is now rendered directly in the permanent board stack.
+      // Do not match the zone itself or an unrelated top card.
       break;
     }
     default:{

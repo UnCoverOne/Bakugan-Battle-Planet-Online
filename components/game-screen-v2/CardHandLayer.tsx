@@ -264,6 +264,7 @@ function PlayerHand({
             <li
               className={`${styles.handCard} ${actionable ? styles.actionableHandCard : ""} ${selected ? styles.selectedHandCard : ""}`}
               data-card-id={card.id}
+              data-card-type={card.type}
               data-hand-drag-source={draggable ? "true" : undefined}
               data-actionable={actionable ? "true" : "false"}
               data-selected={selected ? "true" : "false"}
@@ -344,6 +345,7 @@ function OpponentHand({
               className={styles.handCard}
               style={cardStyle(position.rotationDegrees, position.zIndex, "opponent")}
               data-card-id={faceUp ? card?.id : undefined}
+              data-card-type={faceUp ? card?.type : undefined}
               title={faceUp ? card?.displayName || card?.name : undefined}
               key={faceUp ? card!.id : `opponent-hidden-card-${index}`}
             >

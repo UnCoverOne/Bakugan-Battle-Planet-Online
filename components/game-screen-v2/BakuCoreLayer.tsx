@@ -117,13 +117,13 @@ function CoreTransferSprite({match,playerId,playArea,cell,oppositePerspective,ac
   const elapsedInPhase=useRollVisualElapsed();
   const [geometry,setGeometry]=useState<CoreTransferGeometry|null>(null);
   const placement=match.placements.find(candidate=>candidate.cell===cell);
-  const destination=coreTransferDestination(match,playerId,cell),owner=destination?.owner,slot=destination?.slot;
-  useLayoutEffect(()=>{setGeometry(owner&&slot?measureCoreTransfer(playArea,cell,oppositePerspective,owner,slot):null);},[playArea,cell,oppositePerspective,owner,slot,active]);
+  const destination=coreTransferDestination(match,playerId,cell),owner=destination?.owner,slot=destination?.slot,bakuganId=destination?.bakuganId;
+  useLayoutEffect(()=>{setGeometry(owner&&slot&&bakuganId?measureCoreTransfer(playArea,match,cell,oppositePerspective,owner,slot,bakuganId):null);},[playArea,match,cell,oppositePerspective,owner,slot,bakuganId,active]);
   if(!placement||!geometry||!active)return null;
   const progress=easeInOut(unitProgress(elapsedInPhase,CORE_TRANSFER_DURATION_MS));
   const x=geometry.sourceX+(geometry.destinationX-geometry.sourceX)*progress,y=geometry.sourceY+(geometry.destinationY-geometry.sourceY)*progress;
   return <OriginalImage className={styles.transferCore} src={placement.core.art} alt="" aria-hidden="true" draggable={false}
-    data-core-cell={cell} style={{transform:`translate(calc(${x}px - 50%),calc(${y}px - 50%)) scale(${1-.08*progress})`}}/>;
+    data-core-cell={cell} style={{width:geometry.sourceSize+(geometry.destinationSize-geometry.sourceSize)*progress,transform:`translate(calc(${x}px - 50%),calc(${y}px - 50%)) rotate(${geometry.destinationRotation*progress}deg)`}}/>;
 }
 
 export function BakuCoreLayer({
