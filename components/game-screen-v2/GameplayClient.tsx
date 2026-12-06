@@ -6,6 +6,7 @@ import { type CardChoices, type MatchState } from "../../lib/game";
 import { recordTrainingAiTrace, trainingAiTraceForExport } from "../../lib/training-ai-trace";
 import { accountIsAdministrator } from "../../lib/admin-ai-visibility";
 import { dispatchLocalGameAction, dispatchLocalGameCommand } from "../../lib/engine/local-command-dispatcher";
+import type {PublicGameEvent} from "../../lib/engine/projection";
 import type { ApiAction } from "../../lib/engine/commands";
 import type { GameCommand } from "../../lib/engine/types";
 import type {
@@ -523,8 +524,8 @@ export function GameplayClient() {
     };
   }, []);
 
-  const publishMatch = useCallback((next: MatchState) => {
-    return writeCoordinatedMatch(next);
+  const publishMatch = useCallback((next: MatchState,events?:readonly PublicGameEvent[]) => {
+    return writeCoordinatedMatch(next,events);
   }, []);
 
   const submitMatchAction = useCallback(async (
@@ -540,11 +541,12 @@ export function GameplayClient() {
     commandInFlight.current=true;setCommandPending(true);
     try {
     if (!current.online) {
-      const next = dispatchLocalGameAction(match, actorId, action, payload);
+      let events:readonly PublicGameEvent[]=[];
+      const next = dispatchLocalGameAction(match, actorId, action, payload, projected=>{events=projected;});
       // Publish each draw as its own adjacent match version. The Training AI
       // already has a dedicated action loop for its Draw Step, and collapsing
       // both draws into one publication skips the deck-to-hand animation.
-      publishMatch(next);
+      publishMatch(next,events);
       return;
     }
 
@@ -560,9 +562,9 @@ export function GameplayClient() {
         payload,
       }),
     });
-    const data = await response.json() as { state?: MatchState; error?: string };
+    const data = await response.json() as { state?: MatchState; error?: string; events?:PublicGameEvent[] };
     if(generation!==matchRuntimeGeneration()||readMatchStore().match?.id!==match.id)throw new Error("Game session changed.");
-    if (data.state) publishMatch(data.state);
+    if (data.state) publishMatch(data.state,data.events);
     if (!response.ok) throw new Error(data.error ?? "The match action could not be completed.");
     } finally {commandInFlight.current=false;setCommandPending(false);}
   }, [publishMatch]);

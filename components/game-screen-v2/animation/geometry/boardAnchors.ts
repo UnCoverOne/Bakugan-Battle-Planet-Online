@@ -3,7 +3,7 @@ export type MotionRect={left:number;top:number;width:number;height:number;rotati
 export type ResolvedAnchor={rect:MotionRect;element:HTMLElement|null};
 export type AnchorSnapshot=Map<string,MotionRect>;
 const esc=(value:string)=>CSS.escape(value);
-export const anchorKey=(anchor:CardAnchor)=>JSON.stringify([anchor.ownerId,anchor.zone,anchor.cardId??null,anchor.slot??null,anchor.effectId??null,anchor.index??null]);
+export const anchorKey=(anchor:CardAnchor)=>JSON.stringify([anchor.ownerId,anchor.zone,anchor.cardId??null,anchor.slot??null,anchor.effectId??null,anchor.cardId?null:anchor.index??null]);
 function rect(element:Element,rotation=0):MotionRect|null{
   const {left,top,width,height}=element.getBoundingClientRect();
   return width>0&&height>0&&[left,top,width,height].every(Number.isFinite)?{left,top,width,height,rotation}:null;
@@ -26,7 +26,7 @@ export function resolveAnchor(anchor:CardAnchor,viewerId:string,root:ParentNode=
     case "hand":{
       zone=find(root,`[data-zone-kind="hand"][data-zone-owner="${owner}"]`);
       const cards=zone?Array.from(zone.querySelectorAll<HTMLElement>("li")):[];
-      element=(selector&&zone?find(zone,selector):null)??(anchor.index!==undefined?cards[anchor.index]??null:null);
+      element=(selector&&zone?find(zone,selector):null)??((!anchor.cardId||owner==="opponent"&&anchor.cardId.startsWith("hidden-"))&&anchor.index!==undefined?cards[anchor.index]??null:null);
       const surface=element?.querySelector<HTMLElement>("[data-hand-card-surface]")??element?.firstElementChild;
       const bounds=surface?rect(surface,owner==="opponent"?180:0):null;
       return bounds?{rect:fitted(bounds,bounds.rotation),element}:null;
@@ -42,6 +42,7 @@ export function resolveAnchor(anchor:CardAnchor,viewerId:string,root:ParentNode=
       const character=find(board,`[data-zone-id="${owner}-character-card-${anchor.slot}"]`);
       zone=anchor.zone==="gear"?character?.parentElement?.querySelector<HTMLElement>('[data-zone-kind="baku-gear"]')??null:character;
       element=zone&&selector?find(zone,selector):null;
+      if(anchor.zone==="evo"&&zone?.dataset.cardId===anchor.cardId){element=zone.querySelector<HTMLElement>('[data-evo-stack] img:last-of-type')??element;}
       break;
     }
     default:{
@@ -54,12 +55,14 @@ export function resolveAnchor(anchor:CardAnchor,viewerId:string,root:ParentNode=
   }
   if(!zone)return null;
   // Do not conceal a generic zone, only an exact card representation.
-  const bounds=rect(element??zone,owner==="opponent"?180:0);
+  const tapped=anchor.zone==="energy"&&element?.dataset.tapped==="true";
+  const bounds=rect(element??zone,(owner==="opponent"?180:0)+(tapped?90:0));
+  if(bounds&&tapped){const centerX=bounds.left+bounds.width/2,centerY=bounds.top+bounds.height/2;const upright=fitted({left:centerX-bounds.height/2,top:centerY-bounds.width/2,width:bounds.height,height:bounds.width,rotation:bounds.rotation},bounds.rotation);return {rect:upright,element};}
   return bounds?{rect:fitted(bounds,bounds.rotation),element}:null;
 }
 export function lookupOrigin(snapshot:AnchorSnapshot,anchor:CardAnchor){
-  return snapshot.get(anchorKey(anchor))??snapshot.get(anchorKey({...anchor,cardId:undefined,index:undefined}))??
-    snapshot.get(anchorKey({...anchor,cardId:undefined}));
+  return snapshot.get(anchorKey(anchor))??snapshot.get(anchorKey({...anchor,cardId:undefined}))??
+    snapshot.get(anchorKey({...anchor,cardId:undefined,index:undefined}));
 }
 export function rememberAnchor(snapshot:AnchorSnapshot,anchor:CardAnchor,viewerId:string){
   const resolved=resolveAnchor(anchor,viewerId);if(resolved)snapshot.set(anchorKey(anchor),resolved.rect);
@@ -71,7 +74,7 @@ export function captureBoardAnchors(match:import("../../../../lib/game").MatchSt
   for(const player of match.players){
     const ownerId=player.id;
     for(const zone of ["deck","discard","energy","hero"] as const)rememberAnchor(snapshot,{ownerId,zone},viewerId);
-    for(const [zone,cards] of [["hand",player.hand],["energy",player.energyZone],["discard",player.discard],["hero",player.heroes]] as const){
+    for(const [zone,cards] of [["hand",player.hand],["energy",player.energyZone],["discard",player.discard.slice(-1)],["hero",player.heroes]] as const){
       cards.forEach((card,index)=>{rememberAnchor(snapshot,{ownerId,zone,cardId:card.id,index},viewerId);
         if(zone==="hand")rememberAnchor(snapshot,{ownerId,zone,index},viewerId);});
     }

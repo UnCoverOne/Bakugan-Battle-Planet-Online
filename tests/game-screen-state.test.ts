@@ -30,9 +30,7 @@ import {
   cardPreviewKind,
   cardPreviewZoneAllowed,
 } from "../components/game-screen-v2/cardPreviewState";
-import { drawTransitions } from "../components/game-screen-v2/drawAnimationState";
-import { discardFlipTransitions } from "../components/game-screen-v2/discardFlipAnimationState";
-import { energizeTransitions } from "../components/game-screen-v2/energizeAnimationState";
+import {cardMovements} from "../components/game-screen-v2/animation/events/cardMovement";
 import { beginCardPayment } from "../lib/rules/costs";
 import { cardPlayDispatchAction } from "../components/game-screen-v2/matchHudState";
 
@@ -201,16 +199,15 @@ test("draw transitions require a matching deck loss and hand gain", () => {
   after.players[0].hand.push(drawn);
   after.version += 1;
 
-  const transitions = drawTransitions(before, after);
+  const transitions = cardMovements(before,after,player.id).filter(move=>move.from.zone==="deck"&&move.to.zone==="hand");
   assert.equal(transitions.length, 1);
-  assert.equal(transitions[0].playerId, player.id);
-  assert.equal(transitions[0].count, 1);
-  assert.equal(transitions[0].cards[0].id, drawn.id);
+  assert.equal(transitions[0].to.ownerId, player.id);
+  assert.equal(transitions[0].to.cardId, drawn.id);
 
   const handOnly = structuredClone(before);
   handOnly.players[0].hand.push({ ...handOnly.players[0].hand[0], id: "effect-card" });
   handOnly.version += 1;
-  assert.deepEqual(drawTransitions(before, handOnly), []);
+  assert.deepEqual(cardMovements(before,handOnly,player.id).filter(move=>move.from.zone==="deck"&&move.to.zone==="hand"), []);
 });
 
 test("discard flip transitions require a main-deck loss and a new discard card", () => {
@@ -224,16 +221,15 @@ test("discard flip transitions require a main-deck loss and a new discard card",
   after.players[0].discard.push(flipped);
   after.version += 1;
 
-  const transitions = discardFlipTransitions(before, after);
+  const transitions = cardMovements(before,after,player.id).filter(move=>move.from.zone==="deck"&&move.to.zone==="discard");
   assert.equal(transitions.length, 1);
-  assert.equal(transitions[0].playerId, player.id);
-  assert.equal(transitions[0].count, 1);
-  assert.equal(transitions[0].cards[0].id, flipped.id);
+  assert.equal(transitions[0].to.ownerId, player.id);
+  assert.equal(transitions[0].to.cardId, flipped.id);
 
   const handDiscardOnly = structuredClone(before);
   handDiscardOnly.players[0].discard.push(handDiscardOnly.players[0].hand.pop()!);
   handDiscardOnly.version += 1;
-  assert.deepEqual(discardFlipTransitions(before, handDiscardOnly), []);
+  assert.deepEqual(cardMovements(before,handDiscardOnly,player.id).filter(move=>move.from.zone==="deck"&&move.to.zone==="discard"), []);
 
   const drawOnly = structuredClone(before);
   const drawn = drawOnly.players[0].deckCards.shift();
@@ -241,7 +237,7 @@ test("discard flip transitions require a main-deck loss and a new discard card",
   drawOnly.players[0].deck = drawOnly.players[0].deckCards.length;
   drawOnly.players[0].hand.push(drawn);
   drawOnly.version += 1;
-  assert.deepEqual(discardFlipTransitions(before, drawOnly), []);
+  assert.deepEqual(cardMovements(before,drawOnly,player.id).filter(move=>move.from.zone==="deck"&&move.to.zone==="discard"), []);
 });
 
 test("discard flip transitions work with redacted deck order", () => {
@@ -260,9 +256,9 @@ test("discard flip transitions work with redacted deck order", () => {
   redactedBefore.players[0].deckCards = [];
   redactedAfter.players[0].deckCards = [];
 
-  const transitions = discardFlipTransitions(redactedBefore, redactedAfter);
+  const transitions = cardMovements(redactedBefore,redactedAfter,player.id).filter(move=>move.from.zone==="deck"&&move.to.zone==="discard");
   assert.equal(transitions.length, 1);
-  assert.equal(transitions[0].cards[0].id, flipped.id);
+  assert.equal(transitions[0].to.cardId, flipped.id);
 });
 
 test("tapping a face-down Energy card generates exactly one available Energy", () => {
@@ -403,20 +399,19 @@ test("Energize transitions report only cards newly added to the Energy Zone", ()
   after.players[0].energyZone.push(energized);
   after.version += 1;
 
-  const transitions = energizeTransitions(before, after);
+  const transitions = cardMovements(before,after,player.id).filter(move=>move.to.zone==="energy");
   assert.equal(transitions.length, 1);
-  assert.equal(transitions[0].playerId, player.id);
-  assert.deepEqual(transitions[0].cards.map((card) => card.id), [energized.id]);
+  assert.equal(transitions[0].to.ownerId, player.id);
+  assert.equal(transitions[0].to.cardId, energized.id);
 
   const tappedOnly = structuredClone(after);
   tappedOnly.players[0].energy = 1;
   tappedOnly.version += 1;
-  assert.deepEqual(energizeTransitions(after, tappedOnly), []);
-  assert.deepEqual(energizeTransitions(null, after), []);
+  assert.deepEqual(cardMovements(after,tappedOnly,player.id).filter(move=>move.to.zone==="energy"), []);
 
   const differentMatch = structuredClone(after);
   differentMatch.id = "DIFFERENT-ENERGY-MATCH";
-  assert.deepEqual(energizeTransitions(before, differentMatch), []);
+  assert.deepEqual(cardMovements(before,differentMatch,player.id), []);
 });
 
 

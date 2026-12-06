@@ -57,3 +57,20 @@ test("flight interpolation starts and ends at exact geometry with a midpoint fli
   assert.equal(flightPose(f,0).x,0);assert.equal(flightPose(f,1).x,100);assert.equal(flightPose(f,1).y,200);
   assert.ok(flightPose(f,.5).flipScale<.1);
 });
+
+test("projected movement events supply redacted origins but never supply artwork",()=>{
+  const before=state(1),after=structuredClone(before);after.version=2;
+  before.players[1].deckCards=[];after.players[1].deckCards=[];
+  before.players[1].hand=[{...card("hidden-hand-0"),catalogId:"hidden"}];
+  after.players[1].hand=[];after.players[1].discard=[card("public")];
+  const event={gameId:"match",type:"CARD_MOVED",payload:{cardId:"public",ownerId:"remote",from:"hand",to:"discard",art:"secret"}} as import("../lib/engine/projection").PublicGameEvent;
+  const move=cardMovements(before,after,"local",[event])[0];
+  assert.equal(move.from.zone,"hand");assert.equal(move.from.index,0);assert.equal(move.sourceFace,null);assert.equal(move.destinationFace?.art,"/assets/cards/public.png");
+});
+test("hidden position IDs cannot animate as actual physical instances across zones",()=>{
+  const before=state(1),after=structuredClone(before);after.version=2;
+  before.players[1].hand=[{...card("hidden-hand-0"),catalogId:"hidden"}];
+  after.players[1].hand=[];after.players[1].energyZone=[{...card("hidden-energy-0"),catalogId:"hidden"}];
+  const move=cardMovements(before,after,"local")[0];
+  assert.equal(move.from.zone,"hand");assert.equal(move.to.zone,"energy");assert.equal(move.destinationFace,null);
+});

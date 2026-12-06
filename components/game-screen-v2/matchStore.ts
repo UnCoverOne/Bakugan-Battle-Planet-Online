@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { normalizeMatchState, type MatchState } from "../../lib/game";
+import type {PublicGameEvent} from "../../lib/engine/projection";
 import { isCompletedSeriesResult } from "../../lib/match-result-navigation";
 import { MATCH_SESSION_REPLACED_EVENT, MATCH_UPDATE_EVENT } from "../../lib/match-state-events";
 
@@ -235,11 +236,17 @@ export function primeMatchStore(next: MatchStoreBootstrap) {
 }
 
 let previousMatch:MatchState|null=null;
+const NO_PRESENTATION_EVENTS:readonly PublicGameEvent[]=[];
+let presentationPublication:{matchId:string;version:number;playerId?:string;events:readonly PublicGameEvent[]}|null=null;
+/** Only events paired with the currently published, already projected state. */
+export function readPresentationEvents(match:MatchState|null,playerId?:string){
+  return match&&presentationPublication?.matchId===match.id&&presentationPublication.version===match.version&&presentationPublication.playerId===playerId?presentationPublication.events:NO_PRESENTATION_EVENTS;
+}
 let runtimeGeneration=0;
 export function matchRuntimeGeneration(){return runtimeGeneration;}
 /** Invalidate all in-flight gameplay work and discard sensitive runtime state synchronously. */
 export function resetMatchRuntime(){
-  runtimeGeneration++;stopTransport();previousMatch=null;
+  runtimeGeneration++;stopTransport();previousMatch=null;presentationPublication=null;
   snapshot={...snapshot,online:false,playerId:undefined,capability:undefined,controllerId:undefined,match:null};
   if(typeof window!=="undefined"){
     for(const key of [MATCH_KEY,PREVIOUS_MATCH_KEY,ONLINE_KEY,PLAYER_KEY,CAPABILITY_KEY,CONTROLLER_KEY]){
@@ -258,11 +265,12 @@ export function finalizeCompletedMatchExit() {
   return true;
 }
 
-export function publishMatch(next: MatchState, rememberPrevious = true) {
+export function publishMatch(next: MatchState, rememberPrevious = true, events:readonly PublicGameEvent[]=NO_PRESENTATION_EVENTS) {
   initialize();
   const normalized = normalizeMatchState(next);
   const current = snapshot.match;
   if (!current || current.id !== normalized.id || normalized.version <= current.version) return false;
+  presentationPublication={matchId:normalized.id,version:normalized.version,playerId:snapshot.playerId,events:Array.isArray(events)?events:NO_PRESENTATION_EVENTS};
   snapshot = { ...snapshot, match: normalized };
   notify();
   if(rememberPrevious)previousMatch=current;
@@ -395,7 +403,7 @@ async function pollOnce(state: MatchStoreSnapshot, generation: number) {
       headers: matchCommandHeaders(state),
       body: JSON.stringify({ action: "get", code: state.match.code, playerId: state.playerId }),
     });
-    const data = await response.json().catch(() => ({})) as { state?: MatchState; error?: string };
+    const data = await response.json().catch(() => ({})) as { state?: MatchState; error?: string; events?:PublicGameEvent[] };
     if (generation !== transportGeneration || controller.signal.aborted) return;
     if (response.status === 401 || response.status === 403) {
       markSessionReplaced(data.error || "This match controller is no longer active.");
@@ -403,7 +411,7 @@ async function pollOnce(state: MatchStoreSnapshot, generation: number) {
     }
     if (!response.ok) throw new Error(data.error || `Match polling returned HTTP ${response.status}.`);
     if (generation !== transportGeneration) return;
-    if (data.state) publishMatch(data.state, false);
+    if (data.state) publishMatch(data.state, false,data.events);
     pollFailureCount = 0;
   } catch (error) {
     if (controller.signal.aborted || generation !== transportGeneration) return;
@@ -474,8 +482,8 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
       message: ((event: MessageEvent) => {
         if (generation !== transportGeneration) return;
         try {
-          const message = JSON.parse(String(event.data)) as { type?: string; state?: MatchState };
-          if (message.state) publishMatch(message.state, false);
+          const message = JSON.parse(String(event.data)) as { type?: string; state?: MatchState; events?:PublicGameEvent[] };
+          if (message.state) publishMatch(message.state, false,message.events);
         } catch { /* Ignore malformed transport frames. */ }
       }) as EventListener,
       close: handleDisconnect as EventListener,

@@ -108,7 +108,7 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
 
   const reconcileTargets = useCallback(() => {
     if(document.documentElement.dataset.cardDragActive==="true"){pointerElement.current=null;focusElement.current=null;requestPreview(null);return;}
-    const unavailable=(element:PreviewElement|null)=>Boolean(element&&(!element.isConnected||element.closest('[data-batch-pass-through="true"],[data-batch-terminal="true"]')));
+    const unavailable=(element:PreviewElement|null)=>Boolean(element&&(!element.isConnected||element.closest('[data-batch-pass-through="true"],[data-batch-terminal="true"],[data-animation-owned="true"]')));
     if (unavailable(pointerElement.current)) pointerElement.current = null;
     if (unavailable(focusElement.current)) focusElement.current = null;
     const activeElement = pointerElement.current ?? focusElement.current;
@@ -195,12 +195,12 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
         mutationFrame = 0;
         synchronizeDiscardCardTypes(matchRef.current, document);
         if (
-          (pointerElement.current && (!pointerElement.current.isConnected||pointerElement.current.closest('[data-batch-pass-through="true"],[data-batch-terminal="true"]')))
-          || (focusElement.current && (!focusElement.current.isConnected||focusElement.current.closest('[data-batch-pass-through="true"],[data-batch-terminal="true"]')))
+          (pointerElement.current && (!pointerElement.current.isConnected||pointerElement.current.closest('[data-batch-pass-through="true"],[data-batch-terminal="true"],[data-animation-owned="true"]')))
+          || (focusElement.current && (!focusElement.current.isConnected||focusElement.current.closest('[data-batch-pass-through="true"],[data-batch-terminal="true"],[data-animation-owned="true"]')))
         ) reconcileTargets();
       });
     });
-    observer.observe(document.body, { childList: true, subtree: true, attributes:true, attributeFilter:["data-batch-pass-through","data-batch-terminal"] });
+    observer.observe(document.body, { childList: true, subtree: true, attributes:true, attributeFilter:["data-batch-pass-through","data-batch-terminal","data-animation-owned"] });
 
     const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"&&ownership.current.targetId&&!document.querySelector("dialog[open]:modal,[role=dialog][aria-modal=true]")){event.preventDefault();event.stopPropagation();clearAllTargets();}};
     document.addEventListener("keydown",escape,true);

@@ -3,6 +3,7 @@ import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 
 import {useRouter} from "next/navigation";
 import {captureCoreReturns} from "../../lib/coreReturns";
 import type {MatchState} from "../../lib/game";
+import type {PublicGameEvent} from "../../lib/engine/projection";
 import {isCompletedSeriesResult,matchEndView} from "../../lib/match-result-navigation";
 import {CoreReturnPlacementLayer} from "./CoreReturnPlacementLayer";
 import {DRAGONOID_MAXIMUS_SKIP_EVENT,dragonoidMaximusPresentationDuration,dragonoidMaximusResultRemaining,isDragonoidMaximusResult} from "./alternateWinPresentation";
@@ -14,7 +15,7 @@ import {MatchEndWindow} from "./MatchEndWindow";
 import {useBakuCorePresentation} from "./BakuCorePresentation";
 export {MATCH_UPDATE_EVENT};
 const GAME_ROUTE_PATHS:Record<string,string>={entry:"/",dashboard:"/dashboard",play:"/play",lobby:"/play/lobby",match:"/play/match",result:"/play/result"};
-export function writeCoordinatedMatch(next:MatchState){return publishMatch(captureCoreReturns(readMatchStore().match,next));}
+export function writeCoordinatedMatch(next:MatchState,events?:readonly PublicGameEvent[]){return publishMatch(captureCoreReturns(readMatchStore().match,next),true,events);}
 export function pathnameForGameRoute(route:string){return GAME_ROUTE_PATHS[route]??null;}
 const ResultContext=createContext({reopen:()=>{},ready:false});
 export function useMatchEndWindow(){return useContext(ResultContext);}

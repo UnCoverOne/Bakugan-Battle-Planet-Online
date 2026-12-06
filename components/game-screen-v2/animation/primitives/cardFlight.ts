@@ -1,6 +1,6 @@
 import type {MotionRect} from "../geometry/boardAnchors";
 import type {CardMovement} from "../events/cardMovement";
-export type CardFlight={movement:CardMovement;from:MotionRect;to:MotionRect};
+export type CardFlight={movement:CardMovement;from:MotionRect;to:MotionRect;target?:HTMLElement|null};
 export function flightPose(flight:CardFlight,progress:number){
   const p=Math.max(0,Math.min(1,progress));
   const eased=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;

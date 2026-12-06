@@ -82,12 +82,13 @@ export function CardDragInteractionLayer(props:Props){
   },[props.enabled,props.match,props.playerId]);
 
   useEffect(()=>{
-    let frame=0,returnTimer=0,returnSource:HTMLElement|null=null;
+    let frame=0,returnTimer=0,returnSource:HTMLElement|null=null,pendingDropId:string|null=null;
     let suppressClick=false;
     let alive=true;
     const clearReturn=()=>{
       window.clearTimeout(returnTimer);returnTimer=0;
       returnSource?.removeAttribute("data-hand-dragging");returnSource=null;
+      if(pendingDropId){animation.forgetDragOrigin(pendingDropId);pendingDropId=null;}
     };
     const valid=(current:Gesture)=>{
       const state=readMatchStore();
@@ -183,13 +184,31 @@ export function CardDragInteractionLayer(props:Props){
       event.preventDefault();
       const geometry=valid(current)?measureTargets(current.actions):null;
       const action=geometry?hoveredTarget(geometry,{x:event.clientX,y:event.clientY}):null;
-      if(action)animation.rememberDragOrigin({matchId:current.identity.matchId,gameNumber:current.identity.gameNumber,version:current.identity.version,cardId:current.identity.cardId,rect:{left:event.clientX+current.offset.x-current.width/2,top:event.clientY+current.offset.y-current.height/2,width:current.width,height:current.height,rotation:0}});
       finish(current,!action&&Boolean(geometry));
       if(action){
+        const point={x:event.clientX+current.offset.x,y:event.clientY+current.offset.y};
+        const cardId=current.identity.cardId;
+        pendingDropId=cardId;returnSource=current.source;
+        current.source.dataset.handDragging="true";
+        setView({card:current.card,width:current.width,height:current.height,point,targets:[],hovered:null,returning:false});
+        const clearPending=()=>{if(!alive||pendingDropId!==cardId)return;clearReturn();setView(null);};
+        returnTimer=window.setTimeout(clearPending,8000);
+        animation.rememberDragOrigin({matchId:current.identity.matchId,gameNumber:current.identity.gameNumber,version:current.identity.version,cardId,rect:{left:point.x-current.width/2,top:point.y-current.height/2,width:current.width,height:current.height,rotation:0},onClaim:clearPending});
         // Revalidation and command locking also happen in the shared gameplay
         // handler. Never move a card in local state optimistically.
-        void latest.current.onDrop(current.identity,action,current.generation).catch(cause=>{
-          animation.forgetDragOrigin(current.identity.cardId);
+        void latest.current.onDrop(current.identity,action,current.generation).then(()=>{
+          // A staged payment/target choice may not move the card. Let the
+          // authoritative layout commit claim its origin first, then settle.
+          if(pendingDropId===cardId){window.clearTimeout(returnTimer);returnTimer=window.setTimeout(clearPending,120);}
+        }).catch(cause=>{
+          if(pendingDropId===cardId){
+            clearReturn();
+            if(alive&&current.face.isConnected&&!latest.current.reducedMotion){
+              const rect=rectOf(current.face);returnSource=current.source;current.source.dataset.handDragging="true";
+              setView({card:current.card,width:current.width,height:current.height,point:{x:rect.left+rect.width/2,y:rect.top+rect.height/2},targets:[],hovered:null,returning:true});
+              returnTimer=window.setTimeout(()=>{clearReturn();if(alive)setView(null);},HAND_DRAG_RETURN_MS);
+            }else if(alive)setView(null);
+          }
           if(alive&&current.generation===matchRuntimeGeneration())latest.current.onError(cause instanceof Error?cause.message:"The card action could not be completed.");
         });
       }

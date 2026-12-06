@@ -35,6 +35,7 @@ export function ReplayBattlefield({
   playerId,
   playbackRate,
   presentationEpoch,
+  portalRoot,
   onRollPresentationStart,
   onRollPresentationEnd,
 }: ReplayBattlefieldProps) {
@@ -48,7 +49,7 @@ export function ReplayBattlefield({
       onRollPresentationStart={onRollPresentationStart}
       onRollPresentationEnd={onRollPresentationEnd}
     >
-      <GameplayAnimationProvider match={match} playerId={playerId} mode="replay" rate={playbackRate}>
+      <GameplayAnimationProvider match={match} playerId={playerId} mode="replay" rate={playbackRate} portalRoot={portalRoot}>
       <GameScreen
         match={match}
         playerId={playerId}
