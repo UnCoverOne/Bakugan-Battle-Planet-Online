@@ -56,8 +56,8 @@ export function BakuCorePresentationProvider({children,match:replayMatch,playerI
       completedKey.current=key;clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});
       if(storageKey)writeRecord(storageKey,{signature,startedAt:Date.now()-ROLL_TOTAL_MS-1});
     };
+    if(document.hidden||document.documentElement.dataset.viewportChanging==="true"||elapsed>=total){finish();return;}
     publish(elapsed);
-    if(elapsed>=total){finish();return;}
     const cancel=runtime.schedule({id:"roll:"+key+":"+ ++sequence.current,resource:"battle:roll",duration:total-elapsed,essential:true,onFrame:progress=>publish(elapsed+progress*(total-elapsed)),onSettle:finish});
     activeCancel.current=cancel;
     return()=>{disposed=true;activeCancel.current=null;cancel();};
@@ -70,8 +70,12 @@ export function BakuCorePresentationProvider({children,match:replayMatch,playerI
     else if(!pending&&replayPending.current){replayPending.current=false;onRollPresentationEnd?.();}
   },[pending,presentationMode,onRollPresentationStart,onRollPresentationEnd]);
   const skipRollPresentation=useCallback(()=>activeCancel.current?.(),[]);
-  const hiddenCoreCells=useMemo(()=>new Set([...stage.deferredCoreCells,...stage.transferringCoreCells]),[stage.deferredCoreCells,stage.transferringCoreCells]);
-  const value=useMemo<Value>(()=>({presentationMode,phase:stage.phase,presentationMatch:pending?entry.snapshot:null,reducedMotion,rollPresentationPending:pending,deferredCoreCells:stage.deferredCoreCells,transferringCoreCells:stage.transferringCoreCells,hiddenCoreCells,skipRollPresentation}),[presentationMode,stage,entry.snapshot,reducedMotion,pending,hiddenCoreCells,skipRollPresentation]);
+  const currentCellsKey=rollResultCells(stored.match).join("|");
+  const currentCells=useMemo(()=>new Set(currentCellsKey?currentCellsKey.split("|"):[]),[currentCellsKey]);
+  const deferredCoreCells=useMemo(()=>stage.deferredCoreCells.filter(cell=>currentCells.has(cell)),[stage.deferredCoreCells,currentCells]);
+  const transferringCoreCells=useMemo(()=>stage.transferringCoreCells.filter(cell=>currentCells.has(cell)),[stage.transferringCoreCells,currentCells]);
+  const hiddenCoreCells=useMemo(()=>new Set([...deferredCoreCells,...transferringCoreCells]),[deferredCoreCells,transferringCoreCells]);
+  const value=useMemo<Value>(()=>({presentationMode,phase:stage.phase,presentationMatch:pending?entry.snapshot:null,reducedMotion,rollPresentationPending:pending,deferredCoreCells,transferringCoreCells,hiddenCoreCells,skipRollPresentation}),[presentationMode,stage,entry.snapshot,reducedMotion,pending,deferredCoreCells,transferringCoreCells,hiddenCoreCells,skipRollPresentation]);
   return <Context.Provider value={value}><VisualClockContext.Provider value={clock}>{children}</VisualClockContext.Provider></Context.Provider>;
 }
 export function useBakuCorePresentation(){return useContext(Context);}

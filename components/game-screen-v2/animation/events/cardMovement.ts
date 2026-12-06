@@ -9,6 +9,8 @@ export type CardAnchor={ownerId:string;zone:CardZone;cardId?:string;slot?:number
 export type CardFace={art:string;type:GameCard["type"]};
 export type CardMovement={id:string;resource:string;from:CardAnchor;to:CardAnchor;sourceFace:CardFace|null;destinationFace:CardFace|null;duration:number;delay:number;kind?:"rotation"};
 type Location={anchor:CardAnchor;card:GameCard;face:CardFace|null};
+const hiddenSlot=(id:string)=>/^hidden-(hand|energy)-\d+$/.test(id);
+const physicalKey=(ownerId:string,id:string)=>hiddenSlot(id)?ownerId+":"+id:id;
 export const CARD_MOVEMENT_MS={draw:450,energize:400,play:350,discard:300,damage:500,hero:400,evo:450,gear:350,recover:400,recycle:350} as const;
 function face(card:GameCard):CardFace|null{
   return card.catalogId==="hidden"||!card.art||/card-missing\.svg|card-back\.png/.test(card.art)?null:{art:card.art,type:card.type};
@@ -22,7 +24,7 @@ function locations(match:MatchState,viewerId:string,now:number,replay:boolean){
         // Never use deck identities to reveal art, even in Training or replay.
         const visible=zone==="deck"?false:zone==="hand"?replay||player.id===viewerId||(card.revealedToOpponentsUntil??0)>now:
           zone==="energy"?player.id===viewerId&&deckEnergyFaceVisible(card,now):true;
-        result.set(card.id,{anchor:{ownerId:player.id,zone,cardId:card.id,index,slot},card,face:visible?face(card):null});
+        result.set(physicalKey(player.id,card.id),{anchor:{ownerId:player.id,zone,cardId:card.id,index,slot},card,face:visible?face(card):null});
       });
     };
     add(player.deckCards,"deck");add(player.hand,"hand");add(player.energyZone,"energy");add(player.discard,"discard");add(player.heroes,"hero");
@@ -57,17 +59,17 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
   const moved=new Set<string>();
   const deckUsed=new Map<string,number>(),handUsed=new Map<string,number>();
   const add=(from:CardAnchor,to:CardAnchor,sourceFace:CardFace|null,destinationFace:CardFace|null,identity:string)=>{
-    if(!changed(from,to)||moved.has(identity))return;
-    moved.add(identity);
+    const resourceIdentity=physicalKey(to.ownerId,identity);
+    if(!changed(from,to)||moved.has(resourceIdentity))return;
+    moved.add(resourceIdentity);
     const group=result.filter(item=>item.from.ownerId===from.ownerId&&item.from.zone===from.zone&&item.to.zone===to.zone).length;
-    const resourceIdentity=identity.startsWith("hidden-")?`${from.ownerId}:${identity}`:identity;
     result.push({id:`${after.id}:${after.gameNumber}:${after.version}:${resourceIdentity}`,resource:`${after.id}:${resourceIdentity}`,from,to,sourceFace,destinationFace,duration:duration(from.zone,to.zone),delay:Math.min(group,5)*65});
     if(from.zone==="deck")deckUsed.set(from.ownerId,(deckUsed.get(from.ownerId)??0)+1);
     if(from.zone==="hand")handUsed.set(from.ownerId,(handUsed.get(from.ownerId)??0)+1);
   };
   for(const [id,dest] of current){
     const source=previous.get(id);
-    if(source&&source.card.catalogId!=="hidden"&&dest.card.catalogId!=="hidden"&&changed(source.anchor,dest.anchor))add(source.anchor,dest.anchor,source.face,dest.face,id);
+    if(source&&!hiddenSlot(source.card.id)&&!hiddenSlot(dest.card.id)&&changed(source.anchor,dest.anchor))add(source.anchor,dest.anchor,source.face,dest.face,dest.card.id);
   }
   const parseZone=(zone:unknown):CardZone|null=>{
     if(typeof zone!=="string")return null;
@@ -77,12 +79,25 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
   for(const event of events){
     if(event.gameId!==after.id||event.type!=="CARD_MOVED"||!event.payload)continue;
     const {cardId,ownerId,from,to}=event.payload;
-    if(typeof cardId!=="string"||typeof ownerId!=="string"||moved.has(cardId))continue;
-    const dest=current.get(cardId),origin=parseZone(from);
-    if(!dest||!origin||dest.anchor.ownerId!==ownerId||parseZone(to)!==dest.anchor.zone)continue;
+    if(typeof cardId!=="string"||typeof ownerId!=="string"||moved.has(physicalKey(ownerId,cardId)))continue;
+    const dest=current.get(physicalKey(ownerId,cardId)),origin=parseZone(from);
+    const destinationZone=parseZone(to),prior=before.players.find(p=>p.id===ownerId),next=after.players.find(p=>p.id===ownerId);
+    if(!origin||!destinationZone||!prior||!next)continue;
+    // A public card returning to a redacted deck or hand loses its physical
+    // identity in the destination projection. Its permitted old face may fly
+    // to the concealed zone, never to an invented private identity.
+    if(!dest){
+      const known=previous.get(physicalKey(ownerId,cardId));
+      if(!known||known.anchor.zone!==origin||known.anchor.ownerId!==ownerId)continue;
+      if(destinationZone==="deck"&&countDeck(next)>countDeck(prior))add(known.anchor,{ownerId,zone:"deck"},known.face,null,cardId);
+      else if(destinationZone==="hand"&&next.hand.length>prior.hand.length){
+        const assigned=result.filter(move=>move.to.ownerId===ownerId&&move.to.zone==="hand").length;
+        if(assigned<next.hand.length-prior.hand.length){const index=prior.hand.length+assigned,slot=next.hand[index];add(known.anchor,{ownerId,zone:"hand",index,cardId:slot?.id},known.face,null,cardId);}
+      }
+      continue;
+    }
+    if(dest.anchor.ownerId!==ownerId||destinationZone!==dest.anchor.zone)continue;
     if(origin!=="deck"&&origin!=="hand")continue;
-    const prior=before.players.find(p=>p.id===ownerId);
-    if(!prior)continue;
     const index=origin==="hand"?Math.max(0,prior.hand.length-1-(handUsed.get(ownerId)??0)):undefined;
     add({ownerId,zone:origin,index},dest.anchor,null,dest.face,cardId);
   }
@@ -90,7 +105,7 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
     const prior=before.players.find(p=>p.id===player.id);if(!prior)continue;
     let deckLoss=Math.max(0,countDeck(prior)-countDeck(player)-(deckUsed.get(player.id)??0));
     let handLoss=Math.max(0,prior.hand.length-player.hand.length-(handUsed.get(player.id)??0));
-    const incoming=[...current.values()].filter(loc=>loc.anchor.ownerId===player.id&&!previous.has(loc.card.id)&&!moved.has(loc.card.id));
+    const incoming=[...current.values()].filter(loc=>loc.anchor.ownerId===player.id&&!previous.has(physicalKey(loc.anchor.ownerId,loc.card.id))&&!moved.has(physicalKey(loc.anchor.ownerId,loc.card.id)));
     const handGain=Math.max(0,player.hand.length-prior.hand.length);
     // Hand gains reserve their share of the public deck delta before mills.
     const drawCount=Math.min(deckLoss,Math.max(0,handGain-result.filter(m=>m.to.ownerId===player.id&&m.to.zone==="hand").length));
@@ -102,7 +117,7 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
     }
     deckLoss-=drawCount;
     for(const loc of incoming){
-      if(moved.has(loc.card.id))continue;
+      if(moved.has(physicalKey(loc.anchor.ownerId,loc.card.id)))continue;
       if(loc.anchor.zone==="discard"&&deckLoss>0&&handLoss===0){add({ownerId:player.id,zone:"deck"},loc.anchor,null,loc.face,loc.card.id);deckLoss--;}
       else if(handLoss>0&&deckLoss===0&&["energy","batch","discard","hero","evo","gear"].includes(loc.anchor.zone)){
         add({ownerId:player.id,zone:"hand",index:Math.max(0,prior.hand.length-1-(handUsed.get(player.id)??0))},loc.anchor,null,loc.face,loc.card.id);handLoss--;
@@ -116,9 +131,9 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
     const was=new Set(energyZoneView(prior,before.turn).unchargedEnergyIds),is=new Set(energyZoneView(player,after.turn).unchargedEnergyIds);
     let recharge=0;
     for(const [index,card] of player.energyZone.entries()){
-      if(moved.has(card.id)||!prior.energyZone.some(candidate=>candidate.id===card.id)||was.has(card.id)===is.has(card.id))continue;
+      if(moved.has(physicalKey(player.id,card.id))||!prior.energyZone.some(candidate=>candidate.id===card.id)||was.has(card.id)===is.has(card.id))continue;
       const anchor:CardAnchor={ownerId:player.id,zone:"energy",cardId:card.id,index};
-      const identity=card.id.startsWith("hidden-")?player.id+":"+card.id:card.id;
+      const identity=physicalKey(player.id,card.id);
       const visible=player.id===viewerId&&deckEnergyFaceVisible(card,now)?face(card):null;
       result.push({id:`${after.id}:${after.gameNumber}:${after.version}:rotate:${identity}`,resource:`${after.id}:${identity}`,from:anchor,to:anchor,sourceFace:visible,destinationFace:visible,kind:"rotation",duration:is.has(card.id)?180:220,delay:is.has(card.id)?0:Math.min(recharge++,5)*35});
     }

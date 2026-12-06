@@ -16,7 +16,7 @@ export class AnimationScheduler<T>{
   constructor(private readonly maxActive=MAX_ACTIVE_ANIMATIONS){}
   advance(now:number){
     if(this.last!==null&&!this.paused)this.elapsed+=Math.max(0,now-this.last)*this.rate;
-    this.last=now;
+    this.last=this.last===null?now:Math.max(this.last,now);
     for(const job of [...this.jobs.values()])if(this.elapsed>=job.start+job.duration)this.finish(job.id,"complete");
   }
   setRate(rate:number,now:number){this.advance(now);this.rate=playbackRate(rate);}

@@ -1,5 +1,6 @@
 import { redactForPlayer, type GameCard, type MatchState } from "../game";
 import { deckEnergyFaceVisible } from "../energyVisibility";
+import {activeUnchargedEnergyIds} from "../rules/costs";
 import { hideRankedDeckLists } from "../ranked-lobby";
 import { ENGINE_METADATA_KEY, type EngineBackedMatchState, type GameEvent } from "./types";
 
@@ -37,6 +38,17 @@ export function projectMatchForPlayer(state: MatchState, playerId: string, now =
     owner.energyZone = owner.energyZone.map((card) => (
       deckEnergyFaceVisible(card, now) ? card : hiddenEnergyCard(card.id)
     ));
+  }
+  // Preserve public orientation without exposing the opponent’s concealed
+  // physical Energy identities. The positional projection is the same one
+  // used by the board and movement adapter.
+  for(const player of projected.players){
+    if(player.id===playerId)continue;
+    const source=state.players.find(candidate=>candidate.id===player.id);if(!source)continue;
+    const uncharged=new Set(activeUnchargedEnergyIds(source,state.turn));
+    player.unchargedEnergyIds=player.energyZone.flatMap((card,index)=>source.energyZone[index]&&uncharged.has(source.energyZone[index].id)?[card.id]:[]);
+    if(player.tappedEnergyIds)player.tappedEnergyIds=[...player.unchargedEnergyIds];
+    if(player.energyRechargeLocks)player.energyRechargeLocks=Object.fromEntries(player.energyZone.flatMap((card,index)=>{const original=source.energyZone[index],lock=original?source.energyRechargeLocks?.[original.id]:undefined;return lock===undefined?[]:[[card.id,lock]];}));
   }
   return projected;
 }

@@ -42,8 +42,10 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
   const [frames,setFrames]=useState<AnimationFrame<CardFlight>[]>([]);
   const active=useRef(new Map<string,{frame:AnimationFrame<CardFlight>;cancel:()=>void}>());
   const observation=useRef<Observation|null>(null);
-  const paint=()=>setFrames([...active.current.values()].map(item=>({...item.frame})));
-  const settle=()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();leases.clear();setFrames([]);origins.clear();};
+  const paint=()=>setFrames(previous=>{const next=[...active.current.values()].map(item=>({...item.frame}));return !previous.length&&!next.length?previous:next;});
+  useLayoutEffect(()=>runtime.subscribe(paint),[runtime]);
+  const clearOrigins=()=>{const pending=[...origins.values()];origins.clear();for(const origin of pending)origin.onClaim?.();};
+  const settle=()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();leases.clear();setFrames([]);clearOrigins();};
   useLayoutEffect(()=>{if(reduced)settle();},[reduced]);
   useLayoutEffect(()=>{
     const viewerId=playerId??match?.players[0]?.id;
@@ -83,13 +85,14 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
       for(const asset of new Set([movement.sourceFace?.art,movement.destinationFace?.art,CARD_BACK].filter((value):value is string=>Boolean(value))))void prepareArtwork(asset);
       // A Batch token is an effect object and must remain targetable.
       const release=leases.acquire(movement.to.zone==="batch"?null:target.element);
-      const flight:CardFlight={movement,from:source,to:target.rect,target:target.element};
+      const flightMovement=currentPose&&movement.sourceFace?{...movement,sourceFace:currentPose.face?.art===movement.sourceFace.art?movement.sourceFace:null}:movement;
+      const flight:CardFlight={movement:flightMovement,from:source,to:target.rect,target:target.element};
       const item:{frame:AnimationFrame<CardFlight>;cancel:()=>void}={frame:{id:movement.id,payload:flight,progress:0},cancel:()=>undefined};
       active.current.set(movement.resource,item);
-      item.cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration:movement.duration,delay:movement.delay,onFrame:progress=>{item.frame.progress=progress;paint();},onSettle:()=>{release();if(active.current.get(movement.resource)===item)active.current.delete(movement.resource);paint();}});
+      item.cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration:movement.duration,delay:movement.delay,onFrame:progress=>{item.frame.progress=progress;},onSettle:()=>{release();if(active.current.get(movement.resource)===item)active.current.delete(movement.resource);}});
       if(validDrag)drag.onClaim?.();
     }
-    for(const [id,origin] of origins)if(origin.version<match.version||origin.expires<now)origins.delete(id);
+    for(const [id,origin] of origins)if(origin.version<match.version||origin.expires<now){origins.delete(id);origin.onClaim?.();}
     paint();
     if(movements.length)window.dispatchEvent(new Event("bbp-card-preview-clear"));
   },[match,playerId,reduced,events,mode]);
@@ -110,7 +113,7 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
     window.addEventListener("bbp-viewport-stable",refresh);
     window.visualViewport?.addEventListener("resize",resize);
     document.addEventListener("visibilitychange",visibility);
-    return()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();leases.clear();origins.clear();
+    return()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();leases.clear();clearOrigins();
       window.removeEventListener("pointerdown",pointer,true);window.removeEventListener("resize",resize);
       window.removeEventListener("orientationchange",resize);window.removeEventListener("bbp-viewport-stable",refresh);
       window.visualViewport?.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility);};

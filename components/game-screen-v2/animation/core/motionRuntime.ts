@@ -8,18 +8,21 @@ export class MotionRuntime{
   private frame:number|null=null;
   private watchdog:number|null=null;
   private paused=false;
+  private listeners=new Set<()=>void>();
+  subscribe(listener:()=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener);};}
+  private publish(){for(const listener of this.listeners){try{listener();}catch{/* retired observer */}}}
   constructor(private readonly driver:MotionDriver=browserDriver){}
   private stop(){if(this.frame!==null)this.driver.cancel(this.frame);if(this.watchdog!==null)this.driver.clearTimeout(this.watchdog);this.frame=this.watchdog=null;}
-  private draw(){for(const frame of this.scheduler.frames()){try{frame.payload.onFrame(frame.progress);}catch{this.scheduler.finish(frame.id,"cancelled");}}}
+  private draw(){for(const frame of this.scheduler.frames()){try{frame.payload.onFrame(frame.progress);}catch{this.scheduler.finish(frame.id,"cancelled");}}this.publish();}
   private tick=(now:number)=>{this.frame=null;this.scheduler.advance(now);this.draw();if(this.scheduler.active&&!this.paused)this.frame=this.driver.request(this.tick);else this.stop();};
-  private arm(){this.stop();if(!this.scheduler.active||this.paused)return;this.frame=this.driver.request(this.tick);this.watchdog=this.driver.timeout(()=>{this.scheduler.advance(this.driver.now());this.scheduler.cancelAll();this.stop();},Math.ceil(this.scheduler.remainingMs+180));}
+  private arm(){this.stop();if(!this.scheduler.active||this.paused)return;this.frame=this.driver.request(this.tick);this.watchdog=this.driver.timeout(()=>{this.scheduler.advance(this.driver.now());this.scheduler.cancelAll();this.stop();this.publish();},Math.ceil(this.scheduler.remainingMs+180));}
   configure(rate:number,paused:boolean){const now=this.driver.now();this.scheduler.setRate(rate,now);this.scheduler.setPaused(paused,now);this.paused=paused;this.draw();this.arm();}
   schedule(task:MotionTask){
     this.scheduler.advance(this.driver.now());
     const accepted=this.scheduler.add({...task,payload:task,settle:reason=>{try{task.onSettle?.(reason);}catch{/* retired renderer */}}});
-    if(accepted)this.draw();this.arm();return ()=>{this.scheduler.finish(task.id,"cancelled");this.arm();};
+    if(accepted)this.draw();else this.publish();this.arm();return ()=>{this.scheduler.finish(task.id,"cancelled");this.publish();this.arm();};
   }
-  cancelResource(resource:string){this.scheduler.cancelResource(resource);this.arm();}
-  cancelAll(){this.scheduler.cancelAll();this.stop();}
+  cancelResource(resource:string){this.scheduler.cancelResource(resource);this.publish();this.arm();}
+  cancelAll(){this.scheduler.cancelAll();this.stop();this.publish();}
   get active(){return this.scheduler.active;}
 }

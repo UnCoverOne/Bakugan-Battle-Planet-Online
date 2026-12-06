@@ -719,12 +719,12 @@ export function GameScreen({
     if(!owners.length&&openDiscardOwner)setOpenDiscardOwner(null);
     else if(owners.length&&(!openDiscardOwner||!owners.includes(openDiscardOwner)))setOpenDiscardOwner(owners[0]);
   },[discardTargetId,discardTargeting?.discardOwners,openDiscardOwner]);
-  const { hiddenCoreCells } = useBakuCorePresentation();
+  const { hiddenCoreCells,phase:rollPhase } = useBakuCorePresentation();
 
   const zoneState = match
     ? buildGameScreenZoneState(match, playerId)
     : EMPTY_GAME_SCREEN_ZONE_STATE;
-  const heldCoreZones = buildHeldCoreZoneState(match, playerId);
+  const heldCoreZones = buildHeldCoreZoneState(match, playerId,rollPhase==="target"||rollPhase==="trace"?hiddenCoreCells:[]);
   const energyState = energyZoneViews(match, playerId);
   const revealOpponentAiCards = useAdministratorAiVisibility(match, playerId);
   const localPlayerId = playerId ?? match?.players[0]?.id;

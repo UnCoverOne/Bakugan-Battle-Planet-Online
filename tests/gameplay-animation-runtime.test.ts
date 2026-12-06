@@ -108,3 +108,27 @@ test("essential roll can acquire a slot when ordinary motion saturates the budge
   assert.equal(s.add({...job("roll","battle",r=>settled.push(r)),essential:true}),true);
   assert.deepEqual(settled,["budget"]);assert.equal(s.frames()[0].id,"roll");
 });
+
+test("projected own face-down Energy keeps its physical identity and visible hand source",()=>{
+  const before=state(1),after=structuredClone(before);before.players[0].hand=[card("physical")];after.players[0].hand=[];after.players[0].energyZone=[{...card("physical"),catalogId:"hidden"}];after.version=2;
+  const moves=cardMovements(before,after,"local");assert.equal(moves.length,1);assert.equal(moves[0].from.cardId,"physical");assert.ok(moves[0].sourceFace);assert.equal(moves[0].destinationFace,null);
+});
+test("Energy rotation keeps physical ownership across uncharge and recharge",()=>{
+  const before=state(1);before.turn=1;before.players[0].energyZone=[card("energy")];before.players[0].unchargedEnergyIds=[];
+  const after=structuredClone(before);after.version=2;after.players[0].unchargedEnergyIds=["energy"];
+  const move=cardMovements(before,after,"local")[0];assert.equal(move.kind,"rotation");assert.equal(move.duration,180);assert.equal(move.from.cardId,"energy");assert.equal(move.sourceFace,null);
+  const next=structuredClone(after);next.version=3;next.players[0].unchargedEnergyIds=[];
+  const recharge=cardMovements(after,next,"local")[0];assert.equal(recharge.resource,move.resource);assert.equal(recharge.duration,220);
+});
+test("physical deployment and resolution distinguish the actual card from copied effects",()=>{
+  const before=state(1);const hero={...card("hero"),type:"Hero" as const};before.players[0].hand=[hero];
+  const played=structuredClone(before);played.version=2;played.players[0].hand=[];played.batch=[{id:"played",controllerId:"local",card:hero,kind:"card"},{id:"copy",controllerId:"local",card:hero,kind:"copy"}] as MatchState["batch"];
+  const moves=cardMovements(before,played,"local");assert.equal(moves.length,1);assert.equal(moves[0].to.effectId,"played");
+  const resolved=structuredClone(played);resolved.version=3;resolved.batch=[];resolved.players[0].heroes=[hero];
+  const deployment=cardMovements(played,resolved,"local")[0];assert.equal(deployment.from.zone,"batch");assert.equal(deployment.to.zone,"hero");assert.equal(deployment.resource,moves[0].resource);
+  const removed=structuredClone(resolved);removed.version=4;removed.players[0].heroes=[];removed.players[0].discard=[hero];
+  assert.equal(cardMovements(resolved,removed,"local")[0].to.zone,"discard");
+});
+test("scheduler ignores a backward timestamp without counting the interval twice",()=>{
+  const s=new AnimationScheduler<string>();s.advance(100);s.add(job("a","a",()=>{}));s.advance(200);s.advance(190);s.advance(300);assert.equal(s.frames()[0].progress,.5);
+});

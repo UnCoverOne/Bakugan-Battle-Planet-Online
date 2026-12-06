@@ -28,8 +28,12 @@ export function resolveAnchor(anchor:CardAnchor,viewerId:string,root:ParentNode=
       const cards=zone?Array.from(zone.querySelectorAll<HTMLElement>("li")):[];
       element=(selector&&zone?find(zone,selector):null)??((!anchor.cardId||owner==="opponent"&&anchor.cardId.startsWith("hidden-"))&&anchor.index!==undefined?cards[anchor.index]??null:null);
       const surface=element?.querySelector<HTMLElement>("[data-hand-card-surface]")??element?.firstElementChild;
-      const bounds=surface?rect(surface,owner==="opponent"?180:0):null;
-      return bounds?{rect:fitted(bounds,bounds.rotation),element}:null;
+      const bounds=surface?rect(surface):null;
+      if(!bounds||!element||!(surface instanceof HTMLElement))return null;
+      const rotationOf=(node:HTMLElement)=>{const transform=getComputedStyle(node).transform;if(!transform||transform==="none")return 0;try{const matrix=new DOMMatrixReadOnly(transform);return Math.atan2(matrix.b,matrix.a)*180/Math.PI;}catch{return 0;}};
+      const rotation=rotationOf(element)+rotationOf(surface)+(owner==="opponent"&&!element.dataset.cardId?180:0);
+      const width=surface.offsetWidth||bounds.width,height=surface.offsetHeight||bounds.height;
+      return {rect:{left:bounds.left+(bounds.width-width)/2,top:bounds.top+(bounds.height-height)/2,width,height,rotation},element};
     }
     case "batch":{
       zone=find(root,'[data-batch-presentation="true"]');
