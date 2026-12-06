@@ -45,7 +45,6 @@ export function ReplayBattlefield({
       match={match}
       playerId={playerId}
       presentationMode="replay"
-      playbackRate={playbackRate}
       onRollPresentationStart={onRollPresentationStart}
       onRollPresentationEnd={onRollPresentationEnd}
     >
@@ -59,7 +58,6 @@ export function ReplayBattlefield({
         playerId={playerId}
         readOnly
         allowReadOnlyRollPresentation
-        presentationRate={playbackRate}
       />
       <CardHandLayer match={match} playerId={playerId} revealOpponentCards />
       <GameplayCardPresentationLayer

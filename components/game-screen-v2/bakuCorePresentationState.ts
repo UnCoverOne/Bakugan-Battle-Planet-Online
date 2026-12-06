@@ -66,6 +66,10 @@ export function rollPresentationStage(
   return EMPTY_STAGE;
 }
 
+export function rollPresentationDuration(cells:readonly string[],reducedMotion=false){
+  return (reducedMotion?0:ROLL_TARGET_MS+ROLL_TRACE_MS)+ROLL_RESULTS_MS+(reducedMotion||!cells.length?0:CORE_TRANSFER_DURATION_MS);
+}
+
 export function rollPresentationIsPending(stage: RollPresentationStage) {
   return stage.phase !== "settled";
 }

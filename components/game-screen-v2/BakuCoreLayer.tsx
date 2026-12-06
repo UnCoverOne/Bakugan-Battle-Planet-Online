@@ -12,7 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { CoreType, MatchState } from "../../lib/game";
-import { GRID_WIDTH, GRID_HEIGHT, MATRIX_CORE_SIZE, MATRIX_VIEW_BOX, cellPosition, matrixDisplayPoint } from "./hideMatrixGeometry";
+import { GRID_WIDTH, GRID_HEIGHT, MATRIX_CORE_SIZE, MATRIX_VIEW_BOX, cellPosition } from "./hideMatrixGeometry";
 import {
   allRollTargetsSelected,
   availableRollTargets,
@@ -22,7 +22,9 @@ import {
   rollResultSignature,
 } from "../../lib/rolling";
 import { dispatchLocalGameAction } from "../../lib/engine/local-command-dispatcher";
-import { useBakuCorePresentation } from "./BakuCorePresentation";
+import { useBakuCorePresentation,useRollVisualElapsed } from "./BakuCorePresentation";
+import {measureCoreTransfer,type CoreTransferGeometry} from "./animation/geometry/coreAnchors";
+import {easeInOut,unitProgress} from "./animation/primitives/elementMotion";
 import { coreTransferDestination, CORE_TRANSFER_DURATION_MS, ROLL_TRACE_MS } from "./bakuCorePresentationState";
 import { rollPresentationViews } from "./rollPresentationView";
 import { writeCoordinatedMatch } from "./MatchStateCoordinator";
@@ -53,13 +55,6 @@ type PortalTargets = {
   actionSlot: HTMLElement | null;
 };
 
-type TransferGeometry = {
-  sourceX: number;
-  sourceY: number;
-  destinationX: number;
-  destinationY: number;
-};
-
 const EMPTY_TARGETS: PortalTargets = {
   playArea: null,
   matrixRegion: null,
@@ -74,13 +69,14 @@ function rollTracePath(points: readonly { x: number; y: number }[]) {
     + (secondary ? ` L ${secondary.x} ${secondary.y}` : "");
 }
 
-function RollTraceLayer({match,localPlayerId,signature,oppositePerspective,playbackRate,phase,elapsedInPhase,reducedMotion}:{
-  match:MatchState;localPlayerId:string;signature:string;oppositePerspective:boolean;playbackRate:number;
-  phase:"target"|"trace"|"results";elapsedInPhase:number;reducedMotion:boolean;
+function RollTraceLayer({match,localPlayerId,signature,oppositePerspective,phase,reducedMotion}:{
+  match:MatchState;localPlayerId:string;signature:string;oppositePerspective:boolean;
+  phase:"target"|"trace"|"results";reducedMotion:boolean;
 }){
+  const elapsedInPhase=useRollVisualElapsed();
   const id=useId();
   const views=rollPresentationViews(match,localPlayerId);
-  const traceStyle={"--roll-trace-duration":`${ROLL_TRACE_MS/playbackRate}ms`,"--roll-trace-offset":`${-elapsedInPhase/playbackRate}ms`,"--roll-impact-duration":`${220/playbackRate}ms`} as CSSProperties;
+  const traceStyle={"--roll-trace-progress":phase==="trace"?unitProgress(elapsedInPhase,ROLL_TRACE_MS):1,"--roll-impact-progress":reducedMotion?1:unitProgress(elapsedInPhase,220)} as CSSProperties;
   return <svg className={styles.rollTraceLayer} viewBox={MATRIX_VIEW_BOX} preserveAspectRatio="xMidYMid meet" role="img"
     aria-label="Bakugan roll trajectories" data-phase={phase} data-reduced-motion={reducedMotion} style={traceStyle}>
     {views.map((view,index)=>{
@@ -117,131 +113,17 @@ function samePortalTargets(previous: PortalTargets, next: PortalTargets) {
   return previous.playArea === next.playArea && previous.matrixRegion === next.matrixRegion && previous.actionSlot === next.actionSlot;
 }
 
-function sameTransferGeometry(previous: TransferGeometry | null, next: TransferGeometry) {
-  return Boolean(
-    previous
-    && Math.abs(previous.sourceX - next.sourceX) < 0.5
-    && Math.abs(previous.sourceY - next.sourceY) < 0.5
-    && Math.abs(previous.destinationX - next.destinationX) < 0.5
-    && Math.abs(previous.destinationY - next.destinationY) < 0.5
-  );
-}
-
-function CoreTransferSprite({
-  match,
-  playerId,
-  playArea,
-  cell,
-  oppositePerspective,
-  active,
-  playbackRate,
-  elapsedInPhase,
-}: {
-  match: MatchState;
-  playerId?: string;
-  playArea: HTMLElement;
-  cell: string;
-  oppositePerspective: boolean;
-  active: boolean;
-  playbackRate: number;
-  elapsedInPhase: number;
-}) {
-  const [geometry, setGeometry] = useState<TransferGeometry | null>(null);
-  const placement = match.placements.find((candidate) => candidate.cell === cell);
-  const destination = coreTransferDestination(match, playerId, cell);
-  const destinationOwner = destination?.owner;
-  const destinationSlot = destination?.slot;
-
-  useLayoutEffect(() => {
-    if (!placement || !destinationOwner || destinationSlot == null) {
-      setGeometry(null);
-      return;
-    }
-
-    let frame = 0;
-    let resizeObserver: ResizeObserver | null = null;
-    let attempts = 0;
-    let retryFrame = 0;
-
-    const measure = () => {
-      window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => {
-        const source = cellPosition(cell, oppositePerspective);
-        const target = document.querySelector<HTMLElement>(
-          `[data-core-zone-id="${destinationOwner}-bakucore-${destinationSlot}"]`,
-        );
-        if (!source || !target || !target.isConnected || !playArea.isConnected) {
-          if (attempts < 8) {
-            attempts += 1;
-            retryFrame = window.requestAnimationFrame(measure);
-          }
-          return;
-        }
-
-        const playRect = playArea.getBoundingClientRect();
-        const targetRect = target.getBoundingClientRect();
-        if (!playRect.width || !playRect.height || !playArea.clientWidth || !playArea.clientHeight) {
-          setGeometry(null);
-          return;
-        }
-
-        const scaleX = playArea.clientWidth / playRect.width;
-        const scaleY = playArea.clientHeight / playRect.height;
-        const region = playArea.querySelector<HTMLElement>('[data-hide-matrix-region="true"]');
-        if (!region) return;
-        const mapped = matrixDisplayPoint(source, region.clientWidth, region.clientHeight);
-        const next = {
-          sourceX: region.offsetLeft + mapped.x,
-          sourceY: region.offsetTop + mapped.y,
-          destinationX: (targetRect.left + targetRect.width / 2 - playRect.left) * scaleX,
-          destinationY: (targetRect.top + targetRect.height / 2 - playRect.top) * scaleY,
-        };
-        setGeometry((previous) => sameTransferGeometry(previous, next) ? previous : next);
-
-        if (!resizeObserver && typeof ResizeObserver !== "undefined") {
-          resizeObserver = new ResizeObserver(measure);
-          resizeObserver.observe(playArea);
-          resizeObserver.observe(region);
-          resizeObserver.observe(target);
-        }
-      });
-    };
-
-    measure();
-    window.addEventListener("resize", measure);
-    window.visualViewport?.addEventListener("resize", measure);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.cancelAnimationFrame(retryFrame);
-      resizeObserver?.disconnect();
-      window.removeEventListener("resize", measure);
-      window.visualViewport?.removeEventListener("resize", measure);
-    };
-  }, [cell, destinationOwner, destinationSlot, oppositePerspective, placement, playArea]);
-
-  if (!placement || !geometry) return null;
-  const rate = Math.max(0.25, Math.min(4, playbackRate || 1));
-  const style = {
-    "--transfer-source-x": `${geometry.sourceX}px`,
-    "--transfer-source-y": `${geometry.sourceY}px`,
-    "--transfer-destination-x": `${geometry.destinationX}px`,
-    "--transfer-destination-y": `${geometry.destinationY}px`,
-    "--core-transfer-duration": `${CORE_TRANSFER_DURATION_MS / rate}ms`,
-    "--core-transfer-offset": `${-elapsedInPhase / rate}ms`,
-  } as CSSProperties;
-
-  return (
-    <OriginalImage
-      className={styles.transferCore}
-      src={placement.core.art}
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-      data-core-cell={cell}
-      data-active={active ? "true" : "false"}
-      style={style}
-    />
-  );
+function CoreTransferSprite({match,playerId,playArea,cell,oppositePerspective,active}:{match:MatchState;playerId?:string;playArea:HTMLElement;cell:string;oppositePerspective:boolean;active:boolean}){
+  const elapsedInPhase=useRollVisualElapsed();
+  const [geometry,setGeometry]=useState<CoreTransferGeometry|null>(null);
+  const placement=match.placements.find(candidate=>candidate.cell===cell);
+  const destination=coreTransferDestination(match,playerId,cell),owner=destination?.owner,slot=destination?.slot;
+  useLayoutEffect(()=>{setGeometry(owner&&slot?measureCoreTransfer(playArea,cell,oppositePerspective,owner,slot):null);},[playArea,cell,oppositePerspective,owner,slot,active]);
+  if(!placement||!geometry||!active)return null;
+  const progress=easeInOut(unitProgress(elapsedInPhase,CORE_TRANSFER_DURATION_MS));
+  const x=geometry.sourceX+(geometry.destinationX-geometry.sourceX)*progress,y=geometry.sourceY+(geometry.destinationY-geometry.sourceY)*progress;
+  return <OriginalImage className={styles.transferCore} src={placement.core.art} alt="" aria-hidden="true" draggable={false}
+    data-core-cell={cell} style={{transform:`translate(calc(${x}px - 50%),calc(${y}px - 50%)) scale(${1-.08*progress})`}}/>;
 }
 
 export function BakuCoreLayer({
@@ -249,20 +131,17 @@ export function BakuCoreLayer({
   playerId,
   readOnly = false,
   allowReadOnlyRollPresentation = false,
-  presentationRate = 1,
 }: {
   match: MatchState | null;
   playerId?: string;
   readOnly?: boolean;
   allowReadOnlyRollPresentation?: boolean;
-  presentationRate?: number;
 }) {
-  const rate = Math.max(0.25, Math.min(4, presentationRate || 1));
   const [targets, setTargets] = useState<PortalTargets>(EMPTY_TARGETS);
   const [selectedCoreCell, setSelectedCoreCell] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const {phase,presentationMatch,reducedMotion,elapsedInPhase,rollPresentationPending,deferredCoreCells,transferringCoreCells,skipRollPresentation}=useBakuCorePresentation();
+  const {phase,presentationMatch,reducedMotion,rollPresentationPending,deferredCoreCells,transferringCoreCells,skipRollPresentation}=useBakuCorePresentation();
   const resultSignature=rollResultSignature(match);
   const showPresentation=(!readOnly||allowReadOnlyRollPresentation)&&Boolean(resultSignature);
   const showTrace=showPresentation&&(phase==="target"||phase==="trace"||phase==="results");
@@ -457,9 +336,7 @@ export function BakuCoreLayer({
               localPlayerId={playerId ?? rollSnapshot.players[0]?.id}
               signature={resultSignature}
               oppositePerspective={oppositePerspective}
-              playbackRate={rate}
               phase={phase}
-              elapsedInPhase={elapsedInPhase}
               reducedMotion={reducedMotion}
             />
           ) : null}
@@ -478,8 +355,6 @@ export function BakuCoreLayer({
                   cell={cell}
                   oppositePerspective={oppositePerspective}
                   active={transferringSet.has(cell)}
-                  playbackRate={rate}
-                  elapsedInPhase={phase==="transfer"?elapsedInPhase:0}
                   key={`${resultSignature}:${cell}`}
                 />
               ))}
@@ -504,7 +379,7 @@ export function BakuCoreLayer({
       ) : null}
 
       {targets.playArea&&rollSnapshot&&showPresentation&&phase!=="settled"&&createPortal(
-        <RollResultLayer match={rollSnapshot} playerId={playerId} phase={phase} onSkip={skipRollPresentation} playbackRate={rate} reducedMotion={reducedMotion}/>,
+        <RollResultLayer match={rollSnapshot} playerId={playerId} phase={phase} onSkip={skipRollPresentation} reducedMotion={reducedMotion}/>,
         targets.playArea,
       )}
       {error ? <p className={styles.visuallyHidden} role="alert">{error}</p> : null}
