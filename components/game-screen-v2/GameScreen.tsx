@@ -34,16 +34,11 @@ import {
   type HeldCoreZoneView,
   type ZoneOwner,
 } from "./gameScreenState";
-import {
-  boardCardFinalizeTransitions,
-  captureBoardCardFinalizeSnapshot,
-} from "./boardCardFinalizePresentation";
 import gameStyles from "./GameScreen.module.css";
 import { Playmat } from "./Playmat";
 import { LiveHideMatrix } from "./HideMatrix";
 import discardStyles from "./DiscardPileLayer.module.css";
 import coreStyles from "./HeldBakuCoreZone.module.css";
-import finalizeStyles from "./BoardCardFinalizePresentation.module.css";
 import { ResponsiveCardImage } from "./ResponsiveCardImage";
 import { boardStackPositions, gearOffsets, deckOffsets } from "./boardZoneGeometry";
 import { ZoneCounter } from "./ZoneCounter";
@@ -52,12 +47,11 @@ import {CardZoneBrowser,ZoneBrowserButton} from "./CardZoneBrowser";
 import {renderableDeckInspectionField} from "./deckInspectionPresentation";
 import {playableDiscardCards} from "./matchHudState";
 
-const styles = { ...gameStyles, ...discardStyles, ...coreStyles, ...finalizeStyles };
+const styles = { ...gameStyles, ...discardStyles, ...coreStyles };
 
 const CARD_BACK_ART = "/assets/card-back.png";
 const ENERGY_SYMBOL_ART = "/assets/symbols/energy.svg";
 const CARD_PREVIEW_CLEAR_EVENT = "bbp-card-preview-clear";
-const BOARD_CARD_SLAM_MS = 520;
 
 type CardStackZoneKind = "discard-pile" | "deck";
 type CardStackZoneDefinition = {
@@ -205,18 +199,15 @@ function BakuGearZone({
 function CharacterCardZone({
   owner,
   zone,
-  slammingCardIds,
 }: {
   owner: ZoneOwner;
   zone: HeldCoreZoneView;
-  slammingCardIds: ReadonlySet<string>;
 }) {
   const { slot, bakugan } = zone;
   const characterCard = bakugan?.character;
   const evoCard = bakugan?.evoStack.at(-1);
   const fusionCard = bakugan?.fused ? bakugan.fusionCharacter : undefined;
   const card = evoCard ?? fusionCard ?? characterCard;
-  const slamming = Boolean(card && slammingCardIds.has(card.id));
   const cardKind = evoCard ? "Evo" : fusionCard ? "Fusion Character" : "Character";
   const label = card
     ? `${ownerLabel(owner)} ${cardKind} Card ${slot}: ${card.displayName || card.name}`
@@ -228,7 +219,7 @@ function CharacterCardZone({
       <div className={styles.characterCardLayer}>
         <BakuGearZone owner={owner} bakugan={bakugan} />
         <div
-          className={`${styles.characterCardZone} ${slamming ? styles.boardCardImpact : ""}`}
+          className={styles.characterCardZone}
           data-zone-kind="character-card"
           data-zone-owner={owner}
           data-zone-id={`${owner}-character-card-${slot}`}
@@ -244,7 +235,7 @@ function CharacterCardZone({
         >
           {card ? (
             <ResponsiveCardImage
-              className={`${styles.characterCardImage} ${slamming ? styles.characterCardSlamming : ""}`}
+              className={styles.characterCardImage}
               src={card.art}
               cardType={card.type}
               alt={card.displayName || card.name}
@@ -381,10 +372,8 @@ function CardStackZone({
 
 function HeroStack({
   cards,
-  slammingCardIds,
 }: {
   cards: readonly GameCard[];
-  slammingCardIds: ReadonlySet<string>;
 }) {
   if (!cards.length) return null;
   const positions = boardStackPositions(cards.map(() => false));
@@ -394,10 +383,9 @@ function HeroStack({
       {cards.map((card, index) => {
         const left = positions[index];
         const style = { "--hero-left": `${left}%`, "--hero-order": index } as CSSProperties;
-        const slamming = slammingCardIds.has(card.id);
         return (
           <ResponsiveCardImage
-            className={`${styles.heroCardImage} ${slamming ? styles.heroCardSlamming : ""}`}
+            className={styles.heroCardImage}
             src={card.art}
             cardType={card.type}
             alt={card.displayName || card.name}
@@ -416,18 +404,15 @@ function HeroZone({
   owner,
   cards,
   count,
-  slammingCardIds,
 }: {
   owner: ZoneOwner;
   cards: readonly GameCard[];
   count: number;
-  slammingCardIds: ReadonlySet<string>;
 }) {
   const cardCount = safeCardCount(count);
-  const impact = cards.some((card) => slammingCardIds.has(card.id));
   return (
     <div
-      className={`${styles.heroZone} ${impact ? styles.boardCardImpact : ""}`}
+      className={styles.heroZone}
       data-zone-kind="hero"
       data-zone-owner={owner}
       data-zone-id={`${owner}-hero`}
@@ -435,7 +420,7 @@ function HeroZone({
       aria-label={`${ownerLabel(owner)} Hero zone, ${cardCount} cards`}
     >
       {!cards.length && <ZoneLabel lines={["Hero", "Zone"]} />}
-      <HeroStack cards={cards} slammingCardIds={slammingCardIds} />
+      <HeroStack cards={cards} />
       <ZoneCounter>{cardCount}</ZoneCounter>
     </div>
   );
@@ -563,7 +548,6 @@ function PlayerZoneLayout({
   state,
   coreZones,
   energy,
-  slammingCardIds,
   pendingEnergyCardId,
   onTapEnergyCard,
   canTapEnergyCard,
@@ -580,7 +564,6 @@ function PlayerZoneLayout({
   state: GameScreenOwnerState;
   coreZones: readonly HeldCoreZoneView[];
   energy: EnergyZoneView;
-  slammingCardIds: ReadonlySet<string>;
   pendingEnergyCardId?: string;
   onTapEnergyCard?: EnergyTapHandler;
   canTapEnergyCard?: (cardId: string) => boolean;
@@ -616,7 +599,6 @@ function PlayerZoneLayout({
               key={`${owner}-${slot}`}
               owner={owner}
               zone={coreZones[slot - 1] ?? { slot, bakugan: null, placements: [] }}
-              slammingCardIds={slammingCardIds}
             />
           ))}
         </ol>
@@ -644,7 +626,6 @@ function PlayerZoneLayout({
             owner={owner}
             cards={state.heroCards}
             count={counts.hero}
-            slammingCardIds={slammingCardIds}
           />
           <ol className={styles.cardStackZones}>
             {cardStackZones.map((zone) => (
@@ -709,13 +690,6 @@ export function GameScreen({
     if(!owners.length&&openDiscardOwner)setOpenDiscardOwner(null);
     else if(owners.length&&(!openDiscardOwner||!owners.includes(openDiscardOwner)))setOpenDiscardOwner(owners[0]);
   },[discardTargetId,discardTargeting?.discardOwners,openDiscardOwner]);
-  const [slammingCardIds, setSlammingCardIds] = useState<ReadonlySet<string>>(() => new Set());
-  const previousBoardSnapshot = useRef<{
-    matchId: string;
-    viewerId: string;
-    snapshot: ReturnType<typeof captureBoardCardFinalizeSnapshot>;
-  } | null>(null);
-  const boardSlamTimers = useRef<Map<string, number>>(new Map());
   const { hiddenCoreCells } = useBakuCorePresentation();
 
   const zoneState = match
@@ -753,64 +727,6 @@ export function GameScreen({
       },
     }
     : zoneCounts;
-
-  useLayoutEffect(() => {
-    const clearSlamPresentation = () => {
-      for (const timeout of boardSlamTimers.current.values()) {
-        window.clearTimeout(timeout);
-      }
-      boardSlamTimers.current.clear();
-      setSlammingCardIds(new Set());
-    };
-
-    if (!match) {
-      previousBoardSnapshot.current = null;
-      clearSlamPresentation();
-      return;
-    }
-
-    const viewerId = playerId ?? match.players[0]?.id ?? "";
-    const previous = previousBoardSnapshot.current;
-    const snapshot = captureBoardCardFinalizeSnapshot(zoneState);
-    previousBoardSnapshot.current = { matchId: match.id, viewerId, snapshot };
-
-    if (!previous || previous.matchId !== match.id || previous.viewerId !== viewerId) {
-      clearSlamPresentation();
-      return;
-    }
-
-    const transitions = boardCardFinalizeTransitions(previous.snapshot, zoneState);
-    if (!transitions.length) return;
-    const incomingIds = new Set(transitions.map((transition) => transition.cardId));
-
-    setSlammingCardIds((current) => {
-      const next = new Set(current);
-      for (const cardId of incomingIds) next.add(cardId);
-      return next;
-    });
-
-    for (const cardId of incomingIds) {
-      const previousTimeout = boardSlamTimers.current.get(cardId);
-      if (previousTimeout !== undefined) window.clearTimeout(previousTimeout);
-      const timeout = window.setTimeout(() => {
-        boardSlamTimers.current.delete(cardId);
-        setSlammingCardIds((current) => {
-          if (!current.has(cardId)) return current;
-          const next = new Set(current);
-          next.delete(cardId);
-          return next;
-        });
-      }, BOARD_CARD_SLAM_MS);
-      boardSlamTimers.current.set(cardId, timeout);
-    }
-  }, [match, playerId, zoneState]);
-
-  useEffect(() => () => {
-    for (const timeout of boardSlamTimers.current.values()) {
-      window.clearTimeout(timeout);
-    }
-    boardSlamTimers.current.clear();
-  }, []);
 
   useLayoutEffect(() => {
     setEnergyRevealClock(Date.now());
@@ -910,7 +826,6 @@ export function GameScreen({
             state={zoneState.opponent}
             coreZones={heldCoreZones.opponent}
             energy={energyState.opponent}
-            slammingCardIds={slammingCardIds}
             revealEnergyFaces={revealOpponentAiCards}
             openDiscardOwner={openDiscardOwner}
             onOpenDiscard={openDiscard}
@@ -921,7 +836,6 @@ export function GameScreen({
             state={zoneState.player}
             coreZones={heldCoreZones.player}
             energy={energyState.player}
-            slammingCardIds={slammingCardIds}
             pendingEnergyCardId={pendingEnergyCardId}
             onTapEnergyCard={tapEnergy}
             canTapEnergyCard={(cardId) => energyCardCanTap(match, playerId, cardId)}

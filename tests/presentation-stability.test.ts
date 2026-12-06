@@ -6,28 +6,14 @@ import test from "node:test";
 // representation from disappearing before its animated replacement is ready.
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("card flights prepare assets and use an overlap handoff instead of blank frames", () => {
-  for (const name of ["DrawAnimationLayer", "DiscardFlipAnimationLayer"]) {
-    const source = read(`components/game-screen-v2/${name}.tsx`);
-    const css = read(`components/game-screen-v2/${name}.module.css`);
-    assert.match(source, /prepareAnimationAssets/);
-    assert.match(source, /phase: "prepared"/);
-    assert.match(source, /phase: "running"/);
-    assert.match(source, /phase: "settling"/);
-    assert.doesNotMatch(css, /animation-play-state:\s*paused/);
-    assert.match(css, /will-change:\s*transform, opacity/);
-  }
-});
-
-test("automatic turn draws publish one draw per version so draw flights stay observable", () => {
-  const client = read("components/game-screen-v2/GameplayClient.tsx");
-  const drawLayer = read("components/game-screen-v2/DrawAnimationLayer.tsx");
-  const continuity = read("components/game-screen-v2/presentationContinuity.ts");
-
-  assert.doesNotMatch(client, /dispatchLocalGameAction\(next, trainingBot\.id, "draw"\)/);
-  assert.match(client, /The Training AI[\s\S]*dedicated action loop[\s\S]*deck-to-hand animation/);
-  assert.match(drawLayer, /isLiveMatchTransition\(previous, match, document\.visibilityState\)/);
-  assert.match(continuity, /current\.version === previous\.version \+ 1/);
+test("card motion has bounded resource ownership and independent completion",()=>{
+  const source=read("components/game-screen-v2/animation/GameplayAnimationProvider.tsx");
+  assert.match(source,/scheduler\.advance/);
+  assert.match(source,/watchdog/);
+  assert.match(source,/leases\.clear/);
+  assert.doesNotMatch(source,/onAnimationEnd/);
+  const continuity=read("components/game-screen-v2/presentationContinuity.ts");
+  assert.match(continuity,/current\.version === previous\.version \+ 1/);
 });
 
 test("settings split Video and Audio controls while match Settings stays gameplay-only", () => {
@@ -217,20 +203,12 @@ test("Training AI worker failures are bounded and recover across match steps", (
   assert.match(readiness, /match\.phase === "damage"[\s\S]*type: "PLAY_DAMAGE_FLIP"/);
 });
 
-test("Energy zones show total cards and stage a white-light Energize arrival", () => {
-  const screen = read("components/game-screen-v2/GameScreen.tsx");
-  const client = read("components/game-screen-v2/GameplayClient.tsx");
-  const layer = read("components/game-screen-v2/EnergyArrivalLayer.tsx");
-  const css = read("components/game-screen-v2/GameScreen.module.css");
-  assert.match(screen, /\{safeCardCount\(energy\.cards\.length\)\}/);
-  assert.match(client, /<EnergyArrivalLayer/);
-  assert.match(layer, /energizeTransitions/);
-  assert.match(layer, /dataset\.energizing = "true"/);
-  assert.match(css, /@keyframes energy-zone-light-frame/);
-  assert.match(css, /@keyframes energy-card-materialize/);
-  assert.match(css, /@keyframes energy-lightning-flash/);
-  assert.match(css, /@keyframes energy-lightning-bolt/);
-  assert.match(css, /prefers-reduced-motion[\s\S]*energyZone\[data-energizing/);
+test("Energy count is authoritative and arrival uses the shared movement runtime",()=>{
+  const screen=read("components/game-screen-v2/GameScreen.tsx");
+  const movement=read("components/game-screen-v2/animation/events/cardMovement.ts");
+  assert.match(screen,/\{safeCardCount\(energy\.cards\.length\)\}/);
+  assert.match(movement,/to==="energy"/);
+  assert.doesNotMatch(read("components/game-screen-v2/GameScreen.module.css"),/data-energizing/);
 });
 
 test("board target choices use the existing Tips and Action HUDs with accessible Character Cards", () => {

@@ -11,9 +11,7 @@ import { BakuCoreLayer } from "../game-screen-v2/BakuCoreLayer";
 import { BakuCorePresentationProvider } from "../game-screen-v2/BakuCorePresentation";
 import { BrawlExperienceLayer } from "../game-screen-v2/BrawlExperienceLayer";
 import { CardHandLayer } from "../game-screen-v2/CardHandLayer";
-import { DiscardFlipAnimationLayer } from "../game-screen-v2/DiscardFlipAnimationLayer";
-import { DrawAnimationLayer } from "../game-screen-v2/DrawAnimationLayer";
-import { EnergyArrivalLayer } from "../game-screen-v2/EnergyArrivalLayer";
+import { GameplayAnimationProvider } from "../game-screen-v2/animation/GameplayAnimationProvider";
 import { GameScreen } from "../game-screen-v2/GameScreen";
 import { GameplayCardPresentationLayer } from "../game-screen-v2/GameplayCardPresentationLayer";
 
@@ -37,7 +35,6 @@ export function ReplayBattlefield({
   playerId,
   playbackRate,
   presentationEpoch,
-  portalRoot,
   onRollPresentationStart,
   onRollPresentationEnd,
 }: ReplayBattlefieldProps) {
@@ -51,6 +48,7 @@ export function ReplayBattlefield({
       onRollPresentationStart={onRollPresentationStart}
       onRollPresentationEnd={onRollPresentationEnd}
     >
+      <GameplayAnimationProvider match={match} playerId={playerId} mode="replay" rate={playbackRate}>
       <GameScreen
         match={match}
         playerId={playerId}
@@ -64,29 +62,10 @@ export function ReplayBattlefield({
         presentationRate={playbackRate}
       />
       <CardHandLayer match={match} playerId={playerId} revealOpponentCards />
-      <EnergyArrivalLayer
-        match={match}
-        playerId={playerId}
-        presentationRate={playbackRate}
-      />
       <GameplayCardPresentationLayer
         match={match}
         playerId={playerId}
         presentationMode="replay"
-      />
-      <DrawAnimationLayer
-        match={match}
-        playerId={playerId}
-        presentationMode="replay"
-        playbackRate={playbackRate}
-        portalRoot={portalRoot}
-      />
-      <DiscardFlipAnimationLayer
-        match={match}
-        playerId={playerId}
-        presentationMode="replay"
-        playbackRate={playbackRate}
-        portalRoot={portalRoot}
       />
       <BrawlExperienceLayer
         match={match}
@@ -99,6 +78,7 @@ export function ReplayBattlefield({
         presentationMode="replay"
         playbackRate={playbackRate}
       />
+      </GameplayAnimationProvider>
     </BakuCorePresentationProvider>
   );
 }

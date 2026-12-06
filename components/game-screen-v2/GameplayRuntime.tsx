@@ -9,8 +9,7 @@ import { AlternateWinPresentationLayer } from "./AlternateWinPresentationLayer";
 import { BrawlExperienceLayer } from "./BrawlExperienceLayer";
 import { ChoiceQueueLayer } from "./ChoiceQueueLayer";
 import { DeckInspectionLayer } from "./DeckInspectionLayer";
-import { DiscardFlipAnimationLayer } from "./DiscardFlipAnimationLayer";
-import { DrawAnimationLayer } from "./DrawAnimationLayer";
+import { LiveGameplayAnimationProvider } from "./animation/GameplayAnimationProvider";
 import { GameplayCardPresentationLayer } from "./GameplayCardPresentationLayer";
 import { GameplaySoundLayer } from "./GameplaySoundLayer";
 import { MatchStateCoordinator } from "./MatchStateCoordinator";
@@ -25,18 +24,18 @@ import { ViewportStabilityGuard } from "./ViewportStabilityGuard";
 export function GameplayRuntime() {
   return (
     <BakuCorePresentationProvider>
+      <LiveGameplayAnimationProvider>
       <MatchStateCoordinator>
         <ViewportStabilityGuard />
         <GameplayClient />
         <GameplayCardPresentationLayer />
-        <DrawAnimationLayer />
-        <DiscardFlipAnimationLayer />
         <BrawlExperienceLayer />
         <AlternateWinPresentationLayer />
         <DeckInspectionLayer />
         <ChoiceQueueLayer />
         <GameplaySoundLayer />
       </MatchStateCoordinator>
+      </LiveGameplayAnimationProvider>
     </BakuCorePresentationProvider>
   );
 }

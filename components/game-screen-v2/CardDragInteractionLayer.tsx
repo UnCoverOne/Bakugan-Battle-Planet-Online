@@ -13,6 +13,7 @@ import {
   type DragPoint,type DropRect,type HandDragIdentity,type HandDropAction,type HandDropTarget,
 } from "./cardDragState";
 import styles from "./CardDragInteractionLayer.module.css";
+import {useGameplayAnimation} from "./animation/GameplayAnimationProvider";
 
 const BOARD_SELECTOR='[data-gameplay-surface="true"]';
 const HAND_SOURCE_SELECTOR='[data-zone-kind="hand"][data-zone-owner="player"] [data-hand-drag-source="true"]';
@@ -68,6 +69,7 @@ function hoveredTarget(geometry:NonNullable<ReturnType<typeof measureTargets>>,p
  * per-frame React updates are local to this presentation layer. */
 export function CardDragInteractionLayer(props:Props){
   const reducedMotion=useReducedMotion();
+  const animation=useGameplayAnimation();
   const latest=useRef({...props,reducedMotion});
   latest.current={...props,reducedMotion};
   const gesture=useRef<Gesture|null>(null);
@@ -181,11 +183,13 @@ export function CardDragInteractionLayer(props:Props){
       event.preventDefault();
       const geometry=valid(current)?measureTargets(current.actions):null;
       const action=geometry?hoveredTarget(geometry,{x:event.clientX,y:event.clientY}):null;
+      if(action)animation.rememberDragOrigin({matchId:current.identity.matchId,gameNumber:current.identity.gameNumber,version:current.identity.version,cardId:current.identity.cardId,rect:{left:event.clientX+current.offset.x-current.width/2,top:event.clientY+current.offset.y-current.height/2,width:current.width,height:current.height,rotation:0}});
       finish(current,!action&&Boolean(geometry));
       if(action){
         // Revalidation and command locking also happen in the shared gameplay
         // handler. Never move a card in local state optimistically.
         void latest.current.onDrop(current.identity,action,current.generation).catch(cause=>{
+          animation.forgetDragOrigin(current.identity.cardId);
           if(alive&&current.generation===matchRuntimeGeneration())latest.current.onError(cause instanceof Error?cause.message:"The card action could not be completed.");
         });
       }
@@ -227,7 +231,7 @@ export function CardDragInteractionLayer(props:Props){
       window.removeEventListener("blur",cancel);window.removeEventListener("resize",resize);
       window.visualViewport?.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility);
     };
-  },[]);
+  },[animation]);
 
   if(!view||typeof document==="undefined")return null;
   return createPortal(<div className={styles.overlay} data-hand-drag-overlay="true" aria-hidden="true">

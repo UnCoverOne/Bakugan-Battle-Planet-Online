@@ -44,7 +44,6 @@ import { CoinFlipLayer } from "./CoinFlipLayer";
 import { CorePlacementLayer } from "./CorePlacementLayer";
 import { DamageStepLayer } from "./DamageStepLayer";
 import { EnergyAffordabilityLayer } from "./EnergyAffordabilityLayer";
-import { EnergyArrivalLayer } from "./EnergyArrivalLayer";
 import { GameMenuHud } from "./GameMenuHud";
 import { MatchCommunicationLayer } from "./MatchCommunicationLayer";
 import hudLayout from "./PersistentGameplayHud.module.css";
@@ -1133,10 +1132,6 @@ export function GameplayClient() {
           onDrawCard={completed||rollPresentationPending||commandPending||dragActive ? undefined : drawCard}
           onTapEnergyCard={completed||rollPresentationPending||commandPending||dragActive ? undefined : tapEnergy}
           onPlayDiscard={completed||rollPresentationPending||commandPending||dragActive?undefined:async id=>{await submitMatchAction("prepare-play",{cardId:id,choices:{}});}}
-        />
-        <EnergyArrivalLayer
-          match={storedState.match}
-          playerId={storedState.playerId}
         />
         <SelectionInteractionLayer
           match={storedState.match}

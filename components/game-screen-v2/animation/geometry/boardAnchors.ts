@@ -1,0 +1,85 @@
+import type {CardAnchor} from "../events/cardMovement";
+export type MotionRect={left:number;top:number;width:number;height:number;rotation:number};
+export type ResolvedAnchor={rect:MotionRect;element:HTMLElement|null};
+export type AnchorSnapshot=Map<string,MotionRect>;
+const esc=(value:string)=>CSS.escape(value);
+export const anchorKey=(anchor:CardAnchor)=>JSON.stringify([anchor.ownerId,anchor.zone,anchor.cardId??null,anchor.slot??null,anchor.effectId??null,anchor.index??null]);
+function rect(element:Element,rotation=0):MotionRect|null{
+  const {left,top,width,height}=element.getBoundingClientRect();
+  return width>0&&height>0&&[left,top,width,height].every(Number.isFinite)?{left,top,width,height,rotation}:null;
+}
+function find(root:ParentNode,selector:string){return root.querySelector<HTMLElement>(selector);}
+function idSelector(id:string){return '[data-card-id="'+esc(id)+'"]';}
+function fitted(box:MotionRect,rotation:number):MotionRect{
+  const width=Math.min(box.width,box.height*5/7),height=width*7/5;
+  return {left:box.left+(box.width-width)/2,top:box.top+(box.height-height)/2,width,height,rotation};
+}
+/** Resolve via existing semantic DOM markers, scoped to the active battlefield.
+ * Hands and Batch are portals outside the board, but only one battlefield is mounted. */
+export function resolveAnchor(anchor:CardAnchor,viewerId:string,root:ParentNode=document):ResolvedAnchor|null{
+  const owner=anchor.ownerId===viewerId?"player":"opponent";
+  const board=find(root,'[data-gameplay-surface="true"]');
+  if(!board)return null;
+  let zone:HTMLElement|null=null,element:HTMLElement|null=null;
+  const selector=anchor.cardId?idSelector(anchor.cardId):null;
+  switch(anchor.zone){
+    case "hand":{
+      zone=find(root,`[data-zone-kind="hand"][data-zone-owner="${owner}"]`);
+      const cards=zone?Array.from(zone.querySelectorAll<HTMLElement>("li")):[];
+      element=(selector&&zone?find(zone,selector):null)??(anchor.index!==undefined?cards[anchor.index]??null:null);
+      const surface=element?.querySelector<HTMLElement>("[data-hand-card-surface]")??element?.firstElementChild;
+      const bounds=surface?rect(surface,owner==="opponent"?180:0):null;
+      return bounds?{rect:fitted(bounds,bounds.rotation),element}:null;
+    }
+    case "batch":{
+      zone=find(root,'[data-batch-presentation="true"]');
+      element=zone&&anchor.effectId?find(zone,`[data-rule-object-id="${esc(anchor.effectId)}"]`):null;
+      const bounds=element?rect(element):null;
+      return bounds?{rect:fitted(bounds,0),element}:null;
+    }
+    case "evo":
+    case "gear":{
+      const character=find(board,`[data-zone-id="${owner}-character-card-${anchor.slot}"]`);
+      zone=anchor.zone==="gear"?character?.parentElement?.querySelector<HTMLElement>('[data-zone-kind="baku-gear"]')??null:character;
+      element=zone&&selector?find(zone,selector):null;
+      break;
+    }
+    default:{
+      const name=anchor.zone==="discard"?"discard-pile":anchor.zone;
+      zone=find(board,`[data-zone-id="${owner}-${name}"]`);
+      if(anchor.zone==="deck"){element=null;break;}
+      if(anchor.zone==="discard"){element=zone?.dataset.cardId===anchor.cardId?find(zone,"img"):null;break;}
+      element=zone&&selector?find(zone,selector):null;
+    }
+  }
+  if(!zone)return null;
+  // Do not conceal a generic zone, only an exact card representation.
+  const bounds=rect(element??zone,owner==="opponent"?180:0);
+  return bounds?{rect:fitted(bounds,bounds.rotation),element}:null;
+}
+export function lookupOrigin(snapshot:AnchorSnapshot,anchor:CardAnchor){
+  return snapshot.get(anchorKey(anchor))??snapshot.get(anchorKey({...anchor,cardId:undefined,index:undefined}))??
+    snapshot.get(anchorKey({...anchor,cardId:undefined}));
+}
+export function rememberAnchor(snapshot:AnchorSnapshot,anchor:CardAnchor,viewerId:string){
+  const resolved=resolveAnchor(anchor,viewerId);if(resolved)snapshot.set(anchorKey(anchor),resolved.rect);
+}
+/** Capture every possible physical source before authoritative state removes it.
+ * Store only geometry, never artwork or DOM nodes. */
+export function captureBoardAnchors(match:import("../../../../lib/game").MatchState,viewerId:string):AnchorSnapshot{
+  const snapshot:AnchorSnapshot=new Map();
+  for(const player of match.players){
+    const ownerId=player.id;
+    for(const zone of ["deck","discard","energy","hero"] as const)rememberAnchor(snapshot,{ownerId,zone},viewerId);
+    for(const [zone,cards] of [["hand",player.hand],["energy",player.energyZone],["discard",player.discard],["hero",player.heroes]] as const){
+      cards.forEach((card,index)=>{rememberAnchor(snapshot,{ownerId,zone,cardId:card.id,index},viewerId);
+        if(zone==="hand")rememberAnchor(snapshot,{ownerId,zone,index},viewerId);});
+    }
+    player.bakugan.forEach((bakugan,index)=>{
+      for(const [zone,cards] of [["evo",bakugan.evoStack],["gear",bakugan.bakuGear??[]]] as const)
+        cards.forEach((card,i)=>rememberAnchor(snapshot,{ownerId,zone,cardId:card.id,index:i,slot:index+1},viewerId));
+    });
+  }
+  for(const effect of match.batch)if(effect.kind==="card")rememberAnchor(snapshot,{ownerId:effect.controllerId,zone:"batch",cardId:effect.card.id,effectId:effect.id},viewerId);
+  return snapshot;
+}

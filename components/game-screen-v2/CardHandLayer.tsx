@@ -347,7 +347,7 @@ function OpponentHand({
               title={faceUp ? card?.displayName || card?.name : undefined}
               key={faceUp ? card!.id : `opponent-hidden-card-${index}`}
             >
-              <div className={styles.handCardSurface}>
+              <div className={styles.handCardSurface} data-hand-card-surface="true">
                 <ResponsiveCardImage
                   className={`${styles.handCardImage} ${faceUp ? "" : styles.opponentCardBack}`}
                   src={faceUp ? card!.art : CARD_BACK_ART}

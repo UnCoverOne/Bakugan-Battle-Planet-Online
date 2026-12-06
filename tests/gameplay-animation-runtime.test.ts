@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {AnimationScheduler} from "../components/game-screen-v2/animation/core/scheduler";
+import {VisibilityLeases} from "../components/game-screen-v2/animation/core/visibilityLeases";
+import {cardMovements} from "../components/game-screen-v2/animation/events/cardMovement";
+import {flightPose} from "../components/game-screen-v2/animation/primitives/cardFlight";
+import type {GameCard,MatchState} from "../lib/game";
+const job=(id:string,resource:string,settle:(reason:string)=>void,duration=400)=>({id,resource,duration,payload:id,settle});
+test("clock preserves remaining progress across speed and pause changes",()=>{
+  const s=new AnimationScheduler<string>();const reasons:string[]=[];
+  s.advance(0);s.add(job("a","card",r=>reasons.push(r)));
+  s.advance(100);assert.equal(s.frames()[0].progress,.25);
+  s.setRate(2,100);s.advance(150);assert.equal(s.frames()[0].progress,.5);
+  s.setPaused(true,150);s.advance(900);assert.equal(s.frames()[0].progress,.5);
+  s.setPaused(false,900);s.advance(1000);assert.deepEqual(reasons,["complete"]);assert.equal(s.active,false);
+});
+test("same resource supersedes, independent objects run in parallel, budget and reset settle once",()=>{
+  const s=new AnimationScheduler<string>(2);const reasons:string[]=[];
+  s.advance(0);s.add(job("a","one",r=>reasons.push("a:"+r)));s.add(job("b","two",r=>reasons.push("b:"+r)));
+  s.add(job("c","one",r=>reasons.push("c:"+r)));assert.equal(s.frames().length,2);
+  s.add(job("d","three",r=>reasons.push("d:"+r)));s.reset(10);s.cancelAll();
+  assert.deepEqual(reasons,["a:superseded","d:budget","b:cancelled","c:cancelled"]);
+});
+test("visibility leases preserve prior inert state and release exactly once",()=>{
+  const el={dataset:{},inert:false} as HTMLElement;
+  const leases=new VisibilityLeases(),a=leases.acquire(el),b=leases.acquire(el);
+  assert.equal(el.inert,true);a();a();assert.equal(el.inert,true);b();assert.equal(el.inert,false);
+  el.inert=true;leases.acquire(el);leases.clear();assert.equal(el.inert,true);assert.equal(el.dataset.animationOwned,undefined);
+});
+const card=(id:string):GameCard=>({id,catalogId:id,art:"/assets/cards/"+id+".png",type:"Action"} as GameCard);
+function state(version:number):MatchState{
+  return {id:"match",gameNumber:1,version,players:[{id:"local",deck:2,deckCards:[card("a"),card("b")],hand:[],energyZone:[],discard:[],heroes:[],bakugan:[]},{id:"remote",deck:2,deckCards:[card("secret")],hand:[],energyZone:[],discard:[],heroes:[],bakugan:[]}],batch:[]} as unknown as MatchState;
+}
+test("draw, energize and deck discard use shared movement with private faces protected",()=>{
+  const before=state(1),draw=structuredClone(before);draw.version=2;
+  draw.players[0].hand.push(draw.players[0].deckCards.shift()!);draw.players[0].deck--;
+  draw.players[1].hand.push(draw.players[1].deckCards.shift()!);draw.players[1].deck--;
+  const moves=cardMovements(before,draw,"local");
+  assert.equal(moves.length,2);assert.equal(moves[0].sourceFace,null);assert.ok(moves[0].destinationFace);
+  assert.equal(moves[1].destinationFace,null);
+  const energy=structuredClone(draw);energy.version=3;energy.players[0].energyZone.push(energy.players[0].hand.shift()!);
+  const e=cardMovements(draw,energy,"local")[0];assert.equal(e.to.zone,"energy");assert.equal(e.destinationFace,null);
+  const discard=structuredClone(energy);discard.version=4;discard.players[0].discard.push(discard.players[0].deckCards.shift()!);discard.players[0].deck--;
+  const d=cardMovements(energy,discard,"local")[0];assert.equal(d.from.zone,"deck");assert.equal(d.to.zone,"discard");assert.ok(d.destinationFace);
+  assert.deepEqual(cardMovements(before,discard,"local"),[]);
+});
+test("redacted deck movement uses counts, not private card identity; stale publications do not animate",()=>{
+  const before=state(1);before.players[1].deckCards=[];
+  const after=structuredClone(before);after.version=2;after.players[1].deck--;after.players[1].hand=[card("hidden-slot")];
+  const moves=cardMovements(before,after,"local");assert.equal(moves.length,1);assert.equal(moves[0].from.zone,"deck");assert.equal(moves[0].destinationFace,null);
+  after.gameNumber=2;assert.deepEqual(cardMovements(before,after,"local"),[]);
+});
+test("flight interpolation starts and ends at exact geometry with a midpoint flip",()=>{
+  const before=state(1),after=structuredClone(before);after.version=2;after.players[0].hand.push(after.players[0].deckCards.shift()!);after.players[0].deck--;
+  const movement=cardMovements(before,after,"local")[0];
+  const f={movement,from:{left:0,top:0,width:50,height:70,rotation:0},to:{left:100,top:200,width:60,height:84,rotation:0}};
+  assert.equal(flightPose(f,0).x,0);assert.equal(flightPose(f,1).x,100);assert.equal(flightPose(f,1).y,200);
+  assert.ok(flightPose(f,.5).flipScale<.1);
+});
