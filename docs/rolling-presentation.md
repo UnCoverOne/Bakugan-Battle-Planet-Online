@@ -4,3 +4,5 @@ The playmat is never dimmed or resized. The trace is an SVG trajectory using the
 The live presentation record is keyed by match/player; legacy dismissed records are treated as settled. The current reroll participants alone are presented and transferred. Uncollected Cores remain on the matrix. Replay seeking mounts a settled snapshot; adjacent playback animates a new result.
 
 The first resolved snapshot supplies the rolling identity and result, while current attachments determine transfer destinations. The HUD, effect choices and match-end window defer new gameplay actions until settling; Chat, Event Log and match utilities remain available. Exact ownership colours are applied to the trace and panel accent; opposing title text is mixed with the standard text token for contrast. Focused checks run with `npm run test:rolling-presentation` and in the existing preview CI suite.
+
+The shared Gameplay Animation Runtime owns the roll timeline and all trace, result and transfer progress. No independent roll stage timer or CSS animation clock remains. The semantic roll provider preserves the existing rules-facing handover and replay callbacks.

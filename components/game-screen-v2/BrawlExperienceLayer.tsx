@@ -19,7 +19,7 @@ export function BrawlExperienceLayer({match:replayMatch,playerId:replayPlayerId,
   const rate=presentationMode==="replay"?Math.max(.25,Math.min(4,playbackRate||1)):1;
   return <>
     <BrawlScoreboard match={match} playerId={playerId} rollPresentationPending={rollPresentationPending} presentationMode={presentationMode}/>
-    <BatchPresentation key={match.id+":"+match.gameNumber+":"+presentationMode} match={match} playerId={playerId} presentationMode={presentationMode} playbackRate={rate}/>
+    <BatchPresentation key={match.id+":"+match.gameNumber+":"+presentationMode} match={match} playerId={playerId} presentationMode={presentationMode}/>
     <TargetObservationLayer match={match} mode={presentationMode} playbackRate={rate}/>
   </>;
 }

@@ -74,3 +74,37 @@ test("hidden position IDs cannot animate as actual physical instances across zon
   const move=cardMovements(before,after,"local")[0];
   assert.equal(move.from.zone,"hand");assert.equal(move.to.zone,"energy");assert.equal(move.destinationFace,null);
 });
+
+import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/animation/core/motionRuntime";
+import {rollPresentationDuration,rollPresentationStage} from "../components/game-screen-v2/bakuCorePresentationState";
+function fakeDriver(){
+  let now=0,id=0;const frames=new Map<number,(time:number)=>void>(),timers=new Map<number,{callback:()=>void;at:number}>();
+  const driver:MotionDriver={now:()=>now,request:callback=>{frames.set(++id,callback);return id;},cancel:id=>{frames.delete(id);},timeout:(callback,ms)=>{timers.set(++id,{callback,at:now+ms});return id;},clearTimeout:id=>{timers.delete(id);}};
+  return {driver,advance:(time:number,draw=true)=>{now=time;if(draw){const queued=[...frames.values()];frames.clear();queued.forEach(callback=>callback(now));}for(const [id,timer] of [...timers])if(timer.at<=now){timers.delete(id);timer.callback();}},get pending(){return frames.size+timers.size;}};
+}
+test("one motion driver coordinates a card flight, Batch layout and rolling without independent timers",()=>{
+  const fake=fakeDriver(),runtime=new MotionRuntime(fake.driver),progress=new Map<string,number>(),settled:string[]=[];
+  for(const [id,duration] of [["card",400],["batch",180],["roll",3300]] as const)runtime.schedule({id,resource:id,duration,onFrame:p=>progress.set(id,p),onSettle:()=>settled.push(id),essential:id==="roll"});
+  fake.advance(180);assert.deepEqual(settled,["batch"]);assert.equal(progress.get("card"),.45);
+  runtime.configure(2,false);fake.advance(290);assert.deepEqual(settled,["batch","card"]);
+  const before=progress.get("roll");runtime.configure(2,true);fake.advance(1200);assert.equal(progress.get("roll"),before);
+  runtime.configure(2,false);fake.advance(2650);assert.deepEqual(settled,["batch","card","roll"]);assert.equal(fake.pending,0);
+});
+test("watchdog and renderer exceptions cannot strand other motion tasks",()=>{
+  const fake=fakeDriver(),runtime=new MotionRuntime(fake.driver),settled:string[]=[];
+  runtime.schedule({id:"bad",resource:"bad",duration:100,onFrame:()=>{throw Error("renderer");},onSettle:reason=>settled.push(reason)});
+  runtime.schedule({id:"valid",resource:"valid",duration:200,onFrame:()=>undefined,onSettle:reason=>settled.push(reason)});
+  fake.advance(500,false);assert.deepEqual(settled,["cancelled","complete"]);assert.equal(fake.pending,0);
+});
+test("roll duration matches shared clock phases including no-Core and reduced motion",()=>{
+  for(const [cells,reduced,total] of [[["a"],false,3300],[[],false,2650],[["a"],true,1200]] as const){
+    assert.equal(rollPresentationDuration(cells,reduced),total);
+    assert.equal(rollPresentationStage("roll",cells,{signature:"roll",startedAt:0},total,reduced).phase,"settled");
+  }
+});
+test("essential roll can acquire a slot when ordinary motion saturates the budget",()=>{
+  const s=new AnimationScheduler<string>(1),settled:string[]=[];
+  s.advance(0);s.add(job("flight","card",r=>settled.push(r)));
+  assert.equal(s.add({...job("roll","battle",r=>settled.push(r)),essential:true}),true);
+  assert.deepEqual(settled,["budget"]);assert.equal(s.frames()[0].id,"roll");
+});

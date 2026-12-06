@@ -5,11 +5,16 @@ import {BAKUGAN_HEX_CLIP,BAKUGAN_HEX_WIDTH,BAKUGAN_HEX_HEIGHT} from "../../lib/c
 import {CardToken} from "../cards/CardToken";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {useBoardChoiceHud} from "./boardChoiceHud";
+import {useReducedMotion} from "../application/useReducedMotion";
+import {useMotionRuntime} from "./animation/core/useMotionRuntime";
+import {animateElement} from "./animation/primitives/elementMotion";
 import {batchSnapshot,batchDepartures,batchEffectStatus,batchEffectIsPublic,batchTargeting,batchTokenLabel,type BatchSnapshot,type BatchTerminal,type BatchStatus} from "./batchPresentationState";
 import styles from "./BatchPresentation.module.css";
 
 type BatchItem={effect:PendingEffect;status:BatchStatus;terminal:boolean};
-const motionAllowed=()=>!window.matchMedia("(prefers-reduced-motion: reduce)").matches&&!document.documentElement.hasAttribute("data-viewport-changing");
+const BATCH_EXIT_MS=420;
+const BATCH_LAYOUT_MS=180;
+type MotionHandle={cancel:()=>void};
 function Token({item,local,next,blocked,remaining}:{item:BatchItem;local:boolean;next:boolean;blocked:boolean;remaining:number}){
   const {effect,status,terminal}=item;
   const visible=batchEffectIsPublic(effect);
@@ -38,7 +43,9 @@ function Token({item,local,next,blocked,remaining}:{item:BatchItem;local:boolean
   </figure>;
 }
 
-export function BatchPresentation({match,playerId,presentationMode,playbackRate}:{match:MatchState;playerId?:string;presentationMode:"live"|"replay";playbackRate:number}){
+export function BatchPresentation({match,playerId,presentationMode}:{match:MatchState;playerId?:string;presentationMode:"live"|"replay"}){
+  const runtime=useMotionRuntime(),reduced=useReducedMotion();
+  const motionAllowed=!reduced&&(typeof document==="undefined"||!document.documentElement.hasAttribute("data-viewport-changing"));
   const localId=playerId??match.players[0]?.id;
   const boardChoice=useBoardChoiceHud();
   const activeKind=boardChoice?.matchId===match.id&&boardChoice.playerId===localId?boardChoice.targetKind:undefined;
@@ -51,40 +58,47 @@ export function BatchPresentation({match,playerId,presentationMode,playbackRate}
   const root=useRef<HTMLElement>(null);
   const oldRects=useRef(new Map<string,DOMRect>());
   const pendingEntries=useRef(new Set<string>());
-  const timers=useRef(new Map<string,number>());
-  const running=useRef(new Map<string,Animation>());
+  const exitsRunning=useRef(new Map<string,MotionHandle>());
+  const running=useRef(new Map<string,MotionHandle>());
+  const layoutGeneration=useRef(0);
   const lastLayout=useRef("");
   const firstRender=useRef(true);
   const snapshot=batchSnapshot(match);
   const live=snapshot.effects;
   const effectiveCollapsed=collapsed&&targeting!=="batch";
   const prevSnapshot=previous.current;
-  const forward=Boolean(prevSnapshot&&snapshot.version>prevSnapshot.version&&(presentationMode!=="replay"||snapshot.version===prevSnapshot.version+1));
-  const newExits=prevSnapshot?batchDepartures(prevSnapshot,snapshot,presentationMode):[];
+  const forward=Boolean(prevSnapshot&&snapshot.version===prevSnapshot.version+1);
+  const newExits=prevSnapshot&&forward?batchDepartures(prevSnapshot,snapshot,presentationMode):[];
   // Match snapshots, not DOM removals, determine the transition. Do not animate
   // the initial mount, backward seeks, undo or unknown legacy outcomes.
   useLayoutEffect(()=>{
     const prev=previous.current;previous.current=snapshot;
     if(!prev||prev.scope!==snapshot.scope){pendingEntries.current.clear();return;}
     if(snapshot.version===prev.version)return;
-    const forward=snapshot.version>prev.version&&(presentationMode!=="replay"||snapshot.version===prev.version+1);
+    const forward=snapshot.version===prev.version+1;
     if(!forward){
       pendingEntries.current.clear();
-      for(const timer of timers.current.values())clearTimeout(timer);
-      timers.current.clear();setDepartures([]);return;
+      for(const item of [...exitsRunning.current.values()])item.cancel();
+      exitsRunning.current.clear();setDepartures([]);return;
     }
     const before=new Set(prev.effects.map(e=>e.id)),now=new Set(live.map(e=>e.id));
-    pendingEntries.current=new Set(live.filter(e=>!before.has(e.id)).map(e=>e.id));
+    // Physical card arrivals already use the shared flight renderer.
+    pendingEntries.current=new Set(live.filter(e=>!before.has(e.id)&&(e.kind!=="card"||!batchEffectIsPublic(e))).map(e=>e.id));
     const completed=batchDepartures(prev,snapshot,presentationMode);
-    for(const exit of completed){
-      const existing=timers.current.get(exit.id);if(existing)clearTimeout(existing);
-      timers.current.set(exit.id,window.setTimeout(()=>{
-        timers.current.delete(exit.id);setDepartures(items=>items.filter(item=>item.id!==exit.id));
-      },motionAllowed()?420/playbackRate:100));
-    }
     setDepartures(items=>[...items.filter(e=>!now.has(e.id)&&!completed.some(c=>c.id===e.id)),...completed]);
-  },[match,presentationMode,playbackRate]);
-  useLayoutEffect(()=>()=>{for(const t of timers.current.values())clearTimeout(t);for(const anim of running.current.values())anim.cancel();timers.current.clear();running.current.clear();},[]);
+    for(const exit of completed){
+      exitsRunning.current.get(exit.id)?.cancel();
+      const handle:MotionHandle={cancel:()=>undefined};
+      exitsRunning.current.set(exit.id,handle);
+      handle.cancel=runtime.schedule({id:`batch-exit:${snapshot.scope}:${exit.logId}`,resource:`batch-exit:${snapshot.scope}:${exit.id}`,duration:motionAllowed?BATCH_EXIT_MS:100,
+        onFrame:progress=>{
+          const token=scroller.current?.querySelector<HTMLElement>(`[data-batch-layout-id="${CSS.escape(exit.id)}"] [data-batch-terminal="true"]`);
+          token?.style.setProperty("--batch-progress",String(motionAllowed?progress:0));
+        },onSettle:()=>{if(exitsRunning.current.get(exit.id)===handle){exitsRunning.current.delete(exit.id);setDepartures(items=>items.filter(item=>item.id!==exit.id));}}});
+    }
+  },[match,presentationMode,runtime]);
+  useLayoutEffect(()=>()=>{const exiting=[...exitsRunning.current.values()],moving=[...running.current.values()];exitsRunning.current.clear();running.current.clear();for(const item of [...exiting,...moving])item.cancel();},[runtime]);
+  useLayoutEffect(()=>{if(reduced){for(const item of [...running.current.values(),...exitsRunning.current.values()])item.cancel();}},[reduced]);
   const activeIds=new Set(live.map(e=>e.id));
   const exits=(prevSnapshot&&snapshot.version!==prevSnapshot.version&&!forward?[]:[...departures.filter(e=>!newExits.some(n=>n.id===e.id)),...newExits]).filter(e=>!activeIds.has(e.id));
   const items:BatchItem[]=live.map(effect=>({effect,status:batchEffectStatus(match,effect),terminal:false}));
@@ -109,36 +123,37 @@ export function BatchPresentation({match,playerId,presentationMode,playbackRate}
     if(!effectiveCollapsed&&nextId&&pendingEntries.current.has(nextId))el.scrollLeft=0;
     // Capture final, untransformed positions and do not restart an animation on
     // unrelated match renders (for example during a resolving choice).
-    for(const animation of running.current.values())animation.cancel();
+    const movingRects=new Map(frames.filter(frame=>running.current.has(frame.dataset.batchLayoutId!)).map(frame=>[frame.dataset.batchLayoutId!,frame.getBoundingClientRect()]));
+    for(const item of [...running.current.values()])item.cancel();
     running.current.clear();
     for(const frame of frames){
       const id=frame.dataset.batchLayoutId!,rect=frame.getBoundingClientRect();
       nextRects.set(id,rect);
-      const old=oldRects.current.get(id);
+      const old=movingRects.get(id)??oldRects.current.get(id);
       const entering=pendingEntries.current.has(id);
-      if((!firstRender.current||entering)&&(!switched||entering)&&motionAllowed()&&typeof frame.animate==="function"){
+      if((!firstRender.current||entering)&&(!switched||entering)&&motionAllowed&&typeof frame.animate==="function"){
         const dx=old?old.left-rect.left:0;
         const dy=old?old.top-rect.top:0;
         if(entering||Math.abs(dx)>.5||Math.abs(dy)>.5){
           const local=frame.dataset.owner==="player";
-          const animation=frame.animate(entering
+          const handle:MotionHandle={cancel:()=>undefined};
+          running.current.set(id,handle);
+          handle.cancel=animateElement(runtime,frame,`batch-layout:${snapshot.scope}:${id}:${++layoutGeneration.current}`,`batch-layout:${snapshot.scope}:${id}`,entering
             ?[{transform:`translateY(${local?54:-54}px)`,opacity:0},{transform:"translateY(0)",opacity:1}]
-            :[{transform:`translate(${dx}px,${dy}px)`},{transform:"translate(0,0)"}],
-          {duration:300/playbackRate,easing:"cubic-bezier(.2,.8,.2,1)"});
-          running.current.set(id,animation);
-          animation.onfinish=()=>{if(running.current.get(id)===animation)running.current.delete(id);};
+            :[{transform:`translate(${dx}px,${dy}px)`},{transform:"translate(0,0)"}],BATCH_LAYOUT_MS,
+            ()=>{if(running.current.get(id)===handle)running.current.delete(id);});
         }
       }
     }
     oldRects.current=nextRects;pendingEntries.current.clear();firstRender.current=false;
-  },[layoutSignature,effectiveCollapsed,targeting,playbackRate,nextId]);
+  },[layoutSignature,effectiveCollapsed,targeting,nextId,runtime,motionAllowed]);
   // An inspection focus cannot continue to obstruct a board target.
   useLayoutEffect(()=>{
     if(blocked&&root.current?.contains(document.activeElement)&&document.activeElement instanceof HTMLElement)document.activeElement.blur();
   },[blocked]);
   if(!shown.length)return null;
   return <aside ref={root} id="active-batch-hud" className={styles.batchHud} aria-label={live.length+" effects in the Batch"} data-zone-kind="batch" data-batch-presentation="true" data-batch-pass-through={blocked?"true":undefined} data-collapsed={effectiveCollapsed}
-    style={{"--batch-motion":`${420/playbackRate}ms`,"--batch-hex":BAKUGAN_HEX_CLIP} as CSSProperties}>
+    style={{"--batch-hex":BAKUGAN_HEX_CLIP} as CSSProperties} data-reduced-motion={reduced}>
     <div ref={scroller} id="batch-token-sequence" className={styles.batchRow} aria-label="Resolution order, left to right" role="group">
       {shown.map((item,index)=><Fragment key={item.effect.id}>
         <div className={styles.slot} data-batch-layout-id={item.effect.id} data-owner={item.effect.controllerId===localId?"player":"opponent"}>

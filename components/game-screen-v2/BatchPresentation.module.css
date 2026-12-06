@@ -25,8 +25,8 @@
 .batchEffect[data-status=resolving] .status svg{animation:batch-spin 900ms linear infinite}
 .batchEffect[data-status=negated] .status{color:var(--bb-pyrus-border);border-color:var(--bb-pyrus-border)}
 .batchEffect[data-batch-terminal=true]{pointer-events:none}
-.batchEffect[data-batch-terminal=true][data-status=resolved] .tokenBody{animation:batch-resolved var(--batch-motion,420ms) ease-out both}
-.batchEffect[data-batch-terminal=true][data-status=negated] .tokenBody{animation:batch-negated var(--batch-motion,420ms) ease-out both}
+.batchEffect[data-batch-terminal=true][data-status=resolved] .tokenBody{opacity:calc(1 - var(--batch-progress,0));transform:scale(calc(1 - .7 * var(--batch-progress,0)))}
+.batchEffect[data-batch-terminal=true][data-status=negated] .tokenBody{opacity:calc(1 - var(--batch-progress,0));filter:saturate(calc(1 - var(--batch-progress,0)));transform:scale(calc(1 - .15 * var(--batch-progress,0)))}
 .batchEffect[data-batch-terminal=true][data-status=negated] .tokenBody::after{content:"";position:absolute;left:8%;right:8%;height:3px;top:50%;background:var(--bb-pyrus-border);transform:rotate(-30deg);pointer-events:none}
 .collapse{display:grid;place-items:center;width:44px;height:32px;min-height:32px;border:1px solid var(--bb-border);border-radius:0;background:var(--bb-nav);color:var(--bb-text);cursor:pointer;pointer-events:auto;padding:0}
 .collapse:hover:not(:disabled){background:var(--bb-panel)}
@@ -40,10 +40,10 @@
 .batchHud[data-batch-pass-through=true]{opacity:.18}
 .batchHud[data-batch-pass-through=true],.batchHud[data-batch-pass-through=true] *{pointer-events:none!important}
 @keyframes batch-spin{to{transform:rotate(360deg)}}
-@keyframes batch-resolved{0%{opacity:1;transform:scale(1)}25%{filter:brightness(1.7);transform:scale(1.06)}100%{opacity:0;transform:scale(.3)}}
-@keyframes batch-negated{0%{opacity:1;filter:saturate(1)}30%{filter:saturate(0)}100%{opacity:0;filter:saturate(0);transform:scale(.85)}}
 @media(max-width:760px){.batchHud{max-width:calc(100vw - 20px);--batch-size:clamp(54px,16vw,76px)}.collapse{height:44px}}
 @media(prefers-reduced-motion:reduce){.batchHud{transition:none}.batchEffect .tokenBody,.batchEffect .status svg{animation:none!important}}
 
 .batchEffect[data-choice-target-valid="true"] .frame{background:var(--bb-focus)}
 .batchEffect[data-choice-target-valid="false"]{cursor:default}
+
+.batchHud[data-reduced-motion=true] .status svg{animation:none}

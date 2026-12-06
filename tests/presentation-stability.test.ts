@@ -8,8 +8,9 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 
 test("card motion has bounded resource ownership and independent completion",()=>{
   const source=read("components/game-screen-v2/animation/GameplayAnimationProvider.tsx");
-  assert.match(source,/scheduler\.advance/);
-  assert.match(source,/watchdog/);
+  const driver=read("components/game-screen-v2/animation/core/motionRuntime.ts");
+  assert.match(driver,/scheduler\.advance/);
+  assert.match(driver,/watchdog/);
   assert.match(source,/leases\.clear/);
   assert.doesNotMatch(source,/onAnimationEnd/);
   const continuity=read("components/game-screen-v2/presentationContinuity.ts");
@@ -117,14 +118,12 @@ test("presentation systems discard stale phase callouts and avoid document-wide 
   assert.doesNotMatch(phase, /transitionQueue/);
   assert.match(phase, /seenTransitionSignatures/);
   assert.match(phase, /phaseTransitionShouldPresent/);
-  assert.match(brawl, /resolutionQueue/);
-  assert.match(brawl, /if \(resolvingEffect \|\| effectBurst \|\| !resolutionQueue\.length\) return/);
-  assert.match(brawl, /if \(!effectBurst\) return;/);
+  assert.doesNotMatch(brawl, /resolutionQueue|effectBurst/);
   assert.doesNotMatch(phase, /new MutationObserver/);
   assert.doesNotMatch(cards, /new MutationObserver/);
   assert.doesNotMatch(cores, /new MutationObserver/);
   assert.match(cores, /preparedTransferCells/);
-  assert.match(cores, /data-active=\{active/);
+  assert.match(cores, /useRollVisualElapsed/);
   assert.match(cores, /showTrace/);
   assert.doesNotMatch(cores, /completedTraceSignature|rollTraceVeil|rollTraceGlow/);
 });
