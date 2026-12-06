@@ -36,6 +36,9 @@ import { useAppFields } from "../application/AppProvider";
 import { BakuCoreLayer } from "./BakuCoreLayer";
 import { useBakuCorePresentation } from "./BakuCorePresentation";
 import { CardHandLayer } from "./CardHandLayer";
+import {CardDragInteractionLayer} from "./CardDragInteractionLayer";
+import {handDropActions,handDragIdentityIsCurrent,sameHandDropAction,type HandDragIdentity,type HandDropAction} from "./cardDragState";
+import {useBoardChoiceHud} from "./boardChoiceHud";
 import { CardPreviewLayer } from "./CardPreviewLayer";
 import { CoinFlipLayer } from "./CoinFlipLayer";
 import { CorePlacementLayer } from "./CorePlacementLayer";
@@ -168,6 +171,13 @@ export function GameplayClient() {
   const [selectedCharacterId, setSelectedCharacterId] = useState("");
   const [startupError, setStartupError] = useState("");
   const [resumeEpoch, setResumeEpoch] = useState(0);
+  const [commandPending,setCommandPending]=useState(false);
+  const commandInFlight=useRef(false);
+  const [dragActive,setDragActive]=useState(false);
+  const dragActiveRef=useRef(false);
+  const [dragError,setDragError]=useState("");
+  const boardChoice=useBoardChoiceHud();
+  const onDragActiveChange=useCallback((active:boolean)=>{dragActiveRef.current=active;setDragActive(active);},[]);
   const automaticActionKey = useRef("");
   const automaticPassSchedule = useRef<{ key: string; dueAt: number } | null>(null);
   const botActionKey = useRef("");
@@ -181,6 +191,8 @@ export function GameplayClient() {
     context: OpponentAiWorkerErrorContext;
   }>());
   const { rollPresentationPending } = useBakuCorePresentation();
+  const dragEnabled=storedState.route==="match"&&!rollPresentationPending&&!commandPending&&!boardChoice&&storedState.match?.phase!=="result";
+  useEffect(()=>{setDragError("");},[storedState.match?.id,storedState.match?.version]);
 
   const botWorkerReadyPromise = useRef<Promise<Worker> | null>(null);
   const botWorkerReadyPending = useRef<{
@@ -525,7 +537,9 @@ export function GameplayClient() {
     const actorId = current.playerId ?? match?.players[0]?.id;
     if (!match || !actorId) throw new Error("No active match is available.");
     const generation=matchRuntimeGeneration();
-
+    if(commandInFlight.current)throw new Error("Another gameplay action is already being submitted.");
+    commandInFlight.current=true;setCommandPending(true);
+    try {
     if (!current.online) {
       const next = dispatchLocalGameAction(match, actorId, action, payload);
       // Publish each draw as its own adjacent match version. The Training AI
@@ -551,6 +565,7 @@ export function GameplayClient() {
     if(generation!==matchRuntimeGeneration()||readMatchStore().match?.id!==match.id)throw new Error("Game session changed.");
     if (data.state) publishMatch(data.state);
     if (!response.ok) throw new Error(data.error ?? "The match action could not be completed.");
+    } finally {commandInFlight.current=false;setCommandPending(false);}
   }, [publishMatch]);
 
   const tapEnergy = (cardId: string) => submitMatchAction(
@@ -750,6 +765,7 @@ export function GameplayClient() {
       storedState.route !== "match"
       || !match
       || !actorId
+      || commandPending
       || !["charge", "reset"].includes(match.phase)
       || resetResolutionPending
       || (storedState.online && actorId !== match.startingPlayer)
@@ -772,6 +788,7 @@ export function GameplayClient() {
     storedState.match?.phase,
     storedState.match?.version,
     storedState.match?.deadline,
+    commandPending,
     storedState.match?.batch.length,
     storedState.match?.pendingChoice?.id,
     storedState.match?.triggerOrders.length,
@@ -966,6 +983,7 @@ export function GameplayClient() {
     const actorId = storedState.playerId ?? match?.players[0]?.id;
     if (
       !storedState.automaticDraw
+      || commandPending
       || !match
       || !actorId
       || !drawStepIsPending(match)
@@ -984,6 +1002,7 @@ export function GameplayClient() {
     return () => window.clearTimeout(timeout);
   }, [
     storedState.automaticDraw,
+    commandPending,
     storedState.match?.phase,
     storedState.match?.version,
     storedState.playerId,
@@ -997,6 +1016,7 @@ export function GameplayClient() {
     const actorId = storedState.playerId ?? match?.players[0]?.id;
     const eligible = (
       storedState.automaticPass
+      && !dragActive && !commandPending
       && Boolean(match)
       && Boolean(actorId)
       && !handActionMode
@@ -1015,7 +1035,7 @@ export function GameplayClient() {
     }
     const delay = Math.max(0, automaticPassSchedule.current.dueAt - Date.now());
     const timeout = window.setTimeout(() => {
-      if (automaticActionKey.current === key) return;
+      if (dragActiveRef.current||commandInFlight.current||automaticActionKey.current === key) return;
       automaticActionKey.current = key;
       void passTurn().catch(() => {
         if (automaticActionKey.current === key) automaticActionKey.current = "";
@@ -1024,6 +1044,7 @@ export function GameplayClient() {
     return () => window.clearTimeout(timeout);
   }, [
     storedState.automaticPass,
+    dragActive,commandPending,
     storedState.match?.phase,
     storedState.match?.priority,
     storedState.match?.version,
@@ -1041,6 +1062,19 @@ export function GameplayClient() {
     setSelectedDiscardCardIds([]);
     setSelectedCharacterId("");
   }, []);
+
+  const dropHandCard=async(identity:HandDragIdentity,action:HandDropAction,generation:number)=>{
+    const current=readMatchStore();
+    if(current.route!=="match"||generation!==matchRuntimeGeneration()||rollPresentationPending||boardChoice||commandInFlight.current||
+      !handDragIdentityIsCurrent(identity,current.match,current.playerId)||
+      !handDropActions(current.match,current.playerId,identity.cardId).some(candidate=>sameHandDropAction(candidate,action))) {
+      throw new Error("The card action is no longer available.");
+    }
+    if(action.kind==="play")await playHandCard(identity.cardId,{});
+    else if(action.source==="choice")await discardSelectedCards([identity.cardId]);
+    else await energizeHandCard(identity.cardId);
+    if(generation===matchRuntimeGeneration()){setHandActionMode(null);clearSelections();}
+  };
 
   const toggleHandCardSelection = useCallback((cardId: string) => {
     setSelectedHandCardId((current) => current === cardId ? "" : cardId);
@@ -1096,9 +1130,9 @@ export function GameplayClient() {
           match={storedState.match}
           playerId={storedState.playerId}
           onExit={completed ? undefined : exit}
-          onDrawCard={completed||rollPresentationPending ? undefined : drawCard}
-          onTapEnergyCard={completed||rollPresentationPending ? undefined : tapEnergy}
-          onPlayDiscard={completed||rollPresentationPending?undefined:async id=>{await submitMatchAction("prepare-play",{cardId:id,choices:{}});}}
+          onDrawCard={completed||rollPresentationPending||commandPending||dragActive ? undefined : drawCard}
+          onTapEnergyCard={completed||rollPresentationPending||commandPending||dragActive ? undefined : tapEnergy}
+          onPlayDiscard={completed||rollPresentationPending||commandPending||dragActive?undefined:async id=>{await submitMatchAction("prepare-play",{cardId:id,choices:{}});}}
         />
         <EnergyArrivalLayer
           match={storedState.match}
@@ -1144,6 +1178,8 @@ export function GameplayClient() {
           onSelectCharacter={selectCharacter}
           onExit={matchEnd.reopen}
           resultReady={matchEnd.ready}
+          interactionLocked={dragActive||commandPending}
+          externalActionError={dragError}
           />
         <GameMenuHud
           completed={completed}
@@ -1177,11 +1213,14 @@ export function GameplayClient() {
           match={storedState.match}
           playerId={storedState.playerId}
           actionMode={handActionMode}
+          dragEnabled={dragEnabled}
           selectedCardId={selectedHandCardId}
           selectedDiscardCardIds={selectedDiscardCardIds}
           onCardSelect={toggleHandCardSelection}
           onDiscardCardSelect={toggleDiscardCardSelection}
         />
+        <CardDragInteractionLayer match={storedState.match} playerId={storedState.playerId} enabled={dragEnabled}
+          onActiveChange={onDragActiveChange} onError={setDragError} onDrop={dropHandCard}/>
         <CardPreviewLayer match={storedState.match} />
       </>
     );

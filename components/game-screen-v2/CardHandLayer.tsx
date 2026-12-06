@@ -19,6 +19,7 @@ import {
   type HandActionMode,
 } from "./matchHudState";
 import styles from "./CardHandLayer.module.css";
+import {handDropActions} from "./cardDragState";
 import { LikelyCardImagePreloader, ResponsiveCardImage } from "./ResponsiveCardImage";
 import { useAdministratorAiVisibility } from "../application/useAdministratorAiVisibility";
 
@@ -212,6 +213,7 @@ function PlayerHand({
   selectedDiscardCardIds,
   onCardSelect,
   onDiscardCardSelect,
+  dragEnabled,
 }: {
   cards: readonly GameCard[];
   bounds: HandViewportBounds | null;
@@ -222,6 +224,7 @@ function PlayerHand({
   selectedDiscardCardIds: readonly string[];
   onCardSelect?: (cardId: string) => void;
   onDiscardCardSelect?: (cardId: string) => void;
+  dragEnabled: boolean;
 }) {
   if (!cards.length) return null;
   const layout = handCardLayout(cards.length, bounds?.geometry.spanDegrees);
@@ -253,6 +256,7 @@ function PlayerHand({
         {cards.map((card, index) => {
           const position = layout[index];
           const actionable = handCardIsActionable(match, playerId, card, actionMode);
+          const draggable = dragEnabled && handDropActions(match,playerId,card.id).length>0;
           const selected = actionable && (actionMode === "discard"
             ? selectedDiscardCardIds.includes(card.id)
             : card.id === selectedCardId);
@@ -260,6 +264,7 @@ function PlayerHand({
             <li
               className={`${styles.handCard} ${actionable ? styles.actionableHandCard : ""} ${selected ? styles.selectedHandCard : ""}`}
               data-card-id={card.id}
+              data-hand-drag-source={draggable ? "true" : undefined}
               data-actionable={actionable ? "true" : "false"}
               data-selected={selected ? "true" : "false"}
               style={cardStyle(position.rotationDegrees, position.zIndex, "player")}
@@ -276,7 +281,7 @@ function PlayerHand({
                 : onCardSelect?.(card.id))}
               onKeyDown={(event) => selectWithKeyboard(event, card.id, actionable)}
             >
-              <div className={styles.handCardSurface}>
+              <div className={styles.handCardSurface} data-hand-card-surface="true">
                 <ResponsiveCardImage
                   className={styles.handCardImage}
                   src={card.art}
@@ -367,6 +372,7 @@ export function CardHandLayer({
   selectedCardId = "",
   selectedDiscardCardIds = [],
   revealOpponentCards = false,
+  dragEnabled = false,
   onCardSelect,
   onDiscardCardSelect,
 }: {
@@ -376,6 +382,7 @@ export function CardHandLayer({
   selectedCardId?: string;
   selectedDiscardCardIds?: readonly string[];
   revealOpponentCards?: boolean;
+  dragEnabled?: boolean;
   onCardSelect?: (cardId: string) => void;
   onDiscardCardSelect?: (cardId: string) => void;
 }) {
@@ -418,6 +425,7 @@ export function CardHandLayer({
         match={match}
         playerId={playerId}
         actionMode={effectiveActionMode}
+        dragEnabled={dragEnabled&&!revealOpponentCards}
         selectedCardId={selectedCardId}
         selectedDiscardCardIds={selectedDiscardCardIds}
         onCardSelect={onCardSelect}

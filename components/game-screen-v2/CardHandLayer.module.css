@@ -147,3 +147,8 @@
 
 :global(html:has([data-persistent-gameplay-hud])) .opponentHandLayer{top:max(var(--hud-top-space),var(--hand-anchor-offset))}
 :global(html:has([data-persistent-gameplay-hud])) .playerHandLayer{bottom:max(calc(var(--hud-bottom-space) + var(--hud-context-overflow,0px)),var(--hand-anchor-offset))}
+
+/* Only legal, live hand sources opt out of native touch scrolling. The source
+   keeps its original fan slot throughout the gesture and return animation. */
+.playerHandLayer .handCard[data-hand-drag-source=true]{touch-action:none;cursor:grab;-webkit-touch-callout:none;user-select:none}
+.playerHandLayer .handCard[data-hand-dragging=true] .handCardSurface{opacity:.18}

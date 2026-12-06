@@ -22,3 +22,6 @@
 
 .preview[data-interaction=true]{--preview-card-width:min(calc(280px * var(--preview-scale,1)),calc(var(--preview-available-width,100vw) * .32),calc((100dvh - 2rem) * .7142857))}
 @media(max-width:760px){.preview[data-interaction=true]{--preview-card-width:min(calc(145px * var(--preview-scale,1)),calc(var(--preview-available-width,100vw) * .32),calc((100dvh - 2rem) * .7142857))}}
+
+:global(html[data-card-drag-active=true]) .preview{visibility:hidden!important;pointer-events:none!important}
+:global(html[data-card-drag-active=true]) .preview *{pointer-events:none!important}

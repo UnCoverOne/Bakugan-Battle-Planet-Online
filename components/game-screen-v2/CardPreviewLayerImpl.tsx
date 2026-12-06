@@ -107,6 +107,7 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
   }, [cancelPendingFrame, clearPreview]);
 
   const reconcileTargets = useCallback(() => {
+    if(document.documentElement.dataset.cardDragActive==="true"){pointerElement.current=null;focusElement.current=null;requestPreview(null);return;}
     const unavailable=(element:PreviewElement|null)=>Boolean(element&&(!element.isConnected||element.closest('[data-batch-pass-through="true"],[data-batch-terminal="true"]')));
     if (unavailable(pointerElement.current)) pointerElement.current = null;
     if (unavailable(focusElement.current)) focusElement.current = null;
@@ -126,11 +127,13 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
     const inPreview=(target:EventTarget|null)=>target instanceof Node&&Boolean(previewRef.current?.contains(target));
     const setPointerTarget = (element: PreviewElement | null) => {
       cancelLinger();
+      if(document.documentElement.dataset.cardDragActive==="true")return;
       if (pointerElement.current === element) return;
       pointerElement.current = element;
       reconcileTargets();
     };
     const setFocusTarget = (element: PreviewElement | null) => {
+      if(document.documentElement.dataset.cardDragActive==="true")return;
       if (focusElement.current === element) return;
       focusElement.current = element;
       reconcileTargets();
@@ -146,7 +149,7 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
     const cancelTouchInspect=()=>{if(touchInspectTimer!==null)window.clearTimeout(touchInspectTimer);touchInspectTimer=null;touchOrigin=null;};
     const onTouchMove=(event:PointerEvent)=>{if(touchOrigin&&Math.hypot(event.clientX-touchOrigin.x,event.clientY-touchOrigin.y)>10)cancelTouchInspect();};
     const onPointerDown = (event: PointerEvent) => {
-      if (event.pointerType !== "touch"||inPreview(event.target)) return;
+      if (document.documentElement.dataset.cardDragActive==="true"||event.pointerType !== "touch"||inPreview(event.target)) return;
       cancelTouchInspect();
       const candidate=event.target instanceof Element?event.target.closest("[data-target-candidate]"):null;
       if(candidate){const element=previewElementFromTarget(event.target);setPointerTarget(null);touchOrigin={x:event.clientX,y:event.clientY};if(element)touchInspectTimer=window.setTimeout(()=>{touchInspectTimer=null;setPointerTarget(element);},450);return;}
@@ -155,14 +158,14 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
       setPointerTarget(previewElementFromTarget(event.target));
     };
     const onPointerOver = (event: PointerEvent) => {
-      if (event.pointerType === "touch") return;
+      if (document.documentElement.dataset.cardDragActive==="true"||event.pointerType === "touch") return;
       if(inPreview(event.target)){cancelLinger();return;}
       const next=previewElementFromTarget(event.target);
       if(next)setPointerTarget(next);
       else if(!linger.current)setPointerTarget(null);
     };
     const onPointerOut = (event: PointerEvent) => {
-      if (event.pointerType === "touch") return;
+      if (document.documentElement.dataset.cardDragActive==="true"||event.pointerType === "touch") return;
       if(inPreview(event.relatedTarget)){cancelLinger();return;}
       const current = previewElementFromTarget(event.target);
       if(!inPreview(event.target)&&(!current||pointerElement.current!==current))return;
