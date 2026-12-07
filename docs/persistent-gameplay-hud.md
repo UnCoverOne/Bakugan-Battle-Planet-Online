@@ -36,3 +36,6 @@ Deck inspections and discard browsing use CardZoneBrowser, with full scans, comp
 Typed compound deck choices support a selection step followed by remainder ordering, including grouped card-type quotas. The same targeting renderer now handles both zone types. The engine executes source-owner-aware deck movements, bottom placement, random ordering, multiple public reveals, and dual-faction search constraints.
 
 Discard recovery/shuffle choices are explicit discard-instance fields. Normal priority play may originate in the discard pile only when the printed definition grants it, using the existing card-play declaration/payment path. Random discard reveals are engine-owned, not a selection prompt. No global legacy discard width overrides remain.
+
+
+Phase/step progression remains authoritative and fixed-size. A separate square-corner tactical round/phase panel appears below the tracker, replacing current content instead of queuing. Step-only changes use HUD emphasis and eligible focus brackets. See gameplay-animation-runtime.md for clock, cancellation and replay semantics.

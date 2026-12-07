@@ -39,7 +39,7 @@ function ProgressRow<Key extends string>({
   iconStepForItem: (item: TurnProgressItem<Key>) => TurnStepKey;
 }) {
   return (
-    <div className={styles.row}>
+    <div className={styles.row} data-progression-row={label.toLowerCase()}>
       <span className={styles.rowTitle}>{label}</span>
       <ol className={styles.track} data-count={items.length}>
         {items.map((item, index) => {
@@ -97,9 +97,10 @@ function StepCountdown({ match }: { match: MatchState }) {
   );
 }
 
-export function TurnProgressTracker({ match }: { match: MatchState | null }) {
+export function TurnProgressTracker({ match, mode = "live" }: { match: MatchState | null; mode?: "live" | "replay" }) {
   const progress = resolveTurnProgress(match);
   if (!match) return null;
+  if (!progress && mode==="replay") return null;
   if (!progress) return <aside className={styles.tracker} data-hud-region="progression" aria-label="Match progression" />;
 
   const activePhase = TURN_PHASES[progress.phaseIndex];
@@ -113,14 +114,15 @@ export function TurnProgressTracker({ match }: { match: MatchState | null }) {
       className={styles.tracker}
       data-hud-region="progression"
       data-turn-progress-tracker
+      data-progression-mode={mode}
       aria-label={`Round ${round}: ${activePhase.label}, ${activeStep.label}`}
     >
-      <span className={styles.roundLabel} aria-label={`Current round ${round}`}>
+      <span className={styles.roundLabel} data-progression-round aria-label={`Current round ${round}`}>
         <span>Round</span>
         <strong>{String(round).padStart(2, "0")}</strong>
       </span>
 
-      <StepCountdown match={match} />
+      {mode==="live"?<StepCountdown match={match} />:<span className={styles.replayLabel}>Replay</span>}
       <div className={styles.progressHud} aria-label="Turn progress">
         <ProgressRow
           label="Phase"

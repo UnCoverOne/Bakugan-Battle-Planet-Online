@@ -50,7 +50,6 @@ import { MatchCommunicationLayer } from "./MatchCommunicationLayer";
 import hudLayout from "./PersistentGameplayHud.module.css";
 import { GameScreen } from "./GameScreen";
 import { MatchHudLayer } from "./MatchHudLayer";
-import { PhaseTransitionLayer } from "./PhaseTransitionLayer";
 import { writeCoordinatedMatch,useMatchEndWindow } from "./MatchStateCoordinator";
 import { matchCommandHeaders, readMatchStore, matchRuntimeGeneration, useMatchSelector } from "./matchStore";
 import { SelectionInteractionLayer } from "./SelectionInteractionLayer";
@@ -1118,7 +1117,6 @@ export function GameplayClient() {
           onCharacterSelectionChange={toggleCharacterSelection}
           onClearSelections={clearSelections}
         />
-        <PhaseTransitionLayer match={storedState.match} />
         {coinFlipLayer}
         <div className={hudLayout.layout} data-persistent-gameplay-hud="true">
           <TurnProgressTracker match={storedState.match} />

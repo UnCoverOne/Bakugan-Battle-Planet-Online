@@ -1,21 +1,22 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { progressionCuePolicy } from "../components/game-screen-v2/progressionPresentationState";
 import { PHASE_TRANSITION_ICON_KEY_BY_STEP } from "../components/game-screen-v2/PhaseTransitionStepIcon";
 import {
   describeTurnTransition,
-  phaseTransitionIsBlocked,
   phaseTransitionShouldPresent,
   presentedTurnProgress,
   turnProgressSnapshot,
   turnStepsForPhase,
 } from "../components/game-screen-v2/turnProgressState";
 
-test("Tips stay hidden throughout rolling and while the Brawl Preview is visible", () => {
-  assert.equal(phaseTransitionIsBlocked(true, false, false), true);
-  assert.equal(phaseTransitionIsBlocked(false, true, false), true);
-  assert.equal(phaseTransitionIsBlocked(false, false, true), true);
-  assert.equal(phaseTransitionIsBlocked(false, false, false), false);
+test("Rolling and coin focus suppress floating cues while Batch allows HUD progression", () => {
+  const base={rolling:false,coin:false,complete:false,choice:false,batch:false};
+  assert.deepEqual(progressionCuePolicy({...base,rolling:true}),{announcement:false,hud:true,targets:false});
+  assert.deepEqual(progressionCuePolicy({...base,coin:true}),{announcement:false,hud:true,targets:false});
+  assert.deepEqual(progressionCuePolicy({...base,batch:true}),{announcement:true,hud:true,targets:false});
+  assert.deepEqual(progressionCuePolicy(base),{announcement:true,hud:true,targets:true});
 });
 
 test("Phase Transition callouts use official game icons for every step", () => {

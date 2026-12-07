@@ -116,8 +116,8 @@ test("presentation systems discard stale phase callouts and avoid document-wide 
   const cards = read("components/game-screen-v2/GameScreen.tsx");
   const cores = read("components/game-screen-v2/BakuCoreLayer.tsx");
   assert.doesNotMatch(phase, /transitionQueue/);
-  assert.match(phase, /seenTransitionSignatures/);
-  assert.match(phase, /phaseTransitionShouldPresent/);
+  assert.match(phase, /seen\.current/);
+  assert.match(phase, /observeProgress/);
   assert.doesNotMatch(brawl, /resolutionQueue|effectBurst/);
   assert.doesNotMatch(phase, /new MutationObserver/);
   assert.doesNotMatch(cards, /new MutationObserver/);

@@ -13,6 +13,8 @@ import { CardHandLayer } from "../game-screen-v2/CardHandLayer";
 import { CoinFlipLayer } from "../game-screen-v2/CoinFlipLayer";
 import { GameplayAnimationProvider } from "../game-screen-v2/animation/GameplayAnimationProvider";
 import { GameScreen } from "../game-screen-v2/GameScreen";
+import { PhaseTransitionLayer } from "../game-screen-v2/PhaseTransitionLayer";
+import { TurnProgressTracker } from "../game-screen-v2/TurnProgressTracker";
 
 type ReplayBattlefieldProps = {
   match: MatchState;
@@ -58,6 +60,8 @@ export function ReplayBattlefield({
         playerId={playerId}
         presentationMode="replay"
       />
+      <TurnProgressTracker match={match} mode="replay"/>
+      <PhaseTransitionLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>
       <BakuCoreLayer
         match={match}
         playerId={playerId}

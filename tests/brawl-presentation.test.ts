@@ -200,36 +200,12 @@ test("the Brawl breakdown is a separate keyboard-accessible panel", async () => 
   assert.doesNotMatch(source,/calculateBrawlHudPosition|BrawlPreviewEnhancements/);
 });
 
-test("Selection focuses Character Cards while Rolling focuses the Hide Matrix", async () => {
-  const [source, css] = await Promise.all([
-    readFile(
-      new URL("../components/game-screen-v2/PhaseTransitionLayer.tsx", import.meta.url),
-      "utf8",
-    ),
-    readFile(
-      new URL("../components/game-screen-v2/PhaseTransitionLayer.module.css", import.meta.url),
-      "utf8",
-    ),
-  ]);
-
-  assert.match(source, /PHASE_TRANSITION_DURATION_MS\s*=\s*4200/);
-  assert.match(
-    source,
-    /case\s+"selection":[\s\S]*?primarySelector:\s*'\[data-zone-group="character-cards"\]\[data-zone-owner="player"\]'/,
-  );
-  assert.match(
-    source,
-    /case\s+"rolling":[\s\S]*?primarySelector:\s*'\[aria-label="BakuCores in the Hide Matrix"\]'/,
-  );
-  assert.match(css, /@keyframes transition-callout/);
-  assert.match(
-    css,
-    /data-turn-transition-step="selection"\]\s*\[data-zone-kind="character-card"\]/,
-  );
-  assert.match(
-    css,
-    /data-turn-transition-step="rolling"\]\s*\[aria-label="BakuCores in the Hide Matrix"\]/,
-  );
+test("Selection and Rolling highlights use the same eligibility as board interactions", async () => {
+  const source = await readFile(new URL("../components/game-screen-v2/progressionTargets.ts", import.meta.url), "utf8");
+  assert.match(source, /selectableCharacterBakugan\(match,actor\)/);
+  assert.match(source, /playerCanSelectRollTarget\(match,actor\)/);
+  assert.match(source, /data-zone-kind="character-card"/);
+  assert.match(source, /data-hide-matrix-region="true"/);
 });
 
 test("Selection owns pre-roll priority while BakuCore targeting belongs to Rolling", () => {

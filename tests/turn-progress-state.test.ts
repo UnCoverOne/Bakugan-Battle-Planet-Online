@@ -175,12 +175,13 @@ test("the Brawl callout follows authoritative Power even while the roll animatio
   assert.equal(describeTurnTransition(rolling, power)?.scope, "phase");
 });
 
-test("phase transitions are non-blocking, accessible, and reduced-motion safe", () => {
-  assert.match(transitionLayer, /PHASE_TRANSITION_DURATION_MS = 4200/);
+test("phase transitions are non-blocking, accessible, and shared-runtime driven", () => {
   assert.match(transitionLayer, /role="status" aria-live="polite" aria-atomic="true"/);
   assert.match(transitionLayer, /rollPresentationPending/);
+  assert.match(transitionLayer, /useReducedMotion/);
+  assert.match(transitionLayer, /runtime\.schedule/);
+  assert.doesNotMatch(transitionLayer, /setTimeout|requestAnimationFrame|data-turn-transition/);
   assert.match(transitionStyles, /pointer-events: none/);
-  assert.match(transitionStyles, /data-turn-transition-step="energize"/);
-  assert.match(transitionStyles, /prefers-reduced-motion: reduce/);
-  assert.match(transitionStyles, /\.callout \{[\s\S]*animation: none/);
+  assert.match(transitionStyles, /border-radius:0/);
+  assert.doesNotMatch(transitionStyles, /@keyframes/);
 });

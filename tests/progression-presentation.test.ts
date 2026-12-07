@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+import {PROGRESSION_TIMING as T,PROGRESSION_RESOURCES as R,announcementPlan,announcementPose,refreshAnnouncement,hudPose,bracketPose,bracketPath,observeProgress,progressionCuePolicy,progressionTargetWait} from "../components/game-screen-v2/progressionPresentationState";
+import {turnProgressSnapshot,describeTurnTransition} from "../components/game-screen-v2/turnProgressState";
+import {AnimationScheduler} from "../components/game-screen-v2/animation/core/scheduler";
+
+const snapshot=(phase:"draw"|"energize"|"selection"|"target"|"power"|"charge"|"reset",turn=1)=>turnProgressSnapshot({phase,turn,stepLabel:""})!;
+const observation=(phase:Parameters<typeof snapshot>[0],version:number,turn=1,scope="match:1:player")=>({scope,version,progress:snapshot(phase,turn),complete:false});
+
+test("phase panel enters after a short consolidation, replaces visible content and reverses fade without a jump",()=>{
+  const plan=announcementPlan("phase",0,false);
+  assert.equal(plan.wait,100);
+  assert.equal(announcementPose(plan,99).opacity,0);
+  assert.equal(announcementPose(plan,175).opacity,.5);
+  assert.equal(announcementPose(plan,250).opacity,1);
+  const replacement=announcementPlan("phase",1,false);
+  assert.equal(replacement.wait,0);assert.equal(replacement.rise,0);
+  assert.equal(announcementPose(replacement,0).opacity,1);
+  assert.equal(announcementPose(replacement,0).emphasis,1);
+  const fading=announcementPose(plan,1020).opacity;
+  assert.ok(Math.abs(fading-.4)<.0001);
+  const reverse=announcementPlan("phase",fading,false);
+  assert.equal(announcementPose(reverse,0).opacity,fading);
+  assert.equal(announcementPose(reverse,reverse.rise).opacity,1);
+  assert.equal(announcementPose(reverse,1000).opacity,0);
+});
+test("same-phase step updates subtitle without creating a new round/phase announcement",()=>{
+  const draw=snapshot("draw"),energize=snapshot("energize"),selection=snapshot("selection"),rolling=snapshot("target");
+  const round=describeTurnTransition(null,draw)!;
+  const step=describeTurnTransition(draw,energize)!;
+  const phase=describeTurnTransition(energize,selection)!;
+  assert.equal(refreshAnnouncement(null,step),null);
+  assert.equal(refreshAnnouncement(round,step)?.scope,"round");
+  assert.equal(refreshAnnouncement(round,step)?.stepKey,"energize");
+  assert.equal(refreshAnnouncement(round,phase)?.phaseKey,"roll");
+  assert.equal(refreshAnnouncement(phase,describeTurnTransition(selection,rolling)!)?.stepKey,"rolling");
+});
+test("authoritative observations settle reconnect, rewind, seek baseline, repeated reroll and match completion",()=>{
+  const seen=new Set<string>();
+  const draw=observation("draw",1),energize=observation("energize",2),selection=observation("selection",3);
+  assert.equal(observeProgress(null,draw,"live",seen).settle,true);
+  assert.equal(observeProgress(draw,energize,"live",seen).transition?.scope,"step");
+  assert.equal(observeProgress(energize,selection,"live",seen).transition?.scope,"phase");
+  assert.equal(observeProgress(draw,selection,"live",seen).settle,true);
+  assert.equal(observeProgress(selection,energize,"live",seen).settle,true);
+  const power=observation("power",5),reroll=observation("target",6);
+  assert.equal(observeProgress(power,reroll,"live",seen).settle,true);
+  seen.add(power.progress.signature);
+  assert.equal(observeProgress(reroll,observation("power",7),"live",seen).settle,true);
+  assert.equal(observeProgress(selection,{...selection,complete:true},"live",seen).settle,true);
+  assert.equal(observeProgress(selection,observation("draw",4,1,"other"),"live",seen).settle,true);
+  assert.equal(observeProgress(draw,selection,"replay",seen).transition?.scope,"phase");
+});
+test("brackets are a single acquisition, stationary hold and release; reduced motion is static",()=>{
+  assert.equal(bracketPose(0,false).opacity,0);
+  assert.equal(bracketPose(90,false).offset,6);
+  assert.deepEqual(bracketPose(180,false),{opacity:1,offset:0});
+  assert.equal(bracketPose(875,false).opacity,.5);
+  assert.equal(bracketPose(1000,false).opacity,0);
+  assert.deepEqual(bracketPose(90,true),{opacity:1,offset:0});
+  assert.equal((bracketPath({left:5,top:6,width:50,height:70},0).match(/M/g)??[]).length,4);
+  assert.equal(hudPose(100,false),1);assert.equal(hudPose(450,false),0);assert.equal(hudPose(100,true),0);
+});
+test("supersession is resource-local, and a 100 ms automatic progression burst does not replay intermediate cues",()=>{
+  const scheduler=new AnimationScheduler<string>();const settled:string[]=[];
+  const job=(id:string,resource:string,duration:number)=>({id,resource,duration,payload:id,settle:(reason:string)=>settled.push(id+":"+reason)});
+  scheduler.advance(0);scheduler.add(job("flight","physical:card",450));scheduler.add(job("charge",R.targets,T.consolidate+1000));
+  scheduler.advance(35);scheduler.add(job("reset",R.targets,T.consolidate+1000));
+  scheduler.advance(70);scheduler.add(job("draw",R.targets,T.consolidate+1000));scheduler.add(job("round",R.announcement,1300));
+  assert.deepEqual(settled,["charge:superseded","reset:superseded"]);
+  assert.deepEqual(scheduler.frames().map(frame=>frame.id),["flight","draw","round"]);
+  scheduler.setPaused(true,100);scheduler.advance(1000);assert.equal(scheduler.frames().find(frame=>frame.id==="draw")?.progress,30/1100);
+  scheduler.setPaused(false,1000);scheduler.advance(1350);assert.ok(settled.includes("flight:complete"));
+});
+test("live and replay share the renderer, with no legacy global cues or replay wall-clock countdown",()=>{
+  const source=(path:string)=>readFileSync(path,"utf8");
+  const layer=source("components/game-screen-v2/PhaseTransitionLayer.tsx"),css=source("components/game-screen-v2/PhaseTransitionLayer.module.css");
+  assert.match(layer,/runtime\.schedule/);assert.doesNotMatch(layer,/setTimeout|requestAnimationFrame|ResizeObserver/);
+  assert.match(css,/border-radius:0/);assert.doesNotMatch(css,/@keyframes|::backdrop/);
+  assert.match(source("components/game-screen-v2/GameplayRuntime.tsx"),/<LivePhaseTransitionLayer/);
+  assert.match(source("components/replay/ReplayBattlefield.tsx"),/<PhaseTransitionLayer[^>]*mode="replay"/);
+  assert.match(source("components/game-screen-v2/TurnProgressTracker.tsx"),/mode==="live"\?<StepCountdown/);
+});
+
+test("Draw focus waits for authoritative readiness only; other cues and replay consolidate normally",()=>{
+  assert.equal(progressionTargetWait("draw","live",4000,1000),3025);
+  assert.equal(progressionTargetWait("draw","live",900,1000),100);
+  assert.equal(progressionTargetWait("energize","live",4000,1000),100);
+  assert.equal(progressionTargetWait("draw","replay",4000,1000),100);
+  const base={rolling:false,coin:false,complete:false,choice:false,batch:false};
+  assert.deepEqual(progressionCuePolicy({...base,batch:true}),{announcement:true,hud:true,targets:false});
+  assert.deepEqual(progressionCuePolicy({...base,rolling:true}),{announcement:false,hud:true,targets:false});
+  assert.deepEqual(progressionCuePolicy({...base,complete:true}),{announcement:false,hud:false,targets:false});
+});

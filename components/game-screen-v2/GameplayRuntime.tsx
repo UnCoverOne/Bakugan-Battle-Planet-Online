@@ -13,6 +13,7 @@ import { LiveGameplayAnimationProvider } from "./animation/GameplayAnimationProv
 import { GameplaySoundLayer } from "./GameplaySoundLayer";
 import { MatchStateCoordinator } from "./MatchStateCoordinator";
 import { GameplayClient } from "./GameplayClient";
+import { LivePhaseTransitionLayer } from "./PhaseTransitionLayer";
 import { ViewportStabilityGuard } from "./ViewportStabilityGuard";
 
 /**
@@ -27,6 +28,7 @@ export function GameplayRuntime() {
       <MatchStateCoordinator>
         <ViewportStabilityGuard />
         <GameplayClient />
+        <LivePhaseTransitionLayer />
         <BrawlExperienceLayer />
         <AlternateWinPresentationLayer />
         <DeckInspectionLayer />

@@ -18,3 +18,15 @@
 .item[data-active=false]:is(:hover,:focus)::before{content:attr(data-tooltip);position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);z-index:20;padding:4px 7px;color:var(--bb-text);background:var(--bb-nav);border:1px solid var(--bb-border);font:600 12px/1.2 var(--bb-font-interface);white-space:nowrap;pointer-events:none}
 .item:focus-visible{outline:2px solid var(--bb-focus);outline-offset:-2px}
 @media(max-width:360px){.tracker{padding-inline:5px}.row{grid-template-columns:29px minmax(0,1fr);gap:2px}.rowTitle{font-size:9px}.track{--slot-gap:4px}.itemLabel{font-size:9px;padding:0 1px}}
+
+/* MotionRuntime writes a transient intensity to the existing active cells.
+   No CSS animation or change to the progression layout is necessary. */
+.item[data-active=true] .itemLabel {
+  filter:brightness(calc(1 + .28 * var(--progression-emphasis,0)));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bb-text) calc(var(--progression-emphasis,0) * 55%),transparent);
+}
+.roundLabel strong {filter:brightness(calc(1 + .28 * var(--progression-emphasis,0)));color:color-mix(in srgb,var(--bb-pyrus) calc(var(--progression-emphasis,0) * 75%),var(--bb-text));}
+.tracker[data-progression-mode=replay]{position:absolute;z-index:20020;top:var(--replay-header-height,44px);left:50%;transform:translateX(-50%);width:min(360px,100%);height:var(--replay-progression-height,62px);grid-template-rows:17px minmax(0,1fr);padding-block:3px;pointer-events:none;}
+.tracker[data-progression-mode=replay] .roundLabel strong{font-size:15px}
+.tracker[data-progression-mode=replay] .glyph{width:15px;height:15px}
+.replayLabel{justify-self:end;font:700 10px/1 var(--bb-font-interface);color:var(--bb-muted);text-transform:uppercase}
