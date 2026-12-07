@@ -56,7 +56,10 @@ test("Pact of Darkness uses the generic Sacrifice payment route", () => {
     selectedCardId: "",
     selectionPending: false,
   });
-  assert.deepEqual(compactMatchHudSlots(actions), ["skip-flip", "discard"]);
+  // Once payment is staged, the generic choice owns the decision. Do not
+  // expose a competing top-level Skip Flip action while that choice is pending.
+  assert.equal(actions["skip-flip"], false);
+  assert.deepEqual(compactMatchHudSlots(actions), [null, "discard"]);
 
   next = submitCardChoice(next, first.id, { discardCardIds: [sacrificed.id] });
   assert.equal(next.pendingChoice, undefined);
