@@ -24,21 +24,13 @@
 }
 
 .coin {
-  --coin-landing: 0deg;
   position: relative;
   width: clamp(5.5rem, 25vmin, 9rem);
   aspect-ratio: 1;
   transform-style: preserve-3d;
-  transform: rotateY(var(--coin-landing));
+  will-change: transform;
 }
-
-.coin[data-result="tails"] {
-  --coin-landing: 180deg;
-}
-
-.coin[data-settled="false"] {
-  animation: toss var(--coin-duration) var(--coin-elapsed) linear both;
-}
+.coin[data-settled="true"] { will-change: auto; }
 
 .face {
   position: absolute;
@@ -74,13 +66,21 @@
   font: 800 1.4rem/1.1 var(--bb-font-display);
 }
 
-@keyframes toss {
-  0% { transform: translateY(12%) rotateY(0deg) rotateZ(-8deg); }
-  40% { transform: translateY(-45%) rotateY(600deg) rotateZ(9deg); }
-  76% { transform: translateY(-12%) rotateY(1140deg) rotateZ(-3deg); }
-  100% { transform: translateY(0) rotateY(calc(1440deg + var(--coin-landing))); }
+.assignments {
+  display: flex;
+  justify-content: center;
+  gap: clamp(.6rem, 4vw, 2rem);
+  width: 100%;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .coin[data-settled="false"] { animation: none; }
+.assignment {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assignments .assignment { display: grid; flex: 1; gap: .15rem; }
+.assignments .assignment strong { color: var(--bb-text); }
+@media (max-height: 430px) {
+  .stage { padding: .6rem 0 .25rem; }
+  .coin { width: clamp(3rem, 20vmin, 5rem); }
+  .title { font-size: 1.15rem; }
+  .result { min-height: 2rem; }
 }

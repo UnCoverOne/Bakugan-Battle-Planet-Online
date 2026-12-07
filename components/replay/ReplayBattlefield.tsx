@@ -10,6 +10,7 @@ import { BakuCoreLayer } from "../game-screen-v2/BakuCoreLayer";
 import { BakuCorePresentationProvider } from "../game-screen-v2/BakuCorePresentation";
 import { BrawlExperienceLayer } from "../game-screen-v2/BrawlExperienceLayer";
 import { CardHandLayer } from "../game-screen-v2/CardHandLayer";
+import { CoinFlipLayer } from "../game-screen-v2/CoinFlipLayer";
 import { GameplayAnimationProvider } from "../game-screen-v2/animation/GameplayAnimationProvider";
 import { GameScreen } from "../game-screen-v2/GameScreen";
 
@@ -22,6 +23,8 @@ type ReplayBattlefieldProps = {
   portalRoot: HTMLElement | null;
   onRollPresentationStart?: () => void;
   onRollPresentationEnd?: () => void;
+  onCoinPresentationStart?: () => void;
+  onCoinPresentationEnd?: () => void;
 };
 
 /**
@@ -38,6 +41,8 @@ export function ReplayBattlefield({
   portalRoot,
   onRollPresentationStart,
   onRollPresentationEnd,
+  onCoinPresentationStart,
+  onCoinPresentationEnd,
 }: ReplayBattlefieldProps) {
   return (
     <GameplayAnimationProvider key={`${match.id}:replay:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" rate={playbackRate} paused={paused} portalRoot={portalRoot}>
@@ -60,6 +65,8 @@ export function ReplayBattlefield({
         allowReadOnlyRollPresentation
       />
       <CardHandLayer match={match} playerId={playerId} revealOpponentCards />
+      <CoinFlipLayer match={match} playerId={playerId} mode="replay"
+        onPresentationStart={onCoinPresentationStart} onPresentationEnd={onCoinPresentationEnd}/>
       <BrawlExperienceLayer
         match={match}
         playerId={playerId}

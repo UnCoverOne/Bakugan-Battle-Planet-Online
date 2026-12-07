@@ -21,6 +21,7 @@ import {
   type TurnStartMatchState,
 } from "../../lib/turnStart";
 import { useBakuCorePresentation } from "./BakuCorePresentation";
+import { useGameplayFocusSurface } from "./GameplayFocusLayer";
 import { useAdministratorAiVisibility } from "../application/useAdministratorAiVisibility";
 import {
   EMPTY_GAME_SCREEN_ZONE_STATE,
@@ -698,6 +699,7 @@ export function GameScreen({
   playmatId?: string;
   zoneCounts?: GameScreenZoneCounts;
 }) {
+  const registerFocusSurface = useGameplayFocusSurface();
   const [pendingEnergyCardId, setPendingEnergyCardId] = useState("");
   const [energyError, setEnergyError] = useState("");
   const [drawPending, setDrawPending] = useState(false);
@@ -846,7 +848,7 @@ export function GameScreen({
         className={`${styles.screen} ${presentationMode === "replay" ? styles.replayScreen : ""}`}
         data-presentation-mode={presentationMode}
       >
-        <div className={styles.playArea} data-gameplay-surface="true" aria-label="Game play area">
+        <div ref={registerFocusSurface} className={styles.playArea} data-gameplay-surface="true" aria-label="Game play area">
           <Playmat playmatId={playmatId} />
           <LiveHideMatrix />
 

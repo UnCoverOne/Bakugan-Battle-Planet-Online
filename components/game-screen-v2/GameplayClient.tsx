@@ -1090,6 +1090,7 @@ export function GameplayClient() {
       return <>
         <GameScreen match={storedState.match} playerId={storedState.playerId} />
         {coinFlipLayer}
+        <MatchCommunicationLayer placement />
       </>;
     }
 

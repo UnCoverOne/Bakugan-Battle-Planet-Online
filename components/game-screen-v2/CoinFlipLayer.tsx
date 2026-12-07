@@ -1,45 +1,81 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
-import { useReducedMotion } from "../application/useReducedMotion";
-import type { CoinFlip, CoinFlipResult, MatchState } from "../../lib/game";
-import { GameplayFocusLayer } from "./GameplayFocusLayer";
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
+import {useReducedMotion} from "../application/useReducedMotion";
+import type {CoinFlip, MatchState} from "../../lib/game";
+import {GameplayFocusLayer} from "./GameplayFocusLayer";
+import {useMotionRuntime} from "./animation/core/useMotionRuntime";
+import {FOCUS_FADE_OUT_MS} from "./gameplayFocusState";
+import {COIN_FACES, COIN_FLIP_ANIMATION_MS, coinFlipDuration, coinFlipPose, liveCoinElapsed, openingCoinAssignments} from "./coinFlipPresentationState";
 import styles from "./CoinFlipLayer.module.css";
 
-const COIN_FACES = {
-  heads: { label: "Heads", symbol: "B-Power", asset: "/assets/symbols/b-power.svg" },
-  tails: { label: "Tails", symbol: "Damage", asset: "/assets/symbols/damage.svg" },
-} satisfies Record<CoinFlipResult, { label: string; symbol: string; asset: string }>;
-
-const COIN_FLIP_ANIMATION_MS = 1_450;
 const COIN_FLIP_COMPLETION_RETRY_MS = 900;
-
 type CoinFlipPresentationProps = {
   flip?: CoinFlip;
   resolveAt: number;
   title: string;
-  assignment?: string;
+  assignments?: ReturnType<typeof openingCoinAssignments>;
   outcome?: string;
   completionId: string;
   onComplete?: (id: string) => Promise<void>;
+  mode: "live" | "replay";
+  animateReplay: boolean;
+  onPresentationStart?: () => void;
+  onPresentationEnd?: () => void;
 };
 
-function CoinFlipPresentation({ flip, resolveAt, title, assignment, outcome, onComplete, completionId }: CoinFlipPresentationProps) {
-  const [startedAt] = useState(Date.now);
+function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onComplete, completionId, mode, animateReplay, onPresentationStart, onPresentationEnd}: CoinFlipPresentationProps) {
+  const runtime = useMotionRuntime();
   const reducedMotion = useReducedMotion();
-  const animationDuration = reducedMotion ? 0 : COIN_FLIP_ANIMATION_MS;
-  const revealAt = flip ? flip.createdAt + animationDuration : startedAt;
-  const [revealed, setRevealed] = useState(() => revealAt <= startedAt);
+  const total = flip ? coinFlipDuration(flip) : 0;
+  const [initialElapsed] = useState(() => !flip ? 0 : mode === "live" ? liveCoinElapsed(flip, Date.now()) : animateReplay ? 0 : total);
+  const elapsed = useRef(initialElapsed);
+  const coin = useRef<HTMLDivElement>(null);
+  const sequence = useRef(0);
+  const [revealed, setRevealed] = useState(() => !flip || reducedMotion || initialElapsed >= COIN_FLIP_ANIMATION_MS);
+  const [focusActive, setFocusActive] = useState(() => Boolean(flip && initialElapsed < total));
   const [completionError, setCompletionError] = useState(false);
+  const result = flip ? COIN_FACES[flip.result] : undefined;
+  const flipResult = flip?.result;
 
-  useEffect(() => {
-    if (revealed) return;
-    const timer = window.setTimeout(() => setRevealed(true), Math.max(0, revealAt - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [revealed, revealAt]);
+  // MotionRuntime owns the toss AND result hold. Wall time is only a live
+  // reconnect seed; recorded timestamps never drive replay presentation.
+  useLayoutEffect(() => {
+    if (!flipResult) return;
+    let disposed = false;
+    const start = elapsed.current;
+    const paint = (time: number, settle = false) => {
+      elapsed.current = time;
+      const pose = coinFlipPose(flipResult, time, reducedMotion || settle);
+      if (coin.current) coin.current.style.transform = pose.transform;
+      if (pose.revealed) setRevealed(true);
+      // Spend the final portion of the result hold fading the scrim, so the
+      // opening scene can hand over to placement without abruptly cutting it.
+      if (time >= total - (reducedMotion ? 0 : FOCUS_FADE_OUT_MS)) setFocusActive(false);
+    };
+    if (start >= total || document.hidden) { paint(total, true); setFocusActive(false); return; }
+    paint(start);
+    if (mode === "replay") onPresentationStart?.();
+    const cancel = runtime.schedule({
+      id: "coin:" + completionId + ":" + ++sequence.current,
+      resource: "gameplay:coin-flip",
+      duration: total - start,
+      essential: true,
+      onFrame: progress => paint(start + progress * (total - start)),
+      onSettle: () => {
+        if (disposed) return;
+        paint(total, true);
+        setFocusActive(false);
+        if (mode === "replay") onPresentationEnd?.();
+      },
+    });
+    return () => { disposed = true; cancel(); };
+  }, [runtime, completionId, flipResult, total, reducedMotion, mode, onPresentationStart, onPresentationEnd]);
 
+  // This is a rules-liveness acknowledgement, NOT a visual animation clock.
+  // Never run it in replay or send a command before the authoritative deadline.
   useEffect(() => {
-    if (!onComplete) return;
+    if (mode !== "live" || !onComplete) return;
     let cancelled = false;
     let timer: number;
     let failures = 0;
@@ -51,6 +87,7 @@ function CoinFlipPresentation({ flip, resolveAt, title, assignment, outcome, onC
         await onComplete(completionId);
       } catch {
         if (cancelled) return;
+        setFocusActive(false);
         failures += 1;
         if (failures >= 3) setCompletionError(true);
         scheduleCompletion(COIN_FLIP_COMPLETION_RETRY_MS);
@@ -61,23 +98,22 @@ function CoinFlipPresentation({ flip, resolveAt, title, assignment, outcome, onC
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [completionId, onComplete, resolveAt]);
+  }, [mode, completionId, onComplete, resolveAt]);
 
   const settled = revealed || reducedMotion;
-  const result = flip ? COIN_FACES[flip.result] : undefined;
-  const animationStyle = flip ? {
-    "--coin-duration": `${animationDuration}ms`,
-    "--coin-elapsed": `-${Math.min(animationDuration, Math.max(0, startedAt - flip.createdAt))}ms`,
-  } as CSSProperties : undefined;
-
   return (
-    <GameplayFocusLayer label={title}>
+    <GameplayFocusLayer owner={completionId} level="standard" active={focusActive} label={title}>
       <section className={styles.presentation} data-coin-flip-id={flip?.id}>
         <h2 className={styles.title}>{title}</h2>
-        {assignment && <p className={styles.assignment}>{assignment}</p>}
+        {assignments && <div className={styles.assignments} aria-label="Coin side assignments">
+          {assignments.map(({side, label, symbol, name}) => (
+            <p className={styles.assignment} key={side}><strong>{label} · {symbol}</strong><span>{name}</span></p>
+          ))}
+        </div>}
         {flip && (
           <div className={styles.stage} aria-hidden="true">
-            <div className={styles.coin} style={animationStyle} data-result={flip.result} data-settled={settled}>
+            <div ref={coin} className={styles.coin} data-result={flip.result} data-settled={settled}
+              style={{transform: coinFlipPose(flip.result, initialElapsed, settled).transform}}>
               {Object.entries(COIN_FACES).map(([side, face]) => (
                 <div className={styles.face} data-side={side} key={side}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- Original catalogue symbol. */}
@@ -104,30 +140,40 @@ function CoinFlipPresentation({ flip, resolveAt, title, assignment, outcome, onC
 type CoinFlipLayerProps = {
   match: MatchState | null;
   playerId?: string;
-  onCompleteCoinFlip: (flipId: string) => Promise<void>;
-  onBeginPlacement: (openingId: string) => Promise<void>;
+  onCompleteCoinFlip?: (flipId: string) => Promise<void>;
+  onBeginPlacement?: (openingId: string) => Promise<void>;
+  mode?: "live" | "replay";
+  onPresentationStart?: () => void;
+  onPresentationEnd?: () => void;
 };
 
-export function CoinFlipLayer({ match, playerId, onCompleteCoinFlip, onBeginPlacement }: CoinFlipLayerProps) {
-  if (!match || match.phase === "result") return null;
+export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlacement, mode = "live", onPresentationStart, onPresentationEnd}: CoinFlipLayerProps) {
+  const opening = match?.phase === "startingPlayer";
+  const flip = opening ? match?.startingPlayerCoinFlip : match?.pendingCoinFlip;
+  const key = match && match.phase !== "result" ? (opening ? flip?.id ?? match.id : flip?.id ?? "") : "";
+  const previousKey = useRef<string | null>(null);
+  const animateReplay = mode === "replay" && previousKey.current !== null && previousKey.current !== key;
+  useLayoutEffect(() => { previousKey.current = key; }, [key]);
+  if (!match || !key) return null;
   const actorId = playerId ?? match.players[0]?.id;
 
-  if (match.phase === "startingPlayer") {
-    const opening = match.startingPlayerCoinFlip;
-    const id = opening?.id ?? match.id;
-    const mySide = opening && (Object.keys(COIN_FACES) as CoinFlipResult[]).find((side) => opening.sides[side] === actorId);
-    const face = mySide ? COIN_FACES[mySide] : undefined;
-    const winner = match.players.find((player) => player.id === match.initialStartingPlayer);
+  if (opening) {
+    const openingFlip = match.startingPlayerCoinFlip;
+    const winner = match.players.find(player => player.id === match.initialStartingPlayer);
     return (
       <CoinFlipPresentation
-        key={id}
-        flip={opening}
+        key={key}
+        flip={openingFlip}
         resolveAt={match.startingPlayerRevealedAt}
         title="First BakuCore placement"
-        assignment={face ? `Your side is ${face.label} · ${face.symbol}` : undefined}
-        outcome={winner?.id === actorId ? "You place the first BakuCore." : winner && `${winner.name} places the first BakuCore.`}
+        assignments={openingFlip ? openingCoinAssignments(openingFlip.sides, match.players) : undefined}
+        outcome={winner && `${winner.name} places the first BakuCore.`}
         onComplete={onBeginPlacement}
-        completionId={id}
+        completionId={key}
+        mode={mode}
+        animateReplay={animateReplay}
+        onPresentationStart={onPresentationStart}
+        onPresentationEnd={onPresentationEnd}
       />
     );
   }
@@ -136,12 +182,16 @@ export function CoinFlipLayer({ match, playerId, onCompleteCoinFlip, onBeginPlac
   if (!pending) return null;
   return (
     <CoinFlipPresentation
-      key={pending.id}
+      key={key}
       flip={pending}
       resolveAt={pending.resolveAt}
       title={`${pending.sourceName} · Coin flip`}
       onComplete={pending.controllerId === actorId ? onCompleteCoinFlip : undefined}
       completionId={pending.id}
+      mode={mode}
+      animateReplay={animateReplay}
+      onPresentationStart={onPresentationStart}
+      onPresentationEnd={onPresentationEnd}
     />
   );
 }

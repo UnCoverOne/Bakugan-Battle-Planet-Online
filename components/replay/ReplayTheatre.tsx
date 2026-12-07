@@ -91,7 +91,9 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [debugDownloading, setDebugDownloading] = useState(false);
   const [debugDownloadError, setDebugDownloadError] = useState("");
-  const [rollPresentationBlocking, setRollPresentationBlocking] = useState(false);
+  const [rollingPresentationBlocking, setRollPresentationBlocking] = useState(false);
+  const [coinPresentationBlocking, setCoinPresentationBlocking] = useState(false);
+  const rollPresentationBlocking = rollingPresentationBlocking || coinPresentationBlocking;
   const [postRollResume, setPostRollResume] = useState(false);
   const [logOpen,setLogOpen]=useState(false);
   const logId=useId(),logTrigger=useRef<HTMLButtonElement>(null),logClose=useRef<HTMLButtonElement>(null),activeLogItem=useRef<HTMLButtonElement>(null),backButton=useRef<HTMLButtonElement>(null);
@@ -106,6 +108,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     setIndex(0);
     setPlaying(false);
     setRollPresentationBlocking(false);
+    setCoinPresentationBlocking(false);
     setPostRollResume(false);
     setPresentationEpoch(0);
     setError("");
@@ -162,15 +165,21 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     if(clamped===index&&!rollPresentationBlocking)return;
     setPostRollResume(false);
     setRollPresentationBlocking(false);
+    setCoinPresentationBlocking(false);
     setPresentationEpoch(value=>value+1);
     setIndex(clamped);
   },[frameCount,index,rollPresentationBlocking]);
 
-  // A roll blocks frame advancement, not the shared presentation clock.
+  // Rolling and coin tosses block frame advancement, not the shared presentation clock.
   // The user's play/pause intention remains independent of that barrier.
   const handleRollPresentationStart=useCallback(()=>setRollPresentationBlocking(true),[]);
   const handleRollPresentationEnd=useCallback(()=>{
     setRollPresentationBlocking(false);
+    setPostRollResume(true);
+  },[]);
+  const handleCoinPresentationStart=useCallback(()=>setCoinPresentationBlocking(true),[]);
+  const handleCoinPresentationEnd=useCallback(()=>{
+    setCoinPresentationBlocking(false);
     setPostRollResume(true);
   },[]);
 
@@ -304,6 +313,8 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
             portalRoot={portalRoot}
             onRollPresentationStart={handleRollPresentationStart}
             onRollPresentationEnd={handleRollPresentationEnd}
+            onCoinPresentationStart={handleCoinPresentationStart}
+            onCoinPresentationEnd={handleCoinPresentationEnd}
           />
         ) : (
           <div className={styles.stageStatus} data-status={status} role={status==="error"?"alert":"status"}>

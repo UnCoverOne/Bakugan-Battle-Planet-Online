@@ -5,6 +5,7 @@ import type {MatchState} from "../../../lib/game";
 import type {PublicGameEvent} from "../../../lib/engine/projection";
 import {useReducedMotion} from "../../application/useReducedMotion";
 import {ResponsiveCardImage} from "../ResponsiveCardImage";
+import {GameplayFocusProvider} from "../GameplayFocusLayer";
 import {useMatchSelector,readPresentationEvents} from "../matchStore";
 import type {AnimationFrame} from "./core/scheduler";
 import {MotionRuntimeProvider,useMotionRuntime} from "./core/useMotionRuntime";
@@ -29,7 +30,7 @@ export function GameplayAnimationProvider({children,match,playerId,mode="live",r
     rememberDragOrigin:origin=>{origins.current.set(origin.cardId,{...origin,expires:performance.now()+8000});},
     forgetDragOrigin:cardId=>{origins.current.delete(cardId);},
   }),[]);
-  return <MotionRuntimeProvider rate={rate} paused={paused}><Context.Provider value={api}>{children}<CardMovementLayer match={match} playerId={playerId} mode={mode} reduced={reduced} events={events} portalRoot={portalRoot} origins={origins.current}/></Context.Provider></MotionRuntimeProvider>;
+  return <MotionRuntimeProvider rate={rate} paused={paused}><GameplayFocusProvider mode={mode} portalRoot={portalRoot}><Context.Provider value={api}>{children}<CardMovementLayer match={match} playerId={playerId} mode={mode} reduced={reduced} events={events} portalRoot={portalRoot} origins={origins.current}/></Context.Provider></GameplayFocusProvider></MotionRuntimeProvider>;
 }
 export function LiveGameplayAnimationProvider({children}:{children:ReactNode}){
   const match=useMatchSelector(state=>state.route==="match"?state.match:null);
