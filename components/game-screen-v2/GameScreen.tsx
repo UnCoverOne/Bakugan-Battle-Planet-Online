@@ -687,6 +687,7 @@ export function GameScreen({
   playerId,
   presentationMode = "live",
   playmatId,
+  placementMode,
   zoneCounts = EMPTY_ZONE_COUNTS,
 }: {
   onExit?: () => void;
@@ -697,6 +698,7 @@ export function GameScreen({
   playerId?: string;
   presentationMode?: "live" | "replay";
   playmatId?: string;
+  placementMode?: "initial"|"return"|null;
   zoneCounts?: GameScreenZoneCounts;
 }) {
   const registerFocusSurface = useGameplayFocusSurface();
@@ -710,7 +712,8 @@ export function GameScreen({
   const [discardPlayError,setDiscardPlayError]=useState(""),[discardPlayBusy,setDiscardPlayBusy]=useState(false);
   const discardPlayLock=useRef(false);
   const targetingSession=useBoardChoiceHud();
-  const activeTargeting=presentationMode!=="replay"&&targetingSession&&targetingSession.matchId===match?.id?targetingSession:null;
+  const placementLocked=Boolean(placementMode||match?.phase==="startingPlayer"||match?.phase==="retract"||match?.phase==="placement");
+  const activeTargeting=!placementLocked&&presentationMode!=="replay"&&targetingSession&&targetingSession.matchId===match?.id?targetingSession:null;
   const discardTargeting=activeTargeting?.targetKind==="discard-pile-cards"?activeTargeting:null;
   const previousDiscard=useRef<{id:string;owner:ZoneOwner|null}|null>(null);
   const discardTargetId=activeTargeting?.id??"";
@@ -787,7 +790,7 @@ export function GameScreen({
 
   const closeDiscard = () => {if(!discardTargeting)setOpenDiscardOwner(null);};
   const openDiscard = (owner: ZoneOwner) => {
-    if(deckBrowserActive||activeTargeting&&(!discardTargeting||!discardTargeting.discardOwners?.includes(owner)))return;
+    if(placementLocked||deckBrowserActive||activeTargeting&&(!discardTargeting||!discardTargeting.discardOwners?.includes(owner)))return;
     setDiscardPlayError("");
     if (!zoneState[owner].discardCards.length) return;
     window.dispatchEvent(new Event(CARD_PREVIEW_CLEAR_EVENT));
@@ -838,6 +841,8 @@ export function GameScreen({
     }
   };
 
+  useEffect(()=>{if(placementLocked)setOpenDiscardOwner(null);},[placementLocked]);
+
   const openDiscardCards = openDiscardOwner
     ? zoneState[openDiscardOwner].discardCards
     : [];
@@ -847,6 +852,7 @@ export function GameScreen({
       <div
         className={`${styles.screen} ${presentationMode === "replay" ? styles.replayScreen : ""}`}
         data-presentation-mode={presentationMode}
+        data-core-placement-mode={placementMode||undefined}
       >
         <div ref={registerFocusSurface} className={styles.playArea} data-gameplay-surface="true" aria-label="Game play area">
           <Playmat playmatId={playmatId} />
@@ -874,7 +880,7 @@ export function GameScreen({
             energy={energyState.player}
             pendingEnergyCardId={pendingEnergyCardId}
             onTapEnergyCard={tapEnergy}
-            canTapEnergyCard={(cardId) => energyCardCanTap(match, playerId, cardId)}
+            canTapEnergyCard={(cardId) => !placementLocked&&Boolean(onTapEnergyCard)&&energyCardCanTap(match, playerId, cardId)}
             temporaryEnergyRevealCardIds={temporaryEnergyFaceCardIds}
             drawAvailable={drawAvailable}
             drawPending={drawPending}
@@ -886,7 +892,7 @@ export function GameScreen({
         {energyError && <div className={styles.energyError} role="alert">{energyError}</div>}
         {drawError && <div className={styles.energyError} role="alert">{drawError}</div>}
       </div>
-      {!deckBrowserActive&&openDiscardOwner && openDiscardCards.length ? (
+      {!placementLocked&&!deckBrowserActive&&openDiscardOwner && openDiscardCards.length ? (
         <CardZoneBrowser zone="discard" owner={openDiscardOwner} cards={[...openDiscardCards].reverse()}
           onClose={discardTargeting?undefined:closeDiscard} targeting={Boolean(discardTargeting)} busy={Boolean(discardTargeting?.busy||discardPlayBusy)}
           playable={discardPlayable} onPlay={id=>void playDiscard(id)}

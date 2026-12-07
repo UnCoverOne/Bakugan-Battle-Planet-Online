@@ -13,7 +13,7 @@ import styles from "./MatchCommunicationLayer.module.css";
 import hudStyles from "./PersistentGameplayHud.module.css";
 
 const NARROW="(max-width: 760px)";
-export function MatchCommunicationLayer({placement=false}:{placement?:boolean}={}){
+export function MatchCommunicationLayer(){
   const lobby=useLobbySession(),chat=useLobbyChat();
   const training=lobby.recovery?.lobby?.mode==="training";
   const communication=useMatchSelector(state=>({active:state.route==="match",match:state.match,playerId:state.playerId}));
@@ -37,7 +37,7 @@ export function MatchCommunicationLayer({placement=false}:{placement?:boolean}={
   const jump=()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;positions.current[view].pinned=true;setAtEnd(true);};
   if(!communication.active||!communication.match||!actorId)return null;
   return <>
-    <div className={hudStyles.utilityGroup+(placement?" "+styles.placementUtilities:"")} data-hud-region="lower" aria-label="Match communication controls">
+    <div className={hudStyles.utilityGroup} data-hud-region="lower" aria-label="Match communication controls">
       <button type="button" className={hudStyles.utilityButton} title="Event Log" aria-label={eventOpen?"Close Event Log":"Open Event Log"} aria-controls="match-event-log-panel" aria-expanded={eventOpen} onClick={()=>{setLastOpened("event");setEventOpen(!eventOpen);if(!eventOpen&&narrow)setChatOpen(false);}}><LucideIcon name="list" size={22}/></button>
       <button type="button" className={hudStyles.utilityButton} title="Chat" aria-label={chatOpen?"Close Chat":"Open Chat"} aria-controls="match-chat-panel" aria-expanded={chatOpen} onClick={()=>{setLastOpened("chat");setChatOpen(!chatOpen);if(!chatOpen&&narrow)setEventOpen(false);}}><LucideIcon name="message-square" size={22}/>{chat.unread>0&&<span className={styles.chatUnread} aria-hidden="true"/>}</button>
     </div>

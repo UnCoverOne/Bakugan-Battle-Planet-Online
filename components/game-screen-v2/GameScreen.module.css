@@ -154,3 +154,24 @@
 .replayScreen{top:calc(var(--replay-header-height,44px) + var(--replay-progression-height,0px));bottom:var(--replay-footer-height,68px);width:100%;height:auto}
 
 @media (max-width:760px) and (orientation:portrait){.replayScreen .playArea{width:100%;height:100%;max-height:100%}}
+
+/* Placement is a layout mode of the permanent board, not a second screen. */
+.screen[data-core-placement-mode]{--placement-rail-height:clamp(54px,calc(7vw + 10px),78px)}
+@media(max-width:760px),(max-height:520px) and (orientation:landscape){
+  .screen[data-core-placement-mode] .playArea{width:100%;height:100%;max-height:100%;aspect-ratio:auto;transform:none}
+  .screen[data-core-placement-mode] :is([data-zone-group="character-cards"],[data-zone-group="play-area-cards"]){visibility:hidden;pointer-events:none}
+}
+@media(max-height:500px) and (orientation:landscape){.screen[data-core-placement-mode]{--placement-rail-height:54px}}
+/* Keep the expanded board inside the persistent HUD reservations. */
+@media(max-width:760px),(max-height:520px) and (orientation:landscape){
+  :global(html:has([data-persistent-gameplay-hud])) .screen[data-core-placement-mode]:not(.replayScreen) .playArea{width:100%;height:100%;max-height:100%;aspect-ratio:auto;transform:none}
+}
+
+/* Placement reserves an additional narrow scroll gutter only for unusually
+   large return inventories; the HUD itself never gains another row. */
+.screen[data-core-placement-mode]:has([data-core-placement-rail][data-overflow=true]){--placement-rail-height:clamp(62px,calc(7vw + 16px),84px)}
+@media(max-height:500px) and (orientation:landscape){.screen[data-core-placement-mode]:has([data-core-placement-rail][data-overflow=true]){--placement-rail-height:60px}}
+@media(max-width:760px),(max-height:520px) and (orientation:landscape){
+  :global(html:has([data-core-placement-mode])) :global([data-batch-presentation]),
+  :global(html:has([data-core-placement-mode])) :global([data-brawl-scoreboard]){visibility:hidden;pointer-events:none}
+}

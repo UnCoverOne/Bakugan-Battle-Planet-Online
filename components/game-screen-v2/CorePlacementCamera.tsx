@@ -1,0 +1,44 @@
+"use client";
+import {useLayoutEffect,useRef} from "react";
+import type {MatchState} from "../../lib/game";
+import {useReducedMotion} from "../application/useReducedMotion";
+import {useMotionRuntime} from "./animation/core/useMotionRuntime";
+import {CORE_PLACEMENT_MOTION,placementView} from "./corePlacementState";
+import {placementCameraScale,placementCameraBounds,CORE_PLACEMENT_CAMERA} from "./corePlacementLayout";
+import {playerUsesOppositeMatrixPerspective} from "./matrixPerspectiveState";
+
+export function CorePlacementCamera({region,match,playerId,active,locked}:{region:HTMLElement|null;match:MatchState|null;playerId?:string;active:boolean;locked:boolean}){
+  const runtime=useMotionRuntime(),reduced=useReducedMotion();
+  const value=useRef(1),cancel=useRef<(()=>void)|null>(null),serial=useRef(0);
+  const latest=useRef({match,playerId,active,locked,reduced});latest.current={match,playerId,active,locked,reduced};
+  const paint=(next:number)=>{value.current=next;region?.style.setProperty("--placement-zoom",String(next));};
+  const stop=()=>{const job=cancel.current;cancel.current=null;serial.current++;job?.();};
+  const adjust=(instant=false)=>{
+    if(!region)return;
+    const {match,playerId,active,locked,reduced}=latest.current;
+    if(locked){stop();return;}
+    const enabled=active&&getComputedStyle(region).getPropertyValue("--placement-camera-enabled").trim()==="1";
+    if(!enabled||!match){stop();paint(1);return;}
+    const view=placementView(match,playerId);
+    if(!view){stop();paint(1);return;}
+    const cells=[...match.placements.filter(p=>!p.attachedTo).map(p=>p.cell),...view.legalCells];
+    const input={width:region.clientWidth,height:region.clientHeight,cells,opposite:playerUsesOppositeMatrixPerspective(match,view.actorId),previous:value.current};
+    const target=placementCameraScale(input),safe=placementCameraBounds(input).safe;
+    const from=value.current;
+    stop();
+    // If newly relevant cells would be clipped, settle the safe zoom before
+    // accepting any further input. Otherwise changes are small and smooth.
+    if(instant||reduced||from>safe||Math.abs(target-from)<CORE_PLACEMENT_CAMERA.deadband){paint(target);return;}
+    const task=++serial.current;
+    cancel.current=runtime.schedule({id:"placement-camera:"+match.id+":"+match.gameNumber+":"+task,resource:"placement:camera",duration:CORE_PLACEMENT_MOTION.camera,
+      onFrame:p=>{if(task===serial.current)paint(from+(target-from)*(1-(1-p)**3));},
+      onSettle:()=>{if(task===serial.current){cancel.current=null;paint(target);}}});
+  };
+  useLayoutEffect(()=>{
+    if(!region)return;
+    const observer=new ResizeObserver(()=>adjust(true));observer.observe(region);
+    return()=>{observer.disconnect();stop();region.style.removeProperty("--placement-zoom");value.current=1;};
+  },[region,runtime]);
+  useLayoutEffect(()=>{adjust();},[region,match,playerId,active,locked,reduced,runtime]);
+  return null;
+}

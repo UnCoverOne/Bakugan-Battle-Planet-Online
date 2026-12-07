@@ -11,8 +11,13 @@ import {
   type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
-import type { CoreType, MatchState } from "../../lib/game";
-import { GRID_WIDTH, GRID_HEIGHT, MATRIX_CORE_SIZE, MATRIX_VIEW_BOX, cellPosition } from "./hideMatrixGeometry";
+import type { MatchState } from "../../lib/game";
+import {CORE_BACK_ART} from "./corePlacementMovements";
+import { GRID_WIDTH, GRID_HEIGHT, MATRIX_CORE_SIZE, MATRIX_VIEW_BOX, cellPosition, cellPolygon } from "./hideMatrixGeometry";
+import {CorePlacementRail} from "./CorePlacementRail";
+import {CorePlacementCamera} from "./CorePlacementCamera";
+import {CorePlacementMotion} from "./CorePlacementMotion";
+import type {CorePlacementController} from "./useCorePlacement";
 import {
   allRollTargetsSelected,
   availableRollTargets,
@@ -40,14 +45,6 @@ import {
   playerUsesOppositeMatrixPerspective,
 } from "./matrixPerspectiveState";
 
-
-const CORE_BACK_ART: Record<CoreType, string> = {
-  Fist: "/assets/core-backs/fist.png",
-  "Flaming Fist": "/assets/core-backs/flaming-fist.png",
-  Shield: "/assets/core-backs/shield.png",
-  "Magic Shield": "/assets/core-backs/magic-shield.png",
-  Helix: "/assets/core-backs/helix.png",
-};
 
 type PortalTargets = {
   playArea: HTMLElement | null;
@@ -131,11 +128,15 @@ export function BakuCoreLayer({
   playerId,
   readOnly = false,
   allowReadOnlyRollPresentation = false,
+  placement,
+  portalRoot,
 }: {
   match: MatchState | null;
   playerId?: string;
   readOnly?: boolean;
   allowReadOnlyRollPresentation?: boolean;
+  placement?:CorePlacementController;
+  portalRoot?:HTMLElement|null;
 }) {
   const [targets, setTargets] = useState<PortalTargets>(EMPTY_TARGETS);
   const [selectedCoreCell, setSelectedCoreCell] = useState("");
@@ -152,14 +153,12 @@ export function BakuCoreLayer({
     const measure = () => {
       window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(() => {
+        const root=readOnly?portalRoot:document;
+        const playArea=root?.querySelector<HTMLElement>('[data-presentation-mode="'+(readOnly?"replay":"live")+'"] [data-gameplay-surface="true"]')??null;
         const next = {
-          playArea: document.querySelector<HTMLElement>(
-            '[data-gameplay-surface="true"]',
-          ),
-          matrixRegion: document.querySelector<HTMLElement>('[data-gameplay-surface="true"] [data-hide-matrix-region="true"]'),
-          actionSlot: document.querySelector<HTMLElement>(
-            '[aria-label="Available player actions"] [data-slot="primary"]',
-          ),
+          playArea,
+          matrixRegion:playArea?.querySelector<HTMLElement>('[data-hide-matrix-region="true"]')??null,
+          actionSlot:readOnly?null:document.querySelector<HTMLElement>('[aria-label="Available player actions"] [data-slot="primary"]'),
         };
         setTargets((previous) => samePortalTargets(previous, next) ? previous : next);
       });
@@ -173,7 +172,7 @@ export function BakuCoreLayer({
       window.cancelAnimationFrame(secondFrame);
       window.removeEventListener("resize", measure);
     };
-  }, [match?.id, match?.version, playerId]);
+  }, [match?.id, match?.version, playerId,readOnly,portalRoot]);
 
   useEffect(() => {
     const resolvedActorId = playerId ?? match?.players[0]?.id;
@@ -198,6 +197,8 @@ export function BakuCoreLayer({
   const actorId = playerId ?? localPlayer?.id;
   const oppositePerspective = playerUsesOppositeMatrixPerspective(match, actorId);
   const activeChoice=useBoardChoiceHud();
+  const placementActive=Boolean(placement?.view&&!rollPresentationPending);
+  const legalPlacement=placementActive&&placement?.canPlace&&placement.selectedId?placement.view?.legalCells??[]:[];
   const selectable = !readOnly && !rollPresentationPending && !activeChoice && !match?.pendingChoice && playerCanSelectRollTarget(match, actorId);
   const availableCells = useMemo(
     () => new Set(availableRollTargets(match).map((placement) => placement.cell)),
@@ -205,7 +206,7 @@ export function BakuCoreLayer({
   );
   const selectReady = rollTargetCanConfirm(match, actorId, selectedCoreCell);
   const rollReady = playerCanConfirmRoll(match, actorId);
-  const primaryAction = readOnly||rollPresentationPending||activeChoice||match?.pendingChoice ? null : selectReady ? "select" : rollReady ? "roll" : null;
+  const primaryAction = readOnly||placementActive||rollPresentationPending||activeChoice||match?.pendingChoice ? null : selectReady ? "select" : rollReady ? "roll" : null;
   const deferredSet = new Set(deferredCoreCells);
   const transferringSet = new Set(transferringCoreCells);
   const preparedTransferCells = [...new Set([...deferredCoreCells, ...transferringCoreCells])];
@@ -286,6 +287,10 @@ export function BakuCoreLayer({
 
   return (
     <>
+      <CorePlacementCamera region={targets.matrixRegion} match={match} playerId={actorId} active={placementActive} locked={Boolean(placement?.pointerActive)}/>
+      <CorePlacementMotion match={match} playerId={actorId} region={targets.matrixRegion} playArea={targets.playArea} mode={readOnly?"replay":"live"} portalRoot={portalRoot} origin={placement?.origin} blocked={rollPresentationPending}/>
+      {placementActive&&placement&&match&&targets.playArea&&targets.matrixRegion&&createPortal(
+        <CorePlacementRail controller={placement} version={match.version} region={targets.matrixRegion}/>,targets.playArea)}
       {rollField&&match&&actorId&&<TargetingLayer session={{id:match.id+":roll:"+match.turn+":"+actorId,field:rollField,selected:rollSelection,sourceId:match.pendingReroll?.bakuganId??match.selected[actorId]??"",sourceKind:"bakugan",busy,toggle:toggleCore}}/>}
       {targets.matrixRegion && createPortal(
         <>
@@ -294,8 +299,16 @@ export function BakuCoreLayer({
             viewBox={MATRIX_VIEW_BOX}
             preserveAspectRatio="xMidYMid meet"
             aria-label="BakuCores in the Hide Matrix"
+            data-placement-matrix
             data-perspective={oppositePerspective ? "opposite" : "local"}
           >
+            {legalPlacement.map(cell=><g key={"placement:"+cell} role="button" tabIndex={0} aria-label={"Place BakuCore at "+cell}
+              data-placement-cell={cell} data-placement-hovered={placement?.hoverCell===cell}
+              className={styles.placementCell}
+              onClick={()=>{if(placement)void placement.place(placement.selectedId,cell);}}
+              onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();if(placement)void placement.place(placement.selectedId,cell);}}}>
+              <polygon points={cellPolygon(cell,oppositePerspective)} />
+            </g>)}
             {visiblePlacements.map((placement) => {
               const position = cellPosition(placement.cell, oppositePerspective);
               if (!position) return null;
@@ -308,6 +321,7 @@ export function BakuCoreLayer({
                 <g
                   key={placement.cell}
                   data-core-cell={placement.cell}
+                  data-placement-field-cell={placement.cell}
                   data-bakucore-interactive={canSelect ? "true" : "false"}
                   role={canSelect ? "button" : undefined}
                   tabIndex={canSelect ? 0 : undefined}

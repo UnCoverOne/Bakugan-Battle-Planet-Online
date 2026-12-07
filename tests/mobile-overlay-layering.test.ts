@@ -32,32 +32,13 @@ test("Context HUD renders below Roll Result and Brawl Preview", () => {
 });
 
 
-test("mobile Core Placement constrains BakuCore art and clips opaque front backgrounds", () => {
-  const layerSource = readFileSync(
-    new URL("../components/game-screen-v2/CorePlacementLayer.tsx", import.meta.url),
-    "utf8",
-  );
-  const placementCss = readFileSync(
-    new URL("../components/game-screen-v2/CorePlacementLayer.module.css", import.meta.url),
-    "utf8",
-  );
-  const artCss = readFileSync(
-    new URL("../components/bakucore/BakuCoreArt.module.css", import.meta.url),
-    "utf8",
-  );
-
-  assert.match(layerSource, /className=\{styles\.trayCoreArt\}/);
-  assert.doesNotMatch(layerSource, /width="150"\s+height="130"/);
-  assert.match(
-    placementCss,
-    /\.trayCoreArt\s*\{[^}]*width:\s*3\.6rem;[^}]*height:\s*3\.1rem;/s,
-  );
-  assert.match(
-    placementCss,
-    /@media \(max-width: 700px\)[\s\S]*?\.trayCoreArt\s*\{[^}]*width:\s*100%;[^}]*height:\s*2\.4rem;/s,
-  );
-  assert.match(
-    artCss,
-    /\.image\s*\{[^}]*clip-path:\s*polygon\(24% 0,\s*76% 0,\s*100% 50%,\s*76% 100%,\s*24% 100%,\s*0 50%\)/s,
-  );
+test("mobile placement expands the actual matrix and constrains physical inventory tokens",()=>{
+  const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
+  const rail=read("CorePlacementRail.tsx"),css=read("CorePlacementRail.module.css"),board=read("GameScreen.module.css"),matrix=read("HideMatrix.module.css");
+  assert.match(rail,/<BakuCoreArt/);
+  assert.match(css,/\.slot\{width:clamp\(44px,7vw,68px\)/);
+  assert.match(css,/border-radius:0/);
+  assert.match(board,/data-core-placement-mode[\s\S]*visibility:hidden;pointer-events:none/);
+  assert.match(matrix,/--placement-camera-enabled:1/);
+  assert.match(matrix,/scale\(var\(--placement-zoom,1\)\)/);
 });

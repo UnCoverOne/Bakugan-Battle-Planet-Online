@@ -29,6 +29,8 @@ import {useBakuCorePresentation} from "./BakuCorePresentation";
 import {CardToken} from "../cards/CardToken";
 import { CardChoiceEditor } from "./CardChoiceEditor";
 import styles from "./MatchHudLayer.module.css";
+import {placementMode,placementRemaining} from "./corePlacementState";
+import type {CorePlacementController} from "./useCorePlacement";
 
 
 type MatchActionHandler = () => void | Promise<void>;
@@ -45,7 +47,7 @@ function PlayerStatusHud({match,player,position,avatar,rank}: {match:MatchState;
   return <section className={styles.playerHud} data-hud-region={position} data-target-player-id={player.id} data-priority={hasPriority}
     aria-label={`${position==="player"?"Your":"Opponent"} player details: ${player.name}${hasPriority?", has priority":""}`}>
     <ProfileAvatar profile={{name:player.name,avatar}} className={styles.avatar}/>
-    <div className={styles.playerCopy}><strong title={player.name}>{player.name}</strong><span data-disconnected={!player.connected}>{player.connected?(rank??""):"RECONNECTING"}</span></div>
+    <div className={styles.playerCopy}><strong title={player.name}>{player.name}</strong><span data-disconnected={!player.connected}>{player.connected?(placementMode(match)?placementRemaining(match,player.id)+" Cores "+(match.phase==="retract"?"to return":"remaining"):(rank??"")):"RECONNECTING"}</span></div>
     <div className={styles.roundWins} aria-label={match.format==="bo3"?`${wins} of ${target} games won`:undefined}>
       {match.format==="bo3"&&Array.from({length:target},(_,index)=><span key={index} data-won={index<wins} aria-hidden="true"/>)}
     </div>
@@ -107,7 +109,7 @@ export function MatchHudLayer({
   onPlayFlip,
   onSkipFlip,
   onSelectCharacter,
-  onExit,resultReady=true,interactionLocked=false,externalActionError="",
+  onExit,resultReady=true,interactionLocked=false,externalActionError="",corePlacement=null,setupLocked=false,
 }: {
   match: MatchState | null;
   playerId?: string;
@@ -135,6 +137,8 @@ export function MatchHudLayer({
   resultReady?:boolean;
   interactionLocked?:boolean;
   externalActionError?:string;
+  corePlacement?:CorePlacementController|null;
+  setupLocked?:boolean;
 }) {
   const { profile } = useAppFields(["profile"]);
   const hudProfiles=useHudProfiles(match?.id);
@@ -201,15 +205,15 @@ export function MatchHudLayer({
     ...baseActions,
     select: baseActions.select || characterSelectionReady,
   };
-  const activeBoardChoice = !rollPresentationPending&&match.phase!=="result"&&boardChoice
+  const activeBoardChoice = !setupLocked&&!rollPresentationPending&&match.phase!=="result"&&boardChoice
     && boardChoice.matchId === match.id
     && boardChoice.playerId === player.id
     ? boardChoice
     : null;
-  const actionSlots = rollPresentationPending ? [null,null] : match.phase==="result" ? [null,"exit" as const] : activeBoardChoice
+  const actionSlots = setupLocked ? [corePlacement?.selectedId&&!corePlacement.busy?"cancel-placement" as const:null,null] : rollPresentationPending ? [null,null] : match.phase==="result" ? [null,"exit" as const] : activeBoardChoice
     ? [activeBoardChoice.canCancel ? "cancel-choice" as const : null, "confirm-choice" as const]
     : optionalHandEnergize ? ["skip-energize" as const, "discard" as const] : compactMatchHudSlots(actions);
-  const displayedError = match.phase==="result"?"":activeBoardChoice?.error || error || externalActionError;
+  const displayedError = match.phase==="result"?"":setupLocked?(corePlacement?.error??""):activeBoardChoice?.error || error || externalActionError;
   const fusionRequirements = fusionActivationRequirements(match, player.id, selectedCharacterId)
     .filter((requirement) => requirement.legal);
   const selectedFusionRequirement = fusionRequirements.find((requirement) => requirement.id === fusionRequirementId)
@@ -397,7 +401,7 @@ export function MatchHudLayer({
     },
   };
 
-  const prompt = rollPresentationPending?"Rolling…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
+  const prompt = rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
   const abilityLocked=Boolean(interactionLocked||rollPresentationPending||match.phase==="result"||activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
   const fusionIds=new Set(abilityLocked?[]:fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
   const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;
@@ -410,7 +414,8 @@ export function MatchHudLayer({
     <section className={styles.actionHud} data-hud-region="action" aria-label="Available player actions">
       <div className={styles.actionGrid}>
         {actionSlots.map((action,slotIndex)=><div className={styles.actionSlot} data-slot={slotIndex===0?"secondary":"primary"} key={slotIndex}>
-          {action==="cancel-choice"?<ActionButton action={action} label="Cancel Card" busy={interactionLocked||(activeBoardChoice?.busy??false)} onClick={()=>activeBoardChoice?.cancel()}/>:
+          {action==="cancel-placement"?<ActionButton action={action} label="Cancel" busy={Boolean(corePlacement?.busy)} onClick={()=>corePlacement?.cancel()}/>:
+          action==="cancel-choice"?<ActionButton action={action} label="Cancel Card" busy={interactionLocked||(activeBoardChoice?.busy??false)} onClick={()=>activeBoardChoice?.cancel()}/>:
           action==="confirm-choice"?<ActionButton action={action} label={activeBoardChoice?.busy?"Locking…":activeBoardChoice?.confirmLabel??"Confirm targets"} active={Boolean(activeBoardChoice?.canConfirm)} busy={interactionLocked||(activeBoardChoice?.busy??false)} disabled={!activeBoardChoice?.canConfirm} onClick={()=>activeBoardChoice?.confirm()}/>:
           action?<ActionButton action={action} label={actionConfig[action].label} active={actionConfig[action].active} busy={busy||interactionLocked} disabled={(action==="exit"&&!resultReady)||(["play-card","energize-card","discard","select","fuse"].includes(action)&&!actionConfig[action].active)} onClick={actionConfig[action].onClick}/>:null}
         </div>)}
@@ -428,7 +433,7 @@ export function MatchHudLayer({
         {fuse&&bakugan.id===selectedCharacterId&&fusionRequirements.length>1&&<select className={styles.fusionRequirement} aria-label="Fusion requirement" value={selectedFusionRequirement?.id??""} onChange={event=>setFusionRequirementId(event.target.value)}>{fusionRequirements.map(requirement=><option key={requirement.id} value={requirement.id}>{requirement.label}</option>)}</select>}
       </div>,zone.parentElement??zone,bakugan.id);
     })}
-      {mounted && !rollPresentationPending && flipChoiceOpen && match.revealedFlip ? createPortal(
+      {mounted && !setupLocked && !rollPresentationPending && flipChoiceOpen && match.revealedFlip ? createPortal(
         <CardChoiceEditor
           match={match}
           playerId={player.id}

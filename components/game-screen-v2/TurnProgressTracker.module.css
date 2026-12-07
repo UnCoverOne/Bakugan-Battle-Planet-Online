@@ -30,3 +30,13 @@
 .tracker[data-progression-mode=replay] .roundLabel strong{font-size:15px}
 .tracker[data-progression-mode=replay] .glyph{width:15px;height:15px}
 .replayLabel{justify-self:end;font:700 10px/1 var(--bb-font-interface);color:var(--bb-muted);text-transform:uppercase}
+
+.setupTitle{font:800 clamp(10px,4cqw,14px)/1.1 var(--bb-font-interface);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.setupProgress{grid-column:1/-1;min-width:0;align-self:stretch;display:grid;grid-template-rows:minmax(0,1fr) 4px;gap:4px;padding-block:2px 3px}
+.setupCount{display:flex;align-items:baseline;gap:4px;color:var(--bb-muted);font:700 12px/1 var(--bb-font-interface);font-variant-numeric:tabular-nums}
+.setupCount strong{font:800 24px/1 var(--bb-font-display);color:var(--bb-text)}
+.setupCount small{margin-left:auto;font-size:10px}
+.setupTrack{height:4px;background:var(--bb-border);overflow:hidden}
+.setupTrack span{display:block;width:100%;height:100%;transform-origin:left center;background:var(--bb-pyrus)}
+.tracker[data-progression-mode=replay] .setupCount strong{font-size:17px}
+@media(max-height:500px) and (orientation:landscape){.setupCount strong{font-size:18px}}

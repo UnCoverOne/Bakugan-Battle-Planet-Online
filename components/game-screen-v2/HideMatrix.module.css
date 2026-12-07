@@ -6,3 +6,11 @@
 @media (max-width:760px) and (orientation:portrait) {
   .liveRegion { left:2%; right:2%; top:calc(var(--board-edge-y) + 3 * var(--board-card-height) + 3 * var(--board-gap)); bottom:calc(var(--board-edge-y) + 3 * var(--board-card-height) + 3 * var(--board-gap)); }
 }
+
+:global([data-core-placement-mode]) .liveRegion{bottom:max(5%,var(--placement-rail-height,78px));}
+@media(max-width:760px),(max-height:520px) and (orientation:landscape){
+  :global([data-core-placement-mode]) .liveRegion{
+    left:6px;right:6px;top:6px;bottom:calc(var(--placement-rail-height,78px) + 6px);
+    --placement-camera-enabled:1;transform-origin:center;transform:scale(var(--placement-zoom,1));
+  }
+}

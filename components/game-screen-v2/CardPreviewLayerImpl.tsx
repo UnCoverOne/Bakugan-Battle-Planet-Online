@@ -39,12 +39,13 @@ export function previewElementFromFocusTarget(target: EventTarget | null): Previ
   return element;
 }
 
-export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
+export function CardPreviewLayer({ match,playerId }: { match?: MatchState | null;playerId?:string }) {
   const [renderState, setRenderState] = useState<PreviewRenderState>({
     status: "idle",
     descriptor: null,
   });
   const matchRef = useRef<MatchState | null>(match ?? null);
+  const viewerRef=useRef(playerId);viewerRef.current=playerId;
   const pointerElement = useRef<PreviewElement | null>(null);
   const focusElement = useRef<PreviewElement | null>(null);
   const elementTokens = useRef(new WeakMap<PreviewElement, string>());
@@ -113,7 +114,7 @@ export function CardPreviewLayer({ match }: { match?: MatchState | null }) {
     if (unavailable(focusElement.current)) focusElement.current = null;
     const activeElement = pointerElement.current ?? focusElement.current;
     requestPreview(activeElement
-      ? describePreviewElement(matchRef.current, activeElement, tokenForElement(activeElement))
+      ? describePreviewElement(matchRef.current, activeElement, tokenForElement(activeElement),viewerRef.current)
       : null);
   }, [requestPreview, tokenForElement]);
 

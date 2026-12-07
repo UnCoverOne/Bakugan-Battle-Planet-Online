@@ -5,7 +5,6 @@ import {captureCoreReturns} from "../../lib/coreReturns";
 import type {MatchState} from "../../lib/game";
 import type {PublicGameEvent} from "../../lib/engine/projection";
 import {isCompletedSeriesResult,matchEndView} from "../../lib/match-result-navigation";
-import {CoreReturnPlacementLayer} from "./CoreReturnPlacementLayer";
 import {DRAGONOID_MAXIMUS_SKIP_EVENT,dragonoidMaximusPresentationDuration,dragonoidMaximusResultRemaining,isDragonoidMaximusResult} from "./alternateWinPresentation";
 import {useAppFields} from "../application/AppProvider";
 import {useReducedMotion} from "../application/useReducedMotion";
@@ -76,7 +75,6 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
   };
   return <ResultContext.Provider value={{reopen,ready:canShow}}>
     {children}
-    {route==="match"&&!rollPresentationPending&&match?.phase==="retract"&&<CoreReturnPlacementLayer match={match} playerId={playerId}/>}
     {view&&canShow&&dismissed!==key&&<MatchEndWindow key={key} view={view} busy={busy} error={failure?.key===key?failure.message:""} onClose={()=>{if(!inFlight.current)setDismissed(key);}} onContinue={()=>void proceed()}/>}
   </ResultContext.Provider>;
 }

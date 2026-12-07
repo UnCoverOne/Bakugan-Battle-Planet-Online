@@ -42,7 +42,8 @@ import {handDropActions,handDragIdentityIsCurrent,sameHandDropAction,type HandDr
 import {useBoardChoiceHud} from "./boardChoiceHud";
 import { CardPreviewLayer } from "./CardPreviewLayer";
 import { CoinFlipLayer } from "./CoinFlipLayer";
-import { CorePlacementLayer } from "./CorePlacementLayer";
+import {useCorePlacement} from "./useCorePlacement";
+import {placementMode} from "./corePlacementState";
 import { DamageStepLayer } from "./DamageStepLayer";
 import { EnergyAffordabilityLayer } from "./EnergyAffordabilityLayer";
 import { GameMenuHud } from "./GameMenuHud";
@@ -189,7 +190,9 @@ export function GameplayClient() {
     context: OpponentAiWorkerErrorContext;
   }>());
   const { rollPresentationPending } = useBakuCorePresentation();
-  const dragEnabled=storedState.route==="match"&&!rollPresentationPending&&!commandPending&&!boardChoice&&storedState.match?.phase!=="result";
+  const setup=storedState.match?.phase==="startingPlayer";
+  const corePlacementMode=placementMode(storedState.match);
+  const dragEnabled=storedState.route==="match"&&!setup&&!corePlacementMode&&!rollPresentationPending&&!commandPending&&!boardChoice&&storedState.match?.phase!=="result";
   useEffect(()=>{setDragError("");},[storedState.match?.id,storedState.match?.version]);
 
   const botWorkerReadyPromise = useRef<Promise<Worker> | null>(null);
@@ -566,6 +569,13 @@ export function GameplayClient() {
     if (!response.ok) throw new Error(data.error ?? "The match action could not be completed.");
     } finally {commandInFlight.current=false;setCommandPending(false);}
   }, [publishMatch]);
+
+  const corePlacement=useCorePlacement(storedState.match,storedState.playerId,{
+    enabled:storedState.route==="match"&&!rollPresentationPending&&!commandPending,
+    submit:(coreId,cell)=>submitMatchAction("place",{coreId,cell}),
+  });
+  const placementActive=Boolean(corePlacementMode&&!rollPresentationPending);
+  const placementLocked=Boolean(setup||corePlacementMode);
 
   const tapEnergy = (cardId: string) => submitMatchAction(
     "tap-energy",
@@ -1085,30 +1095,16 @@ export function GameplayClient() {
       />
     );
 
-    if (storedState.match?.phase === "startingPlayer") {
-      return <>
-        <GameScreen match={storedState.match} playerId={storedState.playerId} />
-        {coinFlipLayer}
-        <MatchCommunicationLayer placement />
-      </>;
-    }
-
-    if (storedState.match?.phase === "placement") {
-      return <>
-        <CorePlacementLayer match={storedState.match} playerId={storedState.playerId} />
-        <MatchCommunicationLayer placement />
-      </>;
-    }
-
     return (
       <>
         <GameScreen
           match={storedState.match}
           playerId={storedState.playerId}
-          onExit={completed ? undefined : exit}
-          onDrawCard={completed||rollPresentationPending||commandPending||dragActive ? undefined : drawCard}
-          onTapEnergyCard={completed||rollPresentationPending||commandPending||dragActive ? undefined : tapEnergy}
-          onPlayDiscard={completed||rollPresentationPending||commandPending||dragActive?undefined:async id=>{await submitMatchAction("prepare-play",{cardId:id,choices:{}});}}
+          placementMode={placementActive?corePlacementMode:undefined}
+          onExit={completed||placementLocked ? undefined : exit}
+          onDrawCard={completed||placementLocked||rollPresentationPending||commandPending||dragActive ? undefined : drawCard}
+          onTapEnergyCard={completed||placementLocked||rollPresentationPending||commandPending||dragActive ? undefined : tapEnergy}
+          onPlayDiscard={completed||placementLocked||rollPresentationPending||commandPending||dragActive?undefined:async id=>{await submitMatchAction("prepare-play",{cardId:id,choices:{}});}}
         />
         <SelectionInteractionLayer
           match={storedState.match}
@@ -1145,13 +1141,15 @@ export function GameplayClient() {
           onSelectCharacter={selectCharacter}
           onExit={matchEnd.reopen}
           resultReady={matchEnd.ready}
-          interactionLocked={dragActive||commandPending}
+          interactionLocked={dragActive||commandPending||placementLocked}
+          corePlacement={placementActive?corePlacement:null}
+          setupLocked={placementLocked}
           externalActionError={dragError}
           />
         <GameMenuHud
           completed={completed}
           administrator={administrator}
-          undoAvailable={!rollPresentationPending&&canUndoLatest(storedState.match, storedState.playerId ?? storedState.match?.players[0]?.id)}
+          undoAvailable={!placementLocked&&!rollPresentationPending&&canUndoLatest(storedState.match, storedState.playerId ?? storedState.match?.players[0]?.id)}
           onUndo={undo}
           onConcede={concede}
           onDownloadLog={administrator ? downloadMatchEngineHistory : undefined}
@@ -1175,8 +1173,9 @@ export function GameplayClient() {
         <BakuCoreLayer
           match={storedState.match}
           playerId={storedState.playerId}
+          placement={corePlacement}
         />
-        <CardHandLayer
+        {!setup&&!placementActive&&<CardHandLayer
           match={storedState.match}
           playerId={storedState.playerId}
           actionMode={handActionMode}
@@ -1185,10 +1184,10 @@ export function GameplayClient() {
           selectedDiscardCardIds={selectedDiscardCardIds}
           onCardSelect={toggleHandCardSelection}
           onDiscardCardSelect={toggleDiscardCardSelection}
-        />
+        />}
         <CardDragInteractionLayer match={storedState.match} playerId={storedState.playerId} enabled={dragEnabled}
           onActiveChange={onDragActiveChange} onError={setDragError} onDrop={dropHandCard}/>
-        <CardPreviewLayer match={storedState.match} />
+        <CardPreviewLayer match={storedState.match} playerId={storedState.playerId} />
       </>
     );
   }

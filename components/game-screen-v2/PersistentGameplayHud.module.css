@@ -11,3 +11,7 @@
 .layout{padding-inline:0;column-gap:0;grid-template-columns:minmax(0,1fr) calc(2 * var(--hud-utility-size) + 8px);grid-template-rows:var(--hud-progression-height) var(--hud-player-height) minmax(0,1fr) var(--hud-context-height) var(--hud-player-height) var(--hud-action-height);grid-template-areas:"progression progression" "opponent upper" ". ." "context context" "player lower" "action action"}
 .layout>:global([data-hud-region=opponent]),.layout>:global([data-hud-region=player]){max-width:none}.utilityGroup{height:var(--hud-player-height);padding:0 2px;background:var(--bb-nav);box-sizing:border-box}}
 @media(max-width:760px) and (orientation:landscape){:global(html):has(.layout){--hud-center-width:max(286px,42vw)}.layout{grid-template-columns:minmax(0,1fr) var(--hud-center-width) minmax(0,1fr);column-gap:3px;padding-inline:3px}}
+
+@media(max-height:500px) and (orientation:landscape){
+  :global(html:has(.layout):has([data-core-placement-mode])){--hud-progression-height:64px;--hud-action-height:40px;--hud-context-height:24px}
+}

@@ -15,6 +15,8 @@ import { GameplayAnimationProvider } from "../game-screen-v2/animation/GameplayA
 import { GameScreen } from "../game-screen-v2/GameScreen";
 import { PhaseTransitionLayer } from "../game-screen-v2/PhaseTransitionLayer";
 import { TurnProgressTracker } from "../game-screen-v2/TurnProgressTracker";
+import {useCorePlacement} from "../game-screen-v2/useCorePlacement";
+import {useBakuCorePresentation} from "../game-screen-v2/BakuCorePresentation";
 
 type ReplayBattlefieldProps = {
   match: MatchState;
@@ -55,8 +57,20 @@ export function ReplayBattlefield({
       onRollPresentationStart={onRollPresentationStart}
       onRollPresentationEnd={onRollPresentationEnd}
     >
+      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} playbackRate={playbackRate} onCoinPresentationStart={onCoinPresentationStart} onCoinPresentationEnd={onCoinPresentationEnd}/>
+    </BakuCorePresentationProvider>
+    </GameplayAnimationProvider>
+  );
+}
+
+function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onCoinPresentationStart,onCoinPresentationEnd}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"playbackRate"|"onCoinPresentationStart"|"onCoinPresentationEnd">){
+  const {rollPresentationPending}=useBakuCorePresentation();
+  const placement=useCorePlacement(match,playerId,{enabled:false,readOnly:true});
+  const placementActive=Boolean(placement.view&&!rollPresentationPending);
+  return <>
       <GameScreen
         match={match}
+        placementMode={placementActive?placement.view?.mode:undefined}
         playerId={playerId}
         presentationMode="replay"
       />
@@ -67,8 +81,10 @@ export function ReplayBattlefield({
         playerId={playerId}
         readOnly
         allowReadOnlyRollPresentation
+        placement={placement}
+        portalRoot={portalRoot}
       />
-      <CardHandLayer match={match} playerId={playerId} revealOpponentCards />
+      {match.phase!=="startingPlayer"&&!placementActive&&<CardHandLayer match={match} playerId={playerId} revealOpponentCards />}
       <CoinFlipLayer match={match} playerId={playerId} mode="replay"
         onPresentationStart={onCoinPresentationStart} onPresentationEnd={onCoinPresentationEnd}/>
       <BrawlExperienceLayer
@@ -82,7 +98,5 @@ export function ReplayBattlefield({
         presentationMode="replay"
         playbackRate={playbackRate}
       />
-    </BakuCorePresentationProvider>
-    </GameplayAnimationProvider>
-  );
+  </>;
 }

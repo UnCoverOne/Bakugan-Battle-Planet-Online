@@ -19,3 +19,7 @@
 .transferCore{position:absolute;left:0;top:0;display:block;aspect-ratio:1;object-fit:contain;transform-origin:center}
 .visuallyHidden{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
+
+.placementCell{pointer-events:all;cursor:pointer;outline:none}
+.placementCell polygon{fill:color-mix(in srgb,var(--bb-text) 8%,transparent);stroke:var(--bb-text);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.placementCell:is(:hover,:focus-visible,[data-placement-hovered=true]) polygon{fill:color-mix(in srgb,var(--bb-aurelus) 22%,transparent);stroke:var(--bb-aurelus);stroke-width:2px}

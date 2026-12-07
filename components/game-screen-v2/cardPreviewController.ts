@@ -4,6 +4,7 @@ import {cardTimelineEntries} from "../../lib/chat";
 import {effectInteraction,type InteractionTarget,type PreviewOutcome} from "../../lib/gameplay-interactions";
 import type { CardType, Core, GameCard, MatchState } from "../../lib/game";
 import {CARD_BY_ID} from "../../lib/data";
+import {placementItems} from "./corePlacementState";
 import { fingerprintedAsset } from "../../lib/assets";
 import {
   cardPreviewOrientation,
@@ -202,6 +203,8 @@ function zoneMetadata(element: Element): ZoneMetadata | null {
 
 export function previewElementFromTarget(target: EventTarget | null): PreviewElement | null {
   if (!(target instanceof Element)) return null;
+  const inventory = target.closest("[data-placement-core-id]");
+  if(inventory&&isPreviewElement(inventory)&&elementData(inventory,"placementDragging")!=="true")return inventory;
   const core = target.closest("[data-core-cell]");
   if (core && isPreviewElement(core)) return core;
 
@@ -325,8 +328,18 @@ export function describePreviewElement(
   match: MatchState | null,
   element: PreviewElement,
   elementToken: string,
+  playerId?:string,
 ): CardPreviewDescriptor | null {
   if (!element.isConnected) return null;
+  const inventoryKey=elementData(element,"placementCoreId");
+  if(inventoryKey){
+    const viewer=playerId??match?.players[0]?.id;
+    const rail=element.closest("[data-core-placement-rail]");
+    if(!match||!viewer||rail?.getAttribute("data-placement-viewer")!==viewer||elementData(element,"placementDragging")==="true")return null;
+    const core=placementItems(match,viewer).find(item=>item.key===inventoryKey)?.core;
+    if(!core||core.catalogId==="hidden"||core.art.includes("/core-backs/")||!corePreviewSourceIsRevealed(coreImageSource(element),core.art))return null;
+    return {targetId:elementToken+":placement:"+inventoryKey,src:core.art,label:core.name,side:"left",orientation:"core",previewKind:"core",details:detailsForCore(core)};
+  }
   if (elementData(element, "coreCell")) {
     return describeCorePreview(match, element, elementToken);
   }

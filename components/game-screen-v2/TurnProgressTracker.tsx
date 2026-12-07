@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useLayoutEffect, useRef } from "react";
+import {useReducedMotion} from "../application/useReducedMotion";
+import {useMotionRuntime} from "./animation/core/useMotionRuntime";
+import {CORE_PLACEMENT_TOTAL,CORE_PLACEMENT_MOTION} from "./corePlacementState";
 import type { MatchState } from "../../lib/game";
 import { drawStepTimerState } from "../../lib/turnStart";
 import { PhaseTransitionStepIcon } from "./PhaseTransitionStepIcon";
@@ -97,9 +100,33 @@ function StepCountdown({ match }: { match: MatchState }) {
   );
 }
 
+function SetupProgress({match,mode}:{match:MatchState;mode:"live"|"replay"}){
+  const progress=match.phase==="placement"?Math.min(CORE_PLACEMENT_TOTAL,match.placements.length):0;
+  const runtime=useMotionRuntime(),reduced=useReducedMotion(),bar=useRef<HTMLSpanElement>(null),value=useRef(progress/CORE_PLACEMENT_TOTAL),serial=useRef(0);
+  useLayoutEffect(()=>{
+    const to=progress/CORE_PLACEMENT_TOTAL,from=value.current;
+    const paint=(next:number)=>{value.current=next;if(bar.current)bar.current.style.transform="scaleX("+next+")";};
+    if(reduced||from===to){paint(to);return;}
+    const task=++serial.current;
+    let superseded=false;
+    const cancel=runtime.schedule({id:"setup-progress:"+match.id+":"+match.gameNumber+":"+match.version+":"+task,resource:"placement:progress",duration:CORE_PLACEMENT_MOTION.progress,
+      onFrame:p=>paint(from+(to-from)*p),onSettle:()=>{if(!superseded)paint(to);}});
+    return()=>{superseded=true;cancel();};
+  },[match.id,match.gameNumber,match.version,progress,runtime,reduced]);
+  return <aside className={styles.tracker} data-hud-region="progression" data-turn-progress-tracker data-progression-mode={mode} aria-label="BakuCore placement progress">
+    <strong className={styles.setupTitle}>{match.phase==="startingPlayer"?"Starting player":"BakuCore placement"}</strong>
+    {mode==="live"?<StepCountdown match={match}/>:<span className={styles.replayLabel}>Replay</span>}
+    <div className={styles.setupProgress}>
+      <div className={styles.setupCount}><strong>{String(progress).padStart(2,"0")}</strong><span> / {CORE_PLACEMENT_TOTAL}</span><small>PLACED</small></div>
+      <div className={styles.setupTrack} role="progressbar" aria-valuemin={0} aria-valuemax={CORE_PLACEMENT_TOTAL} aria-valuenow={progress} aria-label="BakuCores placed"><span ref={bar} style={{transform:"scaleX("+value.current+")"}}/></div>
+    </div>
+  </aside>;
+}
+
 export function TurnProgressTracker({ match, mode = "live" }: { match: MatchState | null; mode?: "live" | "replay" }) {
   const progress = resolveTurnProgress(match);
   if (!match) return null;
+  if(match.phase==="placement"||match.phase==="startingPlayer")return <SetupProgress match={match} mode={mode}/>;
   if (!progress && mode==="replay") return null;
   if (!progress) return <aside className={styles.tracker} data-hud-region="progression" aria-label="Match progression" />;
 
