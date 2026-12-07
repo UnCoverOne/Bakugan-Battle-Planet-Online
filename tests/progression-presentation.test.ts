@@ -3,6 +3,9 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 import {PROGRESSION_TIMING as T,PROGRESSION_RESOURCES as R,announcementPlan,announcementPose,refreshAnnouncement,hudPose,bracketPose,bracketPath,observeProgress,progressionCuePolicy,progressionTargetWait} from "../components/game-screen-v2/progressionPresentationState";
 import {turnProgressSnapshot,describeTurnTransition} from "../components/game-screen-v2/turnProgressState";
+import {STARTER_DECKS,makePlayer} from "../lib/data";
+import {createMatch} from "../lib/game";
+import {progressionTargets} from "../components/game-screen-v2/progressionTargets";
 import {AnimationScheduler} from "../components/game-screen-v2/animation/core/scheduler";
 
 const snapshot=(phase:"draw"|"energize"|"selection"|"target"|"power"|"charge"|"reset",turn=1)=>turnProgressSnapshot({phase,turn,stepLabel:""})!;
@@ -92,4 +95,30 @@ test("Draw focus waits for authoritative readiness only; other cues and replay c
   assert.deepEqual(progressionCuePolicy({...base,batch:true}),{announcement:true,hud:true,targets:false});
   assert.deepEqual(progressionCuePolicy({...base,rolling:true}),{announcement:false,hud:true,targets:false});
   assert.deepEqual(progressionCuePolicy({...base,complete:true}),{announcement:false,hud:false,targets:false});
+});
+
+test("focus targets reflect real eligibility and the damaged player's board side",()=>{
+  const a=makePlayer("a","Dan",STARTER_DECKS[0]),b=makePlayer("b","Magnus",STARTER_DECKS[1]);
+  const match=createMatch("FOCUS-TEST","bo1",[a,b]);
+  match.turn=1;match.phase="draw";match.drawPreparedTurn=1;
+  match.drawReadyAt=4000;match.drawRemainingByPlayer={a:1,b:1};
+  assert.deepEqual(progressionTargets(match,"a","draw","live",3999),[]);
+  assert.deepEqual(progressionTargets(match,"a","draw","live",4000).map(t=>t.key),["player:deck"]);
+  match.drawRemainingByPlayer.a=0;
+  assert.deepEqual(progressionTargets(match,"a","draw","live",4000),[]);
+  match.phase="energize";match.drawRemainingByPlayer.b=0;
+  match.players[0].energizedThisTurn=false;
+  if(!match.players[0].hand.length)match.players[0].hand.push(match.players[0].deckCards[0]);
+  assert.deepEqual(progressionTargets(match,"a","energize","live").map(t=>t.key),["player:energy"]);
+  match.players[0].energizedThisTurn=true;
+  assert.deepEqual(progressionTargets(match,"a","energize","live"),[]);
+  match.phase="selection";match.selected={};
+  match.players[0].bakugan.forEach((bakugan,i)=>{bakugan.open=i!==0;});
+  assert.deepEqual(progressionTargets(match,"a","selection","live").map(t=>t.bakuganId),[match.players[0].bakugan[0].id]);
+  match.selected.a=match.players[0].bakugan[0].id;
+  assert.deepEqual(progressionTargets(match,"a","selection","live"),[]);
+  match.phase="damage";match.pendingLoser="b";match.pendingDamage=2;
+  assert.deepEqual(progressionTargets(match,"a","damage","live").map(t=>t.key),["opponent:deck"]);
+  match.pendingDamage=0;
+  assert.deepEqual(progressionTargets(match,"a","damage","live"),[]);
 });

@@ -59,7 +59,12 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
       const left=mode==="replay"?(base?.left??0):0,top=mode==="replay"?(base?.top??0):0;
       const center=Math.min(window.innerWidth-8,Math.max(8,rect.left+rect.width/2));
       panel.current.style.left=(center-left)+"px";
-      panel.current.style.top=(rect.bottom+6-top)+"px";
+      // On portrait the opponent identity and utility buttons form another
+      // persistent row directly below progression. Keep that row readable.
+      const screen=root?.querySelector('[data-presentation-mode="live"]')?.getBoundingClientRect();
+      const anchor=mode==="live"&&window.matchMedia("(max-width:760px) and (orientation:portrait)").matches
+        ?Math.max(rect.bottom,screen?.top??0):rect.bottom;
+      panel.current.style.top=(anchor+6-top)+"px";
     }
   };
   const clearPulse=()=>{
