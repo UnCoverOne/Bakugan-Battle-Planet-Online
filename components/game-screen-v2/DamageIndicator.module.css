@@ -1,0 +1,10 @@
+.indicator{position:absolute;z-index:18;left:0;top:calc(100% + 4px);display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,auto);align-items:center;gap:clamp(3px,.5cqw,8px);box-sizing:border-box;width:max(100%,clamp(124px,calc(var(--board-card-width)*2.6),244px));height:clamp(28px,calc(var(--board-card-width)*.57),52px);padding:3px 6px;border:1px solid var(--bb-border);border-left:3px solid var(--bb-pyrus);border-radius:0;background:var(--bb-nav);color:var(--bb-text);pointer-events:none;white-space:nowrap;user-select:none;text-align:left}
+.number{font:800 clamp(16px,calc(var(--board-card-width)*.37),34px)/1 var(--bb-font-display);font-variant-numeric:tabular-nums}
+.label{display:grid;gap:2px;font:700 clamp(6px,calc(var(--board-card-width)*.115),11px)/1 var(--bb-font-interface);text-transform:uppercase}
+.label small{font:inherit;color:var(--bb-muted)}
+.armor{display:flex;align-items:center;justify-content:flex-end;gap:3px;min-width:calc(var(--board-card-width)*.76);color:var(--bb-text-soft)}
+.armor svg{width:clamp(13px,calc(var(--board-card-width)*.3),25px);height:auto;flex:none}
+:global([data-zone-owner="player"])>.indicator{left:auto;right:0}
+:global([data-zone-owner="opponent"])>.indicator{top:auto;bottom:calc(100% + 4px)}
+
+@media(max-height:500px) and (orientation:landscape){.indicator{height:25px;padding:2px 4px}.number{font-size:16px}.label{font-size:6px}}

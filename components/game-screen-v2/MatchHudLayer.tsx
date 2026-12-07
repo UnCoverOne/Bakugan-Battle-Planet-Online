@@ -6,8 +6,7 @@ import { useHudProfiles } from "./useHudProfiles";
 import { useAppFields } from "../application/AppProvider";
 import { PhaseTransitionStepIcon } from "./PhaseTransitionStepIcon";
 import { useEffect, useRef, useState } from "react";
-import { cardChoiceSpec, fusionActivationRequirements, type CardChoices, type MatchState, type PlayerState } from "../../lib/game";
-import { cardEnergyPaymentState } from "../../lib/cardPayment";
+import { fusionActivationRequirements, type CardChoices, type MatchState, type PlayerState } from "../../lib/game";
 import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import { drawStepIsPending } from "../../lib/turnStart";
 import {
@@ -27,7 +26,7 @@ import { characterSelectionCanConfirm, playerActionTooltip, fusionSelectableChar
 import { useBoardChoiceHud } from "./boardChoiceHud";
 import {useBakuCorePresentation} from "./BakuCorePresentation";
 import {CardToken} from "../cards/CardToken";
-import { CardChoiceEditor } from "./CardChoiceEditor";
+import {damageView} from "./damagePresentationState";
 import styles from "./MatchHudLayer.module.css";
 import {placementMode,placementRemaining} from "./corePlacementState";
 import type {CorePlacementController} from "./useCorePlacement";
@@ -106,6 +105,7 @@ export function MatchHudLayer({
   onDiscardCards,
   onSkipEnergize,
   onPassTurn,
+  onFlipDamage,
   onPlayFlip,
   onSkipFlip,
   onSelectCharacter,
@@ -130,6 +130,7 @@ export function MatchHudLayer({
   onDiscardCards: DiscardCardsHandler;
   onSkipEnergize: MatchActionHandler;
   onPassTurn: MatchActionHandler;
+  onFlipDamage: MatchActionHandler;
   onPlayFlip: PlayCardHandler;
   onSkipFlip: MatchActionHandler;
   onSelectCharacter: SelectCharacterHandler;
@@ -154,7 +155,6 @@ export function MatchHudLayer({
   },[mounted,match?.id]);
   const [abilityZones, setAbilityZones] = useState<HTMLElement[]>([]);
   const [busy, setBusy] = useState(false);
-  const [flipChoiceOpen, setFlipChoiceOpen] = useState(false);
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [fusionRequirementId, setFusionRequirementId] = useState("");
@@ -164,7 +164,6 @@ export function MatchHudLayer({
   const drawPending = drawStepIsPending(match);
 
   useEffect(() => {
-    setFlipChoiceOpen(false);
     setError("");
     setFusionRequirementId("");
   }, [match?.phase, match?.version, selectedHandCardId]);
@@ -288,36 +287,10 @@ export function MatchHudLayer({
     void run(() => onActivateFusion(selectedCharacterId, selectedFusionRequirement.id));
   };
 
-  const playRevealedFlip = () => {
-    const flip = match.revealedFlip;
-    if (!flip) return;
-    if (flip.catalogId === "bb-152") {
-      void run(() => onPlayFlip(flip.id, {}));
-      return;
-    }
-    if (cardChoiceSpec(match, player.id, flip).length) {
-      setFlipChoiceOpen(true);
-      return;
-    }
-    const choices: CardChoices = {};
-    const payment = cardEnergyPaymentState(match, player.id, flip, choices);
-    if (payment?.kind === "insufficient") {
-      setError(`Not enough Energy. ${payment.cost} required, ${payment.totalEnergy} available.`);
-      return;
-    }
-    void run(() => onPlayFlip(flip.id, choices));
-  };
-
-  const confirmFlipChoices = (choices: CardChoices) => {
-    const flip = match.revealedFlip;
-    if (!flip) return;
-    const payment = cardEnergyPaymentState(match, player.id, flip, choices);
-    if (payment?.kind === "insufficient") {
-      setError(`Not enough Energy. ${payment.cost} required, ${payment.totalEnergy} available.`);
-      return;
-    }
-    setFlipChoiceOpen(false);
-    void run(() => onPlayFlip(flip.id, choices));
+  const damage=damageView(match,player.id);
+  const playRevealedFlip=()=>{
+    if(!match.revealedFlip||!damage?.canPlay)return;
+    void run(()=>onPlayFlip(match.revealedFlip!.id,{}));
   };
 
   const actionConfig: Record<MatchHudActionKey, {
@@ -335,6 +308,7 @@ export function MatchHudLayer({
       active: false,
       onClick: () => void run(onDrawCard),
     },
+    "flip-damage": {label:"Flip Card",active:true,onClick:()=>void run(onFlipDamage)},
     "flip-tie-break": {
       label: "Flip Top Card",
       active: true,
@@ -385,12 +359,12 @@ export function MatchHudLayer({
       onClick: () => void run(onPassTurn),
     },
     "play-flip": {
-      label: "Play",
+      label: "Play Flip",
       active: true,
       onClick: playRevealedFlip,
     },
     "skip-flip": {
-      label: "Skip",
+      label: "Skip Flip",
       active: false,
       onClick: () => void run(onSkipFlip),
     },
@@ -401,7 +375,7 @@ export function MatchHudLayer({
     },
   };
 
-  const prompt = rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
+  const prompt = rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : damage?.prompt||playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
   const abilityLocked=Boolean(interactionLocked||rollPresentationPending||match.phase==="result"||activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
   const fusionIds=new Set(abilityLocked?[]:fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
   const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;
@@ -433,16 +407,7 @@ export function MatchHudLayer({
         {fuse&&bakugan.id===selectedCharacterId&&fusionRequirements.length>1&&<select className={styles.fusionRequirement} aria-label="Fusion requirement" value={selectedFusionRequirement?.id??""} onChange={event=>setFusionRequirementId(event.target.value)}>{fusionRequirements.map(requirement=><option key={requirement.id} value={requirement.id}>{requirement.label}</option>)}</select>}
       </div>,zone.parentElement??zone,bakugan.id);
     })}
-      {mounted && !setupLocked && !rollPresentationPending && flipChoiceOpen && match.revealedFlip ? createPortal(
-        <CardChoiceEditor
-          match={match}
-          playerId={player.id}
-          card={match.revealedFlip}
-          title={`Play ${match.revealedFlip.displayName || match.revealedFlip.name}`}
-          onCancel={() => setFlipChoiceOpen(false)}
-          onSubmit={confirmFlipChoices}
-        />,document.body
-      ) : null}
+
     </>
   );
 }

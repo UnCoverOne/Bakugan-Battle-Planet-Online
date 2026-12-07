@@ -1,6 +1,8 @@
 "use client";
 
 import { LucideIcon } from "../design-system/LucideIcon";
+import {DamageIndicator,type DamagePresentation} from "./DamageIndicator";
+import {MAX_ACTIVE_ANIMATIONS} from "./animation/core/scheduler";
 import { OriginalImage } from "@/components/media/OriginalImage";
 import { BakuCoreArt } from "@/components/bakucore/BakuCoreArt";
 
@@ -304,17 +306,26 @@ function DeckStack({ count, owner }: { count: number; owner: ZoneOwner }) {
   );
 }
 
-function DiscardCard({ card }: { card: GameCard | null }) {
-  if (!card) return null;
-  return (
-    <ResponsiveCardImage
-      className={styles.discardCardImage}
-      src={card.art}
-      cardType={card.type}
-      alt={card.displayName || card.name}
-      draggable={false}
-    />
-  );
+// Keep one settled face below each possible active flight (bounded by the
+// runtime's budget). Key the actual image by physical instance, not stack slot.
+function DiscardCard({ cards }: { cards:readonly GameCard[] }) {
+  return <>{cards.slice(-(MAX_ACTIVE_ANIMATIONS+1)).reverse().map((card,index)=>
+    <DiscardStackFace key={card.id} card={card} index={index}/>)}</>;
+}
+function DiscardStackFace({card,index}:{card:GameCard;index:number}){
+  const wrapper=useRef<HTMLSpanElement>(null),[ready,setReady]=useState(false);
+  useLayoutEffect(()=>{
+    const image=wrapper.current?.querySelector("img");if(!image)return;
+    let active=true;
+    const loaded=()=>{if(image.naturalWidth<=0)return;const decoded=image.decode?.();if(decoded)void decoded.then(()=>{if(active)setReady(true);}).catch(()=>{});else if(active)setReady(true);};
+    image.addEventListener("load",loaded);if(image.complete)loaded();
+    return()=>{active=false;image.removeEventListener("load",loaded);};
+  },[card.art]);
+  return <span ref={wrapper} className={styles.discardFace} style={{zIndex:20-index,visibility:ready?"visible":"hidden"}}>
+    <ResponsiveCardImage dataCardId={card.id} eager={index===0} className={styles.discardCardImage}
+      src={card.art} cardType={card.type} alt={index===0?card.displayName||card.name:""}
+      ariaHidden={index!==0} draggable={false}/>
+  </span>;
 }
 
 function CardStackZone({
@@ -323,10 +334,14 @@ function CardStackZone({
   lines,
   count,
   latestDiscard,
+  discardCards,
   discardOpen,
   drawAvailable = false,
   drawPending = false,
   onDrawDeck,
+  damage,
+  damagePending=false,
+  onFlipDamage,
   onOpenDiscard,
 }: {
   owner: ZoneOwner;
@@ -334,10 +349,14 @@ function CardStackZone({
   lines: readonly string[];
   count: number;
   latestDiscard: GameCard | null;
+  discardCards:readonly GameCard[];
   discardOpen: boolean;
   drawAvailable?: boolean;
   drawPending?: boolean;
   onDrawDeck?: () => void;
+  damage?:DamagePresentation|null;
+  damagePending?:boolean;
+  onFlipDamage?:()=>void;
   onOpenDiscard: (owner: ZoneOwner) => void;
 }) {
   const label = lines.join(" ");
@@ -345,18 +364,21 @@ function CardStackZone({
   const hasVisual = kind === "deck" ? cardCount > 0 : Boolean(latestDiscard);
   const canOpenDiscard = kind === "discard-pile" && cardCount > 0;
   const canDrawDeck = kind === "deck" && owner === "player" && drawAvailable && Boolean(onDrawDeck);
-  const interactive = canOpenDiscard || canDrawDeck;
+  const canFlipDamage=kind==="deck"&&owner==="player"&&Boolean(damage?.view.canFlip&&onFlipDamage)&&!damagePending;
+  const flipSelected=kind==="discard-pile"&&Boolean(damage?.view.revealedId&&latestDiscard?.id===damage.view.revealedId);
+  const interactive = canOpenDiscard || canDrawDeck || canFlipDamage;
   const activate = () => {
-    if (canDrawDeck) onDrawDeck?.();
+    if (canFlipDamage) onFlipDamage?.();
+    else if (canDrawDeck) onDrawDeck?.();
     else if (canOpenDiscard) onOpenDiscard(owner);
   };
   const className = [
     styles.cardStackZone,
     canOpenDiscard ? styles.cardStackZoneInteractive : "",
-    canDrawDeck ? styles.cardStackZoneDrawReady : "",
+    canDrawDeck||canFlipDamage ? styles.cardStackZoneDrawReady : "",
     drawPending && kind === "deck" && owner === "player" ? styles.cardStackZoneDrawPending : "",
   ].filter(Boolean).join(" ");
-  const interactionLabel = canDrawDeck
+  const interactionLabel = canFlipDamage?", flip next damage card":canDrawDeck
     ? ", click to draw"
     : canOpenDiscard ? ", open discard pile" : "";
 
@@ -370,11 +392,13 @@ function CardStackZone({
       data-card-type={kind === "discard-pile" ? latestDiscard?.type : undefined}
       data-card-count={cardCount}
       data-top-card-id={kind === "discard-pile" ? latestDiscard?.id : undefined}
+      data-damage-flip-available={canFlipDamage?"true":undefined}
+      data-revealed-flip={flipSelected?"true":undefined}
       data-draw-available={canDrawDeck ? "true" : undefined}
       data-draw-pending={drawPending && kind === "deck" && owner === "player" ? "true" : undefined}
       role={interactive ? "button" : undefined}
       tabIndex={interactive ? 0 : undefined}
-      aria-busy={drawPending && kind === "deck" && owner === "player" ? true : undefined}
+      aria-busy={(drawPending||Boolean(damage&&damagePending)) && kind === "deck" && owner === "player" ? true : undefined}
       aria-haspopup={canOpenDiscard ? "dialog" : undefined}
       aria-expanded={canOpenDiscard ? discardOpen : undefined}
       aria-label={`${ownerLabel(owner)} ${label} zone, ${cardCount} cards${interactionLabel}`}
@@ -388,8 +412,9 @@ function CardStackZone({
       {!hasVisual && <ZoneLabel lines={lines} />}
       {kind === "deck"
         ? <DeckStack count={cardCount} owner={owner} />
-        : <DiscardCard card={latestDiscard} />}
+        : <DiscardCard cards={discardCards} />}
       <ZoneCounter>{cardCount}</ZoneCounter>
+      {kind==="deck"&&damage&&<DamageIndicator presentation={damage}/>}
     </li>
   );
 }
@@ -582,6 +607,9 @@ function PlayerZoneLayout({
   drawAvailable = false,
   drawPending = false,
   onDrawDeck,
+  damage,
+  damagePending=false,
+  onFlipDamage,
   openDiscardOwner,
   onOpenDiscard,
 }: {
@@ -600,6 +628,9 @@ function PlayerZoneLayout({
   drawAvailable?: boolean;
   drawPending?: boolean;
   onDrawDeck?: () => void;
+  damage?:DamagePresentation|null;
+  damagePending?:boolean;
+  onFlipDamage?:()=>void;
   openDiscardOwner: ZoneOwner | null;
   onOpenDiscard: (owner: ZoneOwner) => void;
 }) {
@@ -665,10 +696,14 @@ function PlayerZoneLayout({
                 {...zone}
                 count={stackCount(counts, zone.kind)}
                 latestDiscard={state.latestDiscard}
+                discardCards={state.discardCards}
                 discardOpen={openDiscardOwner === owner}
                 drawAvailable={zone.kind === "deck" && owner === "player" && drawAvailable}
                 drawPending={zone.kind === "deck" && owner === "player" && drawPending}
                 onDrawDeck={zone.kind === "deck" && owner === "player" ? onDrawDeck : undefined}
+                damage={damage}
+                damagePending={damagePending}
+                onFlipDamage={onFlipDamage}
                 onOpenDiscard={onOpenDiscard}
               />
             ))}
@@ -688,6 +723,9 @@ export function GameScreen({
   presentationMode = "live",
   playmatId,
   placementMode,
+  damage,
+  damagePending=false,
+  onFlipDamage,
   zoneCounts = EMPTY_ZONE_COUNTS,
 }: {
   onExit?: () => void;
@@ -699,6 +737,9 @@ export function GameScreen({
   presentationMode?: "live" | "replay";
   playmatId?: string;
   placementMode?: "initial"|"return"|null;
+  damage?:DamagePresentation|null;
+  damagePending?:boolean;
+  onFlipDamage?:()=>void;
   zoneCounts?: GameScreenZoneCounts;
 }) {
   const registerFocusSurface = useGameplayFocusSurface();
@@ -866,6 +907,7 @@ export function GameScreen({
             hiddenCoreCells={hiddenCoreCells}
             activeBakuganId={opposingPlayerId?match?.selected[opposingPlayerId]:undefined}
             energy={energyState.opponent}
+            damage={damage?.view.ownerId===opposingPlayerId?damage:null}
             revealEnergyFaces={revealOpponentAiCards}
             openDiscardOwner={openDiscardOwner}
             onOpenDiscard={openDiscard}
@@ -878,6 +920,9 @@ export function GameScreen({
             hiddenCoreCells={hiddenCoreCells}
             activeBakuganId={localPlayerId?match?.selected[localPlayerId]:undefined}
             energy={energyState.player}
+            damage={damage?.view.ownerId===localPlayerId?damage:null}
+            damagePending={damagePending}
+            onFlipDamage={presentationMode==="live"?onFlipDamage:undefined}
             pendingEnergyCardId={pendingEnergyCardId}
             onTapEnergyCard={tapEnergy}
             canTapEnergyCard={(cardId) => !placementLocked&&Boolean(onTapEnergyCard)&&energyCardCanTap(match, playerId, cardId)}

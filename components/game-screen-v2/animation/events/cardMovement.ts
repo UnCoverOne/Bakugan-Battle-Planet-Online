@@ -7,7 +7,7 @@ import {batchEffectIsPublic} from "../../batchPresentationState";
 export type CardZone="deck"|"hand"|"energy"|"discard"|"hero"|"evo"|"gear"|"batch";
 export type CardAnchor={ownerId:string;zone:CardZone;cardId?:string;slot?:number;effectId?:string;index?:number};
 export type CardFace={art:string;type:GameCard["type"]};
-export type CardMovement={id:string;resource:string;from:CardAnchor;to:CardAnchor;sourceFace:CardFace|null;destinationFace:CardFace|null;duration:number;delay:number;kind?:"rotation"};
+export type CardMovement={id:string;resource:string;from:CardAnchor;to:CardAnchor;sourceFace:CardFace|null;destinationFace:CardFace|null;duration:number;delay:number;kind?:"rotation"|"damage-reveal"};
 type Location={anchor:CardAnchor;card:GameCard;face:CardFace|null};
 const hiddenSlot=(id:string)=>/^hidden-(hand|energy)-\d+$/.test(id);
 const physicalKey=(ownerId:string,id:string)=>hiddenSlot(id)?ownerId+":"+id:id;
@@ -63,7 +63,7 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
     if(!changed(from,to)||moved.has(resourceIdentity))return;
     moved.add(resourceIdentity);
     const group=result.filter(item=>item.from.ownerId===from.ownerId&&item.from.zone===from.zone&&item.to.zone===to.zone).length;
-    result.push({id:`${after.id}:${after.gameNumber}:${after.version}:${resourceIdentity}`,resource:`${after.id}:${resourceIdentity}`,from,to,sourceFace,destinationFace,duration:duration(from.zone,to.zone),delay:Math.min(group,5)*65});
+    result.push({id:`${after.id}:${after.gameNumber}:${after.version}:${resourceIdentity}`,resource:`${after.id}:${resourceIdentity}`,from,to,sourceFace,destinationFace,duration:duration(from.zone,to.zone),delay:Math.min(group,5)*65,...(from.zone==="deck"&&to.zone==="discard"&&before.phase==="damage"&&before.pendingLoser===from.ownerId?{kind:"damage-reveal" as const}:{})});
     if(from.zone==="deck")deckUsed.set(from.ownerId,(deckUsed.get(from.ownerId)??0)+1);
     if(from.zone==="hand")handUsed.set(from.ownerId,(handUsed.get(from.ownerId)??0)+1);
   };

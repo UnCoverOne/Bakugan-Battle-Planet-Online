@@ -97,7 +97,7 @@ test("turn progress follows live engine phases and step labels", () => {
     ["power", "Brawl Phase • Power Step", "brawl", "power"],
     ["victor", "Brawl Phase • Victor Step", "brawl", "victor"],
     ["damage", "Damage Step • 5 incoming", "brawl", "damage"],
-    ["postDamage", "Damage Step • Post-damage priority", "brawl", "retracting"],
+    ["postDamage", "Damage Step • Post-damage priority", "brawl", "damage"],
     ["endPlay", "End Phase • Play Step", "end", "play"],
     ["charge", "End Phase • Charge Step", "end", "charge"],
     ["handLimit", "End Phase • Discard to seven", "end", "reset"],

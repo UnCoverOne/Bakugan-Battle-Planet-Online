@@ -93,7 +93,7 @@ const PROGRESS_BY_ENGINE_PHASE: Record<Phase, Pick<TurnProgressState, "phaseKey"
   power: { phaseKey: "brawl", stepKey: "power" },
   victor: { phaseKey: "brawl", stepKey: "victor" },
   damage: { phaseKey: "brawl", stepKey: "damage" },
-  postDamage: { phaseKey: "brawl", stepKey: "retracting" },
+  postDamage: { phaseKey: "brawl", stepKey: "damage" },
   retract: { phaseKey: "brawl", stepKey: "retracting" },
   endPlay: { phaseKey: "end", stepKey: "play" },
   charge: { phaseKey: "end", stepKey: "charge" },
@@ -115,11 +115,12 @@ export function formatStepCountdown(seconds: number): string {
 }
 
 export function resolveTurnProgress(
-  match: Pick<MatchState, "phase" | "stepLabel" | "turn"> | null | undefined,
+  match: Pick<MatchState, "phase" | "stepLabel" | "turn"> & Pick<Partial<MatchState>,"pendingEffectDamageResume"> | null | undefined,
 ): TurnProgressState | null {
   if (!match || match.turn <= 0 || match.phase === "lobby" || match.phase === "placement") return null;
 
-  const progress = PROGRESS_BY_ENGINE_PHASE[match.phase];
+  const interrupted=(match.phase==="damage"||match.phase==="postDamage")?match.pendingEffectDamageResume?.phase:undefined;
+  const progress = PROGRESS_BY_ENGINE_PHASE[interrupted??match.phase];
   return {
     ...progress,
     phaseIndex: TURN_PHASES.findIndex((candidate) => candidate.key === progress.phaseKey),
@@ -151,7 +152,7 @@ function snapshotFor(
 }
 
 export function turnProgressSnapshot(
-  match: Pick<MatchState, "phase" | "stepLabel" | "turn"> | null | undefined,
+  match: Pick<MatchState, "phase" | "stepLabel" | "turn"> & Pick<Partial<MatchState>,"pendingEffectDamageResume"> | null | undefined,
 ): TurnProgressSnapshot | null {
   const progress = resolveTurnProgress(match);
   if (!progress || !match) return null;

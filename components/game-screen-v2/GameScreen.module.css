@@ -175,3 +175,9 @@
   :global(html:has([data-core-placement-mode])) :global([data-batch-presentation]),
   :global(html:has([data-core-placement-mode])) :global([data-brawl-scoreboard]){visibility:hidden;pointer-events:none}
 }
+
+.cardStackZone[data-revealed-flip=true]{box-shadow:inset 0 0 0 2px var(--bb-aurelus)}
+.cardStackZone:has([data-damage-indicator]){z-index:4}
+.cardStackZone[data-zone-kind=discard-pile] .zoneCount{z-index:30}
+
+.discardFace{position:absolute;inset:0;pointer-events:none}

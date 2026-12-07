@@ -4,7 +4,6 @@ import {
   effectPlayCardIsLegal,
   cardRerollTimingLegal,
   playerCanActivateIntrinsicReroll,
-  revealedFlipCanBePlayed,
   type CardChoices,
   type GameCard,
   type MatchState,
@@ -17,6 +16,7 @@ import { maximumHandSizeForPlayer } from "../../lib/rules/hand-limit";
 import { buildChoiceSchemaFromSpecs, schemaHasLegalCompletion } from "../../lib/rules/choices";
 import { cardPaymentModes } from "../../lib/rules/costs";
 import { hasPendingDraws } from "../../lib/drawQueue";
+import {damageView} from "./damagePresentationState";
 import { playerCanFlipTieBreak } from "../../lib/manualTieBreak";
 import { legalEvoTargets } from "../../lib/evo";
 import {
@@ -27,6 +27,7 @@ export type HandActionMode = "play" | "energize" | "discard" | null;
 export type MatchHudActionKey =
   | "exit"
   | "draw-card"
+  | "flip-damage"
   | "flip-tie-break"
   | "activate-reroll"
   | "fuse"
@@ -316,8 +317,7 @@ export function visibleMatchHudActions({
     && !match.triggerOrders.some((request) => !request.orderedIds)
     && fusionActivationRequirements(match, player.id, selectedCharacterId).some((requirement) => requirement.legal),
   );
-  const flipDecision = revealedFlipDecision(match, player?.id);
-  const cardPlayLocked = alternateWinEffectPending(match);
+  const damage=damageView(match,player?.id);
   const discard = handDiscardRequirement(match, player?.id);
   const completed = match?.phase === "result";
   const effectPlay = match && player && match.pendingEffectPlay?.controllerId === player.id
@@ -327,6 +327,7 @@ export function visibleMatchHudActions({
     return {
       exit: false,
       "draw-card": false,
+      "flip-damage": false,
       "flip-tie-break": false,
       "activate-reroll": false,
       fuse: false,
@@ -343,6 +344,7 @@ export function visibleMatchHudActions({
   return {
     exit: Boolean(completed),
     "draw-card": !completed && playerCanDrawTurnCard(match, player?.id, now),
+    "flip-damage": Boolean(damage?.canFlip),
     "flip-tie-break": !completed && playerCanFlipTieBreak(match, player?.id),
     "activate-reroll": !completed && playerCanActivateIntrinsicReroll(match, player?.id),
     fuse: !completed && fusion,
@@ -351,8 +353,8 @@ export function visibleMatchHudActions({
     "energize-card": !completed && canEnergizeCard(match, player?.id),
     "skip-energize": !completed && canSkipEnergizing(match, player?.id),
     "pass-turn": !completed && canPass,
-    "play-flip": !completed && flipDecision && !cardPlayLocked && revealedFlipCanBePlayed(match, player?.id),
-    "skip-flip": !completed && flipDecision,
+    "play-flip": Boolean(damage?.canPlay),
+    "skip-flip": Boolean(damage?.decision),
     select: Boolean(
       !completed
       && selectionPending
@@ -366,6 +368,7 @@ export function visibleMatchHudActions({
 /** Secondary left, primary right. Intrinsic rerolls are board abilities. */
 export function compactMatchHudSlots(actions: MatchHudActions): CompactMatchHudSlots {
   if (actions.exit) return [null, "exit"];
+  if (actions["flip-damage"]) return [null,"flip-damage"];
   if (actions["flip-tie-break"]) return [null, "flip-tie-break"];
   if (actions["play-flip"] || actions["skip-flip"]) return [actions["skip-flip"] ? "skip-flip" : null, actions.discard ? "discard" : actions["play-flip"] ? "play-flip" : null];
   const primary = actions.select ? "select" : actions.fuse ? "fuse" : actions.discard ? "discard" : actions["draw-card"] ? "draw-card" : actions["energize-card"] ? "energize-card" : actions["play-card"] ? "play-card" : null;

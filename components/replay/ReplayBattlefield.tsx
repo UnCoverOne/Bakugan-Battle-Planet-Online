@@ -12,6 +12,7 @@ import { BrawlExperienceLayer } from "../game-screen-v2/BrawlExperienceLayer";
 import { CardHandLayer } from "../game-screen-v2/CardHandLayer";
 import { CoinFlipLayer } from "../game-screen-v2/CoinFlipLayer";
 import { GameplayAnimationProvider } from "../game-screen-v2/animation/GameplayAnimationProvider";
+import {useDamagePresentation} from "../game-screen-v2/DamageIndicator";
 import { GameScreen } from "../game-screen-v2/GameScreen";
 import { PhaseTransitionLayer } from "../game-screen-v2/PhaseTransitionLayer";
 import { TurnProgressTracker } from "../game-screen-v2/TurnProgressTracker";
@@ -65,11 +66,13 @@ export function ReplayBattlefield({
 
 function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onCoinPresentationStart,onCoinPresentationEnd}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"playbackRate"|"onCoinPresentationStart"|"onCoinPresentationEnd">){
   const {rollPresentationPending}=useBakuCorePresentation();
+  const damage=useDamagePresentation(match,playerId);
   const placement=useCorePlacement(match,playerId,{enabled:false,readOnly:true});
   const placementActive=Boolean(placement.view&&!rollPresentationPending);
   return <>
       <GameScreen
         match={match}
+        damage={damage}
         placementMode={placementActive?placement.view?.mode:undefined}
         playerId={playerId}
         presentationMode="replay"

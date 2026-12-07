@@ -30,6 +30,7 @@ function actionState(overrides: Partial<MatchHudActions> = {}): MatchHudActions 
   return {
     exit: false,
     "draw-card": false,
+    "flip-damage": false,
     "flip-tie-break": false,
     "activate-reroll": false,
     fuse: false,
@@ -275,7 +276,10 @@ test("a revealed Flip replaces the Action HUD with Play and Skip", () => {
   match.phase = "damage";
   match.pendingLoser = player.id;
   match.pendingDamage = 2;
-  match.revealedFlip = { ...flip, id: "revealed-flip" };
+  // Use a payable, condition-independent Flip fixture rather than relying
+  // on the catalogue's first printing and an empty Energy Zone.
+  match.revealedFlip = { ...flip, id: "revealed-flip", cost:0, effect:"" };
+  match.players[0].energy=40;
 
   const actions = visibleMatchHudActions({
     match,

@@ -6,10 +6,11 @@ export class VisibilityLeases{
   acquire(element:HTMLElement|null){
     if(!element)return ()=>undefined;
     const existing=this.leases.get(element);
-    if(existing)existing.count++;
-    else{this.leases.set(element,{count:1,inert:element.inert});element.dataset.animationOwned="true";element.inert=true;}
+    const entry=existing??{count:0,inert:element.inert};
+    entry.count++;
+    if(!existing){this.leases.set(element,entry);element.dataset.animationOwned="true";element.inert=true;}
     let released=false;
-    return ()=>{if(released)return;released=true;const record=this.leases.get(element);if(!record)return;
+    return ()=>{if(released)return;released=true;const record=this.leases.get(element);if(record!==entry)return;
       if(--record.count===0){delete element.dataset.animationOwned;element.inert=record.inert;this.leases.delete(element);}
     };
   }

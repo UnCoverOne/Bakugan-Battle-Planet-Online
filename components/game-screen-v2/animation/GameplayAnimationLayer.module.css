@@ -6,3 +6,6 @@
 :global([data-animation-owned=true]),:global([data-animation-owned=true]) *{visibility:hidden!important;pointer-events:none!important}
 
 .flight{border-radius:3px;background:var(--bb-nav);}
+
+.layer[data-gameplay-animation-layer=replay]{position:absolute}
+.art,.face{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}

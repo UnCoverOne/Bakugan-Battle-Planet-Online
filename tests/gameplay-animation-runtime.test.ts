@@ -138,3 +138,39 @@ test("a resized concealed Energy fan does not invent a physical rotation",()=>{
   const after=structuredClone(before);after.version=2;after.players[1].energyZone.push({...card("hidden-energy-1"),catalogId:"hidden"});after.players[1].unchargedEnergyIds=[];
   assert.equal(cardMovements(before,after,"local").filter(move=>move.kind==="rotation").length,0);
 });
+
+test("clear followed by reacquire cannot release the new generation's lease",()=>{
+  const el={dataset:{},inert:false} as HTMLElement;
+  const leases=new VisibilityLeases(),old=leases.acquire(el);
+  leases.clear();const current=leases.acquire(el);old();
+  assert.equal(el.dataset.animationOwned,"true");assert.equal(el.inert,true);
+  current();assert.equal(el.dataset.animationOwned,undefined);assert.equal(el.inert,false);
+});
+test("ten successive damage reveals keep immutable faces and distinct resources",()=>{
+  let before=state(1);
+  before.phase="damage";before.pendingLoser="local";before.pendingDamage=10;
+  before.players[0].deckCards=Array.from({length:10},(_,i)=>({...card("damage-"+i),catalogId:"same-print",art:"/assets/cards/"+(i%2)+".png"}));
+  before.players[0].deck=10;
+  const scheduler=new AnimationScheduler<string>(),movements:ReturnType<typeof cardMovements>=[],settled:string[]=[];
+  scheduler.advance(0);
+  for(let i=0;i<10;i++){
+    const after=structuredClone(before);after.version++;
+    const revealed=after.players[0].deckCards.shift()!;after.players[0].discard.push(revealed);after.players[0].deck--;after.pendingDamage--;
+    const movement=cardMovements(before,after,"local")[0];assert.ok(movement);
+    assert.equal(movement.kind,"damage-reveal");assert.equal(movement.sourceFace,null);assert.equal(movement.destinationFace?.art,revealed.art);
+    movements.push(movement);scheduler.advance(i*20);
+    assert.equal(scheduler.add({id:movement.id,resource:movement.resource,duration:movement.duration,payload:revealed.id,settle:reason=>settled.push(reason)}),true);
+    before=after;
+  }
+  assert.equal(scheduler.frames().length,10);assert.equal(new Set(movements.map(m=>m.resource)).size,10);
+  assert.deepEqual(settled,[]);scheduler.advance(1000);assert.equal(settled.length,10);
+  assert.ok(settled.every(reason=>reason==="complete"));
+});
+test("damage reveal hands off from exact pose and edge-on scale to the next physical movement",()=>{
+  const before=state(1);before.phase="damage";before.pendingLoser="local";before.pendingDamage=2;
+  const after=structuredClone(before);after.version++;after.players[0].discard.push(after.players[0].deckCards.shift()!);after.players[0].deck--;
+  const move=cardMovements(before,after,"local")[0],from={left:10,top:20,width:50,height:70,rotation:0},to={left:110,top:20,width:50,height:70,rotation:0};
+  const pose=flightPose({movement:move,from,to},.5);
+  const next=flightPose({movement:{...move,kind:undefined,sourceFace:pose.face,to:{ownerId:"local",zone:"batch"}},from:{left:pose.x,top:pose.y,width:pose.width,height:pose.height,rotation:pose.rotation},to:{...to,left:200},initialFlipScale:pose.flipScale},0);
+  assert.equal(next.x,pose.x);assert.equal(next.y,pose.y);assert.equal(next.flipScale,pose.flipScale);assert.equal(next.face,pose.face);
+});

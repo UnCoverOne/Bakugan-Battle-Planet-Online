@@ -1,7 +1,7 @@
 import type {MatchState} from "../../lib/game";
 import {playerCanDrawTurnCard} from "../../lib/turnStart";
 import {playerCanSelectRollTarget} from "../../lib/rolling";
-import {playerCanFlipDamage} from "../../lib/manualDamage";
+import {damageView} from "./damagePresentationState";
 import {canEnergizeCard} from "./matchHudState";
 import {selectableCharacterBakugan} from "./selectionState";
 import type {TurnStepKey} from "./turnProgressState";
@@ -22,7 +22,7 @@ export function progressionTargets(match: MatchState | null, playerId: string | 
     case "rolling":
       return playerCanSelectRollTarget(match,actor) ? [{key:"matrix",selector:'[data-hide-matrix-region="true"]'}] : [];
     case "damage":
-      return match.pendingLoser && playerCanFlipDamage(match,match.pendingLoser) ? [zone("deck",match.pendingLoser===actor?"player":"opponent")] : [];
+      return match.pendingLoser && damageView(match,match.pendingLoser)?.canFlip ? [zone("deck",match.pendingLoser===actor?"player":"opponent")] : [];
     // Power/Victor, Retracting, Play, Charge and Reset already have the
     // scoreboard, return/Action HUD or physical animations. Do not duplicate.
     default: return [];

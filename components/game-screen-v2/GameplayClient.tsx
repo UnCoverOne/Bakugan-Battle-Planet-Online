@@ -44,7 +44,8 @@ import { CardPreviewLayer } from "./CardPreviewLayer";
 import { CoinFlipLayer } from "./CoinFlipLayer";
 import {useCorePlacement} from "./useCorePlacement";
 import {placementMode} from "./corePlacementState";
-import { DamageStepLayer } from "./DamageStepLayer";
+import {useDamagePresentation} from "./DamageIndicator";
+import {damageView} from "./damagePresentationState";
 import { EnergyAffordabilityLayer } from "./EnergyAffordabilityLayer";
 import { GameMenuHud } from "./GameMenuHud";
 import { MatchCommunicationLayer } from "./MatchCommunicationLayer";
@@ -171,6 +172,7 @@ export function GameplayClient() {
   const [selectedCharacterId, setSelectedCharacterId] = useState("");
   const [resumeEpoch, setResumeEpoch] = useState(0);
   const [commandPending,setCommandPending]=useState(false);
+  const [damageFailure,setDamageFailure]=useState<{id:string;version:number;message:string}|null>(null);
   const commandInFlight=useRef(false);
   const [dragActive,setDragActive]=useState(false);
   const dragActiveRef=useRef(false);
@@ -657,10 +659,18 @@ export function GameplayClient() {
     {},
   ), [submitMatchAction]);
 
-  const flipDamage = () => submitMatchAction(
-    "flip-damage",
-    {},
-  );
+  const damage=useDamagePresentation(storedState.match,storedState.playerId);
+  const flipDamage=async()=>{
+    const current=readMatchStore(),match=current.match;
+    if(current.route!=="match"||!match||commandInFlight.current||!damageView(match,current.playerId)?.canFlip)return;
+    const generation=matchRuntimeGeneration();
+    setDamageFailure(null);
+    try{await submitMatchAction("flip-damage",{});}
+    catch(cause){
+      const latest=readMatchStore().match;
+      if(generation===matchRuntimeGeneration()&&latest?.id===match.id)setDamageFailure({id:latest.id,version:latest.version,message:cause instanceof Error?cause.message:"The damage card could not be flipped."});
+    }
+  };
 
   const flipTieBreak = () => submitMatchAction(
     "flip-damage",
@@ -1101,6 +1111,9 @@ export function GameplayClient() {
           match={storedState.match}
           playerId={storedState.playerId}
           placementMode={placementActive?corePlacementMode:undefined}
+          damage={damage}
+          damagePending={commandPending}
+          onFlipDamage={completed||placementLocked||rollPresentationPending||commandPending||dragActive||boardChoice?undefined:()=>void flipDamage()}
           onExit={completed||placementLocked ? undefined : exit}
           onDrawCard={completed||placementLocked||rollPresentationPending||commandPending||dragActive ? undefined : drawCard}
           onTapEnergyCard={completed||placementLocked||rollPresentationPending||commandPending||dragActive ? undefined : tapEnergy}
@@ -1136,6 +1149,7 @@ export function GameplayClient() {
           onDiscardCards={discardSelectedCards}
           onSkipEnergize={skipEnergizing}
           onPassTurn={passTurn}
+          onFlipDamage={flipDamage}
           onPlayFlip={playFlip}
           onSkipFlip={skipFlip}
           onSelectCharacter={selectCharacter}
@@ -1144,7 +1158,7 @@ export function GameplayClient() {
           interactionLocked={dragActive||commandPending||placementLocked}
           corePlacement={placementActive?corePlacement:null}
           setupLocked={placementLocked}
-          externalActionError={dragError}
+          externalActionError={damageFailure?.id===storedState.match?.id&&damageFailure?.version===storedState.match?.version?damageFailure?.message??"":dragError}
           />
         <GameMenuHud
           completed={completed}
@@ -1156,11 +1170,6 @@ export function GameplayClient() {
         />
           <MatchCommunicationLayer />
         </div>
-        <DamageStepLayer
-          match={storedState.match}
-          playerId={storedState.playerId}
-          onFlipDamageCard={flipDamage}
-        />
         <TieBreakLayer
           match={storedState.match}
           playerId={storedState.playerId}

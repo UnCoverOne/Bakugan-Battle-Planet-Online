@@ -59,14 +59,14 @@ export function resolveAnchor(anchor:CardAnchor,viewerId:string,root:ParentNode=
       const name=anchor.zone==="discard"?"discard-pile":anchor.zone;
       zone=find(board,`[data-zone-id="${owner}-${name}"]`);
       if(anchor.zone==="deck"){element=null;break;}
-      if(anchor.zone==="discard"){element=zone?.dataset.cardId===anchor.cardId?find(zone,"img"):null;break;}
+      if(anchor.zone==="discard"){element=zone&&selector?find(zone,selector):null;break;}
       element=zone&&selector?find(zone,selector):null;
     }
   }
   if(!zone)return null;
   // Do not conceal a generic zone, only an exact card representation.
   const tapped=anchor.zone==="energy"&&element?.dataset.tapped==="true";
-  const bounds=rect(element??zone,(owner==="opponent"?180:0)+(tapped?90:0));
+  const bounds=rect(anchor.zone==="discard"?zone:element??zone,(owner==="opponent"?180:0)+(tapped?90:0));
   if(bounds&&tapped){const centerX=bounds.left+bounds.width/2,centerY=bounds.top+bounds.height/2;const upright=fitted({left:centerX-bounds.height/2,top:centerY-bounds.width/2,width:bounds.height,height:bounds.width,rotation:bounds.rotation},bounds.rotation);return {rect:upright,element};}
   return bounds?{rect:fitted(bounds,bounds.rotation),element}:null;
 }

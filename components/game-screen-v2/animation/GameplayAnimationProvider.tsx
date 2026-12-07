@@ -12,7 +12,7 @@ import {MotionRuntimeProvider,useMotionRuntime} from "./core/useMotionRuntime";
 import {VisibilityLeases} from "./core/visibilityLeases";
 import {cardMovements} from "./events/cardMovement";
 import {captureBoardAnchors,lookupOrigin,resolveAnchor,type AnchorSnapshot,type MotionRect} from "./geometry/boardAnchors";
-import {artworkReady,prepareArtwork} from "./resources/artworkCache";
+import {prepareArtwork} from "./resources/artworkCache";
 import {flightPose,type CardFlight} from "./primitives/cardFlight";
 import styles from "./GameplayAnimationLayer.module.css";
 
@@ -41,7 +41,7 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
   const runtime=useMotionRuntime();
   const [leases]=useState(()=>new VisibilityLeases());
   const [frames,setFrames]=useState<AnimationFrame<CardFlight>[]>([]);
-  const active=useRef(new Map<string,{frame:AnimationFrame<CardFlight>;cancel:()=>void}>());
+  const active=useRef(new Map<string,{frame:AnimationFrame<CardFlight>;cancel:()=>void;release:()=>void}>());
   const observation=useRef<Observation|null>(null);
   const paint=()=>setFrames(previous=>{const next=[...active.current.values()].map(item=>({...item.frame}));return !previous.length&&!next.length?previous:next;});
   useLayoutEffect(()=>runtime.subscribe(paint),[runtime]);
@@ -67,9 +67,17 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
     for(const item of [...active.current.values()]){
       const frame=item.frame;
       if(transitioning.has(frame.payload.movement.resource))continue;
-      const target=resolveAnchor(frame.payload.movement.to,viewerId);
-      if(!target||target.element!==frame.payload.target||target.element&&!target.element.isConnected)item.cancel();
-      else frame.payload.to=target.rect;
+      const target=resolveAnchor(frame.payload.movement.to,viewerId,portalRoot??document);
+      const movement=frame.payload.movement;
+      const stillInDiscard=movement.to.zone==="discard"&&match.players.find(p=>p.id===movement.to.ownerId)?.discard.some(card=>card.id===movement.to.cardId);
+      if(!target||movement.to.zone==="discard"&&!stillInDiscard){item.cancel();continue;}
+      if(target.element!==frame.payload.target||target.element&&!target.element.isConnected){
+        if(!stillInDiscard){item.cancel();continue;}
+        item.release();
+        item.release=leases.acquire(target.element);
+        frame.payload.target=target.element;
+      }
+      frame.payload.to=target.rect;
     }
     for(const movement of movements){
       const running=active.current.get(movement.resource);
@@ -79,24 +87,24 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
       const validDrag=drag&&drag.matchId===match.id&&drag.gameNumber===match.gameNumber&&drag.version===previous.match.version&&drag.expires>=now;
       const source=validDrag?drag.rect:currentPose?{left:currentPose.x,top:currentPose.y,width:currentPose.width,height:currentPose.height,rotation:currentPose.rotation}:lookupOrigin(previous.anchors,movement.from);
       if(drag)origins.delete(drag.cardId);
-      const target=resolveAnchor(movement.to,viewerId);
+      const target=resolveAnchor(movement.to,viewerId,portalRoot??document);
       if(!source||!target){if(validDrag)drag.onClaim?.();continue;}
       // Commit the replacement in the same layout pass as its destination.
       // Assets may load during the flight; a back is always a safe fallback.
       for(const asset of new Set([movement.sourceFace?.art,movement.destinationFace?.art,CARD_BACK].filter((value):value is string=>Boolean(value))))void prepareArtwork(asset);
       // A Batch token is an effect object and must remain targetable.
       const release=leases.acquire(movement.to.zone==="batch"?null:target.element);
-      const flightMovement=currentPose&&movement.sourceFace?{...movement,sourceFace:currentPose.face?.art===movement.sourceFace.art?movement.sourceFace:null}:movement;
-      const flight:CardFlight={movement:flightMovement,from:source,to:target.rect,target:target.element};
-      const item:{frame:AnimationFrame<CardFlight>;cancel:()=>void}={frame:{id:movement.id,payload:flight,progress:0},cancel:()=>undefined};
+      const flightMovement=currentPose?{...movement,sourceFace:currentPose.face?.art===movement.sourceFace?.art?movement.sourceFace:null}:movement;
+      const flight:CardFlight={movement:flightMovement,from:source,to:target.rect,target:target.element,initialFlipScale:currentPose?.flipScale};
+      const item:{frame:AnimationFrame<CardFlight>;cancel:()=>void;release:()=>void}={frame:{id:movement.id,payload:flight,progress:0},cancel:()=>undefined,release};
       active.current.set(movement.resource,item);
-      item.cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration:movement.duration,delay:movement.delay,onFrame:progress=>{item.frame.progress=progress;},onSettle:()=>{release();if(active.current.get(movement.resource)===item)active.current.delete(movement.resource);}});
+      item.cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration:movement.duration,delay:movement.delay,onFrame:progress=>{item.frame.progress=progress;},onSettle:()=>{item.release();if(active.current.get(movement.resource)===item)active.current.delete(movement.resource);}});
       if(validDrag)drag.onClaim?.();
     }
     for(const [id,origin] of origins)if(origin.version<match.version||origin.expires<now){origins.delete(id);origin.onClaim?.();}
     paint();
     if(movements.length)window.dispatchEvent(new Event("bbp-card-preview-clear"));
-  },[match,playerId,reduced,events,mode]);
+  },[match,playerId,reduced,events,mode,portalRoot]);
   useLayoutEffect(()=>{
     void prepareArtwork(CARD_BACK);
     const refresh=()=>{
@@ -123,11 +131,34 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
   return createPortal(<div className={styles.layer} data-gameplay-animation-layer={mode} aria-hidden="true">
     {frames.map(frame=>{
       const pose=flightPose(frame.payload,frame.progress);
-      const visibleFace=pose.face&&artworkReady(pose.face.art)?pose.face:null;
-      return <div key={frame.id} className={styles.flight} data-movement={frame.payload.movement.to.zone}
-        style={{width:pose.width,height:pose.height,opacity:pose.opacity,transform:`translate3d(${pose.x}px,${pose.y}px,0) rotate(${pose.rotation}deg) scaleX(${pose.flipScale})`}}>
-        <ResponsiveCardImage className={styles.art} src={visibleFace?.art??CARD_BACK} cardType={visibleFace?.type} alt="" eager ariaHidden draggable={false}/>
-      </div>;
+      return <FlightSprite key={frame.payload.movement.resource} frame={frame} pose={pose} portalRoot={portalRoot}/>;
     })}
   </div>,portalRoot??document.body);
+}
+
+// Both permitted faces remain mounted. Frame updates never mutate image src.
+function FlightSprite({frame,pose,portalRoot}:{frame:AnimationFrame<CardFlight>;pose:ReturnType<typeof flightPose>;portalRoot?:HTMLElement|null}){
+  const {movement}=frame.payload;
+  const [loaded,setLoaded]=useState<ReadonlySet<string>>(()=>new Set());
+  const mark=(art:string)=>setLoaded(previous=>previous.has(art)?previous:new Set([...previous,art]));
+  const faces=[...new Map([movement.sourceFace,movement.destinationFace].filter((face):face is NonNullable<typeof face>=>Boolean(face)).map(face=>[face.art,face])).values()];
+  const visibleFace=pose.face&&loaded.has(pose.face.art)?pose.face:null;
+  const base=portalRoot?.getBoundingClientRect();
+  return <div className={styles.flight} data-movement={movement.to.zone} data-movement-id={movement.id}
+    style={{width:pose.width,height:pose.height,opacity:pose.opacity,transform:`translate3d(${pose.x-(base?.left??0)}px,${pose.y-(base?.top??0)}px,0) rotate(${pose.rotation}deg) scaleX(${pose.flipScale})`}}>
+    <ResponsiveCardImage className={styles.art} src={CARD_BACK} alt="" eager ariaHidden draggable={false} style={{visibility:visibleFace?"hidden":"visible"}}/>
+    {faces.map(face=><FlightFace key={face.art} face={face} visible={visibleFace?.art===face.art} onReady={()=>mark(face.art)}/>)}
+  </div>;
+}
+function FlightFace({face,visible,onReady}:{face:NonNullable<CardFlight["movement"]["destinationFace"]>;visible:boolean;onReady:()=>void}){
+  const image=useRef<HTMLSpanElement>(null),ready=useRef(onReady);ready.current=onReady;
+  useLayoutEffect(()=>{
+    const element=image.current?.querySelector("img");if(!element)return;
+    let active=true;
+    const load=()=>{if(element.naturalWidth<=0||element.src.includes("card-missing.svg"))return;const decoded=element.decode?.();if(decoded)void decoded.then(()=>{if(active)ready.current();}).catch(()=>{});else if(active)ready.current();};
+    element.addEventListener("load",load);
+    if(element.complete)load();
+    return()=>{active=false;element.removeEventListener("load",load);};
+  },[face.art]);
+  return <span ref={image} className={styles.face} style={{visibility:visible?"visible":"hidden"}}><ResponsiveCardImage className={styles.art} src={face.art} cardType={face.type} alt="" eager ariaHidden draggable={false}/></span>;
 }
