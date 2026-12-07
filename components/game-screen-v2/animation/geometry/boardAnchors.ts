@@ -8,7 +8,8 @@ function rect(element:Element,rotation=0):MotionRect|null{
   const {left,top,width,height}=element.getBoundingClientRect();
   return width>0&&height>0&&[left,top,width,height].every(Number.isFinite)?{left,top,width,height,rotation}:null;
 }
-function find(root:ParentNode,selector:string){return root.querySelector<HTMLElement>(selector);}
+type AnchorRoot=Document|HTMLElement;
+function find(root:AnchorRoot|null,selector:string){return root?.querySelector<HTMLElement>(selector)??null;}
 function idSelector(id:string){return '[data-card-id="'+esc(id)+'"]';}
 function fitted(box:MotionRect,rotation:number):MotionRect{
   const width=Math.min(box.width,box.height*5/7),height=width*7/5;
@@ -16,7 +17,7 @@ function fitted(box:MotionRect,rotation:number):MotionRect{
 }
 /** Resolve via existing semantic DOM markers, scoped to the active battlefield.
  * Hands and Batch are portals outside the board, but only one battlefield is mounted. */
-export function resolveAnchor(anchor:CardAnchor,viewerId:string,root:ParentNode=document):ResolvedAnchor|null{
+export function resolveAnchor(anchor:CardAnchor,viewerId:string,root:AnchorRoot=document):ResolvedAnchor|null{
   const owner=anchor.ownerId===viewerId?"player":"opponent";
   const board=find(root,'[data-gameplay-surface="true"]');
   if(!board)return null;
@@ -74,25 +75,25 @@ export function lookupOrigin(snapshot:AnchorSnapshot,anchor:CardAnchor){
   return snapshot.get(anchorKey(anchor))??snapshot.get(anchorKey({...anchor,cardId:undefined}))??
     snapshot.get(anchorKey({...anchor,cardId:undefined,index:undefined}));
 }
-export function rememberAnchor(snapshot:AnchorSnapshot,anchor:CardAnchor,viewerId:string){
-  const resolved=resolveAnchor(anchor,viewerId);if(resolved)snapshot.set(anchorKey(anchor),resolved.rect);
+export function rememberAnchor(snapshot:AnchorSnapshot,anchor:CardAnchor,viewerId:string,root:AnchorRoot=document){
+  const resolved=resolveAnchor(anchor,viewerId,root);if(resolved)snapshot.set(anchorKey(anchor),resolved.rect);
 }
 /** Capture every possible physical source before authoritative state removes it.
  * Store only geometry, never artwork or DOM nodes. */
-export function captureBoardAnchors(match:import("../../../../lib/game").MatchState,viewerId:string):AnchorSnapshot{
+export function captureBoardAnchors(match:import("../../../../lib/game").MatchState,viewerId:string,root:AnchorRoot=document):AnchorSnapshot{
   const snapshot:AnchorSnapshot=new Map();
   for(const player of match.players){
     const ownerId=player.id;
-    for(const zone of ["deck","discard","energy","hero"] as const)rememberAnchor(snapshot,{ownerId,zone},viewerId);
+    for(const zone of ["deck","discard","energy","hero"] as const)rememberAnchor(snapshot,{ownerId,zone},viewerId,root);
     for(const [zone,cards] of [["hand",player.hand],["energy",player.energyZone],["discard",player.discard.slice(-1)],["hero",player.heroes]] as const){
-      cards.forEach((card,index)=>{rememberAnchor(snapshot,{ownerId,zone,cardId:card.id,index},viewerId);
-        if(zone==="hand")rememberAnchor(snapshot,{ownerId,zone,index},viewerId);});
+      cards.forEach((card,index)=>{rememberAnchor(snapshot,{ownerId,zone,cardId:card.id,index},viewerId,root);
+        if(zone==="hand")rememberAnchor(snapshot,{ownerId,zone,index},viewerId,root);});
     }
     player.bakugan.forEach((bakugan,index)=>{
       for(const [zone,cards] of [["evo",bakugan.evoStack],["gear",bakugan.bakuGear??[]]] as const)
         cards.forEach((card,i)=>rememberAnchor(snapshot,{ownerId,zone,cardId:card.id,index:i,slot:index+1},viewerId));
     });
   }
-  for(const effect of match.batch)if(effect.kind==="card")rememberAnchor(snapshot,{ownerId:effect.controllerId,zone:"batch",cardId:effect.card.id,effectId:effect.id},viewerId);
+  for(const effect of match.batch)if(effect.kind==="card")rememberAnchor(snapshot,{ownerId:effect.controllerId,zone:"batch",cardId:effect.card.id,effectId:effect.id},viewerId,root);
   return snapshot;
 }

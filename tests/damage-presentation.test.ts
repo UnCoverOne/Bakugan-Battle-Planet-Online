@@ -58,6 +58,7 @@ test("board owns damage, shield feedback and shared artwork; legacy overlays are
   const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
   assert.equal(existsSync(new URL("../components/game-screen-v2/DamageStepLayer.tsx",import.meta.url)),false);
   assert.equal(existsSync(new URL("../components/game-screen-v2/DamageStepLayer.module.css",import.meta.url)),false);
+  assert.equal(existsSync(new URL("../components/game-screen-v2/CardChoiceEditor.tsx",import.meta.url)),false);
   assert.match(read("DamageIndicator.tsx"),/<LucideIcon name="shield"/);
   assert.match(read("DamageIndicator.tsx"),/runtime\.schedule/);
   assert.match(read("GameScreen.tsx"),/data-damage-flip-available/);

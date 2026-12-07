@@ -55,7 +55,7 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
     const now=performance.now();
     const adjacent=previous&&previous.viewerId===viewerId&&previous.match.id===match.id&&previous.match.gameNumber===match.gameNumber&&match.version===previous.match.version+1;
     const unchanged=previous&&previous.viewerId===viewerId&&previous.match.id===match.id&&previous.match.gameNumber===match.gameNumber&&match.version===previous.match.version;
-    observation.current={match,viewerId,anchors:captureBoardAnchors(match,viewerId)};
+    observation.current={match,viewerId,anchors:captureBoardAnchors(match,viewerId,portalRoot??document)};
     if(unchanged)return;
     if(!adjacent||reduced||document.hidden||document.documentElement.dataset.viewportChanging==="true"){
       settle();return;
@@ -109,7 +109,7 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
     void prepareArtwork(CARD_BACK);
     const refresh=()=>{
       const current=observation.current;
-      if(current)current.anchors=captureBoardAnchors(current.match,current.viewerId);
+      if(current)current.anchors=captureBoardAnchors(current.match,current.viewerId,portalRoot??document);
     };
     const resize=()=>{settle();refresh();};
     const visibility=()=>{if(document.hidden)settle();else refresh();};
@@ -126,7 +126,7 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
       window.removeEventListener("pointerdown",pointer,true);window.removeEventListener("resize",resize);
       window.removeEventListener("orientationchange",resize);window.removeEventListener("bbp-viewport-stable",refresh);
       window.visualViewport?.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility);};
-  },[runtime,leases,origins]);
+  },[runtime,leases,origins,portalRoot]);
   if(!frames.length||typeof document==="undefined")return null;
   return createPortal(<div className={styles.layer} data-gameplay-animation-layer={mode} aria-hidden="true">
     {frames.map(frame=>{

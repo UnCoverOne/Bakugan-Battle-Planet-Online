@@ -199,20 +199,6 @@ export function canSkipEnergizing(
   );
 }
 
-export function revealedFlipDecision(
-  match: MatchState | null | undefined,
-  playerId?: string,
-) {
-  const { player } = resolveHudPlayers(match, playerId);
-  return Boolean(
-    match
-    && player
-    && match.phase === "damage"
-    && match.pendingLoser === player.id
-    && match.revealedFlip,
-  );
-}
-
 /**
  * Both dedicated hand windows are active before the Action HUD is pressed.
  * During priority the player selects a legal card first and Play Card is the

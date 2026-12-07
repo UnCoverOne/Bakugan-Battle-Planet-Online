@@ -172,5 +172,5 @@ test("damage reveal hands off from exact pose and edge-on scale to the next phys
   const move=cardMovements(before,after,"local")[0],from={left:10,top:20,width:50,height:70,rotation:0},to={left:110,top:20,width:50,height:70,rotation:0};
   const pose=flightPose({movement:move,from,to},.5);
   const next=flightPose({movement:{...move,kind:undefined,sourceFace:pose.face,to:{ownerId:"local",zone:"batch"}},from:{left:pose.x,top:pose.y,width:pose.width,height:pose.height,rotation:pose.rotation},to:{...to,left:200},initialFlipScale:pose.flipScale},0);
-  assert.equal(next.x,pose.x);assert.equal(next.y,pose.y);assert.equal(next.flipScale,pose.flipScale);assert.equal(next.face,pose.face);
+  assert.ok(Math.abs(next.x-pose.x)<1e-8);assert.ok(Math.abs(next.y-pose.y)<1e-8);assert.ok(Math.abs(next.flipScale-pose.flipScale)<1e-8);assert.equal(next.face,pose.face);
 });

@@ -50,6 +50,7 @@ export function useDamagePresentation(match:MatchState|null|undefined,playerId?:
         onSettle:()=>paint(null)});
     }
   },[match,playerId,runtime,reduced]);
+  useLayoutEffect(()=>{if(reduced&&liveCue.current)paint({...liveCue.current,opacity:1});},[reduced]);
   useLayoutEffect(()=>()=>{cancel("armor");cancel("completion");},[runtime]);
   const shown=view??completion;
   if(!shown||match?.phase==="result")return null;
@@ -62,6 +63,6 @@ export function DamageIndicator({presentation}:{presentation:DamagePresentation}
     role="status" aria-label={view.remaining+" damage remaining"+(armor?", Armor reduced "+armor+" additional damage":"")}>
     <strong className={styles.number}>{view.remaining}</strong>
     <span className={styles.label}>Damage<small>remaining</small></span>
-    <span ref={armorElement} className={styles.armor} style={{opacity}} aria-hidden="true"><LucideIcon name="shield" size={24}/><strong className={styles.number}>{armor?"−"+armor:""}</strong></span>
+    <span ref={armorElement} className={styles.armor} style={{opacity}} aria-hidden="true"><LucideIcon name="shield" size={24}/><strong className={styles.number}>{armor?"−"+armor:"−0"}</strong></span>
   </div>;
 }

@@ -1,7 +1,8 @@
-import {alternateWinEffectPending,revealedFlipCanBePlayed,type MatchState} from "../../lib/game";
+import {alternateWinEffectPending,cardRerollTimingLegal,revealedFlipCanBePlayed,type MatchState} from "../../lib/game";
 import {playerCanFlipDamage} from "../../lib/manualDamage";
 import {cardPaymentModes} from "../../lib/rules/costs";
-import {buildChoiceSchema,schemaHasLegalCompletion} from "../../lib/rules/choices";
+import {buildChoiceSchemaFromSpecs,schemaHasLegalCompletion} from "../../lib/rules/choices";
+import {ruleDefinitionForCard} from "../../lib/rules/catalogue";
 import type {RulesBackedMatchState} from "../../lib/rules/state";
 import {hasPendingDraws} from "../../lib/drawQueue";
 
@@ -22,12 +23,16 @@ export function damageView(match:MatchState|null|undefined,viewerId?:string):Dam
   const decision=local&&!blocked&&Boolean(flip);
   let canPlay=false,reason="";
   if(decision&&flip){
-    if(alternateWinEffectPending(match)||!revealedFlipCanBePlayed(match,ownerId,flip))reason="This Flip cannot be played.";
+    if(alternateWinEffectPending(match)||!revealedFlipCanBePlayed(match,ownerId,flip)||!cardRerollTimingLegal(match,ownerId,flip))reason="This Flip cannot be played.";
     else {
       const modes=cardPaymentModes(match,ownerId,flip);
-      const schema=buildChoiceSchema(match,ownerId,flip);
-      canPlay=schemaHasLegalCompletion(schema)&&modes.some(mode=>mode.legal);
-      if(!canPlay)reason="This Flip has no available legal payment or choice.";
+      const definition=ruleDefinitionForCard(flip);
+      const alternateCostIds=new Set(definition.play.costModifiers.flatMap(modifier=>modifier.kind==="cost-alternative"
+        ?modifier.components.flatMap(component=>component.kind==="cost-discard"?[component.choiceId]:[]):[]));
+      const announce=buildChoiceSchemaFromSpecs(match,ownerId,flip,definition.play.choices,"announce",{});
+      const pay=buildChoiceSchemaFromSpecs(match,ownerId,flip,definition.play.choices.filter(choice=>!alternateCostIds.has(choice.id)),"pay",{});
+      canPlay=schemaHasLegalCompletion(announce)&&schemaHasLegalCompletion(pay)&&modes.some(mode=>mode.legal);
+      if(!canPlay)reason=modes.length>0&&modes.every(mode=>!mode.legal)?"No legal payment is available for this Flip.":"No legal choice is available for this Flip.";
     }
   }
   const name=match.players.find(p=>p.id===ownerId)?.name??"Opponent";
