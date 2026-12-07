@@ -9,14 +9,14 @@ import {playerUsesOppositeMatrixPerspective} from "./matrixPerspectiveState";
 
 export function CorePlacementCamera({region,match,playerId,active,locked}:{region:HTMLElement|null;match:MatchState|null;playerId?:string;active:boolean;locked:boolean}){
   const runtime=useMotionRuntime(),reduced=useReducedMotion();
-  const value=useRef(1),cancel=useRef<(()=>void)|null>(null),serial=useRef(0);
+  const value=useRef(1),cancel=useRef<(()=>void)|null>(null),serial=useRef(0),matrixPress=useRef<number|null>(null);
   const latest=useRef({match,playerId,active,locked,reduced});latest.current={match,playerId,active,locked,reduced};
   const paint=(next:number)=>{value.current=next;region?.style.setProperty("--placement-zoom",String(next));};
   const stop=()=>{const job=cancel.current;cancel.current=null;serial.current++;job?.();};
   const adjust=(instant=false)=>{
     if(!region)return;
     const {match,playerId,active,locked,reduced}=latest.current;
-    if(locked){stop();return;}
+    if(locked||matrixPress.current!==null){stop();return;}
     const enabled=active&&getComputedStyle(region).getPropertyValue("--placement-camera-enabled").trim()==="1";
     if(!enabled||!match){stop();paint(1);return;}
     const view=placementView(match,playerId);
@@ -37,7 +37,15 @@ export function CorePlacementCamera({region,match,playerId,active,locked}:{regio
   useLayoutEffect(()=>{
     if(!region)return;
     const observer=new ResizeObserver(()=>adjust(true));observer.observe(region);
-    return()=>{observer.disconnect();stop();region.style.removeProperty("--placement-zoom");value.current=1;};
+    // Cell presses lock the camera too, including a tap after token selection.
+    // These are cancellation guards, never camera-control gestures.
+    const press=(event:PointerEvent)=>{if(latest.current.active&&event.isPrimary&&event.button===0){matrixPress.current=event.pointerId;stop();}};
+    const release=(event:PointerEvent)=>{if(matrixPress.current===event.pointerId){matrixPress.current=null;adjust();}};
+    const abort=()=>{matrixPress.current=null;adjust(true);};
+    region.addEventListener("pointerdown",press,true);
+    window.addEventListener("pointerup",release,true);window.addEventListener("pointercancel",release,true);
+    window.addEventListener("blur",abort);window.addEventListener("resize",abort);
+    return()=>{observer.disconnect();region.removeEventListener("pointerdown",press,true);window.removeEventListener("pointerup",release,true);window.removeEventListener("pointercancel",release,true);window.removeEventListener("blur",abort);window.removeEventListener("resize",abort);matrixPress.current=null;stop();region.style.removeProperty("--placement-zoom");value.current=1;};
   },[region,runtime]);
   useLayoutEffect(()=>{adjust();},[region,match,playerId,active,locked,reduced,runtime]);
   return null;

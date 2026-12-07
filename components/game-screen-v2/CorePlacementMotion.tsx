@@ -70,7 +70,7 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     const dragMatches=movement.kind==="place"&&drag&&view&&drag.scope===view.scope&&drag.version===old.match.version&&drag.itemKey===movement.itemKey&&drag.cell===movement.cell;
     const existing=active.current.get(movement.resource);
     const prior=existing?rectOf(existing.sprite):null;
-    const source=dragMatches?drag.rect:prior&&visible(prior)?prior:old.anchors.get(anchorKey(movement.from.kind,movement.from.key))??
+    const source=dragMatches&&drag.dragged?drag.rect:prior&&visible(prior)?prior:dragMatches?drag.rect:old.anchors.get(anchorKey(movement.from.kind,movement.from.key))??
       old.anchors.get(anchorKey("player",movement.from.actorId));
     if(!source||!visible(source))return;
     if(dragMatches&&origin)origin.current=null;
@@ -106,7 +106,7 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     else sprite.onerror=entry.cancel;
   };
   useLayoutEffect(()=>{
-    if(!match||!playerId&&!match.players.length||!region||!playArea||!root||!overlay.current)return;
+    if(!match||!playerId&&!match.players.length||!region||!playArea||!root||!overlay.current){settleAll();previous.current=null;return;}
     if(blocked)return;
     const viewer=playerId??match.players[0].id,old=previous.current;
     const newScope=old&&(old.match.id!==match.id||old.match.gameNumber!==match.gameNumber||old.viewer!==viewer);

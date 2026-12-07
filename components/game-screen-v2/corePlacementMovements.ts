@@ -39,7 +39,7 @@ export function corePlacementMovements(before:MatchState,after:MatchState,viewer
     if(oldField.has(field.cell))continue;
     const back=CORE_BACK_ART[field.core.type];
     if(!back)continue;
-    let actor=field.playerId,itemKey:string|undefined,physicalId=field.core.id,face:string|null=null;
+    let actor=field.playerId,itemKey:string|undefined,physicalId=field.core.id,face:string|null=null,confirmedReturn=false;
     if(before.phase==="placement"){
       if(actor===viewer){
         const source=placementItems(before,viewer).find(item=>item.core.id===field.core.id);
@@ -53,11 +53,11 @@ export function corePlacementMovements(before:MatchState,after:MatchState,viewer
       // candidate permits a private source association.
       const source=exact??(eligible.length===1?eligible[0]:undefined);
       if(!source)continue;
-      matched.add(source.id);actor=source.placerId;physicalId=source.core.id;
+      matched.add(source.id);actor=source.placerId;physicalId=source.core.id;confirmedReturn=true;
       if(actor===viewer){itemKey=source.id;face=knownFace(source.core);}
     }
     const local=actor===viewer&&Boolean(itemKey);
-    result.push({id:base+":place:"+field.cell+":"+field.order,resource:"placement:piece:"+(local?physicalId:actor+":"+field.cell+":"+field.order),
+    result.push({id:base+":place:"+field.cell+":"+field.order,resource:"placement:piece:"+(local||confirmedReturn?physicalId:actor+":"+field.cell+":"+field.order),
       from:anchor(local?"rail":"player",local?itemKey!:actor,actor),to:anchor("field",field.cell,actor),
       sourceArt:local?face??back:back,destinationArt:back,kind:"place",itemKey,cell:field.cell});
   }

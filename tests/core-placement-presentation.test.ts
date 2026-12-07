@@ -164,9 +164,10 @@ test("one board owns placement interactions and obsolete full-screen files are r
   assert.match(layer,/cellPolygon\(cell,oppositePerspective\)/);
   assert.match(layer,/<CorePlacementRail/);
   assert.match(rail,/setPointerCapture/);assert.match(rail,/placementCellAtPoint/);
-  assert.match(camera,/if\(locked\)\{stop\(\);return;\}/);
+  assert.match(camera,/if\(locked\|\|matrixPress\.current!==null\)\{stop\(\);return;\}/);
   assert.match(camera,/runtime\.schedule/);assert.match(motion,/runtime\.schedule/);
-  assert.doesNotMatch(camera,/wheel|onPointer|setTimeout/);
+  assert.doesNotMatch(camera,/wheel|onPointer|setTimeout|touchmove/);
+  assert.match(camera,/matrixPress\.current=event\.pointerId/);
   assert.match(read("TurnProgressTracker.tsx"),/role="progressbar"/);
   assert.match(read("cardPreviewController.ts"),/placementItems\(match,viewer\)/);
   const replay=readFileSync(new URL("../components/replay/ReplayBattlefield.tsx",import.meta.url),"utf8");
