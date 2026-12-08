@@ -13,9 +13,9 @@ type Props={
   visibility?:"private"|"public";onClose?:()=>void;busy?:boolean;observer?:boolean;
   selection?:{selected:readonly string[];eligible:ReadonlySet<string>;minimum:number;maximum:number;instruction?:string};
   order?:ZoneBrowserOrder;showPositions?:boolean;owners?:readonly ("player"|"opponent")[];onSwitch?:(owner:"player"|"opponent")=>void;
-  footer?:ReactNode;error?:string;targeting?:boolean;playable?:ReadonlySet<string>;onPlay?:(id:string)=>void;
+  footer?:ReactNode;error?:string;targeting?:boolean;hudControlled?:boolean;playable?:ReadonlySet<string>;onPlay?:(id:string)=>void;
 };
-export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,observer=false,selection,order,showPositions,owners,onSwitch,footer,error,targeting=false,playable,onPlay}:Props){
+export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,observer=false,selection,order,showPositions,owners,onSwitch,footer,error,targeting=false,hudControlled=false,playable,onPlay}:Props){
   const titleId=useId(),panel=useRef<HTMLElement>(null),dragging=useRef("");
   const [root,setRoot]=useState<HTMLElement|null>(null);
   useEffect(()=>{setRoot(document.body);},[]);
@@ -35,12 +35,12 @@ export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,
   if(!root)return null;
   const count=cards.length,columns=Math.max(1,Math.min(5,count));
   const move=(id:string,index:number,delta:number)=>{const target=cards[index+delta];if(!busy&&target)order?.move(id,target.id);};
-  return createPortal(<div className={styles.backdrop} data-observer={observer} onPointerDown={event=>{if(event.target===event.currentTarget&&!busy)onClose?.();}}>
-    <section ref={panel} tabIndex={-1} role="dialog" aria-modal={!observer} aria-labelledby={titleId} className={styles.panel}
+  return createPortal(<div className={styles.backdrop} data-observer={observer} data-hud-controlled={hudControlled} onPointerDown={event=>{if(event.target===event.currentTarget&&!busy)onClose?.();}}>
+    <section ref={panel} tabIndex={-1} role="dialog" aria-modal={!observer&&!hudControlled} aria-labelledby={titleId} className={styles.panel}
       style={{"--zone-columns":columns} as CSSProperties} data-zone-kind={zone==="deck"?"deck-browser":"discard-browser"} data-zone-owner={owner}
       data-card-zone-browser="true" data-discard-targeting={zone==="discard"&&targeting} data-zone-targeting={targeting}
       onKeyDown={event=>{
-        if(observer||event.key!=="Tab")return;
+        if(observer||hudControlled||event.key!=="Tab")return;
         const nodes=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),[tabindex="0"]')).filter(el=>el.tabIndex>=0&&el.getClientRects().length);
         if(!nodes.length){event.preventDefault();return;}
         const first=nodes[0],last=nodes[nodes.length-1];

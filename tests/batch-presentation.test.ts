@@ -63,7 +63,7 @@ test("shared flat-top tokens, separate collapse, pass-through and exact preview 
   assert.doesNotMatch(read("components/game-screen-v2/BrawlExperienceLayer.tsx"),/effectBurst|batchVisibilityToggle|effectAnimationKind/);
 });
 test("updated presentation and integrations parse",()=>{
-  for(const path of ["components/game-screen-v2/BatchPresentation.tsx","components/game-screen-v2/batchPresentationState.ts","components/game-screen-v2/BrawlExperienceLayer.tsx","components/game-screen-v2/ChoiceQueueLayer.tsx","components/game-screen-v2/cardPreviewController.ts","components/game-screen-v2/CardPreviewLayerImpl.tsx"]){
+  for(const path of ["components/game-screen-v2/BatchPresentation.tsx","components/game-screen-v2/batchPresentationState.ts","components/game-screen-v2/BrawlExperienceLayer.tsx","components/game-screen-v2/DecisionSessionLayer.tsx","components/game-screen-v2/cardPreviewController.ts","components/game-screen-v2/CardPreviewLayerImpl.tsx"]){
     const result=ts.transpileModule(read(path),{fileName:path,reportDiagnostics:true,compilerOptions:{jsx:ts.JsxEmit.Preserve,target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext}});
     assert.deepEqual((result.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>ts.flattenDiagnosticMessageText(d.messageText,"\n")),[],path);
   }

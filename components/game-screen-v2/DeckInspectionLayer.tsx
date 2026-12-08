@@ -1,13 +1,14 @@
 "use client";
 
 import {useBakuCorePresentation} from "./BakuCorePresentation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { type CardChoices, type MatchState } from "../../lib/game";
-import { dispatchLocalGameAction } from "../../lib/engine/local-command-dispatcher";
-import type { ChoiceOption } from "../../lib/rules/choices";
-import { writeCoordinatedMatch } from "./MatchStateCoordinator";
-import { matchCommandHeaders, readMatchStore, useMatchSelector } from "./matchStore";
-import {CardZoneBrowser,ZoneBrowserButton} from "./CardZoneBrowser";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CardChoices } from "../../lib/game";
+import {moveDecisionId,type DecisionCommand} from "./decisionSessionState";
+import {clearBoardChoiceHud,publishBoardChoiceHud,type BoardChoiceHudState} from "./boardChoiceHud";
+import {useGameplayFocusLease} from "./GameplayFocusLayer";
+import {validateChoices,type ChoiceOption} from "../../lib/rules/choices";
+import { readMatchStore, useMatchSelector } from "./matchStore";
+import {CardZoneBrowser} from "./CardZoneBrowser";
 import {
   isFullDeckSearchField,
   isInspectedDeckPlayCardPlayable,
@@ -18,32 +19,6 @@ import {choiceValues,choiceComplete,canToggleTarget,toggleChoice} from "./target
 import {TargetingLayer} from "./TargetingLayer";
 
 
-async function submitChoiceCommand(answers: CardChoices) {
-  const current = readMatchStore();
-  const match = current.match;
-  const playerId = current.playerId ?? match?.players[0]?.id;
-  if (!match || !playerId) throw new Error("No active match is available.");
-  if (!current.online) {
-    writeCoordinatedMatch(dispatchLocalGameAction(match, playerId, "choice", { choices: answers }));
-    return;
-  }
-  const response = await fetch("/api/game", {
-    method: "POST",
-    cache: "no-store",
-    headers: matchCommandHeaders(current),
-    body: JSON.stringify({
-      action: "choice",
-      code: match.code,
-      playerId,
-      expectedVersion: match.version,
-      payload: { choices: answers },
-    }),
-  });
-  const data = await response.json() as { state?: MatchState; error?: string };
-  if (data.state) writeCoordinatedMatch(data.state);
-  if (!response.ok) throw new Error(data.error ?? "The deck choice could not be recorded.");
-}
-
 function cardOptionById(options: readonly ChoiceOption[], id: string) {
   return options.find((option) => option.id === id);
 }
@@ -52,22 +27,21 @@ function cardName(option: ChoiceOption) {
   return option.card?.displayName || option.card?.name || option.label;
 }
 
-function moveValue(values: readonly string[], sourceId: string, targetId: string) {
-  const source = values.indexOf(sourceId);
-  const target = values.indexOf(targetId);
-  if (source < 0 || target < 0 || source === target) return [...values];
-  const next = [...values];
-  const [moved] = next.splice(source, 1);
-  next.splice(target, 0, moved);
-  return next;
+function DeckDecisionHud({session,revision}:{session:BoardChoiceHudState;revision:string}){
+  useGameplayFocusLease("deck-decision:"+session.id,"subtle",true);
+  useLayoutEffect(()=>{publishBoardChoiceHud(session);return()=>clearBoardChoiceHud(session.id);},
+    // The revision covers every input that can change callbacks or presentation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session.id,revision]);
+  return null;
 }
 
-export function DeckInspectionLayer(){
+export function DeckInspectionLayer({submit:submitCommand,commandPending}:{submit:DecisionCommand;commandPending:boolean}){
   const {rollPresentationPending}=useBakuCorePresentation();
   const snapshot=useMatchSelector(state=>state),match=snapshot.match;
   const playerId=snapshot.playerId??match?.players[0]?.id;
   const placementBlocked=match?.phase==="placement"||match?.phase==="retract"||match?.phase==="startingPlayer";
-  const pending=placementBlocked||rollPresentationPending||match?.phase==="result"?undefined:match?.pendingChoice;
+  const pending=placementBlocked||rollPresentationPending||match?.phase==="result"||match?.triggerOrders.some(r=>!r.orderedIds)?undefined:match?.pendingChoice;
   const deckField=useMemo(()=>renderableDeckInspectionField(pending?.schema.fields,playerId),[pending,playerId]);
   const searchMode=Boolean(deckField&&isFullDeckSearchField(deckField)),directSelection=deckField?.kind==="deck-card";
   const selectionField=useMemo(()=>directSelection?deckField:pending?.schema.fields.find(field=>
@@ -76,12 +50,13 @@ export function DeckInspectionLayer(){
   const confirmationField=pending?.schema.fields.find(field=>field.id==="confirmed"&&field.chooserId===deckField?.chooserId);
   const [answers,setAnswers]=useState<CardChoices>({});
   const [orderedIds,setOrderedIds]=useState<string[]>([]),[orderStep,setOrderStep]=useState(false);
-  const [busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [localBusy,setBusy]=useState(false),[error,setError]=useState("");
+  const busy=localBusy||commandPending;
   const submitting=useRef(false),previous=useRef("");
-  const choiceIdentity=(pending?.id??"")+":"+(deckField?.id??"");
+  const choiceIdentity=JSON.stringify([match?.id,match?.gameNumber,playerId,pending?.id,deckField?.id]);
   const deckOptionIds=useMemo(()=>deckField?.options.map(o=>o.id)??[],[deckField?.options]);
   const selectedIds=useMemo(()=>selectionField?choiceValues(answers,selectionField):[],[answers,selectionField]);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const fresh=previous.current!==choiceIdentity;previous.current=choiceIdentity;
     setOrderedIds(current=>fresh?[...deckOptionIds]:reconcileOrderedIds(current,deckOptionIds));
     setAnswers(current=>fresh||!selectionField?{}:reconcileChoiceAnswers(current,[selectionField]));
@@ -110,25 +85,28 @@ export function DeckInspectionLayer(){
   const submit=async(confirmed:boolean)=>{
     if(!isChooser||busy||submitting.current||(confirmed?!canConfirm:!allowSkip))return;
     if(confirmed&&deckField.orderRemainder&&!orderStep){setOrderStep(true);return;}
-    if(readMatchStore().match?.pendingChoice?.id!==pending.id)return;
+    const current=readMatchStore();
+    if(current.route!=="match"||current.match?.id!==match.id||current.match.gameNumber!==match.gameNumber||current.match.version!==match.version||current.match.pendingChoice?.id!==pending.id||(current.playerId??current.match.players[0]?.id)!==playerId)return;
     const resolvedOrder=[...selectedIds,...orderedIds.filter(id=>!selectedIds.includes(id))];
     const submitted:CardChoices=confirmationField&&!confirmed?{confirmed:false}:{
       ...(searchMode||directSelection?{}:{orderedCardIds:resolvedOrder}),...answers,...(confirmationField?{confirmed:true}:{})
     };
+    try{validateChoices(pending.schema,playerId,submitted);}catch(cause){setError(cause instanceof Error?cause.message:"Complete all required legal choices.");return;}
     submitting.current=true;setBusy(true);setError("");
-    try{await submitChoiceCommand(submitted);}
+    try{await submitCommand("choice",{choices:submitted});setBusy(false);}
     catch(cause){setError(cause instanceof Error?cause.message:"The deck choice could not be completed.");setBusy(false);}
     finally{submitting.current=false;}
   };
+  const label=deckField.orderRemainder&&!orderStep?"Next":inspectedDeckPlay?"Play":selectionField||allowReorder?"Confirm":"Continue";
   return <>
+    {isChooser&&<DeckDecisionHud revision={JSON.stringify([match.version,busy,error,orderStep,orderedIds,answers,canConfirm,allowSkip,selectionActive,label])} session={{id:choiceIdentity,matchId:match.id,playerId,prompt:orderStep?"Order the remaining cards.":selectionField?.label??deckField.label,sourceName:pending.schema.sourceName,sourceId:pending.schema.sourceId,sourceEffectId:pending.pendingEffectId,presentation:"deck-browser",targetKind:selectionActive?"deck-card":undefined,selectedIds,canBack:orderStep,back:()=>setOrderStep(false),canCancel:false,canConfirm,confirmLabel:label,canDecline:false,secondary:allowSkip?()=>void submit(false):undefined,secondaryLabel:"Skip",busy,error,confirm:()=>void submit(true),cancel:()=>undefined,clearError:()=>setError("")}}/>}
     {isChooser&&selectionActive&&selectionField&&<TargetingLayer session={{id:choiceIdentity,field:selectionField,selected:selectedIds,sourceId:pending.schema.sourceId,sourceEffectId:pending.pendingEffectId,busy,toggle:id=>setAnswers(current=>toggleChoice(current,selectionField,id))}}/>}
     <CardZoneBrowser zone="deck" owner={owner===playerId?"player":"opponent"} targeting={isChooser&&selectionActive}
       cards={visible.flatMap(o=>o.card?[o.card]:[])}
-      visibility={mode==="reveal"?"public":"private"} observer={!isChooser} busy={busy}
+      visibility={mode==="reveal"?"public":"private"} observer={!isChooser} hudControlled={isChooser} busy={busy}
       selection={isChooser&&selectionActive&&selectionField?{selected:selectedIds,eligible:eligibleIds,minimum:selectionField.minimum,maximum:selectionField.maximum,instruction:selectionField.label}:undefined}
       showPositions={!searchMode&&!directSelection&&!deckField.orderRemainder}
-      order={allowReorder&&isChooser&&(!deckField.orderRemainder||orderStep)?{destination:deckField.deckDestination??"top",move:(id,targetId)=>setOrderedIds(current=>moveValue(current,id,targetId)),reset:()=>setOrderedIds([...deckOptionIds])}:undefined}
-      error={error}
-      footer={isChooser&&<>{orderStep&&<ZoneBrowserButton secondary disabled={busy} onClick={()=>setOrderStep(false)}>Back</ZoneBrowserButton>}{allowSkip&&<ZoneBrowserButton secondary disabled={busy} onClick={()=>void submit(false)}>Skip</ZoneBrowserButton>}<ZoneBrowserButton disabled={busy||!canConfirm} onClick={()=>void submit(true)}>{busy?"Resolving…":deckField.orderRemainder&&!orderStep?"Next":inspectedDeckPlay?"Play":selectionField||allowReorder?"Confirm":"Continue"}</ZoneBrowserButton></>}/>
+      order={allowReorder&&isChooser&&(!deckField.orderRemainder||orderStep)?{destination:deckField.deckDestination??"top",move:(id,targetId)=>setOrderedIds(current=>moveDecisionId(current,id,targetId)),reset:()=>setOrderedIds([...deckOptionIds])}:undefined}
+      />
   </>;
 }

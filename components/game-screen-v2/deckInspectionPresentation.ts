@@ -37,11 +37,16 @@ export function renderableDeckInspectionField(
   fields: readonly ChoiceField[] | undefined,
   viewerId: string | undefined,
 ) {
-  const inspected=fields?.find((field) => (
-    isDeckInspectionField(field)
-    && field.options.some((option) => Boolean(option.card))
-    && (field.visibility === "public" || field.chooserId === viewerId)
-  ));
-  if(inspected)return inspected;
-  return fields?.find(field=>field.kind==="deck-card"&&field.maximum<=1&&field.options.some(o=>Boolean(o.card))&&(field.visibility==="public"||field.chooserId===viewerId)&&fields.every(other=>other.chooserId!==field.chooserId||other===field||other.id==="confirmed"));
+  const visible=(fields??[]).filter(f=>f.chooserId===viewerId||f.visibility==="public");
+  const own=visible.filter(f=>f.chooserId===viewerId);
+  const candidates=own.length?own:visible;
+  const eligible=(f:ChoiceField)=>f.options.some(o=>Boolean(o.card));
+  for(const field of candidates){
+    if(!eligible(field))continue;
+    const siblings=(fields??[]).filter(f=>f.chooserId===field.chooserId&&f!==field&&f.id!=="confirmed");
+    if(isDeckInspectionField(field)){
+      if(siblings.length<=1&&siblings.every(other=>other.kind==="deck-card"&&(other.deckScope?other.deckScope.kind===field.deckScope?.kind:isFullDeckSearchField(field)?/\bfrom your deck\b/i.test(other.label):/\btop\s+\d+\s+cards?\b/i.test(other.label))))return field;
+    }else if(field.kind==="deck-card"&&field.maximum<=1&&!siblings.length)return field;
+  }
+  return undefined;
 }

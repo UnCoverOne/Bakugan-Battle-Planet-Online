@@ -40,6 +40,9 @@ import { CardHandLayer } from "./CardHandLayer";
 import {CardDragInteractionLayer} from "./CardDragInteractionLayer";
 import {handDropActions,handDragIdentityIsCurrent,sameHandDropAction,type HandDragIdentity,type HandDropAction} from "./cardDragState";
 import {useBoardChoiceHud} from "./boardChoiceHud";
+import {DecisionSessionLayer} from "./DecisionSessionLayer";
+import {DeckInspectionLayer} from "./DeckInspectionLayer";
+import {reconcileHandSelection} from "./choiceSelectionContinuity";
 import { CardPreviewLayer } from "./CardPreviewLayer";
 import { CoinFlipLayer } from "./CoinFlipLayer";
 import {useCorePlacement} from "./useCorePlacement";
@@ -195,6 +198,7 @@ export function GameplayClient() {
   const { rollPresentationPending } = useBakuCorePresentation();
   const setup=storedState.match?.phase==="startingPlayer";
   const corePlacementMode=placementMode(storedState.match);
+  const choiceBlocked=Boolean(storedState.match?.pendingChoice||storedState.match?.triggerOrders.some(r=>!r.orderedIds));
   const dragEnabled=storedState.route==="match"&&!setup&&!corePlacementMode&&!rollPresentationPending&&!commandPending&&!boardChoice&&storedState.match?.phase!=="result";
   useEffect(()=>{setDragError("");},[storedState.match?.id,storedState.match?.version]);
 
@@ -539,7 +543,7 @@ export function GameplayClient() {
     const current = readMatchStore();
     const match = current.match;
     const actorId = current.playerId ?? match?.players[0]?.id;
-    if (!match || !actorId) throw new Error("No active match is available.");
+    if (current.route!=="match"||!match || !actorId) throw new Error("No active match is available.");
     const generation=matchRuntimeGeneration();
     if(commandInFlight.current)throw new Error("Another gameplay action is already being submitted.");
     commandInFlight.current=true;setCommandPending(true);
@@ -550,7 +554,7 @@ export function GameplayClient() {
       // Publish each draw as its own adjacent match version. The Training AI
       // already has a dedicated action loop for its Draw Step, and collapsing
       // both draws into one publication skips the deck-to-hand animation.
-      publishMatch(next,events);
+      if(generation!==matchRuntimeGeneration()||!publishMatch(next,events))throw new Error("The match changed before the decision was applied.");
       return;
     }
 
@@ -617,12 +621,11 @@ export function GameplayClient() {
     const current = readMatchStore();
     const actorId = current.playerId ?? current.match?.players[0]?.id;
     const requirement = handDiscardRequirement(current.match, actorId);
-    if (requirement?.source === "energize-choice") {
+    if(!requirement||new Set(cardIds).size!==cardIds.length||cardIds.length<requirement.minimum||cardIds.length>requirement.maximum||cardIds.some(id=>!requirement.optionIds.includes(id)))return Promise.reject(new Error("Select the required legal cards."));
+    if (requirement.source === "energize-choice") {
       return submitMatchAction("choice", { choices: { handCardIds: cardIds } });
     }
-    const pendingDiscard = current.match?.pendingChoice?.schema.fields.some((field) => (
-      field.id === "discardCardIds" && field.chooserId === actorId
-    ));
+    const pendingDiscard = requirement.source==="choice";
     return submitMatchAction(
       pendingDiscard ? "choice" : "hand-limit",
       pendingDiscard ? { choices: { discardCardIds: cardIds } } : { cardIds },
@@ -784,9 +787,7 @@ export function GameplayClient() {
     const match = storedState.match;
     const actorId = storedState.playerId ?? match?.players[0]?.id;
     const triggerOrderPending = match?.triggerOrders.some((request) => !request.orderedIds);
-    const resetResolutionPending = match?.phase === "reset" && Boolean(
-      match.pendingChoice || match.batch.length || triggerOrderPending,
-    );
+    const resetResolutionPending = Boolean(match?.pendingChoice||triggerOrderPending||match?.phase==="reset"&&match.batch.length);
     if (
       storedState.route !== "match"
       || !match
@@ -995,6 +996,7 @@ export function GameplayClient() {
   ));
 
   const localPlayerEnergizedThisTurn = localPlayer?.energizedThisTurn;
+  useEffect(()=>{const requirement=handDiscardRequirement(storedState.match,storedState.playerId);setSelectedDiscardCardIds(old=>reconcileHandSelection(old,requirement));},[storedState.match,storedState.playerId]);
   useEffect(() => {
     const energizing = storedState.match?.phase === "energize"
       && localPlayerEnergizedThisTurn === false;
@@ -1002,7 +1004,7 @@ export function GameplayClient() {
     setSelectedHandCardId("");
     setSelectedDiscardCardIds([]);
     setSelectedCharacterId("");
-  }, [storedState.match?.phase, storedState.match?.pendingChoice?.id, localPlayerEnergizedThisTurn]);
+  }, [storedState.match?.id,storedState.match?.gameNumber,storedState.playerId,storedState.match?.phase, storedState.match?.pendingChoice?.id, localPlayerEnergizedThisTurn]);
 
   useEffect(() => {
     const match = storedState.match as TurnStartMatchState | null;
@@ -1111,7 +1113,9 @@ export function GameplayClient() {
     const current = readMatchStore();
     const currentMatch = current.match;
     const actorId = current.playerId ?? currentMatch?.players[0]?.id;
-    const maximum = handDiscardRequirement(currentMatch, actorId)?.maximum ?? 0;
+    const requirement=handDiscardRequirement(currentMatch,actorId);
+    if(commandInFlight.current||!requirement?.optionIds.includes(cardId))return;
+    const maximum=requirement.maximum;
     setSelectedDiscardCardIds((current) => (
       current.includes(cardId)
         ? current.filter((candidate) => candidate !== cardId)
@@ -1147,13 +1151,13 @@ export function GameplayClient() {
           placementMode={placementActive?corePlacementMode:undefined}
           damage={damage}
           damagePending={commandPending}
-          onFlipDamage={completed||placementLocked||rollPresentationPending||commandPending||dragActive||boardChoice?undefined:()=>void flipDamage()}
+          onFlipDamage={completed||placementLocked||rollPresentationPending||commandPending||dragActive||boardChoice||choiceBlocked?undefined:()=>void flipDamage()}
           onFlipTieBreak={completed||placementLocked||rollPresentationPending||commandPending||dragActive||boardChoice||!tieBreakCanFlip(storedState.match,storedState.playerId)?undefined:()=>void flipTieBreak()}
           tieBreakPending={Boolean(manualTieBreakState(storedState.match)&&commandPending)}
           onExit={completed||placementLocked ? undefined : exit}
-          onDrawCard={completed||placementLocked||rollPresentationPending||commandPending||dragActive ? undefined : drawCard}
-          onTapEnergyCard={completed||placementLocked||rollPresentationPending||commandPending||dragActive ? undefined : tapEnergy}
-          onPlayDiscard={completed||placementLocked||rollPresentationPending||commandPending||dragActive?undefined:async id=>{await submitMatchAction("prepare-play",{cardId:id,choices:{}});}}
+          onDrawCard={completed||placementLocked||rollPresentationPending||commandPending||dragActive||choiceBlocked ? undefined : drawCard}
+          onTapEnergyCard={completed||placementLocked||rollPresentationPending||commandPending||dragActive||choiceBlocked ? undefined : tapEnergy}
+          onPlayDiscard={completed||placementLocked||rollPresentationPending||commandPending||dragActive||choiceBlocked?undefined:async id=>{await submitMatchAction("prepare-play",{cardId:id,choices:{}});}}
         />
         <SelectionInteractionLayer
           match={storedState.match}
@@ -1207,6 +1211,8 @@ export function GameplayClient() {
         />
           <MatchCommunicationLayer />
         </div>
+        <DecisionSessionLayer submit={submitMatchAction} commandPending={commandPending} interactionLocked={dragActive||placementLocked}/>
+        <DeckInspectionLayer submit={submitMatchAction} commandPending={commandPending}/>
         <TieBreakLayer
           match={storedState.match}
           playerId={storedState.playerId}
@@ -1225,6 +1231,7 @@ export function GameplayClient() {
           playerId={storedState.playerId}
           actionMode={handActionMode}
           dragEnabled={dragEnabled}
+          interactionLocked={commandPending||rollPresentationPending||placementLocked}
           selectedCardId={selectedHandCardId}
           selectedDiscardCardIds={selectedDiscardCardIds}
           onCardSelect={toggleHandCardSelection}

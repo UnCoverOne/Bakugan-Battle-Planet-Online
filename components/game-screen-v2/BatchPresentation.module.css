@@ -43,7 +43,5 @@
 @media(max-width:760px){.batchHud{max-width:calc(100vw - 20px);--batch-size:clamp(54px,16vw,76px)}.collapse{height:44px}}
 @media(prefers-reduced-motion:reduce){.batchHud{transition:none}.batchEffect .tokenBody,.batchEffect .status svg{animation:none!important}}
 
-.batchEffect[data-choice-target-valid="true"] .frame{background:var(--bb-focus)}
-.batchEffect[data-choice-target-valid="false"]{cursor:default}
 
 .batchHud[data-reduced-motion=true] .status svg{animation:none}

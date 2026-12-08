@@ -16,6 +16,11 @@ export type BoardChoiceHudState = {
   selectedIds?: readonly string[];
   discardOwners?: readonly ("player"|"opponent")[];
   confirmLabel?: string;
+  secondaryLabel?:string;
+  secondary?:()=>void;
+  secondaryDisabled?:boolean;
+  controls?:import("react").ReactNode;
+  presentation?:"physical"|"binary"|"number"|"options"|"order"|"trigger-order"|"deck-browser";
   canDecline?:boolean;
   decline?:()=>void;
   canBack?:boolean;

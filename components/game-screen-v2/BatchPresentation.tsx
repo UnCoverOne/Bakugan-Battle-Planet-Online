@@ -50,7 +50,8 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
   const boardChoice=useBoardChoiceHud();
   const activeKind=boardChoice?.matchId===match.id&&boardChoice.playerId===localId?boardChoice.targetKind:undefined;
   const targeting=batchTargeting(match,localId,presentationMode,activeKind);
-  const blocked=targeting==="board";
+  const decisionPanel=presentationMode==="live"&&boardChoice?.matchId===match.id&&boardChoice.playerId===localId&&["options","order","trigger-order","deck-browser"].includes(boardChoice.presentation??"");
+  const blocked=targeting==="board"||decisionPanel;
   const [collapsed,setCollapsed]=useState(false);
   const [departures,setDepartures]=useState<BatchTerminal[]>([]);
   const previous=useRef<BatchSnapshot|null>(null);

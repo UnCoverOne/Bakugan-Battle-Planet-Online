@@ -7,8 +7,6 @@ import "../../app/gameplay-card-presentation.css";
 import { BakuCorePresentationProvider } from "./BakuCorePresentation";
 import { AlternateWinPresentationLayer } from "./AlternateWinPresentationLayer";
 import { BrawlExperienceLayer } from "./BrawlExperienceLayer";
-import { ChoiceQueueLayer } from "./ChoiceQueueLayer";
-import { DeckInspectionLayer } from "./DeckInspectionLayer";
 import { LiveGameplayAnimationProvider } from "./animation/GameplayAnimationProvider";
 import { GameplaySoundLayer } from "./GameplaySoundLayer";
 import { MatchStateCoordinator } from "./MatchStateCoordinator";
@@ -31,8 +29,6 @@ export function GameplayRuntime() {
         <LivePhaseTransitionLayer />
         <BrawlExperienceLayer />
         <AlternateWinPresentationLayer />
-        <DeckInspectionLayer />
-        <ChoiceQueueLayer />
         <GameplaySoundLayer />
       </MatchStateCoordinator>
       </BakuCorePresentationProvider>

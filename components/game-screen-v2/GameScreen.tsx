@@ -47,7 +47,7 @@ import { ResponsiveCardImage } from "./ResponsiveCardImage";
 import { boardStackPositions, gearOffsets, deckOffsets } from "./boardZoneGeometry";
 import { ZoneCounter } from "./ZoneCounter";
 import {useBoardChoiceHud} from "./boardChoiceHud";
-import {CardZoneBrowser,ZoneBrowserButton} from "./CardZoneBrowser";
+import {CardZoneBrowser} from "./CardZoneBrowser";
 import {renderableDeckInspectionField} from "./deckInspectionPresentation";
 import {playableDiscardCards} from "./matchHudState";
 
@@ -792,7 +792,7 @@ export function GameScreen({
   const revealOpponentAiCards = useAdministratorAiVisibility(match, playerId);
   const localPlayerId = playerId ?? match?.players[0]?.id;
   const opposingPlayerId=match?.players.find(player=>player.id!==localPlayerId)?.id;
-  const deckBrowserActive=presentationMode!=="replay"&&Boolean(renderableDeckInspectionField(match?.pendingChoice?.schema.fields,localPlayerId));
+  const deckBrowserActive=presentationMode!=="replay"&&!match?.triggerOrders.some(r=>!r.orderedIds)&&Boolean(renderableDeckInspectionField(match?.pendingChoice?.schema.fields,localPlayerId));
   const discardPlayable=onPlayDiscard&&openDiscardOwner==="player"&&!activeTargeting?new Set(playableDiscardCards(match,localPlayerId).map(c=>c.id)):undefined;
   const playDiscard=async(id:string)=>{if(!onPlayDiscard||discardPlayLock.current||!discardPlayable?.has(id))return;discardPlayLock.current=true;setDiscardPlayBusy(true);setDiscardPlayError("");try{await onPlayDiscard(id);setOpenDiscardOwner(null);}catch(cause){setDiscardPlayError(cause instanceof Error?cause.message:"Could not play card.");}finally{discardPlayLock.current=false;setDiscardPlayBusy(false);}};
   const temporaryEnergyFaceCardIds = new Set(
@@ -858,14 +858,14 @@ export function GameScreen({
   useEffect(() => {
     if (!onExit && !openDiscardOwner) return;
     const exitOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape"||event.defaultPrevented||discardTargeting) return;
+      if (event.key !== "Escape"||event.defaultPrevented||activeTargeting||match?.pendingChoice||match?.triggerOrders.some(r=>!r.orderedIds)) return;
       event.preventDefault();
       if (openDiscardOwner) closeDiscard();
       else onExit?.();
     };
     window.addEventListener("keydown", exitOnEscape);
     return () => window.removeEventListener("keydown", exitOnEscape);
-  }, [onExit, openDiscardOwner,discardTargeting]);
+  }, [onExit, openDiscardOwner,activeTargeting,match?.pendingChoice,match?.triggerOrders]);
 
   useEffect(() => {
     if (openDiscardOwner && !zoneState[openDiscardOwner].discardCards.length) {
@@ -958,12 +958,11 @@ export function GameScreen({
       </div>
       {!placementLocked&&!deckBrowserActive&&openDiscardOwner && openDiscardCards.length ? (
         <CardZoneBrowser zone="discard" owner={openDiscardOwner} cards={[...openDiscardCards].reverse()}
-          onClose={discardTargeting?undefined:closeDiscard} targeting={Boolean(discardTargeting)} busy={Boolean(discardTargeting?.busy||discardPlayBusy)}
+          onClose={discardTargeting?undefined:closeDiscard} targeting={Boolean(discardTargeting)} hudControlled={Boolean(discardTargeting)} busy={Boolean(discardTargeting?.busy||discardPlayBusy)}
           playable={discardPlayable} onPlay={id=>void playDiscard(id)}
           owners={discardTargeting?.discardOwners} onSwitch={openDiscard}
           selection={discardTargeting?.field?{selected:discardTargeting.selectedIds??[],eligible:new Set(discardTargeting.field.options.filter(o=>!o.disabled).map(o=>o.id)),minimum:discardTargeting.field.minimum,maximum:discardTargeting.field.maximum,instruction:discardTargeting.field.label}:undefined}
-          error={discardTargeting?.error||discardPlayError}
-          footer={discardTargeting&&<>{discardTargeting.canBack&&<ZoneBrowserButton secondary disabled={discardTargeting.busy} onClick={()=>discardTargeting.back?.()}>Back</ZoneBrowserButton>}{discardTargeting.canDecline&&<ZoneBrowserButton secondary disabled={discardTargeting.busy} onClick={()=>discardTargeting.decline?.()}>Skip</ZoneBrowserButton>}{discardTargeting.canCancel&&<ZoneBrowserButton secondary disabled={discardTargeting.busy} onClick={discardTargeting.cancel}>Cancel</ZoneBrowserButton>}<ZoneBrowserButton disabled={discardTargeting.busy||!discardTargeting.canConfirm} onClick={discardTargeting.confirm}>{discardTargeting.confirmLabel==="Next"?"Next":"Confirm"}</ZoneBrowserButton></>}
+          error={discardTargeting?undefined:discardPlayError}
         />
       ) : null}
     </>

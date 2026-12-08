@@ -14,3 +14,7 @@
 .targetContext{display:flex;align-items:center;justify-content:center;gap:8px}.targetSource{width:34px;flex:none}.targetContext strong{color:var(--bb-link);font-size:12px}.targetContext span{min-width:0}
 
 .targetSource,.targetContext button{pointer-events:auto}.targetContext button{border:1px solid var(--bb-border);background:var(--bb-panel);color:var(--bb-text);padding:4px 8px;min-height:28px;border-radius:0}
+
+.decisionControls{flex-basis:100%;pointer-events:auto;max-height:120px;overflow:auto;color:var(--bb-muted)}.targetContext:has(.decisionControls){flex-wrap:wrap}.targetContext .decisionControls button{min-height:36px}.targetContext .decisionControls select{pointer-events:auto}
+
+.decisionError{color:var(--bb-pyrus-border);display:block;}

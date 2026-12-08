@@ -268,6 +268,6 @@ test("up-to-three Field-core effects resolve as three sequential optional legal 
 });
 
 test("highlighted SVG BakuCores retain a painted pointer hit target", async () => {
-  const css = await readFile(new URL("../components/game-screen-v2/ChoiceQueueLayer.module.css", import.meta.url), "utf8");
-  assert.match(css, /\[data-choice-target-valid=\\?"true\\?"\]\[data-core-cell\]\s*>\s*image\)\s*\{\s*pointer-events:\s*all\s*!important/s);
+  const css = await readFile(new URL("../components/game-screen-v2/TargetingLayer.module.css", import.meta.url), "utf8");
+  assert.ok(css.includes("[data-target-valid=true][data-core-cell]>image){pointer-events:all!important}"));
 });

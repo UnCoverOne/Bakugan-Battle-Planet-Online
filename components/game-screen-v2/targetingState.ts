@@ -9,7 +9,7 @@ export function choiceValues(answers:CardChoices,field:ChoiceField):string[]{
 export function assignChoice(answers:CardChoices,field:ChoiceField,values:string[]):CardChoices{
   const next={...answers};
   if(field.maximum>1||["discardCardIds","handCardIds","targetEnergyIds","orderedCardIds","targetCardIds","deckCardIds"].includes(field.id))Object.assign(next,{[field.id]:values});
-  else if(field.id==="xValue")next.xValue=Number(values[0]??0);
+  else if(field.id==="xValue"){if(values.length)next.xValue=Number(values[0]);else delete next.xValue;}
   else if(field.id==="confirmed"){if(values.length)next.confirmed=values[0]==="yes";else delete next.confirmed;}
   else Object.assign(next,{[field.id]:values[0]});
   return next;
@@ -30,7 +30,7 @@ export function toggleChoice(answers:CardChoices,field:ChoiceField,id:string):Ca
 }
 export function choiceComplete(answers:CardChoices,field:ChoiceField):boolean{
   const selected=choiceValues(answers,field);
-  return selected.length>=field.minimum&&selected.length<=field.maximum&&new Set(selected).size===selected.length&&selected.every(id=>field.options.some(o=>o.id===id&&!o.disabled))&&!(field.cardTypeLimits??[]).some(limit=>field.options.filter(o=>selected.includes(o.id)&&o.card&&limit.types.includes(o.card.type)).length>limit.maximum);
+  return selected.length>=field.minimum&&selected.length<=field.maximum&&new Set(selected).size===selected.length&&selected.every(id=>field.options.some(o=>o.id===id&&!o.disabled))&&!(field.cardTypeLimits??[]).some(limit=>field.options.filter(o=>selected.includes(o.id)&&o.card&&limit.types.includes(o.card.type)).length>limit.maximum)&&!(field.maxPerCardType!=null&&field.options.filter(o=>selected.includes(o.id)).some(o=>!o.card?.type||field.options.filter(p=>selected.includes(p.id)&&p.card?.type===o.card?.type).length>field.maxPerCardType!));
 }
 /** The chooser's own hand has a physical identity for each card. Never
  * manufacture identities for an opponent's concealed hand. */

@@ -1,6 +1,7 @@
 import { fusionActivationRequirements, type Bakugan, type MatchState, type PlayerState } from "../../lib/game";
 import { playerCanConfirmRoll, playerCanSelectRollTarget } from "../../lib/rolling";
 import { playerCanDrawTurnCard } from "../../lib/turnStart";
+import {maximumHandSizeForPlayer} from "../../lib/rules/hand-limit";
 
 const PRIORITY_PHASES = new Set([
   "preRoll",
@@ -114,9 +115,7 @@ export function playerActionTooltip({
       : "Select a playable card, or pass.";
   }
 
-  if (match.phase === "handLimit" && match.priority === player.id && player.hand.length > 7) {
-    return `Select ${player.hand.length - 7} card${player.hand.length - 7 === 1 ? "" : "s"} to discard.`;
-  }
+  if(match.phase==="handLimit"&&match.priority===player.id){const amount=Math.max(0,player.hand.length-maximumHandSizeForPlayer(match,player.id));if(amount)return `Select ${amount} card${amount===1?"":"s"} to discard.`;}
 
   return "";
 }

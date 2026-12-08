@@ -152,3 +152,8 @@
    keeps its original fan slot throughout the gesture and return animation. */
 .playerHandLayer .handCard[data-hand-drag-source=true]{touch-action:none;cursor:grab;-webkit-touch-callout:none;user-select:none}
 .playerHandLayer .handCard[data-hand-dragging=true] .handCardSurface{opacity:.18}
+
+/* Keep the native Hand as the only discard-selection surface. */
+.playerHandLayer[data-action-mode=discard] .handCard[data-actionable=true] .handCardSurface{outline:1px solid var(--bb-focus);outline-offset:-1px}
+.playerHandLayer[data-action-mode=discard] .handCard[data-selected=true] .handCardSurface{outline:2px solid var(--bb-link);outline-offset:-2px}
+.playerHandLayer[data-action-mode=discard] .handCard[data-selected=true] .handCardSurface::after{content:"✓";position:absolute;top:3px;right:3px;display:grid;place-items:center;width:20px;height:20px;background:var(--bb-link);color:var(--bb-page);font:800 14px/1 var(--bb-font-interface);pointer-events:none}

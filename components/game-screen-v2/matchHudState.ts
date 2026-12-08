@@ -18,6 +18,7 @@ import { cardPaymentModes } from "../../lib/rules/costs";
 import { hasPendingDraws } from "../../lib/drawQueue";
 import {damageView} from "./damagePresentationState";
 import {tieBreakCanFlip} from "./tieBreakPresentationState";
+import {independentHandField} from "./decisionSessionState";
 import { legalEvoTargets } from "../../lib/evo";
 import {
   playerCanDrawTurnCard,
@@ -80,29 +81,9 @@ export function handDiscardRequirement(
 ): HandDiscardRequirement | null {
   const { player } = resolveHudPlayers(match, playerId);
   if (!match || !player) return null;
-  const field = !match.pendingChoice?.answers[player.id]
-    ? match.pendingChoice?.schema.fields.find((candidate) => (
-    candidate.id === "discardCardIds" && candidate.chooserId === player.id
-    ))
-    : undefined;
-  const energizeField = !match.pendingChoice?.answers[player.id] && match.pendingChoice?.controllerId === player.id
-    ? match.pendingChoice?.schema.fields.find((candidate) => candidate.id === "handCardIds"
-      && candidate.kind === "hand-cards" && candidate.chooserId === player.id
-      && candidate.minimum === 0 && candidate.maximum === 1
-      && /Energize/i.test(candidate.label))
-    : undefined;
-  if (energizeField) return {
-    minimum: 0,
-    maximum: 1,
-    optionIds: energizeField.options.map((option) => option.id),
-    source: "energize-choice",
-  };
-  if (field) return {
-    minimum: field.minimum,
-    maximum: field.maximum,
-    optionIds: field.options.map((option) => option.id),
-    source: "choice",
-  };
+  const field=independentHandField(match,player.id);
+  if(field)return {minimum:field.minimum,maximum:field.maximum,optionIds:field.options.filter(o=>!o.disabled).map(o=>o.id),source:field.id==="handCardIds"?"energize-choice":"choice"};
+  if(match.pendingChoice||match.triggerOrders?.some(r=>!r.orderedIds))return null;
   const limit = maximumHandSizeForPlayer(match, player.id);
   if (match.phase === "handLimit" && match.priority === player.id && player.hand.length > limit) {
     const amount = player.hand.length - limit;
@@ -148,7 +129,7 @@ export function playableHandCards(
   playerId?: string,
 ): readonly GameCard[] {
   const { player } = resolveHudPlayers(match, playerId);
-  if (!match || !player || hasPendingDraws(match) || alternateWinEffectPending(match)) return [];
+  if (!match || !player || match.pendingChoice || match.triggerOrders?.some(r=>!r.orderedIds) || hasPendingDraws(match) || alternateWinEffectPending(match)) return [];
   if (match.pendingEffectPlay?.controllerId === player.id) {
     return player.hand.filter((card) => effectPlayCardIsLegal(match, player.id, card));
   }
@@ -166,7 +147,7 @@ export function playableHandCards(
 
 export function playableDiscardCards(match:MatchState|null|undefined,playerId?:string):readonly GameCard[]{
   const {player}=resolveHudPlayers(match,playerId);
-  if(!match||!player||match.pendingChoice||match.pendingEffectPlay||match.pendingReroll||match.pendingCoinFlip||match.triggerOrders.some(r=>!r.orderedIds)||hasPendingDraws(match)||alternateWinEffectPending(match)||!isPriorityWindow(match)||match.priority!==player.id)return [];
+  if(!match||!player||match.pendingChoice||match.pendingEffectPlay||match.pendingReroll||match.pendingCoinFlip||match.triggerOrders?.some(r=>!r.orderedIds)||hasPendingDraws(match)||alternateWinEffectPending(match)||!isPriorityWindow(match)||match.priority!==player.id)return [];
   return player.discard.filter(card=>ruleDefinitionForCard(card).play.sourceZones.includes("discard")&&card.type!=="Character"&&card.type!=="Flip"&&card.type!=="Flip Hero"&&cardRerollTimingLegal(match,player.id,card)&&(card.type!=="Evo"||legalEvoTargets(match,player.id,card).length>0)&&cardPaymentModes(match,player.id,card).some(mode=>mode.legal));
 }
 
@@ -200,7 +181,7 @@ export function canSkipEnergizing(
 }
 
 /**
- * Both dedicated hand windows are active before the Action HUD is pressed.
+ * Native Hand selection is active before the Action HUD is pressed.
  * During priority the player selects a legal card first and Play Card is the
  * single confirmation click, matching the already-direct Energize flow.
  */
@@ -211,6 +192,7 @@ export function resolvedHandActionMode(
 ): HandActionMode {
   const { player } = resolveHudPlayers(match, playerId);
   if (handDiscardRequirement(match, playerId)) return "discard";
+  if(match?.pendingChoice||match?.triggerOrders?.some(r=>!r.orderedIds))return null;
   if (match?.phase === "energize" && player && !player.energizedThisTurn && !hasPendingDraws(match)) {
     return "energize";
   }
@@ -309,6 +291,9 @@ export function visibleMatchHudActions({
   const effectPlay = match && player && match.pendingEffectPlay?.controllerId === player.id
     ? match.pendingEffectPlay
     : undefined;
+  if (!completed && (match?.pendingChoice || match?.triggerOrders.some(r=>!r.orderedIds))) {
+    return {exit:false,"draw-card":false,"flip-damage":false,"flip-tie-break":false,"activate-reroll":false,fuse:false,discard:Boolean(discard),"play-card":false,"energize-card":false,"skip-energize":discard?.source==="energize-choice","pass-turn":false,"play-flip":false,"skip-flip":false,select:false};
+  }
   if (!completed && effectPlay) {
     return {
       exit: false,

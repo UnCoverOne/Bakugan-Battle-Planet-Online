@@ -1,0 +1,32 @@
+/* Precision decision controls. The existing HUD owns confirmation. */
+.panel{position:fixed;z-index:20036;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 32px));max-height:min(48dvh,440px);display:flex;flex-direction:column;box-sizing:border-box;background:var(--bb-nav);border:1px solid var(--bb-border);color:var(--bb-text);font-family:var(--bb-font-interface);box-shadow:0 6px 20px #0005;pointer-events:auto}
+.panel header{flex:none;padding:9px 12px;border-left:3px solid var(--bb-pyrus);border-bottom:1px solid var(--bb-border);font:800 18px/1.1 var(--bb-font-display);text-transform:uppercase}
+.body{padding:8px;overflow:auto;overscroll-behavior:contain}
+.options{display:grid;gap:6px}
+.options button,.order li{display:flex;align-items:center;gap:9px;min-width:0;padding:8px;background:var(--bb-panel);border:1px solid var(--bb-border);border-radius:0;color:var(--bb-text);text-align:left}
+.options button{cursor:pointer;min-height:44px}
+.options button[aria-pressed=true]{border-color:var(--bb-focus);background:var(--bb-panel-inset)}
+.options button:hover:not(:disabled),.moves button:hover:not(:disabled),.number button:hover:not(:disabled){background:var(--bb-panel-hover)}
+.options button:disabled,.moves button:disabled,.number button:disabled{opacity:.55;cursor:not-allowed}
+.options button:focus-visible,.moves button:focus-visible,.number button:focus-visible,.number select:focus-visible,.number input:focus-visible{outline:2px solid var(--bb-focus);outline-offset:-2px}
+.optionCopy{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+.optionCopy strong{font:700 14px/1.2 var(--bb-font-interface)}
+.optionCopy small{font:400 12px/1.35 var(--bb-font-content);color:var(--bb-muted)}
+.card{width:36px;height:50px;object-fit:contain;flex:none}
+.token{width:40px;flex:none}
+.order{display:grid;gap:5px;margin:0;padding:0;list-style:none}
+.order li{border-left:3px solid var(--bb-link)}
+.orderLabel{text-align:center;font:700 11px/1.6 var(--bb-font-interface);text-transform:uppercase;color:var(--bb-muted)}
+.position{font:800 16px var(--bb-font-display);min-width:14px;text-align:center}
+.moves{display:flex;gap:4px;flex:none}
+.moves button,.number button,.number select{background:var(--bb-panel);border:1px solid var(--bb-border);border-radius:0;color:var(--bb-text);min-height:36px;padding:4px 8px;pointer-events:auto;cursor:pointer}
+.moves button{min-width:36px}
+.number{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px;pointer-events:auto}
+.number output{display:flex;align-items:center;justify-content:center;gap:4px;min-width:36px;font:800 22px/1 var(--bb-font-display);color:var(--bb-link)}
+.number select{max-width:100px}
+.number input{width:min(120px,100%);accent-color:var(--bb-link);pointer-events:auto}
+.energy{display:inline-block;width:16px;height:16px;vertical-align:middle;object-fit:contain}
+@media(max-width:760px){.panel{max-height:40dvh;width:calc(100vw - 20px)}.moves button,.number button{min-width:44px;min-height:44px}.optionCopy small{font-size:11px}}
+
+/* Place the compact surface in the available battlefield corridor. */
+.panel{top:calc(var(--hud-top-space,0px) + (100dvh - var(--hud-top-space,0px) - var(--hud-bottom-space,0px) - var(--hud-context-overflow,0px))/2);max-height:min(440px,max(80px,calc(100dvh - var(--hud-top-space,0px) - var(--hud-bottom-space,0px) - var(--hud-context-overflow,0px) - 16px)))}

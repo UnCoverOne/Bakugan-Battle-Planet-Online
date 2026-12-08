@@ -22,3 +22,8 @@
 .panel button:disabled{opacity:.45;cursor:default}.panel :focus-visible{outline:2px solid var(--bb-focus);outline-offset:-2px}
 .empty{grid-column:1/-1;text-align:center;color:var(--bb-muted);padding:16px;margin:0}
 @media(max-width:650px){.backdrop:not([data-observer=true]){padding:0}.backdrop:not([data-observer=true]) .panel{width:100%;height:100dvh;max-height:none;border:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.grid{grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr));flex:1;align-content:start}.grid[data-ordered=true]{grid-template-columns:repeat(var(--zone-columns),minmax(105px,1fr));overflow-x:auto}.grid[data-ordered=true] .item{min-width:0}.footer .action{min-height:44px}}
+
+/* A rules-driven browser is a native decision surface; regular browsing keeps
+   its independent modal/close behaviour. The HUD stays reachable. */
+.backdrop[data-hud-controlled=true]{inset:var(--hud-top-space,0px) 0 calc(var(--hud-bottom-space,0px) + var(--hud-context-overflow,0px));pointer-events:none;background:transparent;padding:8px;place-items:center}
+.backdrop[data-hud-controlled=true] .panel{height:auto;max-height:100%;width:min(calc(100vw - 16px),calc(var(--zone-columns)*168px + 24px));border:1px solid var(--bb-border);padding:0;pointer-events:auto}

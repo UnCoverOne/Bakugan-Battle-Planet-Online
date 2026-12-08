@@ -24,6 +24,7 @@ import {
 } from "./matchHudState";
 import { characterSelectionCanConfirm, playerActionTooltip, fusionSelectableCharacterBakugan } from "./selectionState";
 import { useBoardChoiceHud } from "./boardChoiceHud";
+import {decisionWaiting} from "./decisionSessionState";
 import {useBakuCorePresentation} from "./BakuCorePresentation";
 import {CardToken} from "../cards/CardToken";
 import {damageView} from "./damagePresentationState";
@@ -212,8 +213,8 @@ export function MatchHudLayer({
     ? boardChoice
     : null;
   const actionSlots = setupLocked ? [corePlacement?.selectedId&&!corePlacement.busy?"cancel-placement" as const:null,null] : rollPresentationPending ? [null,null] : match.phase==="result" ? [null,"exit" as const] : activeBoardChoice
-    ? [activeBoardChoice.canCancel ? "cancel-choice" as const : null, "confirm-choice" as const]
-    : optionalHandEnergize ? ["skip-energize" as const, "discard" as const] : compactMatchHudSlots(actions);
+    ? [activeBoardChoice.secondary ? "secondary-choice" as const : activeBoardChoice.canCancel ? "cancel-choice" as const : null, "confirm-choice" as const]
+    : optionalHandEnergize ? ["skip-energize" as const, "discard" as const] : discardRequirement ? ["clear-discard" as const,"discard" as const] : match.pendingChoice||match.triggerOrders.some(r=>!r.orderedIds)?[null,null]:compactMatchHudSlots(actions);
   const displayedError = match.phase==="result"?"":setupLocked?(corePlacement?.error??""):activeBoardChoice?.error || error || externalActionError;
   const fusionRequirements = fusionActivationRequirements(match, player.id, selectedCharacterId)
     .filter((requirement) => requirement.legal);
@@ -377,7 +378,7 @@ export function MatchHudLayer({
     },
   };
 
-  const prompt = rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : damage?.prompt||tieBreakPrompt(match,player.id,tieBreakPending)||playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
+  const prompt = rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `${optionalHandEnergize?"Energize":"Discard"} ${discardRequirement.minimum===discardRequirement.maximum?discardRequirement.maximum:discardRequirement.minimum+"–"+discardRequirement.maximum} card(s) from your Hand · ${selectedDiscardCardIds.length}/${discardRequirement.maximum} selected` : decisionWaiting(match,player.id)||damage?.prompt||tieBreakPrompt(match,player.id,tieBreakPending)||playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
   const abilityLocked=Boolean(interactionLocked||rollPresentationPending||match.phase==="result"||activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
   const fusionIds=new Set(abilityLocked?[]:fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
   const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;
@@ -385,12 +386,14 @@ export function MatchHudLayer({
     <PlayerStatusHud match={match} player={opponent} position="opponent" avatar={hudProfiles[opponent.id]?.avatar} rank={hudProfiles[opponent.id]?.rank}/>
     <PlayerStatusHud match={match} player={player} position="player" avatar={hudProfiles[player.id]?.avatar??profile?.avatar} rank={hudProfiles[player.id]?.rank}/>
     {mounted&&createPortal(<section className={styles.contextHud} data-hud-region="context" aria-label="Gameplay context">
-      <div ref={contextRef} className={styles.contextMessage} data-error={Boolean(displayedError)} role={displayedError?"alert":"status"}>{displayedError|| (activeBoardChoice?<div className={styles.targetContext}>{activeBoardChoice.sourceCard&&<span data-target-source-proxy={activeBoardChoice.sourceId} data-zone-kind="target-source" data-card-id={activeBoardChoice.sourceCard.id} tabIndex={0} className={styles.targetSource}><CardToken card={activeBoardChoice.sourceCard}/></span>}<span><strong>{activeBoardChoice.sourceName}</strong><br/>{prompt}</span>{activeBoardChoice.canBack&&<button type="button" onClick={activeBoardChoice.back} disabled={interactionLocked||activeBoardChoice.busy}>Back</button>}{activeBoardChoice.canDecline&&<button type="button" onClick={activeBoardChoice.decline} disabled={interactionLocked||activeBoardChoice.busy}>Skip</button>}</div>:prompt)}</div>
+      <div ref={contextRef} className={styles.contextMessage} data-error={Boolean(displayedError)} role={displayedError?"alert":"status"}>{displayedError&&<span className={styles.decisionError}>{displayedError}</span>}{activeBoardChoice?<div className={styles.targetContext}>{activeBoardChoice.sourceCard&&<span data-target-source-proxy={activeBoardChoice.sourceId} data-zone-kind="target-source" data-card-id={activeBoardChoice.sourceCard.id} tabIndex={0} className={styles.targetSource}><CardToken card={activeBoardChoice.sourceCard}/></span>}<span><strong>{activeBoardChoice.sourceName}</strong><br/>{prompt}</span>{activeBoardChoice.canBack&&<button type="button" onClick={activeBoardChoice.back} disabled={interactionLocked||activeBoardChoice.busy}>Back</button>}{activeBoardChoice.canDecline&&<button type="button" onClick={activeBoardChoice.decline} disabled={interactionLocked||activeBoardChoice.busy}>Skip</button>}{activeBoardChoice.secondary&&activeBoardChoice.canCancel&&<button type="button" onClick={activeBoardChoice.cancel} disabled={interactionLocked||activeBoardChoice.busy}>Cancel Card</button>}{activeBoardChoice.controls&&<div className={styles.decisionControls}>{activeBoardChoice.controls}</div>}</div>:!displayedError?prompt:null}</div>
     </section>,document.body)}
     <section className={styles.actionHud} data-hud-region="action" aria-label="Available player actions">
       <div className={styles.actionGrid}>
         {actionSlots.map((action,slotIndex)=><div className={styles.actionSlot} data-slot={slotIndex===0?"secondary":"primary"} key={slotIndex}>
           {action==="cancel-placement"?<ActionButton action={action} label="Cancel" busy={Boolean(corePlacement?.busy)} onClick={()=>corePlacement?.cancel()}/>:
+          action==="clear-discard"?<ActionButton action={action} label="Clear Selection" busy={busy||interactionLocked} disabled={!selectedDiscardCardIds.length} onClick={()=>onSelectedDiscardCardsChange([])}/>:
+          action==="secondary-choice"?<ActionButton action={action} label={activeBoardChoice?.secondaryLabel??"Skip"} busy={interactionLocked||(activeBoardChoice?.busy??false)} disabled={activeBoardChoice?.secondaryDisabled} onClick={()=>activeBoardChoice?.secondary?.()}/>:
           action==="cancel-choice"?<ActionButton action={action} label="Cancel Card" busy={interactionLocked||(activeBoardChoice?.busy??false)} onClick={()=>activeBoardChoice?.cancel()}/>:
           action==="confirm-choice"?<ActionButton action={action} label={activeBoardChoice?.busy?"Locking…":activeBoardChoice?.confirmLabel??"Confirm targets"} active={Boolean(activeBoardChoice?.canConfirm)} busy={interactionLocked||(activeBoardChoice?.busy??false)} disabled={!activeBoardChoice?.canConfirm} onClick={()=>activeBoardChoice?.confirm()}/>:
           action?<ActionButton action={action} label={actionConfig[action].label} active={actionConfig[action].active} busy={busy||interactionLocked} disabled={(action==="exit"&&!resultReady)||(["play-card","energize-card","discard","select","fuse"].includes(action)&&!actionConfig[action].active)} onClick={actionConfig[action].onClick}/>:null}

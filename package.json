@@ -51,7 +51,9 @@
     "audit:lobby": "node scripts/audit-lobby-retirement.mjs",
     "inspect:lobby-cutover": "node scripts/inspect-lobby-cutover.mjs",
     "assets:illustrations": "node --import tsx scripts/generate-card-illustrations.mts",
-    "test:tie-break": "node --import tsx --test tests/tie-break-presentation.test.ts tests/manual-tie-break.test.ts tests/tie-break-hud-victor-highlight.test.ts"
+    "test:tie-break": "node --import tsx --test tests/tie-break-presentation.test.ts tests/manual-tie-break.test.ts tests/tie-break-hud-victor-highlight.test.ts",
+    "audit:decisions": "node scripts/audit-decision-retirement.mjs",
+    "test:decisions": "npm run audit:decisions && node --import tsx --test tests/decision-session.test.ts tests/targeting-state.test.ts tests/batch-presentation.test.ts tests/card-drag.test.ts"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",

@@ -27,3 +27,8 @@ export function reconcileChoiceAnswers(current: CardChoices, fields: readonly Ch
 export function retainLegalSelection(selectedId: string, legal: readonly string[]) {
   return legal.includes(selectedId) ? selectedId : "";
 }
+
+export function reconcileHandSelection(current:string[],requirement:{optionIds:readonly string[];maximum:number}|null){
+  const next=requirement?current.filter((id,index)=>current.indexOf(id)===index&&requirement.optionIds.includes(id)).slice(0,requirement.maximum):[];
+  return next.length===current.length&&next.every((id,i)=>id===current[i])?current:next;
+}

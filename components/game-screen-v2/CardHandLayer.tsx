@@ -214,6 +214,7 @@ function PlayerHand({
   onCardSelect,
   onDiscardCardSelect,
   dragEnabled,
+  selectionLocked=false,
 }: {
   cards: readonly GameCard[];
   bounds: HandViewportBounds | null;
@@ -225,6 +226,7 @@ function PlayerHand({
   onCardSelect?: (cardId: string) => void;
   onDiscardCardSelect?: (cardId: string) => void;
   dragEnabled: boolean;
+  selectionLocked?:boolean;
 }) {
   if (!cards.length) return null;
   const layout = handCardLayout(cards.length, bounds?.geometry.spanDegrees);
@@ -235,7 +237,7 @@ function PlayerHand({
     actionable: boolean,
   ) => {
     const select = actionMode === "discard" ? onDiscardCardSelect : onCardSelect;
-    if (!actionable || !select || (event.key !== "Enter" && event.key !== " ")) return;
+    if (selectionLocked||event.repeat||!actionable || !select || (event.key !== "Enter" && event.key !== " ")) return;
     event.preventDefault();
     select(cardId);
   };
@@ -274,10 +276,11 @@ function PlayerHand({
               role={actionable ? "button" : undefined}
               tabIndex={actionable ? 0 : undefined}
               aria-pressed={actionable ? selected : undefined}
+              aria-disabled={actionable&&selectionLocked?true:undefined}
               aria-label={actionable
                 ? `${card.displayName || card.name}, choose for ${actionMode === "discard" ? "Discard" : actionMode === "energize" ? "Energize" : "Play Card"}`
                 : undefined}
-              onClick={() => actionable && (actionMode === "discard"
+              onClick={() => !selectionLocked&&actionable && (actionMode === "discard"
                 ? onDiscardCardSelect?.(card.id)
                 : onCardSelect?.(card.id))}
               onKeyDown={(event) => selectWithKeyboard(event, card.id, actionable)}
@@ -375,6 +378,7 @@ export function CardHandLayer({
   selectedDiscardCardIds = [],
   revealOpponentCards = false,
   dragEnabled = false,
+  interactionLocked=false,
   onCardSelect,
   onDiscardCardSelect,
 }: {
@@ -385,6 +389,7 @@ export function CardHandLayer({
   selectedDiscardCardIds?: readonly string[];
   revealOpponentCards?: boolean;
   dragEnabled?: boolean;
+  interactionLocked?:boolean;
   onCardSelect?: (cardId: string) => void;
   onDiscardCardSelect?: (cardId: string) => void;
 }) {
@@ -408,7 +413,7 @@ export function CardHandLayer({
   }, [opponentCards, revealOpponentHand, revealClock]);
   const playerBounds = useHandViewportBounds("player", cards.length);
   const opponentBounds = useHandViewportBounds("opponent", opponentCardCount);
-  const effectiveActionMode = resolvedHandActionMode(match, playerId, actionMode);
+  const effectiveActionMode = revealOpponentCards?null:resolvedHandActionMode(match, playerId, actionMode);
   if (!cards.length && !opponentCardCount) return null;
 
   return (
@@ -427,7 +432,8 @@ export function CardHandLayer({
         match={match}
         playerId={playerId}
         actionMode={effectiveActionMode}
-        dragEnabled={dragEnabled&&!revealOpponentCards}
+        dragEnabled={dragEnabled&&!revealOpponentCards&&!interactionLocked}
+        selectionLocked={interactionLocked||revealOpponentCards}
         selectedCardId={selectedCardId}
         selectedDiscardCardIds={selectedDiscardCardIds}
         onCardSelect={onCardSelect}
