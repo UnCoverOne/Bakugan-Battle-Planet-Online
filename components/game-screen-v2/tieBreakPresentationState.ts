@@ -31,7 +31,7 @@ export function tieBreakView(match:MatchState|null|undefined,playerId?:string,pr
   return {scope,key,round,stat:tie.decidingStat,sides,outcome,winnerId:tie.winnerId,resolvedAt:tie.resolvedAt};
 }
 export function tieBreakInterrupted(match:MatchState|null|undefined){
-  return Boolean(match&&(match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.pendingEffectPlay||match.triggerOrders.some(request=>!request.orderedIds)));
+  return Boolean(match&&(match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.pendingEffectPlay||match.triggerOrders?.some(request=>!request.orderedIds)));
 }
 export function tieBreakCanFlip(match:MatchState|null|undefined,playerId?:string){
   return !tieBreakInterrupted(match)&&playerCanFlipTieBreak(match,playerId??match?.players[0]?.id);
@@ -54,7 +54,7 @@ export function tieBreakCompletion(match:MatchState|null|undefined,playerId?:str
 /** Suppress only the generic flights that the special presentation actually
  * owns. Never suppress ordinary mills or terminal deck-outs without a tie state. */
 export function tieBreakMovementOwned(before:MatchState,after:MatchState,ownerId:string,cardId:string){
-  if(!tieBreakAdjacent(before,after)||tieBreakInterrupted(after))return false;
+  if(!tieBreakAdjacent(before,after)||!manualTieBreakState(after)||tieBreakInterrupted(after))return false;
   const view=tieBreakView(after,undefined,before);
   if(!view||!view.sides.some(s=>s.id===ownerId&&s.reveal?.card.id===cardId))return false;
   const old=manualTieBreakState(before);

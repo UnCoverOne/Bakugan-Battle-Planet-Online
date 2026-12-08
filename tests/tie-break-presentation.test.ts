@@ -99,3 +99,12 @@ test("single and simultaneous deck-out retire the visual sequence",()=>{
   const double=fixture([3],[3],{emptyFirst:true,emptySecond:true});
   assert.equal(double.phase,"result");assert.equal(double.winner,"");assert.equal(tieBreakView(double,"first"),null);
 });
+
+test("ordinary Deck-to-Discard movement survives older and partial snapshots without trigger orders",()=>{
+  const before=fixture();before.phase="draw";
+  Reflect.deleteProperty(before,"triggerOrders");
+  const after=structuredClone(before);after.version++;
+  const player=after.players[0],card=player.deckCards.shift()!;player.deck--;player.discard.push(card);
+  assert.equal(tieBreakMovementOwned(before,after,player.id,card.id),false);
+  assert.equal(cardMovements(before,after,player.id).some(move=>move.from.zone==="deck"&&move.to.zone==="discard"&&move.to.cardId===card.id),true);
+});
