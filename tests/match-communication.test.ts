@@ -96,11 +96,12 @@ test("Event Log timestamps use elapsed match time instead of local or server wal
 test("discard choices stay on the hand and Action HUD instead of the modal queue", () => {
   const hud = readFileSync(new URL("../components/game-screen-v2/MatchHudLayer.tsx", import.meta.url), "utf8");
   const hand = readFileSync(new URL("../components/game-screen-v2/CardHandLayer.tsx", import.meta.url), "utf8");
-  const queue = readFileSync(new URL("../components/game-screen-v2/ChoiceQueueLayer.tsx", import.meta.url), "utf8");
+  const decisionState = readFileSync(new URL("../components/game-screen-v2/decisionSessionState.ts", import.meta.url), "utf8");
   const runtime = readFileSync(new URL("../components/game-screen-v2/GameplayRuntime.tsx", import.meta.url), "utf8");
   assert.match(hud, /handChoiceActionLabel\(discardRequirement, selectedDiscardCardIds.length\)/);
   assert.match(hand, /actionMode === "discard"[\s\S]*onDiscardCardSelect/);
-  assert.match(queue, /field\.id !== "discardCardIds"/);
+  assert.match(decisionState, /independentHandField/);
+  assert.match(decisionState, /own\.filter\(f=>f!==native\)/);
   assert.doesNotMatch(runtime, /MatchDecisionLayer/);
 });
 

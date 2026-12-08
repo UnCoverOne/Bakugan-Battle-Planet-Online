@@ -1,5 +1,5 @@
 /* Precision decision controls. The existing HUD owns confirmation. */
-.panel{position:fixed;z-index:20036;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 32px));max-height:min(48dvh,440px);display:flex;flex-direction:column;box-sizing:border-box;background:var(--bb-nav);border:1px solid var(--bb-border);color:var(--bb-text);font-family:var(--bb-font-interface);box-shadow:0 6px 20px #0005;pointer-events:auto}
+.panel{position:fixed;z-index:20036;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 32px));max-height:min(48dvh,440px);display:flex;flex-direction:column;box-sizing:border-box;background:var(--bb-nav);border:1px solid var(--bb-border);color:var(--bb-text);font-family:var(--bb-font-interface);box-shadow:0 6px 20px var(--bb-nav-shadow-translucent);pointer-events:auto}
 .panel header{flex:none;padding:9px 12px;border-left:3px solid var(--bb-pyrus);border-bottom:1px solid var(--bb-border);font:800 18px/1.1 var(--bb-font-display);text-transform:uppercase}
 .body{padding:8px;overflow:auto;overscroll-behavior:contain}
 .options{display:grid;gap:6px}

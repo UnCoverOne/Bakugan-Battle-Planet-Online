@@ -257,17 +257,19 @@ test("all player-visible local mutation layers route through the command dispatc
     "components/routes/SeriesPreparation.jsx",
     "components/game-screen-v2/GameplayClient.tsx",
     "components/game-screen-v2/BakuCoreLayer.tsx",
-    "components/game-screen-v2/ChoiceQueueLayer.tsx",
-    "components/game-screen-v2/CorePlacementLayer.tsx",
-    "components/game-screen-v2/CoreReturnPlacementLayer.tsx",
-    "components/game-screen-v2/DeckInspectionLayer.tsx",
-    "components/game-screen-v2/MatchDecisionLayer.tsx",
   ];
   const sources = await Promise.all(paths.map(source));
   for (const [index, contents] of sources.entries()) {
     assert.match(contents, /dispatchLocalGame(Action|Command)/, paths[index]);
     assert.doesNotMatch(contents, /appendLocalReplayTransition/, paths[index]);
   }
+  const client=sources[1];
+  for(const name of ["DecisionSessionLayer","DeckInspectionLayer"]){
+    assert.ok(client.includes("<"+name+" submit={submitMatchAction}"),name);
+    const layer=await source("components/game-screen-v2/"+name+".tsx");
+    assert.doesNotMatch(layer,/dispatchLocalGame(Action|Command)|appendLocalReplayTransition|fetch\(/,name);
+  }
+  assert.match(client,/submit:\(coreId,cell\)=>submitMatchAction\("place"/);
 });
 
 test("record retention is exactly ten for local and server replay stores", async () => {

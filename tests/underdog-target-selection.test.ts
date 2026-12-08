@@ -190,20 +190,23 @@ test("printed permanent-card restrictions are enforced before Batch entry", () =
 });
 
 test("click targeting is wired to Batch, Hero, Evo, Energy, Bakugan, and BakuCore entities", async () => {
-  const [choice, screen, batch, image, css] = await Promise.all([
-    read("components/game-screen-v2/ChoiceQueueLayer.tsx"),
+  const [state,layer,screen,batch,css] = await Promise.all([
+    read("components/game-screen-v2/targetingState.ts"),
+    read("components/game-screen-v2/TargetingLayer.tsx"),
     read("components/game-screen-v2/GameScreen.tsx"),
     read("components/game-screen-v2/BrawlExperienceLayer.tsx"),
-    read("components/game-screen-v2/ResponsiveCardImage.tsx"),
-    read("components/game-screen-v2/ChoiceQueueLayer.module.css"),
+    read("components/game-screen-v2/TargetingLayer.module.css"),
   ]);
-  for (const contract of ["batch-object", "hero", "evo", "energy", "bakugan", "core", "data-choice-target-valid", "Only highlighted legal targets"] ) assert.match(choice, new RegExp(contract));
-  assert.match(batch, /data-rule-object-id=\{effect\.id\}/);
-  assert.match(screen, /data-evo-card-id=\{bakugan\?\.evoStack\.at\(-1\)\?\.id\}/);
-  assert.match(screen, /dataCardId=\{card\.id\}/);
-  assert.match(image, /data-card-id=\{dataCardId\}/);
-  assert.match(css, /legal-target-pulse/);
-  assert.match(css, /pointer-events:none!important/);
+  for(const kind of ["batch-object","hero","evo","energy","bakugan","core"])assert.ok(state.includes('"'+kind+'"'));
+  assert.match(layer,/data-target-valid/);
+  assert.match(state,/data-rule-object-id/);
+  assert.match(state,/data-evo-card-id/);
+  assert.match(state,/data-card-id/);
+  assert.match(state,/data-core-cell/);
+  assert.match(screen,/data-evo-card-id/);
+  assert.match(batch,/data-rule-object-id/);
+  assert.match(css,/pointer-events:none/);
+  assert.doesNotMatch(css,/legal-target-pulse/);
 });
 
 
@@ -325,9 +328,9 @@ test("target grammar covers faction Bakugan, Ventus Trap's two targets, and visi
 });
 
 test("target-click state updates are functional and generic card targets use visible entities", async () => {
-  const choice = await read("components/game-screen-v2/ChoiceQueueLayer.tsx");
-  assert.match(choice, /setAnswers\(\(current\) => \{/);
-  assert.match(choice, /valuesFor\(current, field\)/);
-  assert.match(choice, /field\.kind === "card"/);
-  assert.match(choice, /data-evo-card-id/);
+  const choice = await read("components/game-screen-v2/DecisionSessionLayer.tsx");
+  const state = await read("components/game-screen-v2/targetingState.ts");
+  assert.match(choice, /setAnswers\(old=>toggleChoice\(old,field,id\)\)/);
+  assert.match(state, /field\.kind==="card"/);
+  assert.match(state, /data-evo-card-id/);
 });

@@ -108,7 +108,7 @@ export function DecisionSessionLayer({submit,commandPending,interactionLocked=fa
     if(latest.route!=="match"||current?.id!==match.id||current.gameNumber!==match.gameNumber||actor!==playerId||current.version!==match.version)return;
     if(action==="order-triggers"? !current.triggerOrders.some(r=>r.id===trigger?.id&&r.controllerId===actor&&!r.orderedIds):current.pendingChoice?.id!==pending?.id)return;
     const generation=matchRuntimeGeneration();inFlight.current=true;setBusy(true);setError("");
-    try{await submit(action,payload);}catch(cause){if(generation===matchRuntimeGeneration())setError(cause instanceof Error?cause.message:"The decision could not be completed.");}
+    try{await submit(action,payload);}catch(cause){const after=readMatchStore().match;if(generation===matchRuntimeGeneration()&&after?.id===match.id&&after.gameNumber===match.gameNumber&&(action==="order-triggers"?after.triggerOrders.some(r=>r.id===trigger?.id&&!r.orderedIds):after.pendingChoice?.id===pending?.id))setError(cause instanceof Error?cause.message:"The decision could not be completed.");}
     finally{inFlight.current=false;setBusy(false);}
   };
   const submitAnswers=(next:CardChoices)=>{

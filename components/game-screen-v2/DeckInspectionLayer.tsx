@@ -94,7 +94,7 @@ export function DeckInspectionLayer({submit:submitCommand,commandPending}:{submi
     try{validateChoices(pending.schema,playerId,submitted);}catch(cause){setError(cause instanceof Error?cause.message:"Complete all required legal choices.");return;}
     submitting.current=true;setBusy(true);setError("");
     try{await submitCommand("choice",{choices:submitted});setBusy(false);}
-    catch(cause){setError(cause instanceof Error?cause.message:"The deck choice could not be completed.");setBusy(false);}
+    catch(cause){if(readMatchStore().match?.pendingChoice?.id===pending.id)setError(cause instanceof Error?cause.message:"The deck choice could not be completed.");setBusy(false);}
     finally{submitting.current=false;}
   };
   const label=deckField.orderRemainder&&!orderStep?"Next":inspectedDeckPlay?"Play":selectionField||allowReorder?"Confirm":"Continue";
