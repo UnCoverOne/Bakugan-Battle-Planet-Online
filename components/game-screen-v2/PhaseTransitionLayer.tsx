@@ -3,6 +3,7 @@
 import {useId,useLayoutEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import type {MatchState} from "../../lib/game";
+import {manualTieBreakState} from "../../lib/manualTieBreak";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {useBakuCorePresentation} from "./BakuCorePresentation";
@@ -42,7 +43,7 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
   const sequence=useRef(0),jobs=useRef<Partial<Record<keyof typeof R,Job>>>({});
   const current=useRef(match);current.current=match;
   const viewer=playerId??match?.players[0]?.id;
-  const policy=progressionCuePolicy({rolling:rollPresentationPending,coin:Boolean(match?.pendingCoinFlip||match?.startingPlayerCoinFlip),complete:!match||match.phase==="result",choice:Boolean(match?.pendingChoice),batch:Boolean(match?.batch.length)});
+  const policy=progressionCuePolicy({rolling:rollPresentationPending,coin:Boolean(match?.pendingCoinFlip||match?.startingPlayerCoinFlip),complete:!match||match.phase==="result",choice:Boolean(match?.pendingChoice||manualTieBreakState(match)),batch:Boolean(match?.batch.length)});
   const blocked=!policy.announcement,targetBlocked=!policy.targets;
   const previousReduced=useRef(reduced);
   const scope=match?match.id+":"+match.gameNumber+":"+(viewer??""):"";

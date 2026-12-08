@@ -342,6 +342,8 @@ function CardStackZone({
   damage,
   damagePending=false,
   onFlipDamage,
+  onFlipTieBreak,
+  tieBreakPending=false,
   onOpenDiscard,
 }: {
   owner: ZoneOwner;
@@ -357,6 +359,8 @@ function CardStackZone({
   damage?:DamagePresentation|null;
   damagePending?:boolean;
   onFlipDamage?:()=>void;
+  onFlipTieBreak?:()=>void;
+  tieBreakPending?:boolean;
   onOpenDiscard: (owner: ZoneOwner) => void;
 }) {
   const label = lines.join(" ");
@@ -365,20 +369,22 @@ function CardStackZone({
   const canOpenDiscard = kind === "discard-pile" && cardCount > 0;
   const canDrawDeck = kind === "deck" && owner === "player" && drawAvailable && Boolean(onDrawDeck);
   const canFlipDamage=kind==="deck"&&owner==="player"&&Boolean(damage?.view.canFlip&&onFlipDamage)&&!damagePending;
+  const canFlipTieBreak=kind==="deck"&&owner==="player"&&Boolean(onFlipTieBreak)&&!tieBreakPending;
   const flipSelected=kind==="discard-pile"&&Boolean(damage?.view.revealedId&&latestDiscard?.id===damage.view.revealedId);
-  const interactive = canOpenDiscard || canDrawDeck || canFlipDamage;
+  const interactive = canOpenDiscard || canDrawDeck || canFlipDamage || canFlipTieBreak;
   const activate = () => {
-    if (canFlipDamage) onFlipDamage?.();
+    if (canFlipTieBreak) onFlipTieBreak?.();
+    else if (canFlipDamage) onFlipDamage?.();
     else if (canDrawDeck) onDrawDeck?.();
     else if (canOpenDiscard) onOpenDiscard(owner);
   };
   const className = [
     styles.cardStackZone,
     canOpenDiscard ? styles.cardStackZoneInteractive : "",
-    canDrawDeck||canFlipDamage ? styles.cardStackZoneDrawReady : "",
-    drawPending && kind === "deck" && owner === "player" ? styles.cardStackZoneDrawPending : "",
+    canDrawDeck||canFlipDamage||canFlipTieBreak ? styles.cardStackZoneDrawReady : "",
+    (drawPending||tieBreakPending) && kind === "deck" && owner === "player" ? styles.cardStackZoneDrawPending : "",
   ].filter(Boolean).join(" ");
-  const interactionLabel = canFlipDamage?", flip next damage card":canDrawDeck
+  const interactionLabel = canFlipTieBreak?", flip top card for Tie Break":canFlipDamage?", flip next damage card":canDrawDeck
     ? ", click to draw"
     : canOpenDiscard ? ", open discard pile" : "";
 
@@ -393,12 +399,13 @@ function CardStackZone({
       data-card-count={cardCount}
       data-top-card-id={kind === "discard-pile" ? latestDiscard?.id : undefined}
       data-damage-flip-available={canFlipDamage?"true":undefined}
+      data-tie-break-flip-available={canFlipTieBreak?"true":undefined}
       data-revealed-flip={flipSelected?"true":undefined}
       data-draw-available={canDrawDeck ? "true" : undefined}
       data-draw-pending={drawPending && kind === "deck" && owner === "player" ? "true" : undefined}
       role={interactive ? "button" : undefined}
       tabIndex={interactive ? 0 : undefined}
-      aria-busy={(drawPending||Boolean(damage&&damagePending)) && kind === "deck" && owner === "player" ? true : undefined}
+      aria-busy={(drawPending||tieBreakPending||Boolean(damage&&damagePending)) && kind === "deck" && owner === "player" ? true : undefined}
       aria-haspopup={canOpenDiscard ? "dialog" : undefined}
       aria-expanded={canOpenDiscard ? discardOpen : undefined}
       aria-label={`${ownerLabel(owner)} ${label} zone, ${cardCount} cards${interactionLabel}`}
@@ -610,6 +617,8 @@ function PlayerZoneLayout({
   damage,
   damagePending=false,
   onFlipDamage,
+  onFlipTieBreak,
+  tieBreakPending=false,
   openDiscardOwner,
   onOpenDiscard,
 }: {
@@ -631,6 +640,8 @@ function PlayerZoneLayout({
   damage?:DamagePresentation|null;
   damagePending?:boolean;
   onFlipDamage?:()=>void;
+  onFlipTieBreak?:()=>void;
+  tieBreakPending?:boolean;
   openDiscardOwner: ZoneOwner | null;
   onOpenDiscard: (owner: ZoneOwner) => void;
 }) {
@@ -704,6 +715,8 @@ function PlayerZoneLayout({
                 damage={damage}
                 damagePending={damagePending}
                 onFlipDamage={onFlipDamage}
+                onFlipTieBreak={onFlipTieBreak}
+                tieBreakPending={tieBreakPending}
                 onOpenDiscard={onOpenDiscard}
               />
             ))}
@@ -726,6 +739,8 @@ export function GameScreen({
   damage,
   damagePending=false,
   onFlipDamage,
+  onFlipTieBreak,
+  tieBreakPending=false,
   zoneCounts = EMPTY_ZONE_COUNTS,
 }: {
   onExit?: () => void;
@@ -740,6 +755,8 @@ export function GameScreen({
   damage?:DamagePresentation|null;
   damagePending?:boolean;
   onFlipDamage?:()=>void;
+  onFlipTieBreak?:()=>void;
+  tieBreakPending?:boolean;
   zoneCounts?: GameScreenZoneCounts;
 }) {
   const registerFocusSurface = useGameplayFocusSurface();
@@ -923,6 +940,8 @@ export function GameScreen({
             damage={damage?.view.ownerId===localPlayerId?damage:null}
             damagePending={damagePending}
             onFlipDamage={presentationMode==="live"?onFlipDamage:undefined}
+            onFlipTieBreak={presentationMode==="live"?onFlipTieBreak:undefined}
+            tieBreakPending={presentationMode==="live"&&tieBreakPending}
             pendingEnergyCardId={pendingEnergyCardId}
             onTapEnergyCard={tapEnergy}
             canTapEnergyCard={(cardId) => !placementLocked&&Boolean(onTapEnergyCard)&&energyCardCanTap(match, playerId, cardId)}

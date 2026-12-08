@@ -39,6 +39,9 @@ jobs:
       - name: Gameplay preview and communication regression tests
         if: always()
         run: npm run test:preview
+      - name: Native Tie Break regression tests
+        if: always()
+        run: npm run test:tie-break
       - name: Test
         if: always()
         run: npm test

@@ -25,7 +25,7 @@ import { canUndoLatest } from "../../lib/undo";
 import { loadLocalReplayHistory } from "../../lib/replay-local-store";
 import { flushLocalReplayJournalAndWait } from "../../lib/replay-journal";
 import {
-  playerCanFlipTieBreak,
+  manualTieBreakState,
   shouldStartManualTieBreak,
 } from "../../lib/manualTieBreak";
 import {
@@ -56,6 +56,7 @@ import { writeCoordinatedMatch,useMatchEndWindow } from "./MatchStateCoordinator
 import { matchCommandHeaders, readMatchStore, matchRuntimeGeneration, useMatchSelector } from "./matchStore";
 import { SelectionInteractionLayer } from "./SelectionInteractionLayer";
 import { TieBreakLayer } from "./TieBreakLayer";
+import {tieBreakCanFlip,tieBreakCompletion,tieBreakInterrupted} from "./tieBreakPresentationState";
 import { TurnProgressTracker } from "./TurnProgressTracker";
 import {
   cardPlayDispatchAction,
@@ -672,10 +673,43 @@ export function GameplayClient() {
     }
   };
 
-  const flipTieBreak = () => submitMatchAction(
-    "flip-damage",
-    {},
-  );
+  const flipTieBreak=async()=>{
+    const current=readMatchStore(),match=current.match;
+    if(current.route!=="match"||!match||commandInFlight.current||dragActiveRef.current||boardChoice||rollPresentationPending||placementLocked||!tieBreakCanFlip(match,current.playerId))return;
+    const generation=matchRuntimeGeneration();
+    setDamageFailure(null);
+    try{await submitMatchAction("flip-damage",{});}
+    catch(cause){
+      const latest=readMatchStore().match;
+      if(generation===matchRuntimeGeneration()&&latest?.id===match.id)setDamageFailure({id:latest.id,version:latest.version,message:cause instanceof Error?cause.message:"The Tie Break card could not be flipped."});
+    }
+  };
+
+  // Rules liveness is independent of animation completion, and never runs
+  // in replay. Retry a failed acknowledgement without resurrecting its UI.
+  const completion=tieBreakCompletion(storedState.match,storedState.playerId);
+  const completionKey=completion?.key,completionDeadline=completion?.deadline;
+  useEffect(()=>{
+    if(storedState.route!=="match"||!completionKey||completionDeadline===undefined)return;
+    const generation=matchRuntimeGeneration();
+    let disposed=false,timer:number;
+    const attempt=async()=>{
+      const current=readMatchStore(),match=current.match;
+      if(disposed||generation!==matchRuntimeGeneration()||current.route!=="match"||!match||tieBreakCompletion(match,current.playerId)?.key!==completionKey)return;
+      if(commandInFlight.current||tieBreakInterrupted(match)){timer=window.setTimeout(()=>void attempt(),900);return;}
+      try{await submitMatchAction("flip-damage",{});if(!disposed&&generation===matchRuntimeGeneration())setDamageFailure(null);}
+      catch(cause){
+        if(disposed||generation!==matchRuntimeGeneration())return;
+        const latest=readMatchStore();
+        if(latest.match&&tieBreakCompletion(latest.match,latest.playerId)?.key===completionKey){
+          setDamageFailure({id:latest.match.id,version:latest.match.version,message:cause instanceof Error?cause.message:"The Brawl could not continue."});
+          timer=window.setTimeout(()=>void attempt(),900);
+        }
+      }
+    };
+    timer=window.setTimeout(()=>void attempt(),Math.max(0,completionDeadline-Date.now()));
+    return()=>{disposed=true;window.clearTimeout(timer);};
+  },[storedState.route,completionKey,completionDeadline,submitMatchAction]);
 
   const playFlip = (cardId: string, choices: CardChoices) => submitMatchAction(
     "damage",
@@ -802,7 +836,7 @@ export function GameplayClient() {
 
     const waitingForDrawWindow = match.phase === "draw"
       && (match.drawRemainingByPlayer?.["training-bot"] ?? 0) > 0;
-    const waitingForTieBreak = playerCanFlipTieBreak(match, "training-bot");
+    const waitingForTieBreak = tieBreakCanFlip(match, "training-bot");
     const startingTieBreak = shouldStartManualTieBreak(match, "training-bot");
     if (
       !waitingForDrawWindow
@@ -840,7 +874,7 @@ export function GameplayClient() {
             context?: string;
           } | null = null;
 
-          if (playerCanFlipTieBreak(latest, "training-bot")) {
+          if (tieBreakCanFlip(latest, "training-bot")) {
             decision = { type: "REVEAL_DAMAGE_FLIP" };
           } else if (shouldStartManualTieBreak(latest, "training-bot")) {
             decision = { type: "PASS_PRIORITY" };
@@ -1114,6 +1148,8 @@ export function GameplayClient() {
           damage={damage}
           damagePending={commandPending}
           onFlipDamage={completed||placementLocked||rollPresentationPending||commandPending||dragActive||boardChoice?undefined:()=>void flipDamage()}
+          onFlipTieBreak={completed||placementLocked||rollPresentationPending||commandPending||dragActive||boardChoice||!tieBreakCanFlip(storedState.match,storedState.playerId)?undefined:()=>void flipTieBreak()}
+          tieBreakPending={Boolean(manualTieBreakState(storedState.match)&&commandPending)}
           onExit={completed||placementLocked ? undefined : exit}
           onDrawCard={completed||placementLocked||rollPresentationPending||commandPending||dragActive ? undefined : drawCard}
           onTapEnergyCard={completed||placementLocked||rollPresentationPending||commandPending||dragActive ? undefined : tapEnergy}
@@ -1156,6 +1192,7 @@ export function GameplayClient() {
           onExit={matchEnd.reopen}
           resultReady={matchEnd.ready}
           interactionLocked={dragActive||commandPending||placementLocked}
+           tieBreakPending={Boolean(manualTieBreakState(storedState.match)&&commandPending)}
           corePlacement={placementActive?corePlacement:null}
           setupLocked={placementLocked}
           externalActionError={damageFailure?.id===storedState.match?.id&&damageFailure?.version===storedState.match?.version?damageFailure?.message??"":dragError}
@@ -1173,7 +1210,6 @@ export function GameplayClient() {
         <TieBreakLayer
           match={storedState.match}
           playerId={storedState.playerId}
-          onFlipTieBreakCard={flipTieBreak}
         />
         <EnergyAffordabilityLayer
           match={storedState.match}

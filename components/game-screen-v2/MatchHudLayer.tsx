@@ -27,6 +27,7 @@ import { useBoardChoiceHud } from "./boardChoiceHud";
 import {useBakuCorePresentation} from "./BakuCorePresentation";
 import {CardToken} from "../cards/CardToken";
 import {damageView} from "./damagePresentationState";
+import {tieBreakPrompt} from "./tieBreakPresentationState";
 import styles from "./MatchHudLayer.module.css";
 import {placementMode,placementRemaining} from "./corePlacementState";
 import type {CorePlacementController} from "./useCorePlacement";
@@ -109,7 +110,7 @@ export function MatchHudLayer({
   onPlayFlip,
   onSkipFlip,
   onSelectCharacter,
-  onExit,resultReady=true,interactionLocked=false,externalActionError="",corePlacement=null,setupLocked=false,
+  onExit,resultReady=true,interactionLocked=false,externalActionError="",corePlacement=null,setupLocked=false,tieBreakPending=false,
 }: {
   match: MatchState | null;
   playerId?: string;
@@ -137,6 +138,7 @@ export function MatchHudLayer({
   onExit: MatchActionHandler;
   resultReady?:boolean;
   interactionLocked?:boolean;
+  tieBreakPending?:boolean;
   externalActionError?:string;
   corePlacement?:CorePlacementController|null;
   setupLocked?:boolean;
@@ -310,7 +312,7 @@ export function MatchHudLayer({
     },
     "flip-damage": {label:"Flip Card",active:true,onClick:()=>void run(onFlipDamage)},
     "flip-tie-break": {
-      label: "Flip Top Card",
+      label: "Flip Card",
       active: true,
       onClick: () => void run(onFlipTieBreakCard),
     },
@@ -375,7 +377,7 @@ export function MatchHudLayer({
     },
   };
 
-  const prompt = rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : damage?.prompt||playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
+  const prompt = rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `Selected: ${selectedDiscardCardIds.length}/${discardRequirement.maximum} · ${optionalHandEnergize ? "Energize" : "Discard"}` : damage?.prompt||tieBreakPrompt(match,player.id,tieBreakPending)||playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
   const abilityLocked=Boolean(interactionLocked||rollPresentationPending||match.phase==="result"||activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
   const fusionIds=new Set(abilityLocked?[]:fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
   const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;

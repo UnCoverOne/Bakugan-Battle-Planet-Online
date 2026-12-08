@@ -52,11 +52,11 @@ test("the Brawl Preview highlights the stat that currently decides Victor", () =
   assert.equal(brawlVictorStat(state), "damage");
 
   const layer = readFileSync(
-    new URL("../components/game-screen-v2/BrawlExperienceLayer.tsx", import.meta.url),
+    new URL("../components/game-screen-v2/BrawlScoreboard.tsx", import.meta.url),
     "utf8",
   );
   const css = readFileSync(
-    new URL("../components/game-screen-v2/BrawlExperienceLayer.module.css", import.meta.url),
+    new URL("../components/game-screen-v2/BrawlScoreboard.module.css", import.meta.url),
     "utf8",
   );
   const gameplay = readFileSync(
@@ -64,8 +64,7 @@ test("the Brawl Preview highlights the stat that currently decides Victor", () =
     "utf8",
   );
 
-  assert.match(layer, /data-deciding=\{decidingStat === "power"/);
-  assert.match(layer, /data-deciding=\{decidingStat === "damage"/);
-  assert.match(css, /\.stat\[data-deciding="true"\]/);
+  assert.match(layer, /data-deciding=\{deciding===stat\}/);
+  assert.match(css, /\.stat\[data-deciding=true\]/);
   assert.match(gameplay, /onFlipTieBreakCard=\{flipTieBreak\}/);
 });

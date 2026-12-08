@@ -17,7 +17,7 @@ import { buildChoiceSchemaFromSpecs, schemaHasLegalCompletion } from "../../lib/
 import { cardPaymentModes } from "../../lib/rules/costs";
 import { hasPendingDraws } from "../../lib/drawQueue";
 import {damageView} from "./damagePresentationState";
-import { playerCanFlipTieBreak } from "../../lib/manualTieBreak";
+import {tieBreakCanFlip} from "./tieBreakPresentationState";
 import { legalEvoTargets } from "../../lib/evo";
 import {
   playerCanDrawTurnCard,
@@ -331,7 +331,7 @@ export function visibleMatchHudActions({
     exit: Boolean(completed),
     "draw-card": !completed && playerCanDrawTurnCard(match, player?.id, now),
     "flip-damage": Boolean(damage?.canFlip),
-    "flip-tie-break": !completed && playerCanFlipTieBreak(match, player?.id),
+    "flip-tie-break": !completed && tieBreakCanFlip(match, player?.id),
     "activate-reroll": !completed && playerCanActivateIntrinsicReroll(match, player?.id),
     fuse: !completed && fusion,
     discard: !completed && Boolean(discard),

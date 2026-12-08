@@ -1,4 +1,5 @@
 import type {GameCard,MatchState} from "../../../../lib/game";
+import {tieBreakMovementOwned} from "../../tieBreakPresentationState";
 import type {PublicGameEvent} from "../../../../lib/engine/projection";
 import {deckEnergyFaceVisible} from "../../../../lib/energyVisibility";
 import {energyZoneView} from "../../../../lib/energy";
@@ -140,5 +141,5 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
       result.push({id:`${after.id}:${after.gameNumber}:${after.version}:rotate:${identity}`,resource:`${after.id}:${identity}`,from:anchor,to:anchor,sourceFace:visible,destinationFace:visible,kind:"rotation",duration:is.has(card.id)?180:220,delay:is.has(card.id)?0:Math.min(recharge++,5)*35});
     }
   }
-  return result;
+  return result.filter(move=>!(move.from.zone==="deck"&&move.to.zone==="discard"&&move.to.cardId&&tieBreakMovementOwned(before,after,move.to.ownerId,move.to.cardId)));
 }

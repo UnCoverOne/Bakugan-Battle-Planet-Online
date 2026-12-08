@@ -93,7 +93,8 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const [debugDownloadError, setDebugDownloadError] = useState("");
   const [rollingPresentationBlocking, setRollPresentationBlocking] = useState(false);
   const [coinPresentationBlocking, setCoinPresentationBlocking] = useState(false);
-  const rollPresentationBlocking = rollingPresentationBlocking || coinPresentationBlocking;
+  const [tieBreakPresentationBlocking,setTieBreakPresentationBlocking]=useState(false);
+  const rollPresentationBlocking = rollingPresentationBlocking || coinPresentationBlocking || tieBreakPresentationBlocking;
   const [postRollResume, setPostRollResume] = useState(false);
   const [logOpen,setLogOpen]=useState(false);
   const logId=useId(),logTrigger=useRef<HTMLButtonElement>(null),logClose=useRef<HTMLButtonElement>(null),activeLogItem=useRef<HTMLButtonElement>(null),backButton=useRef<HTMLButtonElement>(null);
@@ -109,6 +110,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     setPlaying(false);
     setRollPresentationBlocking(false);
     setCoinPresentationBlocking(false);
+    setTieBreakPresentationBlocking(false);
     setPostRollResume(false);
     setPresentationEpoch(0);
     setError("");
@@ -166,6 +168,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     setPostRollResume(false);
     setRollPresentationBlocking(false);
     setCoinPresentationBlocking(false);
+    setTieBreakPresentationBlocking(false);
     setPresentationEpoch(value=>value+1);
     setIndex(clamped);
   },[frameCount,index,rollPresentationBlocking]);
@@ -182,6 +185,9 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     setCoinPresentationBlocking(false);
     setPostRollResume(true);
   },[]);
+
+  const handleTieBreakPresentationStart=useCallback(()=>setTieBreakPresentationBlocking(true),[]);
+  const handleTieBreakPresentationEnd=useCallback(()=>setTieBreakPresentationBlocking(false),[]);
 
   const downloadReplayDebugData = useCallback(async () => {
     if (!administrator || debugDownloading) return;
@@ -315,6 +321,8 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
             onRollPresentationEnd={handleRollPresentationEnd}
             onCoinPresentationStart={handleCoinPresentationStart}
             onCoinPresentationEnd={handleCoinPresentationEnd}
+            onTieBreakPresentationStart={handleTieBreakPresentationStart}
+            onTieBreakPresentationEnd={handleTieBreakPresentationEnd}
           />
         ) : (
           <div className={styles.stageStatus} data-status={status} role={status==="error"?"alert":"status"}>

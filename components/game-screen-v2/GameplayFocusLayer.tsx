@@ -95,6 +95,12 @@ export function GameplayFocusProvider({children, mode, portalRoot}: {
   </FocusContext.Provider>;
 }
 
+/** A visual owner with its own scoped geometry can share the one scrim. */
+export function useGameplayFocusLease(owner:string,level:GameplayFocusLevel,active:boolean){
+  const {acquire}=useContext(FocusContext);
+  useLayoutEffect(()=>{if(active)return acquire(owner,level);},[acquire,owner,level,active]);
+}
+
 /** Visual-only foreground. Rules, not a modal or a focus trap, govern interaction. */
 export function GameplayFocusLayer({owner, level = "standard", active = true, label, children}: {
   owner: string; level?: GameplayFocusLevel; active?: boolean; label: string; children: ReactNode;

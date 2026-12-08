@@ -11,6 +11,7 @@ import { BakuCorePresentationProvider } from "../game-screen-v2/BakuCorePresenta
 import { BrawlExperienceLayer } from "../game-screen-v2/BrawlExperienceLayer";
 import { CardHandLayer } from "../game-screen-v2/CardHandLayer";
 import { CoinFlipLayer } from "../game-screen-v2/CoinFlipLayer";
+import {TieBreakLayer} from "../game-screen-v2/TieBreakLayer";
 import { GameplayAnimationProvider } from "../game-screen-v2/animation/GameplayAnimationProvider";
 import {useDamagePresentation} from "../game-screen-v2/DamageIndicator";
 import { GameScreen } from "../game-screen-v2/GameScreen";
@@ -30,6 +31,8 @@ type ReplayBattlefieldProps = {
   onRollPresentationEnd?: () => void;
   onCoinPresentationStart?: () => void;
   onCoinPresentationEnd?: () => void;
+  onTieBreakPresentationStart?:()=>void;
+  onTieBreakPresentationEnd?:()=>void;
 };
 
 /**
@@ -48,6 +51,8 @@ export function ReplayBattlefield({
   onRollPresentationEnd,
   onCoinPresentationStart,
   onCoinPresentationEnd,
+  onTieBreakPresentationStart,
+  onTieBreakPresentationEnd,
 }: ReplayBattlefieldProps) {
   return (
     <GameplayAnimationProvider key={`${match.id}:replay:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" rate={playbackRate} paused={paused} portalRoot={portalRoot}>
@@ -58,13 +63,13 @@ export function ReplayBattlefield({
       onRollPresentationStart={onRollPresentationStart}
       onRollPresentationEnd={onRollPresentationEnd}
     >
-      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} playbackRate={playbackRate} onCoinPresentationStart={onCoinPresentationStart} onCoinPresentationEnd={onCoinPresentationEnd}/>
+      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} playbackRate={playbackRate} onCoinPresentationStart={onCoinPresentationStart} onCoinPresentationEnd={onCoinPresentationEnd} onTieBreakPresentationStart={onTieBreakPresentationStart} onTieBreakPresentationEnd={onTieBreakPresentationEnd}/>
     </BakuCorePresentationProvider>
     </GameplayAnimationProvider>
   );
 }
 
-function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onCoinPresentationStart,onCoinPresentationEnd}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"playbackRate"|"onCoinPresentationStart"|"onCoinPresentationEnd">){
+function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onCoinPresentationStart,onCoinPresentationEnd,onTieBreakPresentationStart,onTieBreakPresentationEnd}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"playbackRate"|"onCoinPresentationStart"|"onCoinPresentationEnd"|"onTieBreakPresentationStart"|"onTieBreakPresentationEnd">){
   const {rollPresentationPending}=useBakuCorePresentation();
   const damage=useDamagePresentation(match,playerId);
   const placement=useCorePlacement(match,playerId,{enabled:false,readOnly:true});
@@ -90,6 +95,7 @@ function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onCoinPresen
       {match.phase!=="startingPlayer"&&!placementActive&&<CardHandLayer match={match} playerId={playerId} revealOpponentCards />}
       <CoinFlipLayer match={match} playerId={playerId} mode="replay"
         onPresentationStart={onCoinPresentationStart} onPresentationEnd={onCoinPresentationEnd}/>
+      <TieBreakLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot} onPresentationStart={onTieBreakPresentationStart} onPresentationEnd={onTieBreakPresentationEnd}/>
       <BrawlExperienceLayer
         match={match}
         playerId={playerId}

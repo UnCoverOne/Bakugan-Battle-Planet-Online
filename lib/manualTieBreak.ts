@@ -284,10 +284,10 @@ export function flipTieBreakCard(input: MatchState, playerId: string) {
       reveals: { ...liveTieBreak.current },
       tied: true,
     };
-    appendLog(state, "game", `Tie-break round ${liveTieBreak.round} tied at ${first.cost} Energy. Both players flip again.`);
+    appendLog(state, "game", `Both Tie Break cards cost ${first.cost} Energy. Both players flip again.`);
     liveTieBreak.round += 1;
     liveTieBreak.current = {};
-    state.stepLabel = `Brawl Phase • ${liveTieBreak.decidingStat} tie-break • Round ${liveTieBreak.round}`;
+    state.stepLabel = `Brawl Phase • ${liveTieBreak.decidingStat} Tie Break • Flip again`;
     state.deadline = Date.now() + TIE_BREAK_DECISION_MS;
     resolveEmptyTieBreakDecks(state, liveTieBreak);
     state.version += 1;
