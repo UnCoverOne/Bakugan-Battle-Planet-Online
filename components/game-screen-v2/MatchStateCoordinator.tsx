@@ -41,14 +41,14 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
     if(!key)return;
     if(alternate){
       if(runtime.isSettled(alternate)){setReady(key);return;}
-      let cancelRecovery:(()=>void)|undefined;
-      const reveal=()=>{if(runtime.isSettled(alternate)){setReady(key);cancelRecovery?.();}};
+      const recovery:{cancel?:()=>void}={};
+      const reveal=()=>{if(runtime.isSettled(alternate)){setReady(key);recovery.cancel?.();}};
       const unsubscribe=runtime.subscribe(reveal);
       // Safety net only: normal handoff is driven by runtime settlement.
       let disposed=false;
-      cancelRecovery=runtime.schedule({id:"result-recovery:"+key+":"+ ++serial.current,resource:"gameplay:result-recovery",duration:alternateDuration+1500,essential:true,onFrame:()=>{},onSettle:()=>{if(!disposed&&!runtime.isSettled(alternate)){runtime.settle(alternate);setReady(key);}}});
+      recovery.cancel=runtime.schedule({id:"result-recovery:"+key+":"+ ++serial.current,resource:"gameplay:result-recovery",duration:alternateDuration+1500,essential:true,onFrame:()=>{},onSettle:()=>{if(!disposed&&!runtime.isSettled(alternate)){runtime.settle(alternate);setReady(key);}}});
       reveal();
-      return()=>{disposed=true;unsubscribe();cancelRecovery?.();};
+      return()=>{disposed=true;unsubscribe();recovery.cancel?.();};
     }
     if(reduced){setReady(key);return;}
     let disposed=false;

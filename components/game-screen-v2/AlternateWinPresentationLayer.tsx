@@ -5,7 +5,8 @@ import type {MatchState} from "../../lib/game";
 import {OriginalImage} from "../media/OriginalImage";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useMatchSelector} from "./matchStore";
-import {cardResourceKey} from "./animation/core/resourceKeys";
+import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
+import {alternateWinDefinition,dispatchPresentation} from "./animation/definitions/presentationDefinitions";
 import type {PresentationCancel} from "./animation/core/motionRuntime";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
@@ -21,34 +22,35 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
  const live=useMatchSelector(s=>({match:s.match,active:s.route==="match",playerId:s.playerId}));
  const replay=presentationMode==="replay",match=replay?replayMatch??null:live.active?live.match:null;
  const viewer=playerId??(replay?undefined:live.playerId)??match?.players[0]?.id;
+ const {alternateWin:event}=usePresentationTransition();
  const definition=resolveAlternateWin(match),key=alternateWinKey(match);
  const initial=useRef(replay?key:""),runtime=useMotionRuntime(),reduced=useReducedMotion();
  const [root,setRoot]=useState<HTMLElement|null>(null);
  useLayoutEffect(()=>{setRoot(replay?portalRoot??null:document.body);},[replay,portalRoot]);
  const [scene,setScene]=useState<{key:string;elapsed:number;cards:AlternateWinCard[];origins:(MotionRect|null)[];board:DOMRect;offset:{left:number;top:number};winner:string}|null>(null);
- const cancelRef=useRef<PresentationCancel|null>(null),done=useRef(""),serial=useRef(0);
+ const cancelRef=useRef<PresentationCancel|null>(null),done=useRef("");
  const latest=useRef(match);latest.current=match;
  useLayoutEffect(()=>{
    const current=latest.current;
-   if(!key||!definition||!current||!root||done.current===key||!replay&&runtime.isSettled(key)||replay&&initial.current===key)return;
+   if(!key||!definition||!event||!current||!root||done.current===key||!replay&&runtime.isSettled(key)||replay&&initial.current===key)return;
    const settle=()=>{done.current=key;setScene(null);if(!replay){runtime.settle(key);}};
    const board=root.querySelector<HTMLElement>('[data-gameplay-surface="true"]');
    if(!viewer||!board||document.hidden){settle();return;}
    const bounds=board.getBoundingClientRect();
    if(!bounds.width||!bounds.height){settle();return;}
-   const cards=[...definition.requirements(current),definition.source(current)];
+   const cards=[...event.payload.cards];
    const anchors=cards.map(c=>c.card?resolveAnchor({ownerId:current.winner!,zone:c.zone,cardId:c.card.id,slot:c.slot},viewer,root):null);
    const offset=replay?root.getBoundingClientRect():{left:0,top:0};
    const snapshot={key,cards,origins:anchors.map(a=>a?.rect??null),board:bounds,offset,winner:current.players.find(p=>p.id===current.winner)?.name??"Winning Brawler"};
    let disposed=false;
    let releaseFocus:(()=>void)|undefined;
-   const cancel=runtime.schedule({id:"alternate-win:"+key+":"+ ++serial.current,resource:"gameplay:alternate-win",resources:cards.flatMap(c=>c.card?[cardResourceKey(current.id,c.card.id)]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,acquire:scope=>{releaseFocus=scope.focus("strong");for(const anchor of anchors)scope.hide(anchor?.element??null);},
+   const cancel=dispatchPresentation(runtime,alternateWinDefinition,event,{reduced},{acquire:scope=>{releaseFocus=scope.focus("strong");for(const anchor of anchors)scope.hide(anchor?.element??null);},
      onFrame:p=>{if(!reduced&&p*definition.duration>=definition.duration-200)releaseFocus?.();if(!disposed)setScene({...snapshot,elapsed:reduced?2800:p*definition.duration});},
      onSettle:()=>{if(!disposed)settle();}
    });
    cancelRef.current=cancel;
    return()=>{disposed=true;cancel();cancelRef.current=null;};
- },[key,definition,root,viewer,replay,reduced,runtime]);
+ },[key,definition,event,root,viewer,replay,reduced,runtime]);
  const active=Boolean(scene&&scene.key===key&&definition);
  useEffect(()=>{if(!active)return;const unsubscribe=runtime.subscribe(()=>{if(!replay&&runtime.isSettled(key))cancelRef.current?.();});const handler=(e:KeyboardEvent)=>{if(!e.defaultPrevented&&e.key==="Escape"){e.preventDefault();cancelRef.current?.("skipped");}};window.addEventListener("keydown",handler,true);return()=>{window.removeEventListener("keydown",handler,true);unsubscribe();};},[active,key,runtime,replay]);
  if(!active||!scene||!root||!definition)return null;
@@ -81,7 +83,7 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
    <div className={styles.result} style={{left:cx-offset.left,top:sourceY+sourceW*.7-offset.top+8,opacity:reduced?1:clamp((t-2700)/250)}}>
      <small>{definition.title}</small><strong>Alternate Victory</strong><span>{scene.winner}</span>
    </div>
-   <span className={styles.sr} role="status">{scene.winner} fulfilled {definition.title}'s alternate win condition.</span>
+   <span className={styles.sr} role="status">{scene.winner} fulfilled {definition.title}&apos;s alternate win condition.</span>
  </div>,root);
 }
 

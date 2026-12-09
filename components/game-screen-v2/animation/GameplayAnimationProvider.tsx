@@ -10,7 +10,9 @@ import {useMatchSelector,readPresentationEvents} from "../matchStore";
 import type {AnimationFrame} from "./core/scheduler";
 import type {PresentationResources} from "./core/motionRuntime";
 import {MotionRuntimeProvider,useMotionRuntime} from "./core/useMotionRuntime";
-import {cardMovements} from "./events/cardMovement";
+import {PresentationEventsProvider,usePresentationTransition} from "./events/PresentationEventsProvider";
+import {eventsOf} from "./events/presentationEvents";
+import {cardMovementDefinition,dispatchPresentation} from "./definitions/presentationDefinitions";
 import {captureBoardAnchors,lookupOrigin,resolveAnchor,type AnchorSnapshot,type MotionRect} from "./geometry/boardAnchors";
 import {prepareArtwork} from "./resources/artworkCache";
 import {flightPose,type CardFlight} from "./primitives/cardFlight";
@@ -31,15 +33,15 @@ export function GameplayAnimationProvider({children,match,playerId,mode="live",r
     rememberDragOrigin:origin=>{origins.current.set(origin.cardId,{...origin,expires:performance.now()+8000});},
     forgetDragOrigin:cardId=>{origins.current.delete(cardId);},
   }),[]);
-  return <MotionRuntimeProvider rate={rate} paused={paused} onBlockingChange={onBlockingChange}><GameplayFocusProvider mode={mode} portalRoot={portalRoot}><Context.Provider value={api}>{children}<CardMovementLayer match={match} playerId={playerId} mode={mode} reduced={reduced} events={events} portalRoot={portalRoot} origins={origins.current}/></Context.Provider></GameplayFocusProvider></MotionRuntimeProvider>;
+  return <MotionRuntimeProvider rate={rate} paused={paused} onBlockingChange={onBlockingChange}><GameplayFocusProvider mode={mode} portalRoot={portalRoot}><PresentationEventsProvider match={match} playerId={playerId} mode={mode} events={events}><Context.Provider value={api}>{children}<CardMovementLayer match={match} playerId={playerId} mode={mode} reduced={reduced} portalRoot={portalRoot} origins={origins.current}/></Context.Provider></PresentationEventsProvider></GameplayFocusProvider></MotionRuntimeProvider>;
 }
 export function LiveGameplayAnimationProvider({children}:{children:ReactNode}){
   const match=useMatchSelector(state=>state.route==="match"?state.match:null);
   const playerId=useMatchSelector(state=>state.playerId);
   return <GameplayAnimationProvider match={match} playerId={playerId} events={readPresentationEvents(match,playerId)}>{children}</GameplayAnimationProvider>;
 }
-function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origins}:Omit<Props,"children">&{reduced:boolean;origins:Map<string,DragOrigin>}){
-  const runtime=useMotionRuntime();
+function CardMovementLayer({match,playerId,reduced,portalRoot,origins}:Omit<Props,"children">&{reduced:boolean;origins:Map<string,DragOrigin>}){
+  const runtime=useMotionRuntime(),transition=usePresentationTransition();
   const [frames,setFrames]=useState<AnimationFrame<CardFlight>[]>([]);
   const active=useRef(new Map<string,FlightEntry>());
   const observation=useRef<Observation|null>(null);
@@ -53,14 +55,15 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
     const previous=observation.current;
     if(!match||!viewerId){observation.current=null;settle();return;}
     const now=performance.now();
-    const adjacent=previous&&previous.viewerId===viewerId&&previous.match.id===match.id&&previous.match.gameNumber===match.gameNumber&&match.version===previous.match.version+1;
+    const adjacent=previous&&previous.viewerId===viewerId&&transition.continuity==="adjacent"&&transition.previousVersion===previous.match.version;
     const unchanged=previous&&previous.viewerId===viewerId&&previous.match.id===match.id&&previous.match.gameNumber===match.gameNumber&&match.version===previous.match.version;
     observation.current={match,viewerId,anchors:captureBoardAnchors(match,viewerId,portalRoot??document)};
     if(unchanged)return;
     if(!adjacent||reduced||document.hidden||document.documentElement.dataset.viewportChanging==="true"){
       settle();return;
     }
-    const movements=cardMovements(previous.match,match,viewerId,events,Date.now(),mode==="replay");
+    const movementEvents=eventsOf(transition,"card-movement");
+    const movements=movementEvents.map(event=>event.payload.movement);
     // Reconcile active destinations before acquiring new leases. A DOM node
     // reused for a different top discard or hidden slot must not stay hidden.
     const transitioning=new Set(movements.map(movement=>movement.resource));
@@ -79,7 +82,8 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
       }
       frame.payload.to=target.rect;
     }
-    for(const movement of movements){
+    for(const event of movementEvents){
+      const {movement}=event.payload;
       const running=active.current.get(movement.resource);
       const currentPose=running?flightPose(running.frame.payload,running.frame.progress):null;
       running?.cancel();
@@ -97,7 +101,7 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
       const flight:CardFlight={movement:flightMovement,from:source,to:target.rect,target:target.element,initialFlipScale:currentPose?.flipScale};
       const item:FlightEntry={frame:{id:movement.id,payload:flight,progress:0},cancel:()=>undefined,release:()=>{},claim:()=>()=>{}};
       const total=movement.duration+movement.delay;
-      item.cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration:total,policy:"parallel",acquire:scope=>{
+      item.cancel=dispatchPresentation(runtime,cardMovementDefinition,event,{reduced}, {acquire:scope=>{
         item.claim=scope.hide;item.release=scope.hide(movement.to.zone==="batch"?null:target.element);
         active.current.set(movement.resource,item);scope.own(()=>{if(active.current.get(movement.resource)===item)active.current.delete(movement.resource);});
       },onFrame:progress=>{item.frame.progress=Math.max(0,(progress*total-movement.delay)/movement.duration);}});
@@ -106,7 +110,7 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
     for(const [id,origin] of origins)if(origin.version<match.version||origin.expires<now){origins.delete(id);origin.onClaim?.();}
     paint();
     if(movements.length)window.dispatchEvent(new Event("bbp-card-preview-clear"));
-  },[match,playerId,reduced,events,mode,portalRoot]);
+  },[match,playerId,reduced,transition,portalRoot]);
   useLayoutEffect(()=>{
     void prepareArtwork(CARD_BACK);
     const refresh=()=>{

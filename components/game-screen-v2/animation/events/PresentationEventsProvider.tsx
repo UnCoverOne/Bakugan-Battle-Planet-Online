@@ -1,0 +1,31 @@
+"use client";
+import {createContext,useContext,useState,type ReactNode} from "react";
+import type {MatchState} from "../../../../lib/game";
+import type {PublicGameEvent} from "../../../../lib/engine/projection";
+import type {PresentationMode} from "../../presentationContinuity";
+import {resolvePresentationTransition,type PresentationTransition} from "./presentationEvents";
+
+const Context=createContext<PresentationTransition|null>(null);
+export function usePresentationTransition(){
+  const transition=useContext(Context);
+  if(!transition)throw Error("Missing presentation event provider");
+  return transition;
+}
+type Props={children:ReactNode;match:MatchState|null;playerId?:string;mode:PresentationMode;events?:readonly PublicGameEvent[]};
+type Observation={key:string;match:MatchState|null;viewer?:string;mode:PresentationMode;transition:PresentationTransition};
+/** One observation per committed snapshot identity. Derive during render so
+ * layout effects in all descendants receive the same transition. React owns
+ * the state update; abandoned renders cannot advance an external cursor. */
+export function PresentationEventsProvider({children,match,playerId,mode,events}:Props){
+  const viewer=playerId??match?.players[0]?.id;
+  const key=JSON.stringify([match?.id,match?.gameNumber,match?.version,viewer,mode]);
+  const options={viewerId:viewer,mode,now:Date.now(),projectedEvents:events};
+  const [observed,setObserved]=useState<Observation>(()=>({key,match,viewer,mode,transition:resolvePresentationTransition(null,match,options)}));
+  let next=observed;
+  if(observed.key!==key){
+    const previous=observed.viewer===viewer&&observed.mode===mode?observed.match:null;
+    next={key,match,viewer,mode,transition:resolvePresentationTransition(previous,match,options)};
+    setObserved(next);
+  }
+  return <Context.Provider value={next.transition}>{children}</Context.Provider>;
+}

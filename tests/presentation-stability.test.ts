@@ -11,10 +11,10 @@ test("card motion has bounded resource ownership and independent completion",()=
   const driver=read("components/game-screen-v2/animation/core/motionRuntime.ts");
   assert.match(driver,/scheduler\.advance/);
   assert.match(driver,/watchdog/);
-  assert.match(source,/leases\.clear/);
+  assert.match(source,/scope\.own/);
   assert.doesNotMatch(source,/onAnimationEnd/);
   const continuity=read("components/game-screen-v2/presentationContinuity.ts");
-  assert.match(continuity,/current\.version === previous\.version \+ 1/);
+  assert.match(continuity,/current\.version===previous\.version\+1/);
 });
 
 test("settings split Video and Audio controls while match Settings stays gameplay-only", () => {
