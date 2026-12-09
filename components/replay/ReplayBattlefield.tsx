@@ -105,7 +105,8 @@ function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onCoinPresen
       <AlternateWinPresentationLayer
         match={match}
         presentationMode="replay"
-        playbackRate={playbackRate}
+        playerId={playerId}
+        portalRoot={portalRoot}
       />
   </>;
 }

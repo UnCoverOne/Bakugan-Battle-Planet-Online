@@ -5,7 +5,7 @@ import {captureCoreReturns} from "../../lib/coreReturns";
 import type {MatchState} from "../../lib/game";
 import type {PublicGameEvent} from "../../lib/engine/projection";
 import {isCompletedSeriesResult,matchEndView} from "../../lib/match-result-navigation";
-import {DRAGONOID_MAXIMUS_SKIP_EVENT,dragonoidMaximusPresentationDuration,dragonoidMaximusResultRemaining,isDragonoidMaximusResult} from "./alternateWinPresentation";
+import {ALTERNATE_WIN_SETTLED_EVENT,alternateWinKey,alternateWinSettled} from "./alternateWinPresentation";
 import {useAppFields} from "../application/AppProvider";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useLobbySession} from "../application/LobbySessionProvider";
@@ -30,19 +30,23 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
   const local=playerId??match?.players[0]?.id,opponent=match?.players.find(p=>p.id!==local)?.id;
   const view=route==="match"?matchEndView(match,local,opponent):null;
   const key=view?.key??"";
-  const [skipped,setSkipped]=useState(""),[ready,setReady]=useState(""),[dismissed,setDismissed]=useState("");
+  const [ready,setReady]=useState(""),[dismissed,setDismissed]=useState("");
   const [pendingKey,setPendingKey]=useState(""),[failure,setFailure]=useState<{key:string;message:string}|null>(null);
   const inFlight=useRef("");
   const busy=Boolean(key&&pendingKey===key);
   const canShow=Boolean(key&&ready===key&&!rollPresentationPending);
   useEffect(()=>{
     if(!key||!match)return;
-    const reveal=()=>setSkipped(key);
-    window.addEventListener(DRAGONOID_MAXIMUS_SKIP_EVENT,reveal);
-    const delay=isDragonoidMaximusResult(match)&&skipped!==key?dragonoidMaximusResultRemaining(match,Date.now(),dragonoidMaximusPresentationDuration(reduced)):reduced||skipped===key?0:450;
-    const timer=window.setTimeout(()=>setReady(key),Math.max(0,delay));
-    return()=>{clearTimeout(timer);window.removeEventListener(DRAGONOID_MAXIMUS_SKIP_EVENT,reveal);};
-  },[key,match,reduced,skipped]);
+    const alternate=alternateWinKey(match);
+    if(alternate){
+      if(alternateWinSettled(alternate)){setReady(key);return;}
+      const reveal=(event:Event)=>{if((event as CustomEvent<string>).detail===alternate)setReady(key);};
+      window.addEventListener(ALTERNATE_WIN_SETTLED_EVENT,reveal);
+      return()=>window.removeEventListener(ALTERNATE_WIN_SETTLED_EVENT,reveal);
+    }
+    const timer=window.setTimeout(()=>setReady(key),reduced?0:450);
+    return()=>clearTimeout(timer);
+  },[key,match,reduced]);
   const reopen=()=>{if(canShow)setDismissed("");};
   const proceed=async()=>{
     if(!key||!canShow||inFlight.current)return;

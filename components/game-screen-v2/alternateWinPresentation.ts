@@ -4,7 +4,7 @@ export const DRAGONOID_MAXIMUS_CARD_ID = "ex-2";
 export const DRAGONOID_MAXIMUS_HERO_CARD_IDS = ["bb-207", "bb-215", "bb-202"] as const;
 export const DRAGONOID_MAXIMUS_ANIMATION_MS = 2_800;
 export const DRAGONOID_MAXIMUS_RESULT_DELAY_MS = 3_400;
-export const DRAGONOID_MAXIMUS_PRESENTATION_MS = 3_800;
+export const DRAGONOID_MAXIMUS_PRESENTATION_MS = 4_000;
 export const DRAGONOID_MAXIMUS_REDUCED_MOTION_RESULT_DELAY_MS = 700;
 export const DRAGONOID_MAXIMUS_REDUCED_MOTION_PRESENTATION_MS = 900;
 export const DRAGONOID_MAXIMUS_SKIP_EVENT = "bakugan:dragonoid-maximus-skip";
@@ -106,3 +106,38 @@ export function dragonoidMaximusResultRemaining(
   const startedAt = dragonoidMaximusPresentationStartedAt(match, now);
   return startedAt ? Math.max(0, startedAt + delayMs - now) : 0;
 }
+
+export const ALTERNATE_WIN_SETTLED_EVENT = "bakugan:alternate-win-settled";
+export type AlternateWinCard = {name:string;art?:string;card?:GameCard;zone:"hero"|"evo";slot?:number};
+export type AlternateWinDefinition = {
+  id:string; title:string; accent:string; duration:number;
+  matches:(match:MatchState)=>boolean;
+  requirements:(match:MatchState)=>AlternateWinCard[];
+  source:(match:MatchState)=>AlternateWinCard;
+  signature:"convergence"|"reveal";
+};
+export const alternateWinDefinitions: readonly AlternateWinDefinition[] = [{
+  id:"dragonoid-maximus",title:"Dragonoid Maximus",accent:"#eb1d25",duration:4000,
+  matches:isDragonoidMaximusResult,
+  requirements:match=>DRAGONOID_MAXIMUS_HERO_CARD_IDS.map((id,index)=>{
+    const card=dragonoidMaximusHeroCards(match).find(c=>c.catalogId===id);
+    return {name:card?.displayName||card?.name||["Dan Kouzo","Wynton Styles","Lia Venegas"][index],art:card?.art,card,zone:"hero"};
+  }),
+  source:match=>{
+    const card=dragonoidMaximusCard(match)??undefined;
+    const slot=(dragonoidMaximusWinner(match)?.bakugan.findIndex(b=>b.evoStack.at(-1)?.id===card?.id)??-1)+1;
+    return {name:"Dragonoid Maximus",art:card?.art??"/assets/cards/sets/ex/full/ex-2.webp",card,zone:"evo",slot};
+  },signature:"convergence",
+}];
+export function resolveAlternateWin(match:MatchState|null|undefined){
+  if(!match||match.phase!=="result"||!match.winner)return null;
+  return alternateWinDefinitions.find(d=>d.matches(match))??null;
+}
+export function alternateWinKey(match:MatchState|null|undefined){
+  const definition=resolveAlternateWin(match);
+  return definition&&match?match.id+":"+match.gameNumber+":"+definition.id:"";
+}
+
+const settledAlternateWins=new Set<string>();
+export function markAlternateWinSettled(key:string){settledAlternateWins.add(key);if(settledAlternateWins.size>32){const first=settledAlternateWins.values().next().value;if(first)settledAlternateWins.delete(first);}}
+export function alternateWinSettled(key:string){return settledAlternateWins.has(key);}

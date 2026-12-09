@@ -2,7 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import type { MatchState } from "../../lib/game";
-import { DRAGONOID_MAXIMUS_SKIP_EVENT } from "./alternateWinPresentation";
+import { resolveAlternateWin } from "./alternateWinPresentation";
+import {useMotionRuntime} from "./animation/core/useMotionRuntime";
+import {useReducedMotion} from "../application/useReducedMotion";
 import { useMatchSelector } from "./matchStore";
 import { isLiveMatchTransition } from "./presentationContinuity";
 
@@ -79,26 +81,8 @@ function isDragonoidMaximusVictoryLog(kind: string, message: string) {
     && /wins game.*Dragonoid Maximus/i.test(message);
 }
 
-function queueDragonoidMaximusSequence(
-  volume: number,
-  elapsedMs: number,
-  baseDelayMs: number,
-  timers: number[],
-) {
-  let scheduled = false;
-  for (const cue of MAXIMUS_SEQUENCE) {
-    const remaining = cue.at - elapsedMs + baseDelayMs;
-    if (remaining < -(cue.profile.duration * 1_000)) continue;
-    scheduled = true;
-    timers.push(window.setTimeout(
-      () => playTone(cue.profile, volume, cue.gain),
-      Math.max(0, remaining),
-    ));
-  }
-  if (!scheduled) timers.push(window.setTimeout(() => play("victory", volume), baseDelayMs));
-}
-
 export function GameplaySoundLayer() {
+  const runtime=useMotionRuntime(),reduced=useReducedMotion();
   const match = useMatchSelector((state) => state.match);
   const enabled = useMatchSelector((state) => state.settings.gameSoundsEnabled == null
     ? state.settings.soundEnabled == null
@@ -124,18 +108,23 @@ export function GameplaySoundLayer() {
     const clearPending = () => {
       timers.splice(0).forEach((timer) => window.clearTimeout(timer));
     };
-    window.addEventListener(DRAGONOID_MAXIMUS_SKIP_EVENT, clearPending);
+    const alternate=resolveAlternateWin(match);
+    let cancelAudio:(()=>void)|undefined;
+    if(alternate&&prior.match?.phase!=="result"){
+      const times=[1200,1370,1540,2400,2700];let next=0;
+      cancelAudio=runtime.schedule({id:"alternate-audio:"+match.id+":"+match.gameNumber,resource:"gameplay:alternate-audio",duration:reduced?900:alternate.duration,onFrame:p=>{
+        if(reduced){if(next===0){next++;play("victory",volume);}return;}
+        while(next<times.length&&p*alternate.duration>=times[next]){const cue=MAXIMUS_SEQUENCE[next++];playTone(cue.profile,volume,cue.gain);}
+      }});
+    }
+    const stopAudio=()=>cancelAudio?.();
+    window.addEventListener("bakugan:alternate-win-settled",stopAudio);
 
     additions.slice(-3).forEach((entry, index) => {
       const baseDelay = index * 70;
       const clampedVolume = Math.max(0, Math.min(1, volume));
       if (isDragonoidMaximusVictoryLog(String(entry.kind), entry.message)) {
-        queueDragonoidMaximusSequence(
-          clampedVolume,
-          Math.max(0, Date.now() - entry.at),
-          baseDelay,
-          timers,
-        );
+        // Alternate victory cues are owned by the shared motion clock.
         return;
       }
       const name = String(entry.kind) === "chat" ? "chat" : classify(entry.message);
@@ -143,9 +132,10 @@ export function GameplaySoundLayer() {
     });
 
     return () => {
-      window.removeEventListener(DRAGONOID_MAXIMUS_SKIP_EVENT, clearPending);
+      window.removeEventListener("bakugan:alternate-win-settled",stopAudio);
+      stopAudio();
       clearPending();
     };
-  }, [enabled, match, volume]);
+  }, [enabled, match, volume,runtime,reduced]);
   return null;
 }

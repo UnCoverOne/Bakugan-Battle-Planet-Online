@@ -1,257 +1,90 @@
 "use client";
-
-import { OriginalImage } from "@/components/media/OriginalImage";
-
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
-import type { MatchState } from "../../lib/game";
-import { useMatchSelector } from "./matchStore";
+import {useLayoutEffect,useEffect,useRef,useState,type CSSProperties} from "react";
+import {createPortal} from "react-dom";
+import type {MatchState} from "../../lib/game";
+import {OriginalImage} from "../media/OriginalImage";
 import {useReducedMotion} from "../application/useReducedMotion";
-import {
-  DRAGONOID_MAXIMUS_HERO_CARD_IDS,
-  DRAGONOID_MAXIMUS_SKIP_EVENT,
-  dragonoidMaximusCard,
-  dragonoidMaximusHeroCards,
-  dragonoidMaximusPresentationDuration,
-  dragonoidMaximusPresentationStartedAt,
-  dragonoidMaximusResultKey,
-  dragonoidMaximusWinner,
-  isDragonoidMaximusResult,
-} from "./alternateWinPresentation";
+import {useMatchSelector} from "./matchStore";
+import {useGameplayFocusLease} from "./GameplayFocusLayer";
+import {useMotionRuntime} from "./animation/core/useMotionRuntime";
+import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
+import {VisibilityLeases} from "./animation/core/visibilityLeases";
+import {resolveAlternateWin,alternateWinKey,ALTERNATE_WIN_SETTLED_EVENT,markAlternateWinSettled,alternateWinSettled,type AlternateWinCard} from "./alternateWinPresentation";
 import styles from "./AlternateWinPresentationLayer.module.css";
-import mobileStyles from "./AlternateWinPresentationMobile.module.css";
 
-type PresentationState = {
-  active: boolean;
-  match: MatchState | null;
-};
-
-type AlternateWinPresentationLayerProps = {
-  match?: MatchState | null;
-  presentationMode?: "live" | "replay";
-  playbackRate?: number;
-};
-
-type TimelineStyle = CSSProperties & {
-  "--maximus-duration": string;
-  "--timeline-offset": string;
-};
-
-type PresentationClock = {
-  key: string;
-  startedAt: number;
-  offset: number;
-};
-
-const HERO_FALLBACK_NAMES = ["Dan Kouzo", "Wynton Styles", "Lia Venegas"] as const;
-
-export function AlternateWinPresentationLayer({
-  match: replayMatch,
-  presentationMode = "live",
-  playbackRate = 1,
-}: AlternateWinPresentationLayerProps = {}) {
-  const livePresentation = useMatchSelector((state): PresentationState => ({
-    active: state.route === "match",
-    match: state.match,
-  }));
-  const presentation: PresentationState = presentationMode === "replay"
-    ? { active: true, match: replayMatch ?? null }
-    : livePresentation;
-  const rate = presentationMode === "replay"
-    ? Math.max(0.25, Math.min(4, playbackRate || 1))
-    : 1;
-  const match = presentation.match;
-  const candidateActive = presentation.active && isDragonoidMaximusResult(match);
-  const candidateResultKey = candidateActive ? dragonoidMaximusResultKey(match) : "";
-  // A direct seek remounts the replay presenters at the destination frame. Do
-  // not replay an alternate-win cinematic just because that destination is a
-  // completed result; only animate when the result appears during adjacent
-  // forward playback.
-  const initialReplayResultKey = useRef(presentationMode === "replay" ? candidateResultKey : "");
-  const suppressInitialReplayResult = presentationMode === "replay"
-    && Boolean(candidateResultKey)
-    && initialReplayResultKey.current === candidateResultKey;
-  const active = candidateActive && !suppressInitialReplayResult;
-  const resultKey = active ? candidateResultKey : "";
-  const clockRef = useRef<PresentationClock>({ key: "", startedAt: 0, offset: 0 });
-  const skipRef = useRef<HTMLButtonElement | null>(null);
-  const reducedMotion=useReducedMotion();
-  const [finished, setFinished] = useState(false);
-
-  if (resultKey && clockRef.current.key !== resultKey) {
-    const startedAt = dragonoidMaximusPresentationStartedAt(match);
-    clockRef.current = {
-      key: resultKey,
-      startedAt,
-      offset: 0,
-    };
-  } else if (!resultKey && clockRef.current.key) {
-    clockRef.current = { key: "", startedAt: 0, offset: 0 };
-  }
-
-  const presentationStartedAt = clockRef.current.key === resultKey
-    ? clockRef.current.startedAt
-    : 0;
-  const timelineElapsed = clockRef.current.key === resultKey
-    ? clockRef.current.offset
-    : 0;
-
-  useEffect(() => {
-    if (!active || !resultKey || !presentationStartedAt) {
-      setFinished(false);
-      return;
-    }
-    setFinished(false);
-    const duration = dragonoidMaximusPresentationDuration(reducedMotion) / rate;
-    const elapsed = Math.max(0, Date.now() - presentationStartedAt);
-    if (elapsed >= duration) {
-      setFinished(true);
-      return;
-    }
-    const timeout = window.setTimeout(
-      () => setFinished(true),
-      duration - elapsed,
-    );
-    return () => window.clearTimeout(timeout);
-  }, [active, presentationStartedAt, rate, reducedMotion, resultKey]);
-
-  const skip = useCallback(() => {
-    setFinished(true);
-    window.dispatchEvent(new Event(DRAGONOID_MAXIMUS_SKIP_EVENT));
-  }, []);
-
-  useEffect(() => {
-    if (!active || finished) return;
-    skipRef.current?.focus();
-    const trapFocusAndSkip = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        skip();
-        return;
-      }
-      if (event.key === "Tab") {
-        event.preventDefault();
-        skipRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", trapFocusAndSkip);
-    return () => window.removeEventListener("keydown", trapFocusAndSkip);
-  }, [active, finished, resultKey, skip]);
-
-  if (!active || !match || finished) return null;
-
-  const duration = dragonoidMaximusPresentationDuration(reducedMotion) / rate;
-  const timelineStyle = {
-    "--maximus-duration": `${duration}ms`,
-    "--timeline-offset": reducedMotion
-      ? "0ms"
-      : `${-Math.min(timelineElapsed, Math.max(0, duration - 1))}ms`,
-  } as TimelineStyle;
-  const card = dragonoidMaximusCard(match);
-  const heroCards = dragonoidMaximusHeroCards(match);
-  const heroById = new Map(heroCards.map((hero) => [hero.catalogId, hero]));
-  const winner = dragonoidMaximusWinner(match);
-
-  return (
-    <div
-      className={styles.layer}
-      data-reduced-motion={reducedMotion ? "true" : "false"}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Dragonoid Maximus alternate win resolution"
-      style={timelineStyle}
-    >
-      <button
-        ref={skipRef}
-        type="button"
-        className={styles.skipAction}
-        onClick={skip}
-        aria-label="Skip Dragonoid Maximus win animation"
-      >
-        SKIP
-      </button>
-      <div className={`${styles.vignette} ${mobileStyles.vignette}`} aria-hidden="true" />
-      <div className={styles.burst} aria-hidden="true" />
-      <div className={styles.energyRings} aria-hidden="true">
-        <span className={mobileStyles.energyRing} />
-        <span className={mobileStyles.energyRing} />
-        <span className={mobileStyles.energyRing} />
-      </div>
-      <div className={styles.particles} aria-hidden="true">
-        {Array.from({ length: 12 }, (_, index) => (
-          <i
-            key={index}
-            className={mobileStyles.particle}
-            style={{ "--particle-index": index } as CSSProperties}
-          />
-        ))}
-      </div>
-
-      <section className={styles.stage}>
-        <div className={styles.heroConstellation} aria-label="Required Hero cards">
-          {DRAGONOID_MAXIMUS_HERO_CARD_IDS.map((catalogId, index) => {
-            const hero = heroById.get(catalogId);
-            const fallbackName = HERO_FALLBACK_NAMES[index] ?? "Required Hero";
-            const heroName = hero?.displayName || hero?.name || fallbackName;
-            return (
-              <div
-                key={catalogId}
-                className={styles.heroBeat}
-                data-slot={index + 1}
-              >
-                <span className={styles.heroBeam} aria-hidden="true" />
-                <div className={`${styles.heroCardShell} ${mobileStyles.heroCardShell}`}>
-                  {hero ? (
-                    <OriginalImage
-                      src={hero.art}
-                      alt={heroName}
-                      draggable={false}
-                      loading="eager"
-                      decoding="async"
-                    />
-                  ) : (
-                    <span className={styles.heroPlaceholder}>{heroName}</span>
-                  )}
-                  <strong>{heroName}</strong>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className={styles.conditionLock} aria-hidden="true">
-          <span />
-          <strong>ULTIMATE CONDITION LOCKED</strong>
-          <span />
-        </div>
-
-        <span className={styles.kicker}>ULTIMATE WIN EFFECT RESOLVED</span>
-        <div className={`${styles.cardFrame} ${mobileStyles.cardFrame}`}>
-          <span className={`${styles.cardGlow} ${mobileStyles.cardGlow}`} aria-hidden="true" />
-          <OriginalImage
-            src={card?.art ?? "/assets/cards/sets/ex/full/ex-2.webp"}
-            alt="Dragonoid Maximus"
-            draggable={false}
-            loading="eager"
-            decoding="async"
-            fetchPriority="high"
-          />
-        </div>
-        <div className={styles.copy}>
-          <h2>DRAGONOID MAXIMUS</h2>
-          <strong>THE ULTIMATE BRAWLER ASCENDS</strong>
-          <p>{winner?.name ?? "The controlling Brawler"} fulfilled the alternate win condition.</p>
-        </div>
-      </section>
-
-      <p className={styles.accessibleStatus} aria-live="assertive">
-        Dan Kouzo, Wynton Styles, and Lia Venegas completed Dragonoid Maximus&apos;s ultimate condition. The match result will appear shortly.
-      </p>
-    </div>
-  );
+type Props={match?:MatchState|null;presentationMode?:"live"|"replay";playbackRate?:number;playerId?:string;portalRoot?:HTMLElement|null};
+const clamp=(p:number)=>Math.max(0,Math.min(1,p));
+const ease=(p:number)=>1-Math.pow(1-clamp(p),3);
+type Pose={left:number;top:number;width:number;height:number;rotation:number};
+function mix(a:Pose,b:Pose,p:number):Pose{return {left:a.left+(b.left-a.left)*p,top:a.top+(b.top-a.top)*p,width:a.width+(b.width-a.width)*p,height:a.height+(b.height-a.height)*p,rotation:a.rotation*(1-p)};}
+export function AlternateWinPresentationLayer({match:replayMatch,presentationMode="live",playerId,portalRoot}:Props={}){
+ const live=useMatchSelector(s=>({match:s.match,active:s.route==="match",playerId:s.playerId}));
+ const replay=presentationMode==="replay",match=replay?replayMatch??null:live.active?live.match:null;
+ const viewer=playerId??(replay?undefined:live.playerId)??match?.players[0]?.id;
+ const definition=resolveAlternateWin(match),key=alternateWinKey(match);
+ const initial=useRef(replay?key:""),runtime=useMotionRuntime(),reduced=useReducedMotion();
+ const [root,setRoot]=useState<HTMLElement|null>(null);
+ useLayoutEffect(()=>{setRoot(replay?portalRoot??null:document.body);},[replay,portalRoot]);
+ const [scene,setScene]=useState<{key:string;elapsed:number;cards:AlternateWinCard[];origins:(MotionRect|null)[];board:DOMRect;offset:{left:number;top:number};winner:string}|null>(null);
+ const [leases]=useState(()=>new VisibilityLeases());
+ const cancelRef=useRef<(()=>void)|null>(null),done=useRef(""),serial=useRef(0);
+ const latest=useRef(match);latest.current=match;
+ useLayoutEffect(()=>{
+   const current=latest.current;
+   if(!key||!definition||!current||!root||!viewer||done.current===key||!replay&&alternateWinSettled(key)||replay&&initial.current===key)return;
+   const settle=()=>{done.current=key;setScene(null);if(!replay){markAlternateWinSettled(key);window.dispatchEvent(new CustomEvent(ALTERNATE_WIN_SETTLED_EVENT,{detail:key}));}};
+   const board=root.querySelector<HTMLElement>('[data-gameplay-surface="true"]');
+   if(!board||document.hidden){settle();return;}
+   const bounds=board.getBoundingClientRect();
+   if(!bounds.width||!bounds.height){settle();return;}
+   const cards=[...definition.requirements(current),definition.source(current)];
+   const anchors=cards.map(c=>c.card?resolveAnchor({ownerId:current.winner!,zone:c.zone,cardId:c.card.id,slot:c.slot},viewer,root):null);
+   const releases=anchors.map(a=>leases.acquire(a?.element??null));
+   const offset=replay?root.getBoundingClientRect():{left:0,top:0};
+   const snapshot={key,cards,origins:anchors.map(a=>a?.rect??null),board:bounds,offset,winner:current.players.find(p=>p.id===current.winner)?.name??"Winning Brawler"};
+   let disposed=false;
+   const release=()=>releases.forEach(fn=>fn());
+   setScene({...snapshot,elapsed:reduced?2800:0});
+   const cancel=runtime.schedule({id:"alternate-win:"+key+":"+ ++serial.current,resource:"gameplay:alternate-win",duration:reduced?900:definition.duration,essential:true,
+     onFrame:p=>{if(!disposed)setScene({...snapshot,elapsed:reduced?2800:p*definition.duration});},
+     onSettle:()=>{release();if(!disposed)settle();}
+   });
+   cancelRef.current=cancel;
+   return()=>{disposed=true;cancel();release();cancelRef.current=null;};
+ },[key,definition,root,viewer,replay,reduced,runtime,leases]);
+ const active=Boolean(scene&&scene.key===key&&definition);
+ useGameplayFocusLease("alternate-win:"+key,"strong",active);
+ useEffect(()=>{if(!active)return;const handler=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();cancelRef.current?.();}};window.addEventListener("keydown",handler);return()=>window.removeEventListener("keydown",handler);},[active]);
+ if(!active||!scene||!root||!definition)return null;
+ const {board,offset,cards,origins,elapsed:t}=scene;
+ const cx=board.left+board.width/2,cy=board.top+board.height/2;
+ const n=cards.length-1,heroW=Math.min(105,board.width/(Math.max(1,n)*1.5+1),board.height*.19),sourceW=Math.min(160,board.width*.31,board.height*.29);
+ const heroY=cy-board.height*.30,sourceY=cy+board.height*.035;
+ const target=(i:number):Pose=>{const source=i===n,w=source?sourceW:heroW,h=w*1.4;return {left:(source?cx:cx+(i-(n-1)/2)*heroW*1.28)-w/2,top:(source?sourceY:heroY)-h/2,width:w,height:h,rotation:0};};
+ const fade=reduced?1:clamp((4000-t)/200);
+ const position=(p:Pose)=>({left:p.left-offset.left,top:p.top-offset.top,width:p.width,height:p.height,transform:"rotate("+p.rotation+"deg)"});
+ return createPortal(<div className={styles.layer} data-mode={presentationMode} data-alternate-win={definition.id} style={{"--alternate-accent":definition.accent,opacity:fade} as CSSProperties}>
+   <div className={styles.heading} style={{left:cx-offset.left,top:board.top-offset.top+8}}>Alternate Win</div>
+   <button className={styles.skip} style={{right:Math.max(8,(replay?root.clientWidth:window.innerWidth)-(board.right-offset.left)+8),top:board.top-offset.top+8}} onClick={()=>cancelRef.current?.()}>Skip</button>
+   {cards.map((c,i)=>{
+     const source=i===n,start=source?1650:400+i*100,progress=reduced?1:ease((t-start)/(source?650:600));
+     const dest=target(i),origin=origins[i]??{...dest,top:dest.top+18};
+     const pose=mix(origin,dest,progress);
+     const confirmed=t>=1200+i*170;
+     const opacity=source?clamp((t-start)/180):clamp((t-250)/150)*(1-.78*clamp((t-2450)/350));
+     const impact=source&&!reduced?1+.075*Math.sin(Math.PI*clamp((t-2400)/300)):1;
+     return <div key={i} className={styles.card} data-source={source} data-confirmed={!source&&confirmed} style={{...position(pose),opacity:reduced?1:opacity,transform:"rotate("+pose.rotation+"deg) scale("+impact+")"}}>
+       {c.art?<OriginalImage src={c.art} alt={c.name} draggable={false} loading="eager"/>:<span>{c.name}</span>}
+       {!source&&confirmed&&<span className={styles.confirm}>✓</span>}
+     </div>;
+   })}
+   {!reduced&&definition.signature==="convergence"&&t>=1800&&t<2700&&<svg className={styles.energy} aria-hidden="true">
+     {cards.slice(0,n).map((_,i)=>{const a=target(i),b=target(n),p=ease((t-1800-i*65)/550),x=a.left+a.width/2-offset.left,y=a.top+a.height-offset.top;return <line key={i} x1={x} y1={y} x2={x+(b.left+b.width/2-offset.left-x)*p} y2={y+(b.top+b.height/2-offset.top-y)*p} stroke="var(--alternate-accent)" strokeWidth="2" opacity={1-clamp((t-2450)/250)}/>;})}
+   </svg>}
+   {!reduced&&t>=2400&&t<2700&&<div className={styles.impact} style={{left:cx-offset.left,top:sourceY-offset.top,opacity:1-clamp((t-2400)/300),transform:"translate(-50%,-50%) scale("+(.5+2*clamp((t-2400)/300))+")"}}/>}
+   <div className={styles.result} style={{left:cx-offset.left,top:sourceY+sourceW*.7-offset.top+8,opacity:reduced?1:clamp((t-2700)/250)}}>
+     <small>{definition.title}</small><strong>Alternate Victory</strong><span>{scene.winner}</span>
+   </div>
+   <span className={styles.sr} role="status">{scene.winner} fulfilled {definition.title}'s alternate win condition.</span>
+ </div>,root);
 }
