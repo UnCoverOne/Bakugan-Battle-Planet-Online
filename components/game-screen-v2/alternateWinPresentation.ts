@@ -1,4 +1,5 @@
 import type { GameCard, MatchState, PlayerState } from "../../lib/game";
+import type {TimedCue} from "../application/audio/soundLibrary";
 
 export const DRAGONOID_MAXIMUS_CARD_ID = "ex-2";
 export const DRAGONOID_MAXIMUS_HERO_CARD_IDS = ["bb-207", "bb-215", "bb-202"] as const;
@@ -40,16 +41,15 @@ export function dragonoidMaximusCard(match: MatchState | null | undefined): Game
 }
 
 export type AlternateWinCard = {name:string;art?:string;cardId?:string;zone:"hero"|"evo";slot?:number};
-export type AlternateWinCue={at:number;frequency:number;end:number;duration:number;wave:OscillatorType;gain:number};
 export type AlternateWinDefinition = {
-  id:string; title:string; accent:string; duration:number; reducedDuration:number; cues:readonly AlternateWinCue[];
+  id:string; title:string; accent:string; duration:number; reducedDuration:number; cues:readonly TimedCue[];
   matches:(match:MatchState)=>boolean;
   requirements:(match:MatchState)=>AlternateWinCard[];
   source:(match:MatchState)=>AlternateWinCard;
   signature:"convergence"|"reveal";
 };
 export const alternateWinDefinitions: readonly AlternateWinDefinition[] = [{
-  id:"dragonoid-maximus",title:"Dragonoid Maximus",accent:"#eb1d25",duration:4000,reducedDuration:900,cues:[{at:1200,frequency:294,end:370,duration:.11,wave:"triangle",gain:.72},{at:1370,frequency:370,end:466,duration:.11,wave:"triangle",gain:.78},{at:1540,frequency:466,end:587,duration:.12,wave:"triangle",gain:.84},{at:2400,frequency:118,end:54,duration:.28,wave:"sawtooth",gain:1.15},{at:2700,frequency:392,end:784,duration:.48,wave:"triangle",gain:1}],
+  id:"dragonoid-maximus",title:"Dragonoid Maximus",accent:"#eb1d25",duration:4000,reducedDuration:900,cues:[{at:1200,sound:"hero-confirm"},{at:1370,sound:"hero-confirm-2"},{at:1540,sound:"hero-confirm-3"},{at:2400,sound:"alternate-impact"},{at:2700,sound:"alternate-victory"}],
   matches:isDragonoidMaximusResult,
   requirements:match=>DRAGONOID_MAXIMUS_HERO_CARD_IDS.map((id,index)=>{
     const card=dragonoidMaximusHeroCards(match).find(c=>c.catalogId===id);

@@ -79,7 +79,7 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
     paint(initial);
     if(end<=0)return;
     const job:{cancel?:()=>void}={};task.current=job;
-    job.cancel=dispatchPresentation(runtime,tieBreakDefinition(end),sceneEvent,{reduced,attemptId:runtime.nextId(sceneEvent.id)},{
+    job.cancel=dispatchPresentation(runtime,tieBreakDefinition(end,initial.arrival),sceneEvent,{reduced,attemptId:runtime.nextId(sceneEvent.id),audio:fresh},{
       onFrame:p=>{if(task.current===job)paint({...initial,elapsed:p*end});},
       onSettle:()=>{
         if(task.current!==job)return;

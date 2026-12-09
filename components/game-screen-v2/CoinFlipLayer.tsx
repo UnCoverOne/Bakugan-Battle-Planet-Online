@@ -22,15 +22,17 @@ type CoinFlipPresentationProps = {
   onComplete?: (id: string) => Promise<void>;
   mode: "live" | "replay";
   event: PresentationEvent<"coin-flip">|null;
+  fresh:boolean;
   animateReplay: boolean;
 };
 
-function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onComplete, completionId, mode, event, animateReplay}: CoinFlipPresentationProps) {
+function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onComplete, completionId, mode, event, animateReplay,fresh}: CoinFlipPresentationProps) {
   const runtime = useMotionRuntime();
   const reducedMotion = useReducedMotion();
   const total = event?.payload.duration??0;
   const [initialElapsed] = useState(() => !flip ? 0 : mode === "live" ? liveCoinElapsed(flip, Date.now()) : animateReplay ? 0 : total);
   const elapsed = useRef(initialElapsed);
+  const audioAllowed=useRef(fresh);
   const replayAllowed=useRef(animateReplay);replayAllowed.current=animateReplay;
   const cancelMotion=useRef<(()=>void)|null>(null);
   const coin = useRef<HTMLDivElement>(null);
@@ -53,7 +55,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
     };
     if (start >= total || document.hidden || mode==="replay"&&!replayAllowed.current) { paint(total, true); return; }
     paint(start);
-    const cancel = dispatchPresentation(runtime,coinDefinition,event,{reduced:reducedMotion,elapsed:start,attemptId:runtime.nextId(event.id)},{
+    const cancel = dispatchPresentation(runtime,coinDefinition,event,{reduced:reducedMotion,elapsed:start,attemptId:runtime.nextId(event.id),audio:audioAllowed.current},{
       onFrame: progress => paint(start + progress * (total - start)),
       onSettle: () => {
         if (disposed) return;
@@ -143,7 +145,8 @@ export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlace
   const key = match && match.phase !== "result" ? (opening ? flip?.id ?? match.id : flip?.id ?? "") : "";
   const transition=usePresentationTransition();
   const event=transition.coin;
-  const animateReplay=mode==="replay"&&Boolean(event&&transition.events.some(candidate=>candidate.kind==="coin-flip"&&candidate.id===event.id));
+  const fresh=Boolean(event&&transition.events.some(candidate=>candidate.kind==="coin-flip"&&candidate.id===event.id));
+  const animateReplay=mode==="replay"&&fresh;
   if (!match || !key) return null;
   const actorId = playerId ?? match.players[0]?.id;
 
@@ -162,6 +165,7 @@ export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlace
         completionId={key}
         mode={mode}
         event={event}
+        fresh={fresh}
         animateReplay={animateReplay}
       />
     );
@@ -179,6 +183,7 @@ export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlace
       completionId={pending.id}
       mode={mode}
       event={event}
+        fresh={fresh}
       animateReplay={animateReplay}
     />
   );

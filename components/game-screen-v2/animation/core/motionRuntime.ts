@@ -1,8 +1,10 @@
 import {GameplayFocusLeases,type GameplayFocusLevel} from "../../gameplayFocusState";
 import {VisibilityLeases} from "./visibilityLeases";
-import {AnimationScheduler,type SchedulingPolicy,type SettlementReason} from "./scheduler";
+import type {PresentationAudio} from "../../../application/audio/AudioMixer";
+import type {SoundName,TimedCue} from "../../../application/audio/soundLibrary";
+import {AnimationScheduler,playbackRate,type SchedulingPolicy,type SettlementReason} from "./scheduler";
 export type PresentationResources={own:(cleanup:()=>void)=>void;hide:(element:Element|null|undefined,attribute?:string,value?:string)=>()=>void;focus:(level:GameplayFocusLevel)=>()=>void};
-export type MotionTask={id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;blocking?:boolean;focus?:GameplayFocusLevel;acquire?:(scope:PresentationResources)=>void|(()=>void);duration:number|null;delay?:number;essential?:boolean;onFrame:(progress:number)=>void;onSettle?:(reason:SettlementReason)=>void};
+export type MotionTask={cues?:readonly TimedCue[];cueKey?:string;id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;blocking?:boolean;focus?:GameplayFocusLevel;acquire?:(scope:PresentationResources)=>void|(()=>void);duration:number|null;delay?:number;essential?:boolean;onFrame:(progress:number)=>void;onSettle?:(reason:SettlementReason)=>void};
 export type PresentationCancel=(reason?:"cancelled"|"skipped")=>void;
 export type MotionDriver={now:()=>number;request:(callback:(now:number)=>void)=>number;cancel:(id:number)=>void;timeout:(callback:()=>void,ms:number)=>number;clearTimeout:(id:number)=>void};
 const browserDriver:MotionDriver={now:()=>performance.now(),request:callback=>window.requestAnimationFrame(callback),cancel:id=>window.cancelAnimationFrame(id),timeout:(callback,ms)=>window.setTimeout(callback,ms),clearTimeout:id=>window.clearTimeout(id)};
@@ -14,6 +16,8 @@ export class MotionRuntime{
   private frame:number|null=null;
   private watchdog:number|null=null;
   private paused=false;
+  private rate=1;
+  private heard=new Set<string>();
   private mutation=0;
   private drawing=false;
   private serial=0;
@@ -21,7 +25,12 @@ export class MotionRuntime{
   private blockers=new Set<symbol>();
   private settledKeys=new Set<string>();
   private listeners=new Set<()=>void>();
-  constructor(private readonly driver:MotionDriver=browserDriver){}
+  constructor(private readonly driver:MotionDriver=browserDriver,private readonly audio?:PresentationAudio){}
+  playCue(sound:SoundName,key:string,group=key){
+    if(this.paused||this.heard.has(key))return;
+    this.heard.add(key);if(this.heard.size>1024)this.heard.delete(this.heard.values().next().value!);
+    try{this.audio?.play(sound,group,this.rate);}catch{/* audio never interrupts a presentation */}
+  }
   readonly subscribeBlocking=(listener:()=>void)=>this.subscribe(listener);
   readonly readBlocking=()=>this.blocking;
   isSettled(key:string){return this.settledKeys.has(key);}
@@ -60,21 +69,27 @@ export class MotionRuntime{
     this.frame=this.driver.request(this.tick);
     this.watchdog=this.driver.timeout(()=>{this.watchdog=null;this.update(()=>{this.scheduler.advance(this.driver.now());this.draw();});},Math.ceil(this.scheduler.remainingMs+180));
   }
-  configure(rate:number,paused:boolean){this.update(()=>{const now=this.driver.now();this.scheduler.setRate(rate,now);this.scheduler.setPaused(paused,now);this.paused=paused;this.draw();});}
+  configure(rate:number,paused:boolean){this.update(()=>{const now=this.driver.now(),nextRate=playbackRate(rate);if(paused||nextRate!==this.rate)this.audio?.stopAll();this.scheduler.setRate(nextRate,now);this.scheduler.setPaused(paused,now);this.rate=nextRate;this.paused=paused;this.draw();});}
   schedule(task:MotionTask):PresentationCancel{
     const token=Symbol(task.id),cleanups:(()=>void)[]=[];
-    let started=false,finished=false;
+    let started=false,finished=false,nextCue=0;
+    const cues=task.duration===null?[]:[...(task.cues??[])].filter(cue=>Number.isFinite(cue.at)&&cue.at>=0&&cue.at<task.duration!).sort((a,b)=>a.at-b.at);
     const own=(cleanup:()=>void)=>{if(finished){cleanup();return;}cleanups.push(cleanup);};
     const scope:PresentationResources={own,hide:(element,attribute,value)=>{const release=this.visibility.acquire(element,attribute,value);own(release);return release;},focus:level=>{const release=this.focus.acquire(task.id,level);own(release);return release;}};
     const payload={...task,onFrame:(progress:number)=>{
       if(finished||started&&task.duration===null)return;
       if(!started&&this.scheduler.isStarted(task.id)){started=true;if(task.focus)scope.focus(task.focus);const release=task.acquire?.(scope);if(release)own(release);}
       if(!finished&&(started||!task.acquire&&!task.focus))task.onFrame(progress);
+      if(!finished&&started&&!this.paused&&task.duration!==null){
+        const elapsed=progress*task.duration;
+        while(nextCue<cues.length&&cues[nextCue].at<=elapsed){const cue=cues[nextCue++];if(elapsed-cue.at<=250)this.playCue(cue.sound,(task.cueKey??task.id)+":"+cue.at+":"+cue.sound,task.id);}
+      }
     }};
     this.update(()=>{
       this.scheduler.advance(this.driver.now());if(task.blocking&&task.duration!==null)this.blockers.add(token);
       const accepted=this.scheduler.add({...task,payload,settle:reason=>{
         if(finished)return;finished=true;this.blockers.delete(token);
+        if(reason!=="complete")this.audio?.stop(task.id);
         for(const cleanup of cleanups.splice(0).reverse()){try{cleanup();}catch{/* cleanup must not prevent settlement */}}
         try{task.onSettle?.(reason);}catch{/* retired renderer */}
       }});
@@ -83,5 +98,5 @@ export class MotionRuntime{
     return (reason="cancelled")=>{if(!finished)this.update(()=>{this.scheduler.finish(task.id,reason);this.draw();});};
   }
   cancelResource(resource:string){this.update(()=>{this.scheduler.cancelResource(resource);this.draw();});}
-  cancelAll(){this.update(()=>{this.scheduler.cancelAll();this.visibility.clear();this.focus.clear();});}
+  cancelAll(){this.update(()=>{this.scheduler.cancelAll();this.visibility.clear();this.focus.clear();this.audio?.stopAll();});}
 }

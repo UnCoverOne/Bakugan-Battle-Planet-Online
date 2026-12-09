@@ -7,7 +7,7 @@ import type {PublicGameEvent} from "../lib/engine/projection";
 import {presentationContinuity} from "../components/game-screen-v2/presentationContinuity";
 import {eventsOf,resolvePresentationTransition} from "../components/game-screen-v2/animation/events/presentationEvents";
 import {alternateWinDefinition,cardMovementDefinition,cardMovementTiming,dispatchPresentation,coinDefinition,rollDefinition,batchTerminalDefinition,damageCompletionDefinition,placementProgressDefinition,resultHoldDefinition,resultRecoveryDefinition,progressionDefinition,tieBreakTimeline} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
-import {semanticSoundCues} from "../components/game-screen-v2/animation/definitions/soundCues";
+import {semanticImmediateCues} from "../components/game-screen-v2/animation/definitions/soundCues";
 import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/animation/core/motionRuntime";
 
 const card=(id:string)=>({id,catalogId:id,name:id,type:"Action",art:"/assets/"+id+".png"} as GameCard);
@@ -131,7 +131,7 @@ test("coin and result descriptors distinguish static baselines from new events",
 test("Batch terminal event carries only safe rendering fields and exact status",()=>{
  const a=state(),b=state(2);
  const hidden={...card("private-card"),catalogId:"hidden",name:"private-name",art:"/assets/card-back.png"};
- a.batch=[{id:"hidden-effect",controllerId:"p",card:hidden,kind:"trigger",choices:{target:"private-answer"},createdByEventId:"game-start:1"}] as MatchState["batch"];
+ a.batch=[{id:"hidden-effect",controllerId:"p",card:hidden,kind:"trigger",choices:{target:"private-answer"},createdByEventId:"game-start:1"}] as unknown as MatchState["batch"];
  b.log=[{id:"terminal",at:100,kind:"game",message:"private-log",interaction:{effectId:"hidden-effect",source:hidden,targets:[],status:"negated"}}];
  const event=eventsOf(resolve(a,b),"batch-terminal")[0];assert.ok(event);
  assert.equal(event.payload.status,"negated");assert.equal(event.payload.public,false);
@@ -173,7 +173,7 @@ test("specialised gameplay presenters no longer initiate independent tasks or in
 test("rolling and setup progress definitions retain approved durations, resources and reduced-motion behavior",()=>{
  const a=state(),b=state(2);
  b.phase="power";
- b.rolls=Object.fromEntries(["p","q"].map(id=>[id,{playerId:id,bakuganId:id+"-bakugan",result:"open-no-core",cores:[],accuracyRoll:10,deviationRoll:0,doubleRoll:0,secondCoreRoll:0}])) as MatchState["rolls"];
+ b.rolls=Object.fromEntries(["p","q"].map(id=>[id,{playerId:id,bakuganId:id+"-bakugan",result:"open-no-core",cores:[],accuracyRoll:10,deviationRoll:0,doubleRoll:0,secondCoreRoll:0}])) as unknown as MatchState["rolls"];
  const transition=resolve(a,b),roll=eventsOf(transition,"roll-resolved")[0];
  assert.ok(roll);assert.equal(roll.payload.cells.length,0);
  assert.equal(rollDefinition.plan(roll,{reduced:false})?.duration,2650);

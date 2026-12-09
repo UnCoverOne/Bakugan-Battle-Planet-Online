@@ -12,6 +12,7 @@ import type {PresentationResources} from "./core/motionRuntime";
 import {MotionRuntimeProvider,useMotionRuntime} from "./core/useMotionRuntime";
 import {PresentationEventsProvider,usePresentationTransition} from "./events/PresentationEventsProvider";
 import {eventsOf} from "./events/presentationEvents";
+import {PresentationAudioCues} from "./definitions/PresentationAudioCues";
 import {cardMovementDefinition,cardMovementTiming,dispatchPresentation} from "./definitions/presentationDefinitions";
 import {captureBoardAnchors,lookupOrigin,resolveAnchor,type AnchorSnapshot,type MotionRect} from "./geometry/boardAnchors";
 import {prepareArtwork} from "./resources/artworkCache";
@@ -33,7 +34,7 @@ export function GameplayAnimationProvider({children,match,playerId,mode="live",r
     rememberDragOrigin:origin=>{origins.current.set(origin.cardId,{...origin,expires:performance.now()+8000});},
     forgetDragOrigin:cardId=>{origins.current.delete(cardId);},
   }),[]);
-  return <MotionRuntimeProvider rate={rate} paused={paused} onBlockingChange={onBlockingChange}><GameplayFocusProvider mode={mode} portalRoot={portalRoot}><PresentationEventsProvider match={match} playerId={playerId} mode={mode} events={events} observedAt={observedAt}><Context.Provider value={api}>{children}<CardMovementLayer match={match} playerId={playerId} mode={mode} reduced={reduced} portalRoot={portalRoot} origins={origins.current}/></Context.Provider></PresentationEventsProvider></GameplayFocusProvider></MotionRuntimeProvider>;
+  return <MotionRuntimeProvider rate={rate} paused={paused} onBlockingChange={onBlockingChange}><GameplayFocusProvider mode={mode} portalRoot={portalRoot}><PresentationEventsProvider match={match} playerId={playerId} mode={mode} events={events} observedAt={observedAt}><Context.Provider value={api}>{children}<PresentationAudioCues reduced={reduced} viewerId={playerId??match?.players[0]?.id}/><CardMovementLayer match={match} playerId={playerId} mode={mode} reduced={reduced} portalRoot={portalRoot} origins={origins.current}/></Context.Provider></PresentationEventsProvider></GameplayFocusProvider></MotionRuntimeProvider>;
 }
 export function LiveGameplayAnimationProvider({children}:{children:ReactNode}){
   const match=useMatchSelector(state=>state.route==="match"?state.match:null);

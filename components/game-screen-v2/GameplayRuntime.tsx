@@ -8,7 +8,6 @@ import { BakuCorePresentationProvider } from "./BakuCorePresentation";
 import { AlternateWinPresentationLayer } from "./AlternateWinPresentationLayer";
 import { BrawlExperienceLayer } from "./BrawlExperienceLayer";
 import { LiveGameplayAnimationProvider } from "./animation/GameplayAnimationProvider";
-import { GameplaySoundLayer } from "./GameplaySoundLayer";
 import { MatchStateCoordinator } from "./MatchStateCoordinator";
 import { GameplayClient } from "./GameplayClient";
 import { LivePhaseTransitionLayer } from "./PhaseTransitionLayer";
@@ -29,7 +28,6 @@ export function GameplayRuntime() {
         <LivePhaseTransitionLayer />
         <BrawlExperienceLayer />
         <AlternateWinPresentationLayer />
-        <GameplaySoundLayer />
       </MatchStateCoordinator>
       </BakuCorePresentationProvider>
     </LiveGameplayAnimationProvider>

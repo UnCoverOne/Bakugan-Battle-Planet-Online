@@ -4,16 +4,19 @@ import {CORE_PLACEMENT_MOTION} from "../../corePlacementState";
 import type {CorePlacementMovement} from "../../corePlacementMovements";
 import {cardResourceKey,coreCellResourceKey} from "../core/resourceKeys";
 import {alternateWinDefinitions} from "../../alternateWinPresentation";
-import {rollPresentationDuration} from "../../bakuCorePresentationState";
+import {ROLL_TARGET_MS,ROLL_TRACE_MS,ROLL_RESULTS_MS,rollPresentationDuration} from "../../bakuCorePresentationState";
 import {FOCUS_FADE_OUT_MS} from "../../gameplayFocusState";
 import {DAMAGE_PRESENTATION_TIMING as DAMAGE} from "../../damagePresentationState";
 import {PROGRESSION_TIMING as PROGRESSION,PROGRESSION_RESOURCES,announcementPlan} from "../../progressionPresentationState";
 import {TIE_BREAK_MOTION as TIE} from "../../tieBreakPresentationState";
+import {COIN_FLIP_ANIMATION_MS} from "../../coinFlipPresentationState";
+import type {SoundName,TimedCue} from "../../../application/audio/soundLibrary";
+import {cardMovementSound,coreMovementSound} from "./soundCues";
 import type {PresentationEvent,PresentationEventKind} from "../events/presentationEvents";
 
 type Renderer=Pick<MotionTask,"acquire"|"onFrame"|"onSettle">;
 export type PresentationPlan=Omit<MotionTask,keyof Renderer>&{focusReleaseBeforeEnd?:number};
-export type PresentationOptions={reduced:boolean;elapsed?:number;attemptId?:string};
+export type PresentationOptions={reduced:boolean;elapsed?:number;attemptId?:string;audio?:boolean};
 export type PresentationDefinition<K extends PresentationEventKind>={
   readonly event:K;
   plan(event:PresentationEvent<K>,options:PresentationOptions):PresentationPlan|null;
@@ -29,12 +32,18 @@ export function cardMovementTiming(movement:CardMovement){
     to.zone==="hero"?CARD_MOVEMENT_MS.hero:to.zone==="evo"?CARD_MOVEMENT_MS.evo:to.zone==="gear"?CARD_MOVEMENT_MS.gear:CARD_MOVEMENT_MS.recycle;
   return {duration,delay:Math.min(movement.staggerIndex,5)*65};
 }
+/** Absolute milestones are rebased only for a live resumed sequence; past cues
+ * are discarded, not replayed. A paused replay uses the same logical clock. */
+function remainingCues(cues:readonly TimedCue[],elapsed:number,duration:number){
+  return cues.filter(cue=>cue.at>=elapsed&&cue.at<elapsed+duration).map(cue=>({...cue,at:cue.at-elapsed}));
+}
+const cue=(sound:SoundName|null,at=0):TimedCue[]=>sound?[{at,sound}]:[];
 export const cardMovementDefinition:PresentationDefinition<"card-movement">={
   event:"card-movement",
   plan:({payload:{movement}},options)=>{
     if(options.reduced)return null;
     const {duration,delay}=cardMovementTiming(movement);
-    return {id:movement.id,resource:movement.resource,duration:duration+delay,policy:"parallel"};
+    return {id:movement.id,resource:movement.resource,duration:duration+delay,policy:"parallel",cues:cue(cardMovementSound(movement),delay+Math.round(duration*.72))};
   },
 };
 export function coreMovementTiming(movement:CorePlacementMovement){
@@ -44,7 +53,7 @@ export function coreMovementTiming(movement:CorePlacementMovement){
 export const coreMovementDefinition:PresentationDefinition<"core-movement">={
   event:"core-movement",
   plan:({payload:{movement}},options)=>options.reduced?null:{
-    id:movement.id,resource:movement.resource,resources:[coreCellResourceKey(movement.kind==="release"?movement.from.key:movement.to.key)],policy:"parallel",duration:coreMovementTiming(movement).duration,
+    id:movement.id,resource:movement.resource,resources:[coreCellResourceKey(movement.kind==="release"?movement.from.key:movement.to.key)],policy:"parallel",duration:coreMovementTiming(movement).duration,cues:cue(coreMovementSound(movement),Math.max(0,coreMovementTiming(movement).travel-45)),
   },
 };
 export const alternateWinDefinition:PresentationDefinition<"alternate-win">={
@@ -52,7 +61,7 @@ export const alternateWinDefinition:PresentationDefinition<"alternate-win">={
   plan:(event,{reduced})=>{
     const definition=alternateWinDefinitions.find(d=>d.id===event.payload.definitionId);
     if(!definition)return null;
-    return {id:"alternate-win:"+event.id,resource:"gameplay:alternate-win",resources:event.payload.cards.flatMap(c=>c.cardId?[cardResourceKey(event.matchId,c.cardId)]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,focus:"strong",focusReleaseBeforeEnd:reduced?0:200};
+    return {id:"alternate-win:"+event.id,resource:"gameplay:alternate-win",resources:event.payload.cards.flatMap(c=>c.cardId?[cardResourceKey(event.matchId,c.cardId)]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,focus:"strong",focusReleaseBeforeEnd:reduced?0:200,cues:reduced?cue("alternate-victory"):definition.cues};
   },
 };
 export const targetObservationDefinition:PresentationDefinition<"targets-observed">={
@@ -64,14 +73,16 @@ export const rollDefinition:PresentationDefinition<"roll-resolved">={
   event:"roll-resolved",
   plan:(event,{reduced,elapsed=0})=>{
     const duration=rollPresentationDuration(event.payload.cells,reduced)-elapsed;
-    return duration>0?{id:event.id,resource:"battle:roll",resources:event.payload.resources,policy:"replace",duration,essential:true,blocking:true}:null;
+    const resultAt=reduced?0:ROLL_TARGET_MS+ROLL_TRACE_MS;
+    const cues:TimedCue[]=[...(reduced?[]:cue("roll",ROLL_TARGET_MS)),...cue("roll-result",resultAt),...(!reduced&&event.payload.cells.length?cue("core-transfer",resultAt+ROLL_RESULTS_MS):[])];
+    return duration>0?{id:event.id,resource:"battle:roll",resources:event.payload.resources,policy:"replace",duration,essential:true,blocking:true,cues:remainingCues(cues,elapsed,duration)}:null;
   },
 };
 export const coinDefinition:PresentationDefinition<"coin-flip">={
   event:"coin-flip",
   plan:(event,{reduced,elapsed=0})=>{
     const duration=event.payload.duration-elapsed;
-    return duration>0?{id:event.id,resource:"gameplay:coin-flip",policy:"replace",duration,essential:true,blocking:true,focus:"standard",focusReleaseBeforeEnd:reduced?0:FOCUS_FADE_OUT_MS}:null;
+    return duration>0?{id:event.id,resource:"gameplay:coin-flip",policy:"replace",duration,essential:true,blocking:true,focus:"standard",focusReleaseBeforeEnd:reduced?0:FOCUS_FADE_OUT_MS,cues:remainingCues(reduced?cue("coin-land"): [...cue("coin-toss"),...cue("coin-land",Math.min(COIN_FLIP_ANIMATION_MS,Math.max(0,event.payload.duration-80)))],elapsed,duration)}:null;
   },
 };
 export function tieBreakTimeline(outcome:"waiting"|"equal"|"resolved",arrival:number,announce:boolean,animate:boolean,remaining:number,adjacent:boolean){
@@ -81,22 +92,25 @@ export function tieBreakTimeline(outcome:"waiting"|"equal"|"resolved",arrival:nu
   const depart=outcome==="waiting"?Infinity:Math.max(0,end-(animate?TIE.departure:0));
   return {end,depart,arrival:Math.min(arrival,depart)};
 }
-export function tieBreakDefinition(duration:number):PresentationDefinition<"tie-break">{
-  return {event:"tie-break",plan:event=>duration>0?{id:event.id,resource:"gameplay:tie-break",policy:"replace",duration,essential:true,blocking:true}:null};
+export function tieBreakDefinition(duration:number,arrival=0):PresentationDefinition<"tie-break">{
+  return {event:"tie-break",plan:(event,{reduced})=>{
+    const sound=event.payload.outcome==="equal"?"tie-equal":event.payload.outcome==="resolved"?"tie-victor":event.payload.cardIds.length?"tie-reveal":null;
+    return duration>0?{id:event.id,resource:"gameplay:tie-break",policy:"replace",duration,essential:true,blocking:true,cues:cue(sound,reduced?0:Math.min(arrival,Math.max(0,duration-40)))}:null;
+  }};
 }
 export function tieBreakSceneDefinition(id:string):PresentationDefinition<"tie-break">{
   return {event:"tie-break",plan:event=>({id,resource:"gameplay:tie-break:scene",resources:event.payload.cardIds.map(cardId=>cardResourceKey(event.matchId,cardId)),duration:null,essential:true,policy:"replace"})};
 }
 const ARMOR_DURATION=DAMAGE.armorEnter+DAMAGE.armorHold+DAMAGE.armorExit;
 export const armorDefinition:PresentationDefinition<"armor-applied">={
-  event:"armor-applied",plan:event=>({id:event.id,resource:"damage:armor",duration:ARMOR_DURATION,policy:"replace"}),
+  event:"armor-applied",plan:event=>({id:event.id,resource:"damage:armor",duration:ARMOR_DURATION,policy:"replace",cues:cue("armor")}),
 };
 export const damageCompletionDefinition:PresentationDefinition<"damage-completed">={
-  event:"damage-completed",plan:event=>({id:event.id,resource:"damage:completion",duration:event.payload.armor?ARMOR_DURATION:DAMAGE.complete,policy:"replace"}),
+  event:"damage-completed",plan:event=>({id:event.id,resource:"damage:completion",duration:event.payload.armor?ARMOR_DURATION:DAMAGE.complete,policy:"replace",cues:event.payload.armor?[]:cue("damage-complete")}),
 };
 export const BATCH_LAYOUT_MS=180;
 export const batchTerminalDefinition:PresentationDefinition<"batch-terminal">={
-  event:"batch-terminal",plan:(event,{reduced})=>({id:event.id,resource:"batch-exit:"+event.matchId+":"+event.gameNumber+":"+event.payload.effectId,duration:reduced?100:420,policy:"replace"}),
+  event:"batch-terminal",plan:(event,{reduced})=>({id:event.id,resource:"batch-exit:"+event.matchId+":"+event.gameNumber+":"+event.payload.effectId,duration:reduced?100:420,policy:"replace",cues:event.payload.public?cue(event.payload.status==="negated"?"batch-negated":"batch-resolved"):[]}),
 };
 type ProgressionChannel=keyof typeof PROGRESSION_RESOURCES;
 export function progressionDefinition(channel:ProgressionChannel,from=0,wait=0):PresentationDefinition<"progression">{
@@ -105,7 +119,7 @@ export function progressionDefinition(channel:ProgressionChannel,from=0,wait=0):
     if(channel==="hud"&&reduced||channel==="announcement"&&scope==="step")return null;
     const announcement=channel==="announcement"&&scope!=="step"?announcementPlan(scope,from,reduced):null;
     const duration=announcement?announcement.wait+announcement.duration:channel==="hud"?PROGRESSION.consolidate+PROGRESSION.hud:wait+PROGRESSION.acquire+PROGRESSION.targetHold+PROGRESSION.release;
-    return {id:event.id+":"+channel,resource:PROGRESSION_RESOURCES[channel],duration,policy:"replace"};
+    return {id:event.id+":"+channel,resource:PROGRESSION_RESOURCES[channel],duration,policy:"replace",cues:channel==="announcement"?cue("phase",announcement?.wait??0):[]};
   }};
 }
 export const placementProgressDefinition:PresentationDefinition<"placement-progress">={
@@ -125,7 +139,10 @@ export function dispatchPresentation<K extends PresentationEventKind>(runtime:Mo
   try{plan=definition.plan(event,options);}catch{renderer.onSettle?.("failed");return ()=>{};}
   if(!plan){renderer.onSettle?.("cancelled");return ()=>{};}
   const {focusReleaseBeforeEnd=0,focus,...task}=plan;
+  const cueKey=task.id;
   if(options.attemptId)task.id=options.attemptId;
+  task.cueKey=cueKey;
+  if(options.audio===false)task.cues=[];
   if(!focus||!focusReleaseBeforeEnd||task.duration===null)return runtime.schedule({...task,focus,...renderer});
   const releaseAt=Math.max(0,task.duration-focusReleaseBeforeEnd),duration=task.duration;
   let releaseFocus:(()=>void)|undefined;
