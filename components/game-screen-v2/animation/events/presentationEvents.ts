@@ -85,8 +85,10 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
   const signature=rollResultSignature(current);
   if(signature&&signature!==rollResultSignature(previous))emit("roll-resolved",signature,{signature,bakuganIds:currentRollOutcomes(current).map(r=>r.bakuganId),cells:rollResultCells(current)});
   if(current.brawlWinner&&current.brawlWinner!==previous.brawlWinner)emit("brawl-victor",current.brawlWinner,{playerId:current.brawlWinner});
-  const progress=describeTurnTransition(turnProgressSnapshot(previous),turnProgressSnapshot(current));
-  if(progress&&current.phase!=="result")emit("progression",progress.signature,{transition:progress});
+  const priorProgress=turnProgressSnapshot(previous),currentProgress=turnProgressSnapshot(current);
+  const progress=describeTurnTransition(priorProgress,currentProgress);
+  const backwards=priorProgress&&currentProgress&&(currentProgress.round<priorProgress.round||currentProgress.round===priorProgress.round&&currentProgress.stepIndex<priorProgress.stepIndex);
+  if(progress&&!backwards&&current.phase!=="result")emit("progression",progress.signature,{transition:progress});
   if(current.priority&&current.priority!==previous.priority)emit("priority-changed",current.priority,{playerId:current.priority});
   if(current.pendingDamage!==previous.pendingDamage||current.pendingLoser!==previous.pendingLoser){
     const ownerId=current.pendingLoser||previous.pendingLoser;

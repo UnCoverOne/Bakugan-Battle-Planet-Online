@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {AnimationScheduler} from "../components/game-screen-v2/animation/core/scheduler";
 import {VisibilityLeases} from "../components/game-screen-v2/animation/core/visibilityLeases";
+import {cardMovementTiming} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
 import {cardMovements} from "../components/game-screen-v2/animation/events/cardMovement";
 import {flightPose} from "../components/game-screen-v2/animation/primitives/cardFlight";
 import type {GameCard,MatchState} from "../lib/game";
@@ -117,9 +118,9 @@ test("projected own face-down Energy keeps its physical identity and visible han
 test("Energy rotation keeps physical ownership across uncharge and recharge",()=>{
   const before=state(1);before.turn=1;before.players[0].energyZone=[card("energy")];before.players[0].unchargedEnergyIds=[];
   const after=structuredClone(before);after.version=2;after.players[0].unchargedEnergyIds=["energy"];
-  const move=cardMovements(before,after,"local")[0];assert.equal(move.kind,"rotation");assert.equal(move.duration,180);assert.equal(move.from.cardId,"energy");assert.equal(move.sourceFace,null);
+  const move=cardMovements(before,after,"local")[0];assert.equal(move.kind,"rotation");assert.equal(cardMovementTiming(move).duration,180);assert.equal(move.from.cardId,"energy");assert.equal(move.sourceFace,null);
   const next=structuredClone(after);next.version=3;next.players[0].unchargedEnergyIds=[];
-  const recharge=cardMovements(after,next,"local")[0];assert.equal(recharge.resource,move.resource);assert.equal(recharge.duration,220);
+  const recharge=cardMovements(after,next,"local")[0];assert.equal(recharge.resource,move.resource);assert.equal(cardMovementTiming(recharge).duration,220);
 });
 test("physical deployment and resolution distinguish the actual card from copied effects",()=>{
   const before=state(1);const hero={...card("hero"),type:"Hero" as const};before.players[0].hand=[hero];
@@ -161,7 +162,7 @@ test("ten successive damage reveals keep immutable faces and distinct resources"
     const movement=cardMovements(before,after,"local")[0];assert.ok(movement);
     assert.equal(movement.kind,"damage-reveal");assert.equal(movement.sourceFace,null);assert.equal(movement.destinationFace?.art,revealed.art);
     movements.push(movement);scheduler.advance(i*20);
-    assert.equal(scheduler.add({id:movement.id,resource:movement.resource,duration:movement.duration,payload:revealed.id,settle:reason=>settled.push(reason)}),true);
+    assert.equal(scheduler.add({id:movement.id,resource:movement.resource,duration:cardMovementTiming(movement).duration,payload:revealed.id,settle:reason=>settled.push(reason)}),true);
     before=after;
   }
   assert.equal(scheduler.frames().length,10);assert.equal(new Set(movements.map(m=>m.resource)).size,10);

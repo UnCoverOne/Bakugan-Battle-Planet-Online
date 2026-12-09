@@ -1,4 +1,5 @@
 import type {MotionRuntime,MotionTask,PresentationCancel} from "../core/motionRuntime";
+import type {CardMovement} from "../events/cardMovement";
 import {cardResourceKey} from "../core/resourceKeys";
 import {alternateWinDefinitions} from "../../alternateWinPresentation";
 import type {PresentationEvent,PresentationEventKind} from "../events/presentationEvents";
@@ -10,10 +11,23 @@ export type PresentationDefinition<K extends PresentationEventKind>={
   readonly event:K;
   plan(event:PresentationEvent<K>,options:PresentationOptions):PresentationPlan|null;
 };
+const CARD_MOVEMENT_MS={draw:450,energize:400,play:350,discard:300,damage:500,hero:400,evo:450,gear:350,recover:400,recycle:350} as const;
+/** Presentation timing is deliberately absent from the semantic movement. */
+export function cardMovementTiming(movement:CardMovement){
+  if(movement.kind==="rotation")return {duration:movement.charged?220:180,delay:movement.charged?Math.min(movement.staggerIndex,5)*35:0};
+  const {from,to}=movement;
+  const duration=to.zone==="energy"?CARD_MOVEMENT_MS.energize:to.zone==="batch"?CARD_MOVEMENT_MS.play:
+    to.zone==="hand"?(from.zone==="deck"?CARD_MOVEMENT_MS.draw:CARD_MOVEMENT_MS.recover):
+    to.zone==="discard"?(from.zone==="deck"?CARD_MOVEMENT_MS.damage:CARD_MOVEMENT_MS.discard):
+    to.zone==="hero"?CARD_MOVEMENT_MS.hero:to.zone==="evo"?CARD_MOVEMENT_MS.evo:to.zone==="gear"?CARD_MOVEMENT_MS.gear:CARD_MOVEMENT_MS.recycle;
+  return {duration,delay:Math.min(movement.staggerIndex,5)*65};
+}
 export const cardMovementDefinition:PresentationDefinition<"card-movement">={
   event:"card-movement",
-  plan:({payload:{movement}},options)=>options.reduced?null:{
-    id:movement.id,resource:movement.resource,duration:movement.duration+movement.delay,policy:"parallel",
+  plan:({payload:{movement}},options)=>{
+    if(options.reduced)return null;
+    const {duration,delay}=cardMovementTiming(movement);
+    return {id:movement.id,resource:movement.resource,duration:duration+delay,policy:"parallel"};
   },
 };
 export const alternateWinDefinition:PresentationDefinition<"alternate-win">={
@@ -30,5 +44,5 @@ export function dispatchPresentation<K extends PresentationEventKind>(runtime:Mo
   if(definition.event!==event.kind){renderer.onSettle?.("failed");return ()=>{};}
   const plan=definition.plan(event,options);
   if(!plan){renderer.onSettle?.("cancelled");return ()=>{};}
-  return runtime.schedule({...plan,...renderer});
+  return runtime.schedule({...plan,id:runtime.nextId(plan.id),...renderer});
 }

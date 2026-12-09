@@ -12,7 +12,7 @@ import type {PresentationResources} from "./core/motionRuntime";
 import {MotionRuntimeProvider,useMotionRuntime} from "./core/useMotionRuntime";
 import {PresentationEventsProvider,usePresentationTransition} from "./events/PresentationEventsProvider";
 import {eventsOf} from "./events/presentationEvents";
-import {cardMovementDefinition,dispatchPresentation} from "./definitions/presentationDefinitions";
+import {cardMovementDefinition,cardMovementTiming,dispatchPresentation} from "./definitions/presentationDefinitions";
 import {captureBoardAnchors,lookupOrigin,resolveAnchor,type AnchorSnapshot,type MotionRect} from "./geometry/boardAnchors";
 import {prepareArtwork} from "./resources/artworkCache";
 import {flightPose,type CardFlight} from "./primitives/cardFlight";
@@ -40,7 +40,7 @@ export function LiveGameplayAnimationProvider({children}:{children:ReactNode}){
   const playerId=useMatchSelector(state=>state.playerId);
   return <GameplayAnimationProvider match={match} playerId={playerId} events={readPresentationEvents(match,playerId)}>{children}</GameplayAnimationProvider>;
 }
-function CardMovementLayer({match,playerId,reduced,portalRoot,origins}:Omit<Props,"children">&{reduced:boolean;origins:Map<string,DragOrigin>}){
+function CardMovementLayer({match,playerId,mode,reduced,portalRoot,origins}:Omit<Props,"children">&{reduced:boolean;origins:Map<string,DragOrigin>}){
   const runtime=useMotionRuntime(),transition=usePresentationTransition();
   const [frames,setFrames]=useState<AnimationFrame<CardFlight>[]>([]);
   const active=useRef(new Map<string,FlightEntry>());
@@ -100,11 +100,11 @@ function CardMovementLayer({match,playerId,reduced,portalRoot,origins}:Omit<Prop
       const flightMovement=currentPose?{...movement,sourceFace:currentPose.face?.art===movement.sourceFace?.art?movement.sourceFace:null}:movement;
       const flight:CardFlight={movement:flightMovement,from:source,to:target.rect,target:target.element,initialFlipScale:currentPose?.flipScale};
       const item:FlightEntry={frame:{id:movement.id,payload:flight,progress:0},cancel:()=>undefined,release:()=>{},claim:()=>()=>{}};
-      const total=movement.duration+movement.delay;
+      const {duration,delay}=cardMovementTiming(movement),total=duration+delay;
       item.cancel=dispatchPresentation(runtime,cardMovementDefinition,event,{reduced}, {acquire:scope=>{
         item.claim=scope.hide;item.release=scope.hide(movement.to.zone==="batch"?null:target.element);
         active.current.set(movement.resource,item);scope.own(()=>{if(active.current.get(movement.resource)===item)active.current.delete(movement.resource);});
-      },onFrame:progress=>{item.frame.progress=Math.max(0,(progress*total-movement.delay)/movement.duration);}});
+      },onFrame:progress=>{item.frame.progress=Math.max(0,(progress*total-delay)/duration);}});
       if(validDrag)drag.onClaim?.();
     }
     for(const [id,origin] of origins)if(origin.version<match.version||origin.expires<now){origins.delete(id);origin.onClaim?.();}

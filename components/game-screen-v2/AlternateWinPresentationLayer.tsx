@@ -10,7 +10,7 @@ import {alternateWinDefinition,dispatchPresentation} from "./animation/definitio
 import type {PresentationCancel} from "./animation/core/motionRuntime";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
-import {resolveAlternateWin,alternateWinKey,type AlternateWinCard} from "./alternateWinPresentation";
+import {alternateWinDefinitions,type AlternateWinCard} from "./alternateWinPresentation";
 import styles from "./AlternateWinPresentationLayer.module.css";
 
 type Props={match?:MatchState|null;presentationMode?:"live"|"replay";playerId?:string;portalRoot?:HTMLElement|null};
@@ -23,7 +23,7 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
  const replay=presentationMode==="replay",match=replay?replayMatch??null:live.active?live.match:null;
  const viewer=playerId??(replay?undefined:live.playerId)??match?.players[0]?.id;
  const {alternateWin:event}=usePresentationTransition();
- const definition=resolveAlternateWin(match),key=alternateWinKey(match);
+ const definition=alternateWinDefinitions.find(d=>d.id===event?.payload.definitionId),key=event?.id??"";
  const initial=useRef(replay?key:""),runtime=useMotionRuntime(),reduced=useReducedMotion();
  const [root,setRoot]=useState<HTMLElement|null>(null);
  useLayoutEffect(()=>{setRoot(replay?portalRoot??null:document.body);},[replay,portalRoot]);

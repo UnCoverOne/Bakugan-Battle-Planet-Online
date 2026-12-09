@@ -24,7 +24,10 @@ export function PresentationEventsProvider({children,match,playerId,mode,events}
   let next=observed;
   if(observed.key!==key){
     const previous=observed.viewer===viewer&&observed.mode===mode?observed.match:null;
-    next={key,match,viewer,mode,transition:resolvePresentationTransition(previous,match,options)};
+    const transition=resolvePresentationTransition(previous,match,options);
+    // Result acknowledgement versions must not restart an active cinematic.
+    const alternateWin=previous&&transition.alternateWin?.id===observed.transition.alternateWin?.id?observed.transition.alternateWin:transition.alternateWin;
+    next={key,match,viewer,mode,transition:{...transition,alternateWin}};
     setObserved(next);
   }
   return <Context.Provider value={next.transition}>{children}</Context.Provider>;
