@@ -7,24 +7,26 @@ import {TIE_BREAK_PRESENTATION_MS} from "../../lib/manualTieBreak";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {OriginalImage} from "../media/OriginalImage";
 import {CardArt} from "../cards/CardArt";
-import {cardResourceKey} from "./animation/core/resourceKeys";
+import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
+import type {PresentationEvent} from "./animation/events/presentationEvents";
+import {dispatchPresentation,tieBreakDefinition,tieBreakSceneDefinition,tieBreakTimeline} from "./animation/definitions/presentationDefinitions";
 import type {PresentationResources} from "./animation/core/motionRuntime";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
-import {TIE_BREAK_MOTION as T,tieBreakAdjacent,tieBreakArrivalPose,tieBreakComparison,tieBreakDeparturePose,tieBreakInterrupted,tieBreakLayout,tieBreakView,type TieBreakBox,type TieBreakOwner,type TieBreakSide,type TieBreakView} from "./tieBreakPresentationState";
+import {TIE_BREAK_MOTION as T,tieBreakArrivalPose,tieBreakComparison,tieBreakDeparturePose,tieBreakLayout,type TieBreakBox,type TieBreakOwner,type TieBreakSide,type TieBreakView} from "./tieBreakPresentationState";
 import styles from "./TieBreakLayer.module.css";
 
 const CARD_BACK="/assets/card-back.png";
 const clamp=(p:number)=>Math.max(0,Math.min(1,p));
 type Props={match:MatchState|null;playerId?:string;mode?:"live"|"replay";portalRoot?:HTMLElement|null};
-type Scene={view:TieBreakView;starts:Record<string,number>;elapsed:number;arrival:number;depart:number;end:number;announcementStart:number;motion:boolean;staticResult:boolean};
+type Scene={event:PresentationEvent<"tie-break">;view:TieBreakView;starts:Record<string,number>;elapsed:number;arrival:number;depart:number;end:number;announcementStart:number;motion:boolean;staticResult:boolean};
 type Geometry={layout:ReturnType<typeof tieBreakLayout>;deck:Partial<Record<TieBreakOwner,MotionRect>>;discard:Partial<Record<TieBreakOwner,MotionRect>>;origin:{left:number;top:number}};
 const box=(r:DOMRect):TieBreakBox=>({left:r.left,top:r.top,width:r.width,height:r.height});
 const cardProgress=(scene:Scene,side:TieBreakSide)=>clamp((scene.starts[side.id]??1)+scene.elapsed/T.arrival);
 const isDeparture=(scene:Scene)=>scene.view.outcome!=="waiting"&&!scene.staticResult&&scene.elapsed>=scene.depart;
 const comparisonVisible=(scene:Scene)=>scene.view.outcome!=="waiting"&&(scene.staticResult||scene.elapsed>=scene.arrival)&&!isDeparture(scene);
 const cardRect=(rect:MotionRect):MotionRect=>({...rect,left:rect.left+rect.width*.05,top:rect.top+rect.height*.05,width:rect.width*.9,height:rect.height*.9});
-function settled(view:TieBreakView):Scene{return {view,starts:Object.fromEntries(view.sides.map(s=>[s.id,1])),elapsed:0,arrival:0,depart:Infinity,end:0,announcementStart:1,motion:false,staticResult:view.outcome!=="waiting"};}
+function settled(event:PresentationEvent<"tie-break">):Scene{const {view}=event.payload;return {event,view,starts:Object.fromEntries(view.sides.map(s=>[s.id,1])),elapsed:0,arrival:0,depart:Infinity,end:0,announcementStart:1,motion:false,staticResult:view.outcome!=="waiting"};}
 
 /** The match snapshot owns rules and public reveals. One clock owns this visual
  * sequence, including both legs of each physical card; no dialog or input. */
@@ -33,32 +35,32 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
   const [root,setRoot]=useState<HTMLElement|null>(null);
   useLayoutEffect(()=>{setRoot(mode==="replay"?portalRoot??null:document.body);},[mode,portalRoot]);
   const [scene,setScene]=useState<Scene|null>(null),liveScene=useRef<Scene|null>(null);
-  const observation=useRef<{match:MatchState;viewer?:string;root:HTMLElement;reduced:boolean;blocked:boolean}|null>(null);
-  const task=useRef<{cancel?:()=>void}|null>(null),serial=useRef(0);
+  const transition=usePresentationTransition(),descriptor=transition.tieBreak;
+  const observation=useRef<{transition:typeof transition;root:HTMLElement;reduced:boolean}|null>(null);
+  const latestDescriptor=useRef(descriptor);latestDescriptor.current=descriptor;
+  const task=useRef<{cancel?:()=>void}|null>(null);
   const latest=useRef(match);latest.current=match;
   const viewer=playerId??match?.players[0]?.id;
   const paint=(next:Scene|null)=>{liveScene.current=next;setScene(next);};
   const stop=()=>{const old=task.current;task.current=null;old?.cancel?.();};
-  const blocked=tieBreakInterrupted(match);
+  const blocked=!descriptor;
 
   useLayoutEffect(()=>{
     if(!root||!match){stop();observation.current=null;paint(null);return;}
     const before=observation.current;
-    const adjacent=Boolean(before&&before.root===root&&before.viewer===viewer&&before.reduced===reduced&&!before.blocked&&tieBreakAdjacent(before.match,match));
-    const unchanged=Boolean(before&&before.root===root&&before.viewer===viewer&&before.reduced===reduced&&before.blocked===blocked&&before.match.id===match.id&&before.match.gameNumber===match.gameNumber&&before.match.version===match.version);
-    if(unchanged)return;
-    observation.current={match,viewer,root,reduced,blocked};
-    const view=tieBreakView(match,viewer,adjacent?before?.match:null);
-    if(!view||blocked){stop();paint(null);return;}
-    const old=liveScene.current;
-    const previous=tieBreakView(before?.match,before?.viewer);
+    if(before?.transition===transition&&before.root===root&&before.reduced===reduced)return;
+    const adjacent=Boolean(before&&before.root===root&&before.reduced===reduced&&transition.continuity==="adjacent");
+    observation.current={transition,root,reduced};
+    if(!descriptor){stop();paint(null);return;}
+    const view=descriptor.payload.view,old=liveScene.current;
+    const fresh=adjacent&&transition.events.some(event=>event.kind==="tie-break"&&event.id===descriptor.id);
     // A previous equal-cost pair may finish its short presentation while the
     // next legal decision is already available. A new reveal takes precedence.
     if(adjacent&&old?.view.scope===view.scope&&old.view.outcome==="equal"&&view.outcome==="waiting"&&view.round===old.view.round+1&&view.sides.every(s=>!s.reveal))return;
-    if(adjacent&&(old?.view.key===view.key||!old&&previous?.key===view.key))return;
+    if(adjacent&&!fresh&&(!old||old.view.key===view.key))return;
     stop();
-    if(document.hidden){paint(view.outcome==="waiting"?settled(view):null);return;}
-    const animate=adjacent&&!reduced;
+    if(document.hidden){paint(view.outcome==="waiting"?settled(descriptor):null);return;}
+    const animate=fresh&&!reduced;
     const starts:Record<string,number>={};
     for(const side of view.sides){
       if(!side.reveal){starts[side.id]=1;continue;}
@@ -67,29 +69,27 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
     }
     const arrival=animate?Math.max(0,...Object.values(starts).map(p=>(1-p)*T.arrival)):0;
     const announcementStart=animate&&old?.view.scope!==view.scope?0:1;
-    if(mode==="replay"&&!adjacent){paint(settled(view));return;}
+    if(mode==="replay"&&!fresh){paint(settled(view));return;}
     const remaining=view.outcome==="resolved"&&mode==="live"?Math.max(0,(view.resolvedAt??Date.now())+TIE_BREAK_PRESENTATION_MS-Date.now()):Infinity;
     if(remaining<=0){paint(null);return;}
-    const compareHold=view.outcome==="equal"?T.emphasis+T.equalHold:T.emphasis+T.victorHold;
-    const ideal=view.outcome==="waiting"?Math.max(arrival>0?arrival+T.cost:0,announcementStart===0?T.announcement:0):arrival+compareHold+(animate?T.departure:0);
-    const end=view.outcome==="resolved"&&mode==="live"&&!adjacent?remaining:Math.min(ideal,remaining);
-    const depart=view.outcome==="waiting"?Infinity:Math.max(0,end-(animate?T.departure:0));
-    const initial:Scene={view,starts,elapsed:0,arrival:Math.min(arrival,depart),depart,end,announcementStart,motion:animate,staticResult:false};
+    const timeline=tieBreakTimeline(view.outcome,arrival,announcementStart===0,animate,remaining,fresh);
+    const {end}=timeline;
+    const initial:Scene={event:descriptor,view,starts,elapsed:0,...timeline,announcementStart,motion:animate,staticResult:false};
     paint(initial);
     if(end<=0)return;
     const job:{cancel?:()=>void}={};task.current=job;
-    job.cancel=runtime.schedule({id:"tie-break:"+view.scope+":"+match.version+":"+ ++serial.current,resource:"gameplay:tie-break",duration:end,essential:true,blocking:true,
+    job.cancel=dispatchPresentation(runtime,tieBreakDefinition(end),descriptor,{reduced},{
       onFrame:p=>{if(task.current===job)paint({...initial,elapsed:p*end});},
       onSettle:()=>{
         if(task.current!==job)return;
         task.current=null;
-        const current=tieBreakView(latest.current,viewer);
-        if(!current||current.scope!==view.scope||tieBreakInterrupted(latest.current)){paint(null);return;}
-        if(current.outcome==="waiting")paint(settled(current));
+        const current=latestDescriptor.current;
+        if(!current||current.payload.view.scope!==view.scope){paint(null);return;}
+        if(current.payload.outcome==="waiting")paint(settled(current));
         else paint(null);
       }
     });
-  },[match,viewer,root,reduced,mode,blocked,runtime]);
+  },[match,root,reduced,mode,descriptor,transition,runtime]);
   useLayoutEffect(()=>()=>{stop();liveScene.current=null;observation.current=null;},[runtime]);
 
   const scope=scene?.view.scope??"";
@@ -134,7 +134,7 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
   useLayoutEffect(()=>{
     if(!root||!scene||!viewer||!geometryReady||!match||blocked)return;
     let disposed=false;
-    const cancel=runtime.schedule({id:runtime.nextId("tie-break-scene:"+scope),resource:"gameplay:tie-break:scene",resources:scene.view.sides.flatMap(side=>side.reveal?[cardResourceKey(match.id,side.reveal.card.id)]:[]),duration:null,essential:true,policy:"replace",
+    const cancel=dispatchPresentation(runtime,tieBreakSceneDefinition(runtime.nextId("tie-break-scene:"+scope)),scene.event,{reduced},{
       acquire:resources=>{
         sceneResources.current=resources;
         resources.own(()=>{if(sceneResources.current===resources)sceneResources.current=null;});

@@ -1,22 +1,25 @@
 "use client";
 
-import {useId,useLayoutEffect,useRef,useState} from "react";
+import {useLayoutEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import type {MatchState} from "../../lib/game";
 import {manualTieBreakState} from "../../lib/manualTieBreak";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
+import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
+import {eventsOf,type PresentationEvent} from "./animation/events/presentationEvents";
+import {dispatchPresentation,progressionDefinition} from "./animation/definitions/presentationDefinitions";
 import {useBakuCorePresentation} from "./BakuCorePresentation";
 import {useMatchSelector} from "./matchStore";
 import {PhaseTransitionStepIcon} from "./PhaseTransitionStepIcon";
 import {TURN_PROGRESS_PHASE_ICON_STEP_BY_KEY} from "./TurnProgressTracker";
 import {turnProgressSnapshot,type TurnTransition} from "./turnProgressState";
-import {PROGRESSION_TIMING as T,PROGRESSION_RESOURCES as R,announcementPlan,announcementPose,refreshAnnouncement,hudPose,bracketPose,bracketPath,observeProgress,progressionCuePolicy,progressionTargetWait,type ProgressObservation} from "./progressionPresentationState";
+import {PROGRESSION_TIMING as T,PROGRESSION_RESOURCES as R,announcementPlan,announcementPose,refreshAnnouncement,hudPose,bracketPose,bracketPath,progressionCuePolicy,progressionTargetWait} from "./progressionPresentationState";
 import {progressionTargets,type ProgressionTarget} from "./progressionTargets";
 import styles from "./PhaseTransitionLayer.module.css";
 
 type Props={match:MatchState|null;playerId?:string;mode?:"live"|"replay";portalRoot?:HTMLElement|null};
-type Job={token:number;cancel?:()=>void};
+type Job={cancel?:()=>void};
 const targetSignature=(targets:readonly ProgressionTarget[])=>targets.map(target=>target.key).join("|");
 
 export function LivePhaseTransitionLayer(){
@@ -28,7 +31,7 @@ export function LivePhaseTransitionLayer(){
 /** Latest-state renderer. Only the optional cue clock is consolidated; the
  * progression tracker, legal actions and rules always use the live snapshot. */
 export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Props){
-  const runtime=useMotionRuntime(),reduced=useReducedMotion(),instance=useId();
+  const runtime=useMotionRuntime(),reduced=useReducedMotion(),transition=usePresentationTransition();
   const {rollPresentationPending}=useBakuCorePresentation();
   const [liveRoot,setLiveRoot]=useState<HTMLElement|null>(null);
   useLayoutEffect(()=>{if(mode==="live")setLiveRoot(document.body);},[mode]);
@@ -36,17 +39,16 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
   const [announcement,setAnnouncement]=useState<TurnTransition|null>(null);
   const [message,setMessage]=useState("");
   const panel=useRef<HTMLDivElement>(null),brackets=useRef<SVGPathElement>(null);
-  const previous=useRef<ProgressObservation|null>(null),seen=useRef(new Set<string>());
+  const consumed=useRef<typeof transition|null>(null);
   const content=useRef<TurnTransition|null>(null),opacity=useRef(0);
   const pulseElements=useRef<Element[]>([]);
   const targetList=useRef<ProgressionTarget[]>([]);
-  const sequence=useRef(0),jobs=useRef<Partial<Record<keyof typeof R,Job>>>({});
+  const jobs=useRef<Partial<Record<keyof typeof R,Job>>>({});
   const current=useRef(match);current.current=match;
   const viewer=playerId??match?.players[0]?.id;
   const policy=progressionCuePolicy({rolling:rollPresentationPending,coin:Boolean(match?.pendingCoinFlip||match?.startingPlayerCoinFlip),complete:!match||match.phase==="result",choice:Boolean(match?.pendingChoice||manualTieBreakState(match)),batch:Boolean(match?.batch.length)});
   const blocked=!policy.announcement,targetBlocked=!policy.targets;
   const previousReduced=useRef(reduced);
-  const scope=match?match.id+":"+match.gameNumber+":"+(viewer??""):"";
   const tracker=()=>root?.querySelector<HTMLElement>("[data-turn-progress-tracker]")??null;
   const paintPanel=(value:number,emphasis=0)=>{
     opacity.current=value;
@@ -80,15 +82,16 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
   const stopTargets=()=>{cancel("targets");clearTargets();};
   const stopHud=()=>{cancel("hud");clearPulse();};
   const stopAll=()=>{stopAnnouncement();stopTargets();stopHud();};
-  function schedule(kind:keyof typeof R,duration:number,frame:(time:number)=>void,settle:()=>void){
+  function schedule(event:PresentationEvent<"progression">,kind:keyof typeof R,duration:number,frame:(time:number)=>void,settle:()=>void,from=0,wait=0){
     cancel(kind);
-    const token=++sequence.current,job:Job={token};jobs.current[kind]=job;
-    job.cancel=runtime.schedule({id:instance+":"+kind+":"+token,resource:R[kind],duration,
+    const job:Job={};jobs.current[kind]=job;
+    job.cancel=dispatchPresentation(runtime,progressionDefinition(kind,from,wait),event,{reduced},{
       onFrame:progress=>{if(jobs.current[kind]===job)frame(progress*duration);},
       onSettle:()=>{if(jobs.current[kind]===job){delete jobs.current[kind];settle();}},
     });
   }
-  function announce(next:TurnTransition){
+  function announce(event:PresentationEvent<"progression">){
+    const next=event.payload.transition;
     if(next.scope==="step"){
       const refreshed=refreshAnnouncement(content.current,next);
       if(refreshed){content.current=refreshed;setAnnouncement(refreshed);}
@@ -97,14 +100,15 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
     }
     const plan=announcementPlan(next.scope,opacity.current,reduced);
     content.current=next;setAnnouncement(next);
-    schedule("announcement",plan.wait+plan.duration,time=>{
+    schedule(event,"announcement",plan.wait+plan.duration,time=>{
       const pose=announcementPose(plan,time);paintPanel(pose.opacity,pose.emphasis);
-    },()=>{content.current=null;paintPanel(0);setAnnouncement(null);});
+    },()=>{content.current=null;paintPanel(0);setAnnouncement(null);},plan.from);
   }
-  function pulse(next:TurnTransition){
+  function pulse(event:PresentationEvent<"progression">){
+    const next=event.payload.transition;
     stopHud();
     if(reduced)return;
-    schedule("hud",T.consolidate+T.hud,time=>{
+    schedule(event,"hud",T.consolidate+T.hud,time=>{
       clearPulse();
       const value=hudPose(time-T.consolidate,reduced),hud=tracker();
       if(!hud||value<=0)return;
@@ -141,27 +145,22 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
     const now=Date.now();
     return progressionTargets(snapshot,viewer,step,mode,step==="draw"?Math.max(now,snapshot?.drawReadyAt??0):now);
   }
-  function focus(next:TurnTransition,targets:ProgressionTarget[]){
+  function focus(event:PresentationEvent<"progression">,targets:ProgressionTarget[]){
+    const next=event.payload.transition;
     if(!targets.length){stopTargets();return;}
     if(jobs.current.targets&&targetSignature(targetList.current)===targetSignature(targets))return;
     stopTargets();targetList.current=targets;
     const wait=progressionTargetWait(next.stepKey,mode,match?.drawReadyAt,Date.now());
-    schedule("targets",wait+T.acquire+T.targetHold+T.release,time=>drawBrackets(time,wait),clearTargets);
+    schedule(event,"targets",wait+T.acquire+T.targetHold+T.release,time=>drawBrackets(time,wait),clearTargets,0,wait);
   }
 
   useLayoutEffect(()=>{
-    const progress=turnProgressSnapshot(match),observation:ProgressObservation={scope,version:match?.version??0,progress,complete:!match||match.phase==="result"};
-    const before=previous.current;
+    const progress=turnProgressSnapshot(match);
+    const fresh=consumed.current!==transition;
+    consumed.current=transition;
     const motionChanged=previousReduced.current!==reduced;
     previousReduced.current=reduced;
-    if(before?.scope!==scope)seen.current.clear();
-    const result=observeProgress(before,observation,mode,seen.current);
-    previous.current=observation;
-    if(progress){
-      seen.current.add(progress.signature);
-      if(seen.current.size>128)seen.current.delete(seen.current.values().next().value!);
-    }
-    if(result.settle||motionChanged||!root||document.hidden||document.documentElement.dataset.viewportChanging==="true"){stopAll();setMessage("");return;}
+    if((fresh&&transition.progressionReset)||motionChanged||!root||!match||match.phase==="result"||document.hidden||document.documentElement.dataset.viewportChanging==="true"){stopAll();setMessage("");return;}
     if(blocked)stopAnnouncement();
     if(targetBlocked)stopTargets();
     // Invalidate stale highlights even if the authoritative step did not change.
@@ -174,13 +173,14 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
         else {targetList.current=retained;brackets.current?.setAttribute("d","");}
       }
     }
-    const next=result.transition;
-    if(!next)return;
+    const event=fresh?eventsOf(transition,"progression")[0]:undefined;
+    if(!event)return;
+    const next=event.payload.transition;
     setMessage(next.announcement);
-    pulse(next);
-    if(!blocked)announce(next);
-    if(!targetBlocked)focus(next,candidateTargets(match,next.stepKey));
-  },[match,scope,mode,viewer,root,blocked,targetBlocked,reduced]);
+    pulse(event);
+    if(!blocked)announce(event);
+    if(!targetBlocked)focus(event,candidateTargets(match,next.stepKey));
+  },[match,transition,mode,viewer,root,blocked,targetBlocked,reduced]);
 
   useLayoutEffect(()=>()=>{for(const kind of Object.keys(R) as (keyof typeof R)[])cancel(kind);clearPulse();clearTargets();opacity.current=0;content.current=null;},[runtime]);
   if(!root)return null;

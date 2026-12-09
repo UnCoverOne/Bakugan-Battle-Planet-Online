@@ -31,6 +31,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
   const total = event?.payload.duration??0;
   const [initialElapsed] = useState(() => !flip ? 0 : mode === "live" ? liveCoinElapsed(flip, Date.now()) : animateReplay ? 0 : total);
   const elapsed = useRef(initialElapsed);
+  const cancelMotion=useRef<(()=>void)|null>(null);
   const coin = useRef<HTMLDivElement>(null);
   const [revealed, setRevealed] = useState(() => !flip || reducedMotion || initialElapsed >= COIN_FLIP_ANIMATION_MS);
   const [completionError, setCompletionError] = useState(false);
@@ -58,7 +59,8 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
         paint(total, true);
       },
     });
-    return () => { disposed = true; cancel(); };
+    cancelMotion.current=cancel;
+    return () => { disposed = true; cancelMotion.current=null; cancel(); };
   }, [runtime, event, flipResult, total, reducedMotion]);
 
   // This is a rules-liveness acknowledgement, NOT a visual animation clock.
@@ -76,7 +78,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
         await onComplete(completionId);
       } catch {
         if (cancelled) return;
-        releaseFocus.current?.();
+        cancelMotion.current?.();
         failures += 1;
         if (failures >= 3) setCompletionError(true);
         scheduleCompletion(COIN_FLIP_COMPLETION_RETRY_MS);

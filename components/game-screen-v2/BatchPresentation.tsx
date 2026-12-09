@@ -1,19 +1,20 @@
 "use client";
 import {Fragment,useLayoutEffect,useRef,useState,type CSSProperties} from "react";
-import type {MatchState,PendingEffect} from "../../lib/game";
+import type {MatchState} from "../../lib/game";
 import {BAKUGAN_HEX_CLIP,BAKUGAN_HEX_WIDTH,BAKUGAN_HEX_HEIGHT} from "../../lib/content/card-illustration";
 import {CardToken} from "../cards/CardToken";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {useBoardChoiceHud} from "./boardChoiceHud";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
+import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
+import {eventsOf} from "./animation/events/presentationEvents";
+import {batchTerminalDefinition,BATCH_LAYOUT_MS,dispatchPresentation} from "./animation/definitions/presentationDefinitions";
 import {animateElement} from "./animation/primitives/elementMotion";
-import {batchSnapshot,batchDepartures,batchEffectStatus,batchEffectIsPublic,batchTargeting,batchTokenLabel,type BatchSnapshot,type BatchTerminal,type BatchStatus} from "./batchPresentationState";
+import {batchSnapshot,batchEffectStatus,batchEffectIsPublic,batchTargeting,batchTokenLabel,type BatchVisualEffect,type BatchVisualTerminal,type BatchStatus} from "./batchPresentationState";
 import styles from "./BatchPresentation.module.css";
 
-type BatchItem={effect:PendingEffect;status:BatchStatus;terminal:boolean};
-const BATCH_EXIT_MS=420;
-const BATCH_LAYOUT_MS=180;
+type BatchItem={effect:BatchVisualEffect;status:BatchStatus;terminal:boolean};
 type MotionHandle={cancel:()=>void};
 function Token({item,local,next,blocked,remaining}:{item:BatchItem;local:boolean;next:boolean;blocked:boolean;remaining:number}){
   const {effect,status,terminal}=item;
@@ -44,7 +45,7 @@ function Token({item,local,next,blocked,remaining}:{item:BatchItem;local:boolean
 }
 
 export function BatchPresentation({match,playerId,presentationMode}:{match:MatchState;playerId?:string;presentationMode:"live"|"replay"}){
-  const runtime=useMotionRuntime(),reduced=useReducedMotion();
+  const runtime=useMotionRuntime(),reduced=useReducedMotion(),transition=usePresentationTransition();
   const motionAllowed=!reduced&&(typeof document==="undefined"||!document.documentElement.hasAttribute("data-viewport-changing"));
   const localId=playerId??match.players[0]?.id;
   const boardChoice=useBoardChoiceHud();
@@ -53,8 +54,8 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
   const decisionPanel=presentationMode==="live"&&boardChoice?.matchId===match.id&&boardChoice.playerId===localId&&["options","order","trigger-order","deck-browser"].includes(boardChoice.presentation??"");
   const blocked=targeting==="board"||decisionPanel;
   const [collapsed,setCollapsed]=useState(false);
-  const [departures,setDepartures]=useState<BatchTerminal[]>([]);
-  const previous=useRef<BatchSnapshot|null>(null);
+  const [departures,setDepartures]=useState<BatchVisualTerminal[]>([]);
+  const consumed=useRef<typeof transition|null>(null);
   const scroller=useRef<HTMLDivElement>(null);
   const root=useRef<HTMLElement>(null);
   const oldRects=useRef(new Map<string,DOMRect>());
@@ -68,16 +69,14 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
   const snapshot=batchSnapshot(match);
   const live=snapshot.effects;
   const effectiveCollapsed=collapsed&&targeting!=="batch";
-  const prevSnapshot=previous.current;
-  const forward=Boolean(prevSnapshot&&snapshot.version===prevSnapshot.version+1);
-  const newExits=prevSnapshot&&forward?batchDepartures(prevSnapshot,snapshot,presentationMode):[];
+  const fresh=consumed.current!==transition,forward=transition.continuity==="adjacent";
+  const terminalEvents=fresh&&forward?eventsOf(transition,"batch-terminal"):[];
+  const newExits=terminalEvents.map(event=>event.payload.departure);
   // Match snapshots, not DOM removals, determine the transition. Do not animate
   // the initial mount, backward seeks, undo or unknown legacy outcomes.
   useLayoutEffect(()=>{
-    const prev=previous.current;previous.current=snapshot;
-    if(prev&&prev.scope===snapshot.scope&&snapshot.version===prev.version)return;
-    const forward=prev&&prev.scope===snapshot.scope&&snapshot.version===prev.version+1;
-    if(!prev||!forward){
+    if(consumed.current===transition)return;consumed.current=transition;
+    if(!forward){
       pendingEntries.current.clear();pendingTop.current=undefined;
       const handles=[...exitsRunning.current.values(),...running.current.values()];
       exitsRunning.current.clear();running.current.clear();
@@ -85,27 +84,28 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
       oldRects.current.clear();firstRender.current=true;
       setDepartures([]);return;
     }
-    const before=new Set(prev.effects.map(e=>e.id)),now=new Set(live.map(e=>e.id));
-    pendingTop.current=live[0]&&!before.has(live[0].id)?live[0].id:undefined;
+    const entries=eventsOf(transition,"batch-added"),now=new Set(live.map(e=>e.id));
+    pendingTop.current=live[0]&&entries.some(event=>event.payload.effectId===live[0].id)?live[0].id:undefined;
     // Physical card arrivals already use the shared flight renderer.
-    pendingEntries.current=new Set(live.filter(e=>!before.has(e.id)&&(e.kind!=="card"||!batchEffectIsPublic(e))).map(e=>e.id));
-    const completed=batchDepartures(prev,snapshot,presentationMode);
+    pendingEntries.current=new Set(entries.filter(event=>!event.payload.physical||!event.payload.public).map(event=>event.payload.effectId));
+    const completed=newExits;
     setDepartures(items=>[...items.filter(e=>!now.has(e.id)&&!completed.some(c=>c.id===e.id)),...completed]);
-    for(const exit of completed){
+    for(const event of terminalEvents){
+      const exit=event.payload.departure;
       exitsRunning.current.get(exit.id)?.cancel();
       const handle:MotionHandle={cancel:()=>undefined};
       exitsRunning.current.set(exit.id,handle);
-      handle.cancel=runtime.schedule({id:`batch-exit:${snapshot.scope}:${exit.logId}`,resource:`batch-exit:${snapshot.scope}:${exit.id}`,duration:motionAllowed?BATCH_EXIT_MS:100,
+      handle.cancel=dispatchPresentation(runtime,batchTerminalDefinition,event,{reduced:!motionAllowed},{
         onFrame:progress=>{
           const token=scroller.current?.querySelector<HTMLElement>(`[data-batch-layout-id="${CSS.escape(exit.id)}"] [data-batch-terminal="true"]`);
           token?.style.setProperty("--batch-progress",String(motionAllowed?progress:0));
         },onSettle:()=>{if(exitsRunning.current.get(exit.id)===handle){exitsRunning.current.delete(exit.id);setDepartures(items=>items.filter(item=>item.id!==exit.id));}}});
     }
-  },[match,presentationMode,runtime]);
+  },[transition,runtime]);
   useLayoutEffect(()=>()=>{const exiting=[...exitsRunning.current.values()],moving=[...running.current.values()];exitsRunning.current.clear();running.current.clear();for(const item of [...exiting,...moving])item.cancel();},[runtime]);
   useLayoutEffect(()=>{if(reduced){for(const item of [...running.current.values(),...exitsRunning.current.values()])item.cancel();}},[reduced]);
   const activeIds=new Set(live.map(e=>e.id));
-  const exits=(prevSnapshot&&snapshot.version!==prevSnapshot.version&&!forward?[]:[...departures.filter(e=>!newExits.some(n=>n.id===e.id)),...newExits]).filter(e=>!activeIds.has(e.id));
+  const exits=(fresh&&!forward?[]:[...departures.filter(e=>!newExits.some(n=>n.id===e.id)),...newExits]).filter(e=>!activeIds.has(e.id));
   const items:BatchItem[]=live.map(effect=>({effect,status:batchEffectStatus(match,effect),terminal:false}));
   if(targeting!=="batch"){
     for(const exit of [...exits].sort((a,b)=>a.index-b.index))items.splice(Math.min(exit.index,items.length),0,{effect:exit.effect,status:exit.status,terminal:true});
