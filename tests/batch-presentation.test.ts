@@ -59,7 +59,7 @@ test("shared flat-top tokens, separate collapse, pass-through and exact preview 
   assert.match(css,/prefers-reduced-motion/);
   assert.ok(preview.includes('!batchEffectIsPublic(batchEffect)'));
   assert.ok(preview.includes('batchEffect?.id??interaction?.effectId'));
-  assert.doesNotMatch(read("app/gameplay-ui-fixes.css"),/bbp-stack-|effects in the batch/);
+  assert.doesNotMatch(read("app/gameplay-presentation.css"),/bbp-stack-|effects in the batch/);
   assert.doesNotMatch(read("components/game-screen-v2/BrawlExperienceLayer.tsx"),/effectBurst|batchVisibilityToggle|effectAnimationKind/);
 });
 test("updated presentation and integrations parse",()=>{

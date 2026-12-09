@@ -8,8 +8,8 @@ test("OPEN is a real Character status overlay above single and stacked Evos", ()
   const presentation = read("components/game-screen-v2/GameScreen.tsx");
   const presentationCss = read("components/game-screen-v2/CharacterCardPresentation.module.css");
   const selectionCss = read("components/game-screen-v2/SelectionInteractionLayer.module.css");
-  const globalPresentationCss = read("app/gameplay-card-presentation.css");
-  const gameplayUiCss = read("app/gameplay-ui-fixes.css");
+  const globalPresentationCss = read("app/gameplay-presentation.css");
+  const gameplayUiCss = read("app/gameplay-presentation.css");
 
   assert.match(presentation, /bakugan\?\.open&&<span/);
   assert.match(presentation, /bakugan\.evoStack\.map\(/);

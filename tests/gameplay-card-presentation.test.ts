@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { isInspectedDeckPlayCardPlayable } from "../components/game-screen-v2/deckInspectionPresentation";
 
 const css = readFileSync(
-  new URL("../app/gameplay-card-presentation.css", import.meta.url),
+  new URL("../app/gameplay-presentation.css", import.meta.url),
   "utf8",
 );
 
@@ -29,7 +29,7 @@ const heldCoreCss = readFileSync(
   "utf8",
 );
 const discardOrientationCss = readFileSync(
-  new URL("../app/discard-flip-orientation.css", import.meta.url),
+  new URL("../app/gameplay-presentation.css", import.meta.url),
   "utf8",
 );
 const discardPileCss = readFileSync(

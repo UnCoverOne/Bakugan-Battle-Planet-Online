@@ -1,4 +1,5 @@
 import type {GameCard,MatchState} from "../../lib/game";
+import {presentationContinuity} from "./presentationContinuity";
 import {manualTieBreakState,playerCanFlipTieBreak,TIE_BREAK_PRESENTATION_MS} from "../../lib/manualTieBreak";
 
 export const TIE_BREAK_MOTION={announcement:150,arrival:400,cost:150,emphasis:200,equalHold:650,victorHold:1500,departure:400,exit:200} as const;
@@ -10,9 +11,8 @@ export type TieBreakPose=TieBreakBox&{rotation:number;flipScale:number;face:bool
 export const TIE_BREAK_CARD_RATIO=359/500;
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const unit=(n:number)=>clamp(n,0,1);
-const sameScope=(before:MatchState|null|undefined,after:MatchState|null|undefined)=>Boolean(before&&after&&before.id===after.id&&before.gameNumber===after.gameNumber&&before.turn===after.turn);
 export function tieBreakAdjacent(before:MatchState|null|undefined,after:MatchState|null|undefined){
-  return Boolean(sameScope(before,after)&&before&&after&&after.version===before.version+1);
+  return Boolean(before&&after&&before.turn===after.turn&&presentationContinuity(before,after)==="adjacent");
 }
 /** The rules retain an internal repetition index; it is never a display round. */
 export function tieBreakView(match:MatchState|null|undefined,playerId?:string,previous?:MatchState|null):TieBreakView|null{

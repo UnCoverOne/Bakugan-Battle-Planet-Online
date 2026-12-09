@@ -1,4 +1,5 @@
 "use client";
+import "../../../app/gameplay-presentation.css";
 import {createContext,useContext,useLayoutEffect,useRef,useState,useMemo,type ReactNode} from "react";
 import {createPortal} from "react-dom";
 import type {MatchState} from "../../../lib/game";
@@ -119,16 +120,13 @@ function CardMovementLayer({match,playerId,mode,reduced,portalRoot,origins}:Omit
       const current=observation.current;
       if(current)current.anchors=captureBoardAnchors(current.match,current.viewerId,portalRoot??document);
     };
-    const resize=()=>{settle();refresh();};
-    const visibility=()=>{if(document.hidden)settle();else refresh();};
+    const stable=()=>{clearOrigins();refresh();};
+    const visibility=()=>{if(document.hidden)clearOrigins();else refresh();};
     // Refresh on real input before a command removes a hand card, and after
     // the current layout settles. Never observe the entire document tree.
     const pointer=()=>refresh();
     window.addEventListener("pointerdown",pointer,true);
-    window.addEventListener("resize",resize);
-    window.addEventListener("orientationchange",resize);
-    window.addEventListener("bbp-viewport-stable",refresh);
-    window.visualViewport?.addEventListener("resize",resize);
+    window.addEventListener("bbp-viewport-stable",stable);
     document.addEventListener("visibilitychange",visibility);
     return()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();clearOrigins();
       window.removeEventListener("pointerdown",pointer,true);window.removeEventListener("resize",resize);

@@ -5,6 +5,7 @@ import {buildChoiceSchemaFromSpecs,schemaHasLegalCompletion} from "../../lib/rul
 import {ruleDefinitionForCard} from "../../lib/rules/catalogue";
 import type {RulesBackedMatchState} from "../../lib/rules/state";
 import {hasPendingDraws} from "../../lib/drawQueue";
+import {presentationContinuity} from "./presentationContinuity";
 
 export const DAMAGE_PRESENTATION_TIMING={armorEnter:100,armorHold:550,armorExit:200,complete:500} as const;
 export type DamageView={scope:string;ownerId:string;remaining:number;revealedId:string;canFlip:boolean;decision:boolean;canPlay:boolean;prompt:string};
@@ -47,7 +48,7 @@ export function damageView(match:MatchState|null|undefined,viewerId?:string):Dam
       flip?"Waiting for "+name+"'s Flip decision.":"Waiting for "+name+" to flip damage cards."};
 }
 export function damageAdjacent(before:MatchState,after:MatchState){
-  return before.id===after.id&&before.gameNumber===after.gameNumber&&before.turn===after.turn&&after.version===before.version+1;
+  return before.turn===after.turn&&presentationContinuity(before,after)==="adjacent";
 }
 /** The rules counter records actual capped Armor absorption independently of
  * card consumption, Stop effects, and unrelated changes to pending damage. */

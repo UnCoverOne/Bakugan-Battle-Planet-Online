@@ -1,0 +1,237 @@
+/* Shared Live, Training and Replay presentation selectors.
+ * Component-local geometry and rendering belong in CSS modules.
+ * This is the single global battlefield presentation stylesheet. */
+
+:root {
+  --bbp-action-tooltip-layer: 20018;
+  --bbp-card-preview-layer: 20120;
+}
+
+/* Enlarged card previews remain readable above contextual action guidance. */
+[data-card-preview-side] {
+  z-index: var(--bbp-card-preview-layer) !important;
+}
+
+
+/* Keep the transformed battlefield on one composited paint island. Browser zoom
+   otherwise repeatedly promotes and demotes the SVG, card, and HUD layers. */
+[data-gameplay-surface="true"] {
+  isolation: isolate;
+  contain: layout paint style;
+  backface-visibility: hidden;
+  transform-style: flat;
+}
+
+[data-gameplay-surface="true"] img,
+[data-gameplay-surface="true"] svg,
+[data-card-preview-side] img {
+  backface-visibility: hidden;
+}
+
+/* ViewportStabilityGuard applies this only for the short burst of resize events
+   emitted by browser zoom. Layout still updates, but decorative transitions and
+   animations cannot restart on every intermediate zoom value. */
+html[data-viewport-changing="true"] [data-gameplay-surface="true"] *,
+html[data-viewport-changing="true"] [data-zone-kind="hand"] *,
+html[data-viewport-changing="true"] [aria-label="BakuCores in the Hide Matrix"] *,
+html[data-viewport-changing="true"] [data-batch-presentation] *,
+html[data-viewport-changing="true"] [data-card-preview-side] {
+  transition: none !important;
+  animation-play-state: paused !important;
+}
+
+[data-zone-id="player-energy"][data-payment-state] .energyIndicator,
+[data-zone-id="player-energy"][data-payment-state] strong[aria-label$="available Energy"] {
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    filter 120ms ease,
+    box-shadow 120ms ease;
+}
+
+[data-zone-id="player-energy"][data-payment-state="ready"] .energyIndicator,
+[data-zone-id="player-energy"][data-payment-state="ready"] strong[aria-label$="available Energy"] {
+  border-color: rgba(255, 255, 255, 1) !important;
+  color: #fff !important;
+  box-shadow:
+    0 0 0.18rem rgba(255, 255, 255, 0.96),
+    0 0 0.72rem rgba(255, 255, 255, 0.68),
+    inset 0 0 0.35rem rgba(255, 255, 255, 0.16) !important;
+}
+
+[data-zone-id="player-energy"][data-payment-state="auto-tap"] .energyIndicator,
+[data-zone-id="player-energy"][data-payment-state="auto-tap"] strong[aria-label$="available Energy"] {
+  border-color: rgba(255, 214, 69, 1) !important;
+  color: #ffe36b !important;
+  box-shadow:
+    0 0 0.18rem rgba(255, 221, 89, 0.98),
+    0 0 0.82rem rgba(255, 192, 32, 0.74),
+    inset 0 0 0.35rem rgba(255, 213, 68, 0.18) !important;
+}
+
+[data-zone-id="player-energy"][data-payment-state="insufficient"] .energyIndicator,
+[data-zone-id="player-energy"][data-payment-state="insufficient"] strong[aria-label$="available Energy"] {
+  border-color: rgba(255, 68, 68, 1) !important;
+  color: #ff6868 !important;
+  box-shadow:
+    0 0 0.18rem rgba(255, 61, 61, 0.96),
+    0 0 0.82rem rgba(219, 20, 30, 0.78),
+    inset 0 0 0.35rem rgba(255, 45, 45, 0.18) !important;
+}
+
+[data-zone-id="player-energy"] [data-auto-tap-needed="true"] {
+  z-index: 95 !important;
+  filter:
+    drop-shadow(0 0 0.18rem rgba(255, 244, 164, 1))
+    drop-shadow(0 0 0.62rem rgba(255, 205, 43, 0.94))
+    drop-shadow(0 0.35rem 0.45rem rgba(0, 0, 0, 0.62)) !important;
+  animation: bbp-energy-needed 720ms ease-in-out infinite alternate;
+}
+
+[role="alertdialog"][aria-label="Action unavailable"] {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 20340;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: min(30rem, calc(100vw - 2rem));
+  padding: 0.9rem 1rem;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(255, 91, 80, 0.98);
+  clip-path: polygon(0.65rem 0, 100% 0, 100% calc(100% - 0.65rem), calc(100% - 0.65rem) 100%, 0 100%, 0 0.65rem);
+  background:
+    linear-gradient(135deg, rgba(143, 18, 26, 0.32), transparent 48%),
+    rgba(14, 7, 10, 0.99);
+  color: #fff;
+  box-shadow:
+    0 1rem 2.8rem rgba(0, 0, 0, 0.78),
+    0 0 1rem rgba(255, 50, 43, 0.3);
+}
+
+[role="alertdialog"][aria-label="Action unavailable"] strong {
+  display: block;
+  margin-bottom: 0.18rem;
+  color: #ff665a;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 950;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+[role="alertdialog"][aria-label="Action unavailable"] p {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+[role="alertdialog"][aria-label="Action unavailable"] button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+  font-size: 1.35rem;
+  cursor: pointer;
+}
+
+@keyframes bbp-energy-needed {
+  from { filter: drop-shadow(0 0 0.12rem rgba(255, 244, 164, 0.86)) drop-shadow(0 0 0.38rem rgba(255, 205, 43, 0.7)); }
+  to { filter: drop-shadow(0 0 0.24rem rgba(255, 255, 218, 1)) drop-shadow(0 0 0.86rem rgba(255, 195, 25, 1)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-zone-id="player-energy"] [data-auto-tap-needed="true"] {
+    animation: none;
+  }
+}
+
+[data-zone-kind="discard-browser"] figure {
+  overflow: hidden;
+}
+
+/* The Character zone clips its card artwork, so an outer box-shadow on that
+   clipped element cannot produce a reliable halo. Draw the active halo on the
+   unclipped Character slot instead, sized only to the card row. Character-card
+   presentation layers are local to this isolated slot: Evo artwork sits below
+   persistent status UI such as the OPEN indicator. */
+[data-character-slot] {
+  --active-character-edge: rgba(255, 255, 255, 0.8);
+  --active-character-glow: rgba(255, 255, 255, 0.34);
+  --character-evo-layer: 120;
+  --character-status-layer: 130;
+  isolation: isolate;
+}
+
+[data-character-slot]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
+}
+
+[data-character-slot] [data-zone-kind="character-card"] {
+  position: relative;
+  z-index: 2;
+}
+
+[data-character-slot][data-character-active="true"]::after {
+  border-color: var(--active-character-edge);
+  box-shadow:
+    0 0 0 1px var(--active-character-edge),
+    0 0 0.52rem 0.08rem var(--active-character-glow),
+    0 0 1.18rem 0.2rem var(--active-character-glow);
+  opacity: 1;
+}
+
+[data-character-slot][data-character-active="true"][data-faction="Pyrus"] {
+  --active-character-edge: rgba(255, 119, 78, 0.92);
+  --active-character-glow: rgba(237, 55, 38, 0.38);
+}
+
+[data-character-slot][data-character-active="true"][data-faction="Aquos"] {
+  --active-character-edge: rgba(94, 197, 255, 0.94);
+  --active-character-glow: rgba(24, 128, 255, 0.4);
+}
+
+[data-character-slot][data-character-active="true"][data-faction="Darkus"] {
+  --active-character-edge: rgba(198, 120, 255, 0.92);
+  --active-character-glow: rgba(132, 52, 220, 0.42);
+}
+
+[data-character-slot][data-character-active="true"][data-faction="Haos"] {
+  --active-character-edge: rgba(189, 232, 255, 0.96);
+  --active-character-glow: rgba(92, 188, 255, 0.4);
+}
+
+[data-character-slot][data-character-active="true"][data-faction="Ventus"] {
+  --active-character-edge: rgba(118, 235, 134, 0.93);
+  --active-character-glow: rgba(38, 179, 91, 0.4);
+}
+
+[data-character-slot][data-character-active="true"][data-faction="Aurelus"] {
+  --active-character-edge: rgba(255, 216, 105, 0.94);
+  --active-character-glow: rgba(212, 153, 34, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-character-slot]::after {
+    transition: none;
+  }
+}
