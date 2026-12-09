@@ -73,9 +73,10 @@ test("viewport invalidation distinguishes geometry changes from incidental brows
  assert.equal(meaningfulViewportChange(base,{...base,scale:1.05}),true);
 });
 test("a presentation created while Replay is paused does not advance until resumed",()=>{
- const {runtime,advance}=fixture();const progress:number[]=[];
+ const {runtime,advance}=fixture();const progress:number[]=[];const settled:string[]=[];
  runtime.configure(1,true);
- runtime.schedule({id:"paused",resource:"card",duration:100,onFrame:value=>progress.push(value)});
- advance(150);assert.ok(progress.every(value=>value===0));
- runtime.configure(1,false);advance(100);assert.equal(progress.at(-1),1);
+ runtime.schedule({id:"paused",resource:"card",duration:100,onFrame:value=>progress.push(value),onSettle:reason=>settled.push(reason)});
+ advance(150);assert.ok(progress.every(value=>value===0));assert.equal(settled.length,0);
+ runtime.configure(1,false);advance(50);assert.equal(progress.at(-1),.5);
+ advance(50);assert.deepEqual(settled,["complete"]);assert.equal(runtime.active,false);
 });
