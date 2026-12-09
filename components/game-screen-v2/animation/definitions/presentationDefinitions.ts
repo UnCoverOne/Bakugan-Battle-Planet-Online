@@ -4,11 +4,16 @@ import {CORE_PLACEMENT_MOTION} from "../../corePlacementState";
 import type {CorePlacementMovement} from "../../corePlacementMovements";
 import {cardResourceKey,coreCellResourceKey} from "../core/resourceKeys";
 import {alternateWinDefinitions} from "../../alternateWinPresentation";
+import {rollPresentationDuration} from "../../bakuCorePresentationState";
+import {FOCUS_FADE_OUT_MS} from "../../gameplayFocusState";
+import {DAMAGE_PRESENTATION_TIMING as DAMAGE} from "../../damagePresentationState";
+import {PROGRESSION_TIMING as PROGRESSION,PROGRESSION_RESOURCES,announcementPlan} from "../../progressionPresentationState";
+import {TIE_BREAK_MOTION as TIE} from "../../tieBreakPresentationState";
 import type {PresentationEvent,PresentationEventKind} from "../events/presentationEvents";
 
 type Renderer=Pick<MotionTask,"acquire"|"onFrame"|"onSettle">;
 export type PresentationPlan=Omit<MotionTask,keyof Renderer>&{focusReleaseBeforeEnd?:number};
-export type PresentationOptions={reduced:boolean};
+export type PresentationOptions={reduced:boolean;elapsed?:number};
 export type PresentationDefinition<K extends PresentationEventKind>={
   readonly event:K;
   plan(event:PresentationEvent<K>,options:PresentationOptions):PresentationPlan|null;
@@ -54,6 +59,55 @@ export const targetObservationDefinition:PresentationDefinition<"targets-observe
   event:"targets-observed",
   plan:event=>({id:event.id,resource:"gameplay:target-observation",duration:650,policy:"replace"}),
 };
+/** Specialised definitions own scheduling policy; renderers own only poses and geometry. */
+export const rollDefinition:PresentationDefinition<"roll-resolved">={
+  event:"roll-resolved",
+  plan:(event,{reduced,elapsed=0})=>{
+    const duration=rollPresentationDuration(event.payload.cells,reduced)-elapsed;
+    return duration>0?{id:event.id,resource:"battle:roll",resources:event.payload.resources,policy:"replace",duration,essential:true,blocking:true}:null;
+  },
+};
+export const coinDefinition:PresentationDefinition<"coin-flip">={
+  event:"coin-flip",
+  plan:(event,{reduced,elapsed=0})=>{
+    const duration=event.payload.duration-elapsed;
+    return duration>0?{id:event.id,resource:"gameplay:coin-flip",policy:"replace",duration,essential:true,blocking:true,focus:"standard",focusReleaseBeforeEnd:reduced?0:FOCUS_FADE_OUT_MS}:null;
+  },
+};
+export function tieBreakTimeline(outcome:"waiting"|"equal"|"resolved",arrival:number,announce:boolean,animate:boolean,remaining:number,adjacent:boolean){
+  const hold=TIE.emphasis+(outcome==="equal"?TIE.equalHold:TIE.victorHold);
+  const ideal=outcome==="waiting"?Math.max(arrival>0?arrival+TIE.cost:0,announce?TIE.announcement:0):arrival+hold+(animate?TIE.departure:0);
+  const end=outcome==="resolved"&&!adjacent&&Number.isFinite(remaining)?remaining:Math.min(ideal,remaining);
+  const depart=outcome==="waiting"?Infinity:Math.max(0,end-(animate?TIE.departure:0));
+  return {end,depart,arrival:Math.min(arrival,depart)};
+}
+export function tieBreakDefinition(duration:number):PresentationDefinition<"tie-break">{
+  return {event:"tie-break",plan:event=>duration>0?{id:event.id,resource:"gameplay:tie-break",policy:"replace",duration,essential:true,blocking:true}:null};
+}
+export function tieBreakSceneDefinition(id:string):PresentationDefinition<"tie-break">{
+  return {event:"tie-break",plan:event=>({id,resource:"gameplay:tie-break:scene",resources:event.payload.cardIds.map(cardId=>cardResourceKey(event.matchId,cardId)),duration:null,essential:true,policy:"replace"})};
+}
+const ARMOR_DURATION=DAMAGE.armorEnter+DAMAGE.armorHold+DAMAGE.armorExit;
+export const armorDefinition:PresentationDefinition<"armor-applied">={
+  event:"armor-applied",plan:event=>({id:event.id,resource:"damage:armor",duration:ARMOR_DURATION,policy:"replace"}),
+};
+export const damageCompletionDefinition:PresentationDefinition<"damage-completed">={
+  event:"damage-completed",plan:event=>({id:event.id,resource:"damage:completion",duration:event.payload.armor?ARMOR_DURATION:DAMAGE.complete,policy:"replace"}),
+};
+export const BATCH_LAYOUT_MS=180;
+export const batchTerminalDefinition:PresentationDefinition<"batch-terminal">={
+  event:"batch-terminal",plan:(event,{reduced})=>({id:event.id,resource:"batch-exit:"+event.matchId+":"+event.gameNumber+":"+event.payload.effectId,duration:reduced?100:420,policy:"replace"}),
+};
+type ProgressionChannel=keyof typeof PROGRESSION_RESOURCES;
+export function progressionDefinition(channel:ProgressionChannel,from=0,wait=0):PresentationDefinition<"progression">{
+  return {event:"progression",plan:(event,{reduced})=>{
+    const scope=event.payload.transition.scope;
+    if(channel==="hud"&&reduced||channel==="announcement"&&scope==="step")return null;
+    const announcement=channel==="announcement"&&scope!=="step"?announcementPlan(scope,from,reduced):null;
+    const duration=announcement?announcement.wait+announcement.duration:channel==="hud"?PROGRESSION.consolidate+PROGRESSION.hud:wait+PROGRESSION.acquire+PROGRESSION.targetHold+PROGRESSION.release;
+    return {id:event.id+":"+channel,resource:PROGRESSION_RESOURCES[channel],duration,policy:"replace"};
+  }};
+}
 /** Typed dispatch is a direct function call, not a second scheduler or bus.
  * Geometry and renderer callbacks stay with the visual consumer. */
 export function dispatchPresentation<K extends PresentationEventKind>(runtime:MotionRuntime,definition:PresentationDefinition<K>,event:PresentationEvent<NoInfer<K>>,options:PresentationOptions,renderer:Renderer):PresentationCancel{

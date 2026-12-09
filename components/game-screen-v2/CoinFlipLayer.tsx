@@ -5,8 +5,10 @@ import {useReducedMotion} from "../application/useReducedMotion";
 import type {CoinFlip, MatchState} from "../../lib/game";
 import {GameplayFocusLayer} from "./GameplayFocusLayer";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
-import {FOCUS_FADE_OUT_MS} from "./gameplayFocusState";
-import {COIN_FACES, COIN_FLIP_ANIMATION_MS, coinFlipDuration, coinFlipPose, liveCoinElapsed, openingCoinAssignments} from "./coinFlipPresentationState";
+import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
+import type {PresentationEvent} from "./animation/events/presentationEvents";
+import {coinDefinition,dispatchPresentation} from "./animation/definitions/presentationDefinitions";
+import {COIN_FACES, COIN_FLIP_ANIMATION_MS, coinFlipPose, liveCoinElapsed, openingCoinAssignments} from "./coinFlipPresentationState";
 import styles from "./CoinFlipLayer.module.css";
 
 const COIN_FLIP_COMPLETION_RETRY_MS = 900;
@@ -19,19 +21,18 @@ type CoinFlipPresentationProps = {
   completionId: string;
   onComplete?: (id: string) => Promise<void>;
   mode: "live" | "replay";
+  event: PresentationEvent<"coin-flip">|null;
   animateReplay: boolean;
 };
 
-function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onComplete, completionId, mode, animateReplay}: CoinFlipPresentationProps) {
+function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onComplete, completionId, mode, event, animateReplay}: CoinFlipPresentationProps) {
   const runtime = useMotionRuntime();
   const reducedMotion = useReducedMotion();
-  const total = flip ? coinFlipDuration(flip) : 0;
+  const total = event?.payload.duration??0;
   const [initialElapsed] = useState(() => !flip ? 0 : mode === "live" ? liveCoinElapsed(flip, Date.now()) : animateReplay ? 0 : total);
   const elapsed = useRef(initialElapsed);
   const coin = useRef<HTMLDivElement>(null);
-  const sequence = useRef(0);
   const [revealed, setRevealed] = useState(() => !flip || reducedMotion || initialElapsed >= COIN_FLIP_ANIMATION_MS);
-  const releaseFocus=useRef<(()=>void)|null>(null);
   const [completionError, setCompletionError] = useState(false);
   const result = flip ? COIN_FACES[flip.result] : undefined;
   const flipResult = flip?.result;
@@ -39,7 +40,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
   // MotionRuntime owns the toss AND result hold. Wall time is only a live
   // reconnect seed; recorded timestamps never drive replay presentation.
   useLayoutEffect(() => {
-    if (!flipResult) return;
+    if (!flipResult||!event) return;
     let disposed = false;
     const start = elapsed.current;
     const paint = (time: number, settle = false) => {
@@ -47,28 +48,18 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
       const pose = coinFlipPose(flipResult, time, reducedMotion || settle);
       if (coin.current) coin.current.style.transform = pose.transform;
       if (pose.revealed) setRevealed(true);
-      // Spend the final portion of the result hold fading the scrim, so the
-      // opening scene can hand over to placement without abruptly cutting it.
-      if (time >= total - (reducedMotion ? 0 : FOCUS_FADE_OUT_MS)) releaseFocus.current?.();
     };
-    if (start >= total || document.hidden) { paint(total, true); releaseFocus.current?.(); return; }
+    if (start >= total || document.hidden) { paint(total, true); return; }
     paint(start);
-    const cancel = runtime.schedule({
-      id: "coin:" + completionId + ":" + ++sequence.current,
-      resource: "gameplay:coin-flip",
-      duration: total - start,
-      essential: true,
-      blocking: true,
-      acquire:scope=>{const release=scope.focus("standard");releaseFocus.current=release;scope.own(()=>{if(releaseFocus.current===release)releaseFocus.current=null;});},
+    const cancel = dispatchPresentation(runtime,coinDefinition,event,{reduced:reducedMotion,elapsed:start},{
       onFrame: progress => paint(start + progress * (total - start)),
       onSettle: () => {
         if (disposed) return;
         paint(total, true);
-        releaseFocus.current?.();
       },
     });
     return () => { disposed = true; cancel(); };
-  }, [runtime, completionId, flipResult, total, reducedMotion, mode]);
+  }, [runtime, event, flipResult, total, reducedMotion]);
 
   // This is a rules-liveness acknowledgement, NOT a visual animation clock.
   // Never run it in replay or send a command before the authoritative deadline.
@@ -147,9 +138,9 @@ export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlace
   const opening = match?.phase === "startingPlayer";
   const flip = opening ? match?.startingPlayerCoinFlip : match?.pendingCoinFlip;
   const key = match && match.phase !== "result" ? (opening ? flip?.id ?? match.id : flip?.id ?? "") : "";
-  const previousKey = useRef<string | null>(null);
-  const animateReplay = mode === "replay" && previousKey.current !== null && previousKey.current !== key;
-  useLayoutEffect(() => { previousKey.current = key; }, [key]);
+  const transition=usePresentationTransition();
+  const event=transition.coin;
+  const animateReplay=mode==="replay"&&Boolean(event&&transition.events.some(candidate=>candidate.kind==="coin-flip"&&candidate.id===event.id));
   if (!match || !key) return null;
   const actorId = playerId ?? match.players[0]?.id;
 
@@ -167,6 +158,7 @@ export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlace
         onComplete={onBeginPlacement}
         completionId={key}
         mode={mode}
+        event={event}
         animateReplay={animateReplay}
       />
     );
@@ -183,6 +175,7 @@ export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlace
       onComplete={pending.controllerId === actorId ? onCompleteCoinFlip : undefined}
       completionId={pending.id}
       mode={mode}
+      event={event}
       animateReplay={animateReplay}
     />
   );
