@@ -5,7 +5,7 @@ import {alternateWinDefinitions} from "../../alternateWinPresentation";
 import type {PresentationEvent,PresentationEventKind} from "../events/presentationEvents";
 
 type Renderer=Pick<MotionTask,"acquire"|"onFrame"|"onSettle">;
-export type PresentationPlan=Omit<MotionTask,keyof Renderer>;
+export type PresentationPlan=Omit<MotionTask,keyof Renderer>&{focusReleaseBeforeEnd?:number};
 export type PresentationOptions={reduced:boolean};
 export type PresentationDefinition<K extends PresentationEventKind>={
   readonly event:K;
@@ -35,14 +35,25 @@ export const alternateWinDefinition:PresentationDefinition<"alternate-win">={
   plan:(event,{reduced})=>{
     const definition=alternateWinDefinitions.find(d=>d.id===event.payload.definitionId);
     if(!definition)return null;
-    return {id:"alternate-win:"+event.id,resource:"gameplay:alternate-win",resources:event.payload.cards.flatMap(c=>c.card?[cardResourceKey(event.matchId,c.card.id)]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true};
+    return {id:"alternate-win:"+event.id,resource:"gameplay:alternate-win",resources:event.payload.cards.flatMap(c=>c.card?[cardResourceKey(event.matchId,c.card.id)]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,focus:"strong",focusReleaseBeforeEnd:reduced?0:200};
   },
+};
+export const targetObservationDefinition:PresentationDefinition<"targets-observed">={
+  event:"targets-observed",
+  plan:event=>({id:event.id,resource:"gameplay:target-observation",duration:650,policy:"replace"}),
 };
 /** Typed dispatch is a direct function call, not a second scheduler or bus.
  * Geometry and renderer callbacks stay with the visual consumer. */
-export function dispatchPresentation<K extends PresentationEventKind>(runtime:MotionRuntime,definition:PresentationDefinition<K>,event:PresentationEvent<K>,options:PresentationOptions,renderer:Renderer):PresentationCancel{
+export function dispatchPresentation<K extends PresentationEventKind>(runtime:MotionRuntime,definition:PresentationDefinition<K>,event:PresentationEvent<NoInfer<K>>,options:PresentationOptions,renderer:Renderer):PresentationCancel{
   if(definition.event!==event.kind){renderer.onSettle?.("failed");return ()=>{};}
-  const plan=definition.plan(event,options);
+  let plan:PresentationPlan|null;
+  try{plan=definition.plan(event,options);}catch{renderer.onSettle?.("failed");return ()=>{};}
   if(!plan){renderer.onSettle?.("cancelled");return ()=>{};}
-  return runtime.schedule({...plan,id:runtime.nextId(plan.id),...renderer});
+  const {focusReleaseBeforeEnd=0,focus,...task}=plan;
+  if(!focus||!focusReleaseBeforeEnd||task.duration===null)return runtime.schedule({...task,focus,id:runtime.nextId(task.id),...renderer});
+  const releaseAt=Math.max(0,task.duration-focusReleaseBeforeEnd),duration=task.duration;
+  let releaseFocus:(()=>void)|undefined;
+  return runtime.schedule({...task,id:runtime.nextId(task.id),acquire:scope=>{
+    releaseFocus=scope.focus(focus);return renderer.acquire?.(scope);
+  },onFrame:progress=>{if(progress*duration>=releaseAt){releaseFocus?.();releaseFocus=undefined;}renderer.onFrame(progress);},onSettle:renderer.onSettle});
 }

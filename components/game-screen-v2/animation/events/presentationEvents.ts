@@ -13,6 +13,8 @@ import {cardMovements,type CardMovement} from "./cardMovement";
 
 /** No raw engine payload, private state, or unprojected card may cross this boundary.
  * Physical movement adapters are responsible for face visibility and redaction. */
+export type ObservedTarget={kind:"effect"|"card"|"core";id:string;key:string};
+export type TargetObservation={effectId:string;sourceCardId:string;targets:readonly ObservedTarget[]};
 type EventPayloads={
   "card-movement":{movement:CardMovement};
   "core-movement":{movement:CorePlacementMovement};
@@ -24,10 +26,12 @@ type EventPayloads={
   "progression":{transition:TurnTransition};
   "priority-changed":{playerId:string};
   "damage-changed":{ownerId:string;previous:number;remaining:number};
+  "damage-revealed":{ownerId:string;cardId:string};
   "armor-applied":{ownerId:string;amount:number};
   "batch-added":{effectId:string};
   "batch-terminal":{effectId:string;status:"resolved"|"negated"};
-  "decision-changed":{previousId:string;currentId:string};
+  "decision-changed":{decision:"card-choice"|"reroll"|"trigger-order";previousId:string;currentId:string};
+  "targets-observed":{observations:readonly TargetObservation[]};
   "coin-flip":{flipId:string;result:CoinFlipResult;opening:boolean};
   "tie-break":{key:string;outcome:"waiting"|"equal"|"resolved";cardIds:readonly string[];winnerId?:string};
   "game-ended":{winnerId:string;outcome:"winner"|"draw"|"cancelled"|"abandoned"|"unknown"};
@@ -103,8 +107,18 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
   for(const departure of batchDepartures(batchSnapshot(previous),batchSnapshot(current),options.mode)){
     if(batchEffectIsPublic(departure.effect))emit("batch-terminal",departure.id,{effectId:departure.id,status:departure.status});
   }
-  const previousId=previous.pendingChoice?.id??"",currentId=current.pendingChoice?.id??"";
-  if(previousId!==currentId)emit("decision-changed",currentId||previousId,{previousId,currentId});
+  const decision=(kind:EventPayloads["decision-changed"]["decision"],previousId:string,currentId:string)=>{
+    if(previousId!==currentId)emit("decision-changed",kind+":"+(currentId||previousId),{decision:kind,previousId,currentId});
+  };
+  decision("card-choice",previous.pendingChoice?.id??"",current.pendingChoice?.id??"");
+  decision("reroll",previous.pendingReroll?.id??"",current.pendingReroll?.id??"");
+  // Only trigger-order request identity is public; no pending choices or answers.
+  const priorOrders=new Set((previous.triggerOrders??[]).filter(o=>!o.orderedIds).map(o=>o.id));
+  const nextOrders=new Set((current.triggerOrders??[]).filter(o=>!o.orderedIds).map(o=>o.id));
+  for(const id of priorOrders)if(!nextOrders.has(id))decision("trigger-order",id,"");
+  for(const id of nextOrders)if(!priorOrders.has(id))decision("trigger-order","",id);
+  if(current.revealedFlip?.id&&current.revealedFlip.id!==previous.revealedFlip?.id&&current.pendingLoser&&current.revealedFlip.catalogId!=="hidden")
+    emit("damage-revealed",current.revealedFlip.id,{ownerId:current.pendingLoser,cardId:current.revealedFlip.id});
   const opening=current.phase==="startingPlayer",flip=opening?current.startingPlayerCoinFlip:current.pendingCoinFlip;
   const previousFlip=previous.phase==="startingPlayer"?previous.startingPlayerCoinFlip:previous.pendingCoinFlip;
   if(flip&&current.phase!=="result"&&flip.id!==previousFlip?.id)emit("coin-flip",flip.id,{flipId:flip.id,result:flip.result,opening});
@@ -118,6 +132,26 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
   }
   if(isCompletedSeriesResult(current)&&!isCompletedSeriesResult(previous))emit("series-completed",current.id,{winnerId:current.seriesEnd?.winnerId??current.winner});
   const oldLogs=new Set((previous.log??[]).map(entry=>entry.id));
-  for(const entry of current.log??[])if(!oldLogs.has(entry.id)&&String(entry.kind)==="chat")emit("chat",entry.id,{entryId:entry.id});
+  const observations:TargetObservation[]=[];
+  for(const entry of current.log??[]){
+    if(oldLogs.has(entry.id))continue;
+    if(String(entry.kind)==="chat")emit("chat",entry.id,{entryId:entry.id});
+    const interaction=entry.interaction;
+    if(!interaction||interaction.status!=="pending"||interaction.source.catalogId==="hidden"||!interaction.source.art||interaction.source.art.includes("/card-back.png"))continue;
+    const targets:ObservedTarget[]=[];
+    for(const target of interaction.targets){
+      if(target.relation!=="target")continue;
+      if(target.kind==="card"){
+        if(target.card.catalogId==="hidden"||!target.card.art||target.card.art.includes("/card-back.png"))continue;
+        targets.push(target.key.startsWith("effect:")?{kind:"effect",id:target.key.slice(7),key:target.key}:{kind:"card",id:target.card.id,key:target.key});
+      }else{
+        if(target.core.catalogId==="hidden"||!target.core.art||target.core.art.includes("/core-backs/"))continue;
+        const placement=current.placements.find(p=>p.core.id===target.core.id&&(p.revealed||p.attachedTo));
+        if(placement)targets.push({kind:"core",id:placement.cell,key:target.key});
+      }
+    }
+    if(targets.length)observations.push({effectId:interaction.effectId,sourceCardId:interaction.source.id,targets});
+  }
+  if(observations.length)emit("targets-observed","targets",{observations});
   return result;
 }

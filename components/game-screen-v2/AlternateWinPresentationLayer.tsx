@@ -43,9 +43,8 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
    const offset=replay?root.getBoundingClientRect():{left:0,top:0};
    const snapshot={key,cards,origins:anchors.map(a=>a?.rect??null),board:bounds,offset,winner:current.players.find(p=>p.id===current.winner)?.name??"Winning Brawler"};
    let disposed=false;
-   let releaseFocus:(()=>void)|undefined;
-   const cancel=dispatchPresentation(runtime,alternateWinDefinition,event,{reduced},{acquire:scope=>{releaseFocus=scope.focus("strong");for(const anchor of anchors)scope.hide(anchor?.element??null);},
-     onFrame:p=>{if(!reduced&&p*definition.duration>=definition.duration-200)releaseFocus?.();if(!disposed)setScene({...snapshot,elapsed:reduced?2800:p*definition.duration});},
+   const cancel=dispatchPresentation(runtime,alternateWinDefinition,event,{reduced},{acquire:scope=>{for(const anchor of anchors)scope.hide(anchor?.element??null);},
+     onFrame:p=>{if(!disposed)setScene({...snapshot,elapsed:reduced?2800:p*definition.duration});},
      onSettle:()=>{if(!disposed)settle();}
    });
    cancelRef.current=cancel;

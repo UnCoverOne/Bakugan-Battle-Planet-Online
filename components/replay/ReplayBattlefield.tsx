@@ -53,13 +53,13 @@ export function ReplayBattlefield({
      
      
     >
-      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} playbackRate={playbackRate}/>
+      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot}/>
     </BakuCorePresentationProvider>
     </GameplayAnimationProvider>
   );
 }
 
-function ReplayBoardContent({match,playerId,portalRoot,playbackRate}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"playbackRate">){
+function ReplayBoardContent({match,playerId,portalRoot}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot">){
   const {rollPresentationPending}=useBakuCorePresentation();
   const damage=useDamagePresentation(match,playerId);
   const placement=useCorePlacement(match,playerId,{enabled:false,readOnly:true});
@@ -90,7 +90,7 @@ function ReplayBoardContent({match,playerId,portalRoot,playbackRate}:Pick<Replay
         match={match}
         playerId={playerId}
         presentationMode="replay"
-        playbackRate={playbackRate}
+        portalRoot={portalRoot}
       />
       <AlternateWinPresentationLayer
         match={match}
