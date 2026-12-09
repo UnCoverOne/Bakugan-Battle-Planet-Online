@@ -35,7 +35,7 @@ export function cardMovementTiming(movement:CardMovement){
 /** Absolute milestones are rebased only for a live resumed sequence; past cues
  * are discarded, not replayed. A paused replay uses the same logical clock. */
 function remainingCues(cues:readonly TimedCue[],elapsed:number,duration:number){
-  return cues.filter(cue=>cue.at>=elapsed&&cue.at<elapsed+duration).map(cue=>({...cue,at:cue.at-elapsed}));
+  return cues.filter(cue=>cue.at>=elapsed&&cue.at<elapsed+duration).map(cue=>({...cue,key:cue.key??cue.sound,at:cue.at-elapsed}));
 }
 const cue=(sound:SoundName|null,at=0):TimedCue[]=>sound?[{at,sound}]:[];
 export const cardMovementDefinition:PresentationDefinition<"card-movement">={
@@ -61,7 +61,7 @@ export const alternateWinDefinition:PresentationDefinition<"alternate-win">={
   plan:(event,{reduced})=>{
     const definition=alternateWinDefinitions.find(d=>d.id===event.payload.definitionId);
     if(!definition)return null;
-    return {id:"alternate-win:"+event.id,resource:"gameplay:alternate-win",resources:event.payload.cards.flatMap(c=>c.cardId?[cardResourceKey(event.matchId,c.cardId)]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,focus:"strong",focusReleaseBeforeEnd:reduced?0:200,cues:reduced?cue("alternate-victory"):definition.cues};
+    return {id:"alternate-win:"+event.id,resource:"gameplay:alternate-win",resources:event.payload.cards.flatMap(c=>c.cardId?[cardResourceKey(event.matchId,c.cardId)]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,focus:"strong",focusReleaseBeforeEnd:reduced?0:200,cues:reduced?[{at:0,sound:"alternate-victory",key:"alternate-victory"}]:definition.cues.map(cue=>({...cue,key:cue.key??cue.sound}))};
   },
 };
 export const targetObservationDefinition:PresentationDefinition<"targets-observed">={

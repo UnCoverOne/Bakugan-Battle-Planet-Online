@@ -183,7 +183,7 @@ export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlace
       completionId={pending.id}
       mode={mode}
       event={event}
-        fresh={fresh}
+      fresh={fresh}
       animateReplay={animateReplay}
     />
   );

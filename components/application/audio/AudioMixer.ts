@@ -2,10 +2,9 @@ import {normalizeAppSettings} from "../../../lib/settings-preferences";
 import {SOUND_LIBRARY,type SoundBus,type SoundName,type Tone} from "./soundLibrary";
 
 export type PresentationAudio={play:(name:SoundName,group:string,rate:number)=>void;stop:(group:string)=>void;stopAll:()=>void};
-export const SILENT_AUDIO:PresentationAudio={play:()=>{},stop:()=>{},stopAll:()=>{}};
 type Bus=SoundBus|"music";
 type Mix=Record<Bus|"master",number>;
-type Graph={context:AudioContext;master:GainNode;buses:Record<Bus,GainNode>;noise:AudioBuffer|null};
+type Graph={context:AudioContext;master:GainNode;limiter:DynamicsCompressorNode;buses:Record<Bus,GainNode>;noise:AudioBuffer|null};
 type Voice={owner:symbol;group:string;bus:SoundBus;priority:number;stop:()=>void};
 const buses:Bus[]=["interface","battlefield","sequence","alert","music"];
 export const MAX_EFFECT_VOICES=12;
@@ -35,10 +34,11 @@ export class AudioMixer{
    let context:AudioContext|null=null;
    try{
      context=this.createContext();if(!context)return null;
-     const master=context.createGain(),channels={} as Record<Bus,GainNode>;
-     master.gain.value=this.mix.master;master.connect(context.destination);
-     for(const bus of buses){const gain=context.createGain();gain.gain.value=this.mix[bus];gain.connect(master);channels[bus]=gain;}
-     this.value={context,master,buses:channels,noise:null};return this.value;
+     const master=context.createGain(),limiter=context.createDynamicsCompressor(),channels={} as Record<Bus,GainNode>;
+     limiter.threshold.value=-5;limiter.knee.value=6;limiter.ratio.value=12;limiter.attack.value=.003;limiter.release.value=.15;
+     master.gain.value=this.mix.master;limiter.connect(master);master.connect(context.destination);
+     for(const bus of buses){const gain=context.createGain();gain.gain.value=this.mix[bus];gain.connect(limiter);channels[bus]=gain;}
+     this.value={context,master,limiter,buses:channels,noise:null};return this.value;
    }catch{if(context)void context.close().catch(()=>{});return null;}
  }
  configure(settings:unknown){
@@ -59,7 +59,9 @@ export class AudioMixer{
  }
  unlock(){
    if(this.hidden)return;
+   const notify=!this.unlocked||this.value?.context.state!=="running";
    this.unlocked=true;this.resume();
+   if(!notify)return;
    for(const listener of [...this.unlockListeners]){try{listener();}catch{/* optional transport */}}
  }
  setHidden(hidden:boolean){
@@ -100,18 +102,17 @@ export class AudioMixer{
      const start=ctx.currentTime;
      for(const layer of profile.layers as readonly Tone[]){
        const at=start+(layer.at??0)/speed,length=layer.length/speed,attack=Math.min(length*.5,(layer.attack??.006)/speed);
-       let source:AudioScheduledSourceNode;
-       if(layer.wave==="noise"){
-         const sample=ctx.createBufferSource();sample.buffer=this.noiseBuffer(graph);sample.loop=true;sample.playbackRate.value=speed;source=sample;
-         const filter=ctx.createBiquadFilter();filter.type="lowpass";filter.frequency.value=layer.filter??2000;source.connect(filter);nodes.push(filter);
-         const gain=ctx.createGain();filter.connect(gain);nodes.push(gain);
-         gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(layer.gain,at+attack);gain.gain.exponentialRampToValueAtTime(.0001,at+length);gain.connect(graph.buses[profile.bus]);
-       }else{
-         const oscillator=ctx.createOscillator();oscillator.type=layer.wave;oscillator.frequency.setValueAtTime(layer.from,at);oscillator.frequency.exponentialRampToValueAtTime(layer.to,at+length);source=oscillator;
-         const gain=ctx.createGain();nodes.push(gain);source.connect(gain);gain.connect(graph.buses[profile.bus]);
-         gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(layer.gain,at+attack);gain.gain.exponentialRampToValueAtTime(.0001,at+length);
-       }
+       const source=layer.wave==="noise"?ctx.createBufferSource():ctx.createOscillator();
        sources.push(source);nodes.push(source);remaining++;
+       const gain=ctx.createGain();nodes.push(gain);
+       if(layer.wave==="noise"){
+         const sample=source as AudioBufferSourceNode;sample.buffer=this.noiseBuffer(graph);sample.loop=true;sample.playbackRate.value=speed;
+         const filter=ctx.createBiquadFilter();nodes.push(filter);filter.type="lowpass";filter.frequency.value=layer.filter??2000;
+         sample.connect(filter);filter.connect(gain);
+       }else{
+         const oscillator=source as OscillatorNode;oscillator.type=layer.wave;oscillator.frequency.setValueAtTime(layer.from,at);oscillator.frequency.exponentialRampToValueAtTime(layer.to,at+length);oscillator.connect(gain);
+       }
+       gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(layer.gain,at+attack);gain.gain.exponentialRampToValueAtTime(.0001,at+length);gain.connect(graph.buses[profile.bus]);
        source.onended=()=>{if(--remaining===0)voice.stop();};
        source.start(at);source.stop(at+length+.015);
      }
@@ -119,7 +120,7 @@ export class AudioMixer{
  }
  dispose(){
    for(const voice of [...this.voices])voice.stop();
-   const graph=this.value;this.value=null;this.unlocked=false;this.hidden=false;
-   if(graph){for(const bus of buses)graph.buses[bus].disconnect();graph.master.disconnect();if(graph.context.state!=="closed")void graph.context.close().catch(()=>{});}
+   const graph=this.value;this.value=null;this.unlocked=false;this.hidden=false;this.unlockListeners.clear();
+   if(graph){for(const bus of buses)graph.buses[bus].disconnect();graph.limiter.disconnect();graph.master.disconnect();if(graph.context.state!=="closed")void graph.context.close().catch(()=>{});}
  }
 }

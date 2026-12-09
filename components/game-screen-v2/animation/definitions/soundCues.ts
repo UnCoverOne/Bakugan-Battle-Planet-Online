@@ -4,11 +4,11 @@ import type {CorePlacementMovement} from "../../corePlacementMovements";
 import type {PresentationTransition} from "../events/presentationEvents";
 export function cardMovementSound(movement:CardMovement):SoundName|null{
  if(movement.kind==="rotation")return movement.charged?"charge":null;
- if(movement.kind==="damage-reveal"||movement.from.zone==="deck"&&movement.to.zone==="discard")return "damage";
+ if(movement.kind==="damage-reveal")return "damage";
  if(movement.to.zone==="energy")return "energize";
  if(movement.to.zone==="evo")return "evolve";
  if(movement.to.zone==="hand")return "draw";
- if(movement.to.zone==="discard")return "discard";
+ if(movement.to.zone==="discard")return movement.from.zone==="deck"?"damage":"discard";
  if(["batch","hero","gear"].includes(movement.to.zone))return "card";
  return null;
 }

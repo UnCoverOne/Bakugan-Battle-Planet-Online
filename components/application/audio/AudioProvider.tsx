@@ -16,7 +16,7 @@ export function AudioProvider({children}:{children:ReactNode}){
      const control=event.target.closest("button:not(:disabled),a[href],input[type=checkbox],select,[role=switch]");
      if(!control||control.closest("[aria-disabled=true]"))return;
      if(window.location.pathname==="/play/match"&&!control.closest("dialog[data-settings-menu],dialog[data-match-menu]")&&control.getAttribute("aria-label")!=="Open match menu")return;
-     if(performance.now()-last<65)return;last=performance.now();mixer.unlock();mixer.click();
+     if(performance.now()-last<65)return;last=performance.now();if(!mixer.isUnlocked)mixer.unlock();mixer.click();
    };
    const visibility=()=>mixer.setHidden(document.hidden);
    visibility();

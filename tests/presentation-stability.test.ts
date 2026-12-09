@@ -21,7 +21,7 @@ test("settings split Video and Audio controls while match Settings stays gamepla
   const menu = read("components/game-screen-v2/GameMenuHud.tsx");
   const client = read("components/game-screen-v2/GameplayClient.tsx");
   const fullSettings = read("components/routes/SettingsScreen.tsx");
-  const sound = read("components/game-screen-v2/GameplaySoundLayer.tsx");
+  const sound = read("components/application/audio/AudioMixer.ts");
 
   assert.doesNotMatch(client, /writeGameRoute\("settings"\)/);
   assert.doesNotMatch(menu, /onOpenSettings/);

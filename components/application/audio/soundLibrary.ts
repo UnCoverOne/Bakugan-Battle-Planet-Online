@@ -43,4 +43,4 @@ export const SOUND_LIBRARY={
  "alternate-victory":effect("sequence",5,tone("triangle",392,392,.22,.075),tone("triangle",494,494,.25,.065,.12),tone("triangle",587,784,.48,.075,.24),tone("sine",784,784,.40,.04,.36)),
 } as const satisfies Record<string,SoundProfile>;
 export type SoundName=keyof typeof SOUND_LIBRARY;
-export type TimedCue={at:number;sound:SoundName};
+export type TimedCue={at:number;sound:SoundName;key?:string};

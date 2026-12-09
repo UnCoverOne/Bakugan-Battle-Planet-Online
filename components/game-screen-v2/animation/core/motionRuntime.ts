@@ -18,6 +18,7 @@ export class MotionRuntime{
   private paused=false;
   private rate=1;
   private heard=new Set<string>();
+  private stopAudio(group?:string){try{if(group===undefined)this.audio?.stopAll();else this.audio?.stop(group);}catch{/* audio cannot prevent resource cleanup */}}
   private mutation=0;
   private drawing=false;
   private serial=0;
@@ -69,9 +70,9 @@ export class MotionRuntime{
     this.frame=this.driver.request(this.tick);
     this.watchdog=this.driver.timeout(()=>{this.watchdog=null;this.update(()=>{this.scheduler.advance(this.driver.now());this.draw();});},Math.ceil(this.scheduler.remainingMs+180));
   }
-  configure(rate:number,paused:boolean){this.update(()=>{const now=this.driver.now(),nextRate=playbackRate(rate);if(paused||nextRate!==this.rate)this.audio?.stopAll();this.scheduler.setRate(nextRate,now);this.scheduler.setPaused(paused,now);this.rate=nextRate;this.paused=paused;this.draw();});}
+  configure(rate:number,paused:boolean){this.update(()=>{const now=this.driver.now(),nextRate=playbackRate(rate);if(paused||nextRate!==this.rate)this.stopAudio();this.scheduler.setRate(nextRate,now);this.scheduler.setPaused(paused,now);this.rate=nextRate;this.paused=paused;this.draw();});}
   schedule(task:MotionTask):PresentationCancel{
-    const token=Symbol(task.id),cleanups:(()=>void)[]=[];
+    const token=Symbol(task.id),audioGroup=this.nextId("sound:"+task.id),cleanups:(()=>void)[]=[];
     let started=false,finished=false,nextCue=0;
     const cues=task.duration===null?[]:[...(task.cues??[])].filter(cue=>Number.isFinite(cue.at)&&cue.at>=0&&cue.at<task.duration!).sort((a,b)=>a.at-b.at);
     const own=(cleanup:()=>void)=>{if(finished){cleanup();return;}cleanups.push(cleanup);};
@@ -82,14 +83,14 @@ export class MotionRuntime{
       if(!finished&&(started||!task.acquire&&!task.focus))task.onFrame(progress);
       if(!finished&&started&&!this.paused&&task.duration!==null){
         const elapsed=progress*task.duration;
-        while(nextCue<cues.length&&cues[nextCue].at<=elapsed){const cue=cues[nextCue++];if(elapsed-cue.at<=250)this.playCue(cue.sound,(task.cueKey??task.id)+":"+cue.at+":"+cue.sound,task.id);}
+        while(nextCue<cues.length&&cues[nextCue].at<=elapsed){const cue=cues[nextCue++];if(elapsed-cue.at<=250)this.playCue(cue.sound,(task.cueKey??task.id)+":"+(cue.key??cue.sound+":"+cue.at),audioGroup);}
       }
     }};
     this.update(()=>{
       this.scheduler.advance(this.driver.now());if(task.blocking&&task.duration!==null)this.blockers.add(token);
       const accepted=this.scheduler.add({...task,payload,settle:reason=>{
         if(finished)return;finished=true;this.blockers.delete(token);
-        if(reason!=="complete")this.audio?.stop(task.id);
+        if(reason!=="complete")this.stopAudio(audioGroup);
         for(const cleanup of cleanups.splice(0).reverse()){try{cleanup();}catch{/* cleanup must not prevent settlement */}}
         try{task.onSettle?.(reason);}catch{/* retired renderer */}
       }});
@@ -98,5 +99,5 @@ export class MotionRuntime{
     return (reason="cancelled")=>{if(!finished)this.update(()=>{this.scheduler.finish(task.id,reason);this.draw();});};
   }
   cancelResource(resource:string){this.update(()=>{this.scheduler.cancelResource(resource);this.draw();});}
-  cancelAll(){this.update(()=>{this.scheduler.cancelAll();this.visibility.clear();this.focus.clear();this.audio?.stopAll();});}
+  cancelAll(){this.update(()=>{this.scheduler.cancelAll();this.visibility.clear();this.focus.clear();this.stopAudio();});}
 }
