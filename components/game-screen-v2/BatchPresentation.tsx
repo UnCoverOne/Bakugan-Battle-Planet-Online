@@ -11,7 +11,7 @@ import {usePresentationTransition} from "./animation/events/PresentationEventsPr
 import {eventsOf} from "./animation/events/presentationEvents";
 import {batchTerminalDefinition,BATCH_LAYOUT_MS,dispatchPresentation} from "./animation/definitions/presentationDefinitions";
 import {animateElement} from "./animation/primitives/elementMotion";
-import {batchSnapshot,batchEffectStatus,batchEffectIsPublic,batchTargeting,batchTokenLabel,type BatchVisualEffect,type BatchVisualTerminal,type BatchStatus} from "./batchPresentationState";
+import {orderedBatchEffects,batchEffectStatus,batchEffectIsPublic,batchTargeting,batchTokenLabel,type BatchVisualEffect,type BatchVisualTerminal,type BatchStatus} from "./batchPresentationState";
 import styles from "./BatchPresentation.module.css";
 
 type BatchItem={effect:BatchVisualEffect;status:BatchStatus;terminal:boolean};
@@ -66,8 +66,7 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
   const layoutGeneration=useRef(0);
   const lastLayout=useRef("");
   const firstRender=useRef(true);
-  const snapshot=batchSnapshot(match);
-  const live=snapshot.effects;
+  const scope=match.id+":"+match.gameNumber,live=orderedBatchEffects(match);
   const effectiveCollapsed=collapsed&&targeting!=="batch";
   const fresh=consumed.current!==transition,forward=transition.continuity==="adjacent";
   const terminalEvents=fresh&&forward?eventsOf(transition,"batch-terminal"):[];
@@ -143,7 +142,7 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
           const local=frame.dataset.owner==="player";
           const handle:MotionHandle={cancel:()=>undefined};
           running.current.set(id,handle);
-          handle.cancel=animateElement(runtime,frame,`batch-layout:${snapshot.scope}:${id}:${++layoutGeneration.current}`,`batch-layout:${snapshot.scope}:${id}`,entering
+          handle.cancel=animateElement(runtime,frame,`batch-layout:${scope}:${id}:${++layoutGeneration.current}`,`batch-layout:${scope}:${id}`,entering
             ?[{transform:`translateY(${local?54:-54}px)`,opacity:0},{transform:"translateY(0)",opacity:1}]
             :[{transform:`translate(${dx}px,${dy}px)`},{transform:"translate(0,0)"}],BATCH_LAYOUT_MS,
             ()=>{if(running.current.get(id)===handle)running.current.delete(id);});

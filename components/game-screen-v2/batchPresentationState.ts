@@ -1,6 +1,7 @@
 import type {GameCard,MatchState,PendingEffect,MatchLogEntry} from "../../lib/game";
 import type {RuleObject} from "../../lib/rules/model";
 import type {ChoiceKind} from "../../lib/rules/choices";
+import {presentationContinuity} from "./presentationContinuity";
 import {playerCanSelectRollTarget} from "../../lib/rolling";
 
 export type BatchVisualCard=Pick<GameCard,"id"|"catalogId"|"name"|"displayName"|"art"|"type"|"hasProvidedScan">;
@@ -15,22 +16,19 @@ export function batchVisualEffect(effect:PendingEffect):BatchVisualEffect{
 }
 export type BatchStatus="pending"|"resolving"|"decision"|"resolved"|"negated";
 export type BatchTerminal={id:string;effect:PendingEffect;status:"resolved"|"negated";index:number;logId:string};
-export type BatchSnapshot={scope:string;version:number;effects:readonly PendingEffect[];log:readonly MatchLogEntry[]};
-export function batchSnapshot(match:MatchState):BatchSnapshot{
-  return {scope:match.id+":"+match.gameNumber,version:match.version,effects:[...match.batch].reverse(),log:match.log??[]};
-}
+export function orderedBatchEffects(match:MatchState):PendingEffect[]{return [...match.batch].reverse();}
 /** A disappearance alone means nothing: undo, reset, projection and replay
  * seeking must never masquerade as successful resolution. */
-export function batchDepartures(previous:BatchSnapshot,current:BatchSnapshot,mode:"live"|"replay"="live"):BatchTerminal[]{
-  if(previous.scope!==current.scope||current.version<=previous.version||mode==="replay"&&current.version!==previous.version+1)return [];
-  const previousLogs=new Set(previous.log.map(e=>e.id));
-  const liveIds=new Set(current.effects.map(e=>e.id));
+export function batchDepartures(previous:MatchState,current:MatchState):BatchTerminal[]{
+  if(presentationContinuity(previous,current)!=="adjacent")return [];
+  const previousLogs=new Set((previous.log??[]).map(e=>e.id));
+  const liveIds=new Set(current.batch.map(e=>e.id));
   const terminal=new Map<string,MatchLogEntry>();
-  for(const entry of current.log){
+  for(const entry of current.log??[]){
     const interaction=entry.interaction;
     if(!previousLogs.has(entry.id)&&interaction&&(interaction.status==="resolved"||interaction.status==="negated"))terminal.set(interaction.effectId,entry);
   }
-  return previous.effects.flatMap((effect,index)=>{
+  return orderedBatchEffects(previous).flatMap((effect,index)=>{
     const event=terminal.get(effect.id),status=event?.interaction?.status;
     if(liveIds.has(effect.id)||!event||(status!=="resolved"&&status!=="negated"))return [];
     return [{id:effect.id,effect:{...effect,card:event.interaction!.source},status,index,logId:event.id}];

@@ -89,7 +89,6 @@ export function MusicLayer() {
   const prefetchedRef = useRef<PrefetchedTrack | null>(null);
   const nearEndTriggeredRef = useRef(false);
   const selectionGenerationRef = useRef(0);
-  const unlockedRef = useRef(false);
   const musicEnabledRef = useRef(true);
   const targetVolumeRef = useRef(55);
 
@@ -419,7 +418,7 @@ export function MusicLayer() {
     const gain = gainNodesRef.current[index];
     const buffer = buffersRef.current[index];
     const track = tracksRef.current[index];
-    if (!context || !gain || !buffer || !track || !musicEnabledRef.current || !unlockedRef.current) {
+    if (!context || !gain || !buffer || !track || !musicEnabledRef.current || !mixer?.isUnlocked) {
       return false;
     }
 
@@ -460,7 +459,7 @@ export function MusicLayer() {
     }
     scheduleNearEnd(index);
     return true;
-  }, [clearNearEndTimer, ensureAudioGraph, scheduleNearEnd]);
+  }, [clearNearEndTimer, ensureAudioGraph, scheduleNearEnd,mixer]);
 
   const beginLeadInFade = useCallback((index: 0 | 1) => {
     const pending = pendingFadeInRef.current;
@@ -473,7 +472,7 @@ export function MusicLayer() {
       || !buffersRef.current[index]
       || !tracksRef.current[index]
       || transitionRef.current
-      || !unlockedRef.current
+      || !mixer?.isUnlocked
       || !musicEnabledRef.current
     ) return;
 
@@ -492,7 +491,7 @@ export function MusicLayer() {
     fadeInRef.current = fadeIn;
     applyVolumes();
     armFadeInTimer(fadeIn);
-  }, [applyVolumes, armFadeInTimer, startSource]);
+  }, [applyVolumes, armFadeInTimer, startSource,mixer]);
 
   const invalidatePrefetch = useCallback(() => {
     const prefetched = prefetchedRef.current;
@@ -720,7 +719,6 @@ export function MusicLayer() {
 
   useEffect(() => {
     const unlock = () => {
-      unlockedRef.current = true;
       resumeAudioContext();
       if (!musicEnabledRef.current) return;
 
@@ -836,7 +834,7 @@ export function MusicLayer() {
       for (const index of [0, 1] as const) stopSource(index);
       return;
     }
-    if (!unlockedRef.current) return;
+    if (!mixer?.isUnlocked) return;
 
     resumeAudioContext();
     const transition = transitionRef.current;
@@ -858,6 +856,7 @@ export function MusicLayer() {
     beginLeadInFade,
     clearLeadInFade,
     musicEnabled,
+    mixer,
     resumeAudioContext,
     startSource,
     stopSource,
@@ -898,7 +897,7 @@ export function MusicLayer() {
       && current.categories.includes(category)
     ) {
       applyVolumes();
-      if (unlockedRef.current) {
+      if (mixer?.isUnlocked) {
         resumeAudioContext();
         if (pendingFadeInRef.current?.index === activeIndex) beginLeadInFade(activeIndex);
         else startSource(activeIndex);
@@ -981,7 +980,7 @@ export function MusicLayer() {
         };
         setCycle(0);
         applyVolumes();
-        if (unlockedRef.current) {
+        if (mixer?.isUnlocked) {
           resumeAudioContext();
           beginLeadInFade(activeIndex);
         }
@@ -1023,7 +1022,7 @@ export function MusicLayer() {
         return;
       }
 
-      if (document.visibilityState !== "visible" || !musicEnabledRef.current || !unlockedRef.current) return;
+      if (document.visibilityState !== "visible" || !musicEnabledRef.current || !mixer?.isUnlocked) return;
       const resumedContext = resumeAudioContext();
       if (!resumedContext) return;
 
@@ -1074,6 +1073,7 @@ export function MusicLayer() {
     clearNearEndTimer,
     clearTransitionTimer,
     finishTransition,
+    mixer,
     resumeAudioContext,
     scheduleNearEnd,
     startSource,

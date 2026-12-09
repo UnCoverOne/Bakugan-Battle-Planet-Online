@@ -248,7 +248,7 @@ test("music management is admin-only and gameplay playback stays pure Web Audio,
   assert.match(layer, /linearRampToValueAtTime/);
   assert.match(layer, /prefetchNextForActive/);
   assert.match(layer, /buffersRef\.current\[index\] = buffersRef\.current\[otherIndex\]/);
-  const environment=read("components/application/audio/audioEnvironment.ts"),mixer=read("components/application/audio/AudioMixer.ts");
+  const [environment,mixer]=await Promise.all([read("components/application/audio/audioEnvironment.ts"),read("components/application/audio/AudioMixer.ts")]);
   assert.match(environment,/audioSession/);
   assert.match(environment,/isMobileAudioEnvironment/);
   assert.match(environment,/document\.visibilityState==="hidden"&&isMobileAudioEnvironment\(\)/);

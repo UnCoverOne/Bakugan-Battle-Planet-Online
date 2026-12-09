@@ -40,7 +40,6 @@ html[data-viewport-changing="true"] [data-card-preview-side] {
   animation-play-state: paused !important;
 }
 
-[data-zone-id="player-energy"][data-payment-state] .energyIndicator,
 [data-zone-id="player-energy"][data-payment-state] strong[aria-label$="available Energy"] {
   transition:
     border-color 120ms ease,
@@ -49,7 +48,6 @@ html[data-viewport-changing="true"] [data-card-preview-side] {
     box-shadow 120ms ease;
 }
 
-[data-zone-id="player-energy"][data-payment-state="ready"] .energyIndicator,
 [data-zone-id="player-energy"][data-payment-state="ready"] strong[aria-label$="available Energy"] {
   border-color: rgba(255, 255, 255, 1) !important;
   color: #fff !important;
@@ -59,7 +57,6 @@ html[data-viewport-changing="true"] [data-card-preview-side] {
     inset 0 0 0.35rem rgba(255, 255, 255, 0.16) !important;
 }
 
-[data-zone-id="player-energy"][data-payment-state="auto-tap"] .energyIndicator,
 [data-zone-id="player-energy"][data-payment-state="auto-tap"] strong[aria-label$="available Energy"] {
   border-color: rgba(255, 214, 69, 1) !important;
   color: #ffe36b !important;
@@ -69,7 +66,6 @@ html[data-viewport-changing="true"] [data-card-preview-side] {
     inset 0 0 0.35rem rgba(255, 213, 68, 0.18) !important;
 }
 
-[data-zone-id="player-energy"][data-payment-state="insufficient"] .energyIndicator,
 [data-zone-id="player-energy"][data-payment-state="insufficient"] strong[aria-label$="available Energy"] {
   border-color: rgba(255, 68, 68, 1) !important;
   color: #ff6868 !important;

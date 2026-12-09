@@ -32,8 +32,8 @@ const discardOrientationCss = readFileSync(
   new URL("../app/gameplay-presentation.css", import.meta.url),
   "utf8",
 );
-const discardPileCss = readFileSync(
-  new URL("../components/game-screen-v2/DiscardPileLayer.module.css", import.meta.url),
+const browserCss = readFileSync(
+  new URL("../components/game-screen-v2/CardZoneBrowser.module.css", import.meta.url),
   "utf8",
 );
 const previewController = readFileSync(
@@ -56,26 +56,16 @@ test("deck inspection permits a legal Flip Hero play while ordinary Flips remain
   assert.equal(isInspectedDeckPlayCardPlayable("Hero", true), true);
 });
 
-test("discard browser is approximately twenty percent narrower at desktop and mobile scales", () => {
-  assert.match(css, /width:\s*min\(54\.4rem,\s*calc\(80vw\s*-\s*1\.6rem\)\)\s*!important/);
-  assert.match(css, /@media\s*\(max-width:\s*760px\)[\s\S]*width:\s*calc\(80vw\s*-\s*0\.8rem\)\s*!important/);
+test("the shared discard browser is viewport bounded and adapts on mobile",()=>{
+  assert.match(browserCss,/width:min\(calc\(100vw - 24px\),calc\(var\(--zone-columns\)\*168px \+ 24px\)\)/);
+  assert.match(browserCss,/@media\(max-width:650px\)[\s\S]*\.panel\{width:100%;height:100dvh/);
 });
-
-test("discard browser keeps card rows at content height so large piles scroll", () => {
-  const gridRule = discardPileCss.match(
-    /\.discardModalGrid\s*\{([\s\S]*?)\n\}/,
-  )?.[1] ?? "";
-  const imageRule = discardPileCss.match(
-    /\.discardModalCard img\s*\{([\s\S]*?)\n\}/,
-  )?.[1] ?? "";
-
-  assert.match(gridRule, /grid-auto-rows:\s*max-content/);
-  assert.match(gridRule, /align-content:\s*start/);
-  assert.match(gridRule, /overflow:\s*auto/);
-  assert.match(imageRule, /height:\s*auto/);
-  assert.match(imageRule, /aspect-ratio:\s*5\s*\/\s*7/);
+test("the card browser keeps rows aligned and large piles scroll",()=>{
+  const grid=browserCss.match(/\.grid\{([^}]+)\}/)?.[1]??"";
+  assert.match(grid,/overflow:auto/);assert.match(grid,/align-items:start/);
+  assert.match(browserCss,/\.card\{[^}]*aspect-ratio:744\/1039/);
+  assert.match(browserCss,/\.card img\{[^}]*object-fit:contain/);
 });
-
 test("Flip art rotates once within the existing hand slot", () => {
   assert.match(cardArt, /presentation\s*=\s*"physical"/);
   assert.match(cardArt, /data-card-art-presentation=\{presentation\}/);
@@ -132,14 +122,12 @@ test("attached Baku-Gear is rendered beneath its Character slot and remains prev
   assert.match(gameScreen, /gear\.map\(\(card, index\)/);
   assert.match(previewController, /\.\.\.\(bakugan\.bakuGear \?\? \[\]\)/);
   assert.match(previewController, /case "baku-gear"/);
-  assert.match(gameScreenCss, /\.characterCardLayer\s*\{[\s\S]*?--card-art-inset:\s*5%;[\s\S]*?--card-art-size:\s*90%;[\s\S]*?--character-zone-border-width:\s*2px;[\s\S]*?--gear-base-offset:\s*28%;/);
-  assert.match(gameScreenCss, /\.characterCardImage,[\s\S]*?width:\s*var\(--card-art-size,\s*90%\);[\s\S]*?height:\s*var\(--card-art-size,\s*90%\);/);
-  assert.match(gameScreenCss, /\.bakuGearZone\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?inset:\s*var\(--character-zone-border-width,\s*2px\);[\s\S]*?z-index:\s*1;/);
-  assert.match(gameScreenCss, /\.bakuGearCard\s*\{[\s\S]*?top:\s*calc\(var\(--gear-base-offset,\s*28%\)\s*\+\s*var\(--gear-stagger/);
-  assert.match(gameScreenCss, /\.bakuGearCard\s*\{[\s\S]*?left:\s*var\(--card-art-inset,\s*5%\);[\s\S]*?width:\s*var\(--card-art-size,\s*90%\);/);
-  assert.doesNotMatch(bakuGearCss, /clip-path/);
-  assert.match(gameScreenCss, /\.characterCardZone\s*\{[\s\S]*?overflow:\s*visible;/);
-  assert.match(gameScreenCss, /\.characterCardZone\s*\{[\s\S]*?z-index:\s*2;/);
+  assert.match(gameScreenCss,/\.characterCardLayer \{ position:relative; width:var\(--board-card-width\); height:var\(--board-card-height\)/);
+  assert.match(gameScreenCss,/\.characterCardImage,[\s\S]*?width:var\(--board-art-width\); height:var\(--board-art-height\)/);
+  assert.match(gameScreenCss,/\.bakuGearZone \{ position:absolute; inset:0; z-index:1/);
+  assert.match(gameScreenCss,/\.bakuGearCard \{[^}]*var\(--gear-stagger\)[^}]*pointer-events:auto/);
+  assert.doesNotMatch(bakuGearCss,/clip-path/);
+  assert.match(gameScreenCss,/\.characterCardZone \{ z-index:2/);
   assert.match(gameScreen, /"--gear-stagger":\s*`\$\{index \* 15\}%`/);
   assert.match(heldCoreCss, /\.characterCardSlot\s*\{[\s\S]*?grid-template-rows:\s*clamp\(1\.3rem,\s*2\.35vw,\s*2\.5rem\)\s+auto;/);
 });
@@ -155,25 +143,8 @@ test("Baku-Gear is a sibling layer inside the existing Character row", () => {
   );
 });
 
-test("discard counter keeps its shared placement while its zone paints above adjacent zones", () => {
-  assert.match(
-    gameScreenCss,
-    /\.cardStackZone\[data-zone-kind="discard-pile"\]\s*\{[\s\S]*?z-index:\s*3;/,
-  );
-  assert.doesNotMatch(
-    gameScreenCss,
-    /\.cardStackZone\[data-zone-kind="discard-pile"\]\s+\.zoneCount\s*\{/,
-  );
-  assert.match(gameScreenCss, /\.zoneCount\s*\{[\s\S]*?transform:\s*translate\(50%,\s*50%\);/);
-});
-
-test("discard animation styling does not clip the counter outside its zone", () => {
-  assert.doesNotMatch(
-    discardOrientationCss,
-    /\[data-zone-kind="discard-pile"\]\s*\{[\s\S]*?overflow:\s*hidden\s*!important;/,
-  );
-  assert.match(
-    gameScreenCss,
-    /\.cardStackZone\s*\{[\s\S]*?overflow:\s*visible;/,
-  );
+test("the discard counter uses the shared in-zone position and remains visible above artwork",()=>{
+  assert.match(gameScreenCss,/\.zoneCount \{ right:2px; bottom:2px;/);
+  assert.match(gameScreenCss,/\.cardStackZone\[data-zone-kind=discard-pile\] \.zoneCount\{z-index:30\}/);
+  assert.doesNotMatch(discardOrientationCss,/\[data-zone-kind="discard-pile"\]\s*\{[^}]*overflow:\s*hidden/);
 });

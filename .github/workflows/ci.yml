@@ -16,6 +16,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  presentation-retirement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Presentation retirement scan
+        run: node scripts/audit-presentation-retirement.mjs
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -53,8 +53,8 @@ export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,
         {visibility&&<span title={visibility==="private"?"Private":"Public"} aria-label={visibility==="private"?"Private inspection":"Public reveal"}><LucideIcon name={visibility==="private"?"lock":"eye"} size={16}/></span>}
         {owners&&owners.length>1&&<div className={styles.owners}>{owners.map(side=><button type="button" key={side} aria-pressed={side===owner} disabled={busy} onClick={()=>onSwitch?.(side)}>{side==="player"?"You":"Opponent"}</button>)}</div>}
         <span className={styles.spacer}/>
-        {selection&&<span className={styles.counter} role="status" title={selection.instruction}><LucideIcon name="crosshair" size={16}/>{selection.selected.length}/{selection.minimum===selection.maximum?selection.maximum:selection.minimum+"–"+selection.maximum}</span>}
-        {order&&<button type="button" className={styles.iconButton} disabled={busy} title="Reset order" aria-label="Reset order" onClick={order.reset}><LucideIcon name="rotate-ccw" size={18}/></button>}
+        {selection&&<span className={styles.counter} role="status" title={selection.instruction}><LucideIcon name="locate-fixed" size={16}/>{selection.selected.length}/{selection.minimum===selection.maximum?selection.maximum:selection.minimum+"–"+selection.maximum}</span>}
+        {order&&<button type="button" className={styles.iconButton} disabled={busy} title="Reset order" aria-label="Reset order" onClick={order.reset}><LucideIcon name="refresh-cw" size={18}/></button>}
         {onClose&&<button type="button" className={styles.iconButton} disabled={busy} aria-label="Close" title="Close" onClick={onClose}><LucideIcon name="x" size={20}/></button>}
       </header>
       <div className={styles.grid} data-ordered={Boolean(order||showPositions)}>

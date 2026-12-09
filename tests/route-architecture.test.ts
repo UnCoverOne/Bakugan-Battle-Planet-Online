@@ -110,7 +110,7 @@ test("the match end window owns the guarded terminal route and result rendering 
 test("match route uses the live runtime without importing deleted PlayRoutes", () => {
   const page = source("app/(workspace)/play/match/page.tsx");
   assert.match(page, /import \{ MatchRuntime \} from ["'][^"']*\/MatchRuntime["']/);
-  assert.match(page, /return <MatchRuntime \/>/);
+  assert.match(page, /return <PersistentMatchRoute><MatchRuntime \/><\/PersistentMatchRoute>/);
   assert.doesNotMatch(page, /PlayRoutes|MatchHostScreen/);
   assert.equal(existsSync("components/routes/PlayRoutes.tsx"), false);
 });

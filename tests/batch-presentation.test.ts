@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import ts from "typescript";
 import type {MatchState,PendingEffect,GameCard,MatchLogEntry} from "../lib/game";
-import {batchSnapshot,batchDepartures,batchEffectStatus,batchTargeting,batchEffectIsPublic,batchTokenLabel} from "../components/game-screen-v2/batchPresentationState";
+import {orderedBatchEffects,batchDepartures,batchEffectStatus,batchTargeting,batchEffectIsPublic,batchTokenLabel} from "../components/game-screen-v2/batchPresentationState";
 
 const card={id:"card",catalogId:"bb-1",name:"Test card",displayName:"Test card",art:"/assets/cards/full/test.png"} as GameCard;
 const effect=(id:string,controllerId="p",kind:PendingEffect["kind"]="card"):PendingEffect=>({id,controllerId,card,kind,choices:{}});
@@ -12,21 +12,21 @@ const terminal=(id:string,status:"resolved"|"negated",effectId:string):MatchLogE
 
 test("LIFO order preserves independent instances of the same card",()=>{
   const a=effect("a"),b=effect("b","o","copy");
-  assert.deepEqual(batchSnapshot(state([a,b])).effects.map(e=>e.id),["b","a"]);
+  assert.deepEqual(orderedBatchEffects(state([a,b])).map(e=>e.id),["b","a"]);
   assert.match(batchTokenLabel(b,"pending",true),/Copied effect.*Next to resolve/);
 });
 test("only newly confirmed terminal events animate, by exact effect ID",()=>{
   const a=effect("a"),b=effect("b","o","copy"),c=effect("c");
-  const prev=batchSnapshot(state([a,b,c],1));
-  const next=batchSnapshot(state([],2,[terminal("log-b","negated","b"),terminal("log-c","resolved","c")]));
+  const prev=state([a,b,c],1);
+  const next=state([],2,[terminal("log-b","negated","b"),terminal("log-c","resolved","c")]);
   assert.deepEqual(batchDepartures(prev,next).map(e=>[e.id,e.status,e.index]),[["c","resolved",0],["b","negated",1]]);
-  assert.deepEqual(batchDepartures(prev,batchSnapshot(state([],2))),[]);
-  assert.deepEqual(batchDepartures(next,prev,"replay"),[]);
-  assert.deepEqual(batchDepartures(prev,{...next,version:8},"replay"),[]);
-  assert.deepEqual(batchDepartures(prev,{...next,scope:"another-game"}),[]);
-  assert.deepEqual(batchDepartures(prev,batchSnapshot(state([b],2,[terminal("log-b","negated","b")]))),[]);
-  const old=batchSnapshot(state([b],1,[terminal("old","resolved","b")]));
-  assert.deepEqual(batchDepartures(old,batchSnapshot(state([],2,[terminal("old","resolved","b")]))),[]);
+  assert.deepEqual(batchDepartures(prev,state([],2)),[]);
+  assert.deepEqual(batchDepartures(next,prev),[]);
+  assert.deepEqual(batchDepartures(prev,{...next,version:8}),[]);
+  assert.deepEqual(batchDepartures(prev,{...next,id:"another-game"}),[]);
+  assert.deepEqual(batchDepartures(prev,state([b],2,[terminal("log-b","negated","b")])),[]);
+  const old=state([b],1,[terminal("old","resolved","b")]);
+  assert.deepEqual(batchDepartures(old,state([],2,[terminal("old","resolved","b")])),[]);
 });
 test("active rules state distinguishes pending, resolving and suspended decisions",()=>{
   const e=effect("a"),m=state([e]);

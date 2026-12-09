@@ -40,7 +40,6 @@ import {
 import gameStyles from "./GameScreen.module.css";
 import { Playmat } from "./Playmat";
 import { LiveHideMatrix } from "./HideMatrix";
-import discardStyles from "./DiscardPileLayer.module.css";
 import coreStyles from "./HeldBakuCoreZone.module.css";
 import characterStyles from "./CharacterCardPresentation.module.css";
 import { ResponsiveCardImage } from "./ResponsiveCardImage";
@@ -51,7 +50,7 @@ import {CardZoneBrowser} from "./CardZoneBrowser";
 import {renderableDeckInspectionField} from "./deckInspectionPresentation";
 import {playableDiscardCards} from "./matchHudState";
 
-const styles = { ...gameStyles, ...discardStyles, ...coreStyles, ...characterStyles };
+const styles = { ...gameStyles, ...coreStyles, ...characterStyles };
 
 const CARD_BACK_ART = "/assets/card-back.png";
 const ENERGY_SYMBOL_ART = "/assets/symbols/energy.svg";

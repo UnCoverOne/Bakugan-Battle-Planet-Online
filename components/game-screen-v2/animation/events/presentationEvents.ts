@@ -4,7 +4,7 @@ import {currentRollOutcomes,rollResultSignature,rollResultCells} from "../../../
 import {isCompletedSeriesResult} from "../../../../lib/match-result-navigation";
 import {presentationContinuity,type PresentationMode,type TransitionContinuity} from "../../presentationContinuity";
 import {describeTurnTransition,turnProgressSnapshot,type TurnTransition} from "../../turnProgressState";
-import {batchDepartures,batchEffectIsPublic,batchSnapshot,batchVisualEffect,type BatchVisualTerminal} from "../../batchPresentationState";
+import {batchDepartures,batchEffectIsPublic,batchVisualEffect,type BatchVisualTerminal} from "../../batchPresentationState";
 import {armorReduction,damageIdentity} from "../../damagePresentationState";
 import {CORE_PLACEMENT_TOTAL} from "../../corePlacementState";
 import {corePlacementMovements,type CorePlacementMovement} from "../../corePlacementMovements";
@@ -139,7 +139,7 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
   if(priorDamage&&!damageIdentity(current)&&current.phase!=="result"&&previous.turn===current.turn&&(current.pendingDamage===0||!current.pendingLoser))emit("damage-completed",priorDamage.scope,{...priorDamage,armor:amount>0});
   const oldBatch=new Set(previous.batch.map(e=>e.id));
   for(const effect of current.batch)if(!oldBatch.has(effect.id))emit("batch-added",effect.id,{effectId:effect.id,public:batchEffectIsPublic(effect),physical:effect.kind==="card"});
-  for(const departure of batchDepartures(batchSnapshot(previous),batchSnapshot(current),options.mode)){
+  for(const departure of batchDepartures(previous,current)){
     emit("batch-terminal",departure.id,{effectId:departure.id,status:departure.status,public:batchEffectIsPublic(departure.effect),departure:{...departure,effect:batchVisualEffect(departure.effect)}});
   }
   const decision=(kind:EventPayloads["decision-changed"]["decision"],previousId:string,currentId:string)=>{

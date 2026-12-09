@@ -9,28 +9,13 @@ function firstLayer(css: string, selector: string) {
   return Number(match[1]);
 }
 
-test("Context HUD renders below Roll Result and Brawl Preview", () => {
-  const tipsCss = readFileSync(
-    new URL("../components/game-screen-v2/MatchHudLayer.module.css", import.meta.url),
-    "utf8",
-  );
-  const brawlCss = readFileSync(
-    new URL("../components/game-screen-v2/BrawlExperienceLayer.module.css", import.meta.url),
-    "utf8",
-  );
-  const rollCss = readFileSync(
-    new URL("../components/game-screen-v2/RollResultLayer.module.css", import.meta.url),
-    "utf8",
-  );
-
-  const tipsLayer = firstLayer(tipsCss, ".contextHud");
-  const brawlLayer = firstLayer(brawlCss, ".brawlHud");
-  const rollLayer = firstLayer(rollCss, ".backdrop");
-
-  assert.ok(tipsLayer < brawlLayer, "Brawl Preview must paint above Context HUD");
-  assert.ok(tipsLayer < rollLayer, "Roll Result must paint above Context HUD");
+test("Brawl Scoreboard is above the persistent HUD; rolling is confined to the board",()=>{
+ const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
+ assert.ok(firstLayer(read("PersistentGameplayHud.module.css"),".layout")<firstLayer(read("BrawlScoreboard.module.css"),".dock"));
+ assert.match(read("RollResultLayer.module.css"),/\.overlay\{position:absolute;inset:0;z-index:\d+;pointer-events:none/);
+ assert.match(read("BakuCoreLayer.tsx"),/<RollResultLayer/);
+ assert.doesNotMatch(read("RollResultLayer.tsx"),/aria-modal|role="dialog"/);
 });
-
 
 test("mobile placement expands the actual matrix and constrains physical inventory tokens",()=>{
   const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
