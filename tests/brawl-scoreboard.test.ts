@@ -12,7 +12,7 @@ test("scoreboard uses source-based inspection and responsive side positioning wi
   assert.match(css,/max-width:760px/);
   assert.ok(layer.includes("<BrawlScoreboard"));
   assert.doesNotMatch(layer,/calculateBrawlHudPosition|BrawlPreviewEnhancements|brawlDocked/);
-  assert.doesNotMatch(read("app/gameplay-ui-fixes.css"),/HOVER FOR EFFECTS|HOLD FOR DETAILS|Active Brawl statistics/);
+  assert.doesNotMatch(read("app/gameplay-presentation.css"),/HOVER FOR EFFECTS|HOLD FOR DETAILS|Active Brawl statistics/);
   assert.ok(read("components/game-screen-v2/cardPreviewController.ts").includes('publicBrawlCards(match).find'));
 });
 test("new scoreboard and integrations parse",()=>{

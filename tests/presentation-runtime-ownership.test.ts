@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {meaningfulViewportChange} from "../components/game-screen-v2/animation/core/viewportStability";
 import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/animation/core/motionRuntime";
 function fixture(){
  let now=0,id=0;const frames=new Map<number,(time:number)=>void>();
@@ -61,4 +62,20 @@ test("skip and failure settle through the same cleanup contract with distinct re
  skip("skipped");skip();assert.deepEqual(reasons,["released","skipped"]);assert.equal(runtime.blocking,false);
  runtime.schedule({id:"fail",resource:"sequence",duration:100,focus:"strong",onFrame:()=>{throw Error("renderer");},onSettle:reason=>reasons.push(reason)});
  assert.deepEqual(reasons,["released","skipped","failed"]);assert.equal(runtime.focusOpacity,0);
+});
+
+test("viewport invalidation distinguishes geometry changes from incidental browser chrome",()=>{
+ const base={width:1024,height:768,scale:1};
+ assert.equal(meaningfulViewportChange(base,{...base}),false);
+ assert.equal(meaningfulViewportChange(base,{...base,height:699}),false);
+ assert.equal(meaningfulViewportChange(base,{...base,width:1025}),true);
+ assert.equal(meaningfulViewportChange(base,{...base,height:628}),true);
+ assert.equal(meaningfulViewportChange(base,{...base,scale:1.05}),true);
+});
+test("a presentation created while Replay is paused does not advance until resumed",()=>{
+ const {runtime,advance}=fixture();const progress:number[]=[];
+ runtime.configure(1,true);
+ runtime.schedule({id:"paused",resource:"card",duration:100,onFrame:value=>progress.push(value)});
+ advance(150);assert.ok(progress.every(value=>value===0));
+ runtime.configure(1,false);advance(100);assert.equal(progress.at(-1),1);
 });

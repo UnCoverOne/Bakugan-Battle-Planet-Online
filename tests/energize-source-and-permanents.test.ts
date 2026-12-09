@@ -10,6 +10,8 @@ import { flipDamageCard, resolveManualDamage } from "../lib/manualDamage";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { activeUnchargedEnergyIds } from "../lib/rules/costs";
 import { evoCanTarget } from "../lib/evo";
+import { discardTargetOwners } from "../components/game-screen-v2/targetingState";
+import type { ChoiceField } from "../lib/rules/choices";
 
 function card(id: string, physicalId = id): GameCard {
   const original = CARDS.find((candidate) => candidate.catalogId === id);
@@ -243,9 +245,15 @@ test("Prismatic Power-Up accepts a single opposing Hero without any Gear", () =>
 });
 
 test("Energize discard piles remain visible to their controller in the choice UI", () => {
-  const queue = readFileSync(new URL("../components/game-screen-v2/ChoiceQueueLayer.tsx", import.meta.url), "utf8");
-  assert.match(queue, /field\.kind === "discard-pile-cards"/);
-  assert.match(queue, /field\.maxPerCardType/);
+  const session = readFileSync(new URL("../components/game-screen-v2/DecisionSessionLayer.tsx", import.meta.url), "utf8");
+  const targeting = readFileSync(new URL("../components/game-screen-v2/targetingState.ts", import.meta.url), "utf8");
+  assert.match(session, /discardOwners:discardTargetOwners\(field,match,playerId\)/);
+  assert.match(targeting, /field\.maxPerCardType/);
+  const {match, owner, opponent} = matchFor("ps1-16");
+  owner.discard = [card("bb-1", "own-discard")];
+  opponent.discard = [card("bb-2", "other-discard")];
+  const field = {kind:"discard-pile-cards", options:[{id:"own-discard"},{id:"other-discard",disabled:true}]} as ChoiceField;
+  assert.deepEqual(discardTargetOwners(field,match,owner.id),["player"]);
   const source = card("ps1-16");
   const clause = ruleDefinitionForCard(source).abilities.flatMap((ability) => ability.instructions)
     .find((instruction) => instruction.choices.some((choice) => choice.id === "discardCardIds"));

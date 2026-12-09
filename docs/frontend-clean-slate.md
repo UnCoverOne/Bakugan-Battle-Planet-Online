@@ -1,8 +1,8 @@
 # Frontend clean-slate branch
 
-This branch intentionally removes the existing shared visual presentation while preserving the application's functional systems.
+This branch began by removing the existing shared visual presentation while preserving the application's functional systems. The notes below record that initial reset; current gameplay presentation contracts and retirement progress are maintained in [gameplay-animation-runtime.md](gameplay-animation-runtime.md).
 
-## Current reset
+## Historical initial reset
 
 - `app/layout.tsx` imports **only** `app/blank-slate.css` (basic accessibility and document-flow mechanics, with no branded visual language).
 - Existing global style layers, hero polish, font loader and branded favicon are no longer loaded.

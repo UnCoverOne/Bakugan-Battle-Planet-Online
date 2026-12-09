@@ -36,6 +36,7 @@ for(const p of candidates){
  const refs=[...sources].filter(([path,source])=>path!==p&&source.includes(needle)).map(([path])=>path);
  const live=refs.filter(path=>/^(app|components|lib|worker)\//.test(path));
  if(!live.length)console.log("No literal runtime reference:",p,"Other references:",refs.join(", ")||"(none)");
+ if(p==="app/gameplay-foundation.css")console.log("Foundation stylesheet references:",refs.join(", ")||"(none)");
 }
 if(findings.length||stale.length){console.error("Retirement violations:",[...new Set([...findings,...stale])]);process.exit(1);}
 console.log("Presentation retirement scan passed.");

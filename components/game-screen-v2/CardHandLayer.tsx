@@ -264,7 +264,7 @@ function PlayerHand({
             : card.id === selectedCardId);
           return (
             <li
-              className={`${styles.handCard} ${actionable ? styles.actionableHandCard : ""} ${selected ? styles.selectedHandCard : ""}`}
+              className={`${styles.handCard} ${selected ? styles.selectedHandCard : ""}`}
               data-card-id={card.id}
               data-card-type={card.type}
               data-hand-drag-source={draggable ? "true" : undefined}

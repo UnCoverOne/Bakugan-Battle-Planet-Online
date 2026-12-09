@@ -28,7 +28,7 @@
   backface-visibility: hidden;
 }
 
-/* ViewportStabilityGuard applies this only for the short burst of resize events
+/* The shared presentation environment observer applies this only for the short burst of resize events
    emitted by browser zoom. Layout still updates, but decorative transitions and
    animations cannot restart on every intermediate zoom value. */
 html[data-viewport-changing="true"] [data-gameplay-surface="true"] *,
