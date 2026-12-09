@@ -38,7 +38,8 @@ export function GameplayAnimationProvider({children,match,playerId,mode="live",r
 export function LiveGameplayAnimationProvider({children}:{children:ReactNode}){
   const match=useMatchSelector(state=>state.route==="match"?state.match:null);
   const playerId=useMatchSelector(state=>state.playerId);
-  return <GameplayAnimationProvider match={match} playerId={playerId} events={readPresentationEvents(match,playerId)}>{children}</GameplayAnimationProvider>;
+  const publication=readPresentationPublication(match,playerId);
+  return <GameplayAnimationProvider match={match} playerId={playerId} events={publication?.events} observedAt={publication?.observedAt}>{children}</GameplayAnimationProvider>;
 }
 function CardMovementLayer({match,playerId,mode,reduced,portalRoot,origins}:Omit<Props,"children">&{reduced:boolean;origins:Map<string,DragOrigin>}){
   const runtime=useMotionRuntime(),transition=usePresentationTransition();
