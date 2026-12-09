@@ -7,6 +7,7 @@ import {TIE_BREAK_PRESENTATION_MS} from "../../lib/manualTieBreak";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {OriginalImage} from "../media/OriginalImage";
 import {CardArt} from "../cards/CardArt";
+import {cardResourceKey} from "./animation/core/resourceKeys";
 import type {PresentationResources} from "./animation/core/motionRuntime";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
@@ -133,7 +134,7 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
   useLayoutEffect(()=>{
     if(!root||!scene||!viewer||!geometryReady||!match||blocked)return;
     let disposed=false;
-    const cancel=runtime.schedule({id:runtime.nextId("tie-break-scene:"+scope),resource:"gameplay:tie-break:scene",resources:scene.view.sides.flatMap(side=>side.reveal?[`${match.id}:${side.reveal.card.id}`]:[]),duration:null,essential:true,policy:"replace",
+    const cancel=runtime.schedule({id:runtime.nextId("tie-break-scene:"+scope),resource:"gameplay:tie-break:scene",resources:scene.view.sides.flatMap(side=>side.reveal?[cardResourceKey(match.id,side.reveal.card.id)]:[]),duration:null,essential:true,policy:"replace",
       acquire:resources=>{
         sceneResources.current=resources;
         resources.own(()=>{if(sceneResources.current===resources)sceneResources.current=null;});

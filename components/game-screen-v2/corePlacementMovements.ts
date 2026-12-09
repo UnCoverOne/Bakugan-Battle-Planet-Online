@@ -1,3 +1,4 @@
+import {corePieceResourceKey} from "./animation/core/resourceKeys";
 import type {Core,CoreType,MatchState} from "../../lib/game";
 import type {CoreReturnMatchState,PendingCoreReturn} from "../../lib/coreReturns";
 import {placementSnapshotIsAdjacent,placementItems} from "./corePlacementState";
@@ -29,7 +30,7 @@ export function corePlacementMovements(before:MatchState,after:MatchState,viewer
     if(!source)continue;
     const local=item.placerId===viewer,back=CORE_BACK_ART[item.core.type];
     const art=local?knownFace(source.core)??back:back;
-    result.push({id:base+":release:"+item.id,resource:"placement:piece:"+item.core.id,
+    result.push({id:base+":release:"+item.id,resource:corePieceResourceKey(item.core.id),
       from:anchor("held",source.cell,item.placerId),to:anchor(local?"rail":"player",local?item.id:item.placerId,item.placerId),
       sourceArt:art,destinationArt:local?knownFace(item.core)??back:back,kind:"release",itemKey:local?item.id:undefined});
   }
@@ -57,7 +58,7 @@ export function corePlacementMovements(before:MatchState,after:MatchState,viewer
       if(actor===viewer){itemKey=source.id;face=knownFace(source.core);}
     }
     const local=actor===viewer&&Boolean(itemKey);
-    result.push({id:base+":place:"+field.cell+":"+field.order,resource:"placement:piece:"+(local||confirmedReturn?physicalId:actor+":"+field.cell+":"+field.order),
+    result.push({id:base+":place:"+field.cell+":"+field.order,resource:corePieceResourceKey(local||confirmedReturn?physicalId:actor+":"+field.cell+":"+field.order),
       from:anchor(local?"rail":"player",local?itemKey!:actor,actor),to:anchor("field",field.cell,actor),
       sourceArt:local?face??back:back,destinationArt:back,kind:"place",itemKey,cell:field.cell});
   }

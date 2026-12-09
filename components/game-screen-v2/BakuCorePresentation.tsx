@@ -5,6 +5,7 @@ import {rollResultCells,rollResultSignature} from "../../lib/rolling";
 import {ROLL_TOTAL_MS,restoreRollPresentationRecord,rollPresentationIsPending,rollPresentationStage,rollPresentationStorageKey,rollPresentationDuration,type RollPresentationRecord,type RollPresentationStage,type RollPresentationPhase} from "./bakuCorePresentationState";
 import {useMatchSelector} from "./matchStore";
 import {useReducedMotion} from "../application/useReducedMotion";
+import {coreCellResourceKey,corePieceResourceKey} from "./animation/core/resourceKeys";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 
 type PresentationMode="live"|"replay";
@@ -58,7 +59,7 @@ export function BakuCorePresentationProvider({children,match:replayMatch,playerI
     };
     if(document.hidden||document.documentElement.dataset.viewportChanging==="true"||elapsed>=total){finish();return;}
     publish(elapsed);
-    const cancel=runtime.schedule({id:"roll:"+key+":"+ ++sequence.current,resource:"battle:roll",duration:total-elapsed,essential:true,blocking:true,onFrame:progress=>publish(elapsed+progress*(total-elapsed)),onSettle:finish});
+    const cancel=runtime.schedule({id:"roll:"+key+":"+ ++sequence.current,resource:"battle:roll",resources:cells.flatMap(cell=>{const core=snapshot?.placements.find(p=>p.cell===cell)?.core;return [coreCellResourceKey(cell),...(core?[corePieceResourceKey(core.id)]:[])];}),policy:"replace",duration:total-elapsed,essential:true,blocking:true,onFrame:progress=>publish(elapsed+progress*(total-elapsed)),onSettle:finish});
     activeCancel.current=cancel;
     return()=>{disposed=true;activeCancel.current=null;cancel();};
   },[runtime,key,signature,storageKey,reducedMotion,clock]);

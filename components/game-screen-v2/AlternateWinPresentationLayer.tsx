@@ -5,6 +5,7 @@ import type {MatchState} from "../../lib/game";
 import {OriginalImage} from "../media/OriginalImage";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useMatchSelector} from "./matchStore";
+import {cardResourceKey} from "./animation/core/resourceKeys";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
 import {resolveAlternateWin,alternateWinKey,type AlternateWinCard} from "./alternateWinPresentation";
@@ -40,7 +41,7 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
    const snapshot={key,cards,origins:anchors.map(a=>a?.rect??null),board:bounds,offset,winner:current.players.find(p=>p.id===current.winner)?.name??"Winning Brawler"};
    let disposed=false;
    let releaseFocus:(()=>void)|undefined;
-   const cancel=runtime.schedule({id:"alternate-win:"+key+":"+ ++serial.current,resource:"gameplay:alternate-win",resources:cards.flatMap(c=>c.card?[`${current.id}:${c.card.id}`]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,acquire:scope=>{releaseFocus=scope.focus("strong");for(const anchor of anchors)scope.hide(anchor?.element??null);},
+   const cancel=runtime.schedule({id:"alternate-win:"+key+":"+ ++serial.current,resource:"gameplay:alternate-win",resources:cards.flatMap(c=>c.card?[cardResourceKey(current.id,c.card.id)]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,acquire:scope=>{releaseFocus=scope.focus("strong");for(const anchor of anchors)scope.hide(anchor?.element??null);},
      onFrame:p=>{if(!reduced&&p*definition.duration>=definition.duration-200)releaseFocus?.();if(!disposed)setScene({...snapshot,elapsed:reduced?2800:p*definition.duration});},
      onSettle:()=>{if(!disposed)settle();}
    });

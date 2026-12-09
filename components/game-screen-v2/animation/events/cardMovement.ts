@@ -1,3 +1,4 @@
+import {cardResourceKey} from "../core/resourceKeys";
 import type {GameCard,MatchState} from "../../../../lib/game";
 import {tieBreakMovementOwned} from "../../tieBreakPresentationState";
 import type {PublicGameEvent} from "../../../../lib/engine/projection";
@@ -64,7 +65,7 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
     if(!changed(from,to)||moved.has(resourceIdentity))return;
     moved.add(resourceIdentity);
     const group=result.filter(item=>item.from.ownerId===from.ownerId&&item.from.zone===from.zone&&item.to.zone===to.zone).length;
-    result.push({id:`${after.id}:${after.gameNumber}:${after.version}:${resourceIdentity}`,resource:`${after.id}:${resourceIdentity}`,from,to,sourceFace,destinationFace,duration:duration(from.zone,to.zone),delay:Math.min(group,5)*65,...(from.zone==="deck"&&to.zone==="discard"&&before.phase==="damage"&&before.pendingLoser===from.ownerId?{kind:"damage-reveal" as const}:{})});
+    result.push({id:`${after.id}:${after.gameNumber}:${after.version}:${resourceIdentity}`,resource:cardResourceKey(after.id,resourceIdentity),from,to,sourceFace,destinationFace,duration:duration(from.zone,to.zone),delay:Math.min(group,5)*65,...(from.zone==="deck"&&to.zone==="discard"&&before.phase==="damage"&&before.pendingLoser===from.ownerId?{kind:"damage-reveal" as const}:{})});
     if(from.zone==="deck")deckUsed.set(from.ownerId,(deckUsed.get(from.ownerId)??0)+1);
     if(from.zone==="hand")handUsed.set(from.ownerId,(handUsed.get(from.ownerId)??0)+1);
   };
@@ -138,7 +139,7 @@ export function cardMovements(before:MatchState,after:MatchState,viewerId:string
       const anchor:CardAnchor={ownerId:player.id,zone:"energy",cardId:card.id,index};
       const identity=physicalKey(player.id,card.id);
       const visible=player.id===viewerId&&deckEnergyFaceVisible(card,now)?face(card):null;
-      result.push({id:`${after.id}:${after.gameNumber}:${after.version}:rotate:${identity}`,resource:`${after.id}:${identity}`,from:anchor,to:anchor,sourceFace:visible,destinationFace:visible,kind:"rotation",duration:is.has(card.id)?180:220,delay:is.has(card.id)?0:Math.min(recharge++,5)*35});
+      result.push({id:`${after.id}:${after.gameNumber}:${after.version}:rotate:${identity}`,resource:cardResourceKey(after.id,identity),from:anchor,to:anchor,sourceFace:visible,destinationFace:visible,kind:"rotation",duration:is.has(card.id)?180:220,delay:is.has(card.id)?0:Math.min(recharge++,5)*35});
     }
   }
   return result.filter(move=>!(move.from.zone==="deck"&&move.to.zone==="discard"&&move.to.cardId&&tieBreakMovementOwned(before,after,move.to.ownerId,move.to.cardId)));

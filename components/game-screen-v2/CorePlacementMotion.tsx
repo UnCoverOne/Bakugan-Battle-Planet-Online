@@ -3,6 +3,7 @@ import {useLayoutEffect,useRef,useState,type RefObject} from "react";
 import {createPortal} from "react-dom";
 import type {MatchState} from "../../lib/game";
 import {useReducedMotion} from "../application/useReducedMotion";
+import {coreCellResourceKey} from "./animation/core/resourceKeys";
 import type {PresentationResources} from "./animation/core/motionRuntime";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {CORE_PLACEMENT_MOTION,placementView,placementSnapshotIsAdjacent} from "./corePlacementState";
@@ -101,7 +102,7 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
       Object.assign(sprite.style,{left:(from.x+(point.x-from.x)*ease-base.left-width/2)+"px",top:(from.y+(point.y-from.y)*ease-base.top-height/2)+"px",width:width+"px",height:height+"px",transform:"scale("+sx*landing+","+landing+")"});
     };
     const entry:Flight={sprite,cancel:cleanup};active.current.set(movement.resource,entry);
-    const cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration,acquire:scope=>{claim=scope.hide;scope.own(cleanup);parent.appendChild(sprite);lease(destination.element);},onFrame:paint,onSettle:cleanup});
+    const cancel=runtime.schedule({id:movement.id,resource:movement.resource,resources:[coreCellResourceKey(movement.kind==="release"?movement.from.key:movement.to.key)],policy:"parallel",duration,acquire:scope=>{claim=scope.hide;scope.own(cleanup);parent.appendChild(sprite);lease(destination.element);},onFrame:paint,onSettle:cleanup});
     entry.cancel=()=>{cancel();cleanup();};
     if(settled)cancel();
     else sprite.onerror=entry.cancel;

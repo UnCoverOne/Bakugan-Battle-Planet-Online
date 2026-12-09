@@ -109,7 +109,7 @@ test("live and replay share the native Tie Break presentation and guarded flip c
   assert.match(gameplay, /tieBreakCompletion\(match,current.playerId\)/);
   assert.match(board, /data-tie-break-flip-available/);
   assert.match(layer, /runtime\.schedule/);
-  assert.match(layer, /useGameplayFocusLease/);
+  assert.match(layer, /sceneResources\.current\?\.focus\("subtle"\)/);
   assert.match(replay, /<TieBreakLayer[^>]*mode="replay"/);
   assert.doesNotMatch(layer, /aria-modal|deckPrompt|window\.setTimeout|ROUND \{/);
   assert.match(runtime, /manualTieBreakState[\s\S]*flipTieBreakCard/);
