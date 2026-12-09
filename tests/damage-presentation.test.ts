@@ -60,7 +60,7 @@ test("board owns damage, shield feedback and shared artwork; legacy overlays are
   assert.equal(existsSync(new URL("../components/game-screen-v2/DamageStepLayer.module.css",import.meta.url)),false);
   assert.equal(existsSync(new URL("../components/game-screen-v2/CardChoiceEditor.tsx",import.meta.url)),false);
   assert.match(read("DamageIndicator.tsx"),/<LucideIcon name="shield"/);
-  assert.match(read("DamageIndicator.tsx"),/runtime\.schedule/);
+  assert.match(read("DamageIndicator.tsx"),/dispatchPresentation\(runtime,armorDefinition/);
   assert.match(read("GameScreen.tsx"),/data-damage-flip-available/);
   assert.match(read("GameScreen.tsx"),/<DiscardStackFace key=\{card.id\}/);
   assert.match(read("MatchHudLayer.tsx"),/onPlayFlip\(match.revealedFlip!\.id,\{\}\)/);

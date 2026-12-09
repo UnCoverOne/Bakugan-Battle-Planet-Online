@@ -52,7 +52,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
     };
     if (start >= total || document.hidden) { paint(total, true); return; }
     paint(start);
-    const cancel = dispatchPresentation(runtime,coinDefinition,event,{reduced:reducedMotion,elapsed:start},{
+    const cancel = dispatchPresentation(runtime,coinDefinition,event,{reduced:reducedMotion,elapsed:start,attemptId:runtime.nextId(event.id)},{
       onFrame: progress => paint(start + progress * (total - start)),
       onSettle: () => {
         if (disposed) return;

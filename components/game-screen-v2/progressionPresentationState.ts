@@ -1,4 +1,4 @@
-import {describeTurnTransition, type TurnProgressSnapshot, type TurnTransition} from "./turnProgressState";
+import type {TurnTransition} from "./turnProgressState";
 
 export const PROGRESSION_TIMING = {
   consolidate: 100, enter: 150, round: 1200, phase: 1000, replace: 100, exit: 200,
@@ -17,27 +17,6 @@ export function progressionCuePolicy(input:{rolling:boolean;coin:boolean;complet
 export function progressionTargetWait(step: string, mode: "live" | "replay", readyAt: number | undefined, now: number) {
   const readiness = step==="draw" && mode==="live" && Number.isFinite(readyAt) ? Math.max(0,readyAt!-now+25) : 0;
   return Math.max(PROGRESSION_TIMING.consolidate, readiness);
-}
-
-export type ProgressObservation = {
-  scope: string; version: number; progress: TurnProgressSnapshot | null; complete: boolean;
-};
-
-export function observeProgress(previous: ProgressObservation | null, current: ProgressObservation, mode: "live" | "replay", seen: ReadonlySet<string>) {
-  if (!previous || previous.scope !== current.scope || current.complete || !current.progress ||
-      current.version < previous.version ||
-      (mode === "live" && current.version > previous.version + 1)) {
-    return {transition: null, settle: true};
-  }
-  const before = previous.progress, after = current.progress;
-  const transition = describeTurnTransition(before, after);
-  if (!transition) return {transition: null, settle: false};
-  // Rerolls, backwards steps and Undo must not replay old forward cues.
-  if (before && (after.round < before.round || (after.round === before.round && after.stepIndex < before.stepIndex))) {
-    return {transition: null, settle: true};
-  }
-  if (seen.has(after.signature)) return {transition: null, settle: true};
-  return {transition, settle: false};
 }
 
 export type AnnouncementPlan = {

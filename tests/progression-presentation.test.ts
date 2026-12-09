@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {PROGRESSION_TIMING as T,PROGRESSION_RESOURCES as R,announcementPlan,announcementPose,refreshAnnouncement,hudPose,bracketPose,bracketPath,observeProgress,progressionCuePolicy,progressionTargetWait} from "../components/game-screen-v2/progressionPresentationState";
+import {PROGRESSION_TIMING as T,PROGRESSION_RESOURCES as R,announcementPlan,announcementPose,refreshAnnouncement,hudPose,bracketPose,bracketPath,progressionCuePolicy,progressionTargetWait} from "../components/game-screen-v2/progressionPresentationState";
 import {turnProgressSnapshot,describeTurnTransition} from "../components/game-screen-v2/turnProgressState";
 import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch} from "../lib/game";
+import {eventsOf,resolvePresentationTransition} from "../components/game-screen-v2/animation/events/presentationEvents";
 import {progressionTargets} from "../components/game-screen-v2/progressionTargets";
 import {AnimationScheduler} from "../components/game-screen-v2/animation/core/scheduler";
 
 const snapshot=(phase:"draw"|"energize"|"selection"|"target"|"power"|"charge"|"reset",turn=1)=>turnProgressSnapshot({phase,turn,stepLabel:""})!;
-const observation=(phase:Parameters<typeof snapshot>[0],version:number,turn=1,scope="match:1:player")=>({scope,version,progress:snapshot(phase,turn),complete:false});
 
 test("phase panel enters after a short consolidation, replaces visible content and reverses fade without a jump",()=>{
   const plan=announcementPlan("phase",0,false);
@@ -39,21 +39,19 @@ test("same-phase step updates subtitle without creating a new round/phase announ
   assert.equal(refreshAnnouncement(round,phase)?.phaseKey,"roll");
   assert.equal(refreshAnnouncement(phase,describeTurnTransition(selection,rolling)!)?.stepKey,"rolling");
 });
-test("authoritative observations settle reconnect, rewind, seek baseline, repeated reroll and match completion",()=>{
-  const seen=new Set<string>();
-  const draw=observation("draw",1),energize=observation("energize",2),selection=observation("selection",3);
-  assert.equal(observeProgress(null,draw,"live",seen).settle,true);
-  assert.equal(observeProgress(draw,energize,"live",seen).transition?.scope,"step");
-  assert.equal(observeProgress(energize,selection,"live",seen).transition?.scope,"phase");
-  assert.equal(observeProgress(draw,selection,"live",seen).settle,true);
-  assert.equal(observeProgress(selection,energize,"live",seen).settle,true);
-  const power=observation("power",5),reroll=observation("target",6);
-  assert.equal(observeProgress(power,reroll,"live",seen).settle,true);
-  seen.add(power.progress.signature);
-  assert.equal(observeProgress(reroll,observation("power",7),"live",seen).settle,true);
-  assert.equal(observeProgress(selection,{...selection,complete:true},"live",seen).settle,true);
-  assert.equal(observeProgress(selection,observation("draw",4,1,"other"),"live",seen).settle,true);
-  assert.equal(observeProgress(draw,selection,"replay",seen).transition?.scope,"phase");
+test("shared semantic observations settle reconnect, rewind, seek baseline and match completion",()=>{
+  const base=createMatch("PROGRESS","bo1",[makePlayer("a","Dan",STARTER_DECKS[0]),makePlayer("b","Magnus",STARTER_DECKS[1])]);
+  const draw={...base,turn:1,phase:"draw" as const,version:1};
+  const energize={...draw,phase:"energize" as const,version:2},selection={...draw,phase:"selection" as const,version:3};
+  const resolve=(previous:typeof draw|typeof energize|typeof selection|null,current:Parameters<typeof resolvePresentationTransition>[1],mode:"live"|"replay"="live")=>resolvePresentationTransition(previous,current,{mode,viewerId:"a",now:100});
+  assert.equal(resolve(null,draw).progressionReset,true);
+  assert.equal(eventsOf(resolve(draw,energize),"progression")[0]?.payload.transition.scope,"step");
+  assert.equal(eventsOf(resolve(energize,selection),"progression")[0]?.payload.transition.scope,"phase");
+  assert.equal(resolve(draw,selection).progressionReset,true);
+  assert.equal(resolve(draw,selection,"replay").progressionReset,true);
+  assert.equal(resolve(selection,{...energize,version:4}).progressionReset,true);
+  assert.equal(resolve(selection,{...selection,phase:"result",version:4}).progressionReset,true);
+  assert.equal(resolve(selection,{...draw,id:"another",version:4}).progressionReset,true);
 });
 test("brackets are a single acquisition, stationary hold and release; reduced motion is static",()=>{
   assert.equal(bracketPose(0,false).opacity,0);
@@ -79,7 +77,7 @@ test("supersession is resource-local, and a 100 ms automatic progression burst d
 test("live and replay share the renderer, with no legacy global cues or replay wall-clock countdown",()=>{
   const source=(path:string)=>readFileSync(path,"utf8");
   const layer=source("components/game-screen-v2/PhaseTransitionLayer.tsx"),css=source("components/game-screen-v2/PhaseTransitionLayer.module.css");
-  assert.match(layer,/runtime\.schedule/);assert.doesNotMatch(layer,/setTimeout|requestAnimationFrame|ResizeObserver/);
+  assert.match(layer,/dispatchPresentation\(runtime,progressionDefinition/);assert.doesNotMatch(layer,/setTimeout|requestAnimationFrame|ResizeObserver/);
   assert.match(css,/border-radius:0/);assert.doesNotMatch(css,/@keyframes|::backdrop/);
   assert.match(source("components/game-screen-v2/GameplayRuntime.tsx"),/<LivePhaseTransitionLayer/);
   assert.match(source("components/replay/ReplayBattlefield.tsx"),/<PhaseTransitionLayer[^>]*mode="replay"/);

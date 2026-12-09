@@ -33,7 +33,7 @@ export function PresentationEventsProvider({children,match,playerId,mode,events,
     const progress=turnProgressSnapshot(match);
     const repeated=transition.events.some(event=>event.kind==="progression"&&seen.has(event.payload.transition.signature));
     if(progress){seen.add(progress.signature);if(seen.size>128)seen.delete(seen.values().next().value!);}
-    const stable=<K extends "roll"|"coin"|"tieBreak">(kind:K):PresentationTransition[K]=>sameScope&&transition[kind]?.id===observed.transition[kind]?.id?observed.transition[kind]:transition[kind];
+    function stable<K extends "roll"|"coin"|"tieBreak">(kind:K):PresentationTransition[K]{return sameScope&&transition.continuity==="adjacent"&&transition[kind]?.id===observed.transition[kind]?.id?observed.transition[kind]:transition[kind];}
     next={key,match,viewer,mode,seen,transition:{...transition,alternateWin,roll:stable("roll"),coin:stable("coin"),tieBreak:stable("tieBreak"),progressionReset:transition.progressionReset||repeated,events:repeated?transition.events.filter(event=>event.kind!=="progression"):transition.events}};
     setObserved(next);
   }

@@ -65,7 +65,7 @@ export function BakuCorePresentationProvider({children,match:replayMatch,playerI
     };
     if(document.hidden||document.documentElement.dataset.viewportChanging==="true"||elapsed>=total){finish();return;}
     publish(elapsed);
-    const cancel=dispatchPresentation(runtime,rollDefinition,roll,{reduced:reducedMotion,elapsed},{onFrame:progress=>publish(elapsed+progress*(total-elapsed)),onSettle:finish});
+    const cancel=dispatchPresentation(runtime,rollDefinition,roll,{reduced:reducedMotion,elapsed,attemptId:runtime.nextId(roll.id)},{onFrame:progress=>publish(elapsed+progress*(total-elapsed)),onSettle:finish});
     activeCancel.current=cancel;
     return()=>{disposed=true;activeCancel.current=null;cancel();};
   },[runtime,key,signature,roll,storageKey,reducedMotion,clock]);

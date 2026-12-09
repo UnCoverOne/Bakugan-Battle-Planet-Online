@@ -52,7 +52,7 @@ test("hidden and game-start sources are not inspectable",()=>{
 const read=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("shared flat-top tokens, separate collapse, pass-through and exact preview IDs",()=>{
   const ui=read("components/game-screen-v2/BatchPresentation.tsx"),css=read("components/game-screen-v2/BatchPresentation.module.css"),preview=read("components/game-screen-v2/cardPreviewController.ts");
-  for(const token of ["CardToken","BAKUGAN_HEX_CLIP","data-rule-object-id","aria-expanded","batchDepartures","data-batch-pass-through","chevron-up","chevron-down"])assert.ok(ui.includes(token),token);
+  for(const token of ["CardToken","BAKUGAN_HEX_CLIP","data-rule-object-id","aria-expanded","batchTerminalDefinition","data-batch-pass-through","chevron-up","chevron-down"])assert.ok(ui.includes(token),token);
   assert.match(css,/overflow-x:auto/);
   assert.match(css,/opacity:\.18/);
   assert.match(css,/pointer-events:none!important/);

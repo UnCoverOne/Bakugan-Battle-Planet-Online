@@ -75,7 +75,7 @@ test("visual focus is scoped and pointer-through; replay never submits live ackn
   assert.match(css,/\.foreground[\s\S]*?pointer-events: none/);
   assert.match(focus,/createPortal\(<div ref=\{scrim\}[\s\S]*?, surface\)/);
   assert.match(screen,/ref=\{registerFocusSurface\}[^>]*data-gameplay-surface/);
-  assert.match(coin,/runtime\.schedule\(/);
+  assert.match(coin,/dispatchPresentation\(runtime,coinDefinition/);
   assert.doesNotMatch(coinCss,/@keyframes|animation:/);
   assert.match(coin,/if \(mode !== "live" \|\| !onComplete\) return/);
   assert.match(replay,/<CoinFlipLayer[^>]*mode="replay"/);

@@ -79,5 +79,5 @@ test("all faction/ownership tokens exist and result markup uses shared assets wi
   assert.doesNotMatch(panel,/aria-modal|role="dialog"|onDismiss|roll-result-title/);
   assert.doesNotMatch(layer,/completedTraceSignature|rollTraceVeil|rollTraceGlow/);
   assert.match(layer,/rollSnapshot/);
-  assert.match(provider,/blocking:true/);
+  assert.match(provider,/dispatchPresentation\(runtime,rollDefinition/);
 });

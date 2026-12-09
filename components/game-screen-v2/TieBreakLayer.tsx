@@ -69,7 +69,7 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
     }
     const arrival=animate?Math.max(0,...Object.values(starts).map(p=>(1-p)*T.arrival)):0;
     const announcementStart=animate&&old?.view.scope!==view.scope?0:1;
-    if(mode==="replay"&&!fresh){paint(settled(view));return;}
+    if(mode==="replay"&&!fresh){paint(settled(descriptor));return;}
     const remaining=view.outcome==="resolved"&&mode==="live"?Math.max(0,(view.resolvedAt??Date.now())+TIE_BREAK_PRESENTATION_MS-Date.now()):Infinity;
     if(remaining<=0){paint(null);return;}
     const timeline=tieBreakTimeline(view.outcome,arrival,announcementStart===0,animate,remaining,fresh);

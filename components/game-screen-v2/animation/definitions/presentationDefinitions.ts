@@ -13,7 +13,7 @@ import type {PresentationEvent,PresentationEventKind} from "../events/presentati
 
 type Renderer=Pick<MotionTask,"acquire"|"onFrame"|"onSettle">;
 export type PresentationPlan=Omit<MotionTask,keyof Renderer>&{focusReleaseBeforeEnd?:number};
-export type PresentationOptions={reduced:boolean;elapsed?:number};
+export type PresentationOptions={reduced:boolean;elapsed?:number;attemptId?:string};
 export type PresentationDefinition<K extends PresentationEventKind>={
   readonly event:K;
   plan(event:PresentationEvent<K>,options:PresentationOptions):PresentationPlan|null;
@@ -116,6 +116,7 @@ export function dispatchPresentation<K extends PresentationEventKind>(runtime:Mo
   try{plan=definition.plan(event,options);}catch{renderer.onSettle?.("failed");return ()=>{};}
   if(!plan){renderer.onSettle?.("cancelled");return ()=>{};}
   const {focusReleaseBeforeEnd=0,focus,...task}=plan;
+  if(options.attemptId)task.id=options.attemptId;
   if(!focus||!focusReleaseBeforeEnd||task.duration===null)return runtime.schedule({...task,focus,...renderer});
   const releaseAt=Math.max(0,task.duration-focusReleaseBeforeEnd),duration=task.duration;
   let releaseFocus:(()=>void)|undefined;

@@ -124,7 +124,7 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
     if(ownerId)emit("damage-changed",ownerId,{ownerId,previous:previous.pendingDamage,remaining:current.pendingDamage});
   }
   const amount=previous.pendingLoser?armorReduction(previous,current,previous.pendingLoser):0;
-  if(amount>0)emit("armor-applied",previous.pendingLoser,{ownerId:previous.pendingLoser,amount});
+  if(previous.pendingLoser&&amount>0)emit("armor-applied",previous.pendingLoser,{ownerId:previous.pendingLoser,amount});
   const priorDamage=damageIdentity(previous);
   if(priorDamage&&!damageIdentity(current)&&current.phase!=="result"&&previous.turn===current.turn&&(current.pendingDamage===0||!current.pendingLoser))emit("damage-completed",priorDamage.scope,{...priorDamage,armor:amount>0});
   const oldBatch=new Set(previous.batch.map(e=>e.id));
