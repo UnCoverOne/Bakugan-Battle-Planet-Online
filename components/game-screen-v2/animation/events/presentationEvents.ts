@@ -67,7 +67,8 @@ export function alternateWinResult(match:MatchState|null|undefined):Presentation
 }
 /** Persistent descriptors seed static views/recovery without emitting transient cues. */
 function rollDescriptor(match:MatchState|null):PresentationEvent<"roll-resolved">|null{
-  const signature=rollResultSignature(match);if(!match||!signature)return null;
+  if(!match||!match.rolls)return null;
+  const signature=rollResultSignature(match);if(!signature)return null;
   const cells=rollResultCells(match);
   const resources=cells.flatMap(cell=>{const core=match.placements.find(p=>p.cell===cell)?.core;return [coreCellResourceKey(cell),...(core?[corePieceResourceKey(core.id)]:[])];});
   return {...event(match,"roll-resolved",signature,{signature,bakuganIds:currentRollOutcomes(match).map(r=>r.bakuganId),cells,resources}),id:JSON.stringify([match.id,match.gameNumber,"roll",signature])};
@@ -89,11 +90,11 @@ function gameEndedDescriptor(match:MatchState|null):PresentationEvent<"game-ende
   const outcome=recorded?.outcome??match.seriesEnd?.outcome??(match.winner?"winner":"unknown");
   return {...event(match,"game-ended",String(match.gameNumber),{winnerId:match.winner,outcome}),id:JSON.stringify([match.id,match.gameNumber,"result"])};
 }
-type ResolveOptions={viewerId?:string;mode:PresentationMode;now:number;projectedEvents?:readonly PublicGameEvent[]};
+export type ResolveOptions={viewerId?:string;mode:PresentationMode;now:number;projectedEvents?:readonly PublicGameEvent[]};
 export function resolvePresentationTransition(previous:MatchState|null,current:MatchState|null,options:ResolveOptions):PresentationTransition{
   const continuity=presentationContinuity(previous,current),alternateWin=alternateWinResult(current);
   const viewer=options.viewerId??current?.players[0]?.id;
-  const gameEnded=gameEndedDescriptor(current),roll=rollDescriptor(current),coin=coinDescriptor(current),tieBreak=tieDescriptor(current,viewer,continuity==="adjacent"?previous:null);
+  const gameEnded=gameEndedDescriptor(current),roll=rollDescriptor(current),coin=coinDescriptor(current),tieBreak=tieDescriptor(current,viewer);
   const events:PresentationEvent[]=[];
   const result={continuity,previousVersion:previous?.version??null,events,alternateWin,roll,coin,tieBreak,gameEnded,progressionReset:continuity==="baseline"||continuity==="discontinuous"||current?.phase==="result"};
   if(continuity!=="adjacent"||!previous||!current)return result;
@@ -154,7 +155,8 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
   if(current.revealedFlip?.id&&current.revealedFlip.id!==previous.revealedFlip?.id&&current.pendingLoser&&current.revealedFlip.catalogId!=="hidden")
     emit("damage-revealed",current.revealedFlip.id,{ownerId:current.pendingLoser,cardId:current.revealedFlip.id});
   if(coin&&coin.id!==coinDescriptor(previous)?.id)events.push(coin);
-  if(tieBreak&&tieBreak.id!==tieDescriptor(previous,viewer)?.id)events.push(tieBreak);
+  const tieTransition=tieDescriptor(current,viewer,previous);
+  if(tieTransition&&tieTransition.id!==tieDescriptor(previous,viewer)?.id)events.push(tieTransition);
   if(gameEnded&&previous.phase!=="result"){
     events.push(gameEnded);
     if(alternateWin)events.push(alternateWin);

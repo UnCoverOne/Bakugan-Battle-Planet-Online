@@ -8,7 +8,7 @@ import {useReducedMotion} from "../application/useReducedMotion";
 import {OriginalImage} from "../media/OriginalImage";
 import {CardArt} from "../cards/CardArt";
 import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
-import type {PresentationEvent} from "./animation/events/presentationEvents";
+import {eventsOf,type PresentationEvent} from "./animation/events/presentationEvents";
 import {dispatchPresentation,tieBreakDefinition,tieBreakSceneDefinition,tieBreakTimeline} from "./animation/definitions/presentationDefinitions";
 import type {PresentationResources} from "./animation/core/motionRuntime";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
@@ -52,8 +52,9 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
     const adjacent=Boolean(before&&before.root===root&&before.reduced===reduced&&transition.continuity==="adjacent");
     observation.current={transition,root,reduced};
     if(!descriptor){stop();paint(null);return;}
-    const view=descriptor.payload.view,old=liveScene.current;
-    const fresh=adjacent&&transition.events.some(event=>event.kind==="tie-break"&&event.id===descriptor.id);
+    const event=adjacent?eventsOf(transition,"tie-break")[0]:undefined;
+    const fresh=Boolean(event),sceneEvent=event??descriptor;
+    const view=sceneEvent.payload.view,old=liveScene.current;
     // A previous equal-cost pair may finish its short presentation while the
     // next legal decision is already available. A new reveal takes precedence.
     if(adjacent&&old?.view.scope===view.scope&&old.view.outcome==="equal"&&view.outcome==="waiting"&&view.round===old.view.round+1&&view.sides.every(s=>!s.reveal))return;
@@ -74,11 +75,11 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
     if(remaining<=0){paint(null);return;}
     const timeline=tieBreakTimeline(view.outcome,arrival,announcementStart===0,animate,remaining,fresh);
     const {end}=timeline;
-    const initial:Scene={event:descriptor,view,starts,elapsed:0,...timeline,announcementStart,motion:animate,staticResult:false};
+    const initial:Scene={event:sceneEvent,view,starts,elapsed:0,...timeline,announcementStart,motion:animate,staticResult:false};
     paint(initial);
     if(end<=0)return;
     const job:{cancel?:()=>void}={};task.current=job;
-    job.cancel=dispatchPresentation(runtime,tieBreakDefinition(end),descriptor,{reduced},{
+    job.cancel=dispatchPresentation(runtime,tieBreakDefinition(end),sceneEvent,{reduced,attemptId:runtime.nextId(sceneEvent.id)},{
       onFrame:p=>{if(task.current===job)paint({...initial,elapsed:p*end});},
       onSettle:()=>{
         if(task.current!==job)return;

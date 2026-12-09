@@ -26,7 +26,7 @@ type Gesture={
 };
 type DragView={
   card:GameCard;point:DragPoint;width:number;height:number;targets:HandDropTarget[];
-  hovered:HandDropAction|null;returning:boolean;
+  hovered:HandDropAction|null;
 };
 type Props={
   match:MatchState|null;playerId?:string;enabled:boolean;
@@ -95,7 +95,7 @@ export function CardDragInteractionLayer(props:Props){
     const animateReturn=(current:Gesture,from:DragPoint)=>{
       const rect=rectOf(current.face),to={x:rect.left+rect.width/2,y:rect.top+rect.height/2};
       returnSource=current.source;
-      const paint=(p:number)=>{const t=1-(1-p)**3;if(alive)setView({card:current.card,width:current.width,height:current.height,point:{x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t},targets:[],hovered:null,returning:true});};
+      const paint=(p:number)=>{const t=1-(1-p)**3;if(alive)setView({card:current.card,width:current.width,height:current.height,point:{x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t},targets:[],hovered:null});};
       returnMotion=runtime.schedule({id:runtime.nextId("hand-return"),resource:"hand:drag-return",duration:HAND_DRAG_RETURN_MS,policy:"replace",onFrame:paint,onSettle:()=>{
         returnMotion=null;returnSource?.removeAttribute("data-hand-dragging");returnSource=null;if(alive)setView(null);
       }});
@@ -139,7 +139,7 @@ export function CardDragInteractionLayer(props:Props){
       if(!geometry?.targets.length){finish(current,false);return;}
       setView({card:current.card,width:current.width,height:current.height,
         point:{x:current.point.x+current.offset.x,y:current.point.y+current.offset.y},
-        targets:geometry.targets,hovered:hoveredTarget(geometry,current.point),returning:false});
+        targets:geometry.targets,hovered:hoveredTarget(geometry,current.point)});
     };
     const schedule=()=>{if(!frame)frame=window.requestAnimationFrame(draw);};
     const down=(event:PointerEvent)=>{
@@ -197,7 +197,7 @@ export function CardDragInteractionLayer(props:Props){
         const cardId=current.identity.cardId;
         pendingDropId=cardId;returnSource=current.source;
         current.source.dataset.handDragging="true";
-        setView({card:current.card,width:current.width,height:current.height,point,targets:[],hovered:null,returning:false});
+        setView({card:current.card,width:current.width,height:current.height,point,targets:[],hovered:null});
         const clearPending=()=>{if(!alive||pendingDropId!==cardId)return;clearReturn();setView(null);};
         pendingTimer=window.setTimeout(clearPending,8000);
         animation.rememberDragOrigin({matchId:current.identity.matchId,gameNumber:current.identity.gameNumber,version:current.identity.version,cardId,rect:{left:point.x-current.width/2,top:point.y-current.height/2,width:current.width,height:current.height,rotation:0},onClaim:clearPending});
@@ -263,7 +263,7 @@ export function CardDragInteractionLayer(props:Props){
       data-drop-active={view.hovered?.kind===action.kind} style={rect}>
       <span className={styles.label}>{HAND_DROP_LABELS[action.kind]}</span>
     </div>)}
-    <div className={styles.ghost} data-returning={view.returning} style={{width:view.width,height:view.height,
+    <div className={styles.ghost} style={{width:view.width,height:view.height,
       "--drag-x":view.point.x+"px","--drag-y":view.point.y+"px"} as CSSProperties}>
       <ResponsiveCardImage src={view.card.art} cardType={view.card.type} alt="" ariaHidden eager draggable={false} className={styles.art}/>
     </div>
