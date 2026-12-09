@@ -41,15 +41,16 @@ export function dragonoidMaximusCard(match: MatchState | null | undefined): Game
 
 export const ALTERNATE_WIN_SETTLED_EVENT = "bakugan:alternate-win-settled";
 export type AlternateWinCard = {name:string;art?:string;card?:GameCard;zone:"hero"|"evo";slot?:number};
+export type AlternateWinCue={at:number;frequency:number;end:number;duration:number;wave:OscillatorType;gain:number};
 export type AlternateWinDefinition = {
-  id:string; title:string; accent:string; duration:number; reducedDuration:number; cues:readonly number[];
+  id:string; title:string; accent:string; duration:number; reducedDuration:number; cues:readonly AlternateWinCue[];
   matches:(match:MatchState)=>boolean;
   requirements:(match:MatchState)=>AlternateWinCard[];
   source:(match:MatchState)=>AlternateWinCard;
   signature:"convergence"|"reveal";
 };
 export const alternateWinDefinitions: readonly AlternateWinDefinition[] = [{
-  id:"dragonoid-maximus",title:"Dragonoid Maximus",accent:"#eb1d25",duration:4000,reducedDuration:900,cues:[1200,1370,1540,2400,2700],
+  id:"dragonoid-maximus",title:"Dragonoid Maximus",accent:"#eb1d25",duration:4000,reducedDuration:900,cues:[{at:1200,frequency:294,end:370,duration:.11,wave:"triangle",gain:.72},{at:1370,frequency:370,end:466,duration:.11,wave:"triangle",gain:.78},{at:1540,frequency:466,end:587,duration:.12,wave:"triangle",gain:.84},{at:2400,frequency:118,end:54,duration:.28,wave:"sawtooth",gain:1.15},{at:2700,frequency:392,end:784,duration:.48,wave:"triangle",gain:1}],
   matches:isDragonoidMaximusResult,
   requirements:match=>DRAGONOID_MAXIMUS_HERO_CARD_IDS.map((id,index)=>{
     const card=dragonoidMaximusHeroCards(match).find(c=>c.catalogId===id);

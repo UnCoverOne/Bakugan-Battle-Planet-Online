@@ -32,12 +32,12 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
  const callbacks=useRef({onPresentationStart,onPresentationEnd});callbacks.current={onPresentationStart,onPresentationEnd};
  useLayoutEffect(()=>{
    const current=latest.current;
-   if(!key||!definition||!current||!root||!viewer||done.current===key||!replay&&alternateWinSettled(key)||replay&&initial.current===key)return;
+   if(!key||!definition||!current||!root||done.current===key||!replay&&alternateWinSettled(key)||replay&&initial.current===key)return;
    let ended=false,started=false;
    const end=()=>{if(started&&!ended){ended=true;callbacks.current.onPresentationEnd?.();}};
    const settle=()=>{end();done.current=key;setScene(null);if(!replay){markAlternateWinSettled(key);window.dispatchEvent(new CustomEvent(ALTERNATE_WIN_SETTLED_EVENT,{detail:key}));}};
    const board=root.querySelector<HTMLElement>('[data-gameplay-surface="true"]');
-   if(!board||document.hidden){settle();return;}
+   if(!viewer||!board||document.hidden){settle();return;}
    const bounds=board.getBoundingClientRect();
    if(!bounds.width||!bounds.height){settle();return;}
    const cards=[...definition.requirements(current),definition.source(current)];
@@ -57,8 +57,8 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
    return()=>{disposed=true;cancel();release();end();cancelRef.current=null;};
  },[key,definition,root,viewer,replay,reduced,runtime,leases]);
  const active=Boolean(scene&&scene.key===key&&definition);
- useGameplayFocusLease("alternate-win:"+key,"strong",active);
- useEffect(()=>{if(!active)return;const handler=(e:KeyboardEvent)=>{if(!e.defaultPrevented&&e.key==="Escape"){e.preventDefault();cancelRef.current?.();}};window.addEventListener("keydown",handler,true);return()=>window.removeEventListener("keydown",handler,true);},[active]);
+ useGameplayFocusLease("alternate-win:"+key,"strong",active&&Boolean(scene&&(reduced||scene.elapsed< (definition?.duration??0)-200)));
+ useEffect(()=>{if(!active)return;const settled=(event:Event)=>{if((event as CustomEvent<string>).detail===key)cancelRef.current?.();};window.addEventListener(ALTERNATE_WIN_SETTLED_EVENT,settled);const handler=(e:KeyboardEvent)=>{if(!e.defaultPrevented&&e.key==="Escape"){e.preventDefault();cancelRef.current?.();}};window.addEventListener("keydown",handler,true);return()=>{window.removeEventListener("keydown",handler,true);window.removeEventListener(ALTERNATE_WIN_SETTLED_EVENT,settled);};},[active,key]);
  if(!active||!scene||!root||!definition)return null;
  const {board,offset,cards,origins,elapsed:t}=scene;
  const cx=board.left+board.width/2,cy=board.top+board.height/2;

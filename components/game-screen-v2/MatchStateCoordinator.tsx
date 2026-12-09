@@ -5,7 +5,7 @@ import {captureCoreReturns} from "../../lib/coreReturns";
 import type {MatchState} from "../../lib/game";
 import type {PublicGameEvent} from "../../lib/engine/projection";
 import {isCompletedSeriesResult,matchEndView} from "../../lib/match-result-navigation";
-import {ALTERNATE_WIN_SETTLED_EVENT,alternateWinKey,alternateWinSettled} from "./alternateWinPresentation";
+import {ALTERNATE_WIN_SETTLED_EVENT,alternateWinKey,alternateWinSettled,resolveAlternateWin,markAlternateWinSettled} from "./alternateWinPresentation";
 import {useAppFields} from "../application/AppProvider";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useLobbySession} from "../application/LobbySessionProvider";
@@ -42,7 +42,9 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
       if(alternateWinSettled(alternate)){setReady(key);return;}
       const reveal=(event:Event)=>{if((event as CustomEvent<string>).detail===alternate)setReady(key);};
       window.addEventListener(ALTERNATE_WIN_SETTLED_EVENT,reveal);
-      return()=>window.removeEventListener(ALTERNATE_WIN_SETTLED_EVENT,reveal);
+      // Safety net only: normal handoff is driven by runtime settlement.
+      const watchdog=window.setTimeout(()=>{markAlternateWinSettled(alternate);window.dispatchEvent(new CustomEvent(ALTERNATE_WIN_SETTLED_EVENT,{detail:alternate}));setReady(key);},(resolveAlternateWin(match)?.duration??4000)+1500);
+      return()=>{clearTimeout(watchdog);window.removeEventListener(ALTERNATE_WIN_SETTLED_EVENT,reveal);};
     }
     const timer=window.setTimeout(()=>setReady(key),reduced?0:450);
     return()=>clearTimeout(timer);

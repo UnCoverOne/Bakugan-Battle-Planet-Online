@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { MatchState } from "../../lib/game";
-import { resolveAlternateWin, ALTERNATE_WIN_SETTLED_EVENT } from "./alternateWinPresentation";
+import { resolveAlternateWin, alternateWinKey, alternateWinSettled, ALTERNATE_WIN_SETTLED_EVENT } from "./alternateWinPresentation";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {useReducedMotion} from "../application/useReducedMotion";
 import { useMatchSelector } from "./matchStore";
@@ -22,18 +22,6 @@ const SOUND: Record<SoundName, ToneProfile> = {
   chat: { frequency: 760, end: 880, duration: .06, wave: "sine" },
 };
 
-const MAXIMUS_SEQUENCE: ReadonlyArray<{
-  at: number;
-  profile: ToneProfile;
-  gain: number;
-}> = [
-  { at: 80, profile: { frequency: 294, end: 370, duration: .11, wave: "triangle" }, gain: .72 },
-  { at: 210, profile: { frequency: 370, end: 466, duration: .11, wave: "triangle" }, gain: .78 },
-  { at: 340, profile: { frequency: 466, end: 587, duration: .12, wave: "triangle" }, gain: .84 },
-  { at: 520, profile: { frequency: 118, end: 54, duration: .28, wave: "sawtooth" }, gain: 1.15 },
-  { at: 540, profile: { frequency: 392, end: 784, duration: .48, wave: "triangle" }, gain: 1.0 },
-];
-
 let audioContext: AudioContext | null = null;
 
 function context() {
@@ -46,7 +34,7 @@ function context() {
 
 function playTone(profile: ToneProfile, volume: number, gainScale = 1) {
   const ctx = context();
-  if (!ctx) return;
+  if (!ctx || volume<=0) return;
   const now = ctx.currentTime;
   const oscillator = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -74,11 +62,6 @@ function classify(message: string): SoundName | null {
   if (/added .* to the batch|played .* energy/i.test(message)) return "card";
   if (/passed priority|priority/i.test(message)) return "priority";
   return null;
-}
-
-function isDragonoidMaximusVictoryLog(kind: string, message: string) {
-  return kind === "system"
-    && /wins game.*Dragonoid Maximus/i.test(message);
 }
 
 export function GameplaySoundLayer() {
@@ -110,11 +93,11 @@ export function GameplaySoundLayer() {
     };
     const alternate=resolveAlternateWin(match);
     let cancelAudio:(()=>void)|undefined;
-    if(alternate&&prior.match?.phase!=="result"){
-      const times=alternate.cues;let next=0;
+    if(alternate&&!alternateWinSettled(alternateWinKey(match))&&prior.match?.phase!=="result"){
+      const cues=alternate.cues;let next=0;
       cancelAudio=runtime.schedule({id:"alternate-audio:"+match.id+":"+match.gameNumber,resource:"gameplay:alternate-audio",duration:reduced?alternate.reducedDuration:alternate.duration,onFrame:p=>{
         if(reduced){if(next===0){next++;play("victory",volume);}return;}
-        while(next<times.length&&p*alternate.duration>=times[next]){const cue=MAXIMUS_SEQUENCE[next++];playTone(cue.profile,volume,cue.gain);}
+        while(next<cues.length&&p*alternate.duration>=cues[next].at){const cue=cues[next++];if(p*alternate.duration-cue.at<250)playTone(cue,volume,cue.gain);}
       }});
     }
     const stopAudio=()=>cancelAudio?.();
@@ -123,7 +106,7 @@ export function GameplaySoundLayer() {
     additions.slice(-3).forEach((entry, index) => {
       const baseDelay = index * 70;
       const clampedVolume = Math.max(0, Math.min(1, volume));
-      if (isDragonoidMaximusVictoryLog(String(entry.kind), entry.message)) {
+      if (alternate && entry.kind==="system" && classify(entry.message)==="victory") {
         // Alternate victory cues are owned by the shared motion clock.
         return;
       }
