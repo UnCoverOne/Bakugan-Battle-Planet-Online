@@ -165,7 +165,7 @@ test("one board owns placement interactions and obsolete full-screen files are r
   assert.match(layer,/<CorePlacementRail/);
   assert.match(rail,/setPointerCapture/);assert.match(rail,/placementCellAtPoint/);
   assert.match(camera,/if\(locked\|\|matrixPress\.current!==null\)\{stop\(\);return;\}/);
-  assert.match(camera,/runtime\.schedule/);assert.match(motion,/runtime\.schedule/);
+  assert.match(camera,/runtime\.schedule/);assert.match(motion,/dispatchPresentation\(runtime,coreMovementDefinition/);
   assert.doesNotMatch(camera,/wheel|onPointer|setTimeout|touchmove/);
   assert.match(camera,/matrixPress\.current=event\.pointerId/);
   assert.match(read("TurnProgressTracker.tsx"),/role="progressbar"/);

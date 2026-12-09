@@ -1,6 +1,8 @@
 import type {MotionRuntime,MotionTask,PresentationCancel} from "../core/motionRuntime";
 import type {CardMovement} from "../events/cardMovement";
-import {cardResourceKey} from "../core/resourceKeys";
+import {CORE_PLACEMENT_MOTION} from "../../corePlacementState";
+import type {CorePlacementMovement} from "../../corePlacementMovements";
+import {cardResourceKey,coreCellResourceKey} from "../core/resourceKeys";
 import {alternateWinDefinitions} from "../../alternateWinPresentation";
 import type {PresentationEvent,PresentationEventKind} from "../events/presentationEvents";
 
@@ -30,6 +32,16 @@ export const cardMovementDefinition:PresentationDefinition<"card-movement">={
     return {id:movement.id,resource:movement.resource,duration:duration+delay,policy:"parallel"};
   },
 };
+export function coreMovementTiming(movement:CorePlacementMovement){
+  const travel=movement.kind==="place"?CORE_PLACEMENT_MOTION.place:CORE_PLACEMENT_MOTION.release;
+  return {travel,duration:travel+(movement.kind==="place"?CORE_PLACEMENT_MOTION.land:0)};
+}
+export const coreMovementDefinition:PresentationDefinition<"core-movement">={
+  event:"core-movement",
+  plan:({payload:{movement}},options)=>options.reduced?null:{
+    id:movement.id,resource:movement.resource,resources:[coreCellResourceKey(movement.kind==="release"?movement.from.key:movement.to.key)],policy:"parallel",duration:coreMovementTiming(movement).duration,
+  },
+};
 export const alternateWinDefinition:PresentationDefinition<"alternate-win">={
   event:"alternate-win",
   plan:(event,{reduced})=>{
@@ -50,10 +62,10 @@ export function dispatchPresentation<K extends PresentationEventKind>(runtime:Mo
   try{plan=definition.plan(event,options);}catch{renderer.onSettle?.("failed");return ()=>{};}
   if(!plan){renderer.onSettle?.("cancelled");return ()=>{};}
   const {focusReleaseBeforeEnd=0,focus,...task}=plan;
-  if(!focus||!focusReleaseBeforeEnd||task.duration===null)return runtime.schedule({...task,focus,id:runtime.nextId(task.id),...renderer});
+  if(!focus||!focusReleaseBeforeEnd||task.duration===null)return runtime.schedule({...task,focus,...renderer});
   const releaseAt=Math.max(0,task.duration-focusReleaseBeforeEnd),duration=task.duration;
   let releaseFocus:(()=>void)|undefined;
-  return runtime.schedule({...task,id:runtime.nextId(task.id),acquire:scope=>{
+  return runtime.schedule({...task,acquire:scope=>{
     releaseFocus=scope.focus(focus);return renderer.acquire?.(scope);
   },onFrame:progress=>{if(progress*duration>=releaseAt){releaseFocus?.();releaseFocus=undefined;}renderer.onFrame(progress);},onSettle:renderer.onSettle});
 }

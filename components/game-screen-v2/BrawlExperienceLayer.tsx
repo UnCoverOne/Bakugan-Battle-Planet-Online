@@ -19,6 +19,6 @@ export function BrawlExperienceLayer({match:replayMatch,playerId:replayPlayerId,
   return <>
     <BrawlScoreboard match={match} playerId={playerId} rollPresentationPending={rollPresentationPending} presentationMode={presentationMode}/>
     <BatchPresentation key={match.id+":"+match.gameNumber+":"+presentationMode} match={match} playerId={playerId} presentationMode={presentationMode}/>
-    <TargetObservationLayer portalRoot={portalRoot}/>
+    {(presentationMode==="live"||portalRoot)&&<TargetObservationLayer portalRoot={portalRoot}/>}
   </>;
 }

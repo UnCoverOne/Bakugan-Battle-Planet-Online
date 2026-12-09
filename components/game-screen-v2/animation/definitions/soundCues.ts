@@ -30,7 +30,7 @@ export function semanticSoundCues(transition:PresentationTransition):SoundName[]
     if(sound&&!(alternate&&sound==="victory"))cues.add(sound);
   }
   if([...cues].some(cue=>cue!=="priority"&&cue!=="chat"))cues.delete("priority");
-  const ordered=[...cues].filter(cue=>cue!=="victory");
+  const ordered:SoundName[]=[...cues].filter(cue=>cue!=="victory");
   if(cues.has("victory"))ordered.push("victory");
   return ordered.slice(-3);
 }

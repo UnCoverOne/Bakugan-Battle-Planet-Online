@@ -3,11 +3,13 @@ import {useLayoutEffect,useRef,useState,type RefObject} from "react";
 import {createPortal} from "react-dom";
 import type {MatchState} from "../../lib/game";
 import {useReducedMotion} from "../application/useReducedMotion";
-import {coreCellResourceKey} from "./animation/core/resourceKeys";
+import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
+import {eventsOf,type PresentationEvent} from "./animation/events/presentationEvents";
+import {coreMovementDefinition,coreMovementTiming,dispatchPresentation} from "./animation/definitions/presentationDefinitions";
 import type {PresentationResources} from "./animation/core/motionRuntime";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
-import {CORE_PLACEMENT_MOTION,placementView,placementSnapshotIsAdjacent} from "./corePlacementState";
-import {corePlacementMovements,type CorePlacementAnchor,type CorePlacementMovement} from "./corePlacementMovements";
+import {CORE_PLACEMENT_MOTION,placementView} from "./corePlacementState";
+import type {CorePlacementAnchor} from "./corePlacementMovements";
 import type {CoreRect,PlacementOrigin} from "./useCorePlacement";
 import styles from "./CorePlacementMotion.module.css";
 
@@ -24,7 +26,7 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
   match:MatchState|null;playerId?:string;region:HTMLElement|null;playArea:HTMLElement|null;mode:"live"|"replay";portalRoot?:HTMLElement|null;
   origin?:RefObject<PlacementOrigin|null>;blocked?:boolean;
 }){
-  const runtime=useMotionRuntime(),reduced=useReducedMotion();
+  const runtime=useMotionRuntime(),reduced=useReducedMotion(),transition=usePresentationTransition();
   const [liveRoot,setLiveRoot]=useState<HTMLElement|null>(null);
   useLayoutEffect(()=>{if(mode==="live")setLiveRoot(document.body);},[mode]);
   const root=mode==="live"?liveRoot:portalRoot??null;
@@ -64,7 +66,8 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     return map;
   };
   const settleAll=()=>{for(const flight of [...active.current.values()])flight.cancel();active.current.clear();};
-  const animate=(movement:CorePlacementMovement,old:Observation)=>{
+  const animate=(event:PresentationEvent<"core-movement">,old:Observation)=>{
+    const {movement}=event.payload;
     const parent=overlay.current;if(!parent)return;
     const destination=resolve(movement.to);if(!destination)return;
     const view=placementView(old.match,old.viewer);
@@ -85,8 +88,7 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     const release=()=>{releaseClaim();releaseClaim=()=>{};leased=undefined;};
     const lease=(element?:Element)=>{if(element===leased)return;release();if(element){leased=element;releaseClaim=claim(element,"data-placement-motion-owned",movement.id);}};
     const cleanup=()=>{if(settled)return;settled=true;release();sprite.remove();if(active.current.get(movement.resource)?.sprite===sprite)active.current.delete(movement.resource);};
-    const duration=movement.kind==="place"?CORE_PLACEMENT_MOTION.place+CORE_PLACEMENT_MOTION.land:CORE_PLACEMENT_MOTION.release;
-    const travel=movement.kind==="place"?CORE_PLACEMENT_MOTION.place:duration;
+    const {duration,travel}=coreMovementTiming(movement);
     const from=center(source);
     const paint=(progress:number)=>{
       const target=resolve(movement.to);
@@ -102,7 +104,7 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
       Object.assign(sprite.style,{left:(from.x+(point.x-from.x)*ease-base.left-width/2)+"px",top:(from.y+(point.y-from.y)*ease-base.top-height/2)+"px",width:width+"px",height:height+"px",transform:"scale("+sx*landing+","+landing+")"});
     };
     const entry:Flight={sprite,cancel:cleanup};active.current.set(movement.resource,entry);
-    const cancel=runtime.schedule({id:movement.id,resource:movement.resource,resources:[coreCellResourceKey(movement.kind==="release"?movement.from.key:movement.to.key)],policy:"parallel",duration,acquire:scope=>{claim=scope.hide;scope.own(cleanup);parent.appendChild(sprite);lease(destination.element);},onFrame:paint,onSettle:cleanup});
+    const cancel=dispatchPresentation(runtime,coreMovementDefinition,event,{reduced},{acquire:scope=>{claim=scope.hide;scope.own(cleanup);parent.appendChild(sprite);lease(destination.element);},onFrame:paint,onSettle:cleanup});
     entry.cancel=()=>{cancel();cleanup();};
     if(settled)cancel();
     else sprite.onerror=entry.cancel;
@@ -114,12 +116,12 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     const newScope=old&&(old.match.id!==match.id||old.match.gameNumber!==match.gameNumber||old.viewer!==viewer);
     if(newScope||reduced||match.phase==="result"||old&&match.version<old.match.version){settleAll();}
     else if(old&&match.version!==old.match.version){
-      if(!placementSnapshotIsAdjacent(old.match,match,mode))settleAll();
-      else for(const movement of corePlacementMovements(old.match,match,viewer,mode))animate(movement,old);
+      if(transition.continuity!=="adjacent"||transition.previousVersion!==old.match.version)settleAll();
+      else for(const event of eventsOf(transition,"core-movement"))animate(event,old);
     }
     previous.current={match,viewer,anchors:capture(match)};
     if(origin?.current&&origin.current.version!==match.version)origin.current=null;
-  },[match,playerId,region,playArea,mode,root,blocked,reduced,runtime]);
+  },[match,playerId,region,playArea,mode,root,blocked,reduced,runtime,transition]);
   useLayoutEffect(()=>{
     if(!playArea)return;
     const refresh=()=>{const old=previous.current;if(old&&latest.current.match?.version===old.match.version)old.anchors=capture(old.match);};
