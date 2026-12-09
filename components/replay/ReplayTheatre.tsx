@@ -94,7 +94,8 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const [rollingPresentationBlocking, setRollPresentationBlocking] = useState(false);
   const [coinPresentationBlocking, setCoinPresentationBlocking] = useState(false);
   const [tieBreakPresentationBlocking,setTieBreakPresentationBlocking]=useState(false);
-  const rollPresentationBlocking = rollingPresentationBlocking || coinPresentationBlocking || tieBreakPresentationBlocking;
+  const [alternateWinBlocking,setAlternateWinBlocking]=useState(false);
+  const rollPresentationBlocking = alternateWinBlocking || rollingPresentationBlocking || coinPresentationBlocking || tieBreakPresentationBlocking;
   const [postRollResume, setPostRollResume] = useState(false);
   const [logOpen,setLogOpen]=useState(false);
   const logId=useId(),logTrigger=useRef<HTMLButtonElement>(null),logClose=useRef<HTMLButtonElement>(null),activeLogItem=useRef<HTMLButtonElement>(null),backButton=useRef<HTMLButtonElement>(null);
@@ -111,6 +112,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     setRollPresentationBlocking(false);
     setCoinPresentationBlocking(false);
     setTieBreakPresentationBlocking(false);
+    setAlternateWinBlocking(false);
     setPostRollResume(false);
     setPresentationEpoch(0);
     setError("");
@@ -169,6 +171,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     setRollPresentationBlocking(false);
     setCoinPresentationBlocking(false);
     setTieBreakPresentationBlocking(false);
+    setAlternateWinBlocking(false);
     setPresentationEpoch(value=>value+1);
     setIndex(clamped);
   },[frameCount,index,rollPresentationBlocking]);
@@ -186,6 +189,8 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     setPostRollResume(true);
   },[]);
 
+  const handleAlternateWinStart=useCallback(()=>setAlternateWinBlocking(true),[]);
+  const handleAlternateWinEnd=useCallback(()=>setAlternateWinBlocking(false),[]);
   const handleTieBreakPresentationStart=useCallback(()=>setTieBreakPresentationBlocking(true),[]);
   const handleTieBreakPresentationEnd=useCallback(()=>setTieBreakPresentationBlocking(false),[]);
 
@@ -321,6 +326,8 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
             onRollPresentationEnd={handleRollPresentationEnd}
             onCoinPresentationStart={handleCoinPresentationStart}
             onCoinPresentationEnd={handleCoinPresentationEnd}
+            onAlternateWinPresentationStart={handleAlternateWinStart}
+            onAlternateWinPresentationEnd={handleAlternateWinEnd}
             onTieBreakPresentationStart={handleTieBreakPresentationStart}
             onTieBreakPresentationEnd={handleTieBreakPresentationEnd}
           />

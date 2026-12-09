@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { MatchState } from "../../lib/game";
-import { resolveAlternateWin } from "./alternateWinPresentation";
+import { resolveAlternateWin, ALTERNATE_WIN_SETTLED_EVENT } from "./alternateWinPresentation";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {useReducedMotion} from "../application/useReducedMotion";
 import { useMatchSelector } from "./matchStore";
@@ -111,14 +111,14 @@ export function GameplaySoundLayer() {
     const alternate=resolveAlternateWin(match);
     let cancelAudio:(()=>void)|undefined;
     if(alternate&&prior.match?.phase!=="result"){
-      const times=[1200,1370,1540,2400,2700];let next=0;
-      cancelAudio=runtime.schedule({id:"alternate-audio:"+match.id+":"+match.gameNumber,resource:"gameplay:alternate-audio",duration:reduced?900:alternate.duration,onFrame:p=>{
+      const times=alternate.cues;let next=0;
+      cancelAudio=runtime.schedule({id:"alternate-audio:"+match.id+":"+match.gameNumber,resource:"gameplay:alternate-audio",duration:reduced?alternate.reducedDuration:alternate.duration,onFrame:p=>{
         if(reduced){if(next===0){next++;play("victory",volume);}return;}
         while(next<times.length&&p*alternate.duration>=times[next]){const cue=MAXIMUS_SEQUENCE[next++];playTone(cue.profile,volume,cue.gain);}
       }});
     }
     const stopAudio=()=>cancelAudio?.();
-    window.addEventListener("bakugan:alternate-win-settled",stopAudio);
+    window.addEventListener(ALTERNATE_WIN_SETTLED_EVENT,stopAudio);
 
     additions.slice(-3).forEach((entry, index) => {
       const baseDelay = index * 70;
@@ -132,7 +132,7 @@ export function GameplaySoundLayer() {
     });
 
     return () => {
-      window.removeEventListener("bakugan:alternate-win-settled",stopAudio);
+      window.removeEventListener(ALTERNATE_WIN_SETTLED_EVENT,stopAudio);
       stopAudio();
       clearPending();
     };

@@ -31,6 +31,8 @@ type ReplayBattlefieldProps = {
   onRollPresentationEnd?: () => void;
   onCoinPresentationStart?: () => void;
   onCoinPresentationEnd?: () => void;
+  onAlternateWinPresentationStart?:()=>void;
+  onAlternateWinPresentationEnd?:()=>void;
   onTieBreakPresentationStart?:()=>void;
   onTieBreakPresentationEnd?:()=>void;
 };
@@ -51,6 +53,7 @@ export function ReplayBattlefield({
   onRollPresentationEnd,
   onCoinPresentationStart,
   onCoinPresentationEnd,
+  onAlternateWinPresentationStart,onAlternateWinPresentationEnd,
   onTieBreakPresentationStart,
   onTieBreakPresentationEnd,
 }: ReplayBattlefieldProps) {
@@ -63,13 +66,13 @@ export function ReplayBattlefield({
       onRollPresentationStart={onRollPresentationStart}
       onRollPresentationEnd={onRollPresentationEnd}
     >
-      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} playbackRate={playbackRate} onCoinPresentationStart={onCoinPresentationStart} onCoinPresentationEnd={onCoinPresentationEnd} onTieBreakPresentationStart={onTieBreakPresentationStart} onTieBreakPresentationEnd={onTieBreakPresentationEnd}/>
+      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} playbackRate={playbackRate} onCoinPresentationStart={onCoinPresentationStart} onCoinPresentationEnd={onCoinPresentationEnd} onTieBreakPresentationStart={onTieBreakPresentationStart} onTieBreakPresentationEnd={onTieBreakPresentationEnd} onAlternateWinPresentationStart={onAlternateWinPresentationStart} onAlternateWinPresentationEnd={onAlternateWinPresentationEnd}/>
     </BakuCorePresentationProvider>
     </GameplayAnimationProvider>
   );
 }
 
-function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onCoinPresentationStart,onCoinPresentationEnd,onTieBreakPresentationStart,onTieBreakPresentationEnd}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"playbackRate"|"onCoinPresentationStart"|"onCoinPresentationEnd"|"onTieBreakPresentationStart"|"onTieBreakPresentationEnd">){
+function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onAlternateWinPresentationStart,onAlternateWinPresentationEnd,onCoinPresentationStart,onCoinPresentationEnd,onTieBreakPresentationStart,onTieBreakPresentationEnd}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"playbackRate"|"onAlternateWinPresentationStart"|"onAlternateWinPresentationEnd"|"onCoinPresentationStart"|"onCoinPresentationEnd"|"onTieBreakPresentationStart"|"onTieBreakPresentationEnd">){
   const {rollPresentationPending}=useBakuCorePresentation();
   const damage=useDamagePresentation(match,playerId);
   const placement=useCorePlacement(match,playerId,{enabled:false,readOnly:true});
@@ -107,6 +110,8 @@ function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onCoinPresen
         presentationMode="replay"
         playerId={playerId}
         portalRoot={portalRoot}
+        onPresentationStart={onAlternateWinPresentationStart}
+        onPresentationEnd={onAlternateWinPresentationEnd}
       />
   </>;
 }

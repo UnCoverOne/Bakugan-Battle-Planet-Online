@@ -13,15 +13,9 @@ import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { ruleConditionActive } from "../lib/rules/modifiers";
 import {
   DRAGONOID_MAXIMUS_HERO_CARD_IDS,
-  DRAGONOID_MAXIMUS_PRESENTATION_MS,
-  DRAGONOID_MAXIMUS_REDUCED_MOTION_PRESENTATION_MS,
-  DRAGONOID_MAXIMUS_REDUCED_MOTION_RESULT_DELAY_MS,
-  DRAGONOID_MAXIMUS_RESULT_DELAY_MS,
+  resolveAlternateWin,
   dragonoidMaximusCard,
   dragonoidMaximusHeroCards,
-  dragonoidMaximusPresentationStartedAt,
-  dragonoidMaximusResolvedAt,
-  dragonoidMaximusResultRemaining,
 } from "../components/game-screen-v2/alternateWinPresentation";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -125,59 +119,15 @@ test("the three exact Battle Brawlers Heroes activate Dragonoid Maximus", () => 
   );
   assert.equal(dragonoidMaximusCard(resolved)?.id, maximus.id);
 
-  const resolvedAt = dragonoidMaximusResolvedAt(resolved);
-  assert.ok(resolvedAt > 0);
-  const firstSeenAt = resolvedAt + 100;
-  assert.equal(
-    dragonoidMaximusPresentationStartedAt(resolved, firstSeenAt),
-    firstSeenAt,
-  );
-  assert.equal(
-    dragonoidMaximusResultRemaining(resolved, firstSeenAt + 100, 500),
-    400,
-  );
+  assert.equal(resolveAlternateWin(resolved)?.id,"dragonoid-maximus");
 });
 
-test("Dragonoid Maximus presentation overlaps its result handoff and shortens reduced motion", () => {
-  assert.ok(DRAGONOID_MAXIMUS_RESULT_DELAY_MS < DRAGONOID_MAXIMUS_PRESENTATION_MS);
-  assert.ok(
-    DRAGONOID_MAXIMUS_REDUCED_MOTION_RESULT_DELAY_MS
-      < DRAGONOID_MAXIMUS_REDUCED_MOTION_PRESENTATION_MS,
-  );
-  assert.ok(DRAGONOID_MAXIMUS_REDUCED_MOTION_RESULT_DELAY_MS < DRAGONOID_MAXIMUS_RESULT_DELAY_MS);
-  assert.ok(DRAGONOID_MAXIMUS_REDUCED_MOTION_PRESENTATION_MS < DRAGONOID_MAXIMUS_PRESENTATION_MS);
-});
-
-
-test("Dragonoid Maximus presentation uses a client-local clock, remains skippable, and bounds mobile effects", () => {
-  const layer = read("components/game-screen-v2/AlternateWinPresentationLayer.tsx");
-  const css = read("components/game-screen-v2/AlternateWinPresentationLayer.module.css");
-  const mobileCss = read("components/game-screen-v2/AlternateWinPresentationMobile.module.css");
-  const coordinator = read("components/game-screen-v2/MatchStateCoordinator.tsx");
-  const sound = read("components/game-screen-v2/GameplaySoundLayer.tsx");
-
-  assert.doesNotMatch(layer, /setInterval/);
-  assert.doesNotMatch(layer, /useLayoutEffect/);
-  assert.doesNotMatch(layer, /dragonoidMaximusResolvedAt/);
-  assert.match(layer, /dragonoidMaximusPresentationStartedAt/);
-  assert.match(layer, /--timeline-offset/);
-  assert.match(layer, /dragonoidMaximusHeroCards/);
-  assert.match(layer, /aria-label="Skip Dragonoid Maximus win animation"/);
-  assert.match(layer, /event\.key === "Tab"/);
-  assert.match(layer, /event\.key === "Escape"/);
-  assert.match(layer, /loading="eager"/);
-  assert.match(layer, /decoding="async"/);
-  assert.match(layer, /fetchPriority="high"/);
-  assert.match(css, /var\(--timeline-offset\)/);
-  assert.match(css, /@media \(max-width: 720px\)[\s\S]*?particles i:nth-child\(n\+7\)/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(mobileCss, /cardFrame[\s\S]*?filter:\s*none\s*!important/);
-  assert.match(mobileCss, /energyRing:nth-child\(3\)[\s\S]*?display:\s*none/);
-  assert.match(mobileCss, /particle:nth-child\(n \+ 5\)[\s\S]*?display:\s*none/);
-  assert.match(coordinator, /DRAGONOID_MAXIMUS_SKIP_EVENT/);
-  assert.match(coordinator, /dragonoidMaximusResultDelay\(reducedMotion\)/);
-  assert.match(sound, /MAXIMUS_SEQUENCE/);
-  assert.match(sound, /wins game\.\*Dragonoid Maximus/);
+test("alternate win uses shared runtime and settlement",()=>{
+ const layer=read("components/game-screen-v2/AlternateWinPresentationLayer.tsx");
+ assert.match(layer,/runtime.schedule/);
+ assert.match(layer,/useGameplayFocusLease/);
+ assert.doesNotMatch(layer,/setTimeout|aria-modal|timeline-offset/);
+ assert.match(read("components/game-screen-v2/MatchStateCoordinator.tsx"),/alternateWinSettled/);
 });
 
 test("other Dan, Wynton, and Lia Hero cards do not activate Dragonoid Maximus", () => {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type {MatchState} from "../lib/game";
 import {resolveAlternateWin,alternateWinKey,markAlternateWinSettled,alternateWinSettled} from "../components/game-screen-v2/alternateWinPresentation";
-const match={id:"alternate-test",gameNumber:1,phase:"result",winner:"a",resultReason:"Dragonoid Maximus alternate win",players:[]} as unknown as MatchState;
+const match={id:"alternate-test",gameNumber:1,phase:"result",winner:"a",resultReason:"Dragonoid Maximus alternate win condition",players:[]} as unknown as MatchState;
 test("alternate win registry requires authoritative winning result",()=>{
  assert.equal(resolveAlternateWin(match)?.id,"dragonoid-maximus");
  assert.equal(resolveAlternateWin({...match,phase:"power"}),null);
