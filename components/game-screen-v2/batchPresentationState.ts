@@ -1,8 +1,18 @@
-import type {MatchState,PendingEffect,MatchLogEntry} from "../../lib/game";
+import type {GameCard,MatchState,PendingEffect,MatchLogEntry} from "../../lib/game";
 import type {RuleObject} from "../../lib/rules/model";
 import type {ChoiceKind} from "../../lib/rules/choices";
 import {playerCanSelectRollTarget} from "../../lib/rolling";
 
+export type BatchVisualCard=Pick<GameCard,"id"|"catalogId"|"name"|"displayName"|"art"|"type"|"hasProvidedScan">;
+export type BatchVisualEffect=Pick<PendingEffect,"id"|"controllerId"|"kind"|"alternateWin"|"createdByEventId">&{card:BatchVisualCard};
+export type BatchVisualTerminal=Omit<BatchTerminal,"effect">&{effect:BatchVisualEffect};
+/** Only token rendering fields, never choice answers or executable rule data. */
+export function batchVisualEffect(effect:PendingEffect):BatchVisualEffect{
+  const {id,controllerId,kind,alternateWin}=effect;
+  const {id:cardId,catalogId,name,displayName,art,type,hasProvidedScan}=effect.card;
+  const card:BatchVisualCard=batchEffectIsPublic(effect)?{id:cardId,catalogId,name,displayName,art,type,hasProvidedScan}:{id:"",catalogId:"hidden",name:"Hidden effect",art:"",type:"Action"};
+  return {id,controllerId,kind,alternateWin,card};
+}
 export type BatchStatus="pending"|"resolving"|"decision"|"resolved"|"negated";
 export type BatchTerminal={id:string;effect:PendingEffect;status:"resolved"|"negated";index:number;logId:string};
 export type BatchSnapshot={scope:string;version:number;effects:readonly PendingEffect[];log:readonly MatchLogEntry[]};
@@ -47,9 +57,9 @@ export function batchTargeting(match:MatchState,playerId:string|undefined,mode:"
   const field=match.pendingChoice?.schema.fields.find(f=>f.chooserId===playerId&&boardKinds.has(f.kind)&&!match.pendingChoice?.answers[playerId]);
   return field?.kind==="batch-object"?"batch":field?"board":"normal";
 }
-export function batchEffectIsPublic(effect:PendingEffect):boolean{
+export function batchEffectIsPublic(effect:BatchVisualEffect):boolean{
   return !effect.createdByEventId?.startsWith("game-start:")&&effect.card.catalogId!=="hidden"&&Boolean(effect.card.art)&&!effect.card.art.includes("/card-back.png");
 }
-export function batchTokenLabel(effect:PendingEffect,status:BatchStatus,next:boolean){
+export function batchTokenLabel(effect:BatchVisualEffect,status:BatchStatus,next:boolean){
   return [batchEffectIsPublic(effect)?effect.card.displayName||effect.card.name:"Hidden effect",effect.kind==="trigger"?"Triggered ability":effect.kind==="copy"?"Copied effect":"Played card",effect.alternateWin?"Unrespondable":null,next?"Next to resolve":null,status==="decision"?"Awaiting decision":status].filter(Boolean).join(" · ");
 }

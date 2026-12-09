@@ -1,9 +1,9 @@
-import type {MatchState} from "../../lib/game";
-import {manualTieBreakState,playerCanFlipTieBreak,TIE_BREAK_PRESENTATION_MS,type TieBreakReveal} from "../../lib/manualTieBreak";
+import type {GameCard,MatchState} from "../../lib/game";
+import {manualTieBreakState,playerCanFlipTieBreak,TIE_BREAK_PRESENTATION_MS} from "../../lib/manualTieBreak";
 
 export const TIE_BREAK_MOTION={announcement:150,arrival:400,cost:150,emphasis:200,equalHold:650,victorHold:1500,departure:400,exit:200} as const;
 export type TieBreakOwner="opponent"|"player";
-export type TieBreakSide={id:string;name:string;owner:TieBreakOwner;reveal?:TieBreakReveal};
+export type TieBreakSide={id:string;name:string;owner:TieBreakOwner;reveal?:{card:Pick<GameCard,"id"|"catalogId"|"name"|"displayName"|"art"|"type"|"cost">;cost:number}};
 export type TieBreakView={scope:string;key:string;round:number;stat:"B-Power"|"Damage Rating";sides:readonly TieBreakSide[];outcome:"waiting"|"equal"|"resolved";winnerId?:string;resolvedAt?:number};
 export type TieBreakBox={left:number;top:number;width:number;height:number};
 export type TieBreakPose=TieBreakBox&{rotation:number;flipScale:number;face:boolean};
@@ -26,7 +26,13 @@ export function tieBreakView(match:MatchState|null|undefined,playerId?:string,pr
   const outcome=equal?"equal":tie.status==="resolved"?"resolved":"waiting";
   const round=equal?tie.lastRound!.round:tie.round;
   const scope=[match.id,match.gameNumber,match.turn,viewer].join(":");
-  const sides: TieBreakSide[]=[{id:opponent.id,name:opponent.name,owner:"opponent",reveal:reveals[opponent.id]},{id:local.id,name:local.name,owner:"player",reveal:reveals[local.id]}];
+  // Reveal facts are public, but a full engine card instance is unnecessary.
+  const reveal=(id:string):TieBreakSide["reveal"]=>{
+    const value=reveals[id];if(!value||value.card.catalogId==="hidden"||!value.card.art||value.card.art.includes("/card-back.png"))return undefined;
+    const {id:cardId,catalogId,name,displayName,art,type,cost}=value.card;
+    return {card:{id:cardId,catalogId,name,displayName,art,type,cost},cost:value.cost};
+  };
+  const sides: TieBreakSide[]=[{id:opponent.id,name:opponent.name,owner:"opponent",reveal:reveal(opponent.id)},{id:local.id,name:local.name,owner:"player",reveal:reveal(local.id)}];
   const key=JSON.stringify([scope,round,outcome,tie.winnerId,sides.map(s=>[s.reveal?.card.id,s.reveal?.cost])]);
   return {scope,key,round,stat:tie.decidingStat,sides,outcome,winnerId:tie.winnerId,resolvedAt:tie.resolvedAt};
 }

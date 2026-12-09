@@ -12,7 +12,7 @@ function soundFor(event:PresentationEvent):SoundName|null{
     case "core-movement":case "core-attachment":return "core";
     case "roll-resolved":return "roll";
     case "damage-changed":case "damage-revealed":case "armor-applied":return "damage";
-    case "batch-added":return "card";
+    case "batch-added":return event.payload.public?"card":null;
     case "priority-changed":return "priority";
     case "game-ended":return "victory";
     case "chat":return "chat";

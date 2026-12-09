@@ -12,12 +12,18 @@ export function damageDecisionBlocked(match:MatchState){
   return Boolean(match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.pendingEffectPlay||
     match.triggerOrders?.some(request=>!request.orderedIds)||hasPendingDraws(match));
 }
-export function damageView(match:MatchState|null|undefined,viewerId?:string):DamageView|null{
+/** Lightweight semantic identity, independent of viewer-specific legal controls. */
+export function damageIdentity(match:MatchState|null|undefined){
   if(!match||!match.pendingLoser||!match.players.some(p=>p.id===match.pendingLoser))return null;
   const rules=(match as RulesBackedMatchState).rules as (RulesBackedMatchState["rules"]&{damageResume?:unknown})|undefined;
   const active=match.phase==="damage"||(match.phase==="postDamage"&&Boolean(rules?.damageResume||match.pendingDamage>0));
   if(!active)return null;
-  const ownerId=match.pendingLoser,local=ownerId===(viewerId??match.players[0]?.id),blocked=damageDecisionBlocked(match);
+  const ownerId=match.pendingLoser;
+  return {scope:[match.id,match.gameNumber,match.turn,ownerId,match.damageOrigin,match.pendingEffectDamageResume?.sourceEffectId??""].join(":"),ownerId};
+}
+export function damageView(match:MatchState|null|undefined,viewerId?:string):DamageView|null{
+  const identity=damageIdentity(match);if(!match||!identity)return null;
+  const {ownerId}=identity,local=ownerId===(viewerId??match.players[0]?.id),blocked=damageDecisionBlocked(match);
   const flip=match.phase==="damage"?match.revealedFlip:undefined;
   const canFlip=local&&!blocked&&playerCanFlipDamage(match,ownerId);
   const decision=local&&!blocked&&Boolean(flip);
@@ -36,8 +42,7 @@ export function damageView(match:MatchState|null|undefined,viewerId?:string):Dam
     }
   }
   const name=match.players.find(p=>p.id===ownerId)?.name??"Opponent";
-  return {scope:[match.id,match.gameNumber,match.turn,ownerId,match.damageOrigin,match.pendingEffectDamageResume?.sourceEffectId??""].join(":"),
-    ownerId,remaining:Math.max(0,match.pendingDamage),revealedId:flip?.id??"",canFlip,decision,canPlay,
+  return {...identity,remaining:Math.max(0,match.pendingDamage),revealedId:flip?.id??"",canFlip,decision,canPlay,
     prompt:blocked||match.phase!=="damage"?"":local?flip?reason||"Play or skip the revealed Flip.":canFlip?"Flip the top card of your Deck.":"Resolving damage…":
       flip?"Waiting for "+name+"'s Flip decision.":"Waiting for "+name+" to flip damage cards."};
 }

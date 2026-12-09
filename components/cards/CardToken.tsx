@@ -8,7 +8,7 @@ import {OriginalImage} from "../media/OriginalImage";
 import {CardArt} from "./CardArt";
 import {useIllustrationCrops} from "./illustrationCropStore";
 import styles from "./CardToken.module.css";
-export function CardToken({card,crop,className}:{card:GameCard;crop?:IllustrationCrop;className?:string}){
+export function CardToken({card,crop,className}:{card:Pick<GameCard,"catalogId"|"type"|"name"|"displayName"|"art"|"hasProvidedScan">;crop?:IllustrationCrop;className?:string}){
   const {records}=useIllustrationCrops();
   const override=crop??records[card.catalogId]?.crop;
   const source=cardArtSource(card,crop?"full":"thumbnail");
