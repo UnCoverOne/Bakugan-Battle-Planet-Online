@@ -13,6 +13,7 @@ import {
   type DragPoint,type DropRect,type HandDragIdentity,type HandDropAction,type HandDropTarget,
 } from "./cardDragState";
 import styles from "./CardDragInteractionLayer.module.css";
+import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {useGameplayAnimation} from "./animation/GameplayAnimationProvider";
 
 const BOARD_SELECTOR='[data-gameplay-surface="true"]';
@@ -69,7 +70,7 @@ function hoveredTarget(geometry:NonNullable<ReturnType<typeof measureTargets>>,p
  * per-frame React updates are local to this presentation layer. */
 export function CardDragInteractionLayer(props:Props){
   const reducedMotion=useReducedMotion();
-  const animation=useGameplayAnimation();
+  const animation=useGameplayAnimation(),runtime=useMotionRuntime();
   const latest=useRef({...props,reducedMotion});
   latest.current={...props,reducedMotion};
   const gesture=useRef<Gesture|null>(null);
@@ -82,13 +83,22 @@ export function CardDragInteractionLayer(props:Props){
   },[props.enabled,props.match,props.playerId]);
 
   useEffect(()=>{
-    let frame=0,returnTimer=0,returnSource:HTMLElement|null=null,pendingDropId:string|null=null;
+    let frame=0,pendingTimer=0,returnMotion:(()=>void)|null=null,returnSource:HTMLElement|null=null,pendingDropId:string|null=null;
     let suppressClick=false;
     let alive=true;
     const clearReturn=()=>{
-      window.clearTimeout(returnTimer);returnTimer=0;
+      window.clearTimeout(pendingTimer);pendingTimer=0;
+      const motion=returnMotion;returnMotion=null;motion?.();
       returnSource?.removeAttribute("data-hand-dragging");returnSource=null;
       if(pendingDropId){animation.forgetDragOrigin(pendingDropId);pendingDropId=null;}
+    };
+    const animateReturn=(current:Gesture,from:DragPoint)=>{
+      const rect=rectOf(current.face),to={x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+      returnSource=current.source;
+      const paint=(p:number)=>{const t=1-(1-p)**3;if(alive)setView({card:current.card,width:current.width,height:current.height,point:{x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t},targets:[],hovered:null,returning:true});};
+      returnMotion=runtime.schedule({id:runtime.nextId("hand-return"),resource:"hand:drag-return",duration:HAND_DRAG_RETURN_MS,policy:"replace",onFrame:paint,onSettle:()=>{
+        returnMotion=null;returnSource?.removeAttribute("data-hand-dragging");returnSource=null;if(alive)setView(null);
+      }});
     };
     const valid=(current:Gesture)=>{
       const state=readMatchStore();
@@ -109,10 +119,7 @@ export function CardDragInteractionLayer(props:Props){
       delete document.documentElement.dataset.cardDragActive;
       latest.current.onActiveChange(false);
       if(returnCard&&current.face.isConnected&&!latest.current.reducedMotion){
-        const rect=rectOf(current.face);
-        returnSource=current.source;
-        setView(previous=>previous?{...previous,point:{x:rect.left+rect.width/2,y:rect.top+rect.height/2},targets:[],hovered:null,returning:true}:null);
-        returnTimer=window.setTimeout(()=>{clearReturn();if(alive)setView(null);},HAND_DRAG_RETURN_MS);
+        animateReturn(current,{x:current.point.x+current.offset.x,y:current.point.y+current.offset.y});
       }else{
         current.source.removeAttribute("data-hand-dragging");setView(null);
       }
@@ -120,7 +127,7 @@ export function CardDragInteractionLayer(props:Props){
     const cancel=()=>{
       const current=gesture.current;
       if(current)finish(current,false);
-      else if(returnTimer){clearReturn();setView(null);}
+      else if(pendingTimer||returnMotion){clearReturn();setView(null);}
     };
     cancelCurrent.current=cancel;
     const draw=()=>{
@@ -192,21 +199,19 @@ export function CardDragInteractionLayer(props:Props){
         current.source.dataset.handDragging="true";
         setView({card:current.card,width:current.width,height:current.height,point,targets:[],hovered:null,returning:false});
         const clearPending=()=>{if(!alive||pendingDropId!==cardId)return;clearReturn();setView(null);};
-        returnTimer=window.setTimeout(clearPending,8000);
+        pendingTimer=window.setTimeout(clearPending,8000);
         animation.rememberDragOrigin({matchId:current.identity.matchId,gameNumber:current.identity.gameNumber,version:current.identity.version,cardId,rect:{left:point.x-current.width/2,top:point.y-current.height/2,width:current.width,height:current.height,rotation:0},onClaim:clearPending});
         // Revalidation and command locking also happen in the shared gameplay
         // handler. Never move a card in local state optimistically.
         void latest.current.onDrop(current.identity,action,current.generation).then(()=>{
           // A staged payment/target choice may not move the card. Let the
           // authoritative layout commit claim its origin first, then settle.
-          if(pendingDropId===cardId){window.clearTimeout(returnTimer);returnTimer=window.setTimeout(clearPending,120);}
+          if(pendingDropId===cardId){window.clearTimeout(pendingTimer);pendingTimer=window.setTimeout(clearPending,120);}
         }).catch(cause=>{
           if(pendingDropId===cardId){
             clearReturn();
             if(alive&&current.face.isConnected&&!latest.current.reducedMotion){
-              const rect=rectOf(current.face);returnSource=current.source;current.source.dataset.handDragging="true";
-              setView({card:current.card,width:current.width,height:current.height,point:{x:rect.left+rect.width/2,y:rect.top+rect.height/2},targets:[],hovered:null,returning:true});
-              returnTimer=window.setTimeout(()=>{clearReturn();if(alive)setView(null);},HAND_DRAG_RETURN_MS);
+              current.source.dataset.handDragging="true";animateReturn(current,point);
             }else if(alive)setView(null);
           }
           if(alive&&current.generation===matchRuntimeGeneration())latest.current.onError(cause instanceof Error?cause.message:"The card action could not be completed.");
@@ -250,7 +255,7 @@ export function CardDragInteractionLayer(props:Props){
       window.removeEventListener("blur",cancel);window.removeEventListener("resize",resize);
       window.visualViewport?.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility);
     };
-  },[animation]);
+  },[animation,runtime]);
 
   if(!view||typeof document==="undefined")return null;
   return createPortal(<div className={styles.overlay} data-hand-drag-overlay="true" aria-hidden="true">
@@ -259,7 +264,7 @@ export function CardDragInteractionLayer(props:Props){
       <span className={styles.label}>{HAND_DROP_LABELS[action.kind]}</span>
     </div>)}
     <div className={styles.ghost} data-returning={view.returning} style={{width:view.width,height:view.height,
-      "--drag-x":view.point.x+"px","--drag-y":view.point.y+"px","--drag-return-ms":HAND_DRAG_RETURN_MS+"ms"} as CSSProperties}>
+      "--drag-x":view.point.x+"px","--drag-y":view.point.y+"px"} as CSSProperties}>
       <ResponsiveCardImage src={view.card.art} cardType={view.card.type} alt="" ariaHidden eager draggable={false} className={styles.art}/>
     </div>
   </div>,document.body);

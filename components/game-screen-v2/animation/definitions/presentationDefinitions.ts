@@ -108,6 +108,15 @@ export function progressionDefinition(channel:ProgressionChannel,from=0,wait=0):
     return {id:event.id+":"+channel,resource:PROGRESSION_RESOURCES[channel],duration,policy:"replace"};
   }};
 }
+export const placementProgressDefinition:PresentationDefinition<"placement-progress">={
+  event:"placement-progress",plan:(event,{reduced})=>reduced?null:{id:event.id,resource:"placement:progress",duration:CORE_PLACEMENT_MOTION.progress,policy:"replace"},
+};
+export const resultHoldDefinition:PresentationDefinition<"game-ended">={
+  event:"game-ended",plan:(event,{reduced})=>reduced?null:{id:event.id+":hold",resource:"gameplay:result-hold",duration:450,policy:"replace"},
+};
+export const resultRecoveryDefinition:PresentationDefinition<"alternate-win">={
+  event:"alternate-win",plan:event=>({id:event.id+":recovery",resource:"gameplay:result-recovery",duration:(alternateWinDefinitions.find(d=>d.id===event.payload.definitionId)?.duration??4000)+1500,essential:true,policy:"replace"}),
+};
 /** Typed dispatch is a direct function call, not a second scheduler or bus.
  * Geometry and renderer callbacks stay with the visual consumer. */
 export function dispatchPresentation<K extends PresentationEventKind>(runtime:MotionRuntime,definition:PresentationDefinition<K>,event:PresentationEvent<NoInfer<K>>,options:PresentationOptions,renderer:Renderer):PresentationCancel{

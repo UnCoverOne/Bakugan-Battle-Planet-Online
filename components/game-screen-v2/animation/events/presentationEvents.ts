@@ -6,6 +6,7 @@ import {presentationContinuity,type PresentationMode,type TransitionContinuity} 
 import {describeTurnTransition,turnProgressSnapshot,type TurnTransition} from "../../turnProgressState";
 import {batchDepartures,batchEffectIsPublic,batchSnapshot,batchVisualEffect,type BatchVisualTerminal} from "../../batchPresentationState";
 import {armorReduction,damageIdentity} from "../../damagePresentationState";
+import {CORE_PLACEMENT_TOTAL} from "../../corePlacementState";
 import {corePlacementMovements,type CorePlacementMovement} from "../../corePlacementMovements";
 import {tieBreakInterrupted,tieBreakView,type TieBreakView} from "../../tieBreakPresentationState";
 import {resolveAlternateWin,alternateWinKey,type AlternateWinCard} from "../../alternateWinPresentation";
@@ -20,6 +21,7 @@ export type TargetObservation={effectId:string;sourceCardId:string;targets:reado
 type EventPayloads={
   "card-movement":{movement:CardMovement};
   "core-movement":{movement:CorePlacementMovement};
+  "placement-progress":{placed:number;total:number};
   "core-attachment":{cell:string;fromBakuganId:string|null;toBakuganId:string|null};
   "bakugan-open":{playerId:string;bakuganId:string;open:boolean};
   "bakugan-fusion":{playerId:string;bakuganId:string;fused:boolean};
@@ -47,7 +49,7 @@ type PresentationEventMap={
   [P in PresentationEventKind]:Readonly<{kind:P;id:string;matchId:string;gameNumber:number;version:number;payload:Readonly<EventPayloads[P]>}>
 };
 export type PresentationEvent<K extends PresentationEventKind=PresentationEventKind>=PresentationEventMap[K];
-export type PresentationTransition=Readonly<{continuity:TransitionContinuity;previousVersion:number|null;events:readonly PresentationEvent[];alternateWin:PresentationEvent<"alternate-win">|null;roll:PresentationEvent<"roll-resolved">|null;coin:PresentationEvent<"coin-flip">|null;tieBreak:PresentationEvent<"tie-break">|null;progressionReset:boolean}>;
+export type PresentationTransition=Readonly<{continuity:TransitionContinuity;previousVersion:number|null;events:readonly PresentationEvent[];alternateWin:PresentationEvent<"alternate-win">|null;roll:PresentationEvent<"roll-resolved">|null;coin:PresentationEvent<"coin-flip">|null;tieBreak:PresentationEvent<"tie-break">|null;progressionReset:boolean;gameEnded:PresentationEvent<"game-ended">|null}>;
 function event<K extends PresentationEventKind>(match:MatchState,kind:K,identity:string,payload:EventPayloads[K]):PresentationEvent<K>{
   // The generic kind and payload are correlated by the constructor signature.
   // TypeScript cannot prove that correlation for a generic indexed mapped union.
@@ -81,13 +83,19 @@ function tieDescriptor(match:MatchState|null,viewer?:string,previous?:MatchState
   const view=tieBreakView(match,viewer,previous);if(!view)return null;
   return {...event(match,"tie-break",view.key,{key:view.key,outcome:view.outcome,cardIds:view.sides.flatMap(s=>s.reveal?[s.reveal.card.id]:[]),winnerId:view.winnerId,view}),id:JSON.stringify([match.id,match.gameNumber,"tie",view.key])};
 }
+function gameEndedDescriptor(match:MatchState|null):PresentationEvent<"game-ended">|null{
+  if(!match||match.phase!=="result")return null;
+  const recorded=match.completedGames?.find(g=>g.number===match.gameNumber);
+  const outcome=recorded?.outcome??match.seriesEnd?.outcome??(match.winner?"winner":"unknown");
+  return {...event(match,"game-ended",String(match.gameNumber),{winnerId:match.winner,outcome}),id:JSON.stringify([match.id,match.gameNumber,"result"])};
+}
 type ResolveOptions={viewerId?:string;mode:PresentationMode;now:number;projectedEvents?:readonly PublicGameEvent[]};
 export function resolvePresentationTransition(previous:MatchState|null,current:MatchState|null,options:ResolveOptions):PresentationTransition{
   const continuity=presentationContinuity(previous,current),alternateWin=alternateWinResult(current);
   const viewer=options.viewerId??current?.players[0]?.id;
-  const roll=rollDescriptor(current),coin=coinDescriptor(current),tieBreak=tieDescriptor(current,viewer,continuity==="adjacent"?previous:null);
+  const gameEnded=gameEndedDescriptor(current),roll=rollDescriptor(current),coin=coinDescriptor(current),tieBreak=tieDescriptor(current,viewer,continuity==="adjacent"?previous:null);
   const events:PresentationEvent[]=[];
-  const result={continuity,previousVersion:previous?.version??null,events,alternateWin,roll,coin,tieBreak,progressionReset:continuity==="baseline"||continuity==="discontinuous"||current?.phase==="result"};
+  const result={continuity,previousVersion:previous?.version??null,events,alternateWin,roll,coin,tieBreak,gameEnded,progressionReset:continuity==="baseline"||continuity==="discontinuous"||current?.phase==="result"};
   if(continuity!=="adjacent"||!previous||!current)return result;
   const emit=<K extends PresentationEventKind>(kind:K,identity:string,payload:EventPayloads[K])=>events.push(event(current,kind,identity,payload));
   // Engine events are only origin evidence. Card faces always come from the
@@ -105,6 +113,7 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
       if(Boolean(old.fused)!==Boolean(bakugan.fused))emit("bakugan-fusion",bakugan.id,{playerId:player.id,bakuganId:bakugan.id,fused:Boolean(bakugan.fused)});
     }
   }
+  if(current.phase==="placement"&&(previous.phase!=="placement"||previous.placements.length!==current.placements.length))emit("placement-progress","setup",{placed:Math.min(CORE_PLACEMENT_TOTAL,current.placements.length),total:CORE_PLACEMENT_TOTAL});
   const oldCells=new Map(previous.placements.map(p=>[p.cell,p.attachedTo??null]));
   const newCells=new Map(current.placements.map(p=>[p.cell,p.attachedTo??null]));
   for(const cell of new Set([...oldCells.keys(),...newCells.keys()])){
@@ -146,10 +155,8 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
     emit("damage-revealed",current.revealedFlip.id,{ownerId:current.pendingLoser,cardId:current.revealedFlip.id});
   if(coin&&coin.id!==coinDescriptor(previous)?.id)events.push(coin);
   if(tieBreak&&tieBreak.id!==tieDescriptor(previous,viewer)?.id)events.push(tieBreak);
-  if(current.phase==="result"&&previous.phase!=="result"){
-    const recorded=current.completedGames?.find(g=>g.number===current.gameNumber);
-    const outcome=recorded?.outcome??current.seriesEnd?.outcome??(current.winner?"winner":"unknown");
-    emit("game-ended",String(current.gameNumber),{winnerId:current.winner,outcome});
+  if(gameEnded&&previous.phase!=="result"){
+    events.push(gameEnded);
     if(alternateWin)events.push(alternateWin);
   }
   if(isCompletedSeriesResult(current)&&!isCompletedSeriesResult(previous))emit("series-completed",current.id,{winnerId:current.seriesEnd?.winnerId??current.winner});

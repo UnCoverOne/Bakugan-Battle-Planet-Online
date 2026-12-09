@@ -5,7 +5,7 @@ import {captureCoreReturns} from "../../lib/coreReturns";
 import type {MatchState} from "../../lib/game";
 import type {PublicGameEvent} from "../../lib/engine/projection";
 import {isCompletedSeriesResult,matchEndView} from "../../lib/match-result-navigation";
-import {alternateWinDefinitions} from "./alternateWinPresentation";
+import {dispatchPresentation,resultHoldDefinition,resultRecoveryDefinition} from "./animation/definitions/presentationDefinitions";
 import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
 import {useAppFields} from "../application/AppProvider";
 import {useMotionRuntime,usePresentationBlocking} from "./animation/core/useMotionRuntime";
@@ -31,32 +31,31 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
   const local=playerId??match?.players[0]?.id,opponent=match?.players.find(p=>p.id!==local)?.id;
   const view=route==="match"?matchEndView(match,local,opponent):null;
   const key=view?.key??"";
-  const {alternateWin}=usePresentationTransition();
-  const alternate=alternateWin?.id??"",alternateDuration=alternateWinDefinitions.find(d=>d.id===alternateWin?.payload.definitionId)?.duration??4000;
-  const serial=useRef(0);
+  const {alternateWin,gameEnded}=usePresentationTransition();
+  const alternate=alternateWin?.id??"";
   const [ready,setReady]=useState(""),[dismissed,setDismissed]=useState("");
   const [pendingKey,setPendingKey]=useState(""),[failure,setFailure]=useState<{key:string;message:string}|null>(null);
   const inFlight=useRef("");
   const busy=Boolean(key&&pendingKey===key);
   const canShow=Boolean(key&&ready===key&&!presentationBlocking);
   useEffect(()=>{
-    if(!key)return;
-    if(alternate){
+    if(!key||!gameEnded)return;
+    if(alternateWin){
       if(runtime.isSettled(alternate)){setReady(key);return;}
       const recovery:{cancel?:()=>void}={};
       const reveal=()=>{if(runtime.isSettled(alternate)){setReady(key);recovery.cancel?.();}};
       const unsubscribe=runtime.subscribe(reveal);
       // Safety net only: normal handoff is driven by runtime settlement.
       let disposed=false;
-      recovery.cancel=runtime.schedule({id:"result-recovery:"+key+":"+ ++serial.current,resource:"gameplay:result-recovery",duration:alternateDuration+1500,essential:true,onFrame:()=>{},onSettle:()=>{if(!disposed&&!runtime.isSettled(alternate)){runtime.settle(alternate);setReady(key);}}});
+      recovery.cancel=dispatchPresentation(runtime,resultRecoveryDefinition,alternateWin,{reduced,attemptId:runtime.nextId(alternate+":recovery")},{onFrame:()=>{},onSettle:()=>{if(!disposed&&!runtime.isSettled(alternate)){runtime.settle(alternate);setReady(key);}}});
       reveal();
       return()=>{disposed=true;unsubscribe();recovery.cancel?.();};
     }
     if(reduced){setReady(key);return;}
     let disposed=false;
-    const cancel=runtime.schedule({id:"result-hold:"+key+":"+ ++serial.current,resource:"gameplay:result-hold",duration:450,onFrame:()=>{},onSettle:()=>{if(!disposed)setReady(key);}});
+    const cancel=dispatchPresentation(runtime,resultHoldDefinition,gameEnded,{reduced,attemptId:runtime.nextId(gameEnded.id+":hold")},{onFrame:()=>{},onSettle:()=>{if(!disposed)setReady(key);}});
     return()=>{disposed=true;cancel();};
-  },[key,alternate,alternateDuration,reduced,runtime]);
+  },[key,alternate,alternateWin,gameEnded,reduced,runtime]);
   const reopen=()=>{if(canShow)setDismissed("");};
   const proceed=async()=>{
     if(!key||!canShow||inFlight.current)return;

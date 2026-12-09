@@ -3,7 +3,10 @@
 import { useEffect, useState, useLayoutEffect, useRef } from "react";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
-import {CORE_PLACEMENT_TOTAL,CORE_PLACEMENT_MOTION} from "./corePlacementState";
+import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
+import {eventsOf} from "./animation/events/presentationEvents";
+import {dispatchPresentation,placementProgressDefinition} from "./animation/definitions/presentationDefinitions";
+import {CORE_PLACEMENT_TOTAL} from "./corePlacementState";
 import type { MatchState } from "../../lib/game";
 import { drawStepTimerState } from "../../lib/turnStart";
 import { PhaseTransitionStepIcon } from "./PhaseTransitionStepIcon";
@@ -102,17 +105,18 @@ function StepCountdown({ match }: { match: MatchState }) {
 
 function SetupProgress({match,mode}:{match:MatchState;mode:"live"|"replay"}){
   const progress=match.phase==="placement"?Math.min(CORE_PLACEMENT_TOTAL,match.placements.length):0;
-  const runtime=useMotionRuntime(),reduced=useReducedMotion(),bar=useRef<HTMLSpanElement>(null),value=useRef(progress/CORE_PLACEMENT_TOTAL),serial=useRef(0);
+  const runtime=useMotionRuntime(),reduced=useReducedMotion(),bar=useRef<HTMLSpanElement>(null),value=useRef(progress/CORE_PLACEMENT_TOTAL);
+  const transition=usePresentationTransition();
+  const event=eventsOf(transition,"placement-progress")[0];
   useLayoutEffect(()=>{
     const to=progress/CORE_PLACEMENT_TOTAL,from=value.current;
     const paint=(next:number)=>{value.current=next;if(bar.current)bar.current.style.transform="scaleX("+next+")";};
-    if(reduced||from===to){paint(to);return;}
-    const task=++serial.current;
+    if(reduced||from===to||!event){paint(to);return;}
     let superseded=false;
-    const cancel=runtime.schedule({id:"setup-progress:"+match.id+":"+match.gameNumber+":"+match.version+":"+task,resource:"placement:progress",duration:CORE_PLACEMENT_MOTION.progress,
+    const cancel=dispatchPresentation(runtime,placementProgressDefinition,event,{reduced},{
       onFrame:p=>paint(from+(to-from)*p),onSettle:()=>{if(!superseded)paint(to);}});
     return()=>{superseded=true;cancel();};
-  },[match.id,match.gameNumber,match.version,progress,runtime,reduced]);
+  },[event,progress,runtime,reduced]);
   return <aside className={styles.tracker} data-hud-region="progression" data-turn-progress-tracker data-progression-mode={mode} aria-label="BakuCore placement progress">
     <strong className={styles.setupTitle}>{match.phase==="startingPlayer"?"Starting player":"BakuCore placement"}</strong>
     {mode==="live"?<StepCountdown match={match}/>:<span className={styles.replayLabel}>Replay</span>}
