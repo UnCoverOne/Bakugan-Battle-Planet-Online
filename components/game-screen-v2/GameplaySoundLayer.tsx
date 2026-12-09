@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { MatchState } from "../../lib/game";
-import { resolveAlternateWin, alternateWinKey, alternateWinSettled, ALTERNATE_WIN_SETTLED_EVENT } from "./alternateWinPresentation";
+import { resolveAlternateWin, alternateWinKey } from "./alternateWinPresentation";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {useReducedMotion} from "../application/useReducedMotion";
 import { useMatchSelector } from "./matchStore";
@@ -93,7 +93,7 @@ export function GameplaySoundLayer() {
     };
     const alternate=resolveAlternateWin(match);
     let cancelAudio:(()=>void)|undefined;
-    if(alternate&&!alternateWinSettled(alternateWinKey(match))&&prior.match?.phase!=="result"){
+    if(alternate&&!runtime.isSettled(alternateWinKey(match))&&prior.match?.phase!=="result"){
       const cues=alternate.cues;let next=0;
       cancelAudio=runtime.schedule({id:"alternate-audio:"+match.id+":"+match.gameNumber,resource:"gameplay:alternate-audio",duration:reduced?alternate.reducedDuration:alternate.duration,onFrame:p=>{
         if(reduced){if(next===0){next++;play("victory",volume);}return;}
@@ -101,7 +101,7 @@ export function GameplaySoundLayer() {
       }});
     }
     const stopAudio=()=>cancelAudio?.();
-    window.addEventListener(ALTERNATE_WIN_SETTLED_EVENT,stopAudio);
+    const unsubscribe=runtime.subscribe(()=>{if(alternate&&runtime.isSettled(alternateWinKey(match)))stopAudio();});
 
     additions.slice(-3).forEach((entry, index) => {
       const baseDelay = index * 70;
@@ -115,7 +115,7 @@ export function GameplaySoundLayer() {
     });
 
     return () => {
-      window.removeEventListener(ALTERNATE_WIN_SETTLED_EVENT,stopAudio);
+      unsubscribe();
       stopAudio();
       clearPending();
     };

@@ -39,7 +39,6 @@ export function dragonoidMaximusCard(match: MatchState | null | undefined): Game
   return null;
 }
 
-export const ALTERNATE_WIN_SETTLED_EVENT = "bakugan:alternate-win-settled";
 export type AlternateWinCard = {name:string;art?:string;card?:GameCard;zone:"hero"|"evo";slot?:number};
 export type AlternateWinCue={at:number;frequency:number;end:number;duration:number;wave:OscillatorType;gain:number};
 export type AlternateWinDefinition = {
@@ -71,6 +70,3 @@ export function alternateWinKey(match:MatchState|null|undefined){
   return definition&&match?match.id+":"+match.gameNumber+":"+match.winner+":"+definition.id:"";
 }
 
-const settledAlternateWins=new Set<string>();
-export function markAlternateWinSettled(key:string){settledAlternateWins.add(key);if(settledAlternateWins.size>32){const first=settledAlternateWins.values().next().value;if(first)settledAlternateWins.delete(first);}}
-export function alternateWinSettled(key:string){return settledAlternateWins.has(key);}

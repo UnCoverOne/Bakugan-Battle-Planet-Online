@@ -14,6 +14,9 @@ export class MotionRuntime{
   private watchdog:number|null=null;
   private paused=false;
   private blockers=new Set<symbol>();
+  private settledKeys=new Set<string>();
+  isSettled(key:string){return this.settledKeys.has(key);}
+  settle(key:string){if(this.settledKeys.has(key))return;this.settledKeys.add(key);if(this.settledKeys.size>128)this.settledKeys.delete(this.settledKeys.values().next().value!);this.publish();}
   get blocking(){return this.blockers.size>0;}
   private listeners=new Set<()=>void>();
   subscribe(listener:()=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener);};}
@@ -30,10 +33,10 @@ export class MotionRuntime{
     if(task.blocking)this.blockers.add(token);
     const cleanups:(()=>void)[]=[];
     const scope:PresentationResources={own:cleanup=>cleanups.push(cleanup),hide:element=>cleanups.push(this.visibility.acquire(element))};
-    let started=false;
+    let started=false,finished=false;
     const payload={...task,onFrame:(progress:number)=>{if(!started){started=true;if(task.focus)scope.own(this.focus.acquire(task.id,task.focus));const release=task.acquire?.(scope);if(release)scope.own(release);}task.onFrame(progress);}};
-    const accepted=this.scheduler.add({...task,payload,settle:reason=>{this.blockers.delete(token);for(const cleanup of cleanups.splice(0).reverse()){try{cleanup();}catch{/* cleanup must not prevent settlement */}}try{task.onSettle?.(reason);}catch{/* retired renderer */}}});
-    if(accepted)this.draw();else this.publish();this.arm();return ()=>{this.scheduler.finish(task.id,"cancelled");this.publish();this.arm();};
+    const accepted=this.scheduler.add({...task,payload,settle:reason=>{finished=true;this.blockers.delete(token);for(const cleanup of cleanups.splice(0).reverse()){try{cleanup();}catch{/* cleanup must not prevent settlement */}}try{task.onSettle?.(reason);}catch{/* retired renderer */}}});
+    if(accepted)this.draw();else this.publish();this.arm();return ()=>{if(finished)return;this.scheduler.finish(task.id,"cancelled");this.publish();this.arm();};
   }
   cancelResource(resource:string){this.scheduler.cancelResource(resource);this.publish();this.arm();}
   cancelAll(){this.scheduler.cancelAll();this.visibility.clear();this.focus.clear();this.stop();this.publish();}

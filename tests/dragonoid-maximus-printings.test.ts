@@ -127,7 +127,7 @@ test("alternate win uses shared runtime and settlement",()=>{
  assert.match(layer,/runtime.schedule/);
  assert.match(layer,/useGameplayFocusLease/);
  assert.doesNotMatch(layer,/setTimeout|aria-modal|timeline-offset/);
- assert.match(read("components/game-screen-v2/MatchStateCoordinator.tsx"),/alternateWinSettled/);
+ assert.match(read("components/game-screen-v2/MatchStateCoordinator.tsx"),/runtime\.isSettled/);
 });
 
 test("other Dan, Wynton, and Lia Hero cards do not activate Dragonoid Maximus", () => {

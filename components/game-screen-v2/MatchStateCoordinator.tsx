@@ -5,8 +5,9 @@ import {captureCoreReturns} from "../../lib/coreReturns";
 import type {MatchState} from "../../lib/game";
 import type {PublicGameEvent} from "../../lib/engine/projection";
 import {isCompletedSeriesResult,matchEndView} from "../../lib/match-result-navigation";
-import {ALTERNATE_WIN_SETTLED_EVENT,alternateWinKey,alternateWinSettled,resolveAlternateWin,markAlternateWinSettled} from "./alternateWinPresentation";
+import {alternateWinKey,resolveAlternateWin} from "./alternateWinPresentation";
 import {useAppFields} from "../application/AppProvider";
+import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useLobbySession} from "../application/LobbySessionProvider";
 import {MATCH_UPDATE_EVENT,finalizeCompletedMatchExit,publishMatch,readMatchStore,matchRuntimeGeneration,useMatchSelector,useMatchTransport} from "./matchStore";
@@ -25,7 +26,7 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
   const session=useLobbySession();
   useMatchTransport();
   const {match,playerId,route}=useMatchSelector(state=>({match:state.match,playerId:state.playerId,route:state.route}));
-  const reduced=useReducedMotion();
+  const reduced=useReducedMotion(),runtime=useMotionRuntime();
   const {rollPresentationPending}=useBakuCorePresentation();
   const local=playerId??match?.players[0]?.id,opponent=match?.players.find(p=>p.id!==local)?.id;
   const view=route==="match"?matchEndView(match,local,opponent):null;
@@ -39,16 +40,16 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
     if(!key||!match)return;
     const alternate=alternateWinKey(match);
     if(alternate){
-      if(alternateWinSettled(alternate)){setReady(key);return;}
-      const reveal=(event:Event)=>{if((event as CustomEvent<string>).detail===alternate)setReady(key);};
-      window.addEventListener(ALTERNATE_WIN_SETTLED_EVENT,reveal);
+      if(runtime.isSettled(alternate)){setReady(key);return;}
+      const reveal=()=>{if(runtime.isSettled(alternate))setReady(key);};
+      const unsubscribe=runtime.subscribe(reveal);
       // Safety net only: normal handoff is driven by runtime settlement.
-      const watchdog=window.setTimeout(()=>{markAlternateWinSettled(alternate);window.dispatchEvent(new CustomEvent(ALTERNATE_WIN_SETTLED_EVENT,{detail:alternate}));setReady(key);},(resolveAlternateWin(match)?.duration??4000)+1500);
-      return()=>{clearTimeout(watchdog);window.removeEventListener(ALTERNATE_WIN_SETTLED_EVENT,reveal);};
+      const watchdog=window.setTimeout(()=>{runtime.settle(alternate);setReady(key);},(resolveAlternateWin(match)?.duration??4000)+1500);
+      return()=>{clearTimeout(watchdog);unsubscribe();};
     }
     const timer=window.setTimeout(()=>setReady(key),reduced?0:450);
     return()=>clearTimeout(timer);
-  },[key,match,reduced]);
+  },[key,match,reduced,runtime]);
   const reopen=()=>{if(canShow)setDismissed("");};
   const proceed=async()=>{
     if(!key||!canShow||inFlight.current)return;
