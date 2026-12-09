@@ -15,6 +15,8 @@ export class MotionRuntime{
   private paused=false;
   private mutation=0;
   private drawing=false;
+  private serial=0;
+  nextId(prefix:string){return prefix+":"+ ++this.serial;}
   private blockers=new Set<symbol>();
   private settledKeys=new Set<string>();
   private listeners=new Set<()=>void>();
@@ -38,10 +40,18 @@ export class MotionRuntime{
   private draw(){
     if(this.drawing)return;
     this.drawing=true;
-    try{for(const frame of this.scheduler.frames()){
-      if(!this.scheduler.isActive(frame.id))continue;
-      try{frame.payload.onFrame(frame.progress);}catch{this.scheduler.finish(frame.id,"cancelled");}
-    }}finally{this.drawing=false;}
+    try{
+      const drawn=new Set<string>();
+      // A renderer may settle another task or activate a queued retained scene.
+      // Draw newly activated jobs in this pass, never repaint a job recursively.
+      for(let pass=0;pass<32;pass++){
+        const frames=this.scheduler.frames().filter(frame=>!drawn.has(frame.id));if(!frames.length)break;
+        for(const frame of frames){
+          if(!this.scheduler.isActive(frame.id))continue;drawn.add(frame.id);
+          try{frame.payload.onFrame(frame.progress);}catch{this.scheduler.finish(frame.id,"cancelled");}
+        }
+      }
+    }finally{this.drawing=false;}
   }
   private tick=(now:number)=>{this.frame=null;this.update(()=>{this.scheduler.advance(now);this.draw();});};
   private arm(){
@@ -61,7 +71,7 @@ export class MotionRuntime{
       if(!finished&&(started||!task.acquire&&!task.focus))task.onFrame(progress);
     }};
     this.update(()=>{
-      this.scheduler.advance(this.driver.now());if(task.blocking)this.blockers.add(token);
+      this.scheduler.advance(this.driver.now());if(task.blocking&&task.duration!==null)this.blockers.add(token);
       const accepted=this.scheduler.add({...task,payload,settle:reason=>{
         if(finished)return;finished=true;this.blockers.delete(token);
         for(const cleanup of cleanups.splice(0).reverse()){try{cleanup();}catch{/* cleanup must not prevent settlement */}}
@@ -71,6 +81,6 @@ export class MotionRuntime{
     });
     return ()=>{if(!finished)this.update(()=>{this.scheduler.finish(task.id,"cancelled");this.draw();});};
   }
-  cancelResource(resource:string){this.update(()=>{this.scheduler.cancelResource(resource);if(!this.paused)this.draw();});}
+  cancelResource(resource:string){this.update(()=>{this.scheduler.cancelResource(resource);this.draw();});}
   cancelAll(){this.update(()=>{this.scheduler.cancelAll();this.visibility.clear();this.focus.clear();});}
 }

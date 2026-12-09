@@ -4,14 +4,14 @@ import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/anim
 function fixture(){
  let now=0,id=0;const frames=new Map<number,(time:number)=>void>();
  const driver:MotionDriver={now:()=>now,request:fn=>{frames.set(++id,fn);return id;},cancel:key=>{frames.delete(key);},timeout:()=>++id,clearTimeout:()=>{}};
- return {runtime:new MotionRuntime(driver),advance:(ms:number)=>{now+=ms;const callbacks=[...frames.values()];frames.clear();callbacks.forEach(fn=>fn(now));}};
+ return {runtime:new MotionRuntime(driver),get pendingFrames(){return frames.size;},advance:(ms:number)=>{now+=ms;const callbacks=[...frames.values()];frames.clear();callbacks.forEach(fn=>fn(now));}};
 }
 test("queued presentation acquires resources only when active and releases on cancellation",()=>{
  const {runtime,advance}=fixture();const events:string[]=[];
  runtime.schedule({id:"a",resource:"card",duration:100,onFrame:()=>{}});
  runtime.schedule({id:"b",resource:"card",policy:"sequential",duration:100,blocking:true,focus:"strong",acquire:scope=>{events.push("acquire");scope.own(()=>events.push("release"));},onFrame:()=>{}});
- assert.equal(runtime.blocking,true);assert.deepEqual(events,[]);advance(100);assert.deepEqual(events,["acquire"]);assert.equal(runtime.focus.opacity,.85);
- runtime.cancelAll();assert.deepEqual(events,["acquire","release"]);assert.equal(runtime.blocking,false);assert.equal(runtime.focus.opacity,0);
+ assert.equal(runtime.blocking,true);assert.deepEqual(events,[]);advance(100);assert.deepEqual(events,["acquire"]);assert.equal(runtime.focusOpacity,.85);
+ runtime.cancelAll();assert.deepEqual(events,["acquire","release"]);assert.equal(runtime.blocking,false);assert.equal(runtime.focusOpacity,0);
 });
 test("failed acquisition releases already registered resources",()=>{
  const {runtime}=fixture();let released=0;
@@ -39,4 +39,18 @@ test("delayed acquisition respects pause and cancellation",()=>{
  runtime.schedule({id:"later",resource:"card",duration:100,delay:100,blocking:true,acquire:()=>{acquired++;},onFrame:()=>{}});
  advance(50);runtime.configure(1,true);advance(200);assert.equal(acquired,0);
  runtime.configure(1,false);advance(50);assert.equal(acquired,1);runtime.cancelAll();assert.equal(runtime.blocking,false);
+});
+
+test("retained scenes reserve resources without running a clock or blocking replay",()=>{
+ const f=fixture(),{runtime}=f;const events:string[]=[];
+ const close=runtime.schedule({id:"scene",resource:"card:1",duration:null,focus:"subtle",acquire:scope=>{events.push("scene");scope.own(()=>events.push("release"));},onFrame:()=>{}});
+ assert.equal(runtime.focusOpacity,.30);assert.equal(runtime.blocking,false);assert.equal(f.pendingFrames,0);
+ runtime.schedule({id:"next",resource:"card:1",policy:"sequential",duration:100,blocking:true,acquire:()=>{events.push("next");},onFrame:()=>{}});
+ assert.equal(f.pendingFrames,0);assert.deepEqual(events,["scene"]);close();assert.deepEqual(events,["scene","release","next"]);assert.equal(runtime.focusOpacity,0);
+ f.advance(100);assert.equal(runtime.blocking,false);assert.equal(f.pendingFrames,0);
+});
+test("a retained scene activated during a frame owns its effects immediately",()=>{
+ const f=fixture(),{runtime}=f;let acquired=0;
+ runtime.schedule({id:"parent",resource:"parent",duration:100,onFrame:()=>{runtime.schedule({id:"child",resource:"child",duration:null,acquire:()=>{acquired++;},onFrame:()=>{}});}});
+ assert.equal(acquired,1);runtime.cancelAll();assert.equal(f.pendingFrames,0);
 });

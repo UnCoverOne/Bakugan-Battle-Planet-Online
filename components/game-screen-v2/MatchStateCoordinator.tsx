@@ -41,12 +41,14 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
     if(!key)return;
     if(alternate){
       if(runtime.isSettled(alternate)){setReady(key);return;}
-      const reveal=()=>{if(runtime.isSettled(alternate))setReady(key);};
+      let cancelRecovery:(()=>void)|undefined;
+      const reveal=()=>{if(runtime.isSettled(alternate)){setReady(key);cancelRecovery?.();}};
       const unsubscribe=runtime.subscribe(reveal);
       // Safety net only: normal handoff is driven by runtime settlement.
       let disposed=false;
-      const cancel=runtime.schedule({id:"result-recovery:"+key+":"+ ++serial.current,resource:"gameplay:result-recovery",duration:alternateDuration+1500,essential:true,onFrame:()=>{},onSettle:()=>{if(!disposed){runtime.settle(alternate);setReady(key);}}});
-      return()=>{disposed=true;cancel();unsubscribe();};
+      cancelRecovery=runtime.schedule({id:"result-recovery:"+key+":"+ ++serial.current,resource:"gameplay:result-recovery",duration:alternateDuration+1500,essential:true,onFrame:()=>{},onSettle:()=>{if(!disposed&&!runtime.isSettled(alternate)){runtime.settle(alternate);setReady(key);}}});
+      reveal();
+      return()=>{disposed=true;unsubscribe();cancelRecovery?.();};
     }
     if(reduced){setReady(key);return;}
     let disposed=false;

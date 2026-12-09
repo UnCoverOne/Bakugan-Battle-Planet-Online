@@ -125,7 +125,7 @@ test("the three exact Battle Brawlers Heroes activate Dragonoid Maximus", () => 
 test("alternate win uses shared runtime and settlement",()=>{
  const layer=read("components/game-screen-v2/AlternateWinPresentationLayer.tsx");
  assert.match(layer,/runtime.schedule/);
- assert.match(layer,/useGameplayFocusLease/);
+ assert.match(layer,/scope\.focus\("strong"\)/);
  assert.doesNotMatch(layer,/setTimeout|aria-modal|timeline-offset/);
  assert.match(read("components/game-screen-v2/MatchStateCoordinator.tsx"),/runtime\.isSettled/);
 });

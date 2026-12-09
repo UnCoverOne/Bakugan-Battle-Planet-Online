@@ -6,7 +6,7 @@ export class VisibilityLeases {
   let attributes=this.entries.get(element);
   if(!attributes){attributes=new Map();this.entries.set(element,attributes);}
   let entry=attributes.get(attribute);
-  if(!entry){entry={count:0,previous:element.getAttribute(attribute),inert:attribute==="data-animation-owned"&&"inert" in element?element.inert:undefined};attributes.set(attribute,entry);element.setAttribute(attribute,value);if(entry.inert!==undefined)(element as HTMLElement).inert=true;}
+  if(!entry){entry={count:0,previous:element.getAttribute(attribute),inert:attribute==="data-animation-owned"&&typeof (element as HTMLElement).inert==="boolean"?(element as HTMLElement).inert:undefined};attributes.set(attribute,entry);element.setAttribute(attribute,value);if(entry.inert!==undefined)(element as HTMLElement).inert=true;}
   entry.count++;
   let released=false;
   return ()=>{if(released)return;released=true;if(attributes!.get(attribute)!==entry)return;if(--entry!.count)return;

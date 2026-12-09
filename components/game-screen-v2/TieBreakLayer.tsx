@@ -126,14 +126,14 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
 
   // Keep the authoritative discard counts and interaction target intact.
   // Conceal only the exact card face currently owned by this presentation.
-  const sceneResources=useRef<PresentationResources|null>(null),sceneSerial=useRef(0);
+  const sceneResources=useRef<PresentationResources|null>(null);
   const identity=scene?.view.sides.map(s=>s.reveal?.card.id??"").join("|")??"";
   const geometryReady=Boolean(geometry);
   const comparing=Boolean(scene&&geometry&&comparisonVisible(scene)&&!blocked);
   useLayoutEffect(()=>{
     if(!root||!scene||!viewer||!geometryReady||!match||blocked)return;
     let disposed=false;
-    const cancel=runtime.schedule({id:"tie-break-scene:"+scope+":"+ ++sceneSerial.current,resource:"gameplay:tie-break:scene",resources:scene.view.sides.flatMap(side=>side.reveal?[`${match.id}:${side.reveal.card.id}`]:[]),duration:null,essential:true,policy:"replace",
+    const cancel=runtime.schedule({id:runtime.nextId("tie-break-scene:"+scope),resource:"gameplay:tie-break:scene",resources:scene.view.sides.flatMap(side=>side.reveal?[`${match.id}:${side.reveal.card.id}`]:[]),duration:null,essential:true,policy:"replace",
       acquire:resources=>{
         sceneResources.current=resources;
         resources.own(()=>{if(sceneResources.current===resources)sceneResources.current=null;});

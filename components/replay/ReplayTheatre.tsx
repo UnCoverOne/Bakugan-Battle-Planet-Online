@@ -16,7 +16,7 @@ import { ReplayBattlefield } from "./ReplayBattlefield";
 import styles from "./ReplayTheatre.module.css";
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
-const POST_ROLL_RESUME_HOLD_MS = 250;
+const POST_PRESENTATION_RESUME_HOLD_MS = 250;
 
 function legacyLabel(record: MatchResultRecord, index: number) {
   return record.log?.[index]?.message ?? "Legacy match event";
@@ -92,6 +92,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const [debugDownloading, setDebugDownloading] = useState(false);
   const [debugDownloadError, setDebugDownloadError] = useState("");
   const [presentationBlocking,setPresentationBlocking]=useState(false);
+  const lastBlocking=useRef(false);
   const [postPresentationResume, setPostPresentationResume] = useState(false);
   const [logOpen,setLogOpen]=useState(false);
   const logId=useId(),logTrigger=useRef<HTMLButtonElement>(null),logClose=useRef<HTMLButtonElement>(null),activeLogItem=useRef<HTMLButtonElement>(null),backButton=useRef<HTMLButtonElement>(null);
@@ -105,6 +106,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     setBundle(null);
     setIndex(0);
     setPlaying(false);
+    lastBlocking.current=false;
     setPresentationBlocking(false);
     setPostPresentationResume(false);
     setPresentationEpoch(0);
@@ -169,7 +171,6 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
 
   // Rolling and coin tosses block frame advancement, not the shared presentation clock.
   // The user's play/pause intention remains independent of that barrier.
-  const lastBlocking=useRef(false);
   const handlePresentationBlocking=useCallback((blocking:boolean)=>{if(lastBlocking.current&&!blocking)setPostPresentationResume(true);lastBlocking.current=blocking;setPresentationBlocking(blocking);},[]);
 
   const downloadReplayDebugData = useCallback(async () => {
@@ -232,7 +233,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
       const timer=window.setTimeout(()=>setPlaying(false),Math.max(900,replayFrameHoldMs(bundle,index))/speed);
       return ()=>window.clearTimeout(timer);
     }
-    const holdMs = postPresentationResume ? POST_ROLL_RESUME_HOLD_MS : replayFrameHoldMs(bundle, index);
+    const holdMs = postPresentationResume ? POST_PRESENTATION_RESUME_HOLD_MS : replayFrameHoldMs(bundle, index);
     const timer = window.setTimeout(() => {
       setPostPresentationResume(false);
       setIndex((current) => {
