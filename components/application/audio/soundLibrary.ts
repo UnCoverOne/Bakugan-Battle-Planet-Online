@@ -31,6 +31,7 @@ export const SOUND_LIBRARY={
  "coin-land":effect("sequence",3,tone("triangle",1300,680,.12,.055),tone("sine",870,410,.14,.04,.025)),
  "tie-reveal":effect("sequence",2,noise(2600,.09,.04),tone("triangle",350,630,.09,.042)),
  "tie-equal":effect("sequence",3,tone("sine",440,440,.17,.05),tone("sine",440,440,.17,.045,.18)),
+ "brawl-victor":effect("sequence",3,tone("triangle",294,440,.17,.055),tone("sine",587,587,.18,.04,.10)),
  "tie-victor":effect("sequence",4,tone("triangle",392,588,.19,.065),tone("sine",784,784,.25,.045,.12)),
  victory:effect("sequence",5,tone("triangle",392,392,.2,.08),tone("triangle",494,494,.23,.07,.12),tone("triangle",587,784,.32,.075,.24)),
  defeat:effect("sequence",5,tone("triangle",392,330,.22,.07),tone("sine",294,220,.32,.065,.15)),

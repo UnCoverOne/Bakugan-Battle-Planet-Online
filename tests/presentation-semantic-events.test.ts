@@ -36,7 +36,9 @@ test("card movement is deterministic and independent of presentation timing",()=
  assert.equal("duration" in event.payload.movement,false);assert.equal("delay" in event.payload.movement,false);
  assert.equal(cardMovementTiming(event.payload.movement).duration,450);
  assert.equal(cardMovementDefinition.plan(event,{reduced:true}),null);
- assert.deepEqual(semanticSoundCues(live),["draw"]);
+ assert.deepEqual(semanticImmediateCues(live,true),["draw"]);
+ assert.deepEqual(semanticImmediateCues(live,false),[]);
+ assert.deepEqual(cardMovementDefinition.plan(event,{reduced:false})?.cues,[{at:324,sound:"draw"}]);
  assert.deepEqual(resolve(a,b),live);
 });
 test("projected evidence cannot supply concealed artwork or arbitrary engine data",()=>{
@@ -54,7 +56,7 @@ test("alternate win is an authoritative terminal event; baseline and acknowledge
  const transition=resolve(a,b),event=eventsOf(transition,"alternate-win")[0];assert.ok(event);
  assert.equal(event.payload.definitionId,"dragonoid-maximus");assert.equal(event.payload.cards.length,4);
  assert.equal(eventsOf(transition,"game-ended").length,1);assert.equal(eventsOf(transition,"series-completed").length,1);
- assert.deepEqual(semanticSoundCues(transition),[]);
+ assert.deepEqual(semanticImmediateCues(transition,false),[]);
  assert.equal(resolve(null,b).alternateWin?.id,event.id);
  assert.deepEqual(resolve(null,b).events,[]);
  assert.equal(eventsOf(resolve(b,{...b,version:3}),"alternate-win").length,0);
@@ -113,6 +115,8 @@ test("coin and result descriptors distinguish static baselines from new events",
  const coin=observed.transition.coin!;
  assert.ok(coin);assert.equal(eventsOf(observed.transition,"coin-flip")[0]?.id,coin.id);
  assert.equal(coinDefinition.plan(coin,{reduced:false,elapsed:100})?.duration,2100);
+ assert.deepEqual(coinDefinition.plan(coin,{reduced:false,elapsed:100})?.cues?.map(c=>[c.at,c.sound]),[[0,"coin-toss"],[1350,"coin-land"]]);
+ assert.deepEqual(coinDefinition.plan(coin,{reduced:false,elapsed:1600})?.cues,[]);
  assert.equal(coinDefinition.plan(coin,{reduced:false})?.focus,"standard");
  assert.equal(coinDefinition.plan(coin,{reduced:false})?.blocking,true);
  assert.equal(coinDefinition.plan(coin,{reduced:false,elapsed:2200}),null);
@@ -177,6 +181,8 @@ test("rolling and setup progress definitions retain approved durations, resource
  const transition=resolve(a,b),roll=eventsOf(transition,"roll-resolved")[0];
  assert.ok(roll);assert.equal(roll.payload.cells.length,0);
  assert.equal(rollDefinition.plan(roll,{reduced:false})?.duration,2650);
+ assert.deepEqual(rollDefinition.plan(roll,{reduced:false})?.cues?.map(c=>[c.at,c.sound]),[[250,"roll"],[1450,"roll-result"]]);
+ assert.deepEqual(rollDefinition.plan(roll,{reduced:true})?.cues?.map(c=>[c.at,c.sound]),[[0,"roll-result"]]);
  assert.equal(rollDefinition.plan(roll,{reduced:true})?.duration,1200);
  assert.equal(rollDefinition.plan(roll,{reduced:false,elapsed:100})?.duration,2550);
  assert.equal(rollDefinition.plan(roll,{reduced:false})?.blocking,true);

@@ -29,7 +29,7 @@ export function semanticImmediateCues(transition:PresentationTransition,reduced:
      case "damage-revealed":if(!events.some(e=>e.kind==="card-movement"&&cardMovementSound(e.payload.movement)==="damage"))sounds.add("damage");break;
      case "batch-added":if(event.payload.public&&(!event.payload.physical||!has("card-movement")))sounds.add("card");break;
      case "bakugan-fusion":if(event.payload.fused&&!has("card-movement"))sounds.add("evolve");break;
-     case "brawl-victor":if(!has("tie-break")&&!has("roll-resolved"))sounds.add("tie-victor");break;
+     case "brawl-victor":if(!has("tie-break")&&!has("roll-resolved"))sounds.add("brawl-victor");break;
      case "priority-changed":sounds.add("priority");break;
      case "decision-changed":if(event.payload.currentId)sounds.add("decision");break;
      case "chat":sounds.add("chat");break;
