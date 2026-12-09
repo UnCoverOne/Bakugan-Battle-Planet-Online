@@ -5,7 +5,6 @@ import type {MatchState} from "../../lib/game";
 import {OriginalImage} from "../media/OriginalImage";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useMatchSelector} from "./matchStore";
-import {useGameplayFocusLease} from "./GameplayFocusLayer";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
 import {resolveAlternateWin,alternateWinKey,type AlternateWinCard} from "./alternateWinPresentation";
@@ -40,16 +39,15 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
    const offset=replay?root.getBoundingClientRect():{left:0,top:0};
    const snapshot={key,cards,origins:anchors.map(a=>a?.rect??null),board:bounds,offset,winner:current.players.find(p=>p.id===current.winner)?.name??"Winning Brawler"};
    let disposed=false;
-   setScene({...snapshot,elapsed:reduced?2800:0});
-   const cancel=runtime.schedule({id:"alternate-win:"+key+":"+ ++serial.current,resource:"gameplay:alternate-win",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,acquire:scope=>{for(const anchor of anchors)scope.hide(anchor?.element??null);},
-     onFrame:p=>{if(!disposed)setScene({...snapshot,elapsed:reduced?2800:p*definition.duration});},
+   let releaseFocus:(()=>void)|undefined;
+   const cancel=runtime.schedule({id:"alternate-win:"+key+":"+ ++serial.current,resource:"gameplay:alternate-win",resources:cards.flatMap(c=>c.card?[`${current.id}:${c.card.id}`]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,acquire:scope=>{releaseFocus=scope.focus("strong");for(const anchor of anchors)scope.hide(anchor?.element??null);},
+     onFrame:p=>{if(!reduced&&p*definition.duration>=definition.duration-200)releaseFocus?.();if(!disposed)setScene({...snapshot,elapsed:reduced?2800:p*definition.duration});},
      onSettle:()=>{if(!disposed)settle();}
    });
    cancelRef.current=cancel;
    return()=>{disposed=true;cancel();cancelRef.current=null;};
  },[key,definition,root,viewer,replay,reduced,runtime]);
  const active=Boolean(scene&&scene.key===key&&definition);
- useGameplayFocusLease("alternate-win:"+key,"strong",active&&Boolean(scene&&(reduced||scene.elapsed< (definition?.duration??0)-200)));
  useEffect(()=>{if(!active)return;const unsubscribe=runtime.subscribe(()=>{if(!replay&&runtime.isSettled(key))cancelRef.current?.();});const handler=(e:KeyboardEvent)=>{if(!e.defaultPrevented&&e.key==="Escape"){e.preventDefault();cancelRef.current?.();}};window.addEventListener("keydown",handler,true);return()=>{window.removeEventListener("keydown",handler,true);unsubscribe();};},[active,key,runtime,replay]);
  if(!active||!scene||!root||!definition)return null;
  const {board,offset,cards,origins,elapsed:t}=scene;

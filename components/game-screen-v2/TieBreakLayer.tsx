@@ -77,7 +77,7 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
     paint(initial);
     if(end<=0)return;
     const job:{cancel?:()=>void}={};task.current=job;
-    job.cancel=runtime.schedule({id:"tie-break:"+view.scope+":"+match.version+":"+ ++serial.current,resource:"gameplay:tie-break",duration:end,essential:true,blocking:true,
+    job.cancel=runtime.schedule({id:"tie-break:"+view.scope+":"+match.version+":"+ ++serial.current,resource:"gameplay:tie-break",resources:view.sides.flatMap(side=>side.reveal?[`${match.id}:${side.reveal.card.id}`]:[]),policy:"replace",duration:end,essential:true,blocking:true,
       onFrame:p=>{if(task.current===job)paint({...initial,elapsed:p*end});},
       onSettle:()=>{
         if(task.current!==job)return;

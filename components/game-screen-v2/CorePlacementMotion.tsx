@@ -77,7 +77,6 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     existing?.cancel();
     const sprite=document.createElement("img");
     sprite.alt="";sprite.draggable=false;sprite.className=styles.sprite;sprite.src=movement.sourceArt;
-    parent.appendChild(sprite);
     let leased:Element|undefined,settled=false,front=true;
     let releaseClaim:()=>void=()=>{};
     const release=()=>{releaseClaim();releaseClaim=()=>{};leased=undefined;};
@@ -99,9 +98,8 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
       const landing=movement.kind==="place"&&elapsed>travel?1+.045*Math.sin(Math.PI*Math.min(1,(elapsed-travel)/CORE_PLACEMENT_MOTION.land)):1;
       Object.assign(sprite.style,{left:(from.x+(point.x-from.x)*ease-base.left-width/2)+"px",top:(from.y+(point.y-from.y)*ease-base.top-height/2)+"px",width:width+"px",height:height+"px",transform:"scale("+sx*landing+","+landing+")"});
     };
-    lease(destination.element);
     const entry:Flight={sprite,cancel:cleanup};active.current.set(movement.resource,entry);
-    const cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration,onFrame:paint,onSettle:cleanup});
+    const cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration,acquire:scope=>{scope.own(cleanup);parent.appendChild(sprite);lease(destination.element);},onFrame:paint,onSettle:cleanup});
     entry.cancel=()=>{cancel();cleanup();};
     if(settled)cancel();
     else sprite.onerror=entry.cancel;

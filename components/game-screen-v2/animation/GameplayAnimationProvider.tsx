@@ -97,7 +97,7 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
       const flight:CardFlight={movement:flightMovement,from:source,to:target.rect,target:target.element,initialFlipScale:currentPose?.flipScale};
       const item:{frame:AnimationFrame<CardFlight>;cancel:()=>void;release:()=>void}={frame:{id:movement.id,payload:flight,progress:0},cancel:()=>undefined,release};
       active.current.set(movement.resource,item);
-      item.cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration:movement.duration,delay:movement.delay,onFrame:progress=>{item.frame.progress=progress;},onSettle:()=>{item.release();if(active.current.get(movement.resource)===item)active.current.delete(movement.resource);}});
+      item.cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration:movement.duration,delay:movement.delay,policy:"parallel",onFrame:progress=>{item.frame.progress=progress;},onSettle:()=>{item.release();if(active.current.get(movement.resource)===item)active.current.delete(movement.resource);}});
       if(validDrag)drag.onClaim?.();
     }
     for(const [id,origin] of origins)if(origin.version<match.version||origin.expires<now){origins.delete(id);origin.onClaim?.();}

@@ -18,6 +18,8 @@ export class MotionRuntime{
   private settledKeys=new Set<string>();
   private listeners=new Set<()=>void>();
   constructor(private readonly driver:MotionDriver=browserDriver){}
+  readonly subscribeBlocking=(listener:()=>void)=>this.subscribe(listener);
+  readonly readBlocking=()=>this.blocking;
   isSettled(key:string){return this.settledKeys.has(key);}
   settle(key:string){if(this.settledKeys.has(key))return;this.settledKeys.add(key);if(this.settledKeys.size>128)this.settledKeys.delete(this.settledKeys.values().next().value!);this.changed();}
   get blocking(){return this.blockers.size>0;}

@@ -7,12 +7,11 @@ import type {PublicGameEvent} from "../../lib/engine/projection";
 import {isCompletedSeriesResult,matchEndView} from "../../lib/match-result-navigation";
 import {alternateWinKey,resolveAlternateWin} from "./alternateWinPresentation";
 import {useAppFields} from "../application/AppProvider";
-import {useMotionRuntime} from "./animation/core/useMotionRuntime";
+import {useMotionRuntime,usePresentationBlocking} from "./animation/core/useMotionRuntime";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useLobbySession} from "../application/LobbySessionProvider";
 import {MATCH_UPDATE_EVENT,finalizeCompletedMatchExit,publishMatch,readMatchStore,matchRuntimeGeneration,useMatchSelector,useMatchTransport} from "./matchStore";
 import {MatchEndWindow} from "./MatchEndWindow";
-import {useBakuCorePresentation} from "./BakuCorePresentation";
 export {MATCH_UPDATE_EVENT};
 const GAME_ROUTE_PATHS:Record<string,string>={entry:"/",dashboard:"/dashboard",play:"/play",lobby:"/play/lobby",match:"/play/match",result:"/play/result"};
 export function writeCoordinatedMatch(next:MatchState,events?:readonly PublicGameEvent[]){return publishMatch(captureCoreReturns(readMatchStore().match,next),true,events);}
@@ -27,29 +26,33 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
   useMatchTransport();
   const {match,playerId,route}=useMatchSelector(state=>({match:state.match,playerId:state.playerId,route:state.route}));
   const reduced=useReducedMotion(),runtime=useMotionRuntime();
-  const {rollPresentationPending}=useBakuCorePresentation();
+  const presentationBlocking=usePresentationBlocking();
   const local=playerId??match?.players[0]?.id,opponent=match?.players.find(p=>p.id!==local)?.id;
   const view=route==="match"?matchEndView(match,local,opponent):null;
   const key=view?.key??"";
+  const alternate=alternateWinKey(match),alternateDuration=resolveAlternateWin(match)?.duration??4000;
+  const serial=useRef(0);
   const [ready,setReady]=useState(""),[dismissed,setDismissed]=useState("");
   const [pendingKey,setPendingKey]=useState(""),[failure,setFailure]=useState<{key:string;message:string}|null>(null);
   const inFlight=useRef("");
   const busy=Boolean(key&&pendingKey===key);
-  const canShow=Boolean(key&&ready===key&&!rollPresentationPending);
+  const canShow=Boolean(key&&ready===key&&!presentationBlocking);
   useEffect(()=>{
-    if(!key||!match)return;
-    const alternate=alternateWinKey(match);
+    if(!key)return;
     if(alternate){
       if(runtime.isSettled(alternate)){setReady(key);return;}
       const reveal=()=>{if(runtime.isSettled(alternate))setReady(key);};
       const unsubscribe=runtime.subscribe(reveal);
       // Safety net only: normal handoff is driven by runtime settlement.
-      const watchdog=window.setTimeout(()=>{runtime.settle(alternate);setReady(key);},(resolveAlternateWin(match)?.duration??4000)+1500);
-      return()=>{clearTimeout(watchdog);unsubscribe();};
+      let disposed=false;
+      const cancel=runtime.schedule({id:"result-recovery:"+key+":"+ ++serial.current,resource:"gameplay:result-recovery",duration:alternateDuration+1500,essential:true,onFrame:()=>{},onSettle:()=>{if(!disposed){runtime.settle(alternate);setReady(key);}}});
+      return()=>{disposed=true;cancel();unsubscribe();};
     }
-    const timer=window.setTimeout(()=>setReady(key),reduced?0:450);
-    return()=>clearTimeout(timer);
-  },[key,match,reduced,runtime]);
+    if(reduced){setReady(key);return;}
+    let disposed=false;
+    const cancel=runtime.schedule({id:"result-hold:"+key+":"+ ++serial.current,resource:"gameplay:result-hold",duration:450,onFrame:()=>{},onSettle:()=>{if(!disposed)setReady(key);}});
+    return()=>{disposed=true;cancel();};
+  },[key,alternate,alternateDuration,reduced,runtime]);
   const reopen=()=>{if(canShow)setDismissed("");};
   const proceed=async()=>{
     if(!key||!canShow||inFlight.current)return;
