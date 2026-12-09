@@ -46,7 +46,9 @@ type PresentationEventMap={
 export type PresentationEvent<K extends PresentationEventKind=PresentationEventKind>=PresentationEventMap[K];
 export type PresentationTransition=Readonly<{continuity:TransitionContinuity;previousVersion:number|null;events:readonly PresentationEvent[];alternateWin:PresentationEvent<"alternate-win">|null}>;
 function event<K extends PresentationEventKind>(match:MatchState,kind:K,identity:string,payload:EventPayloads[K]):PresentationEvent<K>{
-  return {kind,id:JSON.stringify([match.id,match.gameNumber,match.version,kind,identity]),matchId:match.id,gameNumber:match.gameNumber,version:match.version,payload} as PresentationEvent<K>;
+  // The generic kind and payload are correlated by the constructor signature.
+  // TypeScript cannot prove that correlation for a generic indexed mapped union.
+  return {kind,id:JSON.stringify([match.id,match.gameNumber,match.version,kind,identity]),matchId:match.id,gameNumber:match.gameNumber,version:match.version,payload} as unknown as PresentationEvent<K>;
 }
 export function eventsOf<K extends PresentationEventKind>(transition:PresentationTransition,kind:K):PresentationEvent<K>[]{
   return transition.events.filter((candidate):candidate is PresentationEvent<K>=>candidate.kind===kind);

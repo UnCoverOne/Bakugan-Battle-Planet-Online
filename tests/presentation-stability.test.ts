@@ -204,9 +204,9 @@ test("Training AI worker failures are bounded and recover across match steps", (
 
 test("Energy count is authoritative and arrival uses the shared movement runtime",()=>{
   const screen=read("components/game-screen-v2/GameScreen.tsx");
-  const movement=read("components/game-screen-v2/animation/events/cardMovement.ts");
+  const definition=read("components/game-screen-v2/animation/definitions/presentationDefinitions.ts");
   assert.match(screen,/\{safeCardCount\(energy\.cards\.length\)\}/);
-  assert.match(movement,/to==="energy"/);
+  assert.match(definition,/to\.zone==="energy"\?CARD_MOVEMENT_MS\.energize/);
   assert.doesNotMatch(read("components/game-screen-v2/GameScreen.module.css"),/data-energizing/);
 });
 

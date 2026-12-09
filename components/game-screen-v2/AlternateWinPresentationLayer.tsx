@@ -22,9 +22,12 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
  const live=useMatchSelector(s=>({match:s.match,active:s.route==="match",playerId:s.playerId}));
  const replay=presentationMode==="replay",match=replay?replayMatch??null:live.active?live.match:null;
  const viewer=playerId??(replay?undefined:live.playerId)??match?.players[0]?.id;
- const {alternateWin:event}=usePresentationTransition();
+ const transition=usePresentationTransition();
+ const {alternateWin:event}=transition;
  const definition=alternateWinDefinitions.find(d=>d.id===event?.payload.definitionId),key=event?.id??"";
- const initial=useRef(replay?key:""),runtime=useMotionRuntime(),reduced=useReducedMotion();
+ const runtime=useMotionRuntime(),reduced=useReducedMotion();
+ const observed=useRef("");
+ const latestTransition=useRef(transition);latestTransition.current=transition;
  const [root,setRoot]=useState<HTMLElement|null>(null);
  useLayoutEffect(()=>{setRoot(replay?portalRoot??null:document.body);},[replay,portalRoot]);
  const [scene,setScene]=useState<{key:string;elapsed:number;cards:AlternateWinCard[];origins:(MotionRect|null)[];board:DOMRect;offset:{left:number;top:number};winner:string}|null>(null);
@@ -32,8 +35,13 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
  const latest=useRef(match);latest.current=match;
  useLayoutEffect(()=>{
    const current=latest.current;
-   if(!key||!definition||!event||!current||!root||done.current===key||!replay&&runtime.isSettled(key)||replay&&initial.current===key)return;
+   if(!key||!definition||!event||!current||!root||done.current===key||!replay&&runtime.isSettled(key))return;
    const settle=()=>{done.current=key;setScene(null);if(!replay){runtime.settle(key);}};
+   // A terminal descriptor on reconnect or seek is not a new celebration.
+   if(observed.current!==key){
+     observed.current=key;
+     if(!latestTransition.current.events.some(candidate=>candidate.kind==="alternate-win"&&candidate.id===key)){settle();return;}
+   }
    const board=root.querySelector<HTMLElement>('[data-gameplay-surface="true"]');
    if(!viewer||!board||document.hidden){settle();return;}
    const bounds=board.getBoundingClientRect();
