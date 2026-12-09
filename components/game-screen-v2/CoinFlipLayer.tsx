@@ -20,11 +20,9 @@ type CoinFlipPresentationProps = {
   onComplete?: (id: string) => Promise<void>;
   mode: "live" | "replay";
   animateReplay: boolean;
-  onPresentationStart?: () => void;
-  onPresentationEnd?: () => void;
 };
 
-function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onComplete, completionId, mode, animateReplay, onPresentationStart, onPresentationEnd}: CoinFlipPresentationProps) {
+function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onComplete, completionId, mode, animateReplay}: CoinFlipPresentationProps) {
   const runtime = useMotionRuntime();
   const reducedMotion = useReducedMotion();
   const total = flip ? coinFlipDuration(flip) : 0;
@@ -55,22 +53,21 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
     };
     if (start >= total || document.hidden) { paint(total, true); setFocusActive(false); return; }
     paint(start);
-    if (mode === "replay") onPresentationStart?.();
     const cancel = runtime.schedule({
       id: "coin:" + completionId + ":" + ++sequence.current,
       resource: "gameplay:coin-flip",
       duration: total - start,
       essential: true,
+      blocking: true,
       onFrame: progress => paint(start + progress * (total - start)),
       onSettle: () => {
         if (disposed) return;
         paint(total, true);
         setFocusActive(false);
-        if (mode === "replay") onPresentationEnd?.();
       },
     });
     return () => { disposed = true; cancel(); };
-  }, [runtime, completionId, flipResult, total, reducedMotion, mode, onPresentationStart, onPresentationEnd]);
+  }, [runtime, completionId, flipResult, total, reducedMotion, mode]);
 
   // This is a rules-liveness acknowledgement, NOT a visual animation clock.
   // Never run it in replay or send a command before the authoritative deadline.
@@ -143,11 +140,9 @@ type CoinFlipLayerProps = {
   onCompleteCoinFlip?: (flipId: string) => Promise<void>;
   onBeginPlacement?: (openingId: string) => Promise<void>;
   mode?: "live" | "replay";
-  onPresentationStart?: () => void;
-  onPresentationEnd?: () => void;
 };
 
-export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlacement, mode = "live", onPresentationStart, onPresentationEnd}: CoinFlipLayerProps) {
+export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlacement, mode = "live"}: CoinFlipLayerProps) {
   const opening = match?.phase === "startingPlayer";
   const flip = opening ? match?.startingPlayerCoinFlip : match?.pendingCoinFlip;
   const key = match && match.phase !== "result" ? (opening ? flip?.id ?? match.id : flip?.id ?? "") : "";
@@ -172,8 +167,6 @@ export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlace
         completionId={key}
         mode={mode}
         animateReplay={animateReplay}
-        onPresentationStart={onPresentationStart}
-        onPresentationEnd={onPresentationEnd}
       />
     );
   }
@@ -190,8 +183,6 @@ export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlace
       completionId={pending.id}
       mode={mode}
       animateReplay={animateReplay}
-      onPresentationStart={onPresentationStart}
-      onPresentationEnd={onPresentationEnd}
     />
   );
 }

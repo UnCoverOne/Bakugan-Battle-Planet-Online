@@ -27,14 +27,7 @@ type ReplayBattlefieldProps = {
   paused: boolean;
   presentationEpoch: number;
   portalRoot: HTMLElement | null;
-  onRollPresentationStart?: () => void;
-  onRollPresentationEnd?: () => void;
-  onCoinPresentationStart?: () => void;
-  onCoinPresentationEnd?: () => void;
-  onAlternateWinPresentationStart?:()=>void;
-  onAlternateWinPresentationEnd?:()=>void;
-  onTieBreakPresentationStart?:()=>void;
-  onTieBreakPresentationEnd?:()=>void;
+  onBlockingChange?:(blocking:boolean)=>void;
 };
 
 /**
@@ -49,30 +42,24 @@ export function ReplayBattlefield({
   paused,
   presentationEpoch,
   portalRoot,
-  onRollPresentationStart,
-  onRollPresentationEnd,
-  onCoinPresentationStart,
-  onCoinPresentationEnd,
-  onAlternateWinPresentationStart,onAlternateWinPresentationEnd,
-  onTieBreakPresentationStart,
-  onTieBreakPresentationEnd,
+  onBlockingChange,
 }: ReplayBattlefieldProps) {
   return (
-    <GameplayAnimationProvider key={`${match.id}:replay:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" rate={playbackRate} paused={paused} portalRoot={portalRoot}>
+    <GameplayAnimationProvider key={`${match.id}:replay:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange}>
     <BakuCorePresentationProvider
       match={match}
       playerId={playerId}
       presentationMode="replay"
-      onRollPresentationStart={onRollPresentationStart}
-      onRollPresentationEnd={onRollPresentationEnd}
+     
+     
     >
-      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} playbackRate={playbackRate} onCoinPresentationStart={onCoinPresentationStart} onCoinPresentationEnd={onCoinPresentationEnd} onTieBreakPresentationStart={onTieBreakPresentationStart} onTieBreakPresentationEnd={onTieBreakPresentationEnd} onAlternateWinPresentationStart={onAlternateWinPresentationStart} onAlternateWinPresentationEnd={onAlternateWinPresentationEnd}/>
+      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} playbackRate={playbackRate}/>
     </BakuCorePresentationProvider>
     </GameplayAnimationProvider>
   );
 }
 
-function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onAlternateWinPresentationStart,onAlternateWinPresentationEnd,onCoinPresentationStart,onCoinPresentationEnd,onTieBreakPresentationStart,onTieBreakPresentationEnd}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"playbackRate"|"onAlternateWinPresentationStart"|"onAlternateWinPresentationEnd"|"onCoinPresentationStart"|"onCoinPresentationEnd"|"onTieBreakPresentationStart"|"onTieBreakPresentationEnd">){
+function ReplayBoardContent({match,playerId,portalRoot,playbackRate}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"playbackRate">){
   const {rollPresentationPending}=useBakuCorePresentation();
   const damage=useDamagePresentation(match,playerId);
   const placement=useCorePlacement(match,playerId,{enabled:false,readOnly:true});
@@ -97,8 +84,8 @@ function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onAlternateW
       />
       {match.phase!=="startingPlayer"&&!placementActive&&<CardHandLayer match={match} playerId={playerId} revealOpponentCards />}
       <CoinFlipLayer match={match} playerId={playerId} mode="replay"
-        onPresentationStart={onCoinPresentationStart} onPresentationEnd={onCoinPresentationEnd}/>
-      <TieBreakLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot} onPresentationStart={onTieBreakPresentationStart} onPresentationEnd={onTieBreakPresentationEnd}/>
+       />
+      <TieBreakLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>
       <BrawlExperienceLayer
         match={match}
         playerId={playerId}
@@ -110,8 +97,8 @@ function ReplayBoardContent({match,playerId,portalRoot,playbackRate,onAlternateW
         presentationMode="replay"
         playerId={playerId}
         portalRoot={portalRoot}
-        onPresentationStart={onAlternateWinPresentationStart}
-        onPresentationEnd={onAlternateWinPresentationEnd}
+       
+       
       />
   </>;
 }

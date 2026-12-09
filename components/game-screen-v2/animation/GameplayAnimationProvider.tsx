@@ -20,16 +20,16 @@ type DragOrigin={matchId:string;gameNumber:number;version:number;cardId:string;r
 type RuntimeApi={rememberDragOrigin:(origin:Omit<DragOrigin,"expires">)=>void;forgetDragOrigin:(cardId:string)=>void};
 const Context=createContext<RuntimeApi>({rememberDragOrigin:()=>undefined,forgetDragOrigin:()=>undefined});
 export const useGameplayAnimation=()=>useContext(Context);
-type Props={children:ReactNode;match:MatchState|null;playerId?:string;mode?:"live"|"replay";rate?:number;paused?:boolean;events?:readonly PublicGameEvent[];portalRoot?:HTMLElement|null};
+type Props={children:ReactNode;match:MatchState|null;playerId?:string;mode?:"live"|"replay";rate?:number;paused?:boolean;onBlockingChange?:(blocking:boolean)=>void;events?:readonly PublicGameEvent[];portalRoot?:HTMLElement|null};
 type Observation={match:MatchState;viewerId:string;anchors:AnchorSnapshot};
-export function GameplayAnimationProvider({children,match,playerId,mode="live",rate=1,paused=false,events,portalRoot}:Props){
+export function GameplayAnimationProvider({children,match,playerId,mode="live",rate=1,paused=false,events,portalRoot,onBlockingChange}:Props){
   const reduced=useReducedMotion();
   const origins=useRef(new Map<string,DragOrigin>());
   const api=useMemo<RuntimeApi>(()=>({
     rememberDragOrigin:origin=>{origins.current.set(origin.cardId,{...origin,expires:performance.now()+8000});},
     forgetDragOrigin:cardId=>{origins.current.delete(cardId);},
   }),[]);
-  return <MotionRuntimeProvider rate={rate} paused={paused}><GameplayFocusProvider mode={mode} portalRoot={portalRoot}><Context.Provider value={api}>{children}<CardMovementLayer match={match} playerId={playerId} mode={mode} reduced={reduced} events={events} portalRoot={portalRoot} origins={origins.current}/></Context.Provider></GameplayFocusProvider></MotionRuntimeProvider>;
+  return <MotionRuntimeProvider rate={rate} paused={paused} onBlockingChange={onBlockingChange}><GameplayFocusProvider mode={mode} portalRoot={portalRoot}><Context.Provider value={api}>{children}<CardMovementLayer match={match} playerId={playerId} mode={mode} reduced={reduced} events={events} portalRoot={portalRoot} origins={origins.current}/></Context.Provider></GameplayFocusProvider></MotionRuntimeProvider>;
 }
 export function LiveGameplayAnimationProvider({children}:{children:ReactNode}){
   const match=useMatchSelector(state=>state.route==="match"?state.match:null);

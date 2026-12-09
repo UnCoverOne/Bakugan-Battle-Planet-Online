@@ -8,7 +8,7 @@ import {useReducedMotion} from "../application/useReducedMotion";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 
 type PresentationMode="live"|"replay";
-type Props={children:ReactNode;match?:MatchState|null;playerId?:string;presentationMode?:PresentationMode;onRollPresentationStart?:()=>void;onRollPresentationEnd?:()=>void};
+type Props={children:ReactNode;match?:MatchState|null;playerId?:string;presentationMode?:PresentationMode};
 type Value={presentationMode:PresentationMode;phase:RollPresentationPhase;presentationMatch:MatchState|null;reducedMotion:boolean;rollPresentationPending:boolean;deferredCoreCells:readonly string[];transferringCoreCells:readonly string[];hiddenCoreCells:ReadonlySet<string>;skipRollPresentation:()=>void};
 const EMPTY:Value={presentationMode:"live",phase:"settled",presentationMatch:null,reducedMotion:false,rollPresentationPending:false,deferredCoreCells:[],transferringCoreCells:[],hiddenCoreCells:new Set(),skipRollPresentation:()=>undefined};
 const Context=createContext<Value>(EMPTY);
@@ -22,7 +22,7 @@ const VisualClockContext=createContext(makeVisualClock());
 export function useRollVisualElapsed(){const clock=useContext(VisualClockContext);return useSyncExternalStore(clock.subscribe,clock.read,()=>0);}
 function readRecord(key:string):unknown{try{return JSON.parse(localStorage.getItem(key)??"null");}catch{return null;}}
 function writeRecord(key:string,record:RollPresentationRecord){try{localStorage.setItem(key,JSON.stringify(record));}catch{/* storage unavailable */}}
-export function BakuCorePresentationProvider({children,match:replayMatch,playerId:replayPlayerId,presentationMode="live",onRollPresentationStart,onRollPresentationEnd}:Props){
+export function BakuCorePresentationProvider({children,match:replayMatch,playerId:replayPlayerId,presentationMode="live"}:Props){
   const runtime=useMotionRuntime();
   const live=useMatchSelector(state=>({match:state.route==="match"?state.match:null,playerId:state.playerId}));
   const stored=presentationMode==="replay"?{match:replayMatch??null,playerId:replayPlayerId}:live;
@@ -58,17 +58,11 @@ export function BakuCorePresentationProvider({children,match:replayMatch,playerI
     };
     if(document.hidden||document.documentElement.dataset.viewportChanging==="true"||elapsed>=total){finish();return;}
     publish(elapsed);
-    const cancel=runtime.schedule({id:"roll:"+key+":"+ ++sequence.current,resource:"battle:roll",duration:total-elapsed,essential:true,onFrame:progress=>publish(elapsed+progress*(total-elapsed)),onSettle:finish});
+    const cancel=runtime.schedule({id:"roll:"+key+":"+ ++sequence.current,resource:"battle:roll",duration:total-elapsed,essential:true,blocking:true,onFrame:progress=>publish(elapsed+progress*(total-elapsed)),onSettle:finish});
     activeCancel.current=cancel;
     return()=>{disposed=true;activeCancel.current=null;cancel();};
   },[runtime,key,signature,storageKey,reducedMotion,clock]);
   const stage=entry.key===key?entry.stage:EMPTY_STAGE,pending=rollPresentationIsPending(stage);
-  const replayPending=useRef(false);
-  useEffect(()=>{
-    if(presentationMode!=="replay")return;
-    if(pending&&!replayPending.current){replayPending.current=true;onRollPresentationStart?.();}
-    else if(!pending&&replayPending.current){replayPending.current=false;onRollPresentationEnd?.();}
-  },[pending,presentationMode,onRollPresentationStart,onRollPresentationEnd]);
   const skipRollPresentation=useCallback(()=>activeCancel.current?.(),[]);
   const currentCellsKey=rollResultCells(stored.match).join("|");
   const currentCells=useMemo(()=>new Set(currentCellsKey?currentCellsKey.split("|"):[]),[currentCellsKey]);

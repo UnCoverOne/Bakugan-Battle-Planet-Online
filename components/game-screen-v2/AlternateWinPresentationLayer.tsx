@@ -11,12 +11,12 @@ import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
 import {resolveAlternateWin,alternateWinKey,type AlternateWinCard} from "./alternateWinPresentation";
 import styles from "./AlternateWinPresentationLayer.module.css";
 
-type Props={match?:MatchState|null;presentationMode?:"live"|"replay";onPresentationStart?:()=>void;onPresentationEnd?:()=>void;playerId?:string;portalRoot?:HTMLElement|null};
+type Props={match?:MatchState|null;presentationMode?:"live"|"replay";playerId?:string;portalRoot?:HTMLElement|null};
 const clamp=(p:number)=>Math.max(0,Math.min(1,p));
 const ease=(p:number)=>1-Math.pow(1-clamp(p),3);
 type Pose={left:number;top:number;width:number;height:number;rotation:number};
 function mix(a:Pose,b:Pose,p:number):Pose{return {left:a.left+(b.left-a.left)*p,top:a.top+(b.top-a.top)*p,width:a.width+(b.width-a.width)*p,height:a.height+(b.height-a.height)*p,rotation:a.rotation*(1-p)};}
-export function AlternateWinPresentationLayer({match:replayMatch,presentationMode="live",playerId,portalRoot,onPresentationStart,onPresentationEnd}:Props={}){
+export function AlternateWinPresentationLayer({match:replayMatch,presentationMode="live",playerId,portalRoot}:Props={}){
  const live=useMatchSelector(s=>({match:s.match,active:s.route==="match",playerId:s.playerId}));
  const replay=presentationMode==="replay",match=replay?replayMatch??null:live.active?live.match:null;
  const viewer=playerId??(replay?undefined:live.playerId)??match?.players[0]?.id;
@@ -27,13 +27,10 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
  const [scene,setScene]=useState<{key:string;elapsed:number;cards:AlternateWinCard[];origins:(MotionRect|null)[];board:DOMRect;offset:{left:number;top:number};winner:string}|null>(null);
  const cancelRef=useRef<(()=>void)|null>(null),done=useRef(""),serial=useRef(0);
  const latest=useRef(match);latest.current=match;
- const callbacks=useRef({onPresentationStart,onPresentationEnd});callbacks.current={onPresentationStart,onPresentationEnd};
  useLayoutEffect(()=>{
    const current=latest.current;
    if(!key||!definition||!current||!root||done.current===key||!replay&&runtime.isSettled(key)||replay&&initial.current===key)return;
-   let ended=false,started=false;
-   const end=()=>{if(started&&!ended){ended=true;callbacks.current.onPresentationEnd?.();}};
-   const settle=()=>{end();done.current=key;setScene(null);if(!replay){runtime.settle(key);}};
+   const settle=()=>{done.current=key;setScene(null);if(!replay){runtime.settle(key);}};
    const board=root.querySelector<HTMLElement>('[data-gameplay-surface="true"]');
    if(!viewer||!board||document.hidden){settle();return;}
    const bounds=board.getBoundingClientRect();
@@ -44,13 +41,12 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
    const snapshot={key,cards,origins:anchors.map(a=>a?.rect??null),board:bounds,offset,winner:current.players.find(p=>p.id===current.winner)?.name??"Winning Brawler"};
    let disposed=false;
    setScene({...snapshot,elapsed:reduced?2800:0});
-   if(replay){started=true;callbacks.current.onPresentationStart?.();}
    const cancel=runtime.schedule({id:"alternate-win:"+key+":"+ ++serial.current,resource:"gameplay:alternate-win",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,acquire:scope=>{for(const anchor of anchors)scope.hide(anchor?.element??null);},
      onFrame:p=>{if(!disposed)setScene({...snapshot,elapsed:reduced?2800:p*definition.duration});},
      onSettle:()=>{if(!disposed)settle();}
    });
    cancelRef.current=cancel;
-   return()=>{disposed=true;cancel();end();cancelRef.current=null;};
+   return()=>{disposed=true;cancel();cancelRef.current=null;};
  },[key,definition,root,viewer,replay,reduced,runtime]);
  const active=Boolean(scene&&scene.key===key&&definition);
  useGameplayFocusLease("alternate-win:"+key,"strong",active&&Boolean(scene&&(reduced||scene.elapsed< (definition?.duration??0)-200)));

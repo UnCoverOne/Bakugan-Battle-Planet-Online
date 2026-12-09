@@ -91,11 +91,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [debugDownloading, setDebugDownloading] = useState(false);
   const [debugDownloadError, setDebugDownloadError] = useState("");
-  const [rollingPresentationBlocking, setRollPresentationBlocking] = useState(false);
-  const [coinPresentationBlocking, setCoinPresentationBlocking] = useState(false);
-  const [tieBreakPresentationBlocking,setTieBreakPresentationBlocking]=useState(false);
-  const [alternateWinBlocking,setAlternateWinBlocking]=useState(false);
-  const rollPresentationBlocking = alternateWinBlocking || rollingPresentationBlocking || coinPresentationBlocking || tieBreakPresentationBlocking;
+  const [rollPresentationBlocking,setPresentationBlocking]=useState(false);
   const [postRollResume, setPostRollResume] = useState(false);
   const [logOpen,setLogOpen]=useState(false);
   const logId=useId(),logTrigger=useRef<HTMLButtonElement>(null),logClose=useRef<HTMLButtonElement>(null),activeLogItem=useRef<HTMLButtonElement>(null),backButton=useRef<HTMLButtonElement>(null);
@@ -109,10 +105,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     setBundle(null);
     setIndex(0);
     setPlaying(false);
-    setRollPresentationBlocking(false);
-    setCoinPresentationBlocking(false);
-    setTieBreakPresentationBlocking(false);
-    setAlternateWinBlocking(false);
+    setPresentationBlocking(false);
     setPostRollResume(false);
     setPresentationEpoch(0);
     setError("");
@@ -168,31 +161,14 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     const clamped=Math.max(0,Math.min(frameCount-1,next));
     if(clamped===index&&!rollPresentationBlocking)return;
     setPostRollResume(false);
-    setRollPresentationBlocking(false);
-    setCoinPresentationBlocking(false);
-    setTieBreakPresentationBlocking(false);
-    setAlternateWinBlocking(false);
+    setPresentationBlocking(false);
     setPresentationEpoch(value=>value+1);
     setIndex(clamped);
   },[frameCount,index,rollPresentationBlocking]);
 
   // Rolling and coin tosses block frame advancement, not the shared presentation clock.
   // The user's play/pause intention remains independent of that barrier.
-  const handleRollPresentationStart=useCallback(()=>setRollPresentationBlocking(true),[]);
-  const handleRollPresentationEnd=useCallback(()=>{
-    setRollPresentationBlocking(false);
-    setPostRollResume(true);
-  },[]);
-  const handleCoinPresentationStart=useCallback(()=>setCoinPresentationBlocking(true),[]);
-  const handleCoinPresentationEnd=useCallback(()=>{
-    setCoinPresentationBlocking(false);
-    setPostRollResume(true);
-  },[]);
-
-  const handleAlternateWinStart=useCallback(()=>setAlternateWinBlocking(true),[]);
-  const handleAlternateWinEnd=useCallback(()=>setAlternateWinBlocking(false),[]);
-  const handleTieBreakPresentationStart=useCallback(()=>setTieBreakPresentationBlocking(true),[]);
-  const handleTieBreakPresentationEnd=useCallback(()=>setTieBreakPresentationBlocking(false),[]);
+  const handlePresentationBlocking=useCallback((blocking:boolean)=>{setPresentationBlocking(blocking);if(!blocking)setPostRollResume(true);},[]);
 
   const downloadReplayDebugData = useCallback(async () => {
     if (!administrator || debugDownloading) return;
@@ -322,14 +298,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
             paused={!playing}
             presentationEpoch={presentationEpoch}
             portalRoot={portalRoot}
-            onRollPresentationStart={handleRollPresentationStart}
-            onRollPresentationEnd={handleRollPresentationEnd}
-            onCoinPresentationStart={handleCoinPresentationStart}
-            onCoinPresentationEnd={handleCoinPresentationEnd}
-            onAlternateWinPresentationStart={handleAlternateWinStart}
-            onAlternateWinPresentationEnd={handleAlternateWinEnd}
-            onTieBreakPresentationStart={handleTieBreakPresentationStart}
-            onTieBreakPresentationEnd={handleTieBreakPresentationEnd}
+            onBlockingChange={handlePresentationBlocking}
           />
         ) : (
           <div className={styles.stageStatus} data-status={status} role={status==="error"?"alert":"status"}>

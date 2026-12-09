@@ -3,8 +3,9 @@ import {createContext,useContext,useLayoutEffect,useState,type ReactNode} from "
 import {MotionRuntime} from "./motionRuntime";
 const MotionContext=createContext<MotionRuntime|null>(null);
 export function useMotionRuntime(){const runtime=useContext(MotionContext);if(!runtime)throw Error("Missing gameplay animation provider");return runtime;}
-export function MotionRuntimeProvider({children,rate=1,paused=false}:{children:ReactNode;rate?:number;paused?:boolean}){
+export function MotionRuntimeProvider({children,rate=1,paused=false,onBlockingChange}:{children:ReactNode;rate?:number;paused?:boolean;onBlockingChange?:(blocking:boolean)=>void}){
   const [runtime]=useState(()=>new MotionRuntime());
+  useLayoutEffect(()=>{if(!onBlockingChange)return;let last=runtime.blocking;onBlockingChange(last);return runtime.subscribe(()=>{const next=runtime.blocking;if(last!==next){last=next;onBlockingChange(next);}});},[runtime,onBlockingChange]);
   useLayoutEffect(()=>{runtime.configure(rate,paused);},[runtime,rate,paused]);
   useLayoutEffect(()=>{
     const cancel=()=>runtime.cancelAll(),visibility=()=>{if(document.hidden)cancel();};

@@ -15,7 +15,7 @@ import styles from "./TieBreakLayer.module.css";
 
 const CARD_BACK="/assets/card-back.png";
 const clamp=(p:number)=>Math.max(0,Math.min(1,p));
-type Props={match:MatchState|null;playerId?:string;mode?:"live"|"replay";portalRoot?:HTMLElement|null;onPresentationStart?:()=>void;onPresentationEnd?:()=>void};
+type Props={match:MatchState|null;playerId?:string;mode?:"live"|"replay";portalRoot?:HTMLElement|null};
 type Scene={view:TieBreakView;starts:Record<string,number>;elapsed:number;arrival:number;depart:number;end:number;announcementStart:number;motion:boolean;staticResult:boolean};
 type Geometry={layout:ReturnType<typeof tieBreakLayout>;deck:Partial<Record<TieBreakOwner,MotionRect>>;discard:Partial<Record<TieBreakOwner,MotionRect>>;origin:{left:number;top:number}};
 const box=(r:DOMRect):TieBreakBox=>({left:r.left,top:r.top,width:r.width,height:r.height});
@@ -27,17 +27,17 @@ function settled(view:TieBreakView):Scene{return {view,starts:Object.fromEntries
 
 /** The match snapshot owns rules and public reveals. One clock owns this visual
  * sequence, including both legs of each physical card; no dialog or input. */
-export function TieBreakLayer({match,playerId,mode="live",portalRoot,onPresentationStart,onPresentationEnd}:Props){
+export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
   const runtime=useMotionRuntime(),reduced=useReducedMotion();
   const [root,setRoot]=useState<HTMLElement|null>(null);
   useLayoutEffect(()=>{setRoot(mode==="replay"?portalRoot??null:document.body);},[mode,portalRoot]);
   const [scene,setScene]=useState<Scene|null>(null),liveScene=useRef<Scene|null>(null);
   const observation=useRef<{match:MatchState;viewer?:string;root:HTMLElement;reduced:boolean;blocked:boolean}|null>(null);
-  const task=useRef<{cancel?:()=>void;end?:()=>void}|null>(null),serial=useRef(0);
+  const task=useRef<{cancel?:()=>void}|null>(null),serial=useRef(0);
   const latest=useRef(match);latest.current=match;
   const viewer=playerId??match?.players[0]?.id;
   const paint=(next:Scene|null)=>{liveScene.current=next;setScene(next);};
-  const stop=()=>{const old=task.current;task.current=null;old?.cancel?.();old?.end?.();};
+  const stop=()=>{const old=task.current;task.current=null;old?.cancel?.();};
   const blocked=tieBreakInterrupted(match);
 
   useLayoutEffect(()=>{
@@ -76,23 +76,19 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot,onPresentat
     const initial:Scene={view,starts,elapsed:0,arrival:Math.min(arrival,depart),depart,end,announcementStart,motion:animate,staticResult:false};
     paint(initial);
     if(end<=0)return;
-    const job:{cancel?:()=>void;end?:()=>void}={};task.current=job;
-    if(mode==="replay"&&adjacent){
-      onPresentationStart?.();
-      let ended=false;job.end=()=>{if(!ended){ended=true;onPresentationEnd?.();}};
-    }
-    job.cancel=runtime.schedule({id:"tie-break:"+view.scope+":"+match.version+":"+ ++serial.current,resource:"gameplay:tie-break",duration:end,essential:true,
+    const job:{cancel?:()=>void}={};task.current=job;
+    job.cancel=runtime.schedule({id:"tie-break:"+view.scope+":"+match.version+":"+ ++serial.current,resource:"gameplay:tie-break",duration:end,essential:true,blocking:true,
       onFrame:p=>{if(task.current===job)paint({...initial,elapsed:p*end});},
       onSettle:()=>{
         if(task.current!==job)return;
-        task.current=null;job.end?.();
+        task.current=null;
         const current=tieBreakView(latest.current,viewer);
         if(!current||current.scope!==view.scope||tieBreakInterrupted(latest.current)){paint(null);return;}
         if(current.outcome==="waiting")paint(settled(current));
         else paint(null);
       }
     });
-  },[match,viewer,root,reduced,mode,blocked,runtime,onPresentationStart,onPresentationEnd]);
+  },[match,viewer,root,reduced,mode,blocked,runtime]);
   useLayoutEffect(()=>()=>{stop();liveScene.current=null;observation.current=null;},[runtime]);
 
   const scope=scene?.view.scope??"";
