@@ -237,10 +237,10 @@ export function primeMatchStore(next: MatchStoreBootstrap) {
 
 let previousMatch:MatchState|null=null;
 const NO_PRESENTATION_EVENTS:readonly PublicGameEvent[]=[];
-let presentationPublication:{matchId:string;version:number;playerId?:string;events:readonly PublicGameEvent[]}|null=null;
+let presentationPublication:{matchId:string;version:number;playerId?:string;events:readonly PublicGameEvent[];observedAt:number}|null=null;
 /** Only events paired with the currently published, already projected state. */
-export function readPresentationEvents(match:MatchState|null,playerId?:string){
-  return match&&presentationPublication?.matchId===match.id&&presentationPublication.version===match.version&&presentationPublication.playerId===playerId?presentationPublication.events:NO_PRESENTATION_EVENTS;
+export function readPresentationPublication(match:MatchState|null,playerId?:string){
+  return match&&presentationPublication?.matchId===match.id&&presentationPublication.version===match.version&&presentationPublication.playerId===playerId?presentationPublication:null;
 }
 let runtimeGeneration=0;
 export function matchRuntimeGeneration(){return runtimeGeneration;}
@@ -270,7 +270,7 @@ export function publishMatch(next: MatchState, rememberPrevious = true, events:r
   const normalized = normalizeMatchState(next);
   const current = snapshot.match;
   if (!current || current.id !== normalized.id || normalized.version <= current.version) return false;
-  presentationPublication={matchId:normalized.id,version:normalized.version,playerId:snapshot.playerId,events:Array.isArray(events)?events:NO_PRESENTATION_EVENTS};
+  presentationPublication={matchId:normalized.id,version:normalized.version,playerId:snapshot.playerId,events:Array.isArray(events)?events:NO_PRESENTATION_EVENTS,observedAt:Date.now()};
   snapshot = { ...snapshot, match: normalized };
   notify();
   if(rememberPrevious)previousMatch=current;

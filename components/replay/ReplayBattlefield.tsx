@@ -24,6 +24,7 @@ type ReplayBattlefieldProps = {
   match: MatchState;
   playerId?: string;
   playbackRate: number;
+  observedAt: number;
   paused: boolean;
   presentationEpoch: number;
   portalRoot: HTMLElement | null;
@@ -39,13 +40,14 @@ export function ReplayBattlefield({
   match,
   playerId,
   playbackRate,
+  observedAt,
   paused,
   presentationEpoch,
   portalRoot,
   onBlockingChange,
 }: ReplayBattlefieldProps) {
   return (
-    <GameplayAnimationProvider key={`${match.id}:replay:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange}>
+    <GameplayAnimationProvider key={`${match.id}:replay:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange}>
     <BakuCorePresentationProvider
       match={match}
       playerId={playerId}

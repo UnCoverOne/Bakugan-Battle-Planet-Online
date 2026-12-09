@@ -40,9 +40,10 @@ type EventPayloads={
   "chat":{entryId:string};
 };
 export type PresentationEventKind=keyof EventPayloads;
-export type PresentationEvent<K extends PresentationEventKind=PresentationEventKind>={
-  [P in K]:Readonly<{kind:P;id:string;matchId:string;gameNumber:number;version:number;payload:Readonly<EventPayloads[P]>}>
-}[K];
+type PresentationEventMap={
+  [P in PresentationEventKind]:Readonly<{kind:P;id:string;matchId:string;gameNumber:number;version:number;payload:Readonly<EventPayloads[P]>}>
+};
+export type PresentationEvent<K extends PresentationEventKind=PresentationEventKind>=PresentationEventMap[K];
 export type PresentationTransition=Readonly<{continuity:TransitionContinuity;previousVersion:number|null;events:readonly PresentationEvent[];alternateWin:PresentationEvent<"alternate-win">|null}>;
 function event<K extends PresentationEventKind>(match:MatchState,kind:K,identity:string,payload:EventPayloads[K]):PresentationEvent<K>{
   return {kind,id:JSON.stringify([match.id,match.gameNumber,match.version,kind,identity]),matchId:match.id,gameNumber:match.gameNumber,version:match.version,payload} as PresentationEvent<K>;

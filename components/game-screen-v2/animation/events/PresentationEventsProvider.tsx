@@ -11,15 +11,15 @@ export function usePresentationTransition(){
   if(!transition)throw Error("Missing presentation event provider");
   return transition;
 }
-type Props={children:ReactNode;match:MatchState|null;playerId?:string;mode:PresentationMode;events?:readonly PublicGameEvent[]};
+type Props={children:ReactNode;match:MatchState|null;playerId?:string;mode:PresentationMode;observedAt:number;events?:readonly PublicGameEvent[]};
 type Observation={key:string;match:MatchState|null;viewer?:string;mode:PresentationMode;transition:PresentationTransition};
 /** One observation per committed snapshot identity. Derive during render so
  * layout effects in all descendants receive the same transition. React owns
  * the state update; abandoned renders cannot advance an external cursor. */
-export function PresentationEventsProvider({children,match,playerId,mode,events}:Props){
+export function PresentationEventsProvider({children,match,playerId,mode,events,observedAt}:Props){
   const viewer=playerId??match?.players[0]?.id;
   const key=JSON.stringify([match?.id,match?.gameNumber,match?.version,viewer,mode]);
-  const options={viewerId:viewer,mode,now:Date.now(),projectedEvents:events};
+  const options={viewerId:viewer,mode,now:observedAt,projectedEvents:events};
   const [observed,setObserved]=useState<Observation>(()=>({key,match,viewer,mode,transition:resolvePresentationTransition(null,match,options)}));
   let next=observed;
   if(observed.key!==key){

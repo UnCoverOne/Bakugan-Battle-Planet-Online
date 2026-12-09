@@ -296,6 +296,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
         {frame ? (
           <ReplayBattlefield
             match={frame.state}
+            observedAt={frame.at}
             playerId={bundle?.perspectivePlayerId}
             playbackRate={speed}
             paused={!playing}
