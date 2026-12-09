@@ -1,19 +1,20 @@
 import {GameplayFocusLeases,type GameplayFocusLevel} from "../../gameplayFocusState";
 import {VisibilityLeases} from "./visibilityLeases";
 import {AnimationScheduler,type SchedulingPolicy,type SettlementReason} from "./scheduler";
-export type PresentationResources={own:(cleanup:()=>void)=>void;hide:(element:Element|null)=>void;focus:(level:GameplayFocusLevel)=>()=>void};
-export type MotionTask={id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;blocking?:boolean;focus?:GameplayFocusLevel;acquire?:(scope:PresentationResources)=>void|(()=>void);duration:number;delay?:number;essential?:boolean;onFrame:(progress:number)=>void;onSettle?:(reason:SettlementReason)=>void};
+export type PresentationResources={own:(cleanup:()=>void)=>void;hide:(element:Element|null|undefined,attribute?:string,value?:string)=>()=>void;focus:(level:GameplayFocusLevel)=>()=>void};
+export type MotionTask={id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;blocking?:boolean;focus?:GameplayFocusLevel;acquire?:(scope:PresentationResources)=>void|(()=>void);duration:number|null;delay?:number;essential?:boolean;onFrame:(progress:number)=>void;onSettle?:(reason:SettlementReason)=>void};
 export type MotionDriver={now:()=>number;request:(callback:(now:number)=>void)=>number;cancel:(id:number)=>void;timeout:(callback:()=>void,ms:number)=>number;clearTimeout:(id:number)=>void};
 const browserDriver:MotionDriver={now:()=>performance.now(),request:callback=>window.requestAnimationFrame(callback),cancel:id=>window.cancelAnimationFrame(id),timeout:(callback,ms)=>window.setTimeout(callback,ms),clearTimeout:id=>window.clearTimeout(id)};
 /** Single battlefield clock, resource scheduler, focus and settlement boundary. */
 export class MotionRuntime{
-  readonly visibility=new VisibilityLeases();
-  readonly focus=new GameplayFocusLeases(()=>this.changed());
+  private readonly visibility=new VisibilityLeases();
+  private readonly focus=new GameplayFocusLeases(()=>this.changed());
   private readonly scheduler=new AnimationScheduler<MotionTask>();
   private frame:number|null=null;
   private watchdog:number|null=null;
   private paused=false;
   private mutation=0;
+  private drawing=false;
   private blockers=new Set<symbol>();
   private settledKeys=new Set<string>();
   private listeners=new Set<()=>void>();
@@ -22,6 +23,7 @@ export class MotionRuntime{
   readonly readBlocking=()=>this.blocking;
   isSettled(key:string){return this.settledKeys.has(key);}
   settle(key:string){if(this.settledKeys.has(key))return;this.settledKeys.add(key);if(this.settledKeys.size>128)this.settledKeys.delete(this.settledKeys.values().next().value!);this.changed();}
+  get focusOpacity(){return this.focus.opacity;}
   get blocking(){return this.blockers.size>0;}
   get active(){return this.scheduler.active;}
   subscribe(listener:()=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener);};}
@@ -34,14 +36,16 @@ export class MotionRuntime{
     finally{if(--this.mutation===0){this.arm();this.publish();}}
   }
   private draw(){
-    for(const frame of this.scheduler.frames()){
+    if(this.drawing)return;
+    this.drawing=true;
+    try{for(const frame of this.scheduler.frames()){
       if(!this.scheduler.isActive(frame.id))continue;
       try{frame.payload.onFrame(frame.progress);}catch{this.scheduler.finish(frame.id,"cancelled");}
-    }
+    }}finally{this.drawing=false;}
   }
   private tick=(now:number)=>{this.frame=null;this.update(()=>{this.scheduler.advance(now);this.draw();});};
   private arm(){
-    this.stop();if(!this.scheduler.active||this.paused)return;
+    this.stop();if(!this.scheduler.hasTimedWork||this.paused)return;
     this.frame=this.driver.request(this.tick);
     this.watchdog=this.driver.timeout(()=>{this.watchdog=null;this.update(()=>{this.scheduler.advance(this.driver.now());this.draw();});},Math.ceil(this.scheduler.remainingMs+180));
   }
@@ -50,9 +54,9 @@ export class MotionRuntime{
     const token=Symbol(task.id),cleanups:(()=>void)[]=[];
     let started=false,finished=false;
     const own=(cleanup:()=>void)=>{if(finished){cleanup();return;}cleanups.push(cleanup);};
-    const scope:PresentationResources={own,hide:element=>own(this.visibility.acquire(element)),focus:level=>{const release=this.focus.acquire(task.id,level);own(release);return release;}};
+    const scope:PresentationResources={own,hide:(element,attribute,value)=>{const release=this.visibility.acquire(element,attribute,value);own(release);return release;},focus:level=>{const release=this.focus.acquire(task.id,level);own(release);return release;}};
     const payload={...task,onFrame:(progress:number)=>{
-      if(finished)return;
+      if(finished||started&&task.duration===null)return;
       if(!started&&this.scheduler.isStarted(task.id)){started=true;if(task.focus)scope.focus(task.focus);const release=task.acquire?.(scope);if(release)own(release);}
       if(!finished&&(started||!task.acquire&&!task.focus))task.onFrame(progress);
     }};
@@ -63,9 +67,9 @@ export class MotionRuntime{
         for(const cleanup of cleanups.splice(0).reverse()){try{cleanup();}catch{/* cleanup must not prevent settlement */}}
         try{task.onSettle?.(reason);}catch{/* retired renderer */}
       }});
-      if(accepted&&!this.paused)this.draw();
+      if(accepted)this.draw();
     });
-    return ()=>{if(!finished)this.update(()=>{this.scheduler.finish(task.id,"cancelled");if(!this.paused)this.draw();});};
+    return ()=>{if(!finished)this.update(()=>{this.scheduler.finish(task.id,"cancelled");this.draw();});};
   }
   cancelResource(resource:string){this.update(()=>{this.scheduler.cancelResource(resource);if(!this.paused)this.draw();});}
   cancelAll(){this.update(()=>{this.scheduler.cancelAll();this.visibility.clear();this.focus.clear();});}

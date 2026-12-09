@@ -7,7 +7,7 @@ import {TIE_BREAK_PRESENTATION_MS} from "../../lib/manualTieBreak";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {OriginalImage} from "../media/OriginalImage";
 import {CardArt} from "../cards/CardArt";
-import {useGameplayFocusLease} from "./GameplayFocusLayer";
+import type {PresentationResources} from "./animation/core/motionRuntime";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
 import {TIE_BREAK_MOTION as T,tieBreakAdjacent,tieBreakArrivalPose,tieBreakComparison,tieBreakDeparturePose,tieBreakInterrupted,tieBreakLayout,tieBreakView,type TieBreakBox,type TieBreakOwner,type TieBreakSide,type TieBreakView} from "./tieBreakPresentationState";
@@ -77,7 +77,7 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
     paint(initial);
     if(end<=0)return;
     const job:{cancel?:()=>void}={};task.current=job;
-    job.cancel=runtime.schedule({id:"tie-break:"+view.scope+":"+match.version+":"+ ++serial.current,resource:"gameplay:tie-break",resources:view.sides.flatMap(side=>side.reveal?[`${match.id}:${side.reveal.card.id}`]:[]),policy:"replace",duration:end,essential:true,blocking:true,
+    job.cancel=runtime.schedule({id:"tie-break:"+view.scope+":"+match.version+":"+ ++serial.current,resource:"gameplay:tie-break",duration:end,essential:true,blocking:true,
       onFrame:p=>{if(task.current===job)paint({...initial,elapsed:p*end});},
       onSettle:()=>{
         if(task.current!==job)return;
@@ -126,24 +126,26 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
 
   // Keep the authoritative discard counts and interaction target intact.
   // Conceal only the exact card face currently owned by this presentation.
-  const ownershipRuntime=useMotionRuntime();
-  const [leases]=useState(()=>ownershipRuntime.visibility.scope());
+  const sceneResources=useRef<PresentationResources|null>(null),sceneSerial=useRef(0);
   const identity=scene?.view.sides.map(s=>s.reveal?.card.id??"").join("|")??"";
   const geometryReady=Boolean(geometry);
-  useLayoutEffect(()=>{
-    if(!root||!scene||!viewer||!geometryReady)return;
-    const releases=scene.view.sides.flatMap(side=>{
-      const id=side.reveal?.card.id;if(!id)return [];
-      const live=match?.players.find(p=>p.id===side.id)?.discard.some(c=>c.id===id);
-      if(!live)return [];
-      return [leases.acquire(resolveAnchor({ownerId:side.id,zone:"discard",cardId:id},viewer,root)?.element??null)];
-    });
-    return()=>{releases.forEach(release=>release());};
-  },[root,scope,identity,viewer,match?.version,geometryReady,leases]);
-  useLayoutEffect(()=>()=>leases.clear(),[leases]);
-
   const comparing=Boolean(scene&&geometry&&comparisonVisible(scene)&&!blocked);
-  useGameplayFocusLease("tie-break:"+scope,"subtle",comparing);
+  useLayoutEffect(()=>{
+    if(!root||!scene||!viewer||!geometryReady||!match||blocked)return;
+    let disposed=false;
+    const cancel=runtime.schedule({id:"tie-break-scene:"+scope+":"+ ++sceneSerial.current,resource:"gameplay:tie-break:scene",resources:scene.view.sides.flatMap(side=>side.reveal?[`${match.id}:${side.reveal.card.id}`]:[]),duration:null,essential:true,policy:"replace",
+      acquire:resources=>{
+        sceneResources.current=resources;
+        resources.own(()=>{if(sceneResources.current===resources)sceneResources.current=null;});
+        for(const side of scene.view.sides){
+          const id=side.reveal?.card.id;if(!id)continue;
+          if(match.players.find(p=>p.id===side.id)?.discard.some(c=>c.id===id))resources.hide(resolveAnchor({ownerId:side.id,zone:"discard",cardId:id},viewer,root)?.element??null);
+        }
+      },onFrame:()=>{},onSettle:()=>{if(!disposed){stop();paint(null);}}
+    });
+    return()=>{disposed=true;cancel();};
+  },[root,scope,identity,viewer,match?.version,geometryReady,blocked,runtime]);
+  useLayoutEffect(()=>{if(comparing)return sceneResources.current?.focus("subtle");},[comparing,root,scope,identity,viewer,match?.version,geometryReady,blocked,runtime]);
   if(!root||!scene||!geometry||blocked)return null;
   const {view}=scene,{layout,origin}=geometry;
   const compare=comparisonVisible(scene),departing=isDeparture(scene);

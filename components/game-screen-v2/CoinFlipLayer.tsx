@@ -31,7 +31,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
   const coin = useRef<HTMLDivElement>(null);
   const sequence = useRef(0);
   const [revealed, setRevealed] = useState(() => !flip || reducedMotion || initialElapsed >= COIN_FLIP_ANIMATION_MS);
-  const [focusActive, setFocusActive] = useState(() => Boolean(flip && initialElapsed < total));
+  const releaseFocus=useRef<(()=>void)|null>(null);
   const [completionError, setCompletionError] = useState(false);
   const result = flip ? COIN_FACES[flip.result] : undefined;
   const flipResult = flip?.result;
@@ -49,9 +49,9 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
       if (pose.revealed) setRevealed(true);
       // Spend the final portion of the result hold fading the scrim, so the
       // opening scene can hand over to placement without abruptly cutting it.
-      if (time >= total - (reducedMotion ? 0 : FOCUS_FADE_OUT_MS)) setFocusActive(false);
+      if (time >= total - (reducedMotion ? 0 : FOCUS_FADE_OUT_MS)) releaseFocus.current?.();
     };
-    if (start >= total || document.hidden) { paint(total, true); setFocusActive(false); return; }
+    if (start >= total || document.hidden) { paint(total, true); releaseFocus.current?.(); return; }
     paint(start);
     const cancel = runtime.schedule({
       id: "coin:" + completionId + ":" + ++sequence.current,
@@ -59,11 +59,12 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
       duration: total - start,
       essential: true,
       blocking: true,
+      acquire:scope=>{const release=scope.focus("standard");releaseFocus.current=release;scope.own(()=>{if(releaseFocus.current===release)releaseFocus.current=null;});},
       onFrame: progress => paint(start + progress * (total - start)),
       onSettle: () => {
         if (disposed) return;
         paint(total, true);
-        setFocusActive(false);
+        releaseFocus.current?.();
       },
     });
     return () => { disposed = true; cancel(); };
@@ -84,7 +85,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
         await onComplete(completionId);
       } catch {
         if (cancelled) return;
-        setFocusActive(false);
+        releaseFocus.current?.();
         failures += 1;
         if (failures >= 3) setCompletionError(true);
         scheduleCompletion(COIN_FLIP_COMPLETION_RETRY_MS);
@@ -99,7 +100,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
 
   const settled = revealed || reducedMotion;
   return (
-    <GameplayFocusLayer owner={completionId} level="standard" active={focusActive} label={title}>
+    <GameplayFocusLayer label={title}>
       <section className={styles.presentation} data-coin-flip-id={flip?.id}>
         <h2 className={styles.title}>{title}</h2>
         {assignments && <div className={styles.assignments} aria-label="Coin side assignments">

@@ -8,6 +8,7 @@ import {ResponsiveCardImage} from "../ResponsiveCardImage";
 import {GameplayFocusProvider} from "../GameplayFocusLayer";
 import {useMatchSelector,readPresentationEvents} from "../matchStore";
 import type {AnimationFrame} from "./core/scheduler";
+import type {PresentationResources} from "./core/motionRuntime";
 import {MotionRuntimeProvider,useMotionRuntime} from "./core/useMotionRuntime";
 import {cardMovements} from "./events/cardMovement";
 import {captureBoardAnchors,lookupOrigin,resolveAnchor,type AnchorSnapshot,type MotionRect} from "./geometry/boardAnchors";
@@ -17,6 +18,7 @@ import styles from "./GameplayAnimationLayer.module.css";
 
 const CARD_BACK="/assets/card-back.png";
 type DragOrigin={matchId:string;gameNumber:number;version:number;cardId:string;rect:MotionRect;expires:number;onClaim?:()=>void};
+type FlightEntry={frame:AnimationFrame<CardFlight>;cancel:()=>void;release:()=>void;claim:PresentationResources["hide"]};
 type RuntimeApi={rememberDragOrigin:(origin:Omit<DragOrigin,"expires">)=>void;forgetDragOrigin:(cardId:string)=>void};
 const Context=createContext<RuntimeApi>({rememberDragOrigin:()=>undefined,forgetDragOrigin:()=>undefined});
 export const useGameplayAnimation=()=>useContext(Context);
@@ -38,14 +40,13 @@ export function LiveGameplayAnimationProvider({children}:{children:ReactNode}){
 }
 function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origins}:Omit<Props,"children">&{reduced:boolean;origins:Map<string,DragOrigin>}){
   const runtime=useMotionRuntime();
-  const [leases]=useState(()=>runtime.visibility.scope());
   const [frames,setFrames]=useState<AnimationFrame<CardFlight>[]>([]);
-  const active=useRef(new Map<string,{frame:AnimationFrame<CardFlight>;cancel:()=>void;release:()=>void}>());
+  const active=useRef(new Map<string,FlightEntry>());
   const observation=useRef<Observation|null>(null);
   const paint=()=>setFrames(previous=>{const next=[...active.current.values()].map(item=>({...item.frame}));return !previous.length&&!next.length?previous:next;});
   useLayoutEffect(()=>runtime.subscribe(paint),[runtime]);
   const clearOrigins=()=>{const pending=[...origins.values()];origins.clear();for(const origin of pending)origin.onClaim?.();};
-  const settle=()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();leases.clear();setFrames([]);clearOrigins();};
+  const settle=()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();setFrames([]);clearOrigins();};
   useLayoutEffect(()=>{if(reduced)settle();},[reduced]);
   useLayoutEffect(()=>{
     const viewerId=playerId??match?.players[0]?.id;
@@ -73,7 +74,7 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
       if(target.element!==frame.payload.target||target.element&&!target.element.isConnected){
         if(!stillInDiscard){item.cancel();continue;}
         item.release();
-        item.release=leases.acquire(target.element);
+        item.release=item.claim(target.element);
         frame.payload.target=target.element;
       }
       frame.payload.to=target.rect;
@@ -92,12 +93,14 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
       // Assets may load during the flight; a back is always a safe fallback.
       for(const asset of new Set([movement.sourceFace?.art,movement.destinationFace?.art,CARD_BACK].filter((value):value is string=>Boolean(value))))void prepareArtwork(asset);
       // A Batch token is an effect object and must remain targetable.
-      const release=leases.acquire(movement.to.zone==="batch"?null:target.element);
       const flightMovement=currentPose?{...movement,sourceFace:currentPose.face?.art===movement.sourceFace?.art?movement.sourceFace:null}:movement;
       const flight:CardFlight={movement:flightMovement,from:source,to:target.rect,target:target.element,initialFlipScale:currentPose?.flipScale};
-      const item:{frame:AnimationFrame<CardFlight>;cancel:()=>void;release:()=>void}={frame:{id:movement.id,payload:flight,progress:0},cancel:()=>undefined,release};
-      active.current.set(movement.resource,item);
-      item.cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration:movement.duration,delay:movement.delay,policy:"parallel",onFrame:progress=>{item.frame.progress=progress;},onSettle:()=>{item.release();if(active.current.get(movement.resource)===item)active.current.delete(movement.resource);}});
+      const item:FlightEntry={frame:{id:movement.id,payload:flight,progress:0},cancel:()=>undefined,release:()=>{},claim:()=>()=>{}};
+      const total=movement.duration+movement.delay;
+      item.cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration:total,policy:"parallel",acquire:scope=>{
+        item.claim=scope.hide;item.release=scope.hide(movement.to.zone==="batch"?null:target.element);
+        active.current.set(movement.resource,item);scope.own(()=>{if(active.current.get(movement.resource)===item)active.current.delete(movement.resource);});
+      },onFrame:progress=>{item.frame.progress=Math.max(0,(progress*total-movement.delay)/movement.duration);}});
       if(validDrag)drag.onClaim?.();
     }
     for(const [id,origin] of origins)if(origin.version<match.version||origin.expires<now){origins.delete(id);origin.onClaim?.();}
@@ -121,11 +124,11 @@ function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origin
     window.addEventListener("bbp-viewport-stable",refresh);
     window.visualViewport?.addEventListener("resize",resize);
     document.addEventListener("visibilitychange",visibility);
-    return()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();leases.clear();clearOrigins();
+    return()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();clearOrigins();
       window.removeEventListener("pointerdown",pointer,true);window.removeEventListener("resize",resize);
       window.removeEventListener("orientationchange",resize);window.removeEventListener("bbp-viewport-stable",refresh);
       window.visualViewport?.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility);};
-  },[runtime,leases,origins,portalRoot]);
+  },[runtime,origins,portalRoot]);
   if(!frames.length||typeof document==="undefined")return null;
   return createPortal(<div className={styles.layer} data-gameplay-animation-layer={mode} aria-hidden="true">
     {frames.map(frame=>{

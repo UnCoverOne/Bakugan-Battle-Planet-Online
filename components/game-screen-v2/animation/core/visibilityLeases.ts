@@ -17,9 +17,5 @@ export class VisibilityLeases {
   if(entry.previous===null)element.removeAttribute(attribute);else element.setAttribute(attribute,entry.previous);
   if(entry.inert!==undefined)(element as HTMLElement).inert=entry.inert;
  }
- scope(){
-  const releases=new Set<()=>void>();
-  return {acquire:(element:Element|null|undefined,attribute?:string,value?:string)=>{const release=this.acquire(element,attribute,value);const done=()=>{releases.delete(done);release();};releases.add(done);return done;},clear:()=>{for(const release of [...releases])release();}};
- }
  clear(){for(const [element,attributes] of this.entries){for(const [attribute,entry] of attributes)this.restore(element,attribute,entry);attributes.clear();}this.entries.clear();}
 }

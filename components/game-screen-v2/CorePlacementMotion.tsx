@@ -3,6 +3,7 @@ import {useLayoutEffect,useRef,useState,type RefObject} from "react";
 import {createPortal} from "react-dom";
 import type {MatchState} from "../../lib/game";
 import {useReducedMotion} from "../application/useReducedMotion";
+import type {PresentationResources} from "./animation/core/motionRuntime";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {CORE_PLACEMENT_MOTION,placementView,placementSnapshotIsAdjacent} from "./corePlacementState";
 import {corePlacementMovements,type CorePlacementAnchor,type CorePlacementMovement} from "./corePlacementMovements";
@@ -79,8 +80,9 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     sprite.alt="";sprite.draggable=false;sprite.className=styles.sprite;sprite.src=movement.sourceArt;
     let leased:Element|undefined,settled=false,front=true;
     let releaseClaim:()=>void=()=>{};
+    let claim:PresentationResources["hide"]=()=>()=>{};
     const release=()=>{releaseClaim();releaseClaim=()=>{};leased=undefined;};
-    const lease=(element?:Element)=>{if(element===leased)return;release();if(element){leased=element;releaseClaim=runtime.visibility.acquire(element,"data-placement-motion-owned",movement.id);}};
+    const lease=(element?:Element)=>{if(element===leased)return;release();if(element){leased=element;releaseClaim=claim(element,"data-placement-motion-owned",movement.id);}};
     const cleanup=()=>{if(settled)return;settled=true;release();sprite.remove();if(active.current.get(movement.resource)?.sprite===sprite)active.current.delete(movement.resource);};
     const duration=movement.kind==="place"?CORE_PLACEMENT_MOTION.place+CORE_PLACEMENT_MOTION.land:CORE_PLACEMENT_MOTION.release;
     const travel=movement.kind==="place"?CORE_PLACEMENT_MOTION.place:duration;
@@ -99,7 +101,7 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
       Object.assign(sprite.style,{left:(from.x+(point.x-from.x)*ease-base.left-width/2)+"px",top:(from.y+(point.y-from.y)*ease-base.top-height/2)+"px",width:width+"px",height:height+"px",transform:"scale("+sx*landing+","+landing+")"});
     };
     const entry:Flight={sprite,cancel:cleanup};active.current.set(movement.resource,entry);
-    const cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration,acquire:scope=>{scope.own(cleanup);parent.appendChild(sprite);lease(destination.element);},onFrame:paint,onSettle:cleanup});
+    const cancel=runtime.schedule({id:movement.id,resource:movement.resource,duration,acquire:scope=>{claim=scope.hide;scope.own(cleanup);parent.appendChild(sprite);lease(destination.element);},onFrame:paint,onSettle:cleanup});
     entry.cancel=()=>{cancel();cleanup();};
     if(settled)cancel();
     else sprite.onerror=entry.cancel;
