@@ -258,7 +258,9 @@ test("music management is admin-only and gameplay playback stays pure Web Audio,
   assert.match(layer, /context\.suspend\(\)/);
   assert.match(layer, /clearTransitionTimer\(\);\s*clearFadeInTimer\(\);/);
   assert.match(layer, /for \(const index of \[0, 1\] as const\) clearNearEndTimer\(index\)/);
-  assert.match(layer, /!shouldSuspendMusicInBackground\(\)[\s\S]*context\.resume\(\)/);
+  assert.match(layer, /!shouldSuspendMusicInBackground\(\)\)mixer\?\.resume\(\)/);
+  assert.match(layer,/gain\.connect\(graph\.buses\.music\)/);
+  assert.doesNotMatch(layer,/new AudioContext|context\.close\(/);
   assert.doesNotMatch(layer, /requestAnimationFrame|cancelAnimationFrame/);
   assert.doesNotMatch(layer, /AudioEncoder/);
   assert.match(layer, /pendingFadeInRef/);

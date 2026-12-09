@@ -18,14 +18,11 @@ import {
   type MusicTrack,
 } from "../../lib/music";
 import { useAppFields } from "./AppProvider";
+import {useAudioMixer} from "./audio/AudioProvider";
 
 type IdleWindow = typeof window & {
   requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number;
   cancelIdleCallback?: (id: number) => void;
-};
-
-type AudioContextWindow = typeof window & {
-  webkitAudioContext?: typeof AudioContext;
 };
 
 type NavigatorWithAudioSession = Navigator & {
@@ -94,6 +91,7 @@ const shouldSuspendMusicInBackground = () => (
 
 export function MusicLayer() {
   const pathname = usePathname();
+  const mixer=useAudioMixer();
   const { settings, match, online, playerId } = useAppFields(["settings", "match", "online", "playerId"]);
   const [manifest, setManifest] = useState<MusicManifest | null>(null);
   const [cycle, setCycle] = useState(0);
@@ -126,15 +124,12 @@ export function MusicLayer() {
   const unlockedRef = useRef(false);
   const musicEnabledRef = useRef(true);
   const targetVolumeRef = useRef(55);
-  const masterVolumeRef = useRef(100);
 
   const musicEnabled = settings.musicEnabled !== false;
   const targetVolume = settings.musicVolume ?? 55;
-  const masterVolume = settings.masterVolume ?? 100;
   manifestRef.current = manifest;
   musicEnabledRef.current = musicEnabled;
   targetVolumeRef.current = targetVolume;
-  masterVolumeRef.current = masterVolume;
 
   const intensity = useMemo(
     () => pathname === "/play/match" ? musicBattleIntensity(match) : null,
@@ -169,37 +164,24 @@ export function MusicLayer() {
   }, [baseCategory, intenseThroughTurn, match]);
 
   const ensureAudioGraph = useCallback(() => {
-    let context = audioContextRef.current;
-    if (!context) {
-      const AudioContextApi = window.AudioContext
-        ?? (window as AudioContextWindow).webkitAudioContext;
-      if (!AudioContextApi) return null;
-      context = new AudioContextApi();
-      audioContextRef.current = context;
-    }
+    const graph=mixer?.graph();if(!graph)return null;
+    const context=graph.context;audioContextRef.current=context;
     for (const index of [0, 1] as const) {
       if (gainNodesRef.current[index]) continue;
       const gain = context.createGain();
       gain.gain.value = 0;
-      gain.connect(context.destination);
+      gain.connect(graph.buses.music);
       gainNodesRef.current[index] = gain;
     }
     return context;
-  }, []);
+  }, [mixer]);
 
   const resumeAudioContext = useCallback(() => {
     configureAmbientAudioSession();
     const context = ensureAudioGraph();
-    if (
-      context
-      && !shouldSuspendMusicInBackground()
-      && context.state !== "running"
-      && context.state !== "closed"
-    ) {
-      void context.resume().catch(() => undefined);
-    }
+    if(!shouldSuspendMusicInBackground())mixer?.resume();
     return context;
-  }, [ensureAudioGraph]);
+  }, [ensureAudioGraph,mixer]);
 
   const clearNearEndTimer = useCallback((index: 0 | 1) => {
     const timer = nearEndTimersRef.current[index];
@@ -317,7 +299,7 @@ export function MusicLayer() {
   }, [ensureAudioGraph, releaseSlot]);
 
   const gainForTrack = useCallback((track: MusicTrack | null) => (
-    track ? musicGain(targetVolumeRef.current, masterVolumeRef.current, track.gainDb) : 0
+    track ? musicGain(targetVolumeRef.current, 100, track.gainDb) : 0
   ), []);
 
   const scheduleChannelGain = useCallback((
@@ -766,9 +748,7 @@ export function MusicLayer() {
       for (const index of [0, 1] as const) releaseSlot(index);
       for (const gain of gainNodesRef.current) gain?.disconnect();
       gainNodesRef.current = [null, null];
-      const context = audioContextRef.current;
       audioContextRef.current = null;
-      if (context && context.state !== "closed") void context.close().catch(() => undefined);
     };
   }, [clearLeadInFade, clearTransitionTimer, ensureAudioGraph, releaseSlot]);
 
@@ -793,13 +773,9 @@ export function MusicLayer() {
         applyVolumes();
       }
     };
-    window.addEventListener("pointerdown", unlock);
-    window.addEventListener("keydown", unlock);
-    return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
-    };
-  }, [applyVolumes, beginLeadInFade, resumeAudioContext, startSource]);
+    if(mixer?.isUnlocked)unlock();
+    return mixer?.onUnlock(unlock);
+  }, [applyVolumes, beginLeadInFade, resumeAudioContext, startSource,mixer]);
 
   useEffect(() => {
     if (!musicEnabled || manifest) return;
@@ -915,7 +891,6 @@ export function MusicLayer() {
     applyVolumes,
     beginLeadInFade,
     clearLeadInFade,
-    masterVolume,
     musicEnabled,
     resumeAudioContext,
     startSource,
