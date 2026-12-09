@@ -8,7 +8,7 @@ import {
   reconcileOrderedIds,
   retainLegalSelection,
 } from "../components/game-screen-v2/choiceSelectionContinuity";
-import { isLiveMatchTransition } from "../components/game-screen-v2/presentationContinuity";
+import { presentationContinuity } from "../components/game-screen-v2/presentationContinuity";
 
 function field(
   id: ChoiceField["id"],
@@ -56,12 +56,14 @@ test("updated order options keep legal user ordering and append new entries", ()
   assert.equal(retainLegalSelection("removed", ["card-a", "card-c"]), "");
 });
 
-test("presentation events only run for adjacent visible match snapshots", () => {
-  const previous = { id: "match-1", version: 8 };
-  assert.equal(isLiveMatchTransition(previous as never, { id: "match-1", version: 9 } as never), true);
-  assert.equal(isLiveMatchTransition(previous as never, { id: "match-1", version: 12 } as never), false);
-  assert.equal(isLiveMatchTransition(previous as never, { id: "match-2", version: 9 } as never), false);
-  assert.equal(isLiveMatchTransition(previous as never, { id: "match-1", version: 9 } as never, "hidden"), false);
+test("presentation events only run for adjacent same-game snapshots and hidden tabs settle runtime work", () => {
+  const previous = { id: "match-1", gameNumber: 1, version: 8 };
+  assert.equal(presentationContinuity(previous, { ...previous, version: 9 }), "adjacent");
+  assert.equal(presentationContinuity(previous, { ...previous, version: 12 }), "discontinuous");
+  assert.equal(presentationContinuity(previous, { ...previous, id: "match-2", version: 9 }), "discontinuous");
+  assert.equal(presentationContinuity(previous, { ...previous, gameNumber: 2, version: 9 }), "discontinuous");
+  const provider=readFileSync(new URL("../components/game-screen-v2/animation/core/useMotionRuntime.tsx",import.meta.url),"utf8");
+  assert.match(provider,/document\.hidden\)cancel\(\)/);
 });
 
 test("automatic action scheduling wakes on reconnect and visible-tab resume", () => {

@@ -179,7 +179,7 @@ test("phase transitions are non-blocking, accessible, and shared-runtime driven"
   assert.match(transitionLayer, /role="status" aria-live="polite" aria-atomic="true"/);
   assert.match(transitionLayer, /rollPresentationPending/);
   assert.match(transitionLayer, /useReducedMotion/);
-  assert.match(transitionLayer, /runtime\.schedule/);
+  assert.match(transitionLayer, /dispatchPresentation\(runtime,progressionDefinition/);
   assert.doesNotMatch(transitionLayer, /setTimeout|requestAnimationFrame|data-turn-transition/);
   assert.match(transitionStyles, /pointer-events: none/);
   assert.match(transitionStyles, /border-radius:0/);

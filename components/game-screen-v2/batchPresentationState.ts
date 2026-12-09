@@ -10,7 +10,7 @@ export type BatchVisualTerminal=Omit<BatchTerminal,"effect">&{effect:BatchVisual
 export function batchVisualEffect(effect:PendingEffect):BatchVisualEffect{
   const {id,controllerId,kind,alternateWin}=effect;
   const {id:cardId,catalogId,name,displayName,art,type,hasProvidedScan}=effect.card;
-  const card:BatchVisualCard=batchEffectIsPublic(effect)?{id:cardId,catalogId,name,displayName,art,type,hasProvidedScan}:{id:"",catalogId:"hidden",name:"Hidden effect",art:"",type:"Action"};
+  const card:BatchVisualCard=batchEffectIsPublic(effect)?{id:cardId,catalogId,name,displayName,art,type,hasProvidedScan}:{id:"",catalogId:"hidden",name:"Hidden effect",displayName:"Hidden effect",art:"",type:"Action"};
   return {id,controllerId,kind,alternateWin,card};
 }
 export type BatchStatus="pending"|"resolving"|"decision"|"resolved"|"negated";
