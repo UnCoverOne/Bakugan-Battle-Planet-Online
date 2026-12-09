@@ -6,7 +6,7 @@ import type {GameCard,MatchState} from "../lib/game";
 import type {PublicGameEvent} from "../lib/engine/projection";
 import {presentationContinuity} from "../components/game-screen-v2/presentationContinuity";
 import {eventsOf,resolvePresentationTransition} from "../components/game-screen-v2/animation/events/presentationEvents";
-import {alternateWinDefinition,cardMovementDefinition,cardMovementTiming,dispatchPresentation,coinDefinition,batchTerminalDefinition,damageCompletionDefinition,resultHoldDefinition,resultRecoveryDefinition,progressionDefinition,tieBreakTimeline} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
+import {alternateWinDefinition,cardMovementDefinition,cardMovementTiming,dispatchPresentation,coinDefinition,rollDefinition,batchTerminalDefinition,damageCompletionDefinition,placementProgressDefinition,resultHoldDefinition,resultRecoveryDefinition,progressionDefinition,tieBreakTimeline} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
 import {semanticSoundCues} from "../components/game-screen-v2/animation/definitions/soundCues";
 import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/animation/core/motionRuntime";
 
@@ -168,4 +168,24 @@ test("specialised gameplay presenters no longer initiate independent tasks or in
  assert.doesNotMatch(read("BatchPresentation.tsx"),/batchDepartures\(/);
  assert.doesNotMatch(read("PhaseTransitionLayer.tsx"),/observeProgress|ProgressObservation/);
  assert.doesNotMatch(read("CardDragInteractionLayer.module.css"),/data-returning|drag-return-ms/);
+});
+
+test("rolling and setup progress definitions retain approved durations, resources and reduced-motion behavior",()=>{
+ const a=state(),b=state(2);
+ b.phase="power";
+ b.rolls=Object.fromEntries(["p","q"].map(id=>[id,{playerId:id,bakuganId:id+"-bakugan",result:"open-no-core",cores:[],accuracyRoll:10,deviationRoll:0,doubleRoll:0,secondCoreRoll:0}])) as MatchState["rolls"];
+ const transition=resolve(a,b),roll=eventsOf(transition,"roll-resolved")[0];
+ assert.ok(roll);assert.equal(roll.payload.cells.length,0);
+ assert.equal(rollDefinition.plan(roll,{reduced:false})?.duration,2650);
+ assert.equal(rollDefinition.plan(roll,{reduced:true})?.duration,1200);
+ assert.equal(rollDefinition.plan(roll,{reduced:false,elapsed:100})?.duration,2550);
+ assert.equal(rollDefinition.plan(roll,{reduced:false})?.blocking,true);
+ assert.equal(resolve(null,b).roll?.id,roll.id);
+ assert.equal(resolve(null,b).events.length,0);
+ assert.equal(eventsOf(resolve(b,{...b,version:3}),"roll-resolved").length,0);
+ const setup={...state(2),phase:"placement"} as MatchState;
+ const progress=eventsOf(resolve(a,setup),"placement-progress")[0];
+ assert.ok(progress);assert.equal(progress.payload.placed,0);
+ assert.equal(placementProgressDefinition.plan(progress,{reduced:false})?.duration,180);
+ assert.equal(placementProgressDefinition.plan(progress,{reduced:true}),null);
 });

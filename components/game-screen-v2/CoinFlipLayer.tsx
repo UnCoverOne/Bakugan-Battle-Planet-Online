@@ -31,6 +31,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
   const total = event?.payload.duration??0;
   const [initialElapsed] = useState(() => !flip ? 0 : mode === "live" ? liveCoinElapsed(flip, Date.now()) : animateReplay ? 0 : total);
   const elapsed = useRef(initialElapsed);
+  const replayAllowed=useRef(animateReplay);replayAllowed.current=animateReplay;
   const cancelMotion=useRef<(()=>void)|null>(null);
   const coin = useRef<HTMLDivElement>(null);
   const [revealed, setRevealed] = useState(() => !flip || reducedMotion || initialElapsed >= COIN_FLIP_ANIMATION_MS);
@@ -50,7 +51,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
       if (coin.current) coin.current.style.transform = pose.transform;
       if (pose.revealed) setRevealed(true);
     };
-    if (start >= total || document.hidden) { paint(total, true); return; }
+    if (start >= total || document.hidden || mode==="replay"&&!replayAllowed.current) { paint(total, true); return; }
     paint(start);
     const cancel = dispatchPresentation(runtime,coinDefinition,event,{reduced:reducedMotion,elapsed:start,attemptId:runtime.nextId(event.id)},{
       onFrame: progress => paint(start + progress * (total - start)),
@@ -61,7 +62,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
     });
     cancelMotion.current=cancel;
     return () => { disposed = true; cancelMotion.current=null; cancel(); };
-  }, [runtime, event, flipResult, total, reducedMotion]);
+  }, [runtime, event, flipResult, total, reducedMotion, mode]);
 
   // This is a rules-liveness acknowledgement, NOT a visual animation clock.
   // Never run it in replay or send a command before the authoritative deadline.

@@ -37,6 +37,8 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
    const current=latest.current;
    if(!key||!definition||!event||!current||!root||done.current===key||!replay&&runtime.isSettled(key))return;
    const settle=()=>{done.current=key;setScene(null);if(!replay){runtime.settle(key);}};
+   // A gap cannot restart an interrupted cinematic, even for the same result.
+   if(latestTransition.current.continuity==="discontinuous"){settle();return;}
    // A terminal descriptor on reconnect or seek is not a new celebration.
    if(observed.current!==key){
      observed.current=key;
