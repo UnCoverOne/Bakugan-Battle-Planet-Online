@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { MatchState } from "../../lib/game";
-import { resolveAlternateWin, alternateWinKey } from "./alternateWinPresentation";
+import {alternateWinDefinitions} from "./alternateWinPresentation";
+import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
+import {eventsOf,type PresentationTransition} from "./animation/events/presentationEvents";
+import {semanticSoundCues,type SoundName} from "./animation/definitions/soundCues";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {useReducedMotion} from "../application/useReducedMotion";
 import { useMatchSelector } from "./matchStore";
-import { isLiveMatchTransition } from "./presentationContinuity";
 
-type SoundName = "draw" | "card" | "core" | "roll" | "damage" | "priority" | "victory" | "chat";
 type ToneProfile = { frequency: number; end: number; duration: number; wave: OscillatorType };
 
 const SOUND: Record<SoundName, ToneProfile> = {
@@ -53,20 +53,9 @@ function play(name: SoundName, volume: number) {
   playTone(SOUND[name], volume);
 }
 
-function classify(message: string): SoundName | null {
-  if (/wins game|game complete/i.test(message)) return "victory";
-  if (/accuracy .*double|ready to roll/i.test(message)) return "roll";
-  if (/flipped .*damage|attacks for/i.test(message)) return "damage";
-  if (/placed a face-down|picked up|bakucore/i.test(message)) return "core";
-  if (/drew one card|pressed draw/i.test(message)) return "draw";
-  if (/added .* to the batch|played .* energy/i.test(message)) return "card";
-  if (/passed priority|priority/i.test(message)) return "priority";
-  return null;
-}
-
 export function GameplaySoundLayer() {
   const runtime=useMotionRuntime(),reduced=useReducedMotion();
-  const match = useMatchSelector((state) => state.match);
+  const transition=usePresentationTransition();
   const enabled = useMatchSelector((state) => state.settings.gameSoundsEnabled == null
     ? state.settings.soundEnabled == null
       ? state.settings.sound !== false
@@ -79,46 +68,34 @@ export function GameplaySoundLayer() {
     return Math.max(0, Math.min(1, gamePercent / 100))
       * Math.max(0, Math.min(1, masterPercent / 100));
   });
-  const previous = useRef<{ match: MatchState | null; count: number }>({ match: null, count: 0 });
-  useEffect(() => {
-    if (!match) return;
-    const prior = previous.current;
-    const additions = match.log.slice(previous.current.count);
-    previous.current = { match, count: match.log.length };
-    if (!enabled || !isLiveMatchTransition(prior.match, match, document.visibilityState)) return;
-
-    const timers: number[] = [];
-    const clearPending = () => {
-      timers.splice(0).forEach((timer) => window.clearTimeout(timer));
-    };
-    const alternate=resolveAlternateWin(match);
+  const consumed=useRef<PresentationTransition|null>(null);
+  useEffect(()=>{
+    // The provider retains the same transition across same-version renders.
+    // Settings changes may cancel a cue, but cannot replay an old event.
+    if(consumed.current===transition)return;
+    consumed.current=transition;
+    if(!enabled||volume<=0||transition.continuity!=="adjacent"||document.hidden)return;
+    const event=eventsOf(transition,"alternate-win")[0];
+    const alternate=alternateWinDefinitions.find(d=>d.id===event?.payload.definitionId);
     let cancelAudio:(()=>void)|undefined;
-    if(alternate&&!runtime.isSettled(alternateWinKey(match))&&prior.match?.phase!=="result"){
+    if(event&&alternate&&!runtime.isSettled(event.id)){
       const cues=alternate.cues;let next=0;
-      cancelAudio=runtime.schedule({id:"alternate-audio:"+match.id+":"+match.gameNumber,resource:"gameplay:alternate-audio",duration:reduced?alternate.reducedDuration:alternate.duration,onFrame:p=>{
+      cancelAudio=runtime.schedule({id:runtime.nextId("alternate-audio:"+event.id),resource:"gameplay:alternate-audio",duration:reduced?alternate.reducedDuration:alternate.duration,onFrame:p=>{
         if(reduced){if(next===0){next++;play("victory",volume);}return;}
         while(next<cues.length&&p*alternate.duration>=cues[next].at){const cue=cues[next++];if(p*alternate.duration-cue.at<250)playTone(cue,volume,cue.gain);}
       }});
     }
-    const stopAudio=()=>cancelAudio?.();
-    const unsubscribe=runtime.subscribe(()=>{if(alternate&&runtime.isSettled(alternateWinKey(match)))stopAudio();});
-
-    additions.slice(-3).forEach((entry, index) => {
-      const baseDelay = index * 70;
-      const clampedVolume = Math.max(0, Math.min(1, volume));
-      if (alternate && entry.kind==="system" && classify(entry.message)==="victory") {
-        // Alternate victory cues are owned by the shared motion clock.
-        return;
-      }
-      const name = String(entry.kind) === "chat" ? "chat" : classify(entry.message);
-      if (name) timers.push(window.setTimeout(() => play(name, clampedVolume), baseDelay));
-    });
-
-    return () => {
-      unsubscribe();
-      stopAudio();
-      clearPending();
-    };
-  }, [enabled, match, volume,runtime,reduced]);
+    const unsubscribe=runtime.subscribe(()=>{if(event&&runtime.isSettled(event.id))cancelAudio?.();});
+    const names=semanticSoundCues(transition);
+    let cancelOrdinary:(()=>void)|undefined;
+    if(names.length){
+      let next=0;const duration=names.length*70+1;
+      cancelOrdinary=runtime.schedule({id:runtime.nextId("semantic-sounds"),resource:"gameplay:ordinary-audio",duration,onFrame:progress=>{
+        const elapsed=progress*duration;
+        while(next<names.length&&elapsed>=next*70){const index=next++;if(elapsed-index*70<250)play(names[index],volume);}
+      }});
+    }
+    return()=>{unsubscribe();cancelAudio?.();cancelOrdinary?.();};
+  },[enabled,transition,volume,runtime,reduced]);
   return null;
 }

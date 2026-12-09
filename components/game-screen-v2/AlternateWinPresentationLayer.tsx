@@ -39,7 +39,7 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
    const bounds=board.getBoundingClientRect();
    if(!bounds.width||!bounds.height){settle();return;}
    const cards=[...event.payload.cards];
-   const anchors=cards.map(c=>c.card?resolveAnchor({ownerId:current.winner!,zone:c.zone,cardId:c.card.id,slot:c.slot},viewer,root):null);
+   const anchors=cards.map(c=>c.cardId?resolveAnchor({ownerId:current.winner!,zone:c.zone,cardId:c.cardId,slot:c.slot},viewer,root):null);
    const offset=replay?root.getBoundingClientRect():{left:0,top:0};
    const snapshot={key,cards,origins:anchors.map(a=>a?.rect??null),board:bounds,offset,winner:current.players.find(p=>p.id===current.winner)?.name??"Winning Brawler"};
    let disposed=false;

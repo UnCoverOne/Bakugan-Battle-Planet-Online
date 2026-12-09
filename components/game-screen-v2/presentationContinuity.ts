@@ -9,7 +9,3 @@ export function presentationContinuity(previous:Snapshot|null|undefined,current:
   if(previous.version===current.version)return "unchanged";
   return current.version===previous.version+1?"adjacent":"discontinuous";
 }
-/** Only adjacent live snapshots may produce transient sound. */
-export function isLiveMatchTransition(previous:Snapshot|null|undefined,current:Snapshot|null|undefined,visibilityState:DocumentVisibilityState="visible"){
-  return visibilityState==="visible"&&presentationContinuity(previous,current)==="adjacent";
-}

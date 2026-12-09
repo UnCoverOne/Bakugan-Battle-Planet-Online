@@ -39,7 +39,7 @@ export function dragonoidMaximusCard(match: MatchState | null | undefined): Game
   return null;
 }
 
-export type AlternateWinCard = {name:string;art?:string;card?:GameCard;zone:"hero"|"evo";slot?:number};
+export type AlternateWinCard = {name:string;art?:string;cardId?:string;zone:"hero"|"evo";slot?:number};
 export type AlternateWinCue={at:number;frequency:number;end:number;duration:number;wave:OscillatorType;gain:number};
 export type AlternateWinDefinition = {
   id:string; title:string; accent:string; duration:number; reducedDuration:number; cues:readonly AlternateWinCue[];
@@ -53,12 +53,12 @@ export const alternateWinDefinitions: readonly AlternateWinDefinition[] = [{
   matches:isDragonoidMaximusResult,
   requirements:match=>DRAGONOID_MAXIMUS_HERO_CARD_IDS.map((id,index)=>{
     const card=dragonoidMaximusHeroCards(match).find(c=>c.catalogId===id);
-    return {name:card?.displayName||card?.name||["Dan Kouzo","Wynton Styles","Lia Venegas"][index],art:card?.art,card,zone:"hero"};
+    return {name:card?.displayName||card?.name||["Dan Kouzo","Wynton Styles","Lia Venegas"][index],art:card?.art,cardId:card?.id,zone:"hero"};
   }),
   source:match=>{
     const card=dragonoidMaximusCard(match)??undefined;
-    const slot=(dragonoidMaximusWinner(match)?.bakugan.findIndex(b=>b.evoStack.at(-1)?.id===card?.id)??-1)+1;
-    return {name:"Dragonoid Maximus",art:card?.art??"/assets/cards/sets/ex/full/ex-2.webp",card,zone:"evo",slot};
+    const slot=card?(dragonoidMaximusWinner(match)?.bakugan.findIndex(b=>b.evoStack.at(-1)?.id===card.id)??-1)+1:undefined;
+    return {name:"Dragonoid Maximus",art:card?.art??"/assets/cards/sets/ex/full/ex-2.webp",cardId:card?.id,zone:"evo",slot};
   },signature:"convergence",
 }];
 export function resolveAlternateWin(match:MatchState|null|undefined){

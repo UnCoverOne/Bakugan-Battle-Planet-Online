@@ -35,7 +35,7 @@ export const alternateWinDefinition:PresentationDefinition<"alternate-win">={
   plan:(event,{reduced})=>{
     const definition=alternateWinDefinitions.find(d=>d.id===event.payload.definitionId);
     if(!definition)return null;
-    return {id:"alternate-win:"+event.id,resource:"gameplay:alternate-win",resources:event.payload.cards.flatMap(c=>c.card?[cardResourceKey(event.matchId,c.card.id)]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,focus:"strong",focusReleaseBeforeEnd:reduced?0:200};
+    return {id:"alternate-win:"+event.id,resource:"gameplay:alternate-win",resources:event.payload.cards.flatMap(c=>c.cardId?[cardResourceKey(event.matchId,c.cardId)]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,focus:"strong",focusReleaseBeforeEnd:reduced?0:200};
   },
 };
 export const targetObservationDefinition:PresentationDefinition<"targets-observed">={
