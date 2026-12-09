@@ -79,8 +79,9 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     sprite.alt="";sprite.draggable=false;sprite.className=styles.sprite;sprite.src=movement.sourceArt;
     parent.appendChild(sprite);
     let leased:Element|undefined,settled=false,front=true;
-    const release=()=>{if(leased?.getAttribute("data-placement-motion-owned")===movement.id)leased.removeAttribute("data-placement-motion-owned");leased=undefined;};
-    const lease=(element?:Element)=>{if(element===leased)return;release();if(element){leased=element;element.setAttribute("data-placement-motion-owned",movement.id);}};
+    let releaseClaim:()=>void=()=>{};
+    const release=()=>{releaseClaim();releaseClaim=()=>{};leased=undefined;};
+    const lease=(element?:Element)=>{if(element===leased)return;release();if(element){leased=element;releaseClaim=runtime.visibility.acquire(element,"data-placement-motion-owned",movement.id);}};
     const cleanup=()=>{if(settled)return;settled=true;release();sprite.remove();if(active.current.get(movement.resource)?.sprite===sprite)active.current.delete(movement.resource);};
     const duration=movement.kind==="place"?CORE_PLACEMENT_MOTION.place+CORE_PLACEMENT_MOTION.land:CORE_PLACEMENT_MOTION.release;
     const travel=movement.kind==="place"?CORE_PLACEMENT_MOTION.place:duration;

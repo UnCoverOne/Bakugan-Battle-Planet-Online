@@ -1,14 +1,16 @@
+import {VisibilityLeases} from "./visibilityLeases";
 import {AnimationScheduler,type SchedulingPolicy,type SettlementReason} from "./scheduler";
-export type MotionTask={id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;blocking?:boolean;duration:number;delay?:number;essential?:boolean;onFrame:(progress:number)=>void;onSettle?:(reason:SettlementReason)=>void};
+export type MotionTask={id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;blocking?:boolean;acquire?:()=>void|(()=>void);duration:number;delay?:number;essential?:boolean;onFrame:(progress:number)=>void;onSettle?:(reason:SettlementReason)=>void};
 export type MotionDriver={now:()=>number;request:(callback:(now:number)=>void)=>number;cancel:(id:number)=>void;timeout:(callback:()=>void,ms:number)=>number;clearTimeout:(id:number)=>void};
 const browserDriver:MotionDriver={now:()=>performance.now(),request:callback=>window.requestAnimationFrame(callback),cancel:id=>window.cancelAnimationFrame(id),timeout:(callback,ms)=>window.setTimeout(callback,ms),clearTimeout:id=>window.clearTimeout(id)};
 /** Single battlefield clock; renderers cannot own completion timers. */
 export class MotionRuntime{
+  readonly visibility=new VisibilityLeases();
   private readonly scheduler=new AnimationScheduler<MotionTask>();
   private frame:number|null=null;
   private watchdog:number|null=null;
   private paused=false;
-  private blockers=new Set<string>();
+  private blockers=new Set<symbol>();
   get blocking(){return this.blockers.size>0;}
   private listeners=new Set<()=>void>();
   subscribe(listener:()=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener);};}
@@ -21,11 +23,14 @@ export class MotionRuntime{
   configure(rate:number,paused:boolean){const now=this.driver.now();this.scheduler.setRate(rate,now);this.scheduler.setPaused(paused,now);this.paused=paused;this.draw();this.arm();}
   schedule(task:MotionTask){
     this.scheduler.advance(this.driver.now());
-    if(task.blocking)this.blockers.add(task.id);
-    const accepted=this.scheduler.add({...task,payload:task,settle:reason=>{this.blockers.delete(task.id);try{task.onSettle?.(reason);}catch{/* retired renderer */}}});
+    const token=Symbol(task.id);
+    if(task.blocking)this.blockers.add(token);
+    let release:void|(()=>void),started=false;
+    const payload={...task,onFrame:(progress:number)=>{if(!started){started=true;release=task.acquire?.();}task.onFrame(progress);}};
+    const accepted=this.scheduler.add({...task,payload,settle:reason=>{this.blockers.delete(token);try{release?.();}catch{/* cleanup must not prevent settlement */}try{task.onSettle?.(reason);}catch{/* retired renderer */}}});
     if(accepted)this.draw();else this.publish();this.arm();return ()=>{this.scheduler.finish(task.id,"cancelled");this.publish();this.arm();};
   }
   cancelResource(resource:string){this.scheduler.cancelResource(resource);this.publish();this.arm();}
-  cancelAll(){this.scheduler.cancelAll();this.stop();this.publish();}
+  cancelAll(){this.scheduler.cancelAll();this.visibility.clear();this.stop();this.publish();}
   get active(){return this.scheduler.active;}
 }

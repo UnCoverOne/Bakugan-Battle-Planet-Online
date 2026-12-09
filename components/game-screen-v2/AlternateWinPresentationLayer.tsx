@@ -8,7 +8,6 @@ import {useMatchSelector} from "./matchStore";
 import {useGameplayFocusLease} from "./GameplayFocusLayer";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
-import {VisibilityLeases} from "./animation/core/visibilityLeases";
 import {resolveAlternateWin,alternateWinKey,ALTERNATE_WIN_SETTLED_EVENT,markAlternateWinSettled,alternateWinSettled,type AlternateWinCard} from "./alternateWinPresentation";
 import styles from "./AlternateWinPresentationLayer.module.css";
 
@@ -26,7 +25,7 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
  const [root,setRoot]=useState<HTMLElement|null>(null);
  useLayoutEffect(()=>{setRoot(replay?portalRoot??null:document.body);},[replay,portalRoot]);
  const [scene,setScene]=useState<{key:string;elapsed:number;cards:AlternateWinCard[];origins:(MotionRect|null)[];board:DOMRect;offset:{left:number;top:number};winner:string}|null>(null);
- const [leases]=useState(()=>new VisibilityLeases());
+ const [leases]=useState(()=>runtime.visibility.scope());
  const cancelRef=useRef<(()=>void)|null>(null),done=useRef(""),serial=useRef(0);
  const latest=useRef(match);latest.current=match;
  const callbacks=useRef({onPresentationStart,onPresentationEnd});callbacks.current={onPresentationStart,onPresentationEnd};

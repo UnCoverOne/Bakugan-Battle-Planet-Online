@@ -9,7 +9,6 @@ import {GameplayFocusProvider} from "../GameplayFocusLayer";
 import {useMatchSelector,readPresentationEvents} from "../matchStore";
 import type {AnimationFrame} from "./core/scheduler";
 import {MotionRuntimeProvider,useMotionRuntime} from "./core/useMotionRuntime";
-import {VisibilityLeases} from "./core/visibilityLeases";
 import {cardMovements} from "./events/cardMovement";
 import {captureBoardAnchors,lookupOrigin,resolveAnchor,type AnchorSnapshot,type MotionRect} from "./geometry/boardAnchors";
 import {prepareArtwork} from "./resources/artworkCache";
@@ -39,7 +38,7 @@ export function LiveGameplayAnimationProvider({children}:{children:ReactNode}){
 }
 function CardMovementLayer({match,playerId,mode,reduced,events,portalRoot,origins}:Omit<Props,"children">&{reduced:boolean;origins:Map<string,DragOrigin>}){
   const runtime=useMotionRuntime();
-  const [leases]=useState(()=>new VisibilityLeases());
+  const [leases]=useState(()=>runtime.visibility.scope());
   const [frames,setFrames]=useState<AnimationFrame<CardFlight>[]>([]);
   const active=useRef(new Map<string,{frame:AnimationFrame<CardFlight>;cancel:()=>void;release:()=>void}>());
   const observation=useRef<Observation|null>(null);

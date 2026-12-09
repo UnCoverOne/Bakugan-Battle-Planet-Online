@@ -9,7 +9,6 @@ import {OriginalImage} from "../media/OriginalImage";
 import {CardArt} from "../cards/CardArt";
 import {useGameplayFocusLease} from "./GameplayFocusLayer";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
-import {VisibilityLeases} from "./animation/core/visibilityLeases";
 import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
 import {TIE_BREAK_MOTION as T,tieBreakAdjacent,tieBreakArrivalPose,tieBreakComparison,tieBreakDeparturePose,tieBreakInterrupted,tieBreakLayout,tieBreakView,type TieBreakBox,type TieBreakOwner,type TieBreakSide,type TieBreakView} from "./tieBreakPresentationState";
 import styles from "./TieBreakLayer.module.css";
@@ -131,7 +130,8 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot,onPresentat
 
   // Keep the authoritative discard counts and interaction target intact.
   // Conceal only the exact card face currently owned by this presentation.
-  const [leases]=useState(()=>new VisibilityLeases());
+  const ownershipRuntime=useMotionRuntime();
+  const [leases]=useState(()=>ownershipRuntime.visibility.scope());
   const identity=scene?.view.sides.map(s=>s.reveal?.card.id??"").join("|")??"";
   const geometryReady=Boolean(geometry);
   useLayoutEffect(()=>{
