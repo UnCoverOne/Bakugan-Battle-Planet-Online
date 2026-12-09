@@ -34,8 +34,9 @@ export function cardMovementTiming(movement:CardMovement){
 }
 /** Absolute milestones are rebased only for a live resumed sequence; past cues
  * are discarded, not replayed. A paused replay uses the same logical clock. */
-function remainingCues(cues:readonly TimedCue[],elapsed:number,duration:number){
-  return cues.filter(cue=>cue.at>=elapsed&&cue.at<elapsed+duration).map(cue=>({...cue,key:cue.key??cue.sound,at:cue.at-elapsed}));
+function remainingCues(cues:readonly TimedCue[],elapsed:number,duration:number,openingGrace=0){
+  return cues.filter(cue=>(cue.at>=elapsed||cue.at===0&&elapsed<=openingGrace)&&cue.at<elapsed+duration)
+    .map(cue=>({...cue,key:cue.key??cue.sound,at:Math.max(0,cue.at-elapsed)}));
 }
 const cue=(sound:SoundName|null,at=0):TimedCue[]=>sound?[{at,sound}]:[];
 export const cardMovementDefinition:PresentationDefinition<"card-movement">={
@@ -82,7 +83,7 @@ export const coinDefinition:PresentationDefinition<"coin-flip">={
   event:"coin-flip",
   plan:(event,{reduced,elapsed=0})=>{
     const duration=event.payload.duration-elapsed;
-    return duration>0?{id:event.id,resource:"gameplay:coin-flip",policy:"replace",duration,essential:true,blocking:true,focus:"standard",focusReleaseBeforeEnd:reduced?0:FOCUS_FADE_OUT_MS,cues:remainingCues(reduced?cue("coin-land"): [...cue("coin-toss"),...cue("coin-land",Math.min(COIN_FLIP_ANIMATION_MS,Math.max(0,event.payload.duration-80)))],elapsed,duration)}:null;
+    return duration>0?{id:event.id,resource:"gameplay:coin-flip",policy:"replace",duration,essential:true,blocking:true,focus:"standard",focusReleaseBeforeEnd:reduced?0:FOCUS_FADE_OUT_MS,cues:remainingCues(reduced?cue("coin-land"): [...cue("coin-toss"),...cue("coin-land",Math.min(COIN_FLIP_ANIMATION_MS,Math.max(0,event.payload.duration-80)))],elapsed,duration,180)}:null;
   },
 };
 export function tieBreakTimeline(outcome:"waiting"|"equal"|"resolved",arrival:number,announce:boolean,animate:boolean,remaining:number,adjacent:boolean){

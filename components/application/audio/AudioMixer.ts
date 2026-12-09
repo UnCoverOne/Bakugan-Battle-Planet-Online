@@ -1,3 +1,4 @@
+import {configureAmbientAudioSession} from "./audioEnvironment";
 import {normalizeAppSettings} from "../../../lib/settings-preferences";
 import {SOUND_LIBRARY,type SoundBus,type SoundName,type Tone} from "./soundLibrary";
 
@@ -33,7 +34,7 @@ export class AudioMixer{
    if(this.value)return this.value;
    let context:AudioContext|null=null;
    try{
-     context=this.createContext();if(!context)return null;
+     configureAmbientAudioSession();context=this.createContext();if(!context)return null;
      const master=context.createGain(),limiter=context.createDynamicsCompressor(),channels={} as Record<Bus,GainNode>;
      limiter.threshold.value=-5;limiter.knee.value=6;limiter.ratio.value=12;limiter.attack.value=.003;limiter.release.value=.15;
      master.gain.value=this.mix.master;limiter.connect(master);master.connect(context.destination);
@@ -64,10 +65,14 @@ export class AudioMixer{
    if(!notify)return;
    for(const listener of [...this.unlockListeners]){try{listener();}catch{/* optional transport */}}
  }
- setHidden(hidden:boolean){
+ setHidden(hidden:boolean,suspendContext=false){
    this.hidden=hidden;
-   if(hidden){for(const voice of [...this.voices])voice.stop();}
-   else this.resume();
+   if(!hidden){this.resume();return;}
+   for(const voice of [...this.voices])voice.stop();
+   const graph=this.value;
+   if(suspendContext&&graph?.context.state==="running"){
+     void graph.context.suspend().then(()=>{if(!this.hidden&&this.value===graph)this.resume();}).catch(()=>{});
+   }
  }
  createScope():PresentationAudio{
    const owner=Symbol("battlefield");

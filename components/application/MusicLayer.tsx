@@ -19,22 +19,11 @@ import {
 } from "../../lib/music";
 import { useAppFields } from "./AppProvider";
 import {useAudioMixer} from "./audio/AudioProvider";
+import {shouldSuspendAudioInBackground} from "./audio/audioEnvironment";
 
 type IdleWindow = typeof window & {
   requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number;
   cancelIdleCallback?: (id: number) => void;
-};
-
-type NavigatorWithAudioSession = Navigator & {
-  audioSession?: {
-    type: "auto" | "ambient" | "playback" | "transient" | "transient-solo" | "play-and-record";
-  };
-};
-
-type NavigatorWithMobileHint = Navigator & {
-  userAgentData?: {
-    mobile?: boolean;
-  };
 };
 
 type MusicTransition = {
@@ -67,27 +56,6 @@ type PrefetchedTrack = {
 
 const clampVolume = (value: number) => Math.min(1, Math.max(0, value));
 const trackBufferKey = (track: MusicTrack) => `${track.id}:${track.revision}`;
-
-const configureAmbientAudioSession = () => {
-  const session = (navigator as NavigatorWithAudioSession).audioSession;
-  if (!session) return;
-  try {
-    session.type = "ambient";
-  } catch {
-    // Audio Session is progressive enhancement; unsupported values must not block playback.
-  }
-};
-
-const isMobileAudioEnvironment = () => {
-  const nav = navigator as NavigatorWithMobileHint;
-  if (nav.userAgentData?.mobile === true) return true;
-  if (/Android|iPhone|iPad|iPod/i.test(nav.userAgent)) return true;
-  return nav.platform === "MacIntel" && nav.maxTouchPoints > 1;
-};
-
-const shouldSuspendMusicInBackground = () => (
-  document.visibilityState === "hidden" && isMobileAudioEnvironment()
-);
 
 export function MusicLayer() {
   const pathname = usePathname();
@@ -177,9 +145,8 @@ export function MusicLayer() {
   }, [mixer]);
 
   const resumeAudioContext = useCallback(() => {
-    configureAmbientAudioSession();
     const context = ensureAudioGraph();
-    if(!shouldSuspendMusicInBackground())mixer?.resume();
+    if(!shouldSuspendAudioInBackground())mixer?.resume();
     return context;
   }, [ensureAudioGraph,mixer]);
 
@@ -410,7 +377,7 @@ export function MusicLayer() {
     if (
       !context
       || fadeInRef.current !== fadeIn
-      || shouldSuspendMusicInBackground()
+      || shouldSuspendAudioInBackground()
     ) return;
     const remainingMs = Math.max(
       0,
@@ -426,7 +393,7 @@ export function MusicLayer() {
 
   const scheduleNearEnd = useCallback((index: 0 | 1) => {
     clearNearEndTimer(index);
-    if (shouldSuspendMusicInBackground()) return;
+    if (shouldSuspendAudioInBackground()) return;
     const track = tracksRef.current[index];
     const buffer = buffersRef.current[index];
     if (!track || !buffer || track.loop) return;
@@ -499,7 +466,7 @@ export function MusicLayer() {
     const pending = pendingFadeInRef.current;
     const context = audioContextRef.current;
     if (
-      shouldSuspendMusicInBackground()
+      shouldSuspendAudioInBackground()
       || !pending
       || pending.index !== index
       || !context
@@ -609,7 +576,7 @@ export function MusicLayer() {
     if (
       !context
       || transitionRef.current !== transition
-      || shouldSuspendMusicInBackground()
+      || shouldSuspendAudioInBackground()
     ) return;
     const remainingMs = Math.max(
       0,
@@ -738,7 +705,6 @@ export function MusicLayer() {
   ]);
 
   useEffect(() => {
-    configureAmbientAudioSession();
     ensureAudioGraph();
     return () => {
       selectionGenerationRef.current += 1;
@@ -1050,23 +1016,10 @@ export function MusicLayer() {
 
   useEffect(() => {
     const recover = () => {
-      const context = audioContextRef.current;
-      if (shouldSuspendMusicInBackground()) {
+      if (shouldSuspendAudioInBackground()) {
         clearTransitionTimer();
         clearFadeInTimer();
         for (const index of [0, 1] as const) clearNearEndTimer(index);
-        if (context?.state === "running") {
-          void context.suspend().then(() => {
-            if (
-              !shouldSuspendMusicInBackground()
-              && musicEnabledRef.current
-              && unlockedRef.current
-              && context.state === "suspended"
-            ) {
-              void context.resume().catch(() => undefined);
-            }
-          }).catch(() => undefined);
-        }
         return;
       }
 

@@ -27,6 +27,7 @@ export class MotionRuntime{
   private settledKeys=new Set<string>();
   private listeners=new Set<()=>void>();
   constructor(private readonly driver:MotionDriver=browserDriver,private readonly audio?:PresentationAudio){}
+  stopCues(){this.stopAudio();}
   playCue(sound:SoundName,key:string,group=key){
     if(this.paused||this.heard.has(key))return;
     this.heard.add(key);if(this.heard.size>1024)this.heard.delete(this.heard.values().next().value!);

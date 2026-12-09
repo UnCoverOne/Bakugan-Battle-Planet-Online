@@ -15,7 +15,7 @@ function fakeContext(){
    createDynamicsCompressor:()=>({...node(),threshold:param(),knee:param(),ratio:param(),attack:param(),release:param()}),
    createOscillator:source,createBufferSource:source,createBiquadFilter:()=>({...node(),frequency:param()}),
    createBuffer:(_channels:number,size:number)=>({getChannelData:()=>new Float32Array(size)}),
-   resume(){this.state="running";return Promise.resolve();},close(){this.state="closed";closed++;return Promise.resolve();},
+   resume(){this.state="running";return Promise.resolve();},suspend(){this.state="suspended";return Promise.resolve();},close(){this.state="closed";closed++;return Promise.resolve();},
  };
  return {context:ctx as unknown as AudioContext,connections,get created(){return created;},get stopped(){return stopped;},get closed(){return closed;}};
 }
@@ -93,4 +93,12 @@ test("legacy controllers are gone; both live and Replay share audio and music ro
  assert.match(read("components/game-screen-v2/animation/GameplayAnimationProvider.tsx"),/<PresentationAudioCues/);
  assert.match(read("components/replay/ReplayBattlefield.tsx"),/<GameplayAnimationProvider/);
  assert.doesNotMatch(read("components/game-screen-v2/animation/definitions/PresentationAudioCues.tsx"),/setTimeout|requestAnimationFrame|runtime\.schedule/);
+});
+
+test("mobile background suspension belongs to the mixer and visible resume cannot revive an effect",async()=>{
+ const fake=fakeContext(),mixer=new AudioMixer({},()=>fake.context),scope=mixer.createScope();
+ mixer.unlock();scope.play("draw","before",1);assert.equal(mixer.voiceCount,1);
+ mixer.setHidden(true,true);assert.equal(fake.context.state,"suspended");assert.equal(mixer.voiceCount,0);
+ mixer.setHidden(false);await Promise.resolve();assert.equal(fake.context.state,"running");assert.equal(mixer.voiceCount,0);
+ mixer.dispose();
 });
