@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFileSync} from "node:fs";
+import {observePresentation} from "../components/game-screen-v2/animation/events/presentationObservation";
 import type {GameCard,MatchState} from "../lib/game";
 import type {PublicGameEvent} from "../lib/engine/projection";
 import {presentationContinuity} from "../components/game-screen-v2/presentationContinuity";
 import {eventsOf,resolvePresentationTransition} from "../components/game-screen-v2/animation/events/presentationEvents";
-import {alternateWinDefinition,cardMovementDefinition,cardMovementTiming,dispatchPresentation} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
+import {alternateWinDefinition,cardMovementDefinition,cardMovementTiming,dispatchPresentation,coinDefinition,batchTerminalDefinition,damageCompletionDefinition,resultHoldDefinition,resultRecoveryDefinition,progressionDefinition,tieBreakTimeline} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
 import {semanticSoundCues} from "../components/game-screen-v2/animation/definitions/soundCues";
 import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/animation/core/motionRuntime";
 
@@ -88,4 +90,82 @@ test("definition dispatch owns focus, blocking, fade release and exactly-once se
  now=3800;const queued=[...frames.values()];frames.clear();queued.forEach(fn=>fn(now));
  assert.equal(runtime.focusOpacity,0);assert.equal(runtime.blocking,true);
  cancel("skipped");cancel();assert.deepEqual(reasons,["skipped"]);assert.equal(runtime.blocking,false);assert.equal(frames.size,0);
+});
+
+test("observation is shared and stable across repeated publications, rerolls and perspective changes",()=>{
+ const a=state(),b={...state(2),phase:"power"} as MatchState;
+ const first=observePresentation(null,a,options);
+ const second=observePresentation(first,b,options);
+ assert.equal(eventsOf(second.transition,"progression").length,1);
+ assert.equal(observePresentation(second,structuredClone(b),{...options,now:200}),second);
+ const back=observePresentation(second,{...state(3),phase:"target"} as MatchState,options);
+ assert.equal(back.transition.progressionReset,true);
+ const again=observePresentation(back,{...b,version:4},options);
+ assert.equal(again.transition.progressionReset,true);
+ assert.equal(eventsOf(again.transition,"progression").length,0);
+ const perspective=observePresentation(again,{...b,version:4},{...options,viewerId:"q"});
+ assert.equal(perspective.transition.continuity,"baseline");
+ assert.equal(perspective.transition.events.length,0);
+});
+test("coin and result descriptors distinguish static baselines from new events",()=>{
+ const a=state(),b={...state(2),phase:"power",pendingCoinFlip:{id:"flip-1",result:"heads",createdAt:100,resolveAt:2300}} as unknown as MatchState;
+ const observed=observePresentation(observePresentation(null,a,options),b,options);
+ const coin=observed.transition.coin!;
+ assert.ok(coin);assert.equal(eventsOf(observed.transition,"coin-flip")[0]?.id,coin.id);
+ assert.equal(coinDefinition.plan(coin,{reduced:false,elapsed:100})?.duration,2100);
+ assert.equal(coinDefinition.plan(coin,{reduced:false})?.focus,"standard");
+ assert.equal(coinDefinition.plan(coin,{reduced:false})?.blocking,true);
+ assert.equal(coinDefinition.plan(coin,{reduced:false,elapsed:2200}),null);
+ const ack=observePresentation(observed,{...b,version:3},options);
+ assert.equal(ack.transition.coin,coin);assert.equal(eventsOf(ack.transition,"coin-flip").length,0);
+ assert.equal(resolve(null,b).coin?.id,coin.id);assert.equal(resolve(null,b).events.length,0);
+ const result={...state(4),phase:"result",winner:"p",resultReason:"Dragonoid Maximus's alternate win condition",series:{p:1,q:0}} as MatchState;
+ const ended=observePresentation(ack,result,options),event=ended.transition.gameEnded!;
+ assert.equal(eventsOf(ended.transition,"game-ended")[0]?.id,event.id);
+ assert.equal(resultHoldDefinition.plan(event,{reduced:false})?.duration,450);
+ assert.equal(resultHoldDefinition.plan(event,{reduced:true}),null);
+ assert.equal(resultRecoveryDefinition.plan(ended.transition.alternateWin!,{reduced:false})?.duration,5500);
+ assert.equal(resolve(null,result).gameEnded?.id,event.id);
+ assert.equal(resolve(null,result).events.length,0);
+});
+test("Batch terminal event carries only safe rendering fields and exact status",()=>{
+ const a=state(),b=state(2);
+ const hidden={...card("private-card"),catalogId:"hidden",name:"private-name",art:"/assets/card-back.png"};
+ a.batch=[{id:"hidden-effect",controllerId:"p",card:hidden,kind:"trigger",choices:{target:"private-answer"},createdByEventId:"game-start:1"}] as MatchState["batch"];
+ b.log=[{id:"terminal",at:100,kind:"game",message:"private-log",interaction:{effectId:"hidden-effect",source:hidden,targets:[],status:"negated"}}];
+ const event=eventsOf(resolve(a,b),"batch-terminal")[0];assert.ok(event);
+ assert.equal(event.payload.status,"negated");assert.equal(event.payload.public,false);
+ assert.equal(event.payload.departure.effect.card.catalogId,"hidden");
+ assert.doesNotMatch(JSON.stringify(event),/private-card|private-name|private-answer|private-log/);
+ assert.equal(batchTerminalDefinition.plan(event,{reduced:false})?.duration,420);
+ assert.equal(batchTerminalDefinition.plan(event,{reduced:true})?.duration,100);
+ assert.deepEqual(eventsOf(resolve(a,{...b,log:[]}),"batch-terminal"),[]);
+});
+test("damage completion and forward progression use definitions rather than renderer timers",()=>{
+ const a={...state(),phase:"damage",pendingLoser:"q",pendingDamage:1} as MatchState;
+ const b={...state(2),phase:"retract",pendingDamage:0,pendingLoser:""} as MatchState;
+ const transition=resolve(a,b),completion=eventsOf(transition,"damage-completed")[0];
+ assert.ok(completion);assert.equal(completion.payload.ownerId,"q");
+ assert.equal(damageCompletionDefinition.plan(completion,{reduced:false})?.duration,500);
+ const progression=eventsOf(transition,"progression")[0];
+ assert.ok(progression);assert.equal(progressionDefinition("hud").plan(progression,{reduced:false})?.duration,550);
+ assert.equal(progressionDefinition("hud").plan(progression,{reduced:true}),null);
+ assert.equal(tieBreakTimeline("equal",400,false,true,Infinity,true).end,1650);
+});
+test("specialised gameplay presenters no longer initiate independent tasks or infer duplicate transitions",()=>{
+ const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
+ for(const [name,definition] of [
+   ["BakuCorePresentation.tsx","rollDefinition"],["CoinFlipLayer.tsx","coinDefinition"],
+   ["TieBreakLayer.tsx","tieBreakDefinition"],["DamageIndicator.tsx","armorDefinition"],
+   ["BatchPresentation.tsx","batchTerminalDefinition"],["PhaseTransitionLayer.tsx","progressionDefinition"],
+   ["TurnProgressTracker.tsx","placementProgressDefinition"],["MatchStateCoordinator.tsx","resultHoldDefinition"],
+ ]){
+   const source=read(name);assert.ok(source.includes(definition),name);
+   assert.ok(source.includes("dispatchPresentation"),name);assert.doesNotMatch(source,/runtime\.schedule\(/,name);
+ }
+ assert.doesNotMatch(read("TieBreakLayer.tsx"),/tieBreakView\(|tieBreakAdjacent/);
+ assert.doesNotMatch(read("DamageIndicator.tsx"),/armorReduction\(|damageAdjacent/);
+ assert.doesNotMatch(read("BatchPresentation.tsx"),/batchDepartures\(/);
+ assert.doesNotMatch(read("PhaseTransitionLayer.tsx"),/observeProgress|ProgressObservation/);
+ assert.doesNotMatch(read("CardDragInteractionLayer.module.css"),/data-returning|drag-return-ms/);
 });

@@ -6,6 +6,8 @@ import {createMatch,redactForPlayer,type GameCard} from "../lib/game";
 import {flipDamageCard,resolveManualDamage} from "../lib/manualDamage";
 import {ensureRulesState} from "../lib/rules/state";
 import {armorOpacity,armorReduction,damageView,DAMAGE_PRESENTATION_TIMING} from "../components/game-screen-v2/damagePresentationState";
+import {eventsOf,resolvePresentationTransition} from "../components/game-screen-v2/animation/events/presentationEvents";
+import {armorDefinition} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
 import {resolveTurnProgress} from "../components/game-screen-v2/turnProgressState";
 
 function setup(pending=8){
@@ -69,4 +71,14 @@ test("board owns damage, shield feedback and shared artwork; legacy overlays are
   assert.match(animation,/stillInDiscard/);assert.match(animation,/FlightSprite key=\{frame.payload.movement.resource\}/);
   assert.match(animation,/FlightFace key=\{face.art\}/);
   assert.doesNotMatch(animation,/artworkReady\(/);
+});
+
+test("semantic armor event records the actual capped reduction and definition timing",()=>{
+ const before=setup();before.players[0].deckCards=[gear()];before.players[0].deck=1;
+ const after=flipDamageCard(before,"a");
+ const transition=resolvePresentationTransition(before,after,{mode:"live",viewerId:"a",now:100});
+ const event=eventsOf(transition,"armor-applied")[0];assert.ok(event);
+ assert.equal(event.payload.amount,2);
+ assert.equal(armorDefinition.plan(event,{reduced:false})?.duration,850);
+ assert.equal(eventsOf(resolvePresentationTransition(null,after,{mode:"replay",viewerId:"b",now:100}),"armor-applied").length,0);
 });

@@ -4,6 +4,8 @@ import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch} from "../lib/game";
 import {flipTieBreakCard,passPriorityWithTieBreak,manualTieBreakState,TIE_BREAK_PRESENTATION_MS} from "../lib/manualTieBreak";
 import {tieBreakView,tieBreakPrompt,tieBreakCanFlip,tieBreakComparison,tieBreakCompletion,tieBreakMovementOwned,tieBreakLayout,tieBreakArrivalPose,tieBreakDeparturePose,TIE_BREAK_CARD_RATIO} from "../components/game-screen-v2/tieBreakPresentationState";
+import {eventsOf,resolvePresentationTransition} from "../components/game-screen-v2/animation/events/presentationEvents";
+import {tieBreakDefinition,tieBreakSceneDefinition} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
 import {cardMovements} from "../components/game-screen-v2/animation/events/cardMovement";
 
 function fixture(firstCosts:(number|"X")[]=[3,5],secondCosts:(number|"X")[]=[3,2],options:{byDamage?:boolean;bot?:boolean;emptyFirst?:boolean;emptySecond?:boolean}={}){
@@ -107,4 +109,20 @@ test("ordinary Deck-to-Discard movement survives older and partial snapshots wit
   const player=after.players[0],card=player.deckCards.shift()!;player.deck--;player.discard.push(card);
   assert.equal(tieBreakMovementOwned(before,after,player.id,card.id),false);
   assert.equal(cardMovements(before,after,player.id).some(move=>move.from.zone==="deck"&&move.to.zone==="discard"&&move.to.cardId===card.id),true);
+});
+
+test("semantic tie transition retains equal comparison separately from next waiting state",()=>{
+ const start=fixture(),first=flipTieBreakCard(start,"first"),equal=flipTieBreakCard(first,"second");
+ const options={viewerId:"first",mode:"live",now:100} as const;
+ const transition=resolvePresentationTransition(first,equal,options),event=eventsOf(transition,"tie-break")[0];
+ assert.ok(event);assert.equal(event.payload.outcome,"equal");
+ assert.equal(event.payload.cardIds.length,2);
+ assert.equal(transition.tieBreak?.payload.outcome,"waiting");
+ assert.equal(transition.tieBreak?.payload.cardIds.length,0);
+ assert.equal(resolvePresentationTransition(null,equal,options).events.length,0);
+ assert.equal(tieBreakDefinition(850).plan(event,{reduced:false})?.blocking,true);
+ const retained=tieBreakSceneDefinition("scene").plan(event,{reduced:false})!;
+ assert.equal(retained.duration,null);assert.equal(retained.resources?.length,2);
+ assert.equal(retained.blocking,undefined);
+ assert.ok(event.payload.view.sides.every(side=>!side.reveal||!("effect" in side.reveal.card)));
 });
