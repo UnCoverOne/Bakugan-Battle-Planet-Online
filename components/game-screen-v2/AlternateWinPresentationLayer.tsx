@@ -6,6 +6,7 @@ import {OriginalImage} from "../media/OriginalImage";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useMatchSelector} from "./matchStore";
 import {cardResourceKey} from "./animation/core/resourceKeys";
+import type {PresentationCancel} from "./animation/core/motionRuntime";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
 import {resolveAlternateWin,alternateWinKey,type AlternateWinCard} from "./alternateWinPresentation";
@@ -25,7 +26,7 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
  const [root,setRoot]=useState<HTMLElement|null>(null);
  useLayoutEffect(()=>{setRoot(replay?portalRoot??null:document.body);},[replay,portalRoot]);
  const [scene,setScene]=useState<{key:string;elapsed:number;cards:AlternateWinCard[];origins:(MotionRect|null)[];board:DOMRect;offset:{left:number;top:number};winner:string}|null>(null);
- const cancelRef=useRef<(()=>void)|null>(null),done=useRef(""),serial=useRef(0);
+ const cancelRef=useRef<PresentationCancel|null>(null),done=useRef(""),serial=useRef(0);
  const latest=useRef(match);latest.current=match;
  useLayoutEffect(()=>{
    const current=latest.current;
@@ -49,7 +50,7 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
    return()=>{disposed=true;cancel();cancelRef.current=null;};
  },[key,definition,root,viewer,replay,reduced,runtime]);
  const active=Boolean(scene&&scene.key===key&&definition);
- useEffect(()=>{if(!active)return;const unsubscribe=runtime.subscribe(()=>{if(!replay&&runtime.isSettled(key))cancelRef.current?.();});const handler=(e:KeyboardEvent)=>{if(!e.defaultPrevented&&e.key==="Escape"){e.preventDefault();cancelRef.current?.();}};window.addEventListener("keydown",handler,true);return()=>{window.removeEventListener("keydown",handler,true);unsubscribe();};},[active,key,runtime,replay]);
+ useEffect(()=>{if(!active)return;const unsubscribe=runtime.subscribe(()=>{if(!replay&&runtime.isSettled(key))cancelRef.current?.();});const handler=(e:KeyboardEvent)=>{if(!e.defaultPrevented&&e.key==="Escape"){e.preventDefault();cancelRef.current?.("skipped");}};window.addEventListener("keydown",handler,true);return()=>{window.removeEventListener("keydown",handler,true);unsubscribe();};},[active,key,runtime,replay]);
  if(!active||!scene||!root||!definition)return null;
  const {board,offset,cards,origins,elapsed:t}=scene;
  const cx=board.left+board.width/2,cy=board.top+board.height/2;
@@ -60,7 +61,7 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
  const position=(p:Pose)=>({left:p.left-offset.left,top:p.top-offset.top,width:p.width,height:p.height,transform:"rotate("+p.rotation+"deg)"});
  return createPortal(<div className={styles.layer} data-mode={presentationMode} data-alternate-win={definition.id} style={{"--alternate-accent":definition.accent,opacity:fade} as CSSProperties}>
    <div className={styles.heading} style={{left:cx-offset.left,top:board.top-offset.top+8}}>Alternate Win</div>
-   <button className={styles.skip} style={{right:Math.max(8,(replay?root.clientWidth:window.innerWidth)-(board.right-offset.left)+8),top:board.top-offset.top+8}} onClick={()=>cancelRef.current?.()}>Skip</button>
+   <button className={styles.skip} style={{right:Math.max(8,(replay?root.clientWidth:window.innerWidth)-(board.right-offset.left)+8),top:board.top-offset.top+8}} onClick={()=>cancelRef.current?.("skipped")}>Skip</button>
    {cards.map((c,i)=>{
      const source=i===n,start=source?1650:400+i*100,progress=reduced?1:ease((t-start)/(source?650:600));
      const dest=target(i),origin=origins[i]??{...dest,top:dest.top+18};

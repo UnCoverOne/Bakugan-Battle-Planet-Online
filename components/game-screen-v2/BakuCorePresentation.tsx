@@ -6,6 +6,7 @@ import {ROLL_TOTAL_MS,restoreRollPresentationRecord,rollPresentationIsPending,ro
 import {useMatchSelector} from "./matchStore";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {coreCellResourceKey,corePieceResourceKey} from "./animation/core/resourceKeys";
+import type {PresentationCancel} from "./animation/core/motionRuntime";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 
 type PresentationMode="live"|"replay";
@@ -36,7 +37,7 @@ export function BakuCorePresentationProvider({children,match:replayMatch,playerI
   const [entry,setEntry]=useState<{key:string;stage:RollPresentationStage;snapshot:MatchState|null}>({key:"",stage:EMPTY_STAGE,snapshot:null});
   const initialReplay=useRef(presentationMode==="replay"?key:""),completedKey=useRef(""),sequence=useRef(0);
   const latest=useRef(stored.match);latest.current=stored.match;
-  const activeCancel=useRef<(()=>void)|null>(null);
+  const activeCancel=useRef<PresentationCancel|null>(null);
   useLayoutEffect(()=>{
     if(!signature){completedKey.current="";clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});return;}
     if(initialReplay.current===key||completedKey.current===key){initialReplay.current="";completedKey.current=key;clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});return;}
@@ -64,7 +65,7 @@ export function BakuCorePresentationProvider({children,match:replayMatch,playerI
     return()=>{disposed=true;activeCancel.current=null;cancel();};
   },[runtime,key,signature,storageKey,reducedMotion,clock]);
   const stage=entry.key===key?entry.stage:EMPTY_STAGE,pending=rollPresentationIsPending(stage);
-  const skipRollPresentation=useCallback(()=>activeCancel.current?.(),[]);
+  const skipRollPresentation=useCallback(()=>activeCancel.current?.("skipped"),[]);
   const currentCellsKey=rollResultCells(stored.match).join("|");
   const currentCells=useMemo(()=>new Set(currentCellsKey?currentCellsKey.split("|"):[]),[currentCellsKey]);
   const deferredCoreCells=useMemo(()=>stage.deferredCoreCells.filter(cell=>currentCells.has(cell)),[stage.deferredCoreCells,currentCells]);

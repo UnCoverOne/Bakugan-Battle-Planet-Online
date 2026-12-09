@@ -1,5 +1,5 @@
 /** Deterministic logical clock and exclusive semantic resource scheduler. */
-export type SettlementReason="complete"|"superseded"|"cancelled"|"budget";
+export type SettlementReason="complete"|"superseded"|"cancelled"|"skipped"|"failed"|"budget";
 export type SchedulingPolicy="parallel"|"sequential"|"replace";
 export type AnimationJob<T>={id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;duration:number|null;delay?:number;essential?:boolean;payload:T;settle:(reason:SettlementReason)=>void};
 type Active<T>=AnimationJob<T>&{start:number};

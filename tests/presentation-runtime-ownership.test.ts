@@ -54,3 +54,11 @@ test("a retained scene activated during a frame owns its effects immediately",()
  runtime.schedule({id:"parent",resource:"parent",duration:100,onFrame:()=>{runtime.schedule({id:"child",resource:"child",duration:null,acquire:()=>{acquired++;},onFrame:()=>{}});}});
  assert.equal(acquired,1);runtime.cancelAll();assert.equal(f.pendingFrames,0);
 });
+
+test("skip and failure settle through the same cleanup contract with distinct reasons",()=>{
+ const {runtime}=fixture(),reasons:string[]=[];
+ const skip=runtime.schedule({id:"skip",resource:"sequence",duration:100,blocking:true,acquire:scope=>{scope.own(()=>reasons.push("released"));},onFrame:()=>{},onSettle:reason=>reasons.push(reason)});
+ skip("skipped");skip();assert.deepEqual(reasons,["released","skipped"]);assert.equal(runtime.blocking,false);
+ runtime.schedule({id:"fail",resource:"sequence",duration:100,focus:"strong",onFrame:()=>{throw Error("renderer");},onSettle:reason=>reasons.push(reason)});
+ assert.deepEqual(reasons,["released","skipped","failed"]);assert.equal(runtime.focusOpacity,0);
+});

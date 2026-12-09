@@ -8,7 +8,7 @@ import {publicInteractionCards} from "../../lib/gameplay-interactions";
 import {CardToken} from "../cards/CardToken";
 import {CardArt} from "../cards/CardArt";
 import {OriginalImage} from "../media/OriginalImage";
-import {useGameplayFocusLease} from "./GameplayFocusLayer";
+import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {useBakuCorePresentation} from "./BakuCorePresentation";
 import {readMatchStore,useMatchSelector,matchRuntimeGeneration} from "./matchStore";
 import {renderableDeckInspectionField} from "./deckInspectionPresentation";
@@ -45,6 +45,7 @@ function ReorderList({ids,busy,onMove,render,readOnly=false}:{ids:readonly strin
 /** One live session owns all fields of a compound choice. Pure presentation
  * controls never issue commands; every submission passes GameplayClient's lock. */
 export function DecisionSessionLayer({submit,commandPending,interactionLocked=false}:{submit:DecisionCommand;commandPending:boolean;interactionLocked?:boolean}){
+  const runtime=useMotionRuntime();
   const {rollPresentationPending}=useBakuCorePresentation();
   const state=useMatchSelector(s=>s),match=state.match,playerId=state.playerId??match?.players[0]?.id;
   const blocked=state.route!=="match"||!match||["placement","retract","startingPlayer","result"].includes(match.phase)||rollPresentationPending;
@@ -140,7 +141,7 @@ export function DecisionSessionLayer({submit,commandPending,interactionLocked=fa
   const binaryNo=field?.id==="empower"?"Without Empower":field?.options.find(o=>o.id==="no"&&o.label.toLowerCase()!=="no")?.label??"Skip";
   const prompt=trigger?"Arrange effects in resolution order.":field?.id==="empower"?("Optional additional effect"+(empowerCost!==undefined?" · "+empowerCost+" Energy":"")):field?presentation==="physical"||presentation==="options"?boardChoicePrompt({sourceName:pending?.schema.sourceName??"",fieldLabel:field.label,targetKind:field.kind,selectedNames:selected,minimum:field.minimum,maximum:field.maximum,complete:valid,canCancel:cancellable}):field.label:"";
   const panel=active&&Boolean(trigger||presentation==="options"||presentation==="order");
-  useGameplayFocusLease("decision:"+hudId,"subtle",panel);
+  useLayoutEffect(()=>{if(panel)return runtime.schedule({id:runtime.nextId("decision:"+hudId),resource:"gameplay:decision-focus",duration:null,focus:"subtle",essential:true,onFrame:()=>{}});},[runtime,hudId,panel]);
   // Publish one session to all existing board and HUD consumers. The
   // callbacks are replaced on every relevant render; cleanup is id-scoped.
   useLayoutEffect(()=>{

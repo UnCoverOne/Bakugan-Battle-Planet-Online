@@ -95,7 +95,7 @@ test("watchdog and renderer exceptions cannot strand other motion tasks",()=>{
   const fake=fakeDriver(),runtime=new MotionRuntime(fake.driver),settled:string[]=[];
   runtime.schedule({id:"bad",resource:"bad",duration:100,onFrame:()=>{throw Error("renderer");},onSettle:reason=>settled.push(reason)});
   runtime.schedule({id:"valid",resource:"valid",duration:200,onFrame:()=>undefined,onSettle:reason=>settled.push(reason)});
-  fake.advance(500,false);assert.deepEqual(settled,["cancelled","complete"]);assert.equal(fake.pending,0);
+  fake.advance(500,false);assert.deepEqual(settled,["failed","complete"]);assert.equal(fake.pending,0);
 });
 test("roll duration matches shared clock phases including no-Core and reduced motion",()=>{
   for(const [cells,reduced,total] of [[["a"],false,3300],[[],false,2650],[["a"],true,1200]] as const){

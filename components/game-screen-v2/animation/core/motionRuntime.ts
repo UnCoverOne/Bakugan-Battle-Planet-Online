@@ -3,6 +3,7 @@ import {VisibilityLeases} from "./visibilityLeases";
 import {AnimationScheduler,type SchedulingPolicy,type SettlementReason} from "./scheduler";
 export type PresentationResources={own:(cleanup:()=>void)=>void;hide:(element:Element|null|undefined,attribute?:string,value?:string)=>()=>void;focus:(level:GameplayFocusLevel)=>()=>void};
 export type MotionTask={id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;blocking?:boolean;focus?:GameplayFocusLevel;acquire?:(scope:PresentationResources)=>void|(()=>void);duration:number|null;delay?:number;essential?:boolean;onFrame:(progress:number)=>void;onSettle?:(reason:SettlementReason)=>void};
+export type PresentationCancel=(reason?:"cancelled"|"skipped")=>void;
 export type MotionDriver={now:()=>number;request:(callback:(now:number)=>void)=>number;cancel:(id:number)=>void;timeout:(callback:()=>void,ms:number)=>number;clearTimeout:(id:number)=>void};
 const browserDriver:MotionDriver={now:()=>performance.now(),request:callback=>window.requestAnimationFrame(callback),cancel:id=>window.cancelAnimationFrame(id),timeout:(callback,ms)=>window.setTimeout(callback,ms),clearTimeout:id=>window.clearTimeout(id)};
 /** Single battlefield clock, resource scheduler, focus and settlement boundary. */
@@ -48,7 +49,7 @@ export class MotionRuntime{
         const frames=this.scheduler.frames().filter(frame=>!drawn.has(frame.id));if(!frames.length)break;
         for(const frame of frames){
           if(!this.scheduler.isActive(frame.id))continue;drawn.add(frame.id);
-          try{frame.payload.onFrame(frame.progress);}catch{this.scheduler.finish(frame.id,"cancelled");}
+          try{frame.payload.onFrame(frame.progress);}catch{this.scheduler.finish(frame.id,"failed");}
         }
       }
     }finally{this.drawing=false;}
@@ -60,7 +61,7 @@ export class MotionRuntime{
     this.watchdog=this.driver.timeout(()=>{this.watchdog=null;this.update(()=>{this.scheduler.advance(this.driver.now());this.draw();});},Math.ceil(this.scheduler.remainingMs+180));
   }
   configure(rate:number,paused:boolean){this.update(()=>{const now=this.driver.now();this.scheduler.setRate(rate,now);this.scheduler.setPaused(paused,now);this.paused=paused;this.draw();});}
-  schedule(task:MotionTask){
+  schedule(task:MotionTask):PresentationCancel{
     const token=Symbol(task.id),cleanups:(()=>void)[]=[];
     let started=false,finished=false;
     const own=(cleanup:()=>void)=>{if(finished){cleanup();return;}cleanups.push(cleanup);};
@@ -79,7 +80,7 @@ export class MotionRuntime{
       }});
       if(accepted)this.draw();
     });
-    return ()=>{if(!finished)this.update(()=>{this.scheduler.finish(task.id,"cancelled");this.draw();});};
+    return (reason="cancelled")=>{if(!finished)this.update(()=>{this.scheduler.finish(task.id,reason);this.draw();});};
   }
   cancelResource(resource:string){this.update(()=>{this.scheduler.cancelResource(resource);this.draw();});}
   cancelAll(){this.update(()=>{this.scheduler.cancelAll();this.visibility.clear();this.focus.clear();});}

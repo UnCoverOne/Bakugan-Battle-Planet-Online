@@ -5,7 +5,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CardChoices } from "../../lib/game";
 import {moveDecisionId,type DecisionCommand} from "./decisionSessionState";
 import {clearBoardChoiceHud,publishBoardChoiceHud,type BoardChoiceHudState} from "./boardChoiceHud";
-import {useGameplayFocusLease} from "./GameplayFocusLayer";
+import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {validateChoices,type ChoiceOption} from "../../lib/rules/choices";
 import { readMatchStore, useMatchSelector } from "./matchStore";
 import {CardZoneBrowser} from "./CardZoneBrowser";
@@ -28,7 +28,8 @@ function cardName(option: ChoiceOption) {
 }
 
 function DeckDecisionHud({session,revision}:{session:BoardChoiceHudState;revision:string}){
-  useGameplayFocusLease("deck-decision:"+session.id,"subtle",true);
+  const runtime=useMotionRuntime();
+  useLayoutEffect(()=>runtime.schedule({id:runtime.nextId("deck-decision:"+session.id),resource:"gameplay:deck-decision-focus",duration:null,focus:"subtle",essential:true,onFrame:()=>{}}),[runtime,session.id]);
   useLayoutEffect(()=>{publishBoardChoiceHud(session);return()=>clearBoardChoiceHud(session.id);},
     // The revision covers every input that can change callbacks or presentation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
