@@ -25,7 +25,6 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
  const [root,setRoot]=useState<HTMLElement|null>(null);
  useLayoutEffect(()=>{setRoot(replay?portalRoot??null:document.body);},[replay,portalRoot]);
  const [scene,setScene]=useState<{key:string;elapsed:number;cards:AlternateWinCard[];origins:(MotionRect|null)[];board:DOMRect;offset:{left:number;top:number};winner:string}|null>(null);
- const [leases]=useState(()=>runtime.visibility.scope());
  const cancelRef=useRef<(()=>void)|null>(null),done=useRef(""),serial=useRef(0);
  const latest=useRef(match);latest.current=match;
  const callbacks=useRef({onPresentationStart,onPresentationEnd});callbacks.current={onPresentationStart,onPresentationEnd};
@@ -41,20 +40,18 @@ export function AlternateWinPresentationLayer({match:replayMatch,presentationMod
    if(!bounds.width||!bounds.height){settle();return;}
    const cards=[...definition.requirements(current),definition.source(current)];
    const anchors=cards.map(c=>c.card?resolveAnchor({ownerId:current.winner!,zone:c.zone,cardId:c.card.id,slot:c.slot},viewer,root):null);
-   const releases=anchors.map(a=>a?.element?.dataset.animationOwned==="true"?()=>undefined:leases.acquire(a?.element??null));
    const offset=replay?root.getBoundingClientRect():{left:0,top:0};
    const snapshot={key,cards,origins:anchors.map(a=>a?.rect??null),board:bounds,offset,winner:current.players.find(p=>p.id===current.winner)?.name??"Winning Brawler"};
    let disposed=false;
-   const release=()=>releases.forEach(fn=>fn());
    setScene({...snapshot,elapsed:reduced?2800:0});
    if(replay){started=true;callbacks.current.onPresentationStart?.();}
-   const cancel=runtime.schedule({id:"alternate-win:"+key+":"+ ++serial.current,resource:"gameplay:alternate-win",duration:reduced?definition.reducedDuration:definition.duration,essential:true,
+   const cancel=runtime.schedule({id:"alternate-win:"+key+":"+ ++serial.current,resource:"gameplay:alternate-win",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,acquire:scope=>{for(const anchor of anchors)scope.hide(anchor?.element??null);},
      onFrame:p=>{if(!disposed)setScene({...snapshot,elapsed:reduced?2800:p*definition.duration});},
-     onSettle:()=>{release();if(!disposed)settle();}
+     onSettle:()=>{if(!disposed)settle();}
    });
    cancelRef.current=cancel;
-   return()=>{disposed=true;cancel();release();end();cancelRef.current=null;};
- },[key,definition,root,viewer,replay,reduced,runtime,leases]);
+   return()=>{disposed=true;cancel();end();cancelRef.current=null;};
+ },[key,definition,root,viewer,replay,reduced,runtime]);
  const active=Boolean(scene&&scene.key===key&&definition);
  useGameplayFocusLease("alternate-win:"+key,"strong",active&&Boolean(scene&&(reduced||scene.elapsed< (definition?.duration??0)-200)));
  useEffect(()=>{if(!active)return;const settled=(event:Event)=>{if((event as CustomEvent<string>).detail===key)cancelRef.current?.();};window.addEventListener(ALTERNATE_WIN_SETTLED_EVENT,settled);const handler=(e:KeyboardEvent)=>{if(!e.defaultPrevented&&e.key==="Escape"){e.preventDefault();cancelRef.current?.();}};window.addEventListener("keydown",handler,true);return()=>{window.removeEventListener("keydown",handler,true);window.removeEventListener(ALTERNATE_WIN_SETTLED_EVENT,settled);};},[active,key]);

@@ -14,7 +14,7 @@ export class AnimationScheduler<T>{
   private cancelling=false;
   private keys(job:AnimationJob<T>){return new Set([job.resource,...(job.resources??[])]);}
   private conflicts(a:AnimationJob<T>,b:AnimationJob<T>){const keys=this.keys(a);return [...this.keys(b)].some(key=>keys.has(key));}
-  private drain(){if(this.cancelling)return;for(const job of [...this.pending.values()]){if(this.jobs.size>=this.maxActive)break;if([...this.jobs.values()].some(active=>this.conflicts(active,job)))continue;this.pending.delete(job.id);this.jobs.set(job.id,{...job,start:this.elapsed+Math.max(0,job.delay??0)});}}
+  private drain(){if(this.cancelling)return;for(const job of [...this.pending.values()]){if(this.jobs.size>=this.maxActive)break;if([...this.jobs.values()].some(active=>this.conflicts(active,job)))continue;this.pending.delete(job.id);this.jobs.set(job.id,{...job,start:this.elapsed+Math.max(0,Number.isFinite(job.delay)?job.delay!:0)});}}
   private elapsed=0;
   private last:number|null=null;
   private rate=1;
@@ -28,7 +28,7 @@ export class AnimationScheduler<T>{
   setRate(rate:number,now:number){this.advance(now);this.rate=playbackRate(rate);}
   setPaused(paused:boolean,now:number){this.advance(now);this.paused=paused;}
   add(job:AnimationJob<T>){
-    if(this.seen.has(job.id)) {job.settle("cancelled");return false;}
+    if(this.jobs.has(job.id)||this.pending.has(job.id)||this.seen.has(job.id)) {job.settle("cancelled");return false;}
     this.seen.add(job.id);
     if(this.seen.size>512)this.seen.delete(this.seen.values().next().value!);
     if(!Number.isFinite(job.duration)||job.duration<=0||this.cancelling){job.settle("cancelled");return false;}

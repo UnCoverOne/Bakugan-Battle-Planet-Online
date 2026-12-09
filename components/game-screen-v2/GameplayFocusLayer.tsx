@@ -4,7 +4,7 @@ import {createContext, useContext, useLayoutEffect, useMemo, useRef, useState, t
 import {createPortal} from "react-dom";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
-import {FOCUS_FADE_IN_MS, FOCUS_FADE_OUT_MS, GameplayFocusLeases, type GameplayFocusLevel} from "./gameplayFocusState";
+import {FOCUS_FADE_IN_MS, FOCUS_FADE_OUT_MS, type GameplayFocusLevel} from "./gameplayFocusState";
 import styles from "./GameplayFocusLayer.module.css";
 
 type FocusContextValue = {
@@ -30,7 +30,8 @@ export function GameplayFocusProvider({children, mode, portalRoot}: {
   const [surface, registerSurface] = useState<HTMLDivElement | null>(null);
   const [liveRoot, setLiveRoot] = useState<HTMLElement | null>(null);
   const [target, setTarget] = useState(0);
-  const [leases] = useState(() => new GameplayFocusLeases(setTarget));
+  const leases = runtime.focus;
+  useLayoutEffect(()=>{const update=()=>setTarget(leases.opacity);update();return runtime.subscribe(update);},[runtime,leases]);
   const scrim = useRef<HTMLDivElement>(null);
   const opacity = useRef(0);
   const sequence = useRef(0);
