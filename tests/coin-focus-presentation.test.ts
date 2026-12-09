@@ -79,5 +79,5 @@ test("visual focus is scoped and pointer-through; replay never submits live ackn
   assert.doesNotMatch(coinCss,/@keyframes|animation:/);
   assert.match(coin,/if \(mode !== "live" \|\| !onComplete\) return/);
   assert.match(replay,/<CoinFlipLayer[^>]*mode="replay"/);
-  assert.match(theatre,/rollingPresentationBlocking \|\| coinPresentationBlocking/);
+  assert.match(theatre,/onBlockingChange=\{handlePresentationBlocking\}/);
 });

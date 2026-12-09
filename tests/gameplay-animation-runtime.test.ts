@@ -22,7 +22,8 @@ test("same resource supersedes, independent objects run in parallel, budget and 
   assert.deepEqual(reasons,["a:superseded","d:budget","b:cancelled","c:cancelled"]);
 });
 test("visibility leases preserve prior inert state and release exactly once",()=>{
-  const el={dataset:{},inert:false} as HTMLElement;
+  const dataset:Record<string,string>={};
+  const el={dataset,inert:false,getAttribute:(name:string)=>name==="data-animation-owned"?dataset.animationOwned??null:null,setAttribute:(name:string,value:string)=>{if(name==="data-animation-owned")dataset.animationOwned=value;},removeAttribute:(name:string)=>{if(name==="data-animation-owned")delete dataset.animationOwned;}} as unknown as HTMLElement;
   const leases=new VisibilityLeases(),a=leases.acquire(el),b=leases.acquire(el);
   assert.equal(el.inert,true);a();a();assert.equal(el.inert,true);b();assert.equal(el.inert,false);
   el.inert=true;leases.acquire(el);leases.clear();assert.equal(el.inert,true);assert.equal(el.dataset.animationOwned,undefined);
@@ -140,7 +141,8 @@ test("a resized concealed Energy fan does not invent a physical rotation",()=>{
 });
 
 test("clear followed by reacquire cannot release the new generation's lease",()=>{
-  const el={dataset:{},inert:false} as HTMLElement;
+  const dataset:Record<string,string>={};
+  const el={dataset,inert:false,getAttribute:(name:string)=>name==="data-animation-owned"?dataset.animationOwned??null:null,setAttribute:(name:string,value:string)=>{if(name==="data-animation-owned")dataset.animationOwned=value;},removeAttribute:(name:string)=>{if(name==="data-animation-owned")delete dataset.animationOwned;}} as unknown as HTMLElement;
   const leases=new VisibilityLeases(),old=leases.acquire(el);
   leases.clear();const current=leases.acquire(el);old();
   assert.equal(el.dataset.animationOwned,"true");assert.equal(el.inert,true);

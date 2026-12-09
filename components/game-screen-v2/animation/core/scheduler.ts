@@ -1,5 +1,4 @@
-/** Deterministic, renderer-agnostic motion clock. A job owns a resource until
- * it settles, and settlement is exactly-once even when its renderer fails. */
+/** Deterministic logical clock and exclusive semantic resource scheduler. */
 export type SettlementReason="complete"|"superseded"|"cancelled"|"budget";
 export type SchedulingPolicy="parallel"|"sequential"|"replace";
 export type AnimationJob<T>={id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;duration:number;delay?:number;essential?:boolean;payload:T;settle:(reason:SettlementReason)=>void};
@@ -9,51 +8,73 @@ export const MAX_ACTIVE_ANIMATIONS=16;
 export function playbackRate(value:number){return Number.isFinite(value)?Math.max(.25,Math.min(4,value)):1;}
 export class AnimationScheduler<T>{
   private jobs=new Map<string,Active<T>>();
-  private seen=new Set<string>();
   private pending=new Map<string,AnimationJob<T>>();
-  private cancelling=false;
-  private keys(job:AnimationJob<T>){return new Set([job.resource,...(job.resources??[])]);}
-  private conflicts(a:AnimationJob<T>,b:AnimationJob<T>){const keys=this.keys(a);return [...this.keys(b)].some(key=>keys.has(key));}
-  private drain(){if(this.cancelling)return;for(const job of [...this.pending.values()]){if(this.jobs.size>=this.maxActive)break;if([...this.jobs.values()].some(active=>this.conflicts(active,job)))continue;this.pending.delete(job.id);this.jobs.set(job.id,{...job,start:this.elapsed+Math.max(0,Number.isFinite(job.delay)?job.delay!:0)});}}
+  private seen=new Set<string>();
   private elapsed=0;
   private last:number|null=null;
   private rate=1;
   private paused=false;
+  private mutation=0;
+  private cancelling=false;
   constructor(private readonly maxActive=MAX_ACTIVE_ANIMATIONS){}
+  private keys(job:AnimationJob<T>){return new Set([job.resource,...(job.resources??[])]);}
+  private conflicts(a:AnimationJob<T>,b:AnimationJob<T>){const keys=this.keys(a);return [...this.keys(b)].some(key=>keys.has(key));}
+  private notify(job:AnimationJob<T>,reason:SettlementReason){try{job.settle(reason);}catch{/* one renderer cannot prevent other cleanup */}}
+  private start(job:AnimationJob<T>){this.jobs.set(job.id,{...job,start:this.elapsed+Math.max(0,Number.isFinite(job.delay)?job.delay!:0)});}
+  private drain(){
+    if(this.mutation||this.cancelling)return;
+    const earlier:AnimationJob<T>[]=[];
+    for(const job of [...this.pending.values()]){
+      if(this.jobs.size>=this.maxActive)break;
+      if([...this.jobs.values(),...earlier].some(active=>this.conflicts(active,job))){earlier.push(job);continue;}
+      this.pending.delete(job.id);this.start(job);
+    }
+  }
+  private transaction<R>(fn:()=>R):R{this.mutation++;try{return fn();}finally{this.mutation--;this.drain();}}
   advance(now:number){
+    if(!Number.isFinite(now))return;
     if(this.last!==null&&!this.paused)this.elapsed+=Math.max(0,now-this.last)*this.rate;
     this.last=this.last===null?now:Math.max(this.last,now);
-    for(const job of [...this.jobs.values()])if(this.elapsed>=job.start+job.duration)this.finish(job.id,"complete");
+    this.transaction(()=>{for(const job of [...this.jobs.values()])if(this.elapsed>=job.start+job.duration)this.finish(job.id,"complete");});
   }
   setRate(rate:number,now:number){this.advance(now);this.rate=playbackRate(rate);}
   setPaused(paused:boolean,now:number){this.advance(now);this.paused=paused;}
   add(job:AnimationJob<T>){
-    if(this.jobs.has(job.id)||this.pending.has(job.id)||this.seen.has(job.id)) {job.settle("cancelled");return false;}
-    this.seen.add(job.id);
-    if(this.seen.size>512)this.seen.delete(this.seen.values().next().value!);
-    if(!Number.isFinite(job.duration)||job.duration<=0||this.cancelling){job.settle("cancelled");return false;}
-    const conflicts=[...this.jobs.values()].filter(active=>this.conflicts(active,job));
-    if(job.policy==="sequential"&&(conflicts.length||this.jobs.size>=this.maxActive)){if(this.pending.size>=this.maxActive){job.settle("budget");return false;}this.pending.set(job.id,job);return true;}
-    if(job.policy==="parallel"&&conflicts.length){job.settle("budget");return false;}
-    this.cancelling=true;
-    try{for(const active of conflicts)this.finish(active.id,"superseded");}finally{this.cancelling=false;}
-    if(job.essential&&this.jobs.size>=this.maxActive){
-      const expendable=[...this.jobs.values()].find(active=>!active.essential);
-      if(expendable)this.finish(expendable.id,"budget");
-    }
-    if(this.jobs.size>=this.maxActive||!Number.isFinite(job.duration)||job.duration<=0){job.settle("budget");return false;}
-    this.jobs.set(job.id,{...job,start:this.elapsed+Math.max(0,job.delay??0)});this.drain();return true;
+    if(this.cancelling||this.jobs.has(job.id)||this.pending.has(job.id)||this.seen.has(job.id)){this.notify(job,"cancelled");return false;}
+    if(!Number.isFinite(job.duration)||job.duration<=0){this.notify(job,"budget");return false;}
+    this.seen.add(job.id);if(this.seen.size>512)this.seen.delete(this.seen.values().next().value!);
+    return this.transaction(()=>{
+      const policy=job.policy??"replace",active=[...this.jobs.values()].filter(other=>this.conflicts(other,job)),queued=[...this.pending.values()].filter(other=>this.conflicts(other,job));
+      if(policy==="sequential"&&(active.length||queued.length||this.jobs.size>=this.maxActive)){
+        if(this.pending.size>=this.maxActive){this.notify(job,"budget");return false;}
+        this.pending.set(job.id,job);return true;
+      }
+      if(policy==="parallel"&&(active.length||queued.length)){this.notify(job,"budget");return false;}
+      if(policy==="replace"){
+        // Reserve the transaction against reentrant submissions from retired renderers.
+        this.cancelling=true;
+        try{for(const other of [...active,...queued])this.finish(other.id,"superseded");}finally{this.cancelling=false;}
+      }
+      if(job.essential&&this.jobs.size>=this.maxActive){
+        const expendable=[...this.jobs.values()].find(other=>!other.essential);
+        if(expendable){this.cancelling=true;try{this.finish(expendable.id,"budget");}finally{this.cancelling=false;}}
+      }
+      if(this.jobs.size>=this.maxActive){this.notify(job,"budget");return false;}
+      this.start(job);return true;
+    });
   }
   finish(id:string,reason:SettlementReason){
     const job=this.jobs.get(id)??this.pending.get(id);if(!job)return;
-    this.jobs.delete(id);this.pending.delete(id);try{job.settle(reason);}finally{this.drain();}
+    this.jobs.delete(id);this.pending.delete(id);this.notify(job,reason);this.drain();
   }
-  cancelResource(resource:string){this.cancelling=true;try{for(const job of [...this.jobs.values(),...this.pending.values()])if(this.keys(job).has(resource))this.finish(job.id,"cancelled");}finally{this.cancelling=false;this.drain();}}
-  cancelAll(){this.cancelling=true;try{for(const id of [...this.jobs.keys(),...this.pending.keys()])this.finish(id,"cancelled");}finally{this.cancelling=false;}}
+  cancelResource(resource:string){this.transaction(()=>{this.cancelling=true;try{for(const job of [...this.jobs.values(),...this.pending.values()])if(this.keys(job).has(resource))this.finish(job.id,"cancelled");}finally{this.cancelling=false;}});}
+  cancelAll(){this.transaction(()=>{this.cancelling=true;try{for(const id of [...this.jobs.keys(),...this.pending.keys()])this.finish(id,"cancelled");}finally{this.cancelling=false;}});}
   reset(now:number){this.cancelAll();this.seen.clear();this.elapsed=0;this.last=now;}
   frames():AnimationFrame<T>[]{
-    return [...this.jobs.values()].filter(job=>this.elapsed>=job.start).map(job=>({id:job.id,payload:job.payload,progress:Math.max(0,Math.min(1,(this.elapsed-job.start)/job.duration))}));
+    return [...this.jobs.values()].map(job=>({id:job.id,payload:job.payload,progress:Math.max(0,Math.min(1,(this.elapsed-job.start)/job.duration))}));
   }
+  isActive(id:string){return this.jobs.has(id);}
+  isStarted(id:string){const job=this.jobs.get(id);return !!job&&this.elapsed>=job.start;}
   get active(){return this.jobs.size>0||this.pending.size>0;}
   get pendingCount(){return this.pending.size;}
   get remainingMs(){return Math.max(0,...[...this.jobs.values()].map(job=>job.start+job.duration-this.elapsed))/this.rate;}

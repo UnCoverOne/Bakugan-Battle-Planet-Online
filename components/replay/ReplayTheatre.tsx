@@ -91,8 +91,8 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [debugDownloading, setDebugDownloading] = useState(false);
   const [debugDownloadError, setDebugDownloadError] = useState("");
-  const [rollPresentationBlocking,setPresentationBlocking]=useState(false);
-  const [postRollResume, setPostRollResume] = useState(false);
+  const [presentationBlocking,setPresentationBlocking]=useState(false);
+  const [postPresentationResume, setPostPresentationResume] = useState(false);
   const [logOpen,setLogOpen]=useState(false);
   const logId=useId(),logTrigger=useRef<HTMLButtonElement>(null),logClose=useRef<HTMLButtonElement>(null),activeLogItem=useRef<HTMLButtonElement>(null),backButton=useRef<HTMLButtonElement>(null);
   const closeLog=useCallback(()=>{setLogOpen(false);requestAnimationFrame(()=>logTrigger.current?.focus());},[]);
@@ -106,7 +106,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     setIndex(0);
     setPlaying(false);
     setPresentationBlocking(false);
-    setPostRollResume(false);
+    setPostPresentationResume(false);
     setPresentationEpoch(0);
     setError("");
     setStatus("loading");
@@ -159,16 +159,18 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const seek = useCallback((next: number) => {
     if(!frameCount)return;
     const clamped=Math.max(0,Math.min(frameCount-1,next));
-    if(clamped===index&&!rollPresentationBlocking)return;
-    setPostRollResume(false);
+    if(clamped===index&&!presentationBlocking)return;
+    setPostPresentationResume(false);
+    lastBlocking.current=false;
     setPresentationBlocking(false);
     setPresentationEpoch(value=>value+1);
     setIndex(clamped);
-  },[frameCount,index,rollPresentationBlocking]);
+  },[frameCount,index,presentationBlocking]);
 
   // Rolling and coin tosses block frame advancement, not the shared presentation clock.
   // The user's play/pause intention remains independent of that barrier.
-  const handlePresentationBlocking=useCallback((blocking:boolean)=>{setPresentationBlocking(blocking);if(!blocking)setPostRollResume(true);},[]);
+  const lastBlocking=useRef(false);
+  const handlePresentationBlocking=useCallback((blocking:boolean)=>{if(lastBlocking.current&&!blocking)setPostPresentationResume(true);lastBlocking.current=blocking;setPresentationBlocking(blocking);},[]);
 
   const downloadReplayDebugData = useCallback(async () => {
     if (!administrator || debugDownloading) return;
@@ -224,15 +226,15 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   }, [administrator, debugDownloading, record]);
 
   useEffect(() => {
-    if (!playing || rollPresentationBlocking || frameCount < 2) return;
+    if (!playing || presentationBlocking || frameCount < 2) return;
     if (index >= frameCount - 1) {
       // Allow the final frame's ordinary movements to settle before stopping.
       const timer=window.setTimeout(()=>setPlaying(false),Math.max(900,replayFrameHoldMs(bundle,index))/speed);
       return ()=>window.clearTimeout(timer);
     }
-    const holdMs = postRollResume ? POST_ROLL_RESUME_HOLD_MS : replayFrameHoldMs(bundle, index);
+    const holdMs = postPresentationResume ? POST_ROLL_RESUME_HOLD_MS : replayFrameHoldMs(bundle, index);
     const timer = window.setTimeout(() => {
-      setPostRollResume(false);
+      setPostPresentationResume(false);
       setIndex((current) => {
         if (current >= frameCount - 1) {
           setPlaying(false);
@@ -242,13 +244,13 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
       });
     }, holdMs / speed);
     return () => window.clearTimeout(timer);
-  }, [bundle, frameCount, index, playing, postRollResume, rollPresentationBlocking, speed]);
+  }, [bundle, frameCount, index, playing, postPresentationResume, presentationBlocking, speed]);
 
   const togglePlayback=useCallback(()=>{
     if(frameCount<2)return;
-    if(!playing&&index>=frameCount-1&&!rollPresentationBlocking)seek(0);
+    if(!playing&&index>=frameCount-1&&!presentationBlocking)seek(0);
     setPlaying(value=>!value);
-  },[rollPresentationBlocking,frameCount,playing,index,seek]);
+  },[presentationBlocking,frameCount,playing,index,seek]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if(event.defaultPrevented)return;
@@ -267,7 +269,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [frameCount,index,onBack,rollPresentationBlocking,seek,togglePlayback,logOpen,closeLog]);
+  }, [frameCount,index,onBack,presentationBlocking,seek,togglePlayback,logOpen,closeLog]);
 
   const participants=useMemo(()=>replayParticipants(bundle?.frames??[],bundle?.perspectivePlayerId),[bundle]);
   const markers=useMemo(()=>{
