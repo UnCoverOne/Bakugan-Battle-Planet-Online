@@ -33,7 +33,7 @@ type SharedProps = {
   onTabChange?: (tab: CardInspectorTab) => void;
   onClose?: () => void;
   onShare?: () => void;
-  onEdit?: () => void;
+  onEdit?: (card:GameCard) => void;
   onManageRestriction?: () => void;
   returnFocusRef?: { current: HTMLElement | null };
   className?: string;
@@ -366,7 +366,7 @@ export function CardInspector(props: InspectorProps) {
         <div className={styles.tags} aria-label="Card details">{identityTags}</div>
       </div>
       <div className={styles.headerActions}>
-        {onEdit && <button type="button" onClick={onEdit}>Edit Card</button>}
+        {onEdit && displayedCard && <button type="button" onClick={()=>onEdit(displayedCard)}>Edit Card</button>}
         {authUser?.roles?.includes("administrator")&&displayedCard?.hasProvidedScan&&<button type="button" onClick={()=>setCropEditing(true)}><LucideIcon name="pencil" size={16}/> Edit illustration</button>}
         {onManageRestriction && <button type="button" onClick={onManageRestriction}>Manage restriction</button>}
         {onShare && <button type="button" onClick={onShare} aria-label={"Copy link to " + label}

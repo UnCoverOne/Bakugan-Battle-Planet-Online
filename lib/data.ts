@@ -1,3 +1,4 @@
+import { safeLiveCardPatch } from "./content/card-editor-live";
 import { RANKED_DEFAULT_DECK_SIZE } from "./ranked";
 import { CONTROLLED_CATALOGUE } from "./content/catalogue";
 import type { Bakugan, Core, CorePrinting, CoreType, Faction, GameCard, PlayerState } from "./game";
@@ -224,7 +225,7 @@ export function applyCardOverrides(overrides: CardOverrideRecord[]) {
       catalogId: card.catalogId,
       ...(base?.constructionIdentity ? { constructionIdentity: base.constructionIdentity } : {}),
     };
-    Object.assign(card, override.card, immutable);
+    Object.assign(card, safeLiveCardPatch(override.card), immutable);
     const bakugan = BAKUGAN.find((candidate) => candidate.id === card.catalogId);
     if (bakugan) {
       bakugan.name = card.displayName;

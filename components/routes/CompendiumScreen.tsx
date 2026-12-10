@@ -10,7 +10,7 @@ import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, use
 import { usePathname, useSearchParams } from "next/navigation";
 import { compendiumLocation, compendiumSectionHref, type CompendiumSection } from "../../lib/compendium-navigation";
 import { CardInspector } from "../cards/CardInspector";
-import {AdminCardEditor} from "./AdministratorCardManagement";
+import dynamic from "next/dynamic";
 import {
   COMPENDIUM_PAGE_SIZE,
   CORE_COMPENDIUM_PAGE_SIZE,
@@ -43,6 +43,7 @@ import styles from "./CompendiumScreen.module.css";
 import { CompendiumToolbar } from "./CompendiumToolbar";
 import { CompendiumSidebar } from "./CompendiumSidebar";
 
+const AdminCardEditor=dynamic(()=>import("./AdministratorCardManagement").then(module=>module.AdminCardEditor));
 const SEARCH_URL_DEBOUNCE_MS = 450;
 
 type FilterKey = CardFilterFacet;
@@ -62,7 +63,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   const [searchQuery, setSearchQuery] = useState(state.q);
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [editingCard,setEditingCard]=useState(false);
+  const [editingCard,setEditingCard]=useState<import("../../lib/game").GameCard|null>(null);
   const [desktopSidebarVisible, setDesktopSidebarVisible] = useState(true);
   const [viewMessage, setViewMessage] = useState("");
   const sidebarTrigger = useRef<HTMLButtonElement>(null);
@@ -330,7 +331,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
                   pageSize={COMPENDIUM_PAGE_SIZE} noun="cards" onPageChange={next => changeResultsPage(next, "cards")} />
               </div>}
             </main>
-            {selected && (editingCard && authUser?.roles?.includes("administrator") ? <AdminCardEditor card={selected} onClose={()=>setEditingCard(false)}/> :
+            {selected && (editingCard && authUser?.roles?.includes("administrator") ? <AdminCardEditor key={editingCard.catalogId} card={editingCard} onClose={()=>setEditingCard(null)}/> :
               <CardInspector
                 card={selected}
                 allCards={CARDS}
@@ -342,7 +343,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
                 onClose={closeInspector}
                 returnFocusRef={inspectorTrigger}
                 onShare={() => void copyCurrentLink(selected.displayName)}
-                onEdit={authUser?.roles?.includes("administrator")?()=>setEditingCard(true):undefined}
+                onEdit={authUser?.roles?.includes("administrator")?setEditingCard:undefined}
                 onManageRestriction={authUser?.roles?.includes("administrator")&&selected.type!=="Character"?()=>{window.location.assign(`/admin?tab=ranked&card=${encodeURIComponent(selected.catalogId)}`)}:undefined}
                 collectionEnabled={Boolean(authUser)}
                 collection={collection}

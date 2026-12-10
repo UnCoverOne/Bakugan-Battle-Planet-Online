@@ -21,6 +21,7 @@ import {
   deleteAiDeck,
   deletePublicDeck,
   getAdministratorAiVisibility,
+  getCardEditorRecord,
   listBakuganRollingSettings,
   listAiDecks,
   listManagedPublicDecks,
@@ -121,6 +122,10 @@ export async function GET(request: Request) {
     const id = url.searchParams.get("id");
     const code = url.searchParams.get("code");
     if (section === "users") return json({ ...(await listUsers(db,url.searchParams)), correlationId });
+    if (section === "card-editor") {
+      if(!id)throw new ValidationError("Select a card printing.");
+      return json({...(await getCardEditorRecord(db,id)),correlationId});
+    }
     if (section === "cards") {
       await applyDatabaseCardOverrides(db);
       return json({ cards: CARDS, rollingSettings: listBakuganRollingSettings(), correlationId });

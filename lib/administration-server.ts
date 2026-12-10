@@ -14,6 +14,9 @@ import {
 } from "./data";
 import { ensureAdministrationSchema, type AccountDatabase } from "./account-server";
 import type { GameCard } from "./game";
+import { CONTROLLED_CATALOGUE, textFingerprint } from "./content/catalogue";
+import { LIVE_CARD_FIELDS, legacyCardFields, liveCardPatchErrors, safeLiveCardPatch } from "./content/card-editor-live";
+import { reviewedRuleDefinitionForAuthoring } from "./rules/catalogue";
 import { ValidationError } from "./server-errors";
 
 type Database = AccountDatabase;
@@ -104,7 +107,9 @@ export async function loadCardOverrides(db: Database): Promise<CardOverrideRecor
   return rows.flatMap((row: { resource_id: string; data_json: string; enabled: number }) => {
     if (!row.enabled) return [];
     const card = parseJson<Record<string, unknown> | null>(row.data_json, null);
-    return card ? [{ catalogId: row.resource_id, card }] : [];
+    // Older administrators could store full gameplay records. They remain in
+    // the database for recovery, but only safe metadata is applied to matches.
+    return card ? [{ catalogId: row.resource_id, card: safeLiveCardPatch(card) }] : [];
   });
 }
 
@@ -188,59 +193,67 @@ export async function resetBakuganRollingOverride(db: Database, catalogId: strin
   await applyDatabaseCardOverrides(db);
 }
 
-const forbiddenCardKeys = new Set([
-  "__proto__",
-  "prototype",
-  "constructor",
-  "id",
-  "catalogId",
-  "constructionIdentity",
-  "rollAccuracy",
-  "doubleCoreChance",
-]);
+async function storedCardOverride(db:Database,catalogId:string){
+  const row=await db.prepare("SELECT data_json FROM admin_resources WHERE resource_type='card' AND resource_id=? AND enabled=1").bind(catalogId).first<{data_json:string}>();
+  return row?parseJson<Record<string,unknown>>(row.data_json,{}):{};
+}
+function cardMetadataFingerprint(card:GameCard){
+  return textFingerprint(JSON.stringify(safeLiveCardPatch(card)));
+}
+export async function getCardEditorRecord(db:Database,catalogId:string){
+  const canonical=CONTROLLED_CATALOGUE.find(card=>card.id===catalogId);
+  if(!canonical)throw new ValidationError("The selected printing does not exist.");
+  await applyDatabaseCardOverrides(db);
+  const card=CARDS.find(card=>card.catalogId===catalogId)!;
+  const legacy=await storedCardOverride(db,catalogId);
+  const fields=legacyCardFields(legacy,{...canonical,catalogId,id:canonical.id});
+  return {canonical,card:structuredClone(card),reviewed:reviewedRuleDefinitionForAuthoring(catalogId),
+    rolling:listBakuganRollingSettings().find(item=>item.catalogId===catalogId),
+    metadataFingerprint:cardMetadataFingerprint(card),legacyFields:fields,
+    ...(fields.length?{legacyOverride:legacy}:{})};
+}
 
-export function normalizeCardEdit(value: unknown) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Card data must be an object.");
-  const candidate = value as Record<string, unknown>;
-  const catalogId = String(candidate.catalogId ?? "");
-  const original = CARDS.find((card) => card.catalogId === catalogId);
-  if (!original) throw new Error("The selected card does not exist.");
-  const clean: Record<string, unknown> = {};
-  for (const [key, field] of Object.entries(candidate)) {
-    if (forbiddenCardKeys.has(key)) continue;
-    if (field === undefined || typeof field === "function" || typeof field === "symbol") continue;
-    clean[key] = field;
-  }
-  const merged = {
-    ...original,
-    ...clean,
-    id: original.id,
-    catalogId: original.catalogId,
-    constructionIdentity: original.constructionIdentity,
-  } as GameCard;
-  if (!merged.displayName.trim() || !merged.name.trim()) throw new Error("Card names cannot be empty.");
-  if (!["Action", "Flip", "Flip Hero", "Hero", "Baku-Gear", "Evo", "Character"].includes(merged.type)) throw new Error("Card type is invalid.");
-  if (!["Pyrus", "Aquos", "Darkus", "Haos", "Ventus", "Aurelus"].includes(merged.faction)) throw new Error("Card faction is invalid.");
-  if (!Array.isArray(merged.factions) || !merged.factions.length) throw new Error("At least one card faction is required.");
-  if (!Array.isArray(merged.mechanics) || !Array.isArray(merged.coreTypes)) throw new Error("Mechanics and BakuCore types must be arrays.");
-  return { catalogId, card: clean, merged };
+export function normalizeCardEdit(value:unknown){
+  if(!value||typeof value!=="object"||Array.isArray(value))throw new ValidationError("Expected a card metadata update.");
+  const candidate=value as Record<string,unknown>,catalogId=String(candidate.catalogId??"");
+  const original=CARDS.find(card=>card.catalogId===catalogId);
+  const canonical=CONTROLLED_CATALOGUE.find(card=>card.id===catalogId);
+  if(!original||!canonical)throw new ValidationError("The selected card does not exist.");
+  const expectedFingerprint=candidate.expectedFingerprint;
+  const changes=Object.fromEntries(Object.entries(candidate).filter(([key])=>key!=="catalogId"&&key!=="expectedFingerprint"));
+  // This endpoint is not a rules publishing mechanism.
+  const errors=liveCardPatchErrors(changes);
+  if(errors.length)throw new ValidationError(errors.join(" "));
+  if(typeof expectedFingerprint!=="string"||expectedFingerprint!==cardMetadataFingerprint(original))
+    throw new ValidationError("Card metadata changed since the editor was opened. Reload before saving.");
+  const merged={...original,...safeLiveCardPatch(changes)};
+  if(merged.hasProvidedScan&&merged.art.endsWith("card-missing.svg"))throw new ValidationError("Select an actual scan before marking it provided.");
+  const metadata=safeLiveCardPatch(merged);
+  // Persist only differences from the canonical printing, not a full snapshot.
+  const patch=Object.fromEntries(LIVE_CARD_FIELDS.filter(key=>Object.hasOwn(metadata,key)&&metadata[key]!==canonical[key]).map(key=>[key,metadata[key]]));
+  return {catalogId,card:patch,merged};
 }
 
 export async function saveCardOverride(db: Database, value: unknown, administratorId: string) {
   await applyDatabaseCardOverrides(db);
-  const normalized = normalizeCardEdit(value);
+  const normalized=normalizeCardEdit(value);
   const previous=CARDS.find(card=>card.catalogId===normalized.catalogId);
-  await upsertResource(db, "card", normalized.catalogId, normalized.card, true, administratorId,{category:"Compendium",action:"Updated card",resourceId:normalized.catalogId,resourceName:normalized.merged.displayName,before:previous?{...previous}:null,after:{...normalized.merged}});
-  applyCardOverrides([{ catalogId: normalized.catalogId, card: normalized.card }]);
-  return normalized.merged;
+  const priorOverride=await storedCardOverride(db,normalized.catalogId);
+  await upsertResource(db, "card", normalized.catalogId, normalized.card, true, administratorId,{
+    category:"Compendium",action:"Updated card metadata",resourceId:normalized.catalogId,resourceName:normalized.merged.displayName,
+    before:{...previous,storedOverride:priorOverride},after:{...normalized.merged}
+  });
+  await applyDatabaseCardOverrides(db);
+  return CARDS.find(card=>card.catalogId===normalized.catalogId)!;
 }
 
 export async function resetCardOverride(db: Database, catalogId: string, administratorId?:string) {
   await applyDatabaseCardOverrides(db);
   const previous=CARDS.find(card=>card.catalogId===catalogId);
   if(!previous)throw new ValidationError("Card does not exist.");
+  const storedOverride=await storedCardOverride(db,catalogId);
   const statement=db.prepare("DELETE FROM admin_resources WHERE resource_type = 'card' AND resource_id = ?").bind(catalogId);
-  if(administratorId){await ensureAuditSchema(db);await db.batch([statement,auditStatement(db,{actorId:administratorId,category:"Compendium",action:"Restored original card",resourceId:catalogId,resourceName:previous.displayName,before:{...previous},after:{restored:"Repository defaults"}})]);}else await statement.run();
+  if(administratorId){await ensureAuditSchema(db);await db.batch([statement,auditStatement(db,{actorId:administratorId,category:"Compendium",action:"Restored original card",resourceId:catalogId,resourceName:previous.displayName,before:{...previous,storedOverride},after:{restored:"Repository defaults"}})]);}else await statement.run();
   await applyDatabaseCardOverrides(db);
 }
 
