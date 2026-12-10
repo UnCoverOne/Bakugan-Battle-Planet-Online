@@ -189,6 +189,12 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
       if(rollingChanged)throw Error("Save or discard the rolling edits before opening the lab.");
       if(!persist())throw Error("Save or export the local draft before leaving the editor.");
       const token=crypto.randomUUID();
+      // Only the most recent local handoff for this account is needed.
+      for(let index=sessionStorage.length-1;index>=0;index--){
+        const existing=sessionStorage.key(index);
+        if(!existing?.startsWith("bbp-card-test-handoff-v1:"))continue;
+        try{const item=JSON.parse(sessionStorage.getItem(existing)??"null");if(item?.accountId===accountId||Date.now()-Number(item?.createdAt??0)>86400000)sessionStorage.removeItem(existing);}catch{sessionStorage.removeItem(existing);}
+      }
       sessionStorage.setItem("bbp-card-test-handoff-v1:"+token,JSON.stringify({accountId,bundle:review,createdAt:Date.now()}));
       window.location.assign("/game-screen-lab/card?card="+encodeURIComponent(canonical.id)+"&handoff="+encodeURIComponent(token));
     }catch(cause){setError(cause instanceof Error?cause.message:"Test handoff failed.");}

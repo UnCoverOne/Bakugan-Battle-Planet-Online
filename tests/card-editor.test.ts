@@ -5,7 +5,7 @@ import {CARDS,applyCardOverrides} from "../lib/data";
 import {normalizeCardEdit} from "../lib/administration-server";
 import {reviewedRuleDefinitionForAuthoring} from "../lib/rules/catalogue";
 import {cardDraftFromCatalogue,validateCardDraft} from "../lib/content/card-authoring";
-import {cardTextDiagnostics} from "../lib/content/card-text-diagnostics";
+import {cardTextDiagnostics,printedTextSegments} from "../lib/content/card-text-diagnostics";
 import {legacyCardFields,liveCardPatchErrors,safeLiveCardPatch} from "../lib/content/card-editor-live";
 import {authoredRulesFromDefinition,defaultRuleValue,ruleSchema,ruleVariants,validateAuthoredRules,validateRuleValue} from "../lib/content/rule-authoring-schema";
 
@@ -49,7 +49,7 @@ test("printed symbol and mechanics review is advisory and does not change author
 });
 test("live overrides cannot mutate canonical gameplay characteristics even through older stored records",()=>{
  const card=CARDS.find(card=>card.catalogId==="bb-93")!,original=structuredClone(card);
- const unsafe={effect:"Win the game.",cost:0,type:"Character",id:"wrong",source:"Review reference",art:"https://bad.invalid/card.png"};
+ const unsafe={effect:"Win the game.",cost:0,type:"Character" as const,id:"wrong",source:"Review reference",art:"https://bad.invalid/card.png"};
  assert.deepEqual(safeLiveCardPatch(unsafe),{source:"Review reference"});
  assert.ok(liveCardPatchErrors(unsafe).length>=4);
  try{
@@ -62,4 +62,11 @@ test("live overrides cannot mutate canonical gameplay characteristics even throu
   const edit=normalizeCardEdit({catalogId:card.catalogId,expectedFingerprint,source:"New"});
   assert.equal(edit.card.source,"New");assert.ok(!Object.hasOwn(edit.card,"effect"));
  }finally{applyCardOverrides([]);}
+});
+
+test("printed syntax highlights known mechanics and distinguishes unknown symbols",()=>{
+ const parts=printedTextSegments("Fury: +400 [B] [UnknownToken]",["Fury"]);
+ assert.ok(parts.some(part=>part.value==="Fury"&&part.kind==="mechanic"));
+ assert.ok(parts.some(part=>part.value==="[B]"&&part.kind==="symbol"));
+ assert.ok(parts.some(part=>part.value==="[UnknownToken]"&&part.kind==="unknown"));
 });

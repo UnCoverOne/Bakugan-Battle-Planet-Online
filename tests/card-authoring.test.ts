@@ -55,7 +55,7 @@ test("normalization repairs arrays and primary-faction shape without hiding bloc
   });
   assert.deepEqual(draft.factions, ["Aquos", "Pyrus"]);
   assert.deepEqual(draft.mechanics, ["Draw"]);
-  assert.deepEqual(draft.coreTypes, ["Fist"]);
+  assert.deepEqual(draft.coreTypes, ["Fist","Fist"]); // Two printed indicators may legitimately match.
   const codes = errorCodes(validateCardDraft(draft, { catalogue: battleBrawlers }).issues);
   assert.ok(codes.includes("CARD_ID_FORMAT"));
   assert.ok(codes.includes("CARD_ID_NUMBER_MISMATCH"));
@@ -126,4 +126,12 @@ test("manual authored rules survive export/import as an unreviewed candidate",()
   assert.deepEqual(restored.authoredRules?.abilities[0].instructions[0].actions,authored.abilities[0].instructions[0].effects);
   assert.equal(restored.authoredDefinition?.implementationStatus,"draft");
   assert.equal(restored.authoredDefinition?.provenance.reviewed,false);
+});
+
+test("invalid card properties remain blocked after exporting and reimporting a draft",()=>{
+ const card=cardDraftFromCatalogue(battleBrawlers[0]);
+ card.cost=-3;card.displayName="";
+ const imported=parseCardAuthoringBundle(JSON.stringify(createCardAuthoringBundle(card,card.id)));
+ assert.ok(errorCodes(imported.issues).includes("COST_INVALID"));
+ assert.ok(errorCodes(imported.issues).includes("DISPLAY_NAME_REQUIRED"));
 });

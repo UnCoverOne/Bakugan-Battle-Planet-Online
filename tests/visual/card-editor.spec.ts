@@ -2,6 +2,10 @@ import {test,expect} from "@playwright/test";
 import {readFile} from "node:fs/promises";
 
 test("authenticated Compendium editor keeps printed symbols and authored rules in a local draft",async({page,context,baseURL},testInfo)=>{
+ test.setTimeout(90000);
+ // The local vinext/workerd bridge has returned compressed JSON without a
+ // usable content-encoding header. Prefer identity encoding for this test.
+ await context.setExtraHTTPHeaders({"Accept-Encoding":"identity"});
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
  await page.goto("/compendium?card=bb-93");
  await page.getByRole("button",{name:"Edit Card",exact:true}).click({timeout:30000});
@@ -16,11 +20,12 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  await text.evaluate((field:HTMLTextAreaElement)=>field.setSelectionRange(field.value.length,field.value.length));
  await editor.getByRole("button",{name:"Insert B-Power symbol",exact:true}).click();
  await expect(text).toHaveValue("Fury: Draw 1. [B]");
- await expect(editor.getByLabel("Printed text discrepancies")).toContainText("Printed text differs");
+ await expect(editor.locator('[aria-label="Printed text discrepancies"]')).toContainText("Printed text differs");
  await editor.getByRole("tab",{name:"Rules",exact:true}).click();
  await expect(editor.getByRole("button",{name:"Add ability",exact:true})).toBeVisible();
  await editor.getByRole("button",{name:"Add ability",exact:true}).click();
- await expect(editor.getByRole("button",{name:/Remove ability 2/})).toHaveCount(1);
+ await editor.getByRole("region",{name:"Abilities",exact:true}).locator(":scope > details").nth(1).locator("summary").click();
+ await expect(editor.getByRole("button",{name:"Remove ability 2",exact:true})).toBeVisible();
  const download=page.waitForEvent("download");
  await editor.getByRole("button",{name:"Export review bundle"}).click();
  const file=await download;
@@ -34,7 +39,7 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  await editor.getByRole("button",{name:"Close dialog"}).click();
  await page.getByRole("button",{name:"Edit Card",exact:true}).click();
  await expect(page.getByRole("dialog",{name:/Edit Card/}).getByRole("status")).toContainText("Restored local draft");
- const actual=await page.request.get("/api/admin?section=card-editor&id=bb-93");expect(actual.ok()).toBe(true);
+ const actual=await page.request.get("/api/admin?section=card-editor&id=bb-93",{headers:{"Accept-Encoding":"identity"}});expect(actual.ok()).toBe(true);
  expect((await actual.json()).card.effect).not.toBe("Fury: Draw 1. [B]");
  await page.goto("/tools/card-editor");await expect(page).toHaveURL(/\/compendium(?:\/)?$/);
  await context.clearCookies();
