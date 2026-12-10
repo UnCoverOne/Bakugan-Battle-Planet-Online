@@ -1,29 +1,15 @@
 import {expect,test,type Page} from "@playwright/test";
-import {makePlayer,STARTER_DECKS} from "../../lib/data";
-import {initializeMatch,reduceMatch} from "../../lib/engine/reducer";
-import {createReplayRecording,compactReplayCommand} from "../../lib/engine/replay-codec";
-import {buildDisplayableReplayArchive} from "../../lib/replay-finalization";
-import {buildProjectedReplayBundle,encodeReplayTransport} from "../../lib/engine/replay-playback";
-import type {GameCommand,CommandEnvelope} from "../../lib/engine/types";
+import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
+import type {ReplayTransportBundle} from "../../lib/engine/replay-types";
 import type {MatchResultRecord} from "../../lib/persistence";
 
+type ReplayFixture={id:string;bundle:ReplayTransportBundle;drawFrame:number;energyFrame:number;handAfterDraw:number;handAfterEnergy:number};
+let cachedReplay:ReplayFixture|undefined;
 function replayFixture(){
-  const alpha=makePlayer("replay-a","Recorded Alpha",STARTER_DECKS[0]),beta=makePlayer("replay-b","Recorded Beta",STARTER_DECKS[1]);
-  let state=initializeMatch("REPLAYVIS","bo1",[alpha,beta],{commandId:"visual-create",actorId:alpha.id,issuedAt:1900000000000,randomSeed:"visual-create",requestHash:"visual-create"}).state;
-  const recording=createReplayRecording(state);
-  let sequence=0;
-  function apply(actorId:string,command:GameCommand){
-    sequence++;
-    const envelope:CommandEnvelope={commandId:"visual-"+sequence,gameId:state.id,actorId,expectedVersion:state.version,issuedAt:1900000000000+sequence*1000,randomSeed:"visual-"+sequence,requestHash:"visual-"+sequence,command};
-    recording.commands.push(compactReplayCommand(envelope));
-    state=reduceMatch(state,envelope).state;
-  }
-  apply(alpha.id,{type:"SET_LOBBY_READY",ready:true});
-  apply(beta.id,{type:"SET_LOBBY_READY",ready:true});
-  apply(alpha.id,{type:"START_MATCH"});
-  apply(beta.id,{type:"CONCEDE"});
-  const archive=buildDisplayableReplayArchive(recording,state,1900000005000);
-  return {id:archive.replayId,bundle:encodeReplayTransport(buildProjectedReplayBundle(archive,beta.id))};
+  // Playwright's native ESM loader must not load the catalogue JSON or engine.
+  // Generate the real command recording using the project's existing TSX loader.
+  return cachedReplay??=JSON.parse(execFileSync(process.execPath,["--import","tsx",fileURLToPath(new URL("../fixtures/gameplay-replay.mts",import.meta.url))],{encoding:"utf8",maxBuffer:16*1024*1024})) as ReplayFixture;
 }
 async function mock(page:Page){
   const replay=replayFixture();
@@ -69,7 +55,7 @@ test("only the latest ten records are visible; mode tabs do not expand retention
   await expect(details).toHaveCount(0);
   await expect(page).toHaveURL(/\/profile\/records\?mode=casual$/);
 });
-test("the viewer has both recorded names and the same controls on every viewport",async({page})=>{
+test("replay viewer has both recorded names and the same controls on every viewport",async({page})=>{
   const replay=await mock(page);
   await page.goto("/profile/records/"+encodeURIComponent(replay.id)+"/replay?mode=casual");
   const viewer=page.getByRole("region",{name:"Replay viewer"});
@@ -106,12 +92,20 @@ test("replay transport settles on seeks and preserves paused state through viewp
   await expect(slider).toBeEnabled({timeout:30000});
   const last=await slider.getAttribute("max");
   expect(Number(last)).toBeGreaterThan(0);
-  await viewer.getByRole("button",{name:"First replay frame"}).click();
+  if(await slider.inputValue()!=="0")await viewer.getByRole("button",{name:"First replay frame"}).click();
   await expect(slider).toHaveValue("0");
+  const board=viewer.locator('[data-gameplay-surface="true"]');
+  await expect(board).toBeVisible();
+  const hand=viewer.locator('[data-zone-kind="hand"][data-zone-owner="player"] [data-hand-card-surface="true"]');
+  await slider.fill(String(replay.drawFrame));
+  await expect(hand).toHaveCount(replay.handAfterDraw);
+  await slider.fill(String(replay.energyFrame));
+  await expect(hand).toHaveCount(replay.handAfterEnergy);
+  await expect(viewer.locator('[data-zone-kind="energy"][data-zone-owner="player"] [data-card-id]').first()).toBeVisible();
   await viewer.getByRole("button",{name:"Last replay frame"}).click();
   await expect(slider).toHaveValue(last!);
   await expect(viewer.locator("[data-animation-owned=true]")).toHaveCount(0);
-  await viewer.getByRole("combobox",{name:"Playback speed"}).selectOption("4");
+  await viewer.getByRole("combobox",{name:"Playback speed"}).selectOption("0.5");
   await viewer.getByRole("button",{name:"First replay frame"}).click();
   await expect(slider).toHaveValue("0");
   const size=page.viewportSize()!;
@@ -122,12 +116,12 @@ test("replay transport settles on seeks and preserves paused state through viewp
   await page.setViewportSize(size);
   await viewer.getByRole("button",{name:"Play replay"}).click();
   await expect.poll(async()=>Number(await slider.inputValue()),{timeout:10000}).toBeGreaterThan(0);
-  // A short recording may already have reached the end; either state is legal.
-  const pause=viewer.getByRole("button",{name:"Pause replay"});
-  if(await pause.isVisible())await pause.click();
+  await viewer.getByRole("button",{name:"Pause replay"}).click();
   const stopped=await slider.inputValue();
   await expect(viewer.getByRole("button",{name:"Play replay"})).toBeVisible();
-  await viewer.getByRole("button",{name:"First replay frame"}).click({force:true});
+  await viewer.getByRole("combobox",{name:"Playback speed"}).selectOption("4");
+  await expect(slider).toHaveValue(stopped);
+  await viewer.getByRole("button",{name:"First replay frame"}).click();
   await expect(slider).toHaveValue("0");
   expect(Number(stopped)).toBeGreaterThan(0);
   await expect(viewer.locator("[data-animation-owned=true]")).toHaveCount(0);

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { STARTER_DECKS, type DeckRecord } from "../lib/data";
+import { STARTER_DECKS, makePlayer, type DeckRecord } from "../lib/data";
+import { tagLobbyPlayerDeck } from "../lib/lobby-config";
 import { createTrainingLobbyState, syncTrainingBotForLobby } from "../lib/training-lobby";
 import { archiveReplayRecording, compactReplayCommand, createReplayRecording, replayStateHash } from "../lib/engine/replay-codec";
 import { buildReplayFrames } from "../lib/engine/replay-playback";
@@ -86,14 +87,17 @@ test("the current Training lobby path starts a reconstructable replay when gamep
     recording.commands.push(compactReplayCommand(envelope));
     state = reduceMatch(state, envelope).state;
   };
-  apply("player-1", { type: "SET_LOBBY_READY", ready: true }, 1);
-  apply("player-1", { type: "START_MATCH" }, 2);
+  const deck={...STARTER_DECKS[0],format:"standard" as const};
+  const chosen=tagLobbyPlayerDeck(makePlayer("player-1","Player 1",deck),deck);
+  apply("player-1", { type: "UPDATE_LOBBY_DECK", player:chosen }, 1);
+  apply("player-1", { type: "SET_LOBBY_READY", ready: true }, 2);
+  apply("player-1", { type: "START_MATCH" }, 3);
 
   const metadata = (state as typeof state & { __engine?: Record<string, unknown> }).__engine;
   assert.equal("replay" in (metadata ?? {}), false);
   const archive = archiveReplayRecording(recording, state, 1_900_000_010_000);
   const playback = buildReplayFrames(archive);
-  assert.equal(playback.frames.length, 3);
+  assert.equal(playback.frames.length, 4);
   assert.equal(replayStateHash(playback.frames.at(-1)!.state), archive.finalStateHash);
 });
 

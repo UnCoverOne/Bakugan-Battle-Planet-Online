@@ -137,7 +137,7 @@ test("attached Baku-Gear is rendered beneath its Character slot and remains prev
     assert.equal(offsets[0],.18);
     assert.ok(offsets.every((offset,i)=>offset<=.420000001&&(i===0||offset>offsets[i-1])));
   }
-  assert.match(heldCoreCss, /\.characterCardSlot\s*\{[\s\S]*?grid-template-rows:\s*clamp\(1\.3rem,\s*2\.35vw,\s*2\.5rem\)\s+auto;/);
+  assert.match(heldCoreCss, /\.characterCardSlot\s*\{[^}]*grid-template-rows:\s*var\(--board-core-height\) var\(--board-card-height\) var\(--board-gear-reserve\)/);
 });
 
 test("Baku-Gear is a sibling layer inside the existing Character row", () => {

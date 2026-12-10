@@ -83,7 +83,8 @@ test("match engine-history download is exposed only to Administrators and uses t
     read("app/api/admin/route.ts"),
     read("lib/admin-engine-history-server.ts"),
   ]);
-  assert.match(menu, /administrator\s*&&\s*onDownloadLog/);
+  assert.match(menu, /const canDownload=administrator&&Boolean\(onDownloadLog\)/);
+  assert.match(menu, /\{canDownload&&<button[^>]*onClick=\{\(\)=>void download\(\)\}/);
   assert.match(menu, /Download Log/);
   assert.match(client, /accountIsAdministrator\(authUser\)/);
   assert.match(client, /section=match-engine-history/);

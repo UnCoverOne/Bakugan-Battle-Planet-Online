@@ -46,11 +46,12 @@ jobs:
       - name: Gameplay preview and communication regression tests
         if: always()
         run: npm run test:preview
-      - name: Full presentation and board regression tests
+      - name: Full animation regression tests
         if: always()
-        run: |
-          npm run test:gameplay-animation
-          node --import tsx --test tests/gameplay-card-presentation.test.ts
+        run: npm run test:gameplay-animation
+      - name: Board presentation and replay regression tests
+        if: always()
+        run: node --import tsx --test tests/gameplay-card-presentation.test.ts tests/replay-display.test.ts tests/training-rematch-ai-regressions.test.ts
       - name: Specialised decision regression tests
         if: always()
         run: npm run test:decisions
