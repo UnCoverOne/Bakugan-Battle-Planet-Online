@@ -72,7 +72,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const confirmAction=useConfirmation(),key=storageKey(accountId,data.canonical.id),id=useId();
   const [initial]=useState(()=>restoreLocal(data,key));
   const [draft,setDraft]=useState(initial.draft),[rules,setRules]=useState(initial.rules);
-  const [stale,setStale]=useState(initial.stale),[status,setStatus]=useState(initial.message),[saved,setSaved]=useState(serialize(initial.draft,initial.rules));
+  const [stale,setStale]=useState(initial.stale),[status,setStatus]=useState(initial.message),[saved,setSaved]=useState(initial.message.startsWith("Recovered the previous")?serialize(draftFor(data),ruleFor(data)):serialize(initial.draft,initial.rules));
   const [tab,setTab]=useState<Tab>("properties"),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [accuracy,setAccuracy]=useState(String(data.rolling?.rollAccuracy??"")),[doubleCore,setDoubleCore]=useState(String(data.rolling?.doubleCoreChance??""));
   const file=useRef<HTMLInputElement>(null);

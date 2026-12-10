@@ -59,7 +59,7 @@ test("replay viewer has both recorded names and the same controls on every viewp
   const replay=await mock(page);
   await page.goto("/profile/records/"+encodeURIComponent(replay.id)+"/replay?mode=casual");
   const viewer=page.getByRole("region",{name:"Replay viewer"});
-  const header=viewer.locator("header").filter({has:viewer.getByRole("button",{name:"Return to Match Records"})});
+  const header=viewer.locator("header").filter({has:page.getByRole("button",{name:"Return to Match Records"})});
   await expect(header.getByText("Recorded Alpha",{exact:true})).toBeVisible({timeout:30000});
   await expect(header.getByText("Recorded Beta",{exact:true})).toBeVisible();
   await expect(viewer.getByText("Different Viewer",{exact:true})).toHaveCount(0);

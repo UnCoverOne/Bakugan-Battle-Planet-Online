@@ -321,6 +321,6 @@ test("Replay genesis preserves configured roll values and decodes legacy default
 
 test("card editing is contextual and Ranked reuses the Compendium gallery",async()=>{
  const [compendium,editor,ranked,modal]=await Promise.all([read("components/routes/CompendiumScreen.tsx"),read("components/routes/AdministratorCardManagement.tsx"),read("components/routes/RankedRestrictionGallery.tsx"),read("components/routes/AdminModal.tsx")]);
- assert.match(compendium,/AdminCardEditor/);assert.match(editor,/Card Properties/);assert.doesNotMatch(editor,/administrator-panel-ranked/);
+ assert.match(compendium,/AdminCardEditor/);assert.match(editor,/label:"Properties"/);assert.match(editor,/label:"Printed Text"/);assert.match(editor,/label:"Rules"/);assert.doesNotMatch(editor,/Card record \(JSON\)/);assert.doesNotMatch(editor,/administrator-panel-ranked/);
  assert.match(ranked,/CardsGallery/);assert.match(ranked,/CompendiumPagination/);assert.match(modal,/showModal/);
 });

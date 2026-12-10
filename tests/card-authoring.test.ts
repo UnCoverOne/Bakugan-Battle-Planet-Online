@@ -116,7 +116,7 @@ test("expansion printings and duplicate BakuCore indicators retain identity",()=
   assert.deepEqual(normalizeCardDraft(card).coreTypes,["Fist","Fist"]);
 });
 test("manual authored rules survive export/import as an unreviewed candidate",()=>{
-  const card=cardDraftFromCatalogue(battleBrawlers.find(c=>/draw/i.test(c.effect))!);
+  const card=cardDraftFromCatalogue(battleBrawlers.find(c=>c.id==="bb-93")!);
   const generated=validateCardDraft(card,{baseCardId:card.id}).generatedDefinition!;
   const authored={play:structuredClone(generated.play),abilities:structuredClone(generated.abilities),provenance:{...generated.provenance,reviewed:true}};
   authored.abilities[0].instructions[0].effects=[{kind:"draw",amount:{kind:"sum",terms:[1,2]},playerScope:"controller"}];

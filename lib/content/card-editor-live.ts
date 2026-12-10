@@ -23,5 +23,6 @@ export function liveCardPatchErrors(value:unknown):string[]{
   return errors;
 }
 export function legacyCardFields(value:Record<string,unknown>,canonical:Record<string,unknown>):string[]{
-  return Object.keys(value).filter(key=>!(LIVE_CARD_FIELDS as readonly string[]).includes(key)&&!["id","catalogId","constructionIdentity"].includes(key)&&JSON.stringify(value[key])!==JSON.stringify(canonical[key])).sort();
+  const safe=safeLiveCardPatch(value);
+  return Object.keys(value).filter(key=>!Object.hasOwn(safe,key)&&!["id","catalogId","constructionIdentity"].includes(key)&&JSON.stringify(value[key])!==JSON.stringify(canonical[key])).sort();
 }

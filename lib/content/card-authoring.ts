@@ -13,6 +13,7 @@ import {
 import {
   CONTROLLED_CATALOGUE,
   CARD_SET_INFO,
+  type CardSetCode,
   cardSetCode,
   textFingerprint,
   type ControlledCardRecord,
@@ -83,12 +84,12 @@ export function cardDraftFromCatalogue(card: ControlledCardRecord): CardDraft {
   return clone(card) as CardDraft;
 }
 
-export function emptyCardDraft(number = 1): CardDraft {
+export function emptyCardDraft(number = 1,set:CardSetCode="BB",printingId?:string): CardDraft {
   const safeNumber = Number.isInteger(number) && number > 0 ? number : 1;
   const displayName = "Untitled Card";
   const effect = "";
   return {
-    id: `bb-${safeNumber}`,
+    id: printingId??set.toLowerCase()+"-"+safeNumber,
     number: safeNumber,
     name: displayName,
     displayName,
@@ -105,9 +106,9 @@ export function emptyCardDraft(number = 1): CardDraft {
     coreTypes: [],
     evolvesFrom: null,
     art: "/assets/cards/card-missing.svg",
-    source: "Card editor draft",
+    source: "Card authoring draft",
     hasProvidedScan: false,
-    slug: `untitled-card-${safeNumber}`,
+    slug: set.toLowerCase()+"-untitled-card-"+safeNumber,
   };
 }
 
@@ -159,7 +160,7 @@ export function normalizeCardDraft(value: unknown): CardDraft {
     hasProvidedScan: Boolean(candidate.hasProvidedScan),
     slug: typeof candidate.slug === "string" && candidate.slug.trim() ? candidate.slug.trim() : slugify(displayName),
     ...(typeof candidate.collectorNumber === "string" && candidate.collectorNumber ? { collectorNumber: candidate.collectorNumber } : {}),
-    ...(Number.isFinite(candidate.armorRating) ? { armorRating: Number(candidate.armorRating) } : {}),
+    ...(typeof candidate.armorRating==="number" ? { armorRating: candidate.armorRating } : {}),
     ...(typeof candidate.fusionPairId === "string" && candidate.fusionPairId ? { fusionPairId: candidate.fusionPairId } : {}),
     ...(candidate.fusionFace === "a" || candidate.fusionFace === "b" ? { fusionFace: candidate.fusionFace } : {}),
   };
@@ -206,13 +207,13 @@ export function validateCardDraft(
     issues.push(issue("error","CARD_ID_NUMBER_MISMATCH","id","Existing printing identities and collector numbers cannot be changed in the editor."));
   if(options.baseCardId&&!base)issues.push(issue("error","UNKNOWN_BASE","catalogue","The original printing is no longer available; review the draft in source control."));
   if(base&&draft.name===base.name&&draft.displayName===base.displayName&&draft.effect===base.effect)draft.constructionIdentity=base.constructionIdentity;
+  if (typeof draftInput.cost!=="number"&&draftInput.cost!=="X"||typeof draftInput.cost==="number"&&(!Number.isInteger(draftInput.cost)||draftInput.cost<0))issues.push(issue("error","COST_INVALID","cost","Energy cost must be a non-negative whole number or X."));
   if (!draft.name.trim()) issues.push(issue("error", "NAME_REQUIRED", "name", "Internal name is required."));
-  if (!draft.displayName.trim()) issues.push(issue("error", "DISPLAY_NAME_REQUIRED", "displayName", "Display name is required."));
+  if (typeof draftInput.displayName!=="string"||!draftInput.displayName.trim()) issues.push(issue("error", "DISPLAY_NAME_REQUIRED", "displayName", "Display name is required."));
   if (!draft.constructionIdentity.trim()) issues.push(issue("error", "CONSTRUCTION_IDENTITY_REQUIRED", "constructionIdentity", "Construction identity is required."));
   if (!FACTIONS.includes(draft.faction)) issues.push(issue("error", "FACTION_INVALID", "faction", "Choose a supported Battle Planet faction."));
   if (!draft.factions.length || !draft.factions.includes(draft.faction)) issues.push(issue("error", "PRIMARY_FACTION_MISSING", "factions", "The faction list must include the primary faction."));
   if (!CARD_TYPES.includes(draft.type)) issues.push(issue("error", "CARD_TYPE_INVALID", "type", "Choose a supported card type."));
-  if (draft.cost !== "X" && (!Number.isInteger(draft.cost) || draft.cost < 0)) issues.push(issue("error", "COST_INVALID", "cost", "Energy cost must be a non-negative integer or X."));
   if (!draft.rarity.trim()) issues.push(issue("error", "RARITY_REQUIRED", "rarity", "Rarity is required."));
   if (!Array.isArray(draft.mechanics)) issues.push(issue("error", "MECHANICS_INVALID", "mechanics", "Mechanics must be an array."));
   if (!Array.isArray(draft.coreTypes) || draft.coreTypes.some((core) => !CORE_TYPES.includes(core))) issues.push(issue("error", "CORE_TYPE_INVALID", "coreTypes", "Use only official BakuCore types."));

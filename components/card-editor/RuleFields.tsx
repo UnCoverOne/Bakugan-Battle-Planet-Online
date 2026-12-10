@@ -20,7 +20,8 @@ export function RuleField({schema,value,onChange,label,depth=0,disabled=false}:P
   const props={depth:depth+1,disabled};
   if(depth>32)return <div role="alert">This nested value exceeds the editor depth limit.</div>;
   if(node.kind==="union"){
-    const variants=ruleVariants(node),selected=selectRuleVariant(variants,value);
+    const variants=ruleVariants(node),match=selectRuleVariant(variants,value);
+    const selected=match<0&&value===null?variants.findIndex(option=>option.kind==="number"):match;
     const allLiterals=variants.every(option=>option.kind==="literal");
     return <div className={styles.group}>
       <Field label={allLiterals?label:label+" type"}>

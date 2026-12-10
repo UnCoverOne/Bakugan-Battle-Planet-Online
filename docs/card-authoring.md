@@ -1,64 +1,34 @@
-# Card authoring and validation
+# Card editing and authoring
 
-The card editor is a review workbench for the schema-controlled Battle Planet catalogue. It deliberately cannot write to production content from the browser.
+The Compendium is the single browser entry point for card editing. An authenticated Administrator selects a printing, including the displayed alternate printing or Fusion face, and chooses **Edit Card**. The former /tools/card-editor page redirects to the Compendium; its old component and styles are removed.
 
-## Browser editor
+## Editor workflow
 
-Open `/tools/card-editor` in a development or deployed build.
+- **Properties:** fixed printing identity, contextual printed characteristics, faction identity, independent BakuCore indicators, artwork and source metadata. The original scan remains visible.
+- **Printed Text:** canonical symbol insertion from the shared reference assets, rendered preview, token checks, advisory mechanic recognition and comparison with the authored rules. Regeneration is explicit and requires confirmation.
+- **Rules:** structured controls generated from the existing typed model for play permissions, costs, choices, abilities, triggers, instructions, conditions, actions, expressions and provenance. The duplicate instruction actions alias is derived from effects. No raw JSON editor or new rules language. Unknown model fields are flagged instead of discarded.
+- **Rolling:** audited live probabilities for applicable Character cards, with validation and reset to defaults. Existing matches retain their recorded thresholds.
 
-The editor provides:
+Drafts are saved per account and printing in browser storage, tied to the reviewed catalogue and rules fingerprint. A stale draft requires an explicit review or discard. Matching older single-card browser drafts can be recovered. Review bundles can be imported and exported without affecting the active game. The editor keeps generated suggestions separate from the authored definition; exported definitions always remain draft/unreviewed.
 
-- search and selection across all 374 controlled records;
-- editable identity, card characteristics, faction identity, BakuCore indicators, printed text, mechanics, and asset metadata;
-- local browser draft recovery;
-- live catalogue schema and uniqueness validation;
-- Character and Evo characteristic checks;
-- typed rule compilation preview;
-- generated source provenance marked as unreviewed;
-- JSON import and export;
-- a minimal catalogue patch showing changed fields;
-- a card-specific golden-test scaffold;
-- a complete review bundle fingerprinted against the current schema, catalogue, and rules versions.
+## Publication boundary
 
-The preview is an authoring visualization, not a replacement for the supplied card scan.
+Live card metadata writes are restricted to repository artwork paths, scan availability and source text. Server-side validation enforces the same allowlist; gameplay characteristics, printed rules text and authored rules are never written by the card-save endpoint. Rolling uses its existing dedicated audited endpoint. Older full-record overrides are not deleted by migration: unsafe fields are no longer applied to the active catalogue, are surfaced for export, and are preserved in the audit before a new metadata save or reset replaces the stored record. Review any existing legacy overrides before deploying this change.
 
-## Review bundle
+The Test Card action transfers the validated draft, scoped to the current account and browser tab, to the authenticated /game-screen-lab/card handoff. It does not execute drafts or modify active match storage. The separate gameplay testing project must implement an isolated execution adapter before running a draft. The existing screen lab remains independent.
 
-A bundle contains:
+## Command-line review and production workflow
 
-- editor, schema, catalogue, and rules version identifiers;
-- the selected base card ID, when replacing a record;
-- the normalized card draft;
-- an add or replace patch;
-- the generated draft rule definition;
-- validation errors, warnings, and review notices;
-- a golden-test template;
-- a deterministic fingerprint.
-
-Generated definitions have `implementationStatus: "draft"` and `provenance.reviewed: false`. A browser export can never satisfy the production content gate by itself.
-
-## Command-line tool
-
-Run the CLI through npm:
+The CLI and content gate remain the source-controlled authoring workflow. Numeric scaffold input still defaults to Battle Brawlers; set-qualified IDs are supported.
 
 ```bash
 npm run card:author -- export bb-93 fireball-authoring.json
-npm run card:author -- scaffold 375 new-card.json
+npm run card:author -- scaffold br-221-artulean-ultra draft.json
 npm run card:author -- validate fireball-authoring.json
 npm run card:author -- patch fireball-authoring.json
+npm run test:authoring
 ```
 
-`export` creates a review bundle from a controlled card. `scaffold` creates an unbound draft. `validate` runs the same browser-safe validations and returns a non-zero exit status for errors. `patch` prints the normalized changed fields.
+Review bundles retain base identity, changed and removed fields, generated and manually authored definitions, issues, provenance, fingerprint and golden-test scaffold. A valid structural definition is not proof of correct gameplay. Review against original scans and rules authorities, implement changes in source control, add behavioural tests, update the content lock, run all production gates and deploy a versioned revision. Canonical card data and the engine's reviewed rules remain authoritative.
 
-## Production workflow
-
-1. Export a review bundle from the browser or CLI.
-2. Review printed characteristics against the supplied workbook and scan.
-3. Review effect interpretation against the source authority hierarchy.
-4. Implement any bespoke typed rule behavior that cannot be generated safely.
-5. Apply the catalogue and rules changes in source control.
-6. Add the generated golden-test scaffold and real edge-case assertions.
-7. Run `npm run content:lock` and commit the updated lock.
-8. Run the physical-simulation and authoring quality gate, the full repository suite, lint, and the Cloudflare dry run.
-
-The production catalogue remains immutable at runtime. This prevents a local draft, imported JSON file, or compromised browser session from modifying live card definitions.
+The schema generator reads the engine's existing data-only type declarations; run node scripts/generate-rule-authoring-schema.mjs after changing those declarations. The authoring suite checks the generated schema is current, the retirement boundary, supported rule variants and live override safety.

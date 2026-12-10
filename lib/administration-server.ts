@@ -195,7 +195,8 @@ export async function resetBakuganRollingOverride(db: Database, catalogId: strin
 
 async function storedCardOverride(db:Database,catalogId:string){
   const row=await db.prepare("SELECT data_json FROM admin_resources WHERE resource_type='card' AND resource_id=? AND enabled=1").bind(catalogId).first<{data_json:string}>();
-  return row?parseJson<Record<string,unknown>>(row.data_json,{}):{};
+  const value=row?parseJson<unknown>(row.data_json,{}):{};
+  return value&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:{};
 }
 function cardMetadataFingerprint(card:GameCard){
   return textFingerprint(JSON.stringify(safeLiveCardPatch(card)));
