@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { gearOffsets } from "../components/game-screen-v2/boardZoneGeometry";
 import { isInspectedDeckPlayCardPlayable } from "../components/game-screen-v2/deckInspectionPresentation";
 
 const css = readFileSync(
@@ -128,7 +129,14 @@ test("attached Baku-Gear is rendered beneath its Character slot and remains prev
   assert.match(gameScreenCss,/\.bakuGearCard \{[^}]*var\(--gear-stagger\)[^}]*pointer-events:auto/);
   assert.doesNotMatch(bakuGearCss,/clip-path/);
   assert.match(gameScreenCss,/\.characterCardZone \{ z-index:2/);
-  assert.match(gameScreen, /"--gear-stagger":\s*`\$\{index \* 15\}%`/);
+  assert.match(gameScreen, /const offsets = gearOffsets\(gear.length\)/);
+  assert.match(gameScreen, /"--gear-stagger":\s*`calc\(var\(--board-card-width\) \* \$\{offsets\[index\]\}\)`/);
+  for(const count of [1,2,3,8,20]){
+    const offsets=gearOffsets(count);
+    assert.equal(offsets.length,count);
+    assert.equal(offsets[0],.18);
+    assert.ok(offsets.every((offset,i)=>offset<=.420000001&&(i===0||offset>offsets[i-1])));
+  }
   assert.match(heldCoreCss, /\.characterCardSlot\s*\{[\s\S]*?grid-template-rows:\s*clamp\(1\.3rem,\s*2\.35vw,\s*2\.5rem\)\s+auto;/);
 });
 

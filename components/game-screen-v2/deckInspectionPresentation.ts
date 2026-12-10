@@ -50,3 +50,12 @@ export function renderableDeckInspectionField(
   }
   return undefined;
 }
+
+/** Explain an optional one-card search without changing its legal choice schema. */
+export function deckSearchChoiceCopy(field: ChoiceField | undefined, selectedCount: number) {
+  if (!field || field.kind !== "deck-card" || field.minimum !== 0 || field.maximum !== 1 || field.required) return undefined;
+  return {
+    prompt: field.label + " You may finish the search without taking one.",
+    label: selectedCount > 0 ? "Take selected card" : "Finish search",
+  };
+}

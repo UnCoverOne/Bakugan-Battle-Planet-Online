@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {readFileSync} from "node:fs";
 import {meaningfulViewportChange} from "../components/game-screen-v2/animation/core/viewportStability";
 import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/animation/core/motionRuntime";
 function fixture(){
  let now=0,id=0;const frames=new Map<number,(time:number)=>void>();
- const driver:MotionDriver={now:()=>now,request:fn=>{frames.set(++id,fn);return id;},cancel:key=>{frames.delete(key);},timeout:()=>++id,clearTimeout:()=>{}};
- return {runtime:new MotionRuntime(driver),get pendingFrames(){return frames.size;},advance:(ms:number)=>{now+=ms;const callbacks=[...frames.values()];frames.clear();callbacks.forEach(fn=>fn(now));}};
+ const timers=new Map<number,{at:number;callback:()=>void}>();
+ const driver:MotionDriver={now:()=>now,request:fn=>{frames.set(++id,fn);return id;},cancel:key=>{frames.delete(key);},timeout:(callback,ms)=>{timers.set(++id,{at:now+ms,callback});return id;},clearTimeout:key=>{timers.delete(key);}};
+ return {runtime:new MotionRuntime(driver),get pendingFrames(){return frames.size;},get pendingTimers(){return timers.size;},advance:(ms:number)=>{now+=ms;const callbacks=[...frames.values()];frames.clear();callbacks.forEach(fn=>fn(now));},advanceWithoutFrames:(ms:number)=>{now+=ms;for(const [key,timer] of [...timers])if(timer.at<=now&&timers.delete(key))timer.callback();}};
 }
 test("queued presentation acquires resources only when active and releases on cancellation",()=>{
  const {runtime,advance}=fixture();const events:string[]=[];
@@ -79,4 +81,42 @@ test("a presentation created while Replay is paused does not advance until resum
  advance(150);assert.ok(progress.every(value=>value===0));assert.equal(settled.length,0);
  runtime.configure(1,false);advance(50);assert.equal(progress.at(-1),.5);
  advance(50);assert.deepEqual(settled,["complete"]);assert.equal(runtime.active,false);
+});
+
+test("card geometry listeners have symmetric ownership and no second viewport observer",()=>{
+ const provider=readFileSync(new URL("../components/game-screen-v2/animation/GameplayAnimationProvider.tsx",import.meta.url),"utf8");
+ for(const [target,event,handler,options] of [["window","pointerdown","pointer",",true"],["window","bbp-viewport-stable","stable",""],["document","visibilitychange","visibility",""]]){
+  assert.ok(provider.includes(target+'.addEventListener("'+event+'",'+handler+options+')'));
+  assert.ok(provider.includes(target+'.removeEventListener("'+event+'",'+handler+options+')'));
+ }
+ assert.doesNotMatch(provider,/(?:add|remove)EventListener\("(?:resize|orientationchange)"/);
+});
+test("watchdog settles a stalled frame clock and releases exact visibility and focus leases",()=>{
+ const f=fixture(),{runtime}=f;const attributes=new Map([["data-animation-owned","existing"]]);
+ const element={inert:false,getAttribute:(key:string)=>attributes.get(key)??null,setAttribute:(key:string,value:string)=>attributes.set(key,value),removeAttribute:(key:string)=>attributes.delete(key)};
+ const reasons:string[]=[];
+ runtime.schedule({id:"stalled",resource:"card",duration:100,blocking:true,focus:"strong",acquire:scope=>{scope.hide(element as unknown as Element);},onFrame:()=>{},onSettle:r=>reasons.push(r)});
+ assert.equal(element.inert,true);assert.equal(runtime.focusOpacity,.85);assert.equal(f.pendingTimers,1);
+ f.advanceWithoutFrames(300);
+ assert.deepEqual(reasons,["complete"]);assert.equal(element.inert,false);assert.equal(attributes.get("data-animation-owned"),"existing");assert.equal(runtime.focusOpacity,0);assert.equal(runtime.blocking,false);assert.equal(f.pendingFrames,0);assert.equal(f.pendingTimers,0);
+});
+test("repeated cancellation leaves no pending frames, watchdogs, focus or blockers",()=>{
+ const f=fixture(),{runtime}=f;let acquired=0,released=0,settled=0;
+ for(let i=0;i<100;i++){
+  runtime.schedule({id:"match-"+i,resource:"card",duration:100,blocking:true,focus:"strong",acquire:scope=>{acquired++;scope.own(()=>released++);},onFrame:()=>{},onSettle:()=>settled++});
+  runtime.schedule({id:"queued-"+i,resource:"card",policy:"sequential",duration:100,blocking:true,acquire:()=>{throw Error("queued work must not acquire");},onFrame:()=>{},onSettle:()=>settled++});
+  runtime.cancelAll();runtime.cancelAll();
+  assert.equal(runtime.active,false);assert.equal(runtime.blocking,false);assert.equal(runtime.focusOpacity,0);assert.equal(f.pendingFrames,0);assert.equal(f.pendingTimers,0);
+ }
+ assert.equal(acquired,100);assert.equal(released,100);assert.equal(settled,200);
+});
+test("changing playback speed preserves elapsed progress; pausing disarms frame and watchdog",()=>{
+ const f=fixture(),{runtime}=f;const progress:number[]=[];const reasons:string[]=[];
+ runtime.schedule({id:"speed",resource:"card",duration:1000,blocking:true,onFrame:p=>progress.push(p),onSettle:r=>reasons.push(r)});
+ f.advance(250);assert.equal(progress.at(-1),.25);
+ runtime.configure(2,false);f.advance(125);assert.equal(progress.at(-1),.5);
+ runtime.configure(2,true);assert.equal(f.pendingFrames,0);assert.equal(f.pendingTimers,0);
+ f.advance(2000);assert.equal(progress.at(-1),.5);
+ runtime.configure(.5,false);f.advance(500);assert.equal(progress.at(-1),.75);
+ f.advance(500);assert.deepEqual(reasons,["complete"]);assert.equal(runtime.blocking,false);
 });

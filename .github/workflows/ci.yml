@@ -46,6 +46,11 @@ jobs:
       - name: Gameplay preview and communication regression tests
         if: always()
         run: npm run test:preview
+      - name: Full presentation and board regression tests
+        if: always()
+        run: |
+          npm run test:gameplay-animation
+          node --import tsx --test tests/gameplay-card-presentation.test.ts
       - name: Specialised decision regression tests
         if: always()
         run: npm run test:decisions
@@ -80,3 +85,30 @@ jobs:
           # Override only this ephemeral local test checkout, never deployment configuration.
           sed -i 's/"compatibility_date": "2026-08-13"/"compatibility_date": "2026-05-22"/' wrangler.jsonc
           npm run test:visual -- tests/visual/control-center.spec.ts --project=laptop --workers=1 --retries=0
+
+  gameplay-replay-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Prepare local test database
+        run: npx wrangler d1 migrations apply DB --local
+      - name: Gameplay replay responsive browser contracts
+        run: |
+          sed -i 's/"compatibility_date": "2026-08-13"/"compatibility_date": "2026-05-22"/' wrangler.jsonc
+          npm run test:visual -- tests/visual/match-records.spec.ts --grep "replay.*viewport|replay transport" --workers=2 --retries=0
+      - name: Retain browser diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gameplay-replay-browser-report
+          path: |
+            playwright-report/visual
+            test-results/visual
+          if-no-files-found: ignore

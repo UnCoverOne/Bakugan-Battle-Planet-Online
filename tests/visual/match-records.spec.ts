@@ -95,3 +95,42 @@ test("legacy history links open playback rather than restoring the old history s
   await expect(page).toHaveURL(/\/profile\/records\/[^/]+\/replay$/);
   await expect(page.getByRole("region",{name:"Replay viewer"})).toBeVisible({timeout:15000});
 });
+
+test("replay transport settles on seeks and preserves paused state through viewport changes",async({page},testInfo)=>{
+  const errors:string[]=[];
+  page.on("pageerror",error=>errors.push(error.message));
+  const replay=await mock(page);
+  await page.goto("/profile/records/"+encodeURIComponent(replay.id)+"/replay?mode=casual");
+  const viewer=page.getByRole("region",{name:"Replay viewer"});
+  const slider=viewer.getByRole("slider",{name:"Replay position"});
+  await expect(slider).toBeEnabled({timeout:30000});
+  const last=await slider.getAttribute("max");
+  expect(Number(last)).toBeGreaterThan(0);
+  await viewer.getByRole("button",{name:"First replay frame"}).click();
+  await expect(slider).toHaveValue("0");
+  await viewer.getByRole("button",{name:"Last replay frame"}).click();
+  await expect(slider).toHaveValue(last!);
+  await expect(viewer.locator("[data-animation-owned=true]")).toHaveCount(0);
+  await viewer.getByRole("combobox",{name:"Playback speed"}).selectOption("4");
+  await viewer.getByRole("button",{name:"First replay frame"}).click();
+  await expect(slider).toHaveValue("0");
+  const size=page.viewportSize()!;
+  await page.setViewportSize({width:size.height,height:size.width});
+  await expect(viewer.getByRole("button",{name:"Play replay"})).toBeVisible();
+  await expect(slider).toHaveValue("0");
+  await expect(viewer.getByRole("button",{name:"Last replay frame"})).toBeVisible();
+  await page.setViewportSize(size);
+  await viewer.getByRole("button",{name:"Play replay"}).click();
+  await expect.poll(async()=>Number(await slider.inputValue()),{timeout:10000}).toBeGreaterThan(0);
+  // A short recording may already have reached the end; either state is legal.
+  const pause=viewer.getByRole("button",{name:"Pause replay"});
+  if(await pause.isVisible())await pause.click();
+  const stopped=await slider.inputValue();
+  await expect(viewer.getByRole("button",{name:"Play replay"})).toBeVisible();
+  await viewer.getByRole("button",{name:"First replay frame"}).click({force:true});
+  await expect(slider).toHaveValue("0");
+  expect(Number(stopped)).toBeGreaterThan(0);
+  await expect(viewer.locator("[data-animation-owned=true]")).toHaveCount(0);
+  await testInfo.attach("replay-"+testInfo.project.name,{body:await page.screenshot(),contentType:"image/png"});
+  expect(errors).toEqual([]);
+});

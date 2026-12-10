@@ -4,7 +4,7 @@ import test from "node:test";
 const read=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("the local main deck remains an accessible Draw action only while legal",()=>{
   const client=read("components/game-screen-v2/GameplayClient.tsx"),screen=read("components/game-screen-v2/GameScreen.tsx");
-  assert.match(client,/onDrawCard=\{completed\|\|rollPresentationPending\|\|commandPending\|\|dragActive/);
+  assert.match(client,/onDrawCard=\{completed\|\|placementLocked\|\|rollPresentationPending\|\|commandPending\|\|dragActive\|\|choiceBlocked \? undefined : drawCard\}/);
   assert.match(screen,/playerCanDrawTurnCard\(match, localPlayerId, drawClock\)/);
   assert.match(screen,/data-draw-available=\{canDrawDeck \? "true" : undefined\}/);
 });

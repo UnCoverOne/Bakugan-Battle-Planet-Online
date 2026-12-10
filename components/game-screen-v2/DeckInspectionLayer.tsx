@@ -10,6 +10,7 @@ import {validateChoices,type ChoiceOption} from "../../lib/rules/choices";
 import { readMatchStore, useMatchSelector } from "./matchStore";
 import {CardZoneBrowser} from "./CardZoneBrowser";
 import {
+  deckSearchChoiceCopy,
   isFullDeckSearchField,
   isInspectedDeckPlayCardPlayable,
   renderableDeckInspectionField,
@@ -98,14 +99,16 @@ export function DeckInspectionLayer({submit:submitCommand,commandPending}:{submi
     catch(cause){if(readMatchStore().match?.pendingChoice?.id===pending.id)setError(cause instanceof Error?cause.message:"The deck choice could not be completed.");setBusy(false);}
     finally{submitting.current=false;}
   };
-  const label=deckField.orderRemainder&&!orderStep?"Next":inspectedDeckPlay?"Play":selectionField||allowReorder?"Confirm":"Continue";
+  const searchCopy=searchMode&&!confirmationField&&!deckField.orderRemainder?deckSearchChoiceCopy(selectionField,selectedIds.length):undefined;
+  const label=deckField.orderRemainder&&!orderStep?"Next":inspectedDeckPlay?"Play":searchCopy?.label??(selectionField||allowReorder?"Confirm":"Continue");
+  const prompt=orderStep?"Order the remaining cards.":searchCopy?.prompt??selectionField?.label??deckField.label;
   return <>
-    {isChooser&&<DeckDecisionHud revision={JSON.stringify([match.version,busy,error,orderStep,orderedIds,answers,canConfirm,allowSkip,selectionActive,label])} session={{id:choiceIdentity,matchId:match.id,playerId,prompt:orderStep?"Order the remaining cards.":selectionField?.label??deckField.label,sourceName:pending.schema.sourceName,sourceId:pending.schema.sourceId,sourceEffectId:pending.pendingEffectId,presentation:"deck-browser",targetKind:selectionActive?"deck-card":undefined,selectedIds,canBack:orderStep,back:()=>setOrderStep(false),canCancel:false,canConfirm,confirmLabel:label,canDecline:false,secondary:allowSkip?()=>void submit(false):undefined,secondaryLabel:"Skip",busy,error,confirm:()=>void submit(true),cancel:()=>undefined,clearError:()=>setError("")}}/>}
+    {isChooser&&<DeckDecisionHud revision={JSON.stringify([match.version,busy,error,orderStep,orderedIds,answers,canConfirm,allowSkip,selectionActive,label,prompt])} session={{id:choiceIdentity,matchId:match.id,playerId,prompt,sourceName:pending.schema.sourceName,sourceId:pending.schema.sourceId,sourceEffectId:pending.pendingEffectId,presentation:"deck-browser",targetKind:selectionActive?"deck-card":undefined,selectedIds,canBack:orderStep,back:()=>setOrderStep(false),canCancel:false,canConfirm,confirmLabel:label,canDecline:false,secondary:allowSkip?()=>void submit(false):undefined,secondaryLabel:"Skip",busy,error,confirm:()=>void submit(true),cancel:()=>undefined,clearError:()=>setError("")}}/>}
     {isChooser&&selectionActive&&selectionField&&<TargetingLayer session={{id:choiceIdentity,field:selectionField,selected:selectedIds,sourceId:pending.schema.sourceId,sourceEffectId:pending.pendingEffectId,busy,toggle:id=>setAnswers(current=>toggleChoice(current,selectionField,id))}}/>}
     <CardZoneBrowser zone="deck" owner={owner===playerId?"player":"opponent"} targeting={isChooser&&selectionActive}
       cards={visible.flatMap(o=>o.card?[o.card]:[])}
       visibility={mode==="reveal"?"public":"private"} observer={!isChooser} hudControlled={isChooser} busy={busy}
-      selection={isChooser&&selectionActive&&selectionField?{selected:selectedIds,eligible:eligibleIds,minimum:selectionField.minimum,maximum:selectionField.maximum,instruction:selectionField.label}:undefined}
+      selection={isChooser&&selectionActive&&selectionField?{selected:selectedIds,eligible:eligibleIds,minimum:selectionField.minimum,maximum:selectionField.maximum,instruction:searchCopy?.prompt??selectionField.label}:undefined}
       showPositions={!searchMode&&!directSelection&&!deckField.orderRemainder}
       order={allowReorder&&isChooser&&(!deckField.orderRemainder||orderStep)?{destination:deckField.deckDestination??"top",move:(id,targetId)=>setOrderedIds(current=>moveDecisionId(current,id,targetId)),reset:()=>setOrderedIds([...deckOptionIds])}:undefined}
       />

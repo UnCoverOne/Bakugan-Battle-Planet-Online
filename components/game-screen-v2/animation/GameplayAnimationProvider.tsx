@@ -129,9 +129,9 @@ function CardMovementLayer({match,playerId,mode,reduced,portalRoot,origins}:Omit
     window.addEventListener("bbp-viewport-stable",stable);
     document.addEventListener("visibilitychange",visibility);
     return()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();clearOrigins();
-      window.removeEventListener("pointerdown",pointer,true);window.removeEventListener("resize",resize);
-      window.removeEventListener("orientationchange",resize);window.removeEventListener("bbp-viewport-stable",refresh);
-      window.visualViewport?.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility);};
+      window.removeEventListener("pointerdown",pointer,true);
+      window.removeEventListener("bbp-viewport-stable",stable);
+      document.removeEventListener("visibilitychange",visibility);};
   },[runtime,origins,portalRoot]);
   if(!frames.length||typeof document==="undefined")return null;
   return createPortal(<div className={styles.layer} data-gameplay-animation-layer={mode} aria-hidden="true">
