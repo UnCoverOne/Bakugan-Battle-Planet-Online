@@ -1,4 +1,4 @@
-import { textFingerprint } from "../content/catalogue";
+import { CONTROLLED_CATALOGUE, textFingerprint } from "../content/catalogue";
 import { CARD_CATALOGUE_VERSION, RULES_PROFILE_VERSION } from "../content/versions";
 import { CARDS, CARD_BY_ID } from "../data";
 import type { GameCard } from "../game";
@@ -300,6 +300,13 @@ function definitionForCard(card: GameCard, useReviewedNormalizations = true): Ru
     provenance: provenanceForDefinition(card, normalized.abilities),
     goldenTestIds: [`card-golden:${ruleCardId(card)}`],
   };
+}
+
+/** Authoring reference is compiled from the locked printing, not mutable database overrides. */
+export function reviewedRuleDefinitionForAuthoring(catalogId:string):RuleDefinition {
+  const record=CONTROLLED_CATALOGUE.find(card=>card.id===catalogId);
+  if(!record)throw new Error("Unknown canonical printing: "+catalogId);
+  return definitionForCard({...structuredClone(record),catalogId,id:catalogId});
 }
 
 export function authorRuleDefinitionForCard(
