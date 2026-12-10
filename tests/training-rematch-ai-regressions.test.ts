@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { STARTER_DECKS, makePlayer, type DeckRecord } from "../lib/data";
-import { tagLobbyPlayerDeck } from "../lib/lobby-config";
+import { playerHasChosenLobbyDeck, tagLobbyPlayerDeck } from "../lib/lobby-config";
 import { createTrainingLobbyState, syncTrainingBotForLobby } from "../lib/training-lobby";
 import { archiveReplayRecording, compactReplayCommand, createReplayRecording, replayStateHash } from "../lib/engine/replay-codec";
 import { buildReplayFrames } from "../lib/engine/replay-playback";
+import { buildDisplayableReplayArchive } from "../lib/replay-finalization";
 import { reduceMatch } from "../lib/engine/reducer";
 import type { CommandEnvelope, GameCommand } from "../lib/engine/types";
 import {
@@ -98,7 +99,12 @@ test("the current Training lobby path starts a reconstructable replay when gamep
   const archive = archiveReplayRecording(recording, state, 1_900_000_010_000);
   const playback = buildReplayFrames(archive);
   assert.equal(playback.frames.length, 4);
+  assert.equal(playerHasChosenLobbyDeck(playback.frames[0].state.players[0]),false);
+  assert.equal(playerHasChosenLobbyDeck(playback.frames[1].state.players[0]),true);
   assert.equal(replayStateHash(playback.frames.at(-1)!.state), archive.finalStateHash);
+  const frozen=buildDisplayableReplayArchive(recording,state,1_900_000_010_000);
+  assert.equal(frozen.recording.commands.length,3,"a valid journal must not fall back to a single final frame");
+  assert.equal(buildReplayFrames(frozen).frames.length,4);
 });
 
 test("Training AI gateway journals Worker failures and falls straight back to deterministic recovery", async () => {

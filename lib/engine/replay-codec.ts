@@ -105,6 +105,7 @@ export function compactReplayPlayer(player: PlayerState): CompactPlayerState {
     avatar?: string;
     lobbyDeckFormat?: "standard" | "singleton" | "competitive";
     lobbyDeckName?: string;
+    lobbyDeckChosen?: boolean;
   };
   const avatar = configured.avatar;
   return {
@@ -112,7 +113,8 @@ export function compactReplayPlayer(player: PlayerState): CompactPlayerState {
     n: player.name,
     ...(avatar ? { a: avatar } : {}),
     ...(configured.lobbyDeckFormat ? { lf: configured.lobbyDeckFormat } : {}),
-    ...(configured.lobbyDeckName ? { ln: configured.lobbyDeckName } : {}),
+    ...(configured.lobbyDeckName !== undefined ? { ln: configured.lobbyDeckName } : {}),
+    ...(typeof configured.lobbyDeckChosen === "boolean" ? { lc: configured.lobbyDeckChosen ? 1 as const : 0 as const } : {}),
     b: player.bakugan.map(compactBakugan),
     c: player.cores.map(compactCore),
     d: player.deckCards.map(compactCard),
@@ -138,6 +140,7 @@ export function expandReplayPlayer(player: CompactPlayerState): PlayerState {
     avatar?: string;
     lobbyDeckFormat?: "standard" | "singleton" | "competitive";
     lobbyDeckName?: string;
+    lobbyDeckChosen?: boolean;
   } = {
     id: player.id,
     name: player.n,
@@ -162,7 +165,8 @@ export function expandReplayPlayer(player: CompactPlayerState): PlayerState {
   };
   if (player.a) expanded.avatar = player.a;
   if (player.lf) expanded.lobbyDeckFormat = player.lf;
-  if (player.ln) expanded.lobbyDeckName = player.ln;
+  if (player.ln !== undefined) expanded.lobbyDeckName = player.ln;
+  if (player.lc === 0 || player.lc === 1) expanded.lobbyDeckChosen = player.lc === 1;
   return expanded;
 }
 

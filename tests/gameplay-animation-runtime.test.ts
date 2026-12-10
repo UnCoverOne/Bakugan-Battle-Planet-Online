@@ -65,7 +65,7 @@ test("projected movement events supply redacted origins but never supply artwork
   before.players[1].deckCards=[];after.players[1].deckCards=[];
   before.players[1].hand=[{...card("hidden-hand-0"),catalogId:"hidden"}];
   after.players[1].hand=[];after.players[1].discard=[card("public")];
-  const event={gameId:"match",type:"CARD_MOVED",payload:{cardId:"public",ownerId:"remote",from:"hand",to:"discard",art:"secret"}} as import("../lib/engine/projection").PublicGameEvent;
+  const event:import("../lib/engine/projection").PublicGameEvent={gameId:"match",commandId:"test-command",sequence:1,type:"CARD_MOVED",actorId:"remote",payload:{cardId:"public",ownerId:"remote",from:"hand",to:"discard",art:"secret"},engineVersion:"test",rulesVersion:"test",cardCatalogueVersion:"test",digitalAdaptationVersion:"test",contentSchemaVersion:3,createdAt:0};
   const move=cardMovements(before,after,"local",[event])[0];
   assert.equal(move.from.zone,"hand");assert.equal(move.from.index,0);assert.equal(move.sourceFace,null);assert.equal(move.destinationFace?.art,"/assets/cards/public.png");
 });

@@ -59,7 +59,7 @@ test("global settings supersede page and match-only interfaces",async()=>{
   assert.doesNotMatch(game,/settingsOpen \?|Automatic Draw|Game Sounds|settingsTab/);
   assert.doesNotMatch(client,/updatePreference|writeGameSettings|readSettings\(\)/);
   assert.doesNotMatch(store,/export function publishSettings/);
-  assert.match(store,/if \(preferencesPrimed\) persisted\.settings = snapshot\.settings/);
+  assert.match(store,/settings:preferencesPrimed\?snapshot\.settings:persisted\.settings/);
   assert.match(runtime,/primeMatchStore\(\{[\s\S]*settings,/);
   assert.match(log,/eventLogFilter\(state\.settings\.logDetail\)/);
   assert.match(route,/redirect\("\/\?settings=1"\)/);

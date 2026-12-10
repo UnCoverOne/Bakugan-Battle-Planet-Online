@@ -35,10 +35,11 @@ export function createSeatStatePatch(
 
 export function applyStatePatch<T extends Record<string, unknown>>(state: T, patch: readonly StatePatchOperation[]): T {
   const next = structuredClone(state);
+  const fields: Record<string, unknown> = next;
   for (const operation of patch) {
     const key = operation.path.slice(1);
-    if (operation.op === "remove") delete next[key];
-    else next[key] = structuredClone(operation.value);
+    if (operation.op === "remove") delete fields[key];
+    else fields[key] = structuredClone(operation.value);
   }
   return next;
 }

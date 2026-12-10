@@ -64,7 +64,7 @@ test("spectator header derives both names and final scores from recorded state a
   const draw=[{...frames[0],state:{...frames[0].state,winner:undefined,series:{a:1,b:1}}}] as unknown as ReplayFrame[];
   assert.equal(replayParticipants(draw,"a").first.winner,false);
   assert.equal(replayParticipants(draw,"a").second.winner,false);
-  const partial=[{...frames[0],state:{...frames[0].state,phase:"brawl"}}] as ReplayFrame[];
+  const partial=[{...frames[0],state:{...frames[0].state,phase:"power"}}] as ReplayFrame[];
   assert.equal(replayParticipants(partial,"a").first.score,"—");
   assert.equal(replayParticipants([],undefined).first.name,"Unknown Brawler");
 });

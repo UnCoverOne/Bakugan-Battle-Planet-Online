@@ -41,6 +41,8 @@ export type CompactPlayerState = {
   /** Lobby deck format/name are mutable player state, not catalogue data. */
   lf?: "standard" | "singleton" | "competitive";
   ln?: string;
+  /** Explicit deck selection, including an unconfirmed temporary lobby deck. Absent in older archives. */
+  lc?: 0 | 1;
   b: CompactBakuganInstance[];
   c: CompactCoreInstance[];
   d: CompactCardInstance[];

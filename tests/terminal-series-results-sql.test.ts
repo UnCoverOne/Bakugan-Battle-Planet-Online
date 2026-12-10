@@ -8,7 +8,7 @@ function fixture(){
   const db=new DatabaseSync(":memory:");
   db.exec(migration("0001_initial.sql"));
   db.exec(`CREATE TABLE match_seats(code TEXT,player_id TEXT,capability_hash TEXT,capability_version INTEGER,controller_id TEXT,PRIMARY KEY(code,player_id));
-    CREATE TABLE match_seat_accounts(match_code TEXT,player_id TEXT,user_id TEXT);
+    CREATE TABLE match_seat_accounts(code TEXT,player_id TEXT,user_id TEXT,created_at INTEGER,PRIMARY KEY(code,player_id));
     CREATE TABLE admin_resources(resource_type TEXT,resource_id TEXT,data_json TEXT);`);
   for(const name of ["0016_lobby_sessions.sql","0018_lobby_series_bridge.sql","0019_lobby_preparation.sql","0024_terminal_series_results.sql"])db.exec(migration(name));
   return db;

@@ -83,7 +83,7 @@ export function buildFrozenReplayPlayback(
     schemaVersion: 1,
     initialFrame,
     steps,
-    markers: structuredClone(markers),
+    markers: structuredClone([...markers]),
     finalStateHash: replayStateHash(frozenFrames.at(-1)!.state),
   };
 }

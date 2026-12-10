@@ -7,12 +7,12 @@ export const DIGITAL_ADAPTATION_VERSION = PHYSICAL_SIMULATION_VERSION;
 export const CONTENT_SCHEMA_VERSION = 3 as const;
 
 export type GameVersionProfile = {
-  applicationVersion: typeof APPLICATION_VERSION;
-  engineVersion: typeof GAME_ENGINE_VERSION;
-  rulesVersion: typeof RULES_PROFILE_VERSION;
-  cardCatalogueVersion: typeof CARD_CATALOGUE_VERSION;
-  digitalAdaptationVersion: typeof DIGITAL_ADAPTATION_VERSION;
-  contentSchemaVersion: typeof CONTENT_SCHEMA_VERSION;
+  applicationVersion: string;
+  engineVersion: string;
+  rulesVersion: string;
+  cardCatalogueVersion: string;
+  digitalAdaptationVersion: string;
+  contentSchemaVersion: number;
 };
 
 export const CURRENT_GAME_VERSION_PROFILE: GameVersionProfile = Object.freeze({

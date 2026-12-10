@@ -16,9 +16,16 @@ export function useRecordReplayAvailability(userId:string|undefined,records:read
     if(!userId||!ids.length)return;
     const controller=new AbortController();
     fetch("/api/replays",{cache:"no-store",credentials:"same-origin",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)])}).then(async response=>{
-      const data=await response.json();
-      if(!response.ok||!Array.isArray(data.records))throw Error("Replay status unavailable");
-      if(!controller.signal.aborted)setServer({key:serverScope,ids:new Set<string>(data.records.map((r:MatchResultRecord)=>r.replayId??r.id))});
+      const data:unknown=await response.json();
+      if(!response.ok||!data||typeof data!=="object"||!("records" in data)||!Array.isArray(data.records))throw Error("Replay status unavailable");
+      const available=new Set<string>();
+      for(const record of data.records){
+        if(!record||typeof record!=="object")throw Error("Invalid replay status");
+        const id=record.replayId??record.id;
+        if(typeof id!=="string"||!id)throw Error("Invalid replay status");
+        available.add(id);
+      }
+      if(!controller.signal.aborted)setServer({key:serverScope,ids:available});
     }).catch(()=>{if(!controller.signal.aborted)setServer({key:serverScope,ids:null});});
     return()=>controller.abort();
   },[userId,serverKey,serverScope]);
