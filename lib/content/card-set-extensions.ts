@@ -70,7 +70,7 @@ function slugify(value: string) {
   return value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 }
 
-function mechanicsFor(effect: string) {
+export function mechanicsFor(effect: string) {
   const mechanics = new Set<string>();
   const checks: Array<[RegExp, string]> = [
     [/[+-]\d+\s*\[B\]/i, "B-Power"],
