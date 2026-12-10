@@ -51,7 +51,7 @@ jobs:
         run: npm run test:gameplay-animation
       - name: Board presentation and replay regression tests
         if: always()
-        run: node --import tsx --test tests/gameplay-card-presentation.test.ts tests/replay-display.test.ts tests/training-rematch-ai-regressions.test.ts
+        run: node --import tsx --test tests/gameplay-card-presentation.test.ts tests/replay-archive.test.ts tests/replay-display.test.ts tests/training-rematch-ai-regressions.test.ts tests/terminal-series-results-sql.test.ts
       - name: Specialised decision regression tests
         if: always()
         run: npm run test:decisions

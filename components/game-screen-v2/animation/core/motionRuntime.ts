@@ -15,6 +15,7 @@ export class MotionRuntime{
   private readonly scheduler=new AnimationScheduler<MotionTask>();
   private frame:number|null=null;
   private watchdog:number|null=null;
+  private watchdogAt=Infinity;
   private paused=false;
   private rate=1;
   private heard=new Set<string>();
@@ -43,7 +44,7 @@ export class MotionRuntime{
   subscribe(listener:()=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener);};}
   private changed(){if(!this.mutation)this.publish();}
   private publish(){for(const listener of [...this.listeners]){try{listener();}catch{/* retired observer */}}}
-  private stop(){if(this.frame!==null)this.driver.cancel(this.frame);if(this.watchdog!==null)this.driver.clearTimeout(this.watchdog);this.frame=this.watchdog=null;}
+  private stop(){if(this.frame!==null)this.driver.cancel(this.frame);if(this.watchdog!==null)this.driver.clearTimeout(this.watchdog);this.frame=this.watchdog=null;this.watchdogAt=Infinity;}
   private update(fn:()=>void){
     this.mutation++;
     try{fn();}
@@ -67,9 +68,15 @@ export class MotionRuntime{
   }
   private tick=(now:number)=>{this.frame=null;this.update(()=>{this.scheduler.advance(now);this.draw();});};
   private arm(){
-    this.stop();if(!this.scheduler.hasTimedWork||this.paused)return;
-    this.frame=this.driver.request(this.tick);
-    this.watchdog=this.driver.timeout(()=>{this.watchdog=null;this.update(()=>{this.scheduler.advance(this.driver.now());this.draw();});},Math.ceil(this.scheduler.remainingMs+180));
+    if(!this.scheduler.hasTimedWork||this.paused){this.stop();return;}
+    if(this.frame===null)this.frame=this.driver.request(this.tick);
+    // Keep an existing watchdog when it will wake no later than necessary.
+    // A regular animation frame should not allocate and cancel another timer.
+    const delay=Math.ceil(this.scheduler.remainingMs+180),deadline=this.driver.now()+delay;
+    if(this.watchdog!==null&&this.watchdogAt<=deadline+2)return;
+    if(this.watchdog!==null)this.driver.clearTimeout(this.watchdog);
+    this.watchdogAt=deadline;
+    this.watchdog=this.driver.timeout(()=>{this.watchdog=null;this.watchdogAt=Infinity;this.update(()=>{this.scheduler.advance(this.driver.now());this.draw();});},delay);
   }
   configure(rate:number,paused:boolean){this.update(()=>{const now=this.driver.now(),nextRate=playbackRate(rate);if(paused||nextRate!==this.rate)this.stopAudio();this.scheduler.setRate(nextRate,now);this.scheduler.setPaused(paused,now);this.rate=nextRate;this.paused=paused;this.draw();});}
   schedule(task:MotionTask):PresentationCancel{

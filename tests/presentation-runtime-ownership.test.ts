@@ -4,10 +4,10 @@ import {readFileSync} from "node:fs";
 import {meaningfulViewportChange} from "../components/game-screen-v2/animation/core/viewportStability";
 import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/animation/core/motionRuntime";
 function fixture(){
- let now=0,id=0;const frames=new Map<number,(time:number)=>void>();
+ let now=0,id=0,watchdogRequests=0;const frames=new Map<number,(time:number)=>void>();
  const timers=new Map<number,{at:number;callback:()=>void}>();
- const driver:MotionDriver={now:()=>now,request:fn=>{frames.set(++id,fn);return id;},cancel:key=>{frames.delete(key);},timeout:(callback,ms)=>{timers.set(++id,{at:now+ms,callback});return id;},clearTimeout:key=>{timers.delete(key);}};
- return {runtime:new MotionRuntime(driver),get pendingFrames(){return frames.size;},get pendingTimers(){return timers.size;},advance:(ms:number)=>{now+=ms;const callbacks=[...frames.values()];frames.clear();callbacks.forEach(fn=>fn(now));},advanceWithoutFrames:(ms:number)=>{now+=ms;for(const [key,timer] of [...timers])if(timer.at<=now&&timers.delete(key))timer.callback();}};
+ const driver:MotionDriver={now:()=>now,request:fn=>{frames.set(++id,fn);return id;},cancel:key=>{frames.delete(key);},timeout:(callback,ms)=>{watchdogRequests++;timers.set(++id,{at:now+ms,callback});return id;},clearTimeout:key=>{timers.delete(key);}};
+ return {runtime:new MotionRuntime(driver),get pendingFrames(){return frames.size;},get pendingTimers(){return timers.size;},get watchdogRequests(){return watchdogRequests;},advance:(ms:number)=>{now+=ms;const callbacks=[...frames.values()];frames.clear();callbacks.forEach(fn=>fn(now));},advanceWithoutFrames:(ms:number)=>{now+=ms;for(const [key,timer] of [...timers])if(timer.at<=now&&timers.delete(key))timer.callback();}};
 }
 test("queued presentation acquires resources only when active and releases on cancellation",()=>{
  const {runtime,advance}=fixture();const events:string[]=[];
@@ -119,4 +119,13 @@ test("changing playback speed preserves elapsed progress; pausing disarms frame 
  f.advance(2000);assert.equal(progress.at(-1),.5);
  runtime.configure(.5,false);f.advance(500);assert.equal(progress.at(-1),.75);
  f.advance(500);assert.deepEqual(reasons,["complete"]);assert.equal(runtime.blocking,false);
+});
+
+test("regular frames reuse a watchdog and a faster rate brings its deadline forward",()=>{
+ const f=fixture(),{runtime}=f;
+ runtime.schedule({id:"long",resource:"card",duration:1000,blocking:true,onFrame:()=>{}});
+ for(let i=0;i<20;i++)f.advance(16);
+ assert.equal(f.watchdogRequests,1);assert.equal(f.pendingTimers,1);assert.equal(f.pendingFrames,1);
+ runtime.configure(2,false);assert.equal(f.watchdogRequests,2);
+ f.advanceWithoutFrames(600);assert.equal(runtime.active,false);assert.equal(runtime.blocking,false);assert.equal(f.pendingTimers,0);assert.equal(f.pendingFrames,0);
 });

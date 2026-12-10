@@ -29,8 +29,15 @@ export class AudioMixer{
  private unlockListeners=new Set<()=>void>();
  private ui=Symbol("interface");
  constructor(settings:unknown,private readonly createContext:()=>AudioContext|null=browserContext){this.mix=audioMix(settings);}
+ private releaseGraph(graph:Graph){
+   for(const node of [...Object.values(graph.buses),graph.limiter,graph.master]){try{node.disconnect();}catch{/* already disconnected */}}
+   if(graph.context.state!=="closed")void graph.context.close().catch(()=>{});
+ }
  graph():Graph|null{
-   if(this.value?.context.state==="closed")this.value=null;
+   if(this.value?.context.state==="closed"){
+     for(const voice of [...this.voices])voice.stop();
+     this.releaseGraph(this.value);this.value=null;
+   }
    if(this.value)return this.value;
    let context:AudioContext|null=null;
    try{
@@ -45,7 +52,7 @@ export class AudioMixer{
  configure(settings:unknown){
    this.mix=audioMix(settings);
    const graph=this.value;
-   if(graph){const now=graph.context.currentTime;
+   if(graph&&graph.context.state!=="closed"){const now=graph.context.currentTime;
      const apply=(gain:GainNode,value:number)=>{gain.gain.cancelScheduledValues(now);gain.gain.setTargetAtTime(value,now,.015);};
      apply(graph.master,this.mix.master);for(const bus of buses)apply(graph.buses[bus],this.mix[bus]);
    }
@@ -126,6 +133,6 @@ export class AudioMixer{
  dispose(){
    for(const voice of [...this.voices])voice.stop();
    const graph=this.value;this.value=null;this.unlocked=false;this.hidden=false;this.unlockListeners.clear();
-   if(graph){for(const bus of buses)graph.buses[bus].disconnect();graph.limiter.disconnect();graph.master.disconnect();if(graph.context.state!=="closed")void graph.context.close().catch(()=>{});}
+   if(graph)this.releaseGraph(graph);
  }
 }

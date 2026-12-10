@@ -102,3 +102,13 @@ test("mobile background suspension belongs to the mixer and visible resume canno
  mixer.setHidden(false);await Promise.resolve();assert.equal(fake.context.state,"running");assert.equal(mixer.voiceCount,0);
  mixer.dispose();
 });
+
+test("externally closed audio context releases stale voices before recreating the graph",async()=>{
+ const first=fakeContext(),second=fakeContext();let count=0;
+ const mixer=new AudioMixer({},()=>++count===1?first.context:second.context),scope=mixer.createScope();
+ mixer.unlock();scope.play("draw","old",1);assert.equal(mixer.voiceCount,1);
+ await first.context.close();mixer.unlock();
+ assert.equal(count,2);assert.equal(mixer.voiceCount,0);assert.ok(first.stopped>0);
+ scope.play("draw","new",1);assert.equal(mixer.voiceCount,1);
+ mixer.dispose();assert.equal(mixer.voiceCount,0);assert.equal(second.closed,1);
+});
