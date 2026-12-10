@@ -1,0 +1,17 @@
+.group,.object,.list,.field,.entryBody{display:grid;align-content:start;gap:12px;min-width:0}
+.object{margin:0;padding:12px;border:1px solid var(--bb-border);min-inline-size:0}
+.object legend{font-weight:600;color:var(--bb-text);padding:0 6px}
+.field{position:relative;padding:2px 0}
+.removeField{justify-self:end}
+.literal{display:flex;justify-content:space-between;gap:12px;color:var(--bb-muted);font-size:.875rem;overflow-wrap:anywhere}
+.literal strong{color:var(--bb-text);font-weight:500}
+.check{display:flex;align-items:center;gap:8px;min-height:44px}
+.check input{width:18px;height:18px;flex:none}
+.listHeader,.listActions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.listActions{justify-content:flex-end}
+.entry{border:1px solid var(--bb-border);background:var(--bb-panel-deep);min-width:0}
+.entry>summary{cursor:pointer;padding:12px;overflow-wrap:anywhere}
+.entryBody{padding:12px;border-top:1px solid var(--bb-border)}
+.muted{color:var(--bb-muted);font-size:.875rem}
+.warning{border-left:2px solid var(--bb-focus-warm);padding:8px;display:grid;gap:8px;overflow-wrap:anywhere}
+@media(max-width:600px){.object,.entryBody{padding:8px}.group,.object,.list,.entryBody{gap:8px}.listActions{justify-content:flex-start}}
