@@ -1,9 +1,9 @@
 "use client";
 import {useMemo,useRef} from "react";
-import {BAKUCORE_SYMBOLS,SYMBOL_ENTRIES,gameSymbolForToken} from "../../lib/reference";
+import {BAKUCORE_SYMBOLS,SYMBOL_ENTRIES} from "../../lib/reference";
 import {GameSymbol,GameEffectText} from "../cards/GameEffectText";
 import {ActionButton,Field,StatusChip} from "../design-system/primitives";
-import {cardTextDiagnostics} from "../../lib/content/card-text-diagnostics";
+import {cardTextDiagnostics,printedTextSegments} from "../../lib/content/card-text-diagnostics";
 import type {CardDraft} from "../../lib/content/card-authoring";
 import type {AuthoredRules} from "../../lib/content/rule-authoring-schema";
 import styles from "../routes/AdministratorCardManagement.module.css";
@@ -27,7 +27,7 @@ export function PrintedTextEditor({draft,rules,suggested,reviewedText,onChange,o
     </div>
     <Field label="Printed effect"><textarea ref={input} rows={7} spellCheck={false} disabled={disabled} value={draft.effect} onChange={event=>onChange({effect:event.target.value})}/></Field>
     <div className={styles.textPreview} aria-label="Rendered printed effect"><h4>Rendered text</h4>{draft.effect?<GameEffectText text={draft.effect}/>:<span className={styles.hint}>No printed effect.</span>}</div>
-    <div className={styles.textPreview} aria-label="Symbol syntax review"><h4>Symbol syntax</h4>{draft.effect.split(/(\[[^\]\n]+\])/g).map((part,i)=>part.startsWith("[")?<mark key={i} data-unknown={!gameSymbolForToken(part)}>{part}</mark>:<span key={i}>{part}</span>)}</div>
+    <div className={styles.textPreview} aria-label="Printed syntax review"><h4>Printed syntax</h4>{printedTextSegments(draft.effect,diagnostics.recognized).map((part,i)=>part.kind==="text"?<span key={i}>{part.value}</span>:<mark key={i} data-unknown={part.kind==="unknown"}>{part.value}</mark>)}</div>
     <h4>Recognised mechanics</h4><div className={styles.chips}>{diagnostics.recognized.length?diagnostics.recognized.map(mechanic=><StatusChip key={mechanic} tone={diagnostics.missing.includes(mechanic)?"warning":"neutral"}>{mechanic}</StatusChip>):<span className={styles.hint}>No mechanics recognised.</span>}</div>
     <Field label="Recorded mechanics" hint="Add or remove comma-separated mechanics; recognition is advisory."><input disabled={disabled} value={draft.mechanics.join(", ")} onChange={event=>onChange({mechanics:event.target.value.split(",").map(value=>value.trimStart())})}/></Field>
     <ActionButton type="button" tone="secondary" disabled={disabled||!diagnostics.missing.length} onClick={()=>onChange({mechanics:[...new Set([...draft.mechanics.filter(Boolean),...diagnostics.missing])]})}>Add recognised mechanics</ActionButton>

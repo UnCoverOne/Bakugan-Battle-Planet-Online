@@ -4,7 +4,7 @@ import type {GameCard} from "../../lib/game";
 import type {RuleDefinition} from "../../lib/rules/model";
 import type {ControlledCardRecord} from "../../lib/content/catalogue";
 import {cardSetCode,textFingerprint} from "../../lib/content/catalogue";
-import {CARD_EDITOR_VERSION,cardDraftFromCatalogue,createCardAuthoringBundle,parseCardAuthoringBundle,serializeCardAuthoringBundle,validateCardDraft,type CardDraft,type CardAuthoringBundle} from "../../lib/content/card-authoring";
+import {CARD_EDITOR_VERSION,cardDraftFromCatalogue,createCardAuthoringBundle,parseCardAuthoringBundle,serializeCardAuthoringBundle,validateCardDraft,type CardDraft} from "../../lib/content/card-authoring";
 import {authoredRulesFromDefinition,isRuleObject,ruleSchema,synchronizeRuleAliases,type AuthoredRules} from "../../lib/content/rule-authoring-schema";
 import {LIVE_CARD_FIELDS,liveCardPatchErrors,safeLiveCardPatch,type LiveCardPatch} from "../../lib/content/card-editor-live";
 import {useConfirmation} from "../application/ConfirmationProvider";
@@ -124,7 +124,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     try{localStorage.removeItem(key);const old=localStorage.getItem(OLD_DRAFT_KEY);if(old&&JSON.parse(old).baseCardId===canonical.id)localStorage.removeItem(OLD_DRAFT_KEY);}catch{/* explicit in-memory reset */}
     setDraft(next);setRules(nextRules);setSaved(serialize(next,nextRules));setStale(undefined);setStatus("Restored reviewed definition.");
   };
-  const useStale=async()=>{
+  const loadStaleDraft=async()=>{
     if(!stale)return;
     if(!await confirmAction({title:"Load previous draft for review?",consequence:"The catalogue has changed. Check all differences before preparing a review bundle.",confirmLabel:"Load draft"}))return;
     setDraft(stale.draft);setRules(stale.rules);setStale(undefined);setStatus("Previous draft loaded for manual review.");
@@ -147,6 +147,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     try{
       if(selected.size>2_000_000)throw Error("The review bundle is too large.");
       const imported=parseCardAuthoringBundle(await selected.text());
+      if(imported.issues.some(issue=>issue.severity==="error"&&issue.field!=="rules"&&issue.field!=="provenance"))throw Error("The imported card has invalid properties. Correct the source bundle before importing.");
       if(imported.card.id!==canonical.id||imported.baseCardId!==canonical.id)throw Error("This bundle belongs to another printing. Open that printing in the Compendium.");
       if(imported.authoredRules&&!safeRules(imported.authoredRules))throw Error("The imported authored rules are malformed.");
       if(!await confirmAction({title:"Import development draft?",consequence:"Replace this local draft with the imported data. Imported rules are unreviewed and revalidated against the current catalogue.",confirmLabel:"Import"}))return;
@@ -209,7 +210,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
         </aside>
         <div className={styles.controls}>
           <div className={styles.inspectorTabs} role="tablist" aria-label="Card editor sections">{tabs.map((item,index)=><button key={item.id} id={id+"-"+item.id} type="button" role="tab" aria-controls={id+"-panel-"+item.id} aria-selected={tab===item.id} tabIndex={tab===item.id?0:-1} onKeyDown={event=>tabKeys(event,index)} onClick={()=>setTab(item.id)}>{item.label}</button>)}</div>
-          {stale&&<div className={styles.notice} role="alert"><p>A previous draft was created against a different reviewed definition.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" onClick={()=>void useStale()}>Load for review</ActionButton><ActionButton type="button" tone="quiet" onClick={()=>void resetDraft()}>Discard previous draft</ActionButton></div></div>}
+          {stale&&<div className={styles.notice} role="alert"><p>A previous draft was created against a different reviewed definition.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" onClick={()=>void loadStaleDraft()}>Load for review</ActionButton><ActionButton type="button" tone="quiet" onClick={()=>void resetDraft()}>Discard previous draft</ActionButton></div></div>}
           {!!data.legacyFields.length&&<div className={styles.notice}><p>Legacy gameplay overrides are no longer applied live: {data.legacyFields.join(", ")}. The stored values can be recovered for source review.</p>{data.legacyOverride&&<ActionButton type="button" tone="secondary" onClick={()=>download(canonical.id+"-legacy-override.json",JSON.stringify(data.legacyOverride,null,2))}>Export legacy changes</ActionButton>}</div>}
           <div role="tabpanel" id={id+"-panel-"+tab} aria-labelledby={id+"-"+tab} className={styles.editorSection}>
             {tab==="properties"&&<CardPropertiesEditor draft={draft} onChange={patch} disabled={busy||Boolean(stale)}/>}

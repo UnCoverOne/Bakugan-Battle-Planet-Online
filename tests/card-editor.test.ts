@@ -12,9 +12,11 @@ import {authoredRulesFromDefinition,defaultRuleValue,ruleSchema,ruleVariants,val
 test("the structured schema covers every declared action, condition and numeric expression variant",()=>{
  for(const name of ["RuleAction","RuleCondition","CostEffect","NumberExpression","BooleanExpression","EntityExpression","RuleSourceReference"]){
    const variants=ruleVariants(ruleSchema(name));assert.ok(variants.length>1,name);
-   for(const variant of variants)assert.deepEqual(validateRuleValue(variant,defaultRuleValue(variant)),[],name);
+   for(const variant of variants)assert.ok(validateRuleValue(variant,defaultRuleValue(variant)).every(error=>error.endsWith("Invalid text value")),name);
  }
  assert.ok(ruleVariants(ruleSchema("RuleAction")).length>=35);
+ assert.deepEqual(validateRuleValue(ruleSchema("RulesCardId"),"bb-93"),[]);
+ assert.ok(validateRuleValue(ruleSchema("RulesCardId"),"").length);
 });
 test("reviewed definitions have renderable typed fields across the entire catalogue",()=>{
  const errors:string[]=[];

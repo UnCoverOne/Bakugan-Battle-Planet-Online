@@ -270,8 +270,8 @@ test("Administrator rolling editor, APIs, and Training AI share the persisted co
     read("lib/lobby-prepared-start.ts"),
   ]);
   assert.match(editor, /card\.type === "Character" && rolling/);
-  assert.match(editor, /Rolling Properties/);
-  assert.match(editor, /Restore defaults/);
+  assert.match(editor, /Rolling properties/i);
+  assert.match(editor, /Restore rolling defaults/i);
   assert.match(server, /BAKUGAN_ROLL_RESOURCE_TYPE = "bakugan-roll"/);
   assert.match(server, /applyBakuganRollingOverrides\(rolling\)/);
   assert.match(adminApi, /action === "bakugan-roll-save"/);

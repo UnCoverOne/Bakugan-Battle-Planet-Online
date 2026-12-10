@@ -51,6 +51,8 @@ export type CardAuthoringBundle = {
   exportedAt: string;
   baseCardId?: string;
   card: CardDraft;
+  /** Preserve incomplete input for revalidation, never use it as an executable patch. */
+  rawDraft?: CardDraft;
   patch: CardAuthoringPatch;
   generatedDefinition?: DraftRuleDefinition;
   authoredRules?: AuthoredRules;
@@ -308,6 +310,7 @@ export function createCardAuthoringBundle(draftInput: CardDraft, baseCardId?: st
     rulesVersion: RULES_PROFILE_VERSION,
     baseCardId,
     card: validation.draft,
+    ...(validation.issues.some(issue=>issue.severity==="error"&&issue.field!=="rules"&&issue.field!=="provenance")?{rawDraft:clone(draftInput)}:{}),
     patch: createCardAuthoringPatch(validation.draft, baseCardId),
     generatedDefinition: validation.generatedDefinition,
     ...(normalizedRules?{authoredRules:normalizedRules,authoredDefinition:validation.authoredDefinition}:{}),
@@ -329,7 +332,8 @@ export function parseCardAuthoringBundle(value: string | unknown) {
   const parsed = typeof value === "string" ? JSON.parse(value) as unknown : value;
   if (!parsed || typeof parsed !== "object") throw new Error("Card authoring input must be a JSON object.");
   const candidate = parsed as Partial<CardAuthoringBundle> & Partial<CardDraft>;
-  const card = "card" in candidate ? candidate.card : candidate;
+  const card = candidate.rawDraft??("card" in candidate ? candidate.card : candidate);
+  if(!card||typeof card!=="object"||Array.isArray(card))throw Error("Invalid card draft.");
   const draft = normalizeCardDraft(card);
   const baseCardId = typeof candidate.baseCardId === "string"
     ? candidate.baseCardId
@@ -337,5 +341,5 @@ export function parseCardAuthoringBundle(value: string | unknown) {
       ? draft.id
       : undefined;
   const authored=candidate.authoredRules??(candidate.authoredDefinition?authoredRulesFromDefinition(candidate.authoredDefinition):undefined);
-  return createCardAuthoringBundle(draft, baseCardId,authored);
+  return createCardAuthoringBundle(card as CardDraft, baseCardId,authored);
 }

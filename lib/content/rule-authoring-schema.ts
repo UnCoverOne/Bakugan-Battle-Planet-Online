@@ -125,6 +125,7 @@ export function validateAuthoredRules(value:unknown):string[]{
     if(!ability.id.trim()||ids.has(ability.id))errors.push("Ability IDs must be nonempty and unique.");
     ids.add(ability.id);
     if(ability.kind==="triggered"&&!ability.trigger)errors.push(ability.id+": triggered abilities require a trigger.");
+    if(!ability.instructions.length)errors.push(ability.id+": at least one instruction is required.");
     const instructions=new Set<string>();
     for(const instruction of ability.instructions){
       if(!instruction.id.trim()||instructions.has(instruction.id))errors.push(ability.id+": instruction IDs must be nonempty and unique.");
