@@ -16,8 +16,15 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  await expect(editor.getByRole("tab",{name:"Properties",exact:true})).toBeVisible();
  await expect(editor.getByRole("img",{name:/Original scan/})).toBeVisible();
  const bounds=await editor.boundingBox();expect(bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width+1);
- await editor.getByRole("tab",{name:"Printed Text"}).click();
- const text=editor.getByLabel("Printed effect",{exact:true});
+ const printedTab=editor.getByRole("tab",{name:"Printed Text",exact:true});
+ await printedTab.click();
+ await expect(printedTab).toHaveAttribute("aria-selected","true");
+ const printedPanel=editor.getByRole("tabpanel",{name:"Printed Text",exact:true});
+ await expect(printedPanel).toBeVisible();
+ const text=printedPanel.getByLabel("Printed effect",{exact:true});
+ await expect(text).toBeVisible();
+ await expect(text).toHaveAccessibleName("Printed effect");
+ await expect(text).toBeEditable();
  await text.fill("Fury: Draw 1. ");
  await text.evaluate((field:HTMLTextAreaElement)=>field.setSelectionRange(field.value.length,field.value.length));
  await editor.getByRole("button",{name:"Insert B-Power symbol",exact:true}).click();
