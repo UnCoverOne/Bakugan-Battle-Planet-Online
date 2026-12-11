@@ -7,6 +7,7 @@ import {canonicalJson} from "../engine/commands";
 import type {CommandEnvelope,GameCommand} from "../engine/types";
 import type {TurnStartMatchState} from "../turnStart";
 import {validateTestRecipe,type TestRecipe} from "./session";
+import {createScenarioOpening} from "./scenario-state";
 
 /** Logical time is independent of real time and of any live match deadlines. */
 export const TEST_GENESIS_TIME=1700000000000;
@@ -18,6 +19,7 @@ export type TestOpening={recipe:TestRecipe;match:MatchState;clock:number;fingerp
  */
 export function createTestOpening(input:TestRecipe):TestOpening{
   const recipe=validateTestRecipe(input),seed=recipe.seed;
+  if(recipe.scenario)return createScenarioOpening(recipe);
   let clock=TEST_GENESIS_TIME;
   const players=withDeterministicRuntime({now:clock,randomSeed:seed+":players"},()=>[
     makePlayer("test-a","Player A",STARTER_DECKS[0]),

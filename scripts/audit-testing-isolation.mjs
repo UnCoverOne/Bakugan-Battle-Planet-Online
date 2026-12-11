@@ -6,7 +6,7 @@ if(!paths.length)throw Error("Testing implementation not found.");
 const errors=[];
 for(const path of paths){
  const source=read(path);
- if(/\b(?:installManagedMatch|clearManagedMatch|setMatch|setReplay|finalizeTrainingResult|flushTraining|applyCardOverrides|matchStore|GameplayRuntime|MatchStateCoordinator|localStorage|fetch|WebSocket)\b|bbp-active-match-v1|bbp-player-id|\/api\/(?:match|lobby|replay|user-data)/.test(source))errors.push(path+": prohibited live runtime or persistence dependency.");
+ if((path!=="lib/testing/browser-library.ts"&&/\blocalStorage\b/.test(source))||/\b(?:installManagedMatch|clearManagedMatch|setMatch|setReplay|finalizeTrainingResult|flushTraining|applyCardOverrides|matchStore|GameplayRuntime|MatchStateCoordinator|fetch|WebSocket)\b|bbp-active-match-v1|bbp-player-id|\/api\/(?:match|lobby|replay|user-data)/.test(source))errors.push(path+": prohibited live runtime or persistence dependency.");
 }
 const old=read("app/game-screen-lab/page.tsx");
 if(!old.includes('redirect("/admin?tab=testing")')||/localStorage|setInterval|GameScreen\s*from/.test(old))errors.push("Former screen lab is not retired.");

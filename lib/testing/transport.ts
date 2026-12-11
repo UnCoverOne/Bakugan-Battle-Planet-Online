@@ -32,9 +32,9 @@ export function openTestSession(factory:()=>TestWorkerPort,recipe:TestRecipe,sig
         if(data.type!=="opened"){settle(new Error("Invalid test worker response."));return;}
         try{
           const returned=validateTestRecipe(data.opening.recipe);
-          if(returned.sessionId!==normalized.sessionId||returned.seed!==normalized.seed||data.opening.match?.phase!=="draw"
+          if(JSON.stringify(returned)!==JSON.stringify(normalized)||data.opening.match?.phase!==(normalized.scenario?.phase??"draw")
             ||data.opening.match?.players.length!==2||data.opening.match.players[0]?.id!=="test-a"||data.opening.match.players[1]?.id!=="test-b"
-            ||data.opening.match.placements.length!==12||!Number.isSafeInteger(data.opening.clock)||!Number.isSafeInteger(data.opening.commandCount)||data.opening.commandCount!==16
+            ||data.opening.match.placements.length!==12||!Number.isSafeInteger(data.opening.clock)||!Number.isSafeInteger(data.opening.commandCount)||(!normalized.scenario&&data.opening.commandCount!==16)||data.opening.commandCount<0||data.opening.commandCount>16
             ||!/^[a-f0-9]{16}$/.test(data.opening.fingerprint))throw new Error("Invalid test opening returned by worker.");
           settle(undefined,data.opening);
         }catch(cause){settle(cause instanceof Error?cause:new Error("Invalid test opening."));}
