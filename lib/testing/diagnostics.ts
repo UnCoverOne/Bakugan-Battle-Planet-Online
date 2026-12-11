@@ -193,9 +193,9 @@ export function traceNewChoices(before: MatchState, after: MatchState, emit: Eng
       detail: { kind: "effect-play", effectId: play.parentEffectId, controllerId: play.controllerId, optional: play.optional },
     }, "choice");
   }
-  const oldOrders = new Set(before.triggerOrders.filter(order => !order.orderedIds).map(order => order.id));
-  for (const order of after.triggerOrders) {
-    if (order.orderedIds || oldOrders.has(order.id)) continue;
+  const previousOrder = before.triggerOrders.find(order => !order.orderedIds);
+  const order = after.triggerOrders.find(order => !order.orderedIds);
+  if (order && order.id !== previousOrder?.id) {
     emit({
       kind: "choice", label: "Order simultaneous triggers", outcome: "waiting",
       detail: { choiceId: order.id, controllerId: order.controllerId, triggers: order.triggerIds },

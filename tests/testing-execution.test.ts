@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createTestRecipe,writeTestSession,readTestSession} from "../lib/testing/session";
 import {TestTimeline,type TestRuntimeView} from "../lib/testing/timeline";
-import {CHANGE_LIMIT,TRACE_LIMIT,diffTestState,hitTestBreakpoint,recordTestTrace,TestCommandRejected} from "../lib/testing/diagnostics";
+import {CHANGE_LIMIT,TRACE_LIMIT,diffTestState,hitTestBreakpoint,recordTestTrace,TestCommandRejected,traceNewChoices} from "../lib/testing/diagnostics";
 import {withEngineTrace,traceEngine} from "../lib/engine/execution-trace";
 import {historyChildren,historyPath,normalizeTestCommand,validateTestHistory,TEST_HISTORY_LIMIT,type TestActor} from "../lib/testing/history";
 import {openTestSession,type TestWorkerPort} from "../lib/testing/transport";
@@ -189,4 +189,18 @@ test("bounded trace keeps safe breakpoint markers and restores the observer afte
  const diff=diffTestState(0,before,after);
  assert.equal(diff.changes.length,CHANGE_LIMIT);
  assert.equal(diff.truncated,true);
+});
+
+test("choice breakpoints follow the active trigger ordering request",()=>{
+ const base=new TestTimeline(recipe).view().frame.match;
+ const first={id:"order-a",event:"test",controllerId:"test-a",triggerIds:["a1","a2"],triggers:[]};
+ const second={id:"order-b",event:"test",controllerId:"test-b",triggerIds:["b1","b2"],triggers:[]};
+ const staged={...base,triggerOrders:[first,second]};
+ const initial=recordTestTrace();
+ traceNewChoices(base,staged,initial.emit);
+ assert.deepEqual(initial.trace.entries.map(entry=>entry.detail?.choiceId),["order-a"]);
+ const next=recordTestTrace();
+ traceNewChoices(staged,{...base,triggerOrders:[{...first,orderedIds:first.triggerIds},second]},next.emit);
+ assert.deepEqual(next.trace.entries.map(entry=>entry.detail?.choiceId),["order-b"]);
+ assert.equal(hitTestBreakpoint(next.trace,["choice"]),"choice");
 });
