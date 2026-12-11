@@ -7,9 +7,24 @@ import { cardPrintingKey, corePrintingKey, countConstructionCopies, preferredCar
   preferredCorePrinting, uniqueConstructionCards } from "../lib/deck-printings";
 import { encodeDeckCode, decodeDeckCode } from "../lib/deck-transfer";
 
-const alternateCard = CARDS.filter(card => card.type !== "Character" && card.fusionFace !== "b")
-  .map(card => ({ card, printings: inspectorCardPrintings(card, CARDS) }))
-  .find(group => group.printings.length > 1);
+// Use isolated, explicit identities rather than requiring the current live
+// catalogue to happen to contain two identical physical printings.
+const template = CARDS.find(card => card.type === "Action")!;
+const firstPrinting = { ...template, id: "fixture-printing-a", catalogId: "fixture-printing-a", constructionIdentity: "fixture-shared-printing" };
+const secondPrinting = { ...firstPrinting, id: "fixture-printing-b", catalogId: "fixture-printing-b" };
+const alternateCard = { card: firstPrinting, printings: [firstPrinting, secondPrinting] };
+test.before(() => {
+  for (const card of alternateCard.printings) {
+    CARDS.push(card);
+    CARD_BY_ID.set(card.catalogId, card);
+  }
+});
+test.after(() => {
+  for (const card of alternateCard.printings) {
+    CARDS.splice(CARDS.indexOf(card), 1);
+    CARD_BY_ID.delete(card.catalogId);
+  }
+});
 
 test("main-deck printings share one total and one copy limit", () => {
   assert.ok(alternateCard, "An alternate card printing is required for this regression");

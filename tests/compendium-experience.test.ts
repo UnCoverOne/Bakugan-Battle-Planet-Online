@@ -525,9 +525,9 @@ test("Compendium uses unified sticky toolbar, sidebar and responsive field picke
   assert.match(toolbar, /sliders-horizontal/);
   assert.match(toolbar, /LucideIcon name=\{density === "gallery" \? "layout-list" : "layout-grid"\}/);
   assert.match(toolbar, /density === "gallery"/);
-  const icons = await read("components/design-system/LucideIcon.tsx");
-  assert.match(icons, /M14 4h7/);
-  assert.match(icons, /x="14" y="14" rx="1"/);
+  const icons = (await Promise.all(["basic","menu","features","utilities","extra"].map(name => read(`components/design-system/lucide/${name}.tsx`)))).join("\n");
+  assert.match(icons, /"layout-list":/);
+  assert.match(icons, /"layout-grid":/);
   assert.doesNotMatch(toolbar, /grid-3x3/);
   assert.match(sidebar, /className=\{styles\.header\}/);
   assert.match(sidebar, /className=\{styles\.clearRow\}/);
@@ -538,9 +538,11 @@ test("Compendium uses unified sticky toolbar, sidebar and responsive field picke
   for (const facet of ["coreType", "bPower", "damage", "faction", "set", "rarity", "cost", "keyword"]) {
     assert.match(route, new RegExp(facet));
   }
-  assert.match(route, /characterOnly/);
-  assert.match(route, /hasStats/);
-  assert.match(route, /CompendiumFieldPicker/);
+  const filters = await read("components/routes/CatalogueFilters.tsx");
+  assert.match(filters, /characterOnly/);
+  assert.match(filters, /hasStats/);
+  assert.match(filters, /CompendiumFieldPicker/);
+  assert.match(route, /<FilterControls/);
   assert.doesNotMatch(route, /filterSheetOpen|mobileFilterButton|CardFilterPanel|styles\.filterDivider/);
   assert.match(picker, /createPortal/);
   assert.match(picker, /className=\{styles\.chip\}/);
