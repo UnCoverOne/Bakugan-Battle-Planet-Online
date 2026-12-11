@@ -39,3 +39,6 @@ a.participant:hover strong{color:var(--bb-link)}
 .progressHeading{animation:outcome-in .22s ease-out both}
 .screen[data-reduced-motion=true] .heading h1,.screen[data-reduced-motion=true] .promotion,.screen[data-reduced-motion=true] .progressHeading{animation:none}
 @media(prefers-reduced-motion:reduce){.progressHeading{animation:none}}
+
+.socialActions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;min-width:0}
+.socialActions:empty{display:none}

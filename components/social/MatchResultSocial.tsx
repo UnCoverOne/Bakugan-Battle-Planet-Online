@@ -13,11 +13,13 @@ export function MatchResultSocial({
   opponentUserId,
   opponentName,
   compact = false,
+  actionsOnly = false,
 }: {
   matchCode?: string;
   opponentUserId?: string;
   opponentName: string;
   compact?: boolean;
+  actionsOnly?: boolean;
 }) {
   const [account, setAccount] = useState<SocialAccountSummary | null>(null);
 
@@ -39,6 +41,7 @@ export function MatchResultSocial({
     return () => controller.abort();
   }, [matchCode, opponentUserId]);
 
+  if (actionsOnly) return account ? <SocialAccountActions account={account} compact={compact} /> : null;
   if (!account) return <span className={styles.fallback}>{opponentName}</span>;
   return (
     <div className={`${styles.root} ${compact ? styles.compact : ""}`}>

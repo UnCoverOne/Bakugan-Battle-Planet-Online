@@ -86,13 +86,14 @@ test("presence uses authenticated hibernating WebSockets and independent social 
 test("social drawer uses the shared navigation and preserves result actions",async()=>{
   const [menu,nav,coordinator,result]=await Promise.all([
     source("components/social/SocialMenu.tsx"),source("components/application/SiteNavigation.jsx"),
-    source("components/game-screen-v2/MatchStateCoordinator.tsx"),source("components/social/MatchResultSocial.tsx")
+    source("components/routes/ManagedSeriesResult.jsx"),source("components/social/MatchResultSocial.tsx")
   ]);
   assert.match(nav,/<SocialMenuButton \/>/);
   for(const label of ["Brawlers","Messages","Requests","Friends","Online","Offline","Add friend","Remove friend","Invite to lobby"]) assert.ok(menu.includes(label));
   assert.match(menu,/openConversation\(account\)/);
   assert.match(menu,/profileHref\(account\)/);
-  assert.match(coordinator,/<MatchResultSocial/);
+  assert.match(coordinator,/<MatchResultSocial opponentUserId=\{opponent\.userId\}/);
+  assert.match(coordinator,/player\.userId!==authUser\.id/);
   assert.match(result,/<SocialAccountActions/);
   assert.doesNotMatch(result,/SocialAccountPreview/);
 });

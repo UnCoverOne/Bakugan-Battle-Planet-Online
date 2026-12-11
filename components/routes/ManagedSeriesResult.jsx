@@ -6,6 +6,7 @@ import {useLobbySession} from "../application/LobbySessionProvider";
 import {useAppFields} from "../application/AppProvider";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {ProfileAvatar} from "../profile/ProfileAvatar";
+import {MatchResultSocial} from "../social/MatchResultSocial";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {OriginalImage} from "../media/OriginalImage";
 import {FACTION_SYMBOLS} from "../../lib/card-filters";
@@ -81,6 +82,7 @@ export function ManagedSeriesResult(){
   const recordId=data&&(data.recordId??history?.find(record=>record.id===data.seriesId||record.id===data.seriesId+"-"+(data.games.at(-1)?.number??1))?.id);
   if(!data){const exit=<Link className="bb-button bb-button--quiet" href={back}>{backLabel}</Link>;if(!error&&(authChecking||seriesId||(!unavailable&&recovery.status==="checking")))return <LoadingScreen label="Loading result…" actions={exit}/>;return <SystemState tone={error||unavailable?"error":"empty"} title="Result unavailable" description={error||sessionError||"No completed series is available."} actions={<>{unavailable&&!seriesId&&<button className="bb-button bb-button--primary" onClick={()=>void refresh()}>Retry</button>}{seriesId&&!loading&&<button className="bb-button bb-button--primary" onClick={()=>setAttempt(n=>n+1)}>Retry</button>}{exit}</>}/>;}
   const players=data.participants,scoreAvailable=players.length>0&&players.every(p=>p.score!==null);
+  const opponent=authUser&&players.find(player=>player.userId&&player.userId!==authUser.id);
   return <section className={styles.screen} data-outcome={data.outcome} data-reduced-motion={reduced||undefined}>
     <header className={styles.heading}>
       <div className={styles.metadata}>{[label(data.mode),formatName(data.format),label(data.rulesFormat)].filter(Boolean).join(" · ")}</div>
@@ -92,6 +94,7 @@ export function ManagedSeriesResult(){
       <div className={styles.score}>{scoreAvailable&&<strong aria-label={players[0].name+" "+players[0].score+", "+players[1].name+" "+players[1].score}>{players[0].score}<span>:</span>{players[1].score}</strong>}{Number.isFinite(data.rounds)&&data.rounds>0&&<small>{data.rounds} {data.rounds===1?"round":"rounds"}</small>}</div>
       <Participant player={players[1]}/>
     </div>:<div className={styles.participantList}>{players.map(p=><div key={p.id}><Participant player={p}/>{p.score!==null&&<strong>{p.score}</strong>}</div>)}</div>}
+    {opponent&&<div className={styles.socialActions}><MatchResultSocial opponentUserId={opponent.userId} opponentName={opponent.name??"Brawler"} compact actionsOnly/></div>}
     {data.games.length>1&&data.gamesComplete&&<details className={styles.games}><summary aria-label="Completed game outcomes"><span className={styles.markers}>{data.games.slice(0,24).map(g=><span key={g.number} title={"Game "+g.number+" · "+g.outcome} data-outcome={g.outcome}>{g.outcome==="victory"?"W":g.outcome==="defeat"?"L":g.outcome==="draw"?"D":"–"}</span>)}{data.games.length>24&&<span>+{data.games.length-24}</span>}</span><LucideIcon name="chevron-down" size={16}/></summary><ol>{data.games.map(g=><li key={g.number}>Game {g.number} · {outcomeLabels[g.outcome]??g.outcome}{g.reason?" · "+g.reason:""}</li>)}</ol></details>}
     {data.progression&&<Progression key={seriesId} progression={data.progression} seriesId={seriesId} fresh={fresh}/>}
     <div className={styles.actions}>{recordId&&<Link className="bb-button" href={"/profile/records/"+encodeURIComponent(recordId)}>Match Record</Link>}<Link className="bb-button bb-button--primary" href={back}>{backLabel}<LucideIcon name="chevron-right" size={18}/></Link></div>
