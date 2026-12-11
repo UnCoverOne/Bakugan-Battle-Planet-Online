@@ -478,6 +478,9 @@ export type MatchState = {
   resultReason: string;
   /** Players who have acknowledged the current completed game before the series lobby opens. */
   resultAcknowledgedBy?: string[];
+  /** Source deck and available alternatives used by local Training lobby selection. */
+  trainingAiDeckRecord?: import("./data").DeckRecord;
+  trainingAiDeckPool?: import("./data").DeckRecord[];
   /** Administrator-selected Training AI resource used when this match began. */
   trainingAiDeck?: {
     resourceId: string;

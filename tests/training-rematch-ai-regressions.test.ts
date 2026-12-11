@@ -40,7 +40,7 @@ test("Training lobby uses the administrator-selected AI deck instead of the buil
     bot.bakugan.map((bakugan) => bakugan.character.catalogId),
     selectedAiDeck.bakuganIds,
   );
-  assert.equal((state as typeof state & { trainingAiDeck?: DeckRecord }).trainingAiDeck?.id, selectedAiDeck.id);
+  assert.equal(state.trainingAiDeckRecord?.id, selectedAiDeck.id);
 });
 
 test("Training lobby keeps its selected AI source deck when the bot is resynchronised", () => {
@@ -55,7 +55,10 @@ test("Training lobby keeps its selected AI source deck when the bot is resynchro
     tags: [...(STARTER_DECKS[0].tags ?? [])],
   };
   let state = createTrainingLobbyState("TRAIN3", "bo1", "player-1", "Player 1", STARTER_DECKS[1], selectedAiDeck);
+  state.trainingAiDeck = { resourceId: "admin-resource", configurationRevision: 7 };
   state = syncTrainingBotForLobby(state);
+  assert.deepEqual(state.trainingAiDeck, { resourceId: "admin-resource", configurationRevision: 7 });
+  assert.equal(state.trainingAiDeckRecord?.id, selectedAiDeck.id);
   const bot = state.players.find((player) => player.id === "training-bot");
   assert.ok(bot);
   assert.deepEqual(

@@ -3,7 +3,6 @@ import { fingerprintedAsset } from "./assets";
 import { cardArtSource, isFlipCardType, cardArtworkRotation } from "./content/card-art";
 import { deckExportFilename, groupedDeckCards } from "./deck-presentation";
 import { preferredCardPrinting, preferredCorePrinting } from "./deck-printings";
-import type { Core } from "./game";
 
 const WIDTH = 2200;
 const OUTER = 72;
@@ -22,22 +21,7 @@ const FACTION_SYMBOLS: Record<string, string> = {
   Ventus: "/assets/symbols/factions/ventus.png",
 };
 
-const CORE_OVERLAY_ICONS = {
-  power: "/assets/symbols/b-power.svg",
-  damage: "/assets/symbols/damage.svg",
-  energy: "/assets/symbols/energy.svg",
-  bakuGear: "/assets/symbols/baku-gear.svg",
-  frost: "/assets/symbols/frost-strike.svg",
-  shadow: "/assets/symbols/shadow-strike.svg",
-} as const;
-
 type LoadedImage = HTMLImageElement | null;
-type CoreOverlayIcon = keyof typeof CORE_OVERLAY_ICONS;
-type CoreOverlayItem = {
-  leadingIcon?: CoreOverlayIcon;
-  text: string;
-  trailingIcon?: CoreOverlayIcon;
-};
 
 function loadImage(source: string): Promise<LoadedImage> {
   return new Promise((resolve) => {
@@ -104,135 +88,15 @@ function roundedRect(
   context.roundRect(x, y, width, height, radius);
 }
 
-function signed(value: number) {
-  return `${value > 0 ? "+" : ""}${value}`;
-}
-
-function coreOverlayItems(core: Core): CoreOverlayItem[] {
-  const items: CoreOverlayItem[] = [];
-  if (core.bakuGearCostReduction) {
-    items.push({
-      leadingIcon: "bakuGear",
-      text: `: -${core.bakuGearCostReduction}`,
-      trailingIcon: "energy",
-    });
-  }
-  if (core.frostStrike) items.push({ leadingIcon: "frost", text: `: +${core.frostStrike}` });
-  if (core.shadowStrike) items.push({ leadingIcon: "shadow", text: ": ShadowStrike" });
-  if (core.fusionBonus) items.push({ leadingIcon: "power", text: `: ${signed(core.fusionBonus)}` });
-  if (core.fusionDamageBonus) items.push({ leadingIcon: "damage", text: `: ${signed(core.fusionDamageBonus)}` });
-  if (core.fusionFrostStrike) items.push({ leadingIcon: "frost", text: `: +${core.fusionFrostStrike}` });
-  if (core.conditionalFactions?.length) {
-    const conditional = core.conditionalBonus
-      ? `${signed(core.conditionalBonus)} B`
-      : core.conditionalDamage
-        ? `${signed(core.conditionalDamage)} D`
-        : "conditional";
-    items.push({ text: `${core.conditionalFactions.join(" / ")}: ${conditional}` });
-  }
-  return items;
-}
-
-function drawCoreOverlayIcon(
-  context: CanvasRenderingContext2D,
-  image: LoadedImage,
-  x: number,
-  y: number,
-  size: number,
-) {
-  if (!image) return;
-  context.save();
-  context.drawImage(image, x, y, size, size);
-  context.restore();
-}
-
-function drawCoreFallbackOverlay(
-  context: CanvasRenderingContext2D,
-  core: Core,
-  icons: Record<CoreOverlayIcon, LoadedImage>,
-  x: number,
-  y: number,
-  size: number,
-) {
-  if (core.set !== "Armored Alliance" || core.hasProvidedScan === true) return;
-  const items = coreOverlayItems(core);
-  if (!items.length) return;
-
-  const maxChipWidth = size * .92;
-  const paddingX = 6;
-  const iconSize = 12;
-  const iconGap = 3;
-  const chipHeight = 20;
-  const rowGap = 3;
-  let rowBottom = y + size * .95;
-
-  context.font = "900 9px Arial, sans-serif";
-  context.textBaseline = "middle";
-
-  [...items].reverse().forEach((item) => {
-    const iconCount = Number(Boolean(item.leadingIcon)) + Number(Boolean(item.trailingIcon));
-    const iconSpace = iconCount * iconSize + iconCount * iconGap;
-    const text = fitText(context, item.text, maxChipWidth - paddingX * 2 - iconSpace);
-    const textWidth = context.measureText(text).width;
-    const chipWidth = Math.min(maxChipWidth, Math.max(28, paddingX * 2 + iconSpace + textWidth));
-    const chipX = x + (size - chipWidth) / 2;
-    const chipY = rowBottom - chipHeight;
-
-    roundedRect(context, chipX, chipY, chipWidth, chipHeight, 3);
-    context.fillStyle = "rgba(255, 255, 255, .96)";
-    context.shadowColor = "rgba(0, 0, 0, .28)";
-    context.shadowBlur = 2;
-    context.shadowOffsetY = 1;
-    context.fill();
-    context.shadowColor = "transparent";
-    context.shadowBlur = 0;
-    context.shadowOffsetY = 0;
-
-    const contentWidth = iconSpace + textWidth;
-    let cursorX = chipX + (chipWidth - contentWidth) / 2;
-    const iconY = chipY + (chipHeight - iconSize) / 2;
-    if (item.leadingIcon) {
-      drawCoreOverlayIcon(context, icons[item.leadingIcon], cursorX, iconY, iconSize);
-      cursorX += iconSize + iconGap;
-    }
-    context.fillStyle = "#111111";
-    context.fillText(text, cursorX, chipY + chipHeight / 2);
-    cursorX += textWidth;
-    if (item.trailingIcon) {
-      cursorX += iconGap;
-      drawCoreOverlayIcon(context, icons[item.trailingIcon], cursorX, iconY, iconSize);
-    }
-
-    rowBottom = chipY - rowGap;
-  });
-
-  context.textBaseline = "alphabetic";
-}
-
+/** Use the same physical printing artwork as BakuCoreArt, including explicit placeholders. */
 function drawBakuCore(
   context: CanvasRenderingContext2D,
   image: LoadedImage,
-  core: Core | undefined,
-  icons: Record<CoreOverlayIcon, LoadedImage>,
   x: number,
   y: number,
   size: number,
 ) {
-  context.save();
-  if (core?.hasProvidedScan === true) {
-    context.beginPath();
-    context.moveTo(x + size * .24, y);
-    context.lineTo(x + size * .76, y);
-    context.lineTo(x + size, y + size * .5);
-    context.lineTo(x + size * .76, y + size);
-    context.lineTo(x + size * .24, y + size);
-    context.lineTo(x, y + size * .5);
-    context.closePath();
-    context.clip();
-  }
   drawContainedImage(context, image, x, y, size, size, false, false);
-  context.restore();
-  if (core) drawCoreFallbackOverlay(context, core, icons, x, y, size);
 }
 
 function resolveDeckCreator(deck: DeckRecord) {
@@ -336,16 +200,13 @@ export async function exportDeckImage(deck: DeckRecord) {
   const factionSources = [...new Set(deck.factions)]
     .map((faction) => FACTION_SYMBOLS[faction])
     .filter((source): source is string => Boolean(source));
-  const overlayIconEntries = Object.entries(CORE_OVERLAY_ICONS) as [CoreOverlayIcon, string][];
-  const [teamImages, teamCoreImages, mainDeckImages, flipCardImages, factionImages, coreOverlayIconPairs] = await Promise.all([
+  const [teamImages, teamCoreImages, mainDeckImages, flipCardImages, factionImages] = await Promise.all([
     Promise.all(team.map((item) => loadImage(cardArtSource(preferredCardPrinting(item!.character, deck.printingPreferences), "full")))),
     Promise.all(teamCores.map((pair) => Promise.all(pair.map((core) => core ? loadImage(preferredCorePrinting(core, deck.printingPreferences).art) : Promise.resolve(null))))),
     Promise.all(mainDeckCards.map(({ card }) => loadImage(cardArtSource(card, "full")))),
     Promise.all(flipCards.map(({ card }) => loadImage(cardArtSource(card, "full")))),
     Promise.all(factionSources.map((source) => loadImage(source))),
-    Promise.all(overlayIconEntries.map(async ([key, source]) => [key, await loadImage(source)] as const)),
   ]);
-  const coreOverlayIcons = Object.fromEntries(coreOverlayIconPairs) as Record<CoreOverlayIcon, LoadedImage>;
 
   const background = context.createLinearGradient(0, 0, WIDTH, height);
   background.addColorStop(0, "#020b10");
@@ -373,13 +234,11 @@ export async function exportDeckImage(deck: DeckRecord) {
     context.font = "700 19px Arial, sans-serif";
     context.fillText(fitText(context, item!.name, teamCharacterWidth), characterX, y + teamCharacterHeight + 27);
 
-    teamCores[index]?.slice(0, 2).forEach((core, coreIndex) => {
+    teamCores[index]?.slice(0, 2).forEach((_core, coreIndex) => {
       const coreY = y + coreIndex * (teamCoreSize + teamCoreGap);
       drawBakuCore(
         context,
         teamCoreImages[index]?.[coreIndex] ?? null,
-        core,
-        coreOverlayIcons,
         coreX,
         coreY,
         teamCoreSize,
