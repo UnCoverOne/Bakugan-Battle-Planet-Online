@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { decisionFields } from "../components/game-screen-v2/decisionSessionState";
 import test from "node:test";
 import { CARD_BY_ID, STARTER_DECKS, makePlayer } from "../lib/data";
 import {
@@ -59,7 +60,8 @@ test("Pact of Darkness uses the generic Sacrifice payment route", () => {
   // Once payment is staged, the generic choice owns the decision. Do not
   // expose a competing top-level Skip Flip action while that choice is pending.
   assert.equal(actions["skip-flip"], false);
-  assert.deepEqual(compactMatchHudSlots(actions), [null, "discard"]);
+  assert.deepEqual(compactMatchHudSlots(actions), [null, null]);
+  assert.ok(decisionFields(next, first.id).some(field => field.id === "discardCardIds"));
 
   next = submitCardChoice(next, first.id, { discardCardIds: [sacrificed.id] });
   assert.equal(next.pendingChoice, undefined);

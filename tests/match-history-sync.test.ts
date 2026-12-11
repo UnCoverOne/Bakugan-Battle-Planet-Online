@@ -242,7 +242,7 @@ test("signed-in history refresh repairs lifetime counters instead of incrementin
   const dashboard = source("components/routes/BlankDashboardScreen.tsx");
   const publicProfile = source("lib/public-profile-server.ts");
 
-  assert.match(sync, /const repairedStats = lifetimeMatchStatsFromHistory\(merged\);[\s\S]*setLifetimeStats\(\(current\)/);
+  assert.match(sync, /const repairedStats = lifetimeMatchStatsFromHistory\(merged\);[\s\S]*setLifetimeStats\(\(current(?:: LifetimeMatchStats)?\)/);
   assert.match(provider, /if \(!authUser\) \{[\s\S]*setLifetimeStats\(\(current\) => \(\{/);
   assert.match(dashboard, /achievementsForProfile\(decks, history, lifetimeStats, profile\)/);
   assert.match(publicProfile, /loadAccountMatchHistory\(db, userId\)/);

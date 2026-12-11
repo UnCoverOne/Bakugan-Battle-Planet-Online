@@ -80,7 +80,7 @@ function sourcePosition(card: GameCard, sourceText: string) {
 }
 
 function dependsOnInspectedCards(text: string) {
-  return /^(?:(?:then\s+|and\s+|you may\s+)*(?:put\s+(?:them|those cards|the rest|up to one)|play\s+(?:a non-\s*Flip|a Baku-Gear|one|it|any non-\s*Flip)|choose\s+one|select\s+one)|if\s+(?:it(?:['’]?s)?|they|the revealed card|(?:one|any) of (?:them|those cards)))/i.test(
+  return /^(?:(?:then\s+|and\s+|you may\s+)*(?:put\s+(?:them|those cards|the rest|up to one|(?:one|a card) of (?:them|those cards)|the chosen card)|play\s+(?:a non-\s*Flip|a Baku-Gear|one|it|any non-\s*Flip)|choose\s+one|select\s+one)|if\s+(?:it(?:['’]?s)?|they|the revealed card|(?:one|any) of (?:them|those cards)))/i.test(
     normalizeText(text),
   );
 }
@@ -352,7 +352,7 @@ export function enhanceDeckInspectionAbilities(
       instruction,
       position: sourcePosition(card, instruction.sourceText),
     }),
-  )).sort((left, right) => left.position - right.position
+   )).filter(entry => !entry.instruction.id.endsWith(":enter-play")).sort((left, right) => left.position - right.position
     || left.abilityIndex - right.abilityIndex
     || left.instructionIndex - right.instructionIndex);
 
@@ -376,6 +376,7 @@ export function enhanceDeckInspectionAbilities(
   return abilities.map((ability) => ({
     ...ability,
     instructions: ability.instructions.flatMap((instruction) => {
+      if (instruction.id.endsWith(":enter-play")) return [instruction];
       if (consumed.has(instruction)) return [];
       return [enhanceSearchInstruction(replacements.get(instruction) ?? instruction, card.effect)];
     }),

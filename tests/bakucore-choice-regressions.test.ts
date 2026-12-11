@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
+import { CARDS, CORES, STARTER_DECKS, makePlayer } from "../lib/data";
 import { createMatch } from "../lib/game";
 import {
   emitRuleEvent,
@@ -197,6 +197,9 @@ test("Haos Titan Nillious attaches only when its own Bakugan opens with the Evo 
   const otherBakugan = first.bakugan[1];
   const titan = { ...card("bb-257"), id: "test-haos-titan-nillious-open" };
   const shun = { ...card("br-77"), id: "test-shun-open" };
+  const shield = CORES.find(core => core.type === "Magic Shield")!;
+  state.placements.push({ playerId: first.id, core: shield, cell: "0,0", order: 0, attachedTo: sourceBakugan.id });
+  sourceBakugan.heldCoreCells = ["0,0"];
   sourceBakugan.evoStack = [titan];
   sourceBakugan.open = true;
   otherBakugan.open = true;
