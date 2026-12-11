@@ -1,3 +1,5 @@
+import { createMatch } from "../lib/game";
+import { makePlayer, STARTER_DECKS } from "../lib/data";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -101,10 +103,11 @@ test("cloud snapshots contain durable account data but no device session state",
 
 test("incomplete Training matches are durable account state and recover on a fresh device", () => {
   const trainingMatch = {
+    ...createMatch("TRAINING", "bo1", [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])]),
     id: "training-match",
     version: 7,
     phase: "draw",
-    players: [{ id: "device-player" }, { id: "training-bot" }],
+    players: [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])],
     trainingAiDeck: { resourceId: "training-default", configurationRevision: 3 },
   } as UserSnapshot["match"];
   const origin = snapshot({
@@ -135,6 +138,7 @@ test("incomplete Training matches are durable account state and recover on a fre
 
 test("completed Training matches leave a tombstone that invalidates stale cross-device resumes", () => {
   const activeTrainingMatch = {
+    ...createMatch("TRAINING", "bo1", [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])]),
     id: "training-series",
     version: 11,
     gameNumber: 1,
@@ -142,7 +146,7 @@ test("completed Training matches leave a tombstone that invalidates stale cross-
     winner: "",
     format: "bo1",
     series: { "device-player": 0, "training-bot": 0 },
-    players: [{ id: "device-player" }, { id: "training-bot" }],
+    players: [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])],
     trainingAiDeck: { resourceId: "training-default", configurationRevision: 4 },
   } as UserSnapshot["match"];
   const completedTrainingMatch = {
@@ -177,10 +181,11 @@ test("completed Training matches leave a tombstone that invalidates stale cross-
 
 test("a cloud snapshot with no Training tombstone does not erase legitimate offline progress", () => {
   const activeTrainingMatch = {
+    ...createMatch("TRAINING", "bo1", [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])]),
     id: "offline-training",
     version: 7,
     phase: "draw",
-    players: [{ id: "device-player" }, { id: "training-bot" }],
+    players: [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])],
     trainingAiDeck: { resourceId: "training-default", configurationRevision: 3 },
   } as UserSnapshot["match"];
   const local = snapshot({
@@ -209,10 +214,11 @@ test("Training recovery claims the active server checkpoint", () => {
 
 test("cloud Training recovery replaces a completed stale match on another device", () => {
   const trainingMatch = {
+    ...createMatch("TRAINING", "bo1", [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])]),
     id: "training-match",
     version: 9,
     phase: "draw",
-    players: [{ id: "device-player" }, { id: "training-bot" }],
+    players: [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])],
     trainingAiDeck: { resourceId: "training-default", configurationRevision: 3 },
   } as UserSnapshot["match"];
   const cloud = toCloudSnapshot(snapshot({
@@ -222,13 +228,14 @@ test("cloud Training recovery replaces a completed stale match on another device
     playerId: "device-player",
   }));
   const staleCompletedMatch = {
+    ...createMatch("ONLINE", "bo1", [makePlayer("old-player", "Old Player", STARTER_DECKS[0]), makePlayer("opponent", "Opponent", STARTER_DECKS[1])]),
     id: "old-online-match",
     version: 12,
     phase: "result",
     winner: "old-player",
     format: "bo1",
     series: { "old-player": 1, opponent: 0 },
-    players: [{ id: "old-player" }, { id: "opponent" }],
+    players: [makePlayer("old-player", "Old Player", STARTER_DECKS[0]), makePlayer("opponent", "Opponent", STARTER_DECKS[1])],
   } as UserSnapshot["match"];
   const otherDevice = snapshot({
     updatedAt: 300,
@@ -248,10 +255,11 @@ test("cloud Training recovery replaces a completed stale match on another device
 
 test("online sessions never enter account cloud state", () => {
   const trainingMatch = {
+    ...createMatch("TRAINING", "bo1", [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])]),
     id: "training-match",
     version: 8,
     phase: "draw",
-    players: [{ id: "device-player" }, { id: "training-bot" }],
+    players: [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])],
     trainingAiDeck: { resourceId: "training-default", configurationRevision: 3 },
   } as UserSnapshot["match"];
   const online = toCloudSnapshot(snapshot({ match: trainingMatch, online: true }));

@@ -20,7 +20,8 @@ import {
   weightedMusicTrack,
   type MusicTrack,
 } from "../lib/music";
-import type { MatchState } from "../lib/game";
+import { createMatch, type MatchState } from "../lib/game";
+import { makePlayer, STARTER_DECKS } from "../lib/data";
 
 const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -78,8 +79,12 @@ test("offline and online matches share Battle music and intensity follows deck p
     "defeat",
   ]);
   assert.deepEqual(normalizeMusicCategories(["training"]), ["battle"]);
-  const player = (id: string, deck: number) => ({ id, deck, deckCards: Array.from({ length: deck }) }) as never;
-  const base = {
+  const player = (id: string, deck: number) => {
+    const state = makePlayer(id, id, STARTER_DECKS[0]);
+    return { ...state, deck, deckCards: state.deckCards.slice(0, deck) };
+  };
+  const base: MatchState = {
+    ...createMatch("MUSIC", "bo3", [player("p1", 20), player("p2", 20)]),
     id: "match",
     phase: "draw",
     winner: "",

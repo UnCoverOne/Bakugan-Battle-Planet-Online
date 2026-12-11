@@ -11,7 +11,7 @@ import {
   createLocalEngineHistoryDraft,
   createLocalEngineHistoryTransition,
 } from "../lib/local-replay-history";
-import { buildSegmentedReplayArchiveFromRows } from "../lib/replay-segmented-archive";
+import { buildSegmentedReplayArchiveFromRows, type SegmentedReplayCommandRow } from "../lib/replay-segmented-archive";
 
 const source = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -117,7 +117,7 @@ test("server replay recovery skips a damaged command and resumes exact history a
   const { first, state: initialized } = initializedMatch("GAPSERVER");
   let state = initialized;
   const genesis = structuredClone(state);
-  const rows = [];
+  const rows: SegmentedReplayCommandRow[] = [];
   let checkpoint: { version: number; state_json: string; created_at: number } | undefined;
 
   for (let index = 1; index <= 4; index += 1) {

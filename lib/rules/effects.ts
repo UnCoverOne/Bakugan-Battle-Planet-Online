@@ -102,11 +102,11 @@ function actionValue(action: TypedRuleAction, match: MatchState, context: ValueE
   }
 }
 
-export function estimateProgramValue(program: RuleProgram, match: MatchState, playerId: string, choices: CardChoices = {}) {
+export function estimateProgramValue(program: RuleProgram, match: MatchState, playerId: string, choices: CardChoices = {}, observerId = playerId) {
   if (!match.players.some((candidate) => candidate.id === playerId)) return -Infinity;
   let value = 0;
   for (const instruction of program.instructions) {
-    for (const action of instruction.effects) value += actionValue(action, match, { controllerId: playerId, forecastObserverId: playerId, choices, sourceBakuganId: choices.sourceBakuganId, moment: "resolve" });
+    for (const action of instruction.effects) value += actionValue(action, match, { controllerId: playerId, forecastObserverId: observerId, choices, sourceBakuganId: choices.sourceBakuganId, moment: "resolve" });
   }
   if (choices.confirmed === false) value = 0;
   return value;

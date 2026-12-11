@@ -1,3 +1,4 @@
+import { evaluateNumberValue } from "../lib/rules/values";
 import { setPhysicalEnergy } from "./helpers/energy";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -219,6 +220,7 @@ test("Flow replacement clauses resolve the enhanced effect instead of the base e
   const spell = definition.abilities.find((ability) => ability.kind === "spell")!;
   const program = { cardId: definition.cardId, source: card.effect, instructions: spell.instructions };
   const resolvedPower = (flowActive: boolean) => {
+    const state = match();
     const amounts: number[] = [];
     executeRuleProgram(program, {
       conditionIsActive: (instruction) => (
@@ -227,7 +229,7 @@ test("Flow replacement clauses resolve the enhanced effect instead of the base e
       ),
       beforeInstruction: () => "continue",
       execute: (action) => {
-        if (action.kind === "modify-stat" && action.stat === "power") amounts.push(action.amount);
+        if (action.kind === "modify-stat" && action.stat === "power") amounts.push(evaluateNumberValue(state, action.amount, { controllerId: state.players[0].id, moment: "resolve" }));
       },
     });
     return amounts;
@@ -252,7 +254,7 @@ test("Light's Courage replaces +400 B with +800 B under Domination", () => {
       conditionIsActive: (instruction) => ruleConditionActive(state, player, instruction.condition, bakugan),
       beforeInstruction: () => "continue",
       execute: (action) => {
-        if (action.kind === "modify-stat" && action.stat === "power") amounts.push(action.amount);
+        if (action.kind === "modify-stat" && action.stat === "power") amounts.push(evaluateNumberValue(state, action.amount, { controllerId: state.players[0].id, moment: "resolve" }));
       },
     });
     return amounts;
@@ -301,12 +303,13 @@ test("Sacrifice replacements choose exactly one branch", () => {
   const spell = definition.abilities.find((ability) => ability.kind === "spell")!;
   const program = { cardId: definition.cardId, source: card.effect, instructions: spell.instructions };
   const resolvedPower = (sacrificed: boolean) => {
+    const state = match();
     const amounts: number[] = [];
     executeRuleProgram(program, {
       conditionIsActive: (instruction) => instruction.condition.kind === "selection-made" ? sacrificed : true,
       beforeInstruction: () => "continue",
       execute: (action) => {
-        if (action.kind === "modify-stat" && action.stat === "power") amounts.push(action.amount);
+        if (action.kind === "modify-stat" && action.stat === "power") amounts.push(evaluateNumberValue(state, action.amount, { controllerId: state.players[0].id, moment: "resolve" }));
       },
     });
     return amounts;
@@ -382,7 +385,7 @@ test("Ice Elation and Solitude resolve only with exactly one open Bakugan", () =
         conditionIsActive: (instruction) => ruleConditionActive(state, player, instruction.condition),
         beforeInstruction: () => "continue",
         execute: (action) => {
-          if (action.kind === "modify-stat" && action.stat === expected.stat) amounts.push(action.amount);
+          if (action.kind === "modify-stat" && action.stat === expected.stat) amounts.push(evaluateNumberValue(state, action.amount, { controllerId: state.players[0].id, moment: "resolve" }));
         },
       });
       assert.deepEqual(
@@ -495,7 +498,7 @@ test("source-bound parsing keeps unrelated cost scaling off Everett and evaluate
   const everett = CARDS.find((card) => card.catalogId === "bb-188")!;
   const everettPower = ruleDefinitionForCard(everett).abilities.flatMap((ability) => ability.instructions)
     .flatMap((instruction) => instruction.effects).find((effect) => effect.kind === "modify-stat" && effect.stat === "power");
-  assert.ok(everettPower && !everettPower.scale);
+  assert.ok(everettPower?.kind === "modify-stat");
   player.cardsPlayedThisTurn = 4;
   player.heroes = [{ ...everett, id: "everett-active" }];
   assert.equal(evaluateBakuganCharacteristics(state, bakugan, player).power, basePower + 200);
@@ -870,7 +873,8 @@ test("Groups 16-20 compile delayed, global, identity, relative, granted, and fac
   assert.ok(powerRoll?.effects.some((effect) => effect.kind === "move" && effect.verb === "retract" && effect.amount === 99));
 
   const gorthion = effects("br-130").find((effect) => effect.kind === "move" && effect.object === "evo");
-  assert.equal(gorthion?.playerScope, "all-players");
+  assert.ok(gorthion?.kind === "move");
+  assert.equal(gorthion.playerScope, "all-players");
   assert.equal(gorthion?.excludeSource, true);
   assert.deepEqual(effectiveCardFactions(CARDS.find((card) => card.catalogId === "br-104")!), [...ALL_FACTIONS]);
 

@@ -35,7 +35,8 @@ function player(id: string): PlayerState {
 }
 function initial() {
   const state = initializeMatch("GOLDEN", "bo1", [player("p1"), player("p2")], { commandId: "golden-create", actorId: "p1", issuedAt: 1_800_000_000_000, randomSeed: "golden-seed", requestHash: "golden-request" }).state;
-  return applyLobbyConfig(state, { mode: "casual", rulesFormat: "standard", meta: "unlimited" });
+  applyLobbyConfig(state, { mode: "casual", rulesFormat: "standard", meta: "unlimited" });
+  return state;
 }
 function envelope(state: EngineBackedMatchState, commandId: string, actorId: string, command: CommandEnvelope["command"]): CommandEnvelope {
   return { commandId, gameId: state.id, actorId, expectedVersion: state.version, issuedAt: 1_800_000_000_000 + state.version, randomSeed: `seed-${commandId}`, requestHash: canonicalJson(command), command };

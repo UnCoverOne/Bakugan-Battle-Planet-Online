@@ -1113,6 +1113,7 @@ function negateValue(match: MatchState, playerId: string, program: RuleProgram) 
     match,
     target.controllerId,
     target.choices,
+    playerId,
   );
   const cost = target.card.cost === "X" ? target.choices.xValue ?? 0 : target.card.cost;
   return 4.5 + Math.max(0, targetValue) * 0.55 + cost * 0.35;
@@ -1542,7 +1543,7 @@ function optionScore(
     const hero = owner?.heroes.find((candidate) => candidate.id === id);
     const strength = hero
       ? (hero.cost === "X" ? 0 : hero.cost) + Math.max(0, estimateProgramValue(
-        compiledAiCardProgram(hero), match, owner?.id ?? controllerId,
+        compiledAiCardProgram(hero), match, owner?.id ?? controllerId, {}, chooserId,
       ))
       : 0;
     return objectUtilityForChooser(owner?.id ?? option?.ownerId, chooserId, polarity, strength);
