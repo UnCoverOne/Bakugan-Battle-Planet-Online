@@ -218,7 +218,7 @@ function normalizeSearchAction(action: RuleAction, search: DeckSearch): RuleActi
   if (action.kind === "search") {
     return {
       ...action,
-      amount: Math.max(1, action.amount),
+      amount: typeof action.amount === "number" ? Math.max(1, action.amount) : { kind: "maximum", values: [1, action.amount] },
       cardType: search.cardType ?? action.cardType,
       minimumFactions:search.minimumFactions,
     };

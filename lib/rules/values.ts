@@ -131,6 +131,8 @@ export type EventValueContext = {
 
 export type ValueEvaluationContext = {
   controllerId: string;
+  /** Optional observer used only by speculative AI scoring; authoritative evaluation omits it. */
+  forecastObserverId?: string;
   chooserId?: string;
   chosenPlayerId?: string;
   choices?: CardChoices;
@@ -169,10 +171,12 @@ function playerIdsForOwner(state: MatchState, owner: ZoneOwner, context: ValueEv
   return known;
 }
 
-function findCard(state: MatchState, id: string | undefined) {
+function findCard(state: MatchState, id: string | undefined, observerId?: string) {
   if (!id) return undefined;
   for (const owner of state.players) {
-    const zones = [owner.hand, owner.deckCards, owner.discard, owner.energyZone, owner.heroes];
+    const zones = observerId && observerId !== owner.id
+      ? [owner.hand.filter(card => card.revealedToOpponents || (card.revealedToOpponentsUntil ?? 0) >= state.turn), owner.discard, owner.heroes]
+      : [owner.hand, owner.deckCards, owner.discard, owner.energyZone, owner.heroes];
     for (const zone of zones) {
       const card = zone.find((candidate) => candidate.id === id);
       if (card) return { card, owner };
@@ -198,7 +202,7 @@ function resolveEntity(state: MatchState, subject: EntityExpression, context: Va
     const id = subject.selector === "source"
       ? context.sourceCardId
       : String(context.choices?.[subject.choiceId ?? "targetCardId"] ?? "");
-    const found = findCard(state, id);
+    const found = findCard(state, id, context.forecastObserverId);
     return found ? { kind: "card", ...found } : undefined;
   }
 
@@ -230,16 +234,17 @@ function cardMatches(card: GameCard, expression: Extract<NumberExpression, { kin
     && (!expression.faction || effectiveCardFactions(card).includes(expression.faction));
 }
 
-function countForPlayer(state: MatchState, player: PlayerState, expression: Extract<NumberExpression, { kind: "count" }>) {
+function countForPlayer(state: MatchState, player: PlayerState, expression: Extract<NumberExpression, { kind: "count" }>, observerId?: string) {
+  const hidden = Boolean(observerId && observerId !== player.id && (expression.cardType || expression.faction));
   const bakuganHasFaction = (bakugan: Bakugan) => {
     if (!expression.faction) return true;
     return bakuganHasFactionEffective(bakugan, expression.faction);
   };
   switch (expression.source) {
-    case "hand": return player.hand.filter((card) => cardMatches(card, expression)).length;
-    case "deck": return player.deckCards.filter((card) => cardMatches(card, expression)).length;
+    case "hand": return player.hand.filter((card) => (!hidden || card.revealedToOpponents || (card.revealedToOpponentsUntil ?? 0) >= state.turn) && cardMatches(card, expression)).length;
+    case "deck": return hidden ? 0 : player.deckCards.filter((card) => cardMatches(card, expression)).length;
     case "discard": return player.discard.filter((card) => cardMatches(card, expression)).length;
-    case "energy": return player.energyZone.filter((card) => cardMatches(card, expression)).length;
+    case "energy": return hidden ? 0 : player.energyZone.filter((card) => cardMatches(card, expression)).length;
     case "hero": return player.heroes.filter((card) => cardMatches(card, expression)).length;
     case "bakugan": return player.bakugan.filter(bakuganHasFaction).length;
     case "open-bakugan": return player.bakugan.filter((bakugan) => bakugan.open && bakuganHasFaction(bakugan)).length;
@@ -317,7 +322,7 @@ export function evaluateNumberValue(state: MatchState, value: NumberValue, conte
       const ownerIds = playerIdsForOwner(state, value.owner ?? "controller", context);
       const counted = ownerIds.reduce((sum, id) => {
         const player = state.players.find((candidate) => candidate.id === id);
-        return sum + (player ? countForPlayer(state, player, value) : 0);
+        return sum + (player ? countForPlayer(state, player, value, context.forecastObserverId) : 0);
       }, 0);
       return Math.max(value.minimum ?? 0, counted + (value.offset ?? 0));
     }
