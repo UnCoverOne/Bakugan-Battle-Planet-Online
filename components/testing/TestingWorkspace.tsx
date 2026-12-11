@@ -1,6 +1,9 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {TestActionPanel} from "./TestActionPanel";
+import {TestDiagnosticsPanel} from "./TestDiagnosticsPanel";
+import {hitTestBreakpoint,REJECTION_LIMIT,TestCommandRejected,type TestRejection} from "../../lib/testing/diagnostics";
+import type {TraceBoundary} from "../../lib/engine/execution-trace";
 import {TestTimelinePanel} from "./TestTimelinePanel";
 import {testActions} from "./testActions";
 import {historyChildren,type TestActor,type TestHistory} from "../../lib/testing/history";
@@ -47,7 +50,12 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
   const openNew=useRef(newScenario);
   const applied=useRef<TestOpening|null>(null),runtime=useRef<TestRuntimeHandle|null>(null),currentView=useRef<TestRuntimeView|null>(null),inFlight=useRef(false);
   const [view,setView]=useState<TestRuntimeView|null>(null),[operating,setOperating]=useState(false),[workerLost,setWorkerLost]=useState(false),[executionError,setExecutionError]=useState("");
-  const [panel,setPanel]=useState<"actions"|"timeline"|null>(null),[selectedCard,setSelectedCard]=useState(""),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[blocking,setBlocking]=useState(false),[epoch,setEpoch]=useState(0);
+  const [panel,setPanel]=useState<"actions"|"timeline"|"diagnostics"|null>(null),[selectedCard,setSelectedCard]=useState(""),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[blocking,setBlocking]=useState(false),[epoch,setEpoch]=useState(0);
+  const [rejections,setRejections]=useState<TestRejection[]>([]);
+  const [breakpoints,setBreakpoints]=useState<TraceBoundary[]>([]);
+  const [stoppedAt,setStoppedAt]=useState<TraceBoundary>();
+  const diagnosticsButton=useRef<HTMLButtonElement>(null);
+  const activeBreakpoints=useRef<TraceBoundary[]>([]);
   useEffect(()=>()=>{runtime.current?.close();runtime.current=null;},[]);
   const persist=useCallback((root:TestOpening,next:TestRuntimeView)=>{
     let persisted=false;
@@ -88,13 +96,14 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
       installed=true;runtime.current?.close();runtime.current=handle;
       const result=handle.opening,next=handle.view;
       applied.current=result;currentView.current=next;setOpening(result);setView(next);setWorkerLost(false);setBusy(false);setBlocking(false);setEpoch(e=>e+1);
+      setRejections([]);setStoppedAt(undefined);
       persist(result,next);
       setDraft(result.recipe.scenario?structuredClone(result.recipe.scenario):scenarioFromOpening(result.match));setDraftSeed(result.recipe.seed);
       if(openNew.current){setSetup(true);setPanel(null);openNew.current=false;}
     }).catch(cause=>{if(!controller.signal.aborted){const message=cause instanceof Error?cause.message:"Test session failed.";if(applied.current){setSetupError(message);setExecutionError(message);setWorkerLost(Boolean(runtime.current?.isClosed()));setOpening(applied.current);if(!launch.history)setSetup(true);}else setError(message);setBusy(false);}});
     return()=>{if(!installed)controller.abort();};
   },[launch,persist]);
-  const operate=useCallback(async(intent:TestIntent)=>{
+  const operate=useCallback(async(intent:TestIntent,playback=false)=>{
     const handle=runtime.current,previous=currentView.current,root=applied.current;
     if(inFlight.current||!handle||!previous||!root)return;
     if(handle.isClosed()){setWorkerLost(true);setPlaying(false);return;}
@@ -104,10 +113,18 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
       if(runtime.current!==handle)return;
       if(intent.type==="seek"&&next.history.cursor!==previous.history.cursor&&next.history.nodes[next.history.cursor-1]?.parent!==previous.history.cursor){setBlocking(false);setEpoch(e=>e+1);}
       currentView.current=next;setView(next);persist(root,next);
+      if(intent.type==="command"||intent.type==="seek"){
+        const hit=playback?hitTestBreakpoint(next.diagnostics?.trace,activeBreakpoints.current):undefined;
+        setStoppedAt(hit);
+        if(hit)setPlaying(false);
+      }
       if(intent.type==="command"||intent.type==="seek")setSelectedCard("");
       if(next.frame.fault)setPlaying(false);
     }catch(cause){
-      if(runtime.current===handle){setExecutionError(cause instanceof Error?cause.message:"Test operation failed.");setPlaying(false);setWorkerLost(handle.isClosed());}
+      if(runtime.current===handle){
+        if(cause instanceof TestCommandRejected)setRejections(attempts=>[...attempts,cause.diagnostic].slice(-REJECTION_LIMIT));
+        setExecutionError(cause instanceof Error?cause.message:"Test operation failed.");setPlaying(false);setWorkerLost(handle.isClosed());
+      }
     }finally{inFlight.current=false;if(runtime.current===handle)setOperating(false);}
   },[persist]);
   const retry=()=>{
@@ -119,7 +136,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
     if(!playing||!view||busy||operating||blocking||workerLost||setup)return;
     const children=historyChildren(view.history);
     if(children.length!==1){setPlaying(false);if(children.length>1)setPanel("timeline");return;}
-    const timer=window.setTimeout(()=>void operate({type:"seek",node:children[0].id}),Math.round(600/rate));
+    const timer=window.setTimeout(()=>void operate({type:"seek",node:children[0].id},true),Math.round(600/rate));
     return()=>window.clearTimeout(timer);
   },[playing,view,busy,operating,blocking,workerLost,setup,rate,operate]);
   const restart=async()=>{
@@ -159,7 +176,13 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
   const closeSetup=()=>{setSetup(false);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-testing-workspace] button[aria-label="Scenario setup"]')?.focus());};
   const locked=busy||operating||workerLost||Boolean(view?.frame.fault)||setup||dirty||playing||blocking;
   const changeViewer=(id:"test-a"|"test-b")=>{setViewer(id);setSelectedCard("");setBlocking(false);};
-  const togglePanel=(next:"actions"|"timeline")=>{setPlaying(false);setSetup(false);setPanel(current=>current===next?null:next);};
+  const togglePanel=(next:"actions"|"timeline"|"diagnostics")=>{if(next!=="diagnostics")setPlaying(false);setSetup(false);setPanel(current=>current===next?null:next);};
+  const closeDiagnostics=()=>{setPanel(null);requestAnimationFrame(()=>diagnosticsButton.current?.focus());};
+  const toggleBreakpoint=(boundary:TraceBoundary)=>{
+    const current=activeBreakpoints.current;
+    const updated=current.includes(boundary)?current.filter(item=>item!==boundary):[...current,boundary];
+    activeBreakpoints.current=updated;setBreakpoints(updated);
+  };
   const submit=(actor:TestActor,command:GameCommand)=>{if(!locked)void operate({type:"command",actor,command});};
   const seek=(node:number)=>{setPlaying(false);if(!busy&&!operating&&!workerLost)void operate({type:"seek",node});};
   const children=view?historyChildren(view.history):[],parent=view?.history.nodes[view.history.cursor-1]?.parent??0;
@@ -168,7 +191,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
   const isTieFlip=boardFlip?.label==="Flip tie-break card";
   const executeBoard=async(actor:TestActor,command:GameCommand)=>{if(!locked)await operate({type:"command",actor,command});};
   const chooseHand=(id:string)=>{if(locked)return;setSelectedCard(id);setPanel("actions");};
-  return <section className={styles.workspace} data-setup-open={setup||undefined} data-execution-open={Boolean(panel)||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
+  return <section className={styles.workspace} data-setup-open={setup||undefined} data-execution-open={Boolean(panel)||undefined} data-diagnostics-open={panel==="diagnostics"||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
     <header className={styles.header}>
       <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing" onClick={async e=>{if(!dirty)return;e.preventDefault();if(await confirmAction({title:"Leave setup?",consequence:"Unapplied setup changes will be lost.",confirmLabel:"Leave"}))window.location.assign(back);}}><LucideIcon name="arrow-left"/></Link>
       <h1>{opening?.recipe.scenario?.name??"Standard match"}</h1>
@@ -186,20 +209,22 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
     {setup&&draft&&<ScenarioEditor value={draft} seed={draftSeed} busy={busy} dirty={dirty} error={setupError} onChange={v=>{setDraft(v);setSetupError("");setSaveNotice("");}} onSeed={v=>{setDraftSeed(v);setSetupError("");setSaveNotice("");}} onApply={()=>void applySetup()} onRevert={revertSetup} onClose={closeSetup}/>}
     {!setup&&view&&panel==="actions"&&<TestActionPanel key={epoch+":"+view.history.cursor+":"+viewer} match={view.frame.match} clock={view.frame.clock} actor={viewer} busy={locked} fault={view.frame.fault} selectedCard={selectedCard} onClose={()=>setPanel(null)} onSelectActor={changeViewer} onSubmit={submit} error={executionError}/>}
     {!setup&&view&&panel==="timeline"&&<TestTimelinePanel history={view.history} busy={busy||operating||workerLost} onClose={()=>setPanel(null)} onOperate={intent=>{setPlaying(false);void operate(intent);}}/>}
+    {!setup&&view&&panel==="diagnostics"&&<TestDiagnosticsPanel view={view} rejections={rejections.filter(attempt=>attempt.cursor===view.history.cursor)} breakpoints={breakpoints} stoppedAt={stoppedAt} error={executionError} onToggleBreakpoint={toggleBreakpoint} onClose={closeDiagnostics}/>}
     <footer className={styles.footer}>
       <div className={styles.executionControls}>
         <button type="button" className={styles.iconButton} aria-label="Previous test step" title="Previous step" disabled={busy||operating||workerLost||setup||dirty||!view?.history.cursor} onClick={()=>seek(parent)}><LucideIcon name="chevron-left"/></button>
-        <button type="button" className={styles.iconButton} aria-label={playing?"Pause playback":"Play timeline"} title={playing?"Pause":"Play timeline"} disabled={!playing&&(busy||operating||workerLost||!children.length||setup||dirty)} onClick={()=>setPlaying(v=>!v)}><LucideIcon name={playing?"pause":"play"}/></button>
+        <button type="button" className={styles.iconButton} aria-label={playing?"Pause playback":"Play timeline"} title={playing?"Pause":"Play timeline"} disabled={!playing&&(busy||operating||workerLost||!children.length||setup||dirty)} onClick={()=>{if(!playing)setStoppedAt(undefined);setPlaying(v=>!v);}}><LucideIcon name={playing?"pause":"play"}/></button>
         <button type="button" className={styles.iconButton} aria-label="Next test step" title="Next step" disabled={busy||operating||workerLost||setup||dirty||!children.length} onClick={()=>children.length===1?seek(children[0].id):togglePanel("timeline")}><LucideIcon name="chevron-right"/></button>
         <select aria-label="Playback speed" value={rate} onChange={e=>setRate(Number(e.target.value))}>{[.5,1,2,4].map(v=><option key={v} value={v}>{v}×</option>)}</select>
         <button type="button" className={styles.iconButton} aria-label="Test timeline" title="Timeline" aria-expanded={panel==="timeline"} disabled={!view||busy||operating||dirty} onClick={()=>togglePanel("timeline")}><LucideIcon name="history"/></button>
         <button type="button" className={styles.iconButton} aria-label="Gameplay actions" title="Actions" aria-expanded={panel==="actions"} disabled={!view||busy||operating||dirty} onClick={()=>togglePanel("actions")}><LucideIcon name="gamepad-2"/></button>
+        <button ref={diagnosticsButton} type="button" className={styles.iconButton} aria-label="Rules diagnostics" title="Diagnostics" aria-expanded={panel==="diagnostics"} disabled={!view||busy||operating||dirty} onClick={()=>togglePanel("diagnostics")}><LucideIcon name="search"/></button>
       </div>
-      <span className={styles.executionStatus}>{dirty?"Unapplied setup":busy?"Applying setup…":workerLost?"Worker disconnected":view?.frame.fault?"Engine suspended":operating?"Executing…":view?"Step "+view.history.cursor+" / "+view.history.nodes.length+" · "+(viewer==="test-a"?"A":"B"):"Test"}</span>
+      <span className={styles.executionStatus}>{dirty?"Unapplied setup":busy?"Applying setup…":workerLost?"Worker disconnected":view?.frame.fault?"Engine suspended":operating?"Executing…":stoppedAt?"Breakpoint · "+view?.history.cursor:view?"Step "+view.history.cursor+" / "+view.history.nodes.length+" · "+(viewer==="test-a"?"A":"B"):"Test"}</span>
       {workerLost&&<button type="button" className="bb-button" onClick={retry}>Restore session</button>}
       {opening&&<span className={styles.seed} title={opening.recipe.seed} aria-label={"Seed "+opening.recipe.seed}>Seed {opening.recipe.seed.slice(0,8)}</span>}
     </footer>
-    {executionError&&panel!=="actions"&&<p className={styles.warning} role="alert">{executionError}</p>}
+    {executionError&&panel!=="actions"&&panel!=="diagnostics"&&<p className={styles.warning} role="alert">{executionError}</p>}
     {saveNotice&&<p className={styles.warning} role="status">{saveNotice}</p>}
     {storageWarning&&<p className={styles.warning} role="status">{storageWarning}</p>}
   </section>;

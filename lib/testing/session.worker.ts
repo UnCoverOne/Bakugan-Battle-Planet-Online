@@ -1,3 +1,4 @@
+import {TestCommandRejected} from "./diagnostics";
 import {TestTimeline} from "./timeline";
 import type {TestWorkerRequest,TestWorkerResponse} from "./protocol";
 type Scope={onmessage:((event:MessageEvent<TestWorkerRequest>)=>void)|null;postMessage:(message:TestWorkerResponse)=>void};
@@ -14,6 +15,6 @@ scope.onmessage=({data})=>{
    if(!timeline)throw Error("Open a test session first.");
    scope.postMessage({type:"updated",requestId:data.requestId,view:timeline.apply(data.intent,data.expectedRevision)});
   }else throw Error("Unknown test worker request.");
- }catch(cause){scope.postMessage({type:"error",requestId:data.requestId,message:cause instanceof Error?cause.message:"Test operation failed."});}
+ }catch(cause){scope.postMessage({type:"error",requestId:data.requestId,message:cause instanceof Error?cause.message:"Test operation failed.",...(cause instanceof TestCommandRejected?{rejection:cause.diagnostic}:{})});}
 };
 export {};

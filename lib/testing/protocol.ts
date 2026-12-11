@@ -1,3 +1,4 @@
+import type {TestRejection} from "./diagnostics";
 import type {TestRecipe} from "./session";
 import type {TestOpening} from "./opening";
 import type {TestHistory} from "./history";
@@ -8,4 +9,4 @@ export type TestWorkerRequest=
 export type TestWorkerResponse=
  |{type:"opened";requestId:string;opening:TestOpening;view:TestRuntimeView}
  |{type:"updated";requestId:string;view:TestRuntimeView}
- |{type:"error";requestId:string;message:string};
+ |{type:"error";requestId:string;message:string;rejection?:TestRejection};

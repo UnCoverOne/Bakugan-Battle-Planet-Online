@@ -1,3 +1,4 @@
+import { traceEngine } from "../engine/execution-trace";
 import type { Bakugan, GameCard, MatchState, PlayerState } from "../game";
 import { ruleDefinitionForCard } from "./catalogue";
 import type { ContinuousModifier, RuleAction, RuleCondition, RulesCardId } from "./model";
@@ -324,8 +325,10 @@ export function evaluateBakuganCharacteristics(
   owner: PlayerState,
 ): EvaluatedBakuganCharacteristics {
   const top = bakugan.evoStack.at(-1) ?? (bakugan.fused ? bakugan.fusionCharacter : undefined) ?? bakugan.character;
-  let power = top.bPower ?? bakugan.bPower;
-  let damage = top.damage ?? bakugan.damage;
+  const basePower = top.bPower ?? bakugan.bPower;
+  const baseDamage = top.damage ?? bakugan.damage;
+  let power = basePower;
+  let damage = baseDamage;
   let frostStrike = 0;
   let shadowStrike = Boolean(state.shadowStrike[bakugan.id]);
   let doubleStrike = Boolean(state.doubleStrike[bakugan.id]);
@@ -428,7 +431,7 @@ export function evaluateBakuganCharacteristics(
     applied.push(record);
   }
 
-  return {
+  const result = {
     power: Math.max(0, power),
     damage: Math.max(0, damage),
     frostStrike: Math.max(0, frostStrike),
@@ -437,6 +440,11 @@ export function evaluateBakuganCharacteristics(
     applied,
     prevented,
   };
+  traceEngine(() => ({
+    kind: "modifier", label: bakugan.name,
+    detail: { bakuganId: bakugan.id, controllerId: owner.id, basePower, baseDamage, ...result },
+  }));
+  return result;
 }
 
 /** Effective damage the active Bakugan is about to attack for, including Team Attack and DoubleStrike. */

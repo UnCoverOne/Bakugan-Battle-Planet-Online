@@ -1,3 +1,4 @@
+import { traceEngine } from "./engine/execution-trace";
 import {cardInteractionTarget,coreInteractionTarget,effectInteraction,mergeInteractionTargets,publicBakuganCard,publicPermanentCards,selectedInteractionTargets,type GameplayInteraction,type InteractionTarget} from "./gameplay-interactions";
 import {
   buildChoiceSchema,
@@ -1454,6 +1455,10 @@ const stageSimultaneousTriggers = (state: MatchState, event: string, triggers: P
     };
   }).filter((request) => request.triggers.length);
   state.triggerOrders.push(...requests);
+  traceEngine(() => ({
+    kind: "trigger", label: "Triggers queued",
+    detail: { event, requests: requests.map(({ controllerId, triggerIds, orderedIds }) => ({ controllerId, triggerIds, orderedIds })) },
+  }), "trigger");
   if (state.triggerOrders.some((request) => !request.orderedIds)) {
     state.stepLabel = `${event} • Order simultaneous triggers`;
     state.priority = state.triggerOrders.find((request) => !request.orderedIds)!.controllerId;
@@ -4151,6 +4156,13 @@ function stageResolutionInstructionChoice(
   instructionIndex: number,
   stopWhenEmpty?: keyof CardChoices,
 ): "continue" | "suspend" | "skip" {
+  const skip = (reason: string) => {
+    traceEngine(() => ({
+      kind: "choice", label: pending.card.displayName || pending.card.name, outcome: "skipped",
+      detail: { effectId: pending.id, instructionId: instruction.id, instructionIndex, reason },
+    }));
+    return "skip" as const;
+  };
   const existing = pending.resolvedChoices?.[String(instructionIndex)];
   const partialSync = Boolean(existing?.syncCardId && instruction.choices.some((choice) => choice.id === "syncCardId"));
   const optionalCoreAttachment = instruction.choices.some((choice) => choice.id === "confirmed")
@@ -4160,7 +4172,7 @@ function stageResolutionInstructionChoice(
     && instruction.choices.some((choice) => choice.timing === "resolve" && existing[choice.id] == null);
   if (existing && !partialSync && !partialCoreAttachment) {
     captureResolvedInstructionValues(state, pending, instruction, instructionIndex);
-    return existing.confirmed === false ? "skip" : "continue";
+    return existing.confirmed === false ? skip("Controller declined") : "continue";
   }
   if (!instruction.effects.some(ruleActionIsExecutable)) {
     captureResolvedInstructionValues(state, pending, instruction, instructionIndex);
@@ -4245,16 +4257,16 @@ function stageResolutionInstructionChoice(
   ));
   if (emptyTopDeckWindow) {
     entry(state, "game", `${pending.card.name}: there were no cards to inspect, so the clause did nothing.`);
-    return "skip";
+    return skip("No cards in the inspection window");
   }
   const repeatField = stopWhenEmpty
     ? schema.fields.find((field) => field.id === stopWhenEmpty)
     : undefined;
-  if (repeatField && repeatField.options.length === 0) return "skip";
+  if (repeatField && repeatField.options.length === 0) return skip("No repeat selections available");
   const selectionField = instruction.condition.kind === "selection-made"
     ? schema.fields.find((field) => field.id === instruction.condition.choiceId)
     : undefined;
-  if (selectionField && selectionField.options.length === 0) return "skip";
+  if (selectionField && selectionField.options.length === 0) return skip("No selections available for the condition");
   // A replacement-style Sync instruction can contain a non-Sync fallback
   // branch (for example Aquofreeze Beam's base +200 B). If the optional Sync
   // reveal has no legal cards, that means Sync was not used; continue so the
@@ -4264,10 +4276,10 @@ function stageResolutionInstructionChoice(
     captureResolvedInstructionValues(state, pending, instruction, instructionIndex);
     return "continue";
   }
-  if (schema.fields.every((field) => field.maximum === 0 && field.options.length === 0)) return "skip";
+  if (schema.fields.every((field) => field.maximum === 0 && field.options.length === 0)) return skip("No targets available");
   if (!schemaHasLegalCompletion(schema)) {
     entry(state, "game", `${pending.card.name}: the clause had no legal choice and did nothing.`);
-    return "skip";
+    return skip("Choice has no legal completion");
   }
   const handViewer = schema.fields.find((field) => field.viewerOnly&&field.kind==="hand-cards");
   if (handViewer) {
@@ -4315,6 +4327,12 @@ function resolvePendingEffect(state: MatchState, pending: PendingEffect) {
   let result: ReturnType<typeof executeRuleProgram>;
   try {
     result = executeRuleProgram(program, {
+      traceSource: {
+        cardId: pending.card.id,
+        card: pending.card.displayName || pending.card.name,
+        effectId: pending.id,
+        abilityId: isRuleObject(pending) ? pending.abilityId : undefined,
+      },
       conditionIsActive: (instruction, instructionIndex) => {
         if (isRuleObject(pending)) {
           pending.valueSnapshots = captureRuleConditionValues(state, instruction.condition, "resolve", {
@@ -4472,6 +4490,12 @@ function resolvePendingEffect(state: MatchState, pending: PendingEffect) {
   const interaction=effectInteraction(state,pending,"resolved");
   if(interaction)entry(state, "game", `${pending.card.name} finished resolving its typed rule program.`, pending.card, "effect", pending.controllerId,interaction);
   else entry(state,"game","Start-of-game effect resolved.");
+  traceEngine(() => ({
+    kind: "effect",
+    label: pending.card.displayName || pending.card.name,
+    outcome: "completed",
+    detail: { effectId: pending.id, cardId: pending.card.id, controllerId: pending.controllerId },
+  }), "effect");
   return true;
 }
 

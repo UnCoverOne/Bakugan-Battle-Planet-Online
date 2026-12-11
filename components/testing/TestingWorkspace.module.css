@@ -22,3 +22,5 @@
 .executionControls{display:flex;align-items:center;gap:0;flex:none}.executionControls .iconButton{width:36px;height:40px;flex-basis:36px}.executionControls select{font:inherit;color:var(--bb-text);background:var(--bb-page);border:0;height:36px;max-width:62px;padding:3px}.executionControls button[aria-expanded=true]{background:var(--bb-panel);color:var(--bb-focus)}.executionStatus{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.footer .seed{margin-left:auto}
 @media(min-width:1101px){.workspace[data-execution-open=true] .board{left:350px}.workspace[data-execution-open=true] .warning{left:350px}}
 @media(max-width:760px){.footer{justify-content:space-between;gap:2px}.footer .seed{display:none}.executionControls .iconButton{width:36px;flex-basis:36px}.executionControls select{max-width:50px}.executionStatus{font-size:.72rem}.footer .bb-button{font-size:.72rem}}
+@media(max-width:760px){.workspace[data-diagnostics-open=true] .board{visibility:hidden}}
+@media(max-width:360px){.executionControls .iconButton{width:32px;flex-basis:32px}}

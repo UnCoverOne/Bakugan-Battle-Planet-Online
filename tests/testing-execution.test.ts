@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createTestRecipe,writeTestSession,readTestSession} from "../lib/testing/session";
 import {TestTimeline,type TestRuntimeView} from "../lib/testing/timeline";
+import {CHANGE_LIMIT,TRACE_LIMIT,diffTestState,hitTestBreakpoint,recordTestTrace,TestCommandRejected} from "../lib/testing/diagnostics";
+import {withEngineTrace,traceEngine} from "../lib/engine/execution-trace";
 import {historyChildren,historyPath,normalizeTestCommand,validateTestHistory,TEST_HISTORY_LIMIT,type TestActor} from "../lib/testing/history";
 import {openTestSession,type TestWorkerPort} from "../lib/testing/transport";
 import type {TestWorkerRequest,TestWorkerResponse} from "../lib/testing/protocol";
@@ -61,7 +63,14 @@ test("seeking is non-destructive; different commands create retained independent
 test("stale revision, illegal action, forbidden system/lobby command and malformed history are atomic",()=>{
  const t=new TestTimeline(recipe),before=t.view();
  assert.throws(()=>t.apply({type:"seek",node:0},1),/state changed/);
- assert.throws(()=>command(t,"test-a",{type:"PLAY_CARD",cardId:"missing",choices:{}}));
+ assert.throws(()=>command(t,"test-a",{type:"PLAY_CARD",cardId:"missing",choices:{}}),error=>{
+  assert.ok(error instanceof TestCommandRejected);
+  assert.equal(error.diagnostic.cursor,0);
+  assert.equal(error.diagnostic.actor,"test-a");
+  assert.equal(error.diagnostic.trace.entries[0].label,"PLAY_CARD");
+  assert.equal(error.diagnostic.trace.boundaries.length,0);
+  return true;
+ });
  assert.throws(()=>command(t,"system",{type:"CONCEDE"}),/Unsupported system/);
  assert.throws(()=>command(t,"test-a",{type:"RESOLVE_DEADLINE"}),/Only the test clock/);
  assert.throws(()=>normalizeTestCommand({type:"JOIN_PLAYER",player:{id:"live-user"}},"test-a"),/not available/);
@@ -85,7 +94,12 @@ test("real Action play through staged announcement and Batch resolution is repea
  assert.ok(staged.frame.match.players[0].energy<=10);
  for(let i=0;i<2;i++)command(t,t.view().frame.match.priority as TestActor,{type:"PASS_PRIORITY"});
  const latest=t.view();assert.ok(!latest.frame.match.batch.some(b=>b.card.id===card.id)||latest.frame.match.pendingChoice);
- assert.equal(new TestTimeline(custom,latest.history).view().frame.fingerprint,latest.frame.fingerprint);
+ const restored=new TestTimeline(custom,latest.history).view();
+ assert.equal(restored.frame.fingerprint,latest.frame.fingerprint);
+ assert.deepEqual(restored.diagnostics,latest.diagnostics);
+ assert.ok(latest.diagnostics?.trace.entries.some(entry=>entry.kind==="action"));
+ assert.ok(latest.diagnostics?.trace.entries.some(entry=>entry.kind==="effect"));
+ assert.equal(hitTestBreakpoint(latest.diagnostics?.trace,["command","effect"]),"effect");
 });
 test("explicit deadline advances logical time; normal elapsed wall time does not mutate the snapshot",()=>{
  const t=new TestTimeline(recipe),before=t.view(),deadline=before.frame.match.deadline;
@@ -118,6 +132,61 @@ test("persistent transport supports one in-flight request, recoverable engine re
  const next=await first;assert.equal(next.history.cursor,1);assert.equal(terminated,0);
  const rejection=handle.operate({type:"seek",node:99},1);deliver({type:"error",requestId:held!.requestId,message:"Unknown test timeline position."});
  await assert.rejects(rejection,/Unknown test timeline/);assert.equal(handle.isClosed(),false);
+ const illegal=handle.operate({type:"command",actor:"test-a",command:{type:"DRAW_TURN_CARD"}},1);
+ const illegalRequest=held!;
+ assert.equal(illegalRequest.type,"operate");
+ if(illegalRequest.type!=="operate")throw Error("wrong request");
+ try{
+  timeline!.apply(illegalRequest.intent,illegalRequest.expectedRevision);
+  assert.fail("Repeated draw was accepted");
+ }catch(error){
+  if(!(error instanceof TestCommandRejected))throw error;
+  deliver({type:"error",requestId:illegalRequest.requestId,message:error.message,rejection:error.diagnostic});
+ }
+ await assert.rejects(illegal,error=>error instanceof TestCommandRejected&&error.diagnostic.cursor===1);
+ assert.equal(timeline!.view().revision,1);
+ assert.equal(handle.isClosed(),false);
  const closing=handle.operate({type:"seek",node:0},1);handle.close();await assert.rejects(closing,/cancelled/);
  assert.equal(terminated,1);assert.equal(handle.isClosed(),true);assert.equal(port.onmessage,null);
+});
+
+test("diagnostics follow the branch parent and observe net stable card-zone changes",()=>{
+ const t=new TestTimeline(recipe);
+ const base=drawBoth(t),card=base.frame.match.players[0].hand[0];
+ const energized=command(t,"test-a",{type:"ENERGIZE",cardId:card.id});
+ assert.equal(energized.diagnostics?.diff.parent,base.history.cursor);
+ assert.ok(energized.diagnostics?.diff.changes.some(change=>change.section==="Player A"&&change.path.join("/")===`hand/${card.id}`&&change.after===undefined));
+ assert.ok(energized.diagnostics?.diff.changes.some(change=>change.section==="Player A"&&change.path.join("/")===`energyZone/${card.id}`&&change.before===undefined));
+ seek(t,base.history.cursor);
+ const skipped=command(t,"test-a",{type:"ENERGIZE"});
+ assert.equal(skipped.diagnostics?.diff.parent,base.history.cursor);
+ assert.ok(!skipped.diagnostics?.diff.changes.some(change=>change.path.includes(card.id)));
+ assert.deepEqual(seek(t,energized.history.cursor).diagnostics,energized.diagnostics);
+ assert.equal(seek(t,0).diagnostics,undefined);
+});
+
+test("bounded trace keeps safe breakpoint markers and restores the observer after a throw",()=>{
+ const {trace,emit}=recordTestTrace();
+ const detail={amount:1};
+ assert.throws(()=>withEngineTrace(emit,()=>{
+  traceEngine(()=>({kind:"modifier",label:"Modifier",detail}));
+  detail.amount=9;
+  for(let i=0;i<TRACE_LIMIT;i++)traceEngine(()=>({kind:"condition",label:"Condition"}));
+  traceEngine(()=>({kind:"effect",label:"Effect"}),"effect");
+  throw Error("Rejected");
+ }),/Rejected/);
+ traceEngine(()=>{throw Error("Observer leaked");},"command");
+ assert.equal(trace.entries.length,TRACE_LIMIT);
+ assert.equal(trace.omitted,2);
+ assert.deepEqual(trace.entries[0].detail,{amount:1});
+ assert.deepEqual(trace.boundaries,["effect"]);
+ assert.equal(hitTestBreakpoint(trace,["command"]),undefined);
+ assert.equal(hitTestBreakpoint(trace,["effect"]),"effect");
+
+ const t=new TestTimeline(recipe);
+ const before=t.view().frame,after=structuredClone(before);
+ after.match.coinFlipResults=Object.fromEntries(Array.from({length:CHANGE_LIMIT+1},(_,i)=>["coin-"+i,"heads"]));
+ const diff=diffTestState(0,before,after);
+ assert.equal(diff.changes.length,CHANGE_LIMIT);
+ assert.equal(diff.truncated,true);
 });

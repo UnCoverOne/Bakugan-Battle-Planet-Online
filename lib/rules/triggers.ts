@@ -1,3 +1,4 @@
+import { traceEngine } from "../engine/execution-trace";
 import type { CardChoices, CardType, GameCard, MatchState, PlayerState } from "../game";
 import { consumeTriggerCreation } from "../engine/limits";
 import { ruleDefinitionForCard } from "./catalogue";
@@ -199,7 +200,13 @@ function triggerMatches(
   const target = event.targetBakuganId
     ? state.players.flatMap((player) => player.bakugan).find((candidate) => candidate.id === event.targetBakuganId)
     : undefined;
-  if (trigger.interveningCondition && !ruleConditionActive(state, owner, trigger.interveningCondition, target, event.choices ?? {}, source)) return false;
+  if (trigger.interveningCondition && !ruleConditionActive(state, owner, trigger.interveningCondition, target, event.choices ?? {}, source)) {
+    traceEngine(() => ({
+      kind: "trigger", label: source.displayName || source.name, outcome: "skipped",
+      detail: { event: event.name, cardId: source.id, condition: trigger.interveningCondition, reason: "Intervening condition unmet" },
+    }));
+    return false;
+  }
   return true;
 }
 
@@ -220,7 +227,13 @@ export function collectRuleTriggers(state: MatchState, event: RuleEvent): RuleOb
         if (abilityGrantsStaticPermission(ability)) continue;
         if (ability.kind !== "triggered" || !ability.trigger || !triggerMatches(ability.trigger, source, owner, event, state, triggerText)) continue;
         const key = usageKey({ source, abilityId: ability.id }, owner.id, state.turn);
-        if (ability.trigger.limit && rules.triggerUsage[key]) continue;
+        if (ability.trigger.limit && rules.triggerUsage[key]) {
+          traceEngine(() => ({
+            kind: "trigger", label: source.displayName || source.name, outcome: "skipped",
+            detail: { event: event.name, abilityId: ability.id, cardId: source.id, reason: "Usage limit reached" },
+          }));
+          continue;
+        }
         if (ability.trigger.limit) rules.triggerUsage[key] = (rules.triggerUsage[key] ?? 0) + 1;
         const sourceBakugan = sourceBakuganFor(owner, source);
         const sourceBakuganId = sourceBakugan?.id
@@ -326,6 +339,12 @@ export function collectRuleTriggers(state: MatchState, event: RuleEvent): RuleOb
     })
     .map((entry) => entry.object);
   consumeTriggerCreation(objects.length);
+  for (const object of objects) {
+    traceEngine(() => ({
+      kind: "trigger", label: object.card.displayName || object.card.name, outcome: "passed",
+      detail: { event: event.name, effectId: object.id, abilityId: object.abilityId, controllerId: object.controllerId },
+    }));
+  }
   return objects;
 }
 
@@ -335,6 +354,10 @@ export function emitRuleEvent(state: MatchState, event: RuleEvent) {
   state.collectedEventKeys.push(eventKey);
   const objects = collectRuleTriggers(state, event);
   state.batch.push(...objects);
+  if (objects.length) traceEngine(() => ({
+    kind: "trigger", label: "Triggers queued",
+    detail: { event: event.name, effectIds: objects.map(object => object.id) },
+  }), "trigger");
   return objects;
 }
 

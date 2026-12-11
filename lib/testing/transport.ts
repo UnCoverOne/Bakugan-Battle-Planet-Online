@@ -1,3 +1,4 @@
+import {CHANGE_LIMIT,TRACE_LIMIT,TestCommandRejected} from "./diagnostics";
 import type {TestOpening} from "./opening";
 import type {TestWorkerRequest,TestWorkerResponse} from "./protocol";
 import {validateTestRecipe,type TestRecipe} from "./session";
@@ -19,6 +20,8 @@ function validateView(view:TestRuntimeView){
  if(!Number.isSafeInteger(view.revision)||view.revision<0||!frame||!Number.isSafeInteger(frame.clock)||!/^[a-f0-9]{16}$/.test(frame.fingerprint)||frame.match?.players.length!==2||frame.match.players[0]?.id!=="test-a"||frame.match.players[1]?.id!=="test-b")throw Error("Invalid test worker snapshot.");
  const node=history.nodes[history.cursor-1];
  if(node&&(node.fingerprint!==frame.fingerprint||node.clock!==frame.clock||node.phase!==frame.match.phase||node.turn!==frame.match.turn||node.fault!==frame.fault))throw Error("Test timeline snapshot mismatch.");
+ if(node&&(!view.diagnostics||view.diagnostics.diff?.parent!==node.parent||!Array.isArray(view.diagnostics.diff.changes)||view.diagnostics.diff.changes.length>CHANGE_LIMIT||!Array.isArray(view.diagnostics.trace?.entries)||view.diagnostics.trace.entries.length>TRACE_LIMIT||!Array.isArray(view.diagnostics.trace.boundaries)))throw Error("Invalid test diagnostics.");
+ if(!node&&view.diagnostics)throw Error("Unexpected opening diagnostics.");
  return {...view,history};
 }
 /** One persistent, single-flight worker owns the engine and timeline. On
@@ -34,7 +37,11 @@ export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestReci
  const abort=()=>close();
  worker.onmessage=({data})=>{
   const job=pending;if(closed||!job||data?.requestId!==job.id)return;
-  if(data.type==="error"){finish(new Error(typeof data.message==="string"?data.message:"Test operation failed."));return;}
+  if(data.type==="error"){
+   const rejection=data.rejection;
+   finish(rejection?new TestCommandRejected(rejection):new Error(typeof data.message==="string"?data.message:"Test operation failed."));
+   return;
+  }
   if(data.type!=="opened"&&data.type!=="updated"){close(new Error("Invalid test worker response."));return;}
   pending=null;clearTimeout(job.timer);job.resolve(data);
  };

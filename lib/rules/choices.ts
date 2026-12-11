@@ -1,3 +1,4 @@
+import { traceEngine } from "../engine/execution-trace";
 import type { CardChoices, GameCard, MatchState } from "../game";
 import { ruleDefinitionForCard } from "./catalogue";
 import { canonicalEvoTargetAllowed } from "./identity";
@@ -454,7 +455,13 @@ export function buildChoiceSchemaFromSpecs(
     const chooserIds = chooserIdsFor(match, spec.chooser, { controllerId, choices: priorChoices });
     return chooserIds.map((chooserId) => {
       const options = optionsFor(match, controllerId, card, spec, priorChoices, chooserId);
-      if (spec.onlyIfAvailableMoreThan != null && options.length <= spec.onlyIfAvailableMoreThan) return null;
+      if (spec.onlyIfAvailableMoreThan != null && options.length <= spec.onlyIfAvailableMoreThan) {
+        traceEngine(() => ({
+          kind: "target", label: spec.label, outcome: "skipped",
+          detail: { cardId: card.id, timing, chooserId, available: options.length, threshold: spec.onlyIfAvailableMoreThan },
+        }));
+        return null;
+      }
       const range = rangeFor(match, controllerId, spec, options.length, priorChoices, chooserId);
       const kind = kindFor(spec);
       const permissionMaximum = kind === "mode"
@@ -463,6 +470,13 @@ export function buildChoiceSchemaFromSpecs(
         ? 2
         : range.maximum;
       const maximum = Math.min(options.length, Math.max(range.maximum, permissionMaximum));
+      traceEngine(() => ({
+        kind: "target", label: spec.label, outcome: options.filter(option => !option.disabled).length < range.minimum ? "skipped" : "passed",
+        detail: {
+          cardId: card.id, timing, chooserId, minimum: range.minimum, maximum,
+          options: options.map(({ id, label, disabled, description }) => ({ id, label, disabled, description })),
+        },
+      }));
       return {
         id: spec.id,
         kind,
@@ -558,7 +572,12 @@ export function validateChoices(schema: ChoiceSchema, chooserId: string, choices
     const values = selectedValues(choices, item.id);
     if (values.length < item.minimum || values.length > item.maximum) throw new Error(`${item.label} requires ${item.minimum === item.maximum ? item.minimum : `${item.minimum}–${item.maximum}`} selection${item.maximum === 1 ? "" : "s"}.`);
     const legal = new Set(item.options.filter((candidate) => !candidate.disabled).map((candidate) => candidate.id));
-    if (values.some((value) => !legal.has(value))) throw new Error(`${item.label} contains an illegal selection.`);
+    const invalid = values.some((value) => !legal.has(value));
+    traceEngine(() => ({
+      kind: "target", label: item.label, outcome: invalid ? "rejected" : "passed",
+      detail: { chooserId, selected: values, eligible: [...legal] },
+    }));
+    if (invalid) throw new Error(`${item.label} contains an illegal selection.`);
     if (new Set(values).size !== values.length) throw new Error(`${item.label} cannot contain duplicate selections.`);
     for(const limit of item.cardTypeLimits??[]){
       const count=item.options.filter(o=>values.includes(o.id)&&o.card&&limit.types.includes(o.card.type)).length;

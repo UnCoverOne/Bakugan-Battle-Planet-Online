@@ -1,3 +1,4 @@
+import { traceEngine } from "../engine/execution-trace";
 import type { MatchState } from "../game";
 import { consumeReplacementIteration, EngineRuntimeLimitError, MAX_REPLACEMENT_ITERATIONS } from "../engine/limits";
 import { ruleConditionActive } from "./modifiers";
@@ -91,6 +92,8 @@ export function applyReplacements(state: MatchState, proposed: ProposedEvent): R
     const selected = applicable[0];
     if (!selected) break;
     appliedIds.push(selected.id);
+    const previousEvent = event;
+    const previousAmount = event.amount;
     if (selected.effect.kind === "prevention") {
       const amount = selected.effect.amount == null
         ? event.amount ?? 0
@@ -105,6 +108,14 @@ export function applyReplacements(state: MatchState, proposed: ProposedEvent): R
     } else {
       event = eventFromActions(state, selected.controllerId, event, selected.effect.replaceWith);
     }
+    traceEngine(() => ({
+      kind: "replacement", label: selected.effect.event, outcome: "completed",
+      detail: {
+        replacementId: selected.id, source: selected.source, controllerId: selected.controllerId,
+        previousAmount, amount: event?.amount, prevented: event === null,
+        previousDestination: previousEvent.destination, destination: event?.destination,
+      },
+    }));
   }
 
   if (event && appliedIds.length >= MAX_REPLACEMENT_ITERATIONS) throw new EngineRuntimeLimitError("replacementIterations", MAX_REPLACEMENT_ITERATIONS, MAX_REPLACEMENT_ITERATIONS + 1);
