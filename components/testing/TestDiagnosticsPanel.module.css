@@ -14,7 +14,7 @@
 .row small { margin-left: 7px; color: var(--bb-muted); }
 .row [data-outcome="skipped"], .row [data-outcome="waiting"], .breakpointHit { color: var(--bb-presence-away); }
 .failure, .row [data-outcome="rejected"], .row [data-outcome="faulted"] { color: var(--bb-pyrus-border); }
-.row pre, .changes dd { margin: 0; padding: 5px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .76rem/1.45 var(--bb-font-mono, monospace); }
+.row pre, .changes dd { margin: 0; padding: 5px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .76rem/1.45 ui-monospace, monospace; }
 .context, .breakpointHit, .failure { margin: 4px 0 7px; overflow-wrap: anywhere; }
 .context { color: var(--bb-muted); font-size: .76rem; }
 .rejections { padding-top: 10px; }

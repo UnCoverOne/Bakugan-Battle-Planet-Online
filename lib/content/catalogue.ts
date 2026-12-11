@@ -11,7 +11,7 @@ import {
 export const CARD_SET_CODES = Object.freeze(["BB", "BR", "AA", "AV", "FF", "DI", "PS1", "SV", "CP", "EX"] as const);
 export type CardSetCode = (typeof CARD_SET_CODES)[number];
 
-export type ControlledCardRecord = Omit<GameCard, "id" | "catalogId"> & {
+export type ControlledCardRecord = Omit<GameCard, "id" | "catalogId" | "testingDraft"> & {
   id: string;
   constructionIdentity: string;
   source?: string;

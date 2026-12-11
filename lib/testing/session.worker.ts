@@ -9,7 +9,7 @@ scope.onmessage=({data})=>{
  try{
   if(data.type==="open"){
    if(timeline)throw Error("Test worker already owns a session.");
-   const next=new TestTimeline(data.recipe,data.history,data.expectedFingerprint);
+   const next=new TestTimeline(data.recipe,data.history,data.expectedFingerprint,data.checkpoint);
    timeline=next;scope.postMessage({type:"opened",requestId:data.requestId,opening:next.opening,view:next.view()});
   }else if(data.type==="operate"){
    if(!timeline)throw Error("Open a test session first.");

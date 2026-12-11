@@ -10,6 +10,8 @@ for(const path of paths){
 }
 const old=read("app/game-screen-lab/page.tsx");
 if(!old.includes('redirect("/admin?tab=testing")')||/localStorage|setInterval|GameScreen\s*from/.test(old))errors.push("Former screen lab is not retired.");
+const oldHandoff=read("app/game-screen-lab/card/page.tsx");
+if(!oldHandoff.includes('redirect("/admin/testing")')||existsSync("components/card-editor/CardTestHandoff.tsx"))errors.push("Former draft handoff is not retired.");
 if(!read("app/(workspace)/admin/testing/page.tsx").includes('user?.roles.includes("administrator")'))errors.push("Server authorization missing.");
 if(!read("components/testing/TestingWorkspace.tsx").includes('authUser?.roles?.includes("administrator")'))errors.push("Client authorization missing.");
 if(errors.length)throw Error(errors.join("\n"));

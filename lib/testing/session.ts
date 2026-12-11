@@ -1,10 +1,13 @@
+import {DRAFT_BYTES,validateTestDrafts,type TestDraft} from "./draft-input";
+import {validateReplayTestReference,type ReplayTestReference} from "./replay-checkpoint";
 import {CURRENT_GAME_VERSION_PROFILE,type GameVersionProfile} from "../content/versions";
 import {SCENARIO_MAX_BYTES,validateScenarioConfig,type ScenarioConfig} from "./scenario";
 import {TEST_HISTORY_BYTES,validateTestHistory,type TestHistory} from "./history";
 
 export const TEST_SESSION_SCHEMA=1 as const;
 export const TEST_SESSION_PREFIX="bbp-testing-session-v1:";
-export type TestRecipe={schema:typeof TEST_SESSION_SCHEMA;sessionId:string;seed:string;template:"standard-opening";versions:GameVersionProfile;scenario?:ScenarioConfig};
+export type TestDraftPreset={cards:TestDraft[];focus:string;activeHero?:true};
+export type TestRecipe={schema:typeof TEST_SESSION_SCHEMA;sessionId:string;seed:string;template:"standard-opening";versions:GameVersionProfile;scenario?:ScenarioConfig;drafts?:TestDraftPreset;replay?:ReplayTestReference};
 export type TestSessionRecord={recipe:TestRecipe;fingerprint:string;entryKey?:string;savedScenarioId?:string;savedRevision?:number;history?:TestHistory};
 export type TestSessionRecovery={kind:"empty"}|{kind:"ready";record:TestSessionRecord}|{kind:"invalid"|"unavailable";message:string};
 type SessionStorage=Pick<Storage,"getItem"|"setItem"|"removeItem">;
@@ -13,8 +16,8 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const seedPattern=/^[a-zA-Z0-9._:-]{1,128}$/;
 const fingerprintPattern=/^[0-9a-f]{16}$/;
 
-export function createTestRecipe(sessionId:string,seed:string,scenario?:ScenarioConfig):TestRecipe{
-  return validateTestRecipe({schema:TEST_SESSION_SCHEMA,sessionId,seed,template:"standard-opening",versions:CURRENT_GAME_VERSION_PROFILE,...(scenario?{scenario}:{})});
+export function createTestRecipe(sessionId:string,seed:string,scenario?:ScenarioConfig,source?:{drafts:TestDraftPreset}|{replay:ReplayTestReference}):TestRecipe{
+  return validateTestRecipe({schema:TEST_SESSION_SCHEMA,sessionId,seed,template:"standard-opening",versions:CURRENT_GAME_VERSION_PROFILE,...(scenario?{scenario}:{}),...source});
 }
 export function validateTestRecipe(value:unknown):TestRecipe{
   if(!isRecord(value)||value.schema!==TEST_SESSION_SCHEMA||value.template!=="standard-opening"
@@ -23,10 +26,28 @@ export function validateTestRecipe(value:unknown):TestRecipe{
   const versions=value.versions;
   if(!isRecord(versions)||Object.entries(CURRENT_GAME_VERSION_PROFILE).some(([key,version])=>versions[key]!==version))
     throw new Error("This test session belongs to a different game version.");
-  // Reconstruct from allowed fields. Never admit a supplied MatchState,
-  // executable rule, account identifier or arbitrary command from storage.
-  return {schema:TEST_SESSION_SCHEMA,sessionId:value.sessionId,seed:value.seed,template:"standard-opening",versions:{...CURRENT_GAME_VERSION_PROFILE},...(value.scenario===undefined?{}:{scenario:validateScenarioConfig(value.scenario)})};
+  if (Number(value.scenario!==undefined)+Number(value.drafts!==undefined)+Number(value.replay!==undefined)>1)
+    throw Error("Choose one testing source.");
+  let drafts:TestDraftPreset|undefined;
+  if(value.drafts!==undefined){
+    if(!isRecord(value.drafts))throw Error("Invalid draft preset.");
+    const cards=validateTestDrafts(value.drafts.cards),focus=value.drafts.focus;
+    if(typeof focus!=="string"||!cards.some(draft=>draft.card.id===focus))throw Error("The selected draft is unavailable.");
+    const selected=cards.find(draft=>draft.card.id===focus)!;
+    if(value.drafts.activeHero!==undefined&&(value.drafts.activeHero!==true||!["Hero","Flip Hero"].includes(selected.card.type)))
+      throw Error("Only a Hero can start in play.");
+    drafts={cards,focus,...(value.drafts.activeHero?{activeHero:true}:{})};
+  }
+  return {schema:TEST_SESSION_SCHEMA,sessionId:value.sessionId,seed:value.seed,template:"standard-opening",versions:{...CURRENT_GAME_VERSION_PROFILE},
+    ...(value.scenario===undefined?{}:{scenario:validateScenarioConfig(value.scenario)}),...(drafts?{drafts}:{}),
+    ...(value.replay===undefined?{}:{replay:validateReplayTestReference(value.replay)})};
 }
+export function testRecipeTitle(recipe?: TestRecipe): string {
+  if (recipe?.replay) return "Replay checkpoint · v" + recipe.replay.before;
+  const draft = recipe?.drafts?.cards.find(entry => entry.card.id === recipe.drafts?.focus);
+  return draft ? draft.card.displayName + " · Draft" : recipe?.scenario?.name ?? "Standard match";
+}
+
 export function validateTestRecord(value:unknown):TestSessionRecord{
   if(!isRecord(value)||typeof value.fingerprint!=="string"||!fingerprintPattern.test(value.fingerprint))throw new Error("Invalid saved test session.");
   const source=value.entryKey,saved=value.savedScenarioId,revision=value.savedRevision;
@@ -44,7 +65,7 @@ export function readTestSession(storage:SessionStorage,accountId:string):TestSes
   catch{return {kind:"unavailable",message:"Session storage is unavailable. Tests can run without recovery."};}
   if(raw===null)return {kind:"empty"};
   try{
-    if(raw.length>SCENARIO_MAX_BYTES+TEST_HISTORY_BYTES+1024)throw new Error("Saved test session exceeds the size limit.");
+    if(raw.length>SCENARIO_MAX_BYTES+DRAFT_BYTES+TEST_HISTORY_BYTES+2048)throw new Error("Saved test session exceeds the size limit.");
     return {kind:"ready",record:validateTestRecord(JSON.parse(raw))};
   }catch(cause){return {kind:"invalid",message:cause instanceof Error?cause.message:"Invalid saved test session."};}
 }

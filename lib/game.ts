@@ -53,6 +53,8 @@ export type CardType = "Action" | "Flip" | "Flip Hero" | "Hero" | "Baku-Gear" | 
 export type GameCard = {
   id: string;
   catalogId: string;
+  /** Namespace of an unpublished printing in the isolated testing workspace. */
+  testingDraft?: string;
   number: number;
   name: string;
   displayName: string;

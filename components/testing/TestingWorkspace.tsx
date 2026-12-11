@@ -1,6 +1,10 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {TestActionPanel} from "./TestActionPanel";
+import {DraftPresetPanel} from "./DraftPresetPanel";
+import {testDraftRuntime} from "../../lib/testing/draft-input";
+import {readTestingHandoff} from "../../lib/testing/testing-handoff";
+import {registerDisplayedTestRules} from "../../lib/rules/isolated-definitions";
 import {TestDiagnosticsPanel} from "./TestDiagnosticsPanel";
 import {hitTestBreakpoint,REJECTION_LIMIT,TestCommandRejected,type TestRejection} from "../../lib/testing/diagnostics";
 import type {TraceBoundary} from "../../lib/engine/execution-trace";
@@ -21,7 +25,7 @@ import {LoadingScreen} from "../application/LoadingScreen";
 import {SystemState} from "../application/SystemState";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {ReplayBattlefield} from "../replay/ReplayBattlefield";
-import {createTestRecipe,readTestSession,writeTestSession,removeTestSession,type TestRecipe} from "../../lib/testing/session";
+import {createTestRecipe,readTestSession,writeTestSession,removeTestSession,testRecipeTitle,type TestDraftPreset,type TestRecipe} from "../../lib/testing/session";
 import {openTestSession,type TestWorkerPort,type TestRuntimeHandle} from "../../lib/testing/transport";
 import type {TestOpening} from "../../lib/testing/opening";
 import styles from "./TestingWorkspace.module.css";
@@ -32,13 +36,13 @@ function freshRecipe(){return createTestRecipe(crypto.randomUUID(),crypto.random
 
 export function TestingWorkspace({accountId}:{accountId:string}){
   const {authUser}=useAppFields(["authUser"]);
-  const search=useSearchParams(),scenarioId=search.get("scenario"),newToken=search.get("new"),openToken=search.get("open");
-  const entryKey=scenarioId?"saved:"+scenarioId+":"+(openToken??"direct"):newToken?"new:"+newToken:null;
+  const search=useSearchParams(),scenarioId=search.get("scenario"),newToken=search.get("new"),openToken=search.get("open"),handoff=search.get("handoff");
+  const entryKey=handoff!==null?"handoff:"+handoff:scenarioId?"saved:"+scenarioId+":"+(openToken??"direct"):newToken?"new:"+newToken:null;
   if(authUser?.id!==accountId||!authUser?.roles?.includes("administrator"))
     return <SystemState tone="denied" variant="viewport" title="Administrator access required" actions={<Link className="bb-button" href="/">Return to Home</Link>}/>;
-  return <SessionWorkspace key={accountId+":"+(entryKey??"resume")} accountId={accountId} scenarioId={scenarioId} newScenario={Boolean(newToken)} entryKey={entryKey}/>;
+  return <SessionWorkspace key={accountId+":"+(entryKey??"resume")} accountId={accountId} scenarioId={scenarioId} newScenario={Boolean(newToken)} entryKey={entryKey} handoff={handoff}/>;
 }
-function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId:string;scenarioId:string|null;newScenario:boolean;entryKey:string|null}){
+function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{accountId:string;scenarioId:string|null;newScenario:boolean;entryKey:string|null;handoff:string|null}){
   const confirmAction=useConfirmation();
   const [launch,setLaunch]=useState<Launch|null>(null),[opening,setOpening]=useState<TestOpening|null>(null);
   const [error,setError]=useState(""),[storageWarning,setStorageWarning]=useState(""),[busy,setBusy]=useState(true);
@@ -56,7 +60,8 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
   const [stoppedAt,setStoppedAt]=useState<TraceBoundary>();
   const diagnosticsButton=useRef<HTMLButtonElement>(null);
   const activeBreakpoints=useRef<TraceBoundary[]>([]);
-  useEffect(()=>()=>{runtime.current?.close();runtime.current=null;},[]);
+  const displayRules=useRef<()=>void>(undefined);
+  useEffect(()=>()=>{runtime.current?.close();runtime.current=null;displayRules.current?.();},[]);
   const persist=useCallback((root:TestOpening,next:TestRuntimeView)=>{
     let persisted=false;
     try{persisted=writeTestSession(window.sessionStorage,accountId,{recipe:root.recipe,fingerprint:root.fingerprint,history:next.history,entryKey:sourceRef.current,savedScenarioId:savedRef.current?.id,savedRevision:savedRef.current?.revision});}catch{/* memory-only session */}
@@ -74,35 +79,50 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
         openNew.current=newScenario&&!record.recipe.scenario;
         setLaunch({recipe:record.recipe,expectedFingerprint:record.fingerprint,history:record.history,attempt:0});return;
       }
+      if(handoff!==null){
+        const source=readTestingHandoff(window.sessionStorage,accountId,handoff,Date.now());
+        const recipe=createTestRecipe(crypto.randomUUID(),crypto.randomUUID(),undefined,
+          "draft" in source?{drafts:{cards:[source.draft],focus:source.draft.card.id}}:{replay:source.replay});
+        setLaunch({recipe,attempt:0});return;
+      }
       if(scenarioId){const record=loadSavedScenarios(accountId).find(r=>r.id===scenarioId);if(!record)throw Error("Saved scenario was not found.");savedRef.current={id:record.id,revision:record.updatedAt};setLaunch({recipe:createTestRecipe(crypto.randomUUID(),record.recipe.seed,record.recipe.scenario),attempt:0});return;}
       if(newScenario){setLaunch({recipe:freshRecipe(),attempt:0});return;}
       if(recovery.kind==="invalid"){setError(recovery.message);setBusy(false);return;}
       if(recovery.kind==="unavailable")setStorageWarning(recovery.message);
       setLaunch({recipe:freshRecipe(),attempt:0});
     }catch(cause){
-      if(scenarioId){setError(cause instanceof Error?cause.message:"Saved scenario unavailable.");setBusy(false);return;}
+      if(scenarioId||handoff!==null){setError(cause instanceof Error?cause.message:"Saved scenario unavailable.");setBusy(false);return;}
       // Access to sessionStorage itself can throw in privacy-restricted browsers.
       try{setStorageWarning("Session storage is unavailable. This test will not be restored.");setLaunch({recipe:freshRecipe(),attempt:0});}
       catch{setError(cause instanceof Error?cause.message:"Unable to create a test session.");setBusy(false);}
     }
-  },[accountId,scenarioId,newScenario,entryKey]);
+  },[accountId,scenarioId,newScenario,entryKey,handoff]);
   useEffect(()=>{
     if(!launch)return;
     const controller=new AbortController();let installed=false;
     setBusy(true);setError("");setSetupError("");setExecutionError("");setPlaying(false);
     const factory=()=>new Worker(new URL("../../lib/testing/session.worker.ts",import.meta.url),{type:"module"}) as unknown as TestWorkerPort;
-    void openTestSession(factory,launch.recipe,controller.signal,undefined,{history:launch.history,expectedFingerprint:launch.expectedFingerprint}).then(handle=>{
+    const open=async()=>{
+      const checkpoint=launch.recipe.replay?await (await import("../../lib/replay-testing-client")).readReplayTestingSource(launch.recipe.replay,accountId,controller.signal):undefined;
+      const verified=launch.recipe.drafts?testDraftRuntime(launch.recipe.sessionId,launch.recipe.drafts.cards):undefined;
+      const handle=await openTestSession(factory,launch.recipe,controller.signal,undefined,{history:launch.history,expectedFingerprint:launch.expectedFingerprint,checkpoint});
+      return {handle,verified};
+    };
+    void open().then(({handle,verified})=>{
       if(controller.signal.aborted){handle.close();return;}
       installed=true;runtime.current?.close();runtime.current=handle;
+      displayRules.current?.();
+      displayRules.current=verified?registerDisplayedTestRules(handle.opening.recipe.sessionId,verified.definitions):undefined;
       const result=handle.opening,next=handle.view;
       applied.current=result;currentView.current=next;setOpening(result);setView(next);setWorkerLost(false);setBusy(false);setBlocking(false);setEpoch(e=>e+1);
       setRejections([]);setStoppedAt(undefined);
       persist(result,next);
-      setDraft(result.recipe.scenario?structuredClone(result.recipe.scenario):scenarioFromOpening(result.match));setDraftSeed(result.recipe.seed);
+      setDraft(result.recipe.drafts||result.recipe.replay?null:result.recipe.scenario?structuredClone(result.recipe.scenario):scenarioFromOpening(result.match));
+      setDraftSeed(result.recipe.seed);
       if(openNew.current){setSetup(true);setPanel(null);openNew.current=false;}
     }).catch(cause=>{if(!controller.signal.aborted){const message=cause instanceof Error?cause.message:"Test session failed.";if(applied.current){setSetupError(message);setExecutionError(message);setWorkerLost(Boolean(runtime.current?.isClosed()));setOpening(applied.current);if(!launch.history)setSetup(true);}else setError(message);setBusy(false);}});
     return()=>{if(!installed)controller.abort();};
-  },[launch,persist]);
+  },[launch,persist,accountId]);
   const operate=useCallback(async(intent:TestIntent,playback=false)=>{
     const handle=runtime.current,previous=currentView.current,root=applied.current;
     if(inFlight.current||!handle||!previous||!root)return;
@@ -162,6 +182,14 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
       setBusy(true);setSetupError("");setSaveNotice("");setLaunch({recipe,attempt:(launch?.attempt??0)+1});}
     catch(cause){setSetupError(cause instanceof Error?cause.message:"Invalid scenario setup.");}
   };
+  const applyDraftPreset=async(preset:TestDraftPreset)=>{
+    if(!opening?.recipe.drafts||busy||operating)return;
+    if(view?.history.nodes.length&&!await confirmAction({title:"Replace draft preset?",consequence:"Applying the preset starts a new command timeline.",confirmLabel:"Apply preset"}))return;
+    try{
+      const recipe=createTestRecipe(crypto.randomUUID(),opening.recipe.seed,undefined,{drafts:preset});
+      setBusy(true);setSetupError("");setLaunch({recipe,attempt:(launch?.attempt??0)+1});
+    }catch(cause){setSetupError(cause instanceof Error?cause.message:"Invalid draft preset.");}
+  };
   const save=(now:number,copy=false)=>{
     if(!opening?.recipe.scenario||busy||operating||dirty||!view)return;
     try{
@@ -173,7 +201,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
       setSaveNotice("Scenario saved.");
     }catch(cause){setSaveNotice(cause instanceof Error?cause.message:"Scenario could not be saved.");}
   };
-  const closeSetup=()=>{setSetup(false);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-testing-workspace] button[aria-label="Scenario setup"]')?.focus());};
+  const closeSetup=()=>{setSetup(false);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-testing-workspace] button[aria-label="Scenario setup"], [data-testing-workspace] button[aria-label="Draft presets"]')?.focus());};
   const locked=busy||operating||workerLost||Boolean(view?.frame.fault)||setup||dirty||playing||blocking;
   const changeViewer=(id:"test-a"|"test-b")=>{setViewer(id);setSelectedCard("");setBlocking(false);};
   const togglePanel=(next:"actions"|"timeline"|"diagnostics")=>{if(next!=="diagnostics")setPlaying(false);setSetup(false);setPanel(current=>current===next?null:next);};
@@ -186,6 +214,8 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
   const submit=(actor:TestActor,command:GameCommand)=>{if(!locked)void operate({type:"command",actor,command});};
   const seek=(node:number)=>{setPlaying(false);if(!busy&&!operating&&!workerLost)void operate({type:"seek",node});};
   const children=view?historyChildren(view.history):[],parent=view?.history.nodes[view.history.cursor-1]?.parent??0;
+  const visiblePlayer=view?.frame.match.players[viewer==="test-a"?0:1]?.id??viewer;
+  const isDraft=Boolean(opening?.recipe.drafts);
   const actionList=useMemo(()=>view&&!locked?testActions(structuredClone(view.frame.match),viewer,view.frame.clock):[],[view,locked,viewer]);
   const boardDraw=actionList.find(a=>a.command.type==="DRAW_TURN_CARD"),boardFlip=actionList.find(a=>a.command.type==="REVEAL_DAMAGE_FLIP");
   const isTieFlip=boardFlip?.label==="Flip tie-break card";
@@ -194,18 +224,19 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
   return <section className={styles.workspace} data-setup-open={setup||undefined} data-execution-open={Boolean(panel)||undefined} data-diagnostics-open={panel==="diagnostics"||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
     <header className={styles.header}>
       <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing" onClick={async e=>{if(!dirty)return;e.preventDefault();if(await confirmAction({title:"Leave setup?",consequence:"Unapplied setup changes will be lost.",confirmLabel:"Leave"}))window.location.assign(back);}}><LucideIcon name="arrow-left"/></Link>
-      <h1>{opening?.recipe.scenario?.name??"Standard match"}</h1>
-      <button type="button" className={styles.iconButton} disabled={busy||operating||!opening} aria-label="Scenario setup" title="Scenario setup" aria-expanded={setup} onClick={()=>{setPlaying(false);setPanel(null);if(setup)closeSetup();else setSetup(true);}}><LucideIcon name="sliders-horizontal"/></button>
+      <h1>{testRecipeTitle(opening?.recipe)}</h1>
+      <button type="button" className={styles.iconButton} disabled={busy||operating||!opening||Boolean(opening.recipe.replay)} aria-label={isDraft?"Draft presets":"Scenario setup"} title={isDraft?"Draft presets":"Scenario setup"} aria-expanded={setup} onClick={()=>{setPlaying(false);setPanel(null);if(setup)closeSetup();else setSetup(true);}}><LucideIcon name="sliders-horizontal"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||operating||!opening?.recipe.scenario||dirty} aria-label="Save scenario" title="Save scenario" onClick={()=>save(Date.now())}><LucideIcon name="download"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||operating||!opening||dirty} aria-label="Reset test opening" title="Reset test opening" onClick={retry}><LucideIcon name="refresh-cw"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||operating||playing||!opening} aria-label="Switch player perspective" title={viewer==="test-a"?"Viewing Player A — switch to B":"Viewing Player B — switch to A"} aria-pressed={viewer==="test-b"} onClick={()=>changeViewer(viewer==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
       <details className={styles.more}><summary className={styles.iconButton} aria-label="Test actions" title="Test actions"><LucideIcon name="ellipsis"/></summary><div><button type="button" disabled={busy||operating||!opening?.recipe.scenario||dirty} onClick={()=>save(Date.now(),true)}>Save a copy</button><button type="button" disabled={busy||operating||!opening} onClick={()=>void restart()}>New test</button><button type="button" disabled={locked||!view||["lobby","result"].includes(view.frame.match.phase)} onClick={async()=>{if(await confirmAction({title:"Resolve deadline?",consequence:"Advance the logical clock and apply the engine’s normal timeout behavior, including automatic decisions and timeout penalties.",confirmLabel:"Resolve deadline"}))submit("system",{type:"RESOLVE_DEADLINE"});}}>Resolve deadline</button><button type="button" disabled={busy||operating} onClick={()=>void discard()}>Discard test</button></div></details>
     </header>
     <div className={styles.board} ref={setPortalRoot} aria-busy={busy||operating} data-test-session={opening?.recipe.sessionId} data-test-fingerprint={view?.frame.fingerprint} data-test-perspective={viewer} data-test-node={view?.history.cursor} data-test-phase={view?.frame.match.phase}>
-      {opening&&view&&portalRoot&&<ReplayBattlefield match={view.frame.match} playerId={viewer} playbackRate={rate} observedAt={view.frame.clock} paused={false} presentationEpoch={epoch} portalRoot={portalRoot} snapshotLabel="Test" containerLayout authoredCheckpoint={Boolean(opening.recipe.scenario)} onBlockingChange={setBlocking} testInput={locked?undefined:{onDraw:boardDraw?()=>executeBoard(viewer,boardDraw.command):undefined,onFlipDamage:boardFlip&&!isTieFlip?()=>void executeBoard(viewer,boardFlip.command):undefined,onFlipTieBreak:boardFlip&&isTieFlip?()=>void executeBoard(viewer,boardFlip.command):undefined,onTapEnergy:actionList.some(a=>a.command.type==="TAP_ENERGY_CARD")?cardId=>executeBoard(viewer,{type:"TAP_ENERGY_CARD",cardId}):undefined,onHandSelect:chooseHand,selectedCardId:selectedCard}}/>}
+      {opening&&view&&portalRoot&&<ReplayBattlefield match={view.frame.match} playerId={visiblePlayer} playbackRate={rate} observedAt={view.frame.clock} paused={false} presentationEpoch={epoch} portalRoot={portalRoot} snapshotLabel="Test" containerLayout authoredCheckpoint={Boolean(opening.recipe.scenario||opening.recipe.drafts)} onBlockingChange={setBlocking} testInput={locked?undefined:{onDraw:boardDraw?()=>executeBoard(viewer,boardDraw.command):undefined,onFlipDamage:boardFlip&&!isTieFlip?()=>void executeBoard(viewer,boardFlip.command):undefined,onFlipTieBreak:boardFlip&&isTieFlip?()=>void executeBoard(viewer,boardFlip.command):undefined,onTapEnergy:actionList.some(a=>a.command.type==="TAP_ENERGY_CARD")?cardId=>executeBoard(viewer,{type:"TAP_ENERGY_CARD",cardId}):undefined,onHandSelect:chooseHand,selectedCardId:selectedCard}}/>}
       {busy&&!opening&&<div className={styles.state}><LoadingScreen variant="section" label="Preparing test session…"/></div>}
       {!busy&&error&&<div className={styles.state}><SystemState variant="section" tone="error" title="Test unavailable" description={error} actions={<>{launch&&<button type="button" className="bb-button" onClick={retry}>Retry</button>}<button type="button" className="bb-button bb-button--primary" onClick={()=>void restart()}>New test</button></>}/></div>}
     </div>
+    {setup&&opening?.recipe.drafts&&<DraftPresetPanel key={opening.recipe.sessionId} value={opening.recipe.drafts} busy={busy} error={setupError} onApply={value=>void applyDraftPreset(value)} onClose={closeSetup}/>}
     {setup&&draft&&<ScenarioEditor value={draft} seed={draftSeed} busy={busy} dirty={dirty} error={setupError} onChange={v=>{setDraft(v);setSetupError("");setSaveNotice("");}} onSeed={v=>{setDraftSeed(v);setSetupError("");setSaveNotice("");}} onApply={()=>void applySetup()} onRevert={revertSetup} onClose={closeSetup}/>}
     {!setup&&view&&panel==="actions"&&<TestActionPanel key={epoch+":"+view.history.cursor+":"+viewer} match={view.frame.match} clock={view.frame.clock} actor={viewer} busy={locked} fault={view.frame.fault} selectedCard={selectedCard} onClose={()=>setPanel(null)} onSelectActor={changeViewer} onSubmit={submit} error={executionError}/>}
     {!setup&&view&&panel==="timeline"&&<TestTimelinePanel history={view.history} busy={busy||operating||workerLost} onClose={()=>setPanel(null)} onOperate={intent=>{setPlaying(false);void operate(intent);}}/>}

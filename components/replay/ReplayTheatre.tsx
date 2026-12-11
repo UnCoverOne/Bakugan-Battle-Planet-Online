@@ -5,6 +5,8 @@ import { LucideIcon } from "../design-system/LucideIcon";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MatchResultRecord } from "../../lib/persistence";
 import type { ReplayBundle, ReplayTransportBundle } from "../../lib/engine/replay-types";
+import { prepareTestingHandoff } from "../../lib/testing/testing-handoff";
+import { assertReplayTestVersion, validateReplayTestReference } from "../../lib/testing/replay-checkpoint";
 import { accountIsAdministrator } from "../../lib/admin-ai-visibility";
 import { buildLocalReplayJournalDiagnostic } from "../../lib/replay-debug-diagnostic";
 import { firstGameplayReplayFrameIndex, replayParticipants } from "../../lib/replay-view";
@@ -91,6 +93,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [debugDownloading, setDebugDownloading] = useState(false);
   const [debugDownloadError, setDebugDownloadError] = useState("");
+  const [testError, setTestError] = useState("");
   const [presentationBlocking,setPresentationBlocking]=useState(false);
   const lastBlocking=useRef(false);
   const [postPresentationResume, setPostPresentationResume] = useState(false);
@@ -156,10 +159,30 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
 
   const frameCount = status==="ready" ? bundle?.frames.length??0 : status==="legacy" ? record.log?.length??0 : 0;
   const frame = bundle?.frames[Math.min(index, Math.max(0, frameCount - 1))];
+  const prepareReplayTest = () => {
+    if (!administrator || !authUser || !bundle || !frame) return;
+    setPlaying(false);
+    setTestError("");
+    try {
+      assertReplayTestVersion(bundle.archive.versions);
+      const next = bundle.frames[index + 1];
+      if (!next || frame.label.startsWith("Replay gap") || next.label.startsWith("Replay gap")) {
+        throw Error("Select the frame immediately before an available recorded command.");
+      }
+      const replay = validateReplayTestReference({
+        id: bundle.archive.replayId, storage: record.replayStorage,
+        before: frame.state.version, after: next.state.version, command: next.commandType,
+      });
+      window.location.assign(prepareTestingHandoff(sessionStorage,authUser.id,{ replay },crypto.randomUUID(),Date.now()));
+    } catch (cause) {
+      setTestError(cause instanceof Error ? cause.message : "Replay checkpoint unavailable.");
+    }
+  };
   const currentLabel = frame?.label ?? legacyLabel(record, index);
   // Seeking settles presentation immediately. Only sequential autoplay animates.
   const seek = useCallback((next: number) => {
     if(!frameCount)return;
+    setTestError("");
     const clamped=Math.max(0,Math.min(frameCount-1,next));
     if(clamped===index&&!presentationBlocking)return;
     setPostPresentationResume(false);
@@ -334,6 +357,10 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
               <span>{entry.index+1}</span><span>{entry.label}</span>
             </button></li>)}
           </ol>}
+          {administrator&&status==="ready"&&<div className={styles.diagnostics}>
+            <button type="button" className="bb-button" onClick={prepareReplayTest}>Test from this position</button>
+            {testError&&<p role="alert">{testError}</p>}
+          </div>}
           {debugDownloadAvailable&&<div className={styles.diagnostics}>
             <button type="button" className="bb-button" onClick={()=>void downloadReplayDebugData()} disabled={debugDownloading}>{debugDownloading?"Preparing Replay Debug Data…":"Download Replay Debug Data"}</button>
             {debugDownloadError&&<p role="alert">{debugDownloadError}</p>}

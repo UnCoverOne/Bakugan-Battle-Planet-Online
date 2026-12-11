@@ -1,3 +1,4 @@
+import { isolatedDefinitionForCard } from "./isolated-definitions";
 import { CONTROLLED_CATALOGUE, textFingerprint } from "../content/catalogue";
 import { CARD_CATALOGUE_VERSION, RULES_PROFILE_VERSION } from "../content/versions";
 import { CARDS, CARD_BY_ID } from "../data";
@@ -346,6 +347,9 @@ export function allRuleDefinitions(): readonly RuleDefinition[] {
 }
 
 export function ruleDefinitionForCard(card: GameCard): RuleDefinition {
+  const isolated = isolatedDefinitionForCard(card);
+  if (isolated) return isolated;
+  if (card.testingDraft) throw new UnsupportedCardTextError("UNKNOWN_CARD_DEFINITION", "The draft printing is outside its testing session.");
   const cardId = ruleCardId(card);
   const canonical = CARD_BY_ID.get(cardId);
   if (!canonical) throw new UnsupportedCardTextError("UNKNOWN_CARD_DEFINITION", `No typed rule definition exists for ${card.catalogId || card.name}.`);

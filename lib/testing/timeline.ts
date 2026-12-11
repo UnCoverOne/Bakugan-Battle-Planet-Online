@@ -1,3 +1,6 @@
+import {withIsolatedTestRules,type IsolatedDefinitions} from "../rules/isolated-definitions";
+import {testDraftRuntime} from "./draft-input";
+import type {ReplayTestCheckpoint} from "./replay-checkpoint";
 import {withEngineTrace,type EngineTraceSink} from "../engine/execution-trace";
 import {diffTestState,recordTestTrace,TestCommandRejected,traceNewChoices,type TestStepDiagnostics} from "./diagnostics";
 import {reduceMatch} from "../engine/reducer";
@@ -6,7 +9,7 @@ import {replayStateHash} from "../engine/replay-codec";
 import {ENGINE_METADATA_KEY,EngineCommandError,EngineInvariantError,type EngineBackedMatchState,type GameCommand} from "../engine/types";
 import type {MatchState} from "../game";
 import {createTestOpening,type TestOpening} from "./opening";
-import type {TestRecipe} from "./session";
+import {validateTestRecipe,type TestRecipe} from "./session";
 import {checkpointName,emptyTestHistory,historyPath,normalizeTestActor,normalizeTestCommand,validateTestHistory,TEST_HISTORY_LIMIT,TEST_CHECKPOINT_LIMIT,type TestActor,type TestHistory,type TestHistoryNode} from "./history";
 
 export type TestFrame={match:MatchState;clock:number;fingerprint:string;fault?:string};
@@ -36,8 +39,12 @@ export class TestTimeline{
  private revision=0;
  private diagnostics:TestStepDiagnostics|undefined;
  private cache=new Map<number,TestFrame>();
- constructor(recipe:TestRecipe,recovery?:TestHistory,expectedFingerprint?:string){
-  this.opening=createTestOpening(recipe);
+ private readonly definitions:IsolatedDefinitions;
+ constructor(recipe:TestRecipe,recovery?:TestHistory,expectedFingerprint?:string,checkpoint?:ReplayTestCheckpoint){
+  const validated=validateTestRecipe(recipe);
+  const runtime=testDraftRuntime(validated.sessionId,validated.drafts?.cards);
+  this.definitions=runtime.definitions;
+  this.opening=createTestOpening(validated,checkpoint,runtime);
   if(expectedFingerprint&&expectedFingerprint!==this.opening.fingerprint)throw Error("Saved test opening no longer matches the engine or catalogue.");
   this.history=recovery?validateTestHistory(recovery):emptyTestHistory();
   this.frame=frameFrom(this.opening.match,this.opening.clock);this.cache.set(0,this.frame);
@@ -51,8 +58,9 @@ export class TestTimeline{
   while(this.cache.size>MAX_CACHE+1){const victim=[...this.cache.keys()].find(k=>k!==0);if(victim===undefined)break;this.cache.delete(victim);}
  }
  private execute(parent:TestFrame,actor:TestActor,command:GameCommand,depth:number,emit?:EngineTraceSink):TestFrame{
-  const clock=commandTime(parent,command),commandId="test-step-"+depth;
-  const reduce=()=>reduceMatch(parent.match,{gameId:parent.match.id,actorId:actor,command,commandId,expectedVersion:parent.match.version,issuedAt:clock,randomSeed:this.opening.recipe.seed+":"+commandId,requestHash:canonicalJson({actor,command,clock})});
+  const clock=commandTime(parent,command),commandId=this.opening.recipe.replay?this.opening.recipe.sessionId+":"+depth:"test-step-"+depth;
+  const actorId=actor==="system"?actor:parent.match.players[actor==="test-a"?0:1].id;
+  const reduce=()=>withIsolatedTestRules(this.opening.recipe.sessionId,this.definitions,()=>reduceMatch(parent.match,{gameId:parent.match.id,actorId,command,commandId,expectedVersion:parent.match.version,issuedAt:clock,randomSeed:this.opening.recipe.seed+":"+commandId,requestHash:canonicalJson({actor,command,clock})}));
   emit?.({kind:"command",label:command.type,detail:{actor,command,clock,phase:parent.match.phase,priority:parent.match.priority}});
   const result=emit?withEngineTrace(emit,reduce):reduce();
   if(!result.changed||result.duplicate)throw new EngineCommandError("NO_STATE_CHANGE","Command did not advance the test.");

@@ -1,4 +1,5 @@
-import {BAKUGAN,CARD_BY_ID,CORES} from "../data";
+import {draftCharacter} from "./draft-presets";
+import {CARD_BY_ID,CORES} from "../data";
 import {HEX_CELLS,CENTER_CELL,legalPlacementCells,type GameCard,type PlayerState,type Bakugan,type Core} from "../game";
 import {initializeMatch,reduceMatch} from "../engine/reducer";
 import {ensureEngineMetadata} from "../engine/events";
@@ -10,24 +11,24 @@ import {turnDrawCounts} from "../rules/turn-draw";
 import {evoCanTarget} from "../evo";
 import {ruleDefinitionForCard} from "../rules/catalogue";
 import type {GameCommand} from "../engine/types";
-import {SEATS,PHASE_LABELS,validateScenarioConfig,type Seat,type ScenarioPlayer} from "./scenario";
+import {SEATS,PHASE_LABELS,validateScenarioConfig,type Seat,type ScenarioPlayer,type ScenarioConfig} from "./scenario";
 import type {TestRecipe} from "./session";
 import type {TestOpening} from "./opening";
 const pid=(s:Seat)=>"test-"+s.toLowerCase();
 const logicalTime=1700000000000;
 const canonicalCore=new Map(CORES.flatMap(c=>[[c.id,c] as const,[c.catalogId??c.id,c] as const]));
-function physicalCard(catalogId:string,instanceId:string):GameCard{
- const c=CARD_BY_ID.get(catalogId);if(!c||c.type==="Character")throw Error("Unknown or invalid Main Deck card: "+catalogId);
+function physicalCard(catalogId:string,instanceId:string,cards:ReadonlyMap<string,GameCard>):GameCard{
+ const c=cards.get(catalogId)??CARD_BY_ID.get(catalogId);if(!c||c.type==="Character")throw Error("Unknown or invalid Main Deck card: "+catalogId);
  return {...structuredClone(c),id:instanceId};
 }
-function buildPlayer(seat:Seat,input:ScenarioPlayer,turn:number):PlayerState{
+function buildPlayer(seat:Seat,input:ScenarioPlayer,turn:number,cards:ReadonlyMap<string,GameCard>,fused:ReadonlySet<string>):PlayerState{
  const owner=pid(seat);let i=0;
- const card=(id:string)=>physicalCard(id,owner+"-scenario-card-"+(++i));
+ const card=(id:string)=>physicalCard(id,owner+"-scenario-card-"+(++i),cards);
  const bakugan:Bakugan[]=input.bakugan.map((b,index)=>{
-  const base=BAKUGAN.find(x=>x.character.catalogId===b.character);
+  const base=draftCharacter(b.character,cards);
   if(!base)throw Error("Unknown Character: "+b.character);
   const instance:Bakugan={...structuredClone(base),id:owner+"-bakugan-"+index,character:{...structuredClone(base.character),id:owner+"-character-"+index},
-   open:b.open,heldCoreCells:[],evoStack:[],bakuGear:[],rollAccuracy:b.accuracy,doubleCoreChance:b.doubleCore,...(b.open?{openedTurn:turn}:{})};
+   fused:fused.has(b.character),open:b.open,heldCoreCells:[],evoStack:[],bakuGear:[],rollAccuracy:b.accuracy,doubleCoreChance:b.doubleCore,...(b.open?{openedTurn:turn}:{})};
   if(instance.fusionCharacter)instance.fusionCharacter.id=owner+"-fusion-"+index;
   for(const id of b.evo){const evo=card(id);if(!evoCanTarget(evo,instance))throw Error(evo.name+" cannot evolve "+instance.name+".");instance.evoStack.push({...evo,playedTurn:turn});}
   for(const id of b.gear){const gear=card(id);if(gear.type!=="Baku-Gear")throw Error(gear.name+" is not Baku-Gear.");instance.bakuGear!.push({...gear,playedTurn:turn});}
@@ -43,10 +44,13 @@ function buildPlayer(seat:Seat,input:ScenarioPlayer,turn:number):PlayerState{
 /** Authored checkpoints intentionally bypass historical deck-building and play
  * events, but never execute arbitrary supplied rules or fabricate card objects.
  * Actual pending Batch cards are announced by the authoritative reducer. */
-export function createScenarioOpening(recipe:TestRecipe):TestOpening{
- const config=validateScenarioConfig(recipe.scenario);
+export function createScenarioOpening(recipe:TestRecipe, preset?:{
+ scenario:ScenarioConfig;cards:ReadonlyMap<string,GameCard>;damage:boolean;fused:ReadonlySet<string>;
+}):TestOpening{
+ const config=validateScenarioConfig(preset?.scenario??recipe.scenario);
+ const cards=preset?.cards??new Map<string,GameCard>(),fused=preset?.fused??new Set<string>();
  let clock=logicalTime;
- const players=SEATS.map(s=>buildPlayer(s,config.players[s],config.turn));
+ const players=SEATS.map(s=>buildPlayer(s,config.players[s],config.turn,cards,fused));
  let state=initializeMatch("TEST",config.format,players,{commandId:"scenario-genesis",actorId:players[0].id,issuedAt:clock,randomSeed:recipe.seed+":scenario",requestHash:"scenario-genesis",
  configureInitialState:match=>{
   match.turn=config.turn;match.phase=config.phase;match.stepLabel=PHASE_LABELS[config.phase];match.startingPlayer=pid(config.starting);match.initialStartingPlayer=match.startingPlayer;match.priority=pid(config.priority);match.deadline=clock+35000;match.startingPlayerRevealedAt=0;match.gameStartEventedGame=match.gameNumber;
@@ -75,6 +79,12 @@ export function createScenarioOpening(recipe:TestRecipe):TestOpening{
   match.drawPreparedTurn=match.turn;match.drawReadyAt=clock;match.drawDeadline=match.deadline;
   match.drawRemainingByPlayer=config.phase==="draw"?turnDrawCounts(match):Object.fromEntries(players.map(p=>[p.id,0]));
   match.drawnPlayerIds=config.phase==="draw"?[]:players.map(p=>p.id);
+  if(preset?.damage){
+   const attacker=players[1].bakugan[config.players.B.selected!];
+   match.phase="damage";match.stepLabel="Damage Step • Draft Flip";
+   match.brawlWinner=players[1].id;match.pendingLoser=players[0].id;
+   match.pendingDamage=3;match.damageOrigin=attacker.id;match.damageFaction=attacker.faction;
+  }
   match.log=[{id:"scenario-genesis",kind:"system",at:clock,message:"Authored test checkpoint: "+config.name,turn:match.turn,phase:match.phase}];
   return match;
  }}).state;

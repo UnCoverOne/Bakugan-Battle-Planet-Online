@@ -35,13 +35,13 @@ export async function saveLocalReplay(
   }
 }
 
-export async function loadLocalReplay(replayId: string): Promise<ReplayArchive | null> {
+export async function loadLocalReplay(replayId: string, ownerId?: string): Promise<ReplayArchive | null> {
   const database = await openReplayDatabase();
   try {
     const value = await indexedDbRequest(
       database.transaction(REPLAY_ARCHIVE_STORE).objectStore(REPLAY_ARCHIVE_STORE).get(replayId),
     ) as StoredReplay | undefined;
-    if (!value) return null;
+    if (!value || (ownerId !== undefined && value.ownerId !== ownerId)) return null;
     const archive = structuredClone(value) as Partial<StoredReplay>;
     delete archive.ownerId;
     delete archive.savedAt;

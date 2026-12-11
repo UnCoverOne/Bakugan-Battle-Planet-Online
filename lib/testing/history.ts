@@ -61,7 +61,7 @@ export function validateTestHistory(value:unknown):TestHistory{
  const nodes=list(h.nodes,TEST_HISTORY_LIMIT).map((value,index):TestHistoryNode=>{
   const n=record(value),id=integer(n.id,index+1,index+1),parent=integer(n.parent,0,id-1),actor=normalizeTestActor(n.actor),fingerprint=str(n.fingerprint,16);
   if(!/^[a-f0-9]{16}$/.test(fingerprint))throw Error("Invalid test history fingerprint.");
-  return {id,parent,actor,command:normalizeTestCommand(n.command,actor),fingerprint,clock:integer(n.clock,1700000000000,1900000000000),phase:str(n.phase,32),turn:integer(n.turn,0,100000),...(n.fault===undefined?{}:{fault:str(n.fault,160)})};
+  return {id,parent,actor,command:normalizeTestCommand(n.command,actor),fingerprint,clock:integer(n.clock,1600000000000,1900000000000),phase:str(n.phase,32),turn:integer(n.turn,0,100000),...(n.fault===undefined?{}:{fault:str(n.fault,160)})};
  });
  const checkpoints=list(h.checkpoints,TEST_CHECKPOINT_LIMIT).map(v=>{const c=record(v);return {node:integer(c.node,0,nodes.length),name:checkpointName(c.name)};});
  if(new Set(checkpoints.map(c=>c.node)).size!==checkpoints.length)throw Error("Duplicate test checkpoint.");

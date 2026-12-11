@@ -27,14 +27,16 @@ function ChoiceInput({field,answers,onChange}:{field:ChoiceField;answers:CardCho
  </div>;
 }
 function Decision({match,actor,submit}:{match:MatchState;actor:"test-a"|"test-b";submit:Submit}){
- const pending=match.pendingChoice!,fields=useMemo(()=>localChoiceFields(pending,actor),[pending,actor]);
+ const playerId=match.players[actor==="test-a"?0:1].id;
+ const pending=match.pendingChoice!,fields=useMemo(()=>localChoiceFields(pending,playerId),[pending,playerId]);
  const [answers,setAnswers]=useState<CardChoices>(()=>{let result:CardChoices={};for(const f of fields)if(f.kind==="deck-order"&&!f.viewerOnly&&f.minimum===f.maximum&&f.maximum===f.options.filter(o=>!o.disabled).length)result=assignChoice(result,f,f.options.filter(o=>!o.disabled).map(o=>o.id));return result;});
  if(!fields.length)return <p className={styles.muted}>Waiting for the other player’s choice.</p>;
- const completed=completedChoiceAnswers(fields,answers),canSubmit=canSubmitDecision(pending,actor,fields,answers);
- return <><h3>{pending.schema.sourceName}</h3>{fields.filter(f=>answers.confirmed!==false||f.id==="confirmed").map(f=><ChoiceInput key={String(f.id)} field={f} answers={answers} onChange={setAnswers}/>)}<div className={styles.row}>{canCancelCardDecision(pending,actor)&&<button type="button" className="bb-button bb-button--quiet" onClick={()=>submit(actor,{type:"CANCEL_CARD_CHOICE"})}>Cancel</button>}<button type="button" className="bb-button bb-button--primary" disabled={!canSubmit} onClick={()=>submit(actor,{type:"SUBMIT_CARD_CHOICE",choices:completed})}>Confirm choice</button></div></>;
+ const completed=completedChoiceAnswers(fields,answers),canSubmit=canSubmitDecision(pending,playerId,fields,answers);
+ return <><h3>{pending.schema.sourceName}</h3>{fields.filter(f=>answers.confirmed!==false||f.id==="confirmed").map(f=><ChoiceInput key={String(f.id)} field={f} answers={answers} onChange={setAnswers}/>)}<div className={styles.row}>{canCancelCardDecision(pending,playerId)&&<button type="button" className="bb-button bb-button--quiet" onClick={()=>submit(actor,{type:"CANCEL_CARD_CHOICE"})}>Cancel</button>}<button type="button" className="bb-button bb-button--primary" disabled={!canSubmit} onClick={()=>submit(actor,{type:"SUBMIT_CARD_CHOICE",choices:completed})}>Confirm choice</button></div></>;
 }
 function TriggerOrder({match,actor,submit}:{match:MatchState;actor:"test-a"|"test-b";submit:Submit}){
- const trigger=match.triggerOrders.find(r=>r.controllerId===actor&&!r.orderedIds);
+ const playerId=match.players[actor==="test-a"?0:1].id;
+ const trigger=match.triggerOrders.find(r=>r.controllerId===playerId&&!r.orderedIds);
  const [ordered,setOrdered]=useState(()=>[...(trigger?.triggerIds??[])].reverse());
  if(!trigger)return <p className={styles.muted}>Waiting for the other player to order effects.</p>;
  const labels=Object.fromEntries(trigger.triggers.map(t=>[t.id,t.card.displayName]));
@@ -42,20 +44,20 @@ function TriggerOrder({match,actor,submit}:{match:MatchState;actor:"test-a"|"tes
 }
 export function TestActionPanel({match,clock,actor,busy,fault,selectedCard,onClose,onSelectActor,onSubmit,error}:{match:MatchState;clock:number;actor:"test-a"|"test-b";busy:boolean;fault?:string;selectedCard:string;onClose:()=>void;onSelectActor:(id:"test-a"|"test-b")=>void;onSubmit:Submit;error:string}){
  const [group,setGroup]=useState(""),[selected,setSelected]=useState(""),[core,setCore]=useState(""),[cell,setCell]=useState(""),[discards,setDiscards]=useState<string[]>([]);
- const p=match.players.find(p=>p.id===actor)!;
+ const p=match.players[actor==="test-a"?0:1];
  const actions=useMemo(()=>fault?[]:testActions(structuredClone(match),actor,clock),[match,actor,clock,fault]);
  const groups=[...new Set(actions.flatMap(a=>a.group?[a.group]:[]))];
  const cardAction=actions.find(a=>a.cardId===selectedCard);
  const currentGroup=group||cardAction?.group||groups[0]||"";
  const grouped=actions.filter(a=>a.group===currentGroup);
  const chosen=grouped.find(a=>a.cardId&&a.cardId===selectedCard&&selected==="")??grouped[Number(selected||"0")];
- const placement=placementView(match,actor);
- const requirement=!match.pendingChoice&&!match.triggerOrders.some(r=>!r.orderedIds)?handDiscardRequirement(match,actor):null;
+ const placement=placementView(match,p.id);
+ const requirement=!match.pendingChoice&&!match.triggerOrders.some(r=>!r.orderedIds)?handDiscardRequirement(match,p.id):null;
  useEffect(()=>{setGroup("");setSelected("");},[selectedCard]);
  const invoke=(action:TestAction)=>onSubmit(action.actor,action.command);
  return <aside className={styles.panel} aria-label="Test gameplay actions">
  <header><h2>Actions</h2><button className={styles.icon} type="button" aria-label="Close actions" onClick={onClose}><LucideIcon name="x"/></button></header>
- <div className={styles.seats}>{match.players.map(p=><button type="button" key={p.id} disabled={busy} aria-pressed={actor===p.id} onClick={()=>onSelectActor(p.id as "test-a"|"test-b")}>{p.name}{match.priority===p.id?" · Priority":""}</button>)}</div>
+ <div className={styles.seats}>{match.players.map((player,i)=><button type="button" key={player.id} disabled={busy} aria-pressed={p.id===player.id} onClick={()=>onSelectActor(i===0?"test-a":"test-b")}>{player.name}{match.priority===player.id?" · Priority":""}</button>)}</div>
  <fieldset disabled={busy||Boolean(fault)} className={styles.body}>
  {fault?<p role="alert">Engine suspended: {fault}. Seek to an earlier step.</p>:match.triggerOrders.some(r=>!r.orderedIds)?<TriggerOrder match={match} actor={actor} submit={onSubmit}/>:match.pendingChoice?<Decision match={match} actor={actor} submit={onSubmit}/>:placement?.mine?<>
  <label>BakuCore<select aria-label="BakuCore to place" value={core||placement.items[0]?.core.id||""} onChange={e=>setCore(e.target.value)}>{placement.items.map(i=><option key={i.key} value={i.core.id}>{i.core.type} · {i.core.bonus} B / {i.core.damageBonus} D</option>)}</select></label>

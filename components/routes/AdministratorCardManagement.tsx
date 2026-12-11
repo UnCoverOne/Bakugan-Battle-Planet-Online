@@ -7,6 +7,8 @@ import {cardSetCode,textFingerprint} from "../../lib/content/catalogue";
 import {CARD_EDITOR_VERSION,cardDraftFromCatalogue,createCardAuthoringBundle,parseCardAuthoringBundle,serializeCardAuthoringBundle,validateCardDraft,type CardDraft} from "../../lib/content/card-authoring";
 import {authoredRulesFromDefinition,isRuleObject,ruleSchema,synchronizeRuleAliases,type AuthoredRules} from "../../lib/content/rule-authoring-schema";
 import {LIVE_CARD_FIELDS,liveCardPatchErrors,safeLiveCardPatch,type LiveCardPatch} from "../../lib/content/card-editor-live";
+import {testDraftFromBundle} from "../../lib/testing/draft-input";
+import {prepareTestingHandoff} from "../../lib/testing/testing-handoff";
 import {useConfirmation} from "../application/ConfirmationProvider";
 import {useAppFields} from "../application/AppProvider";
 import {ResponsiveCardImage} from "../cards/ResponsiveCardImage";
@@ -76,6 +78,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const [tab,setTab]=useState<Tab>("properties"),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [accuracy,setAccuracy]=useState(String(data.rolling?.rollAccuracy??"")),[doubleCore,setDoubleCore]=useState(String(data.rolling?.doubleCoreChance??""));
   const file=useRef<HTMLInputElement>(null);
+  const transferringDraft=useRef(false);
   const canonical=data.canonical,card=data.card,rolling=data.rolling;
   const tabs:{id:Tab;label:string}[]=[{id:"properties",label:"Properties"},{id:"printed",label:"Printed Text"},{id:"rules",label:"Rules"},...(card.type==="Character"&&rolling?[{id:"rolling" as const,label:"Rolling"}]:[])];
   const signature=useMemo(()=>serialize(draft,rules),[draft,rules]);
@@ -109,7 +112,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   },[persist,saved,signature,stale]);
   useEffect(()=>{
     if(signature===saved&&!rollingChanged)return;
-    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+    const warn=(event:BeforeUnloadEvent)=>{if(!transferringDraft.current){event.preventDefault();event.returnValue="";}};
     window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);
   },[signature,saved,rollingChanged]);
   const close=async()=>{
@@ -184,20 +187,14 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   };
   const testCard=()=>{
     try{
-      const review=bundle();
-      if(!review.authoredDefinition||review.issues.some(issue=>issue.severity==="error"))throw Error("Resolve validation errors before preparing a test handoff.");
-      if(rollingChanged)throw Error("Save or discard the rolling edits before opening the lab.");
+      if(rolling&&!rollingValid)throw Error("Enter valid rolling probabilities before testing.");
       if(!persist())throw Error("Save or export the local draft before leaving the editor.");
-      const token=crypto.randomUUID();
-      // Only the most recent local handoff for this account is needed.
-      for(let index=sessionStorage.length-1;index>=0;index--){
-        const existing=sessionStorage.key(index);
-        if(!existing?.startsWith("bbp-card-test-handoff-v1:"))continue;
-        try{const item=JSON.parse(sessionStorage.getItem(existing)??"null");if(item?.accountId===accountId||Date.now()-Number(item?.createdAt??0)>86400000)sessionStorage.removeItem(existing);}catch{sessionStorage.removeItem(existing);}
-      }
-      sessionStorage.setItem("bbp-card-test-handoff-v1:"+token,JSON.stringify({accountId,bundle:review,createdAt:Date.now()}));
-      window.location.assign("/game-screen-lab/card?card="+encodeURIComponent(canonical.id)+"&handoff="+encodeURIComponent(token));
-    }catch(cause){setError(cause instanceof Error?cause.message:"Test handoff failed.");}
+      const unpublished=testDraftFromBundle(bundle(),rolling?{accuracy:Number(accuracy),doubleCore:Number(doubleCore)}:undefined);
+      // The rolling edits travel with the unpublished preview without a live save.
+      const destination=prepareTestingHandoff(sessionStorage,accountId,{draft:unpublished},crypto.randomUUID(),Date.now());
+      transferringDraft.current=true;
+      window.location.assign(destination);
+    }catch(cause){transferringDraft.current=false;setError(cause instanceof Error?cause.message:"Test handoff failed.");}
   };
   const tabKeys=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
     const next=event.key==="ArrowRight"?(index+1)%tabs.length:event.key==="ArrowLeft"?(index+tabs.length-1)%tabs.length:event.key==="Home"?0:event.key==="End"?tabs.length-1:-1;

@@ -13,11 +13,12 @@ import type {TestActor} from "../../lib/testing/history";
 
 export type TestAction={label:string;actor:TestActor;command:GameCommand;cardId?:string;group?:string};
 export function testActions(match:MatchState,actor:"test-a"|"test-b",clock:number):TestAction[]{
- const p=match.players.find(p=>p.id===actor);if(!p)return [];
+ const p=match.players[actor==="test-a"?0:1];if(!p)return [];
+ const playerId=p.id;
  const actions:TestAction[]=[];
  const add=(label:string,command:GameCommand,group?:string,cardId?:string,by:TestActor=actor)=>actions.push({label,actor:by,command,group,cardId});
  if(match.pendingCoinFlip){
-  if(match.pendingCoinFlip.controllerId===actor)add("Complete coin flip",{type:"COMPLETE_COIN_FLIP"});
+  if(match.pendingCoinFlip.controllerId===playerId)add("Complete coin flip",{type:"COMPLETE_COIN_FLIP"});
   return actions;
  }
  if(match.pendingChoice||match.triggerOrders.some(r=>!r.orderedIds))return actions;
@@ -27,20 +28,20 @@ export function testActions(match:MatchState,actor:"test-a"|"test-b",clock:numbe
   if(match.players.every(p=>p.ready))add("Start match",{type:"START_MATCH"});return actions;
  }
  if(match.phase==="result"){
-  if(!isCompletedSeriesResult(match)&&!match.resultAcknowledgedBy?.includes(actor))add("Acknowledge game result",{type:"ACK_GAME_RESULT"});
+  if(!isCompletedSeriesResult(match)&&!match.resultAcknowledgedBy?.includes(playerId))add("Acknowledge game result",{type:"ACK_GAME_RESULT"});
   return actions;
  }
- const placement=placementView(match,actor);
+ const placement=placementView(match,playerId);
  if(placement)return actions; // The shared placement model supplies the two-dimensional choices.
- if(playerCanDrawTurnCard(match,actor,Math.max(clock,match.drawReadyAt??clock)))add("Draw card",{type:"DRAW_TURN_CARD"});
+ if(playerCanDrawTurnCard(match,playerId,Math.max(clock,match.drawReadyAt??clock)))add("Draw card",{type:"DRAW_TURN_CARD"});
  if(hasPendingDraws(match))return actions;
  const tie=manualTieBreakState(match);
  if(tie){
-  if(playerCanFlipTieBreak(match,actor))add("Flip tie-break card",{type:"REVEAL_DAMAGE_FLIP"});
-  if(tie.status==="resolved"&&tie.secondPasserId===actor)add("Complete tie-break",{type:"PASS_PRIORITY"});
+  if(playerCanFlipTieBreak(match,playerId))add("Flip tie-break card",{type:"REVEAL_DAMAGE_FLIP"});
+  if(tie.status==="resolved"&&tie.secondPasserId===playerId)add("Complete tie-break",{type:"PASS_PRIORITY"});
   return actions;
  }
- const damage=damageView(match,actor);
+ const damage=damageView(match,playerId);
  if(damage?.canFlip)add("Flip damage card",{type:"REVEAL_DAMAGE_FLIP"});
  if(damage?.decision){
   if(damage.canPlay&&match.revealedFlip)add("Play "+match.revealedFlip.displayName,{type:"PLAY_DAMAGE_FLIP",cardId:match.revealedFlip.id,choices:{}});
@@ -48,25 +49,25 @@ export function testActions(match:MatchState,actor:"test-a"|"test-b",clock:numbe
   return actions;
  }
  if(match.phase==="damage")return actions;
- if(match.phase==="energize"&&canSkipEnergizing(match,actor)){
+ if(match.phase==="energize"&&canSkipEnergizing(match,playerId)){
   add("Skip Energize",{type:"ENERGIZE"});
   for(const c of p.hand)add(c.displayName,{type:"ENERGIZE",cardId:c.id},"Energize",c.id);
  }
- if(match.phase==="selection"&&!match.selected[actor]){
+ if(match.phase==="selection"&&!match.selected[playerId]){
   const available=p.bakugan.filter(b=>!b.open);
   for(const b of available.length?available:p.bakugan)add(b.name,{type:"SELECT_BAKUGAN",bakuganId:b.id},"Select Bakugan");
  }
- if(playerCanSelectRollTarget(match,actor))for(const item of availableRollTargets(match))add(item.cell+" · "+item.core.type,{type:"SELECT_ROLL_TARGET",cell:item.cell},"Roll target");
- if(playerCanConfirmRoll(match,actor))add("Roll",{type:"CONFIRM_ROLL"});
- if(match.pendingEffectPlay&&match.pendingEffectPlay.controllerId!==actor)return actions;
- for(const c of playableHandCards(match,actor))add(c.displayName,{type:"PREPARE_CARD_PLAY",cardId:c.id,choices:{}},"Play from hand",c.id);
- for(const c of playableDiscardCards(match,actor))add(c.displayName,{type:"PREPARE_CARD_PLAY",cardId:c.id,choices:{}},"Play from discard",c.id);
+ if(playerCanSelectRollTarget(match,playerId))for(const item of availableRollTargets(match))add(item.cell+" · "+item.core.type,{type:"SELECT_ROLL_TARGET",cell:item.cell},"Roll target");
+ if(playerCanConfirmRoll(match,playerId))add("Roll",{type:"CONFIRM_ROLL"});
+ if(match.pendingEffectPlay&&match.pendingEffectPlay.controllerId!==playerId)return actions;
+ for(const c of playableHandCards(match,playerId))add(c.displayName,{type:"PREPARE_CARD_PLAY",cardId:c.id,choices:{}},"Play from hand",c.id);
+ for(const c of playableDiscardCards(match,playerId))add(c.displayName,{type:"PREPARE_CARD_PLAY",cardId:c.id,choices:{}},"Play from discard",c.id);
  const energySnapshot=structuredClone(match);
- for(const c of p.energyZone)if(energyCardCanTap(energySnapshot,actor,c.id))add(c.displayName,{type:"TAP_ENERGY_CARD",cardId:c.id},"Uncharge Energy",c.id);
- if(playerCanActivateIntrinsicReroll(match,actor))add("Reroll",{type:"ACTIVATE_REROLL"});
- if(match.priority===actor&&isPriorityWindow(match)&&!match.pendingReroll&&!match.pendingEffectPlay)for(const b of p.bakugan)for(const requirement of fusionActivationRequirements(match,actor,b.id).filter(r=>r.legal))add(b.name+" · "+requirement.label,{type:"ACTIVATE_FUSION",bakuganId:b.id,requirement:requirement.id},"Fusion");
- const pass=match.pendingEffectPlay?match.pendingEffectPlay.controllerId===actor&&match.pendingEffectPlay.optional:match.priority===actor&&(isPriorityWindow(match)||(match.phase==="draw"&&match.turn===1&&match.batch.length>0)||(match.phase==="energize"&&match.players.every(p=>p.energizedThisTurn)&&match.batch.length>0)||(match.phase==="reset"&&match.batch.length>0));
+ for(const c of p.energyZone)if(energyCardCanTap(energySnapshot,playerId,c.id))add(c.displayName,{type:"TAP_ENERGY_CARD",cardId:c.id},"Uncharge Energy",c.id);
+ if(playerCanActivateIntrinsicReroll(match,playerId))add("Reroll",{type:"ACTIVATE_REROLL"});
+ if(match.priority===playerId&&isPriorityWindow(match)&&!match.pendingReroll&&!match.pendingEffectPlay)for(const b of p.bakugan)for(const requirement of fusionActivationRequirements(match,playerId,b.id).filter(r=>r.legal))add(b.name+" · "+requirement.label,{type:"ACTIVATE_FUSION",bakuganId:b.id,requirement:requirement.id},"Fusion");
+ const pass=match.pendingEffectPlay?match.pendingEffectPlay.controllerId===playerId&&match.pendingEffectPlay.optional:match.priority===playerId&&(isPriorityWindow(match)||(match.phase==="draw"&&match.turn===1&&match.batch.length>0)||(match.phase==="energize"&&match.players.every(p=>p.energizedThisTurn)&&match.batch.length>0)||(match.phase==="reset"&&match.batch.length>0));
  if(pass)add(match.pendingEffectPlay?"Skip optional play":"Pass priority",{type:"PASS_PRIORITY"});
- if(match.priority===actor&&!match.batch.length&&!match.pendingEffectPlay&&(match.phase==="charge"||match.phase==="reset"||match.phase==="handLimit"&&!handDiscardRequirement(match,actor)))add("Advance step",{type:"NEXT_TURN"});
+ if(match.priority===playerId&&!match.batch.length&&!match.pendingEffectPlay&&(match.phase==="charge"||match.phase==="reset"||match.phase==="handLimit"&&!handDiscardRequirement(match,playerId)))add("Advance step",{type:"NEXT_TURN"});
  return actions;
 }

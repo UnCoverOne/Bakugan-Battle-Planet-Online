@@ -11,7 +11,15 @@ import type {GameCommand} from "../lib/engine/types";
 import {testActions} from "../components/testing/testActions";
 import {scenarioFromOpening,changeScenarioPhase} from "../lib/testing/scenario-model";
 import {CARDS} from "../lib/data";
-import {ruleDefinitionForCard} from "../lib/rules/catalogue";
+import {reviewedRuleDefinitionForAuthoring,ruleDefinitionForCard} from "../lib/rules/catalogue";
+import {CONTROLLED_CATALOGUE} from "../lib/content/catalogue";
+import {createCardAuthoringBundle} from "../lib/content/card-authoring";
+import {authoredRulesFromDefinition} from "../lib/content/rule-authoring-schema";
+import {testDraftFromBundle} from "../lib/testing/draft-input";
+import {prepareTestingHandoff,readTestingHandoff} from "../lib/testing/testing-handoff";
+import {replayTestCheckpoint,validateReplayTestCheckpoint} from "../lib/testing/replay-checkpoint";
+import {replayStateHash} from "../lib/engine/replay-codec";
+import type {ReplayFrame} from "../lib/engine/replay-types";
 
 const recipe=createTestRecipe("12345678-1234-4234-8234-123456789abc","execution-fixed");
 const command=(t:TestTimeline,actor:TestActor,command:GameCommand)=>t.apply({type:"command",actor,command},t.view().revision);
@@ -203,4 +211,101 @@ test("choice breakpoints follow the active trigger ordering request",()=>{
  traceNewChoices(staged,{...base,triggerOrders:[{...first,orderedIds:first.triggerIds},second]},next.emit);
  assert.deepEqual(next.trace.entries.map(entry=>entry.detail?.choiceId),["order-b"]);
  assert.equal(hitTestBreakpoint(next.trace,["choice"]),"choice");
+});
+
+function draftPrinting(id:string, newAmount?:number) {
+ const card=CONTROLLED_CATALOGUE.find(candidate=>candidate.id===id)!;
+ const rules=authoredRulesFromDefinition(reviewedRuleDefinitionForAuthoring(id));
+ if(newAmount!==undefined){
+  const instruction=rules.abilities[0].instructions[0];
+  const action=instruction.actions[0];
+  assert.equal(action.kind,"modify-stat");
+  if(action.kind!=="modify-stat")throw Error("Expected a modifier");
+  const sourceText="+"+newAmount+" [B].";
+  const updated={...action,amount:newAmount};
+  rules.abilities[0].instructions=[{...instruction,sourceText,actions:[updated],effects:[updated]}];
+  return testDraftFromBundle(createCardAuthoringBundle({...card,effect:sourceText},id,rules));
+ }
+ return testDraftFromBundle(createCardAuthoringBundle(card,id,rules));
+}
+
+test("multiple draft printings execute authored rules and recover outside the live catalogue",()=>{
+ const action=draftPrinting("bb-2",777),hero=draftPrinting("bb-187");
+ const draftRecipe=createTestRecipe(recipe.sessionId,recipe.seed,undefined,{drafts:{cards:[action,hero],focus:action.card.id}});
+ const t=new TestTimeline(draftRecipe);
+ const first=t.opening.match.players[0];
+ assert.equal(t.opening.match.phase,"power");
+ assert.ok(first.hand.some(card=>card.catalogId===hero.card.id&&card.testingDraft===recipe.sessionId));
+ const card=first.hand.find(card=>card.catalogId===action.card.id)!;
+ assert.equal(card.effect,"+777 [B].");
+ assert.throws(()=>ruleDefinitionForCard(card),/outside its testing session/);
+ const played=command(t,"test-a",{type:"PREPARE_CARD_PLAY",cardId:card.id,choices:{}});
+ assert.ok(played.frame.match.batch.some(object=>object.card.id===card.id));
+ for(let pass=0;pass<2;pass++)command(t,t.view().frame.match.priority as TestActor,{type:"PASS_PRIORITY"});
+ const latest=t.view();
+ assert.equal(latest.frame.match.powerBoost[first.bakugan[0].id],777);
+ assert.equal(new TestTimeline(draftRecipe,latest.history,t.opening.fingerprint).view().frame.fingerprint,latest.frame.fingerprint);
+ const original=CARDS.find(candidate=>candidate.catalogId===action.card.id)!;
+ assert.notEqual(ruleDefinitionForCard(original).sourceText,card.effect);
+});
+
+test("card presets prepare each card type with the corresponding legal rules window",()=>{
+ for(const [id,phase] of [["bb-2","power"],["bb-138","damage"],["av-71","damage"],["bb-187","power"],["bb-216","power"],["av-86","power"],["bb-282","selection"]]){
+  const draft=draftPrinting(id);
+  const t=new TestTimeline(createTestRecipe(recipe.sessionId,recipe.seed,undefined,{drafts:{cards:[draft],focus:id}}));
+  assert.equal(t.opening.match.phase,phase,id);
+  const [a,b]=t.opening.match.players;
+  for(const player of [a,b])assert.equal(player.deck+player.hand.length+player.energyZone.length+player.heroes.length,40);
+  if(phase==="damage"){
+   const reveal=command(t,"test-a",{type:"REVEAL_DAMAGE_FLIP"});
+   assert.equal(reveal.frame.match.revealedFlip?.catalogId,id);
+   const idToPlay=reveal.frame.match.revealedFlip!.id;
+   const played=command(t,"test-a",{type:"PLAY_DAMAGE_FLIP",cardId:idToPlay,choices:{}});
+   assert.ok(played.frame.match.pendingChoice||played.frame.match.batch.some(item=>item.card.id===idToPlay));
+  } else if(phase==="selection")assert.equal(a.bakugan[0].character.catalogId,id);
+ }
+ const hero=draftPrinting("bb-187");
+ const active=new TestTimeline(createTestRecipe(recipe.sessionId,recipe.seed,undefined,{drafts:{cards:[hero],focus:"bb-187",activeHero:true}}));
+ assert.equal(active.opening.match.players[0].heroes[0].catalogId,"bb-187");
+});
+
+test("replay checkpoint preserves real seat IDs, deck order and immutable source state",()=>{
+ const baseline=new TestTimeline(recipe);
+ const pre=baseline.opening.match;
+ // Keep realistic, non-test seat IDs throughout the recorded battlefield.
+ const recorded=JSON.parse(JSON.stringify(pre).replaceAll("test-a","recorded-a").replaceAll("test-b","recorded-b")) as typeof pre;
+ const next=command(baseline,"test-a",{type:"DRAW_TURN_CARD"});
+ const frame:ReplayFrame={index:0,at:baseline.opening.clock,commandType:"CREATE_MATCH",label:"Gameplay begins",state:recorded};
+ const following:ReplayFrame={index:1,at:next.frame.clock,commandType:"DRAW_TURN_CARD",label:"Draw turn card",state:{...recorded,version:next.frame.match.version}};
+ const reference={id:recorded.id,storage:"server" as const,before:recorded.version,after:following.state.version,command:following.commandType};
+ const evidence={a:"recorded-a",t:following.at,s:"recorded-seed",c:{type:"DRAW_TURN_CARD" as const}};
+ const checkpoint=replayTestCheckpoint([frame,following],reference,[evidence]);
+ assert.throws(()=>replayTestCheckpoint([frame,following],reference,[]),/cannot be matched to a recorded command/);
+ assert.throws(()=>replayTestCheckpoint([frame,following],reference,[evidence,evidence]),/cannot be matched to a recorded command/);
+ const exact=structuredClone(recorded);
+ const r=createTestRecipe(recipe.sessionId,recipe.seed,undefined,{replay:reference});
+ const t=new TestTimeline(r,undefined,undefined,checkpoint);
+ assert.deepEqual(t.opening.match,exact);
+ assert.ok(testActions(t.opening.match,"test-a",t.opening.clock).some(action=>action.command.type==="DRAW_TURN_CARD"));
+ const played=command(t,"test-a",{type:"DRAW_TURN_CARD"});
+ assert.equal(played.frame.match.players[0].id,"recorded-a");
+ assert.equal(played.frame.match.players[0].hand.at(-1)?.id,exact.players[0].deckCards[0].id);
+ assert.deepEqual(recorded,exact);
+ assert.equal(new TestTimeline(r,played.history,t.opening.fingerprint,checkpoint).view().frame.fingerprint,played.frame.fingerprint);
+ assert.throws(()=>new TestTimeline(r),/complete playable checkpoint/);
+ assert.throws(()=>replayTestCheckpoint([frame,{...following,label:"Replay gap — recovered"}],reference),/no exact checkpoint/);
+ const redacted=structuredClone(recorded);
+ redacted.players[1].deckCards=[];
+ assert.throws(()=>validateReplayTestCheckpoint({...checkpoint,match:redacted,fingerprint:replayStateHash(redacted)},reference),/Private deck order/);
+});
+
+test("handoffs scope draft and replay inputs to the account and carry versioned recipes",()=>{
+ const data=new Map<string,string>(),storage={getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>data.set(key,value)};
+ const draft=draftPrinting("bb-2");
+ const url=prepareTestingHandoff(storage,"admin",{draft},recipe.sessionId,1000);
+ assert.equal(url,"/admin/testing?handoff="+recipe.sessionId);
+ assert.ok("draft" in readTestingHandoff(storage,"admin",recipe.sessionId,1000));
+ assert.throws(()=>readTestingHandoff(storage,"other",recipe.sessionId,1000),/unavailable/);
+ assert.throws(()=>readTestingHandoff(storage,"admin",recipe.sessionId,90_000_000),/expired/);
+ assert.throws(()=>createTestRecipe(recipe.sessionId,recipe.seed,undefined,{drafts:{cards:[draft,draft],focus:"bb-2"}}),/one draft per printing/);
 });

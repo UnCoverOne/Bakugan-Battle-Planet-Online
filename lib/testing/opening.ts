@@ -1,3 +1,8 @@
+import {withIsolatedTestRules,type IsolatedDefinitions} from "../rules/isolated-definitions";
+import {testDraftRuntime} from "./draft-input";
+import {draftPreset} from "./draft-presets";
+import {validateReplayTestCheckpoint,type ReplayTestCheckpoint} from "./replay-checkpoint";
+import type {GameCard} from "../game";
 import {makePlayer,STARTER_DECKS} from "../data";
 import {legalPlacementCells,type MatchState} from "../game";
 import {initializeMatch,reduceMatch} from "../engine/reducer";
@@ -17,9 +22,23 @@ export type TestOpening={recipe:TestRecipe;match:MatchState;clock:number;fingerp
  * No global overrides, live match stores, network, account records or AI.
  * The worker calls this synchronously; every input is cloned or reconstructed.
  */
-export function createTestOpening(input:TestRecipe):TestOpening{
-  const recipe=validateTestRecipe(input),seed=recipe.seed;
-  if(recipe.scenario)return createScenarioOpening(recipe);
+export function createTestOpening(input:TestRecipe, checkpoint?:ReplayTestCheckpoint,
+  runtime?:{cards:ReadonlyMap<string,GameCard>;definitions:IsolatedDefinitions}):TestOpening{
+  const recipe=validateTestRecipe(input);
+  if(recipe.replay){
+    const source=validateReplayTestCheckpoint(checkpoint,recipe.replay);
+    return {recipe,match:structuredClone(source.match),clock:source.clock,fingerprint:source.fingerprint,commandCount:0};
+  }
+  if(recipe.drafts){
+    const {cards,definitions}=runtime??testDraftRuntime(recipe.sessionId,recipe.drafts.cards);
+    const preset=draftPreset(standardOpening(recipe).match,recipe.drafts.cards,recipe.drafts.focus,cards,definitions,recipe.drafts.activeHero);
+    return withIsolatedTestRules(recipe.sessionId,definitions,()=>createScenarioOpening(recipe,{...preset,cards}));
+  }
+  return recipe.scenario?createScenarioOpening(recipe):standardOpening(recipe);
+}
+
+function standardOpening(recipe:TestRecipe):TestOpening{
+  const seed=recipe.seed;
   let clock=TEST_GENESIS_TIME;
   const players=withDeterministicRuntime({now:clock,randomSeed:seed+":players"},()=>[
     makePlayer("test-a","Player A",STARTER_DECKS[0]),

@@ -1,4 +1,8 @@
 import {expect,test,type Page} from "@playwright/test";
+import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
+import type {ReplayTestCheckpoint,ReplayTestReference} from "../../lib/testing/replay-checkpoint";
+import type {CardAuthoringBundle} from "../../lib/content/card-authoring";
 
 // Keep the real server-side role check and worker. Mock only unrelated
 // account/social hydration because the local vinext bridge has a known JSON
@@ -179,4 +183,77 @@ test("rules diagnostics inspect a worker step and pause playback at its breakpoi
  await diagnostics.getByRole("button",{name:"Close diagnostics",exact:true}).click();
  await expect(diagnostics).toHaveCount(0);
  await expect(diagnosticButton).toBeFocused();
+});
+
+type TestingSources = {
+ token:string;
+ draft:{url:string;entries:[string,string][]};
+ replay:{url:string;entries:[string,string][];reference:ReplayTestReference;checkpoint:ReplayTestCheckpoint};
+ second:CardAuthoringBundle;
+ actionName:string;
+};
+let sources:TestingSources|undefined;
+function testingSources(){
+ return sources??=JSON.parse(execFileSync(process.execPath,["--import","tsx",fileURLToPath(new URL("../fixtures/testing-sources.mts",import.meta.url))],{encoding:"utf8",maxBuffer:2*1024*1024})) as TestingSources;
+}
+async function seedHandoff(page:Page,source:TestingSources["draft"]) {
+ await page.addInitScript(entries=>{
+  for(const [key,value] of entries)sessionStorage.setItem(key,value);
+ },source.entries);
+ return source.url;
+}
+
+test("a draft handoff runs a preset and loads a second unpublished printing",async({page,context,baseURL})=>{
+ test.setTimeout(100000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
+ const {draft,second,actionName}=testingSources();
+ const url=await seedHandoff(page,draft);
+ await page.goto(url);
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ const session=workspace.locator("[data-test-session]");
+ await expect(session).toHaveAttribute("data-test-phase","power",{timeout:45000});
+ await workspace.getByRole("button",{name:"Draft presets",exact:true}).click();
+ const panel=workspace.getByRole("complementary",{name:"Draft presets"});
+ await panel.locator("input[type=file]").setInputFiles({name:"flip-review.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(second))});
+ await panel.getByRole("button",{name:second.card.displayName,exact:true}).click();
+ await panel.getByRole("button",{name:"Apply preset",exact:true}).click();
+ await expect(session).toHaveAttribute("data-test-phase","damage",{timeout:45000});
+ await expect(panel.getByRole("button",{name:actionName,exact:true})).toBeVisible();
+ await panel.getByRole("button",{name:"Close setup",exact:true}).click();
+ await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
+ await workspace.getByRole("button",{name:"Flip damage card",exact:true}).click();
+ await expect(session).toHaveAttribute("data-test-node","1");
+ await expect(workspace.getByRole("button",{name:"Play "+second.card.displayName,exact:true})).toBeVisible();
+ await page.reload();
+ await expect(session).toHaveAttribute("data-test-node","1",{timeout:45000});
+});
+
+test("replay checkpoint handoff restores both recorded players and runs a new command",async({page,context,baseURL})=>{
+ test.setTimeout(100000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
+ const {replay}=testingSources(),{checkpoint}=replay;
+ let reads=0;
+ await page.route(url=>url.pathname==="/api/replays/test-checkpoint",route=>{
+  reads++;
+  return route.fulfill({json:{checkpoint}});
+ });
+ const url=await seedHandoff(page,replay);
+ await page.goto(url);
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ const session=workspace.locator("[data-test-session]");
+ await expect(session).toHaveAttribute("data-test-fingerprint",checkpoint.fingerprint,{timeout:45000});
+ await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
+ const actions=workspace.getByRole("complementary",{name:"Test gameplay actions"});
+ await actions.getByRole("button",{name:/^Recorded B/}).click();
+ await actions.getByRole("button",{name:"Draw card",exact:true}).click();
+ await expect(session).toHaveAttribute("data-test-node","1");
+ expect(await session.getAttribute("data-test-fingerprint")).not.toEqual(checkpoint.fingerprint);
+ await page.reload();
+ await expect(session).toHaveAttribute("data-test-node","1",{timeout:45000});
+ expect(reads).toBe(2);
+});
+
+test("replay checkpoint API rejects an unauthenticated request",async({request})=>{
+ const response=await request.get("/api/replays/test-checkpoint?id=test&before=1&after=2&command=DRAW_TURN_CARD");
+ expect(response.status()).toBe(401);
 });

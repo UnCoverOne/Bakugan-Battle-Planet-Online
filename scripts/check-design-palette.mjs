@@ -21,7 +21,7 @@ const targets = [
   "components/routes/ManagedSeriesResult.module.css",
   "components/routes/AdministratorCardManagement.module.css",
   "components/card-editor/RuleFields.module.css",
-  "components/card-editor/CardTestHandoff.module.css",
+  "components/testing/TestDiagnosticsPanel.module.css",
   "components/testing/TestingLauncher.module.css",
   "components/testing/ScenarioEditor.module.css",
   "components/testing/TestExecution.module.css",

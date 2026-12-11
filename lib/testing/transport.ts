@@ -1,3 +1,4 @@
+import type {ReplayTestCheckpoint} from "./replay-checkpoint";
 import {CHANGE_LIMIT,TRACE_LIMIT,TestCommandRejected} from "./diagnostics";
 import type {TestOpening} from "./opening";
 import type {TestWorkerRequest,TestWorkerResponse} from "./protocol";
@@ -15,9 +16,9 @@ export type TestWorkerPort={
 export const TEST_OPEN_TIMEOUT_MS=60000;
 type Response=Exclude<TestWorkerResponse,{type:"error"}>;
 export type TestRuntimeHandle={opening:TestOpening;view:TestRuntimeView;operate:(intent:TestIntent,revision:number)=>Promise<TestRuntimeView>;close:()=>void;isClosed:()=>boolean};
-function validateView(view:TestRuntimeView){
+function validateView(view:TestRuntimeView,seatIds:readonly string[]){
  const history=validateTestHistory(view.history),frame=view.frame;
- if(!Number.isSafeInteger(view.revision)||view.revision<0||!frame||!Number.isSafeInteger(frame.clock)||!/^[a-f0-9]{16}$/.test(frame.fingerprint)||frame.match?.players.length!==2||frame.match.players[0]?.id!=="test-a"||frame.match.players[1]?.id!=="test-b")throw Error("Invalid test worker snapshot.");
+ if(!Number.isSafeInteger(view.revision)||view.revision<0||!frame||!Number.isSafeInteger(frame.clock)||!/^[a-f0-9]{16}$/.test(frame.fingerprint)||frame.match?.players.length!==2||seatIds.some((id,i)=>frame.match.players[i]?.id!==id))throw Error("Invalid test worker snapshot.");
  const node=history.nodes[history.cursor-1];
  if(node&&(node.fingerprint!==frame.fingerprint||node.clock!==frame.clock||node.phase!==frame.match.phase||node.turn!==frame.match.turn||node.fault!==frame.fault))throw Error("Test timeline snapshot mismatch.");
  if(node&&(!view.diagnostics||view.diagnostics.diff?.parent!==node.parent||!Array.isArray(view.diagnostics.diff.changes)||view.diagnostics.diff.changes.length>CHANGE_LIMIT||!Array.isArray(view.diagnostics.trace?.entries)||view.diagnostics.trace.entries.length>TRACE_LIMIT||!Array.isArray(view.diagnostics.trace.boundaries)))throw Error("Invalid test diagnostics.");
@@ -26,7 +27,7 @@ function validateView(view:TestRuntimeView){
 }
 /** One persistent, single-flight worker owns the engine and timeline. On
  * transport failure or abort, reject the outstanding request and terminate. */
-export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestRecipe,signal:AbortSignal,timeoutMs=TEST_OPEN_TIMEOUT_MS,recovery?:{history?:TestHistory;expectedFingerprint?:string}):Promise<TestRuntimeHandle>{
+export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestRecipe,signal:AbortSignal,timeoutMs=TEST_OPEN_TIMEOUT_MS,recovery?:{history?:TestHistory;expectedFingerprint?:string;checkpoint?:ReplayTestCheckpoint}):Promise<TestRuntimeHandle>{
  if(signal.aborted)throw Error("Test session cancelled.");
  const normalized=validateTestRecipe(recipe),worker=factory();
  let closed=false,seq=0,pending:{id:string;resolve:(response:Response)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}|null=null;
@@ -60,9 +61,18 @@ export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestReci
   const response=await request({type:"open",recipe:normalized,...recovery});
   if(response.type!=="opened")throw Error("Invalid test opening returned by worker.");
   const opening=response.opening,returned=validateTestRecipe(opening.recipe);
-  if(JSON.stringify(returned)!==JSON.stringify(normalized)||opening.match?.phase!==(normalized.scenario?.phase??"draw")
-   ||opening.match.players.length!==2||opening.match.players[0]?.id!=="test-a"||opening.match.players[1]?.id!=="test-b"||opening.match.placements.length!==12||!Number.isSafeInteger(opening.clock)||!Number.isSafeInteger(opening.commandCount)||(!normalized.scenario&&opening.commandCount!==16)||opening.commandCount<0||opening.commandCount>16||!/^[a-f0-9]{16}$/.test(opening.fingerprint))throw Error("Invalid test opening returned by worker.");
-  const view=validateView(response.view);
+  const source=recovery?.checkpoint;
+  const seatIds=normalized.replay?source?.match.players.map(player=>player.id):["test-a","test-b"];
+  const draftFocus=normalized.drafts?.cards.find(draft=>draft.card.id===normalized.drafts?.focus)?.card;
+  const expectedPhase=source?.match.phase??normalized.scenario?.phase??(draftFocus
+    ? !normalized.drafts?.activeHero&&["Flip","Flip Hero"].includes(draftFocus.type)?"damage":draftFocus.type==="Character"&&draftFocus.fusionFace!=="b"?"selection":"power"
+    : "draw");
+  if(JSON.stringify(returned)!==JSON.stringify(normalized)||!seatIds||opening.match?.phase!==expectedPhase
+   ||opening.match.players.length!==2||seatIds.some((id,i)=>opening.match.players[i]?.id!==id)
+   ||(!normalized.replay&&opening.match.placements.length!==12)||!Number.isSafeInteger(opening.clock)||!Number.isSafeInteger(opening.commandCount)
+   ||(!normalized.scenario&&opening.commandCount!==(normalized.drafts||normalized.replay?0:16))||opening.commandCount<0||opening.commandCount>16
+   ||!/^[a-f0-9]{16}$/.test(opening.fingerprint)||(source&&opening.fingerprint!==source.fingerprint))throw Error("Invalid test opening returned by worker.");
+  const view=validateView(response.view,seatIds);
   if(view.revision!==0||(!view.history.cursor&&view.frame.fingerprint!==opening.fingerprint))throw Error("Invalid initial test timeline.");
   if(recovery?.expectedFingerprint&&opening.fingerprint!==recovery.expectedFingerprint)throw Error("Saved test opening fingerprint mismatch.");
   if(recovery?.history&&JSON.stringify(view.history)!==JSON.stringify(validateTestHistory(recovery.history)))throw Error("Saved test timeline mismatch.");
@@ -70,7 +80,7 @@ export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestReci
    const response=await request({type:"operate",intent,expectedRevision:revision});
    try{
     if(response.type!=="updated")throw Error("Invalid test operation response.");
-    const next=validateView(response.view);
+    const next=validateView(response.view,seatIds);
     if(next.revision!==revision+1||next.frame.match.id!==opening.match.id||(!next.history.cursor&&next.frame.fingerprint!==opening.fingerprint))throw Error("Unexpected test revision.");
     return next;
    }catch(cause){close(cause instanceof Error?cause:Error("Invalid test response."));throw cause;}
