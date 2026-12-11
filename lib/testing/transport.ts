@@ -18,7 +18,7 @@ export function openTestSession(factory:()=>TestWorkerPort,recipe:TestRecipe,sig
       if(finished)return;finished=true;
       if(timer!==undefined)clearTimeout(timer);
       signal.removeEventListener("abort",abort);
-      if(worker){worker.onmessage=null;worker.onerror=null;worker.onmessageerror=null;worker.terminate();}
+      if(worker){worker.onmessage=null;worker.onerror=null;worker.onmessageerror=null;try{worker.terminate();}catch{/* terminal worker */}}
       if(error)reject(error);else if(opening)resolve(opening);else reject(new Error("Empty test response."));
     };
     const abort=()=>settle(new Error("Test session cancelled."));

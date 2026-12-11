@@ -42,6 +42,7 @@ export function createTestOpening(input:TestRecipe):TestOpening{
   apply("system",{type:"BEGIN_CORE_PLACEMENT"},Math.max(clock+10000,Number.isFinite(state.deadline)?state.deadline+1:0));
   if((state as MatchState).phase!=="placement")throw new Error("Test opening did not enter BakuCore placement.");
   const total=players.reduce((sum,player)=>sum+player.cores.length,0);
+  if(total!==12)throw new Error("Standard test opening requires twelve BakuCores.");
   for(let i=0;i<total;i++){
     const player=state.players.find(candidate=>candidate.id===state.priority);
     const placed=player?state.placements.filter(item=>item.playerId===player.id).length:0;

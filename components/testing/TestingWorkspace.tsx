@@ -57,7 +57,7 @@ function SessionWorkspace({accountId}:{accountId:string}){
     }).catch(cause=>{if(!controller.signal.aborted){setError(cause instanceof Error?cause.message:"Test session failed.");setBusy(false);}});
     return()=>controller.abort();
   },[accountId,launch]);
-  const retry=()=>{if(launch)setLaunch({...launch,attempt:launch.attempt+1});};
+  const retry=()=>{if(launch)setLaunch({...launch,expectedFingerprint:opening?.fingerprint??launch.expectedFingerprint,attempt:launch.attempt+1});};
   const restart=async()=>{
     if(!await confirmAction({title:"Start a new test?",consequence:"Replace the local test session. Live matches and Training are not affected.",confirmLabel:"New test"}))return;
     try{
@@ -74,10 +74,10 @@ function SessionWorkspace({accountId}:{accountId:string}){
   return <section className={styles.workspace} data-testing-workspace aria-label="Gameplay testing workspace">
     <header className={styles.header}>
       <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing"><LucideIcon name="arrow-left"/></Link>
-      <h1>Standard match <span>Test</span></h1>
+      <h1>Standard match</h1>
       <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="Reset test opening" title="Reset test opening" onClick={retry}><LucideIcon name="refresh-cw"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="Switch player perspective" title="Switch player perspective" onClick={()=>setViewer(current=>current==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
-      <button type="button" className={styles.iconButton} disabled={busy} aria-label="New test" title="New test" onClick={()=>void restart()}><LucideIcon name="plus"/></button>
+      <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="New test" title="New test" onClick={()=>void restart()}><LucideIcon name="plus"/></button>
       <button type="button" className={styles.iconButton} disabled={busy} aria-label="Discard test" title="Discard test" onClick={()=>void discard()}><LucideIcon name="trash-2"/></button>
     </header>
     <div className={styles.board} ref={setPortalRoot} aria-busy={busy} data-test-session={opening?.recipe.sessionId} data-test-fingerprint={opening?.fingerprint} data-test-perspective={viewer}>

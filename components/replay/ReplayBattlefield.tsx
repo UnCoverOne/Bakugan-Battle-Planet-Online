@@ -30,7 +30,7 @@ type ReplayBattlefieldProps = {
 };
 
 /**
- * Read-only replay presentation that reuses the live match animation layers.
+ * Read-only snapshot presentation shared by Replay and Gameplay Testing.
  * The epoch changes only for non-linear seeking, which deliberately remounts
  * transient presenters so a scrub does not animate every skipped state.
  */
