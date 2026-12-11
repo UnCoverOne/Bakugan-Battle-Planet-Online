@@ -24,7 +24,7 @@ import { captureCardPlayValues, captureInstructionValues, captureRuleConditionVa
 import { beginRuleObjectResolution, completeRuleObject, copyRuleObject, createRuleObject, negateRuleObject } from "./rules/objects";
 import { applyReplacements, registerReplacement } from "./rules/replacements";
 import { ensureRulesState, isRuleObject, normalizeRuleObjects, resetRulesStateForNextGame } from "./rules/state";
-import type { AbilityDefinition, ContinuousModifier, PendingCardPlay, RuleActionResult, RuleCondition, RulesCardId } from "./rules/model";
+import type { AbilityDefinition, ContinuousModifier, PendingCardPlay, RuleActionResult, RuleCondition, RulesCardId, RulesState } from "./rules/model";
 import { collectRuleTriggers, emitRuleEvent } from "./rules/triggers";
 import { effectiveBakuganFactions, effectiveBakucoreCells, effectiveCardFactions } from "./rules/derived-characteristics";
 import { isDualWieldGear } from "./rules/baku-gear";
@@ -446,6 +446,7 @@ export type MatchState = {
   shadowStrike: Record<string, boolean>;
   passes: string[];
   batch: PendingEffect[];
+  rules?: RulesState;
   pendingChoice?: import("./rules/choices").PendingCardChoice;
   triggerOrders: TriggerOrderRequest[];
   collectedEventKeys: string[];
@@ -1960,8 +1961,9 @@ function finishNestedCardPlayContinuation(state: MatchState, request: PendingCar
   if (request.origin !== "effect" || !request.parentEffectId) return;
   const parent = state.batch.find((candidate) => candidate.id === request.parentEffectId);
   if (!parent) return;
-  parent.instructionIndex = request.parentNextInstructionIndex ?? parent.instructionIndex ?? 0;
-  if (isRuleObject(parent)) parent.cursor.instructionIndex = parent.instructionIndex;
+  const nextInstructionIndex = request.parentNextInstructionIndex ?? (isRuleObject(parent) ? parent.cursor.instructionIndex : parent.instructionIndex ?? 0);
+  parent.instructionIndex = nextInstructionIndex;
+  if (isRuleObject(parent)) parent.cursor.instructionIndex = nextInstructionIndex;
   state.priority = request.resumePriority ?? state.startingPlayer;
   state.deadline = request.resumeDeadline ?? deadlineFor(state.phase);
   state.stepLabel = request.resumeStepLabel ?? state.stepLabel;
@@ -2000,8 +2002,9 @@ export const skipPendingEffectPlay = (input: MatchState, playerId: string) => {
   state.stepLabel = opportunity.resumeStepLabel;
   const parent = state.batch.find((candidate) => candidate.id === opportunity.parentEffectId);
   if (parent) {
-    parent.instructionIndex = opportunity.instructionIndex + 1;
-    if (isRuleObject(parent)) parent.cursor.instructionIndex = parent.instructionIndex;
+    const nextInstructionIndex = opportunity.instructionIndex + 1;
+    parent.instructionIndex = nextInstructionIndex;
+    if (isRuleObject(parent)) parent.cursor.instructionIndex = nextInstructionIndex;
     const completed = resolvePendingEffect(state, parent);
     if (completed) {
       state.batch = state.batch.filter((candidate) => candidate.id !== parent.id);
@@ -3995,18 +3998,7 @@ case "swap-bakucore": {
       }
       return;
     }
-    case "rules-text": {
-      const setPower = text.match(/\[B\] becomes (\d+)/i);
-      if (target && setPower) state.powerBoost[target.id] = Number(setPower[1]) - (topCard(target).bPower ?? target.bPower);
-      if (/victor is decided by highest \[damage rating\]/i.test(text)) state.victorByDamage = true;
-      if (/retract your Bakugan at the end of the turn/i.test(text) && target) state.delayedRetracts.push(target.id);
-      if (/return this to (?:your )?hand|put this into your hand/i.test(text)) player.hand.push({ ...card, revealedToOpponentsUntil: undefined, revealedToOpponents: undefined });
-      else if (/bottom of your deck/i.test(text)) {
-        player.deckCards.push(card);
-        syncDeck(player);
-      }
-      return;
-    }
+
   }
 };
 

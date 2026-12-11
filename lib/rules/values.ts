@@ -175,7 +175,7 @@ function findCard(state: MatchState, id: string | undefined, observerId?: string
   if (!id) return undefined;
   for (const owner of state.players) {
     const zones = observerId && observerId !== owner.id
-      ? [owner.hand.filter(card => card.revealedToOpponents || (card.revealedToOpponentsUntil ?? 0) >= state.turn), owner.discard, owner.heroes]
+      ? [owner.discard, owner.heroes]
       : [owner.hand, owner.deckCards, owner.discard, owner.energyZone, owner.heroes];
     for (const zone of zones) {
       const card = zone.find((candidate) => candidate.id === id);
@@ -241,7 +241,7 @@ function countForPlayer(state: MatchState, player: PlayerState, expression: Extr
     return bakuganHasFactionEffective(bakugan, expression.faction);
   };
   switch (expression.source) {
-    case "hand": return player.hand.filter((card) => (!hidden || card.revealedToOpponents || (card.revealedToOpponentsUntil ?? 0) >= state.turn) && cardMatches(card, expression)).length;
+    case "hand": return hidden ? 0 : player.hand.filter((card) => cardMatches(card, expression)).length;
     case "deck": return hidden ? 0 : player.deckCards.filter((card) => cardMatches(card, expression)).length;
     case "discard": return player.discard.filter((card) => cardMatches(card, expression)).length;
     case "energy": return hidden ? 0 : player.energyZone.filter((card) => cardMatches(card, expression)).length;

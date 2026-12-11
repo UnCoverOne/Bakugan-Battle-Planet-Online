@@ -38,6 +38,8 @@ import {
   isTemporaryCombatAction,
 } from "./aiCardSemantics";
 import type { RuleAction, RuleInstruction } from "./rules/effects";
+import type { NumberValue } from "./rules/values";
+import { forecastNumberValue } from "./ai-rule-values";
 import { buildChoiceSchema } from "./rules/choices";
 import { ruleDefinitionForCard } from "./rules/catalogue";
 import { playsFreeWhenRevealedFromHand } from "./aiHandReveal";
@@ -130,7 +132,7 @@ function participatesInBrawl(match: MatchState, playerId: string) {
   const active = activeBakugan(match, playerId);
   const roll = match.rolls[playerId];
   if (!active || roll?.result === "miss-closed") return false;
-  return active.open || Boolean(roll && roll.result !== "miss-closed");
+  return active.open || Boolean(roll);
 }
 
 function actionTargetsEnemy(
@@ -289,6 +291,7 @@ function applyProjectedAction(
   power: { own: number; enemy: number },
   damage: { own: number; enemy: number },
   deciding: { stat: CombatStat },
+  numeric: (value: NumberValue) => number,
 ) {
   const targetsEnemy = actionTargetsEnemy(
     match,
@@ -311,16 +314,16 @@ function applyProjectedAction(
     && match.selected[targetPlayer.id] !== choices.targetBakuganId) return;
   if (action.kind === "modify-stat") {
     const target = activeTargetBakugan(match, controllerId, targetsEnemy);
-    const prevented = action.amount < 0
+    const prevented = numeric(action.amount) < 0
       && (action.stat === "power" || action.stat === "damage")
       && Boolean(target && bakuganHasShadowStrike(match, target.id));
     if (prevented) return;
     if (action.stat === "power") {
-      if (targetsPerspective) power.own += action.amount;
-      else power.enemy += action.amount;
+      if (targetsPerspective) power.own += numeric(action.amount);
+      else power.enemy += numeric(action.amount);
     } else if (action.stat === "damage") {
-      if (targetsPerspective) damage.own += action.amount;
-      else damage.enemy += action.amount;
+      if (targetsPerspective) damage.own += numeric(action.amount);
+      else damage.enemy += numeric(action.amount);
     }
     return;
   }
@@ -329,13 +332,13 @@ function applyProjectedAction(
     const current = action.stat === "power"
       ? (targetsPerspective ? power.own : power.enemy)
       : (targetsPerspective ? damage.own : damage.enemy);
-    if (action.value < current && target && bakuganHasShadowStrike(match, target.id)) return;
+    if (numeric(action.value) < current && target && bakuganHasShadowStrike(match, target.id)) return;
     if (action.stat === "power") {
-      if (targetsPerspective) power.own = action.value;
-      else power.enemy = action.value;
+      if (targetsPerspective) power.own = numeric(action.value);
+      else power.enemy = numeric(action.value);
     } else {
-      if (targetsPerspective) damage.own = action.value;
-      else damage.enemy = action.value;
+      if (targetsPerspective) damage.own = numeric(action.value);
+      else damage.enemy = numeric(action.value);
     }
     return;
   }
@@ -391,6 +394,7 @@ function applyProjectedCard(
     const controller = playerById(resolving, controllerId);
     if (controller) recordCardPlayedForTurn(controller, card, resolving.turn);
   }
+  const numeric = (value: NumberValue) => forecastNumberValue(resolving, value, controllerId, card, choices, perspectiveId);
   let usefulPostVictoryEffect = false;
   for (const { instruction, action } of activeCardActionEntries(
     resolving,
@@ -412,8 +416,8 @@ function applyProjectedCard(
       && controllerId === perspectiveId
       && !targetsEnemy
       && (
-        (action.kind === "modify-stat" && action.stat === "damage" && action.amount > 0)
-        || (action.kind === "set-stat" && action.stat === "damage" && action.value > combat.damage.own)
+        (action.kind === "modify-stat" && action.stat === "damage" && numeric(action.amount) > 0)
+        || (action.kind === "set-stat" && action.stat === "damage" && numeric(action.value) > combat.damage.own)
         || (action.kind === "grant-keyword"
           && (action.keyword === "DoubleStrike" || action.keyword === "FrostStrike"))
       )
@@ -428,6 +432,7 @@ function applyProjectedCard(
       combat.power,
       combat.damage,
       combat.deciding,
+      numeric,
     );
   }
   return usefulPostVictoryEffect;
@@ -550,17 +555,20 @@ function independentActionValue(
   match: MatchState,
   playerId: string,
   action: RuleAction,
+  card: GameCard,
+  choices: CardChoices,
 ) {
+  const numeric = (value: NumberValue) => forecastNumberValue(match, value, playerId, card, choices);
   const player = playerById(match, playerId);
   if (!player) return 0;
   if (action.kind === "draw") {
-    return Math.min(action.amount, player.deckCards.length) * 2.4;
+    return Math.min(numeric(action.amount), player.deckCards.length) * 2.4;
   }
   if (action.kind === "search") return player.deckCards.length ? 3 : 0;
   if (action.kind === "reveal") return player.deckCards.length ? 0.8 : 0;
   if (action.kind === "recharge-energy") {
     const uncharged = activeTappedEnergyIds(player, match.turn).length;
-    const amount = action.amount === "all" ? uncharged : Math.min(uncharged, action.amount);
+    const amount = action.amount === "all" ? uncharged : Math.min(uncharged, numeric(action.amount));
     return amount * 1.6;
   }
   if (action.kind === "reroll") {
@@ -579,7 +587,7 @@ function independentActionValue(
     if (action.source === "revealed-deck") return player.revealedDeckCardId ? 3 : 0;
     return 3;
   }
-  return Math.max(0, estimateRuleActionValue(action, match));
+  return Math.max(0, estimateRuleActionValue(action, match, playerId, card, choices));
 }
 
 function candidateIndependentValue(
@@ -590,17 +598,17 @@ function candidateIndependentValue(
 ) {
   return activeCandidateEntries(match, playerId, card, choices)
     .filter(({ action }) => !isTemporaryCombatAction(action))
-    .reduce((sum, { action }) => sum + independentActionValue(match, playerId, action), 0);
+    .reduce((sum, { action }) => sum + independentActionValue(match, playerId, action, card, choices), 0);
 }
 
-function nextCardCostModifier(card: GameCard): NextCardCostModifier | undefined {
+function nextCardCostModifier(match: MatchState, playerId: string, card: GameCard, choices: CardChoices = {}): NextCardCostModifier | undefined {
   try {
     let reduction = 0;
     let free = false;
     for (const action of cardLeafActions(card)) {
       if (action.kind !== "cost" || action.duration !== "next-card") continue;
       if (action.operation === "free") free = true;
-      else if (action.operation === "reduce") reduction += Math.max(0, action.amount);
+      else if (action.operation === "reduce") reduction += Math.max(0, forecastNumberValue(match, action.amount, playerId, card, choices));
     }
     return free || reduction > 0 ? { reduction, free } : undefined;
   } catch {
@@ -620,7 +628,7 @@ function candidateNonSetupIndependentValue(
     .filter(({ action }) => !(
       action.kind === "cost" && action.duration === "next-card"
     ))
-    .reduce((sum, { action }) => sum + independentActionValue(match, playerId, action), 0);
+    .reduce((sum, { action }) => sum + independentActionValue(match, playerId, action, card, choices), 0);
 }
 
 function nextCardSetupHeuristicValue(
@@ -631,7 +639,7 @@ function nextCardSetupHeuristicValue(
 ) {
   return activeCandidateEntries(match, playerId, card, choices)
     .filter(({ action }) => action.kind === "cost" && action.duration === "next-card")
-    .reduce((sum, { action }) => sum + independentActionValue(match, playerId, action), 0);
+    .reduce((sum, { action }) => sum + independentActionValue(match, playerId, action, card, choices), 0);
 }
 
 function bestNextCardContinuation(
@@ -644,7 +652,7 @@ function bestNextCardContinuation(
     "continuation-line",
     `${playerId}:${sourceCard.id}`,
     () => {
-      const modifier = nextCardCostModifier(sourceCard);
+      const modifier = nextCardCostModifier(match, playerId, sourceCard);
   const player = playerById(match, playerId);
   if (!modifier || !player) return undefined;
 
@@ -688,7 +696,7 @@ function bestNextCardContinuation(
     // Depth is deliberately bounded at two meaningful plays. Chaining another
     // setup card belongs to a future decision rather than recursively growing
     // the search tree.
-    if (nextCardCostModifier(followUpCard)) continue;
+    if (nextCardCostModifier(afterSetup, playerId, followUpCard)) continue;
     const followUp = evaluatePlayableCard(afterSetup, playerId, followUpCard);
     if (!followUp || followUp.payment.cost > remainingCapacity) continue;
     if (shouldSuppressTemporaryCombatCard(afterSetup, playerId, followUpCard)) continue;
@@ -718,7 +726,7 @@ function shouldReserveNextCardSetupCard(
   card: GameCard,
 ) {
   if (match.phase !== "power") return false;
-  const modifier = nextCardCostModifier(card);
+  const modifier = nextCardCostModifier(match, playerId, card);
   if (!modifier) return false;
 
   let choices: CardChoices;
@@ -753,13 +761,13 @@ function bestSetupContinuationLine(
   if (match.phase !== "power") return undefined;
   const player = playerById(match, playerId);
   if (!player) return undefined;
-  const setupCards = player.hand.filter((card) => Boolean(nextCardCostModifier(card)));
+  const setupCards = player.hand.filter((card) => Boolean(nextCardCostModifier(match, playerId, card)));
   if (!setupCards.length) return undefined;
 
   const bestSingleScore = Math.max(
     0.75,
     ...player.hand
-      .filter((card) => !nextCardCostModifier(card))
+      .filter((card) => !nextCardCostModifier(match, playerId, card))
       .map((card) => evaluatePlayableCard(match, playerId, card)?.score ?? Number.NEGATIVE_INFINITY),
   );
   return setupCards
@@ -783,7 +791,7 @@ function candidateNonSwitchIndependentValue(
     .filter(({ action }) => !(
       action.kind === "set-rule" && action.rule === "victor-stat"
     ))
-    .reduce((sum, { action }) => sum + independentActionValue(match, playerId, action), 0);
+    .reduce((sum, { action }) => sum + independentActionValue(match, playerId, action, card, choices), 0);
 }
 
 function candidateAttackPayoffValue(
@@ -793,6 +801,7 @@ function candidateAttackPayoffValue(
   choices: CardChoices,
 ) {
   const beforeDamage = projectCombatAfterBatch(match, playerId).combat.damage.own;
+  const numeric = (value: NumberValue) => forecastNumberValue(match, value, playerId, card, choices);
   let value = 0;
   for (const { instruction, action } of activeCandidateEntries(match, playerId, card, choices)) {
     const targetsEnemy = actionTargetsEnemy(
@@ -803,10 +812,10 @@ function candidateAttackPayoffValue(
       instruction.sourceText,
     );
     if (targetsEnemy) continue;
-    if (action.kind === "modify-stat" && action.stat === "damage" && action.amount > 0) {
-      value += action.amount * 0.9;
-    } else if (action.kind === "set-stat" && action.stat === "damage" && action.value > beforeDamage) {
-      value += (action.value - beforeDamage) * 0.9;
+    if (action.kind === "modify-stat" && action.stat === "damage" && numeric(action.amount) > 0) {
+      value += numeric(action.amount) * 0.9;
+    } else if (action.kind === "set-stat" && action.stat === "damage" && numeric(action.value) > beforeDamage) {
+      value += (numeric(action.value) - beforeDamage) * 0.9;
     } else if (action.kind === "grant-keyword" && action.keyword === "DoubleStrike") {
       value += 4;
     } else if (action.kind === "grant-keyword" && action.keyword === "FrostStrike") {
