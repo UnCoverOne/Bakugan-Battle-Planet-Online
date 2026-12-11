@@ -57,7 +57,7 @@ export function AppShell({ children }) {
       {authError?<SystemState variant="viewport" tone="error" title="Account data unavailable" description={authError+" Your guest data remains separate."} actions={<><button className="bb-button bb-button--primary" onClick={()=>void retryCloudLoad()}>Retry</button><button className="bb-button bb-button--quiet" onClick={()=>void logout()}>Sign Out</button></>}/>:<LoadingScreen variant="viewport" label="Loading account data…"/>}
     </main>
   );
-  const immersiveMatch = pathname === "/play/match" || Boolean(authUser && /^\/profile\/records\/[^/]+\/replay\/?$/.test(pathname));
+  const immersiveMatch = pathname === "/play/match" || pathname === "/admin/testing" || pathname === "/admin/testing/" || Boolean(authUser && /^\/profile\/records\/[^/]+\/replay\/?$/.test(pathname));
   return (
     <SocialProvider key={authUser?.id ?? "guest"}>
       <SettingsMenuProvider>

@@ -43,6 +43,9 @@ jobs:
       - name: TypeScript diagnostics
         if: always()
         run: npx tsc --noEmit --pretty false
+      - name: Testing environment foundation
+        if: always()
+        run: npm run test:testing
       - name: Card editor and authoring regression tests
         if: always()
         run: npm run test:authoring
@@ -142,6 +145,36 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: card-editor-browser-report
+          path: |
+            playwright-report/visual
+            test-results/visual
+          if-no-files-found: ignore
+
+  testing-environment-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Prepare isolated local administrator database
+        run: |
+          npx wrangler d1 migrations apply DB --local
+          node scripts/control-center-fixture.mjs /tmp/control-center-fixture.sql
+          npx wrangler d1 execute DB --local --file /tmp/control-center-fixture.sql
+      - name: Testing workspace access and responsive isolation
+        run: |
+          sed -i 's/"compatibility_date": "2026-08-13"/"compatibility_date": "2026-05-22"/' wrangler.jsonc
+          npm run test:visual -- tests/visual/testing-environment.spec.ts --workers=1 --retries=0
+      - name: Retain testing environment diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testing-environment-browser-report
           path: |
             playwright-report/visual
             test-results/visual

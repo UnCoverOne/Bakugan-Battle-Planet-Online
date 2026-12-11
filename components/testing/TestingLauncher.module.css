@@ -1,0 +1,6 @@
+.launcher{margin-top:12px;min-width:0}
+.row{display:flex;align-items:center;gap:12px;min-width:0;padding:8px 0;border-bottom:1px solid var(--bb-border);font-family:var(--bb-font-interface)}
+.identity{flex:1;min-width:0;display:grid;gap:2px}.identity strong{font-weight:600;overflow-wrap:anywhere}
+.identity small,.launcher p{font-size:.85rem;color:var(--bb-muted);margin:0}
+.row>a{flex:none;min-height:44px;text-decoration:none}
+.launcher p{margin-top:8px}

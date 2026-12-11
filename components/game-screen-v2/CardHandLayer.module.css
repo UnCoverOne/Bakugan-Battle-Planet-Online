@@ -125,8 +125,8 @@
 }
 
 /* Replay retains its independent header and footer reservation. */
-:global([data-replay-viewer]) .opponentHandLayer{top:var(--replay-header-height,44px)}
-:global([data-replay-viewer]) .playerHandLayer{bottom:var(--replay-footer-height,68px)}
+:global([data-replay-viewer]) .opponentHandLayer,:global([data-testing-workspace]) .opponentHandLayer{top:var(--replay-header-height,44px)}
+:global([data-replay-viewer]) .playerHandLayer,:global([data-testing-workspace]) .playerHandLayer{bottom:var(--replay-footer-height,68px)}
 
 :global(html:has([data-persistent-gameplay-hud])) .opponentHandLayer{top:max(var(--hud-top-space),var(--hand-anchor-offset))}
 :global(html:has([data-persistent-gameplay-hud])) .playerHandLayer{bottom:max(calc(var(--hud-bottom-space) + var(--hud-context-overflow,0px)),var(--hand-anchor-offset))}

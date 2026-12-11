@@ -733,6 +733,7 @@ export function GameScreen({
   match,
   playerId,
   presentationMode = "live",
+  containerLayout = false,
   playmatId,
   placementMode,
   damage,
@@ -749,6 +750,7 @@ export function GameScreen({
   match?: MatchState | null;
   playerId?: string;
   presentationMode?: "live" | "replay";
+  containerLayout?: boolean;
   playmatId?: string;
   placementMode?: "initial"|"return"|null;
   damage?:DamagePresentation|null;
@@ -909,6 +911,7 @@ export function GameScreen({
       <div
         className={`${styles.screen} ${presentationMode === "replay" ? styles.replayScreen : ""}`}
         data-presentation-mode={presentationMode}
+        data-container-layout={containerLayout||undefined}
         data-core-placement-mode={placementMode||undefined}
       >
         <div ref={registerFocusSurface} className={styles.playArea} data-gameplay-surface="true" aria-label="Game play area">

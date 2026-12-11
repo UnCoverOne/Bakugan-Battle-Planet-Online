@@ -22,6 +22,8 @@ const targets = [
   "components/routes/AdministratorCardManagement.module.css",
   "components/card-editor/RuleFields.module.css",
   "components/card-editor/CardTestHandoff.module.css",
+  "components/testing/TestingLauncher.module.css",
+  "components/testing/TestingWorkspace.module.css",
   "components/profile/PlayerPreview.module.css",
   "components/routes/AchievementsScreen.module.css",
   "components/routes/MatchRecordsScreen.module.css",

@@ -49,12 +49,12 @@ test("profile menu exposes Administrator only for administrator roles", async ()
   assert.match(provider, /admin: "\/admin"/);
 });
 
-test("administrator navigation exposes only the six Control Center destinations",async()=>{
+test("administrator navigation exposes the seven Control Center destinations",async()=>{
  const screen=await read("components/routes/AdminScreen.tsx");
  const directory=await read("components/routes/AdminScreen.module.css");
- for(const label of ["Inbox","Decks","Ranked","Brawlers","Music","Audit"])assert.ok(screen.includes('label:"'+label+'"'));
+ for(const label of ["Inbox","Decks","Ranked","Brawlers","Music","Testing","Audit"])assert.ok(screen.includes('label:"'+label+'"'));
  assert.match(screen,/Manage Account/);
- assert.match(directory,/repeat\(6,minmax\(0,1fr\)\)/);
+ assert.match(directory,/repeat\(7,minmax\(0,1fr\)\)/);
 });
 
 test("managed Training draws from enabled legal administrator decks", async () => {

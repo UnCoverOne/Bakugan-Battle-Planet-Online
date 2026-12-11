@@ -1,0 +1,57 @@
+import {makePlayer,STARTER_DECKS} from "../data";
+import {legalPlacementCells,type MatchState} from "../game";
+import {initializeMatch,reduceMatch} from "../engine/reducer";
+import {withDeterministicRuntime} from "../engine/runtime";
+import {replayStateHash} from "../engine/replay-codec";
+import {canonicalJson} from "../engine/commands";
+import type {CommandEnvelope,GameCommand} from "../engine/types";
+import type {TurnStartMatchState} from "../turnStart";
+import {validateTestRecipe,type TestRecipe} from "./session";
+
+/** Logical time is independent of real time and of any live match deadlines. */
+export const TEST_GENESIS_TIME=1700000000000;
+export type TestOpening={recipe:TestRecipe;match:MatchState;clock:number;fingerprint:string;commandCount:number};
+
+/** Construct a standard opening entirely through the authoritative reducer.
+ * No global overrides, live match stores, network, account records or AI.
+ * The worker calls this synchronously; every input is cloned or reconstructed.
+ */
+export function createTestOpening(input:TestRecipe):TestOpening{
+  const recipe=validateTestRecipe(input),seed=recipe.seed;
+  let clock=TEST_GENESIS_TIME;
+  const players=withDeterministicRuntime({now:clock,randomSeed:seed+":players"},()=>[
+    makePlayer("test-a","Player A",STARTER_DECKS[0]),
+    makePlayer("test-b","Player B",STARTER_DECKS[1]),
+  ]);
+  let state=initializeMatch("TEST","bo1",structuredClone(players),{
+    commandId:"test-create",actorId:players[0].id,issuedAt:clock,randomSeed:seed+":create",requestHash:"test-create"
+  }).state;
+  let sequence=0;
+  function apply(actorId:string,command:GameCommand,notBefore=0){
+    const issuedAt=Math.max(clock+1000,notBefore);
+    const commandId="test-opening-"+(sequence+1);
+    const envelope:CommandEnvelope={commandId,gameId:state.id,actorId,expectedVersion:state.version,issuedAt,
+      randomSeed:seed+":"+commandId,requestHash:canonicalJson({actorId,command,issuedAt}),command};
+    const result=reduceMatch(state,envelope);
+    if(!result.changed||result.faulted)throw new Error("Test opening could not execute "+command.type+".");
+    state=result.state;clock=issuedAt;sequence++;
+  }
+  for(const player of players)apply(player.id,{type:"SET_LOBBY_READY",ready:true});
+  apply(players[0].id,{type:"START_MATCH"});
+  if(state.phase!=="startingPlayer")throw new Error("Test opening did not enter starting-player selection.");
+  apply("system",{type:"BEGIN_CORE_PLACEMENT"},Math.max(clock+10000,Number.isFinite(state.deadline)?state.deadline+1:0));
+  if((state as MatchState).phase!=="placement")throw new Error("Test opening did not enter BakuCore placement.");
+  const total=players.reduce((sum,player)=>sum+player.cores.length,0);
+  for(let i=0;i<total;i++){
+    const player=state.players.find(candidate=>candidate.id===state.priority);
+    const placed=player?state.placements.filter(item=>item.playerId===player.id).length:0;
+    const core=player?.cores[placed],cell=legalPlacementCells(state)[0];
+    if(!player||!core||!cell)throw new Error("No legal BakuCore placement for the test opening.");
+    apply(player.id,{type:"PLACE_CORE",coreId:core.id,cell});
+  }
+  if((state as MatchState).phase!=="draw")throw new Error("Test opening did not reach the Draw step.");
+  const readyAt=(state as TurnStartMatchState).drawReadyAt??clock;
+  // Stop before the first player decision. Stage 3 will own interactive commands.
+  clock=Math.max(clock,readyAt);
+  return {recipe,match:structuredClone(state),clock,fingerprint:replayStateHash(state),commandCount:sequence};
+}

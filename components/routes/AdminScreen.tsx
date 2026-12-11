@@ -22,6 +22,7 @@ import { CompendiumPagination } from "./CompendiumPagination";
 import { AdminModal } from "./AdminModal";
 import { AdminDeckLibrary } from "./AdminDeckLibrary";
 import { AdminAudit } from "./AdminAudit";
+import { TestingLauncher } from "../testing/TestingLauncher";
 import { LucideIcon, type LucideIconName } from "../design-system/LucideIcon";
 import navigation from "./CompendiumNavigation.module.css";
 import { RANKED_DEFAULT_DECK_SIZE } from "../../lib/ranked";
@@ -29,10 +30,10 @@ import { RankedRestrictionGallery, type RankedRestriction } from "./RankedRestri
 import { markAccountResetReload, removeAccountCache } from "../../lib/account-sync";
 import { completedMatchKey } from "../../lib/match-result-navigation";
 
-type AdminTab = "inbox"|"decks"|"ranked"|"brawlers"|"music"|"audit";
+type AdminTab = "inbox"|"decks"|"ranked"|"brawlers"|"music"|"testing"|"audit";
 const legacy:Record<string,AdminTab>={feedback:"inbox",ai:"decks",offline:"decks",users:"brawlers"};
 const destinations: {id:AdminTab;label:string;icon:LucideIconName}[]=[
-  {id:"inbox",label:"Inbox",icon:"inbox"},{id:"decks",label:"Decks",icon:"layers"},{id:"ranked",label:"Ranked",icon:"trophy"},{id:"brawlers",label:"Brawlers",icon:"users"},{id:"music",label:"Music",icon:"play"},{id:"audit",label:"Audit",icon:"history"},
+  {id:"inbox",label:"Inbox",icon:"inbox"},{id:"decks",label:"Decks",icon:"layers"},{id:"ranked",label:"Ranked",icon:"trophy"},{id:"brawlers",label:"Brawlers",icon:"users"},{id:"music",label:"Music",icon:"play"},{id:"testing",label:"Testing",icon:"gamepad-2"},{id:"audit",label:"Audit",icon:"history"},
 ];
 type AdminUser = {
   id: string;
@@ -108,7 +109,7 @@ export function AdminScreen() {
     <nav className={navigation.navigation+" "+styles.adminNav} aria-label="Administrator sections">
       {destinations.map(({id,label,icon})=><Link className={navigation.button} key={id} href={"/admin?tab="+id} aria-current={tab===id?"page":undefined}><LucideIcon name={icon} className={navigation.icon}/><span className={navigation.label}>{label}</span></Link>)}
     </nav>
-    {tab==="inbox"?<AdminFeedbackManagement/>:tab==="decks"?<AdminDeckLibrary/>:tab==="ranked"?<RankedManagement/>:tab==="brawlers"?<UserManagement/>:tab==="music"?<MusicAdmin/>:<AdminAudit/>}
+    {tab==="inbox"?<AdminFeedbackManagement/>:tab==="decks"?<AdminDeckLibrary/>:tab==="ranked"?<RankedManagement/>:tab==="brawlers"?<UserManagement/>:tab==="music"?<MusicAdmin/>:tab==="testing"?<TestingLauncher key={authUser.id} accountId={authUser.id}/>:<AdminAudit/>}
   </div>;
 }
 

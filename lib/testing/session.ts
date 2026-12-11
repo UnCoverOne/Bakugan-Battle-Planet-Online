@@ -1,0 +1,52 @@
+import {CURRENT_GAME_VERSION_PROFILE,type GameVersionProfile} from "../content/versions";
+
+export const TEST_SESSION_SCHEMA=1 as const;
+export const TEST_SESSION_PREFIX="bbp-testing-session-v1:";
+export type TestRecipe={schema:typeof TEST_SESSION_SCHEMA;sessionId:string;seed:string;template:"standard-opening";versions:GameVersionProfile};
+export type TestSessionRecord={recipe:TestRecipe;fingerprint:string};
+export type TestSessionRecovery={kind:"empty"}|{kind:"ready";record:TestSessionRecord}|{kind:"invalid"|"unavailable";message:string};
+type SessionStorage=Pick<Storage,"getItem"|"setItem"|"removeItem">;
+const isRecord=(value:unknown):value is Record<string,unknown>=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const seedPattern=/^[a-zA-Z0-9._:-]{1,128}$/;
+const fingerprintPattern=/^[0-9a-f]{16}$/;
+
+export function createTestRecipe(sessionId:string,seed:string):TestRecipe{
+  return validateTestRecipe({schema:TEST_SESSION_SCHEMA,sessionId,seed,template:"standard-opening",versions:CURRENT_GAME_VERSION_PROFILE});
+}
+export function validateTestRecipe(value:unknown):TestRecipe{
+  if(!isRecord(value)||value.schema!==TEST_SESSION_SCHEMA||value.template!=="standard-opening"
+    ||typeof value.sessionId!=="string"||!uuid.test(value.sessionId)||typeof value.seed!=="string"||!seedPattern.test(value.seed))
+    throw new Error("Invalid test session recipe.");
+  const versions=value.versions;
+  if(!isRecord(versions)||Object.entries(CURRENT_GAME_VERSION_PROFILE).some(([key,version])=>versions[key]!==version))
+    throw new Error("This test session belongs to a different game version.");
+  // Reconstruct from allowed fields. Never admit a supplied MatchState,
+  // executable rule, account identifier or arbitrary command from storage.
+  return {schema:TEST_SESSION_SCHEMA,sessionId:value.sessionId,seed:value.seed,template:"standard-opening",versions:{...CURRENT_GAME_VERSION_PROFILE}};
+}
+export function validateTestRecord(value:unknown):TestSessionRecord{
+  if(!isRecord(value)||typeof value.fingerprint!=="string"||!fingerprintPattern.test(value.fingerprint))throw new Error("Invalid saved test session.");
+  return {recipe:validateTestRecipe(value.recipe),fingerprint:value.fingerprint};
+}
+export function testSessionKey(accountId:string){
+  if(typeof accountId!=="string"||!accountId.trim()||accountId.length>200)throw new Error("An administrator account is required.");
+  return TEST_SESSION_PREFIX+encodeURIComponent(accountId);
+}
+export function readTestSession(storage:SessionStorage,accountId:string):TestSessionRecovery{
+  let raw:string|null;
+  try{raw=storage.getItem(testSessionKey(accountId));}
+  catch{return {kind:"unavailable",message:"Session storage is unavailable. Tests can run without recovery."};}
+  if(raw===null)return {kind:"empty"};
+  try{
+    if(raw.length>8192)throw new Error("Saved test session exceeds the size limit.");
+    return {kind:"ready",record:validateTestRecord(JSON.parse(raw))};
+  }catch(cause){return {kind:"invalid",message:cause instanceof Error?cause.message:"Invalid saved test session."};}
+}
+export function writeTestSession(storage:SessionStorage,accountId:string,record:TestSessionRecord):boolean{
+  try{storage.setItem(testSessionKey(accountId),JSON.stringify(validateTestRecord(record)));return true;}
+  catch{return false;}
+}
+export function removeTestSession(storage:SessionStorage,accountId:string):boolean{
+  try{storage.removeItem(testSessionKey(accountId));return true;}catch{return false;}
+}

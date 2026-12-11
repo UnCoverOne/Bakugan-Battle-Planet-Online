@@ -3,8 +3,8 @@ test("authorized Control Center navigation stays in one row on wide and narrow s
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
  await page.goto("/admin?tab=inbox");
  const nav=page.getByRole("navigation",{name:"Administrator sections"});
- await expect(nav.getByRole("link")).toHaveCount(6,{timeout:30000});
- const labels=["Inbox","Decks","Ranked","Brawlers","Music","Audit"];
+ await expect(nav.getByRole("link")).toHaveCount(7,{timeout:30000});
+ const labels=["Inbox","Decks","Ranked","Brawlers","Music","Testing","Audit"];
  for(const width of [320,390,768,1440]){
   await page.setViewportSize({width,height:900});
   const rects=await nav.getByRole("link").evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,width:r.width};}));

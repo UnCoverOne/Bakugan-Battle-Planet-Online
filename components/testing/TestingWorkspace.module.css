@@ -1,0 +1,14 @@
+.workspace{--replay-header-height:calc(44px + env(safe-area-inset-top,0px));--replay-footer-height:calc(24px + env(safe-area-inset-bottom,0px));--replay-progression-height:62px;position:fixed;inset:0;z-index:12000;isolation:isolate;overflow:hidden;background:var(--bb-page);color:var(--bb-text)}
+.header{position:absolute;inset:0 0 auto;z-index:30000;display:flex;align-items:center;min-height:var(--replay-header-height);padding:env(safe-area-inset-top,0px) max(0px,env(safe-area-inset-right,0px)) 0 max(0px,env(safe-area-inset-left,0px));background:var(--bb-nav);border-bottom:1px solid var(--bb-border);box-sizing:border-box}
+.header h1{flex:1;min-width:0;margin:0;padding:0 4px;font:600 1rem/1.1 var(--bb-font-interface);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.header h1 span{color:var(--bb-muted);font-size:.75rem;font-weight:400;margin-left:4px}
+.iconButton{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;padding:0;color:var(--bb-text);background:transparent;border:0;text-decoration:none;cursor:pointer}
+.iconButton:disabled{opacity:.42;cursor:default}.iconButton:not(:disabled):hover{background:var(--bb-panel-hover)}
+.iconButton:focus-visible{outline:2px solid var(--bb-focus);outline-offset:-2px}
+.board{position:absolute;inset:0;z-index:1;isolation:isolate;overflow:hidden;--replay-progression-height:0px}
+.board:has([data-progression-mode=replay]){--replay-progression-height:62px}
+.state{position:absolute;inset:var(--replay-header-height) 0 var(--replay-footer-height);display:grid;place-items:center;overflow:auto}
+.footer{position:absolute;bottom:0;left:0;right:0;z-index:30000;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:var(--replay-footer-height);padding:0 max(8px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(8px,env(safe-area-inset-left,0px));box-sizing:border-box;background:var(--bb-nav);border-top:1px solid var(--bb-border);color:var(--bb-muted);font:.75rem/1.2 var(--bb-font-interface)}
+.seed{white-space:nowrap;font-variant-numeric:tabular-nums}
+.warning{position:absolute;z-index:30001;bottom:var(--replay-footer-height);left:0;right:0;margin:0;padding:6px 12px;background:var(--bb-nav);color:var(--bb-presence-away);font-size:.8rem}
+@media(max-width:360px){.header h1{font-size:.85rem}.header h1 span{display:none}.footer{font-size:.7rem}}

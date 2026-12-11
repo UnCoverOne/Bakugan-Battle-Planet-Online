@@ -25,6 +25,8 @@ type ReplayBattlefieldProps = {
   presentationEpoch: number;
   portalRoot: HTMLElement | null;
   onBlockingChange?:(blocking:boolean)=>void;
+  snapshotLabel?:string;
+  containerLayout?:boolean;
 };
 
 /**
@@ -41,9 +43,11 @@ export function ReplayBattlefield({
   presentationEpoch,
   portalRoot,
   onBlockingChange,
+  snapshotLabel,
+  containerLayout=false,
 }: ReplayBattlefieldProps) {
   return (
-    <GameplayAnimationProvider key={`${match.id}:replay:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange}>
+    <GameplayAnimationProvider key={`${match.id}:snapshot:${playerId??""}:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange}>
     <BakuCorePresentationProvider
       match={match}
       playerId={playerId}
@@ -51,13 +55,13 @@ export function ReplayBattlefield({
      
      
     >
-      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot}/>
+      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} snapshotLabel={snapshotLabel} containerLayout={containerLayout}/>
     </BakuCorePresentationProvider>
     </GameplayAnimationProvider>
   );
 }
 
-function ReplayBoardContent({match,playerId,portalRoot}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot">){
+function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLayout}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"snapshotLabel"|"containerLayout">){
   const {rollPresentationPending}=useBakuCorePresentation();
   const damage=useDamagePresentation(match,playerId);
   const placement=useCorePlacement(match,playerId,{enabled:false,readOnly:true});
@@ -69,8 +73,9 @@ function ReplayBoardContent({match,playerId,portalRoot}:Pick<ReplayBattlefieldPr
         placementMode={placementActive?placement.view?.mode:undefined}
         playerId={playerId}
         presentationMode="replay"
+        containerLayout={containerLayout}
       />
-      <TurnProgressTracker match={match} mode="replay"/>
+      <TurnProgressTracker match={match} mode="replay" snapshotLabel={snapshotLabel}/>
       <PhaseTransitionLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>
       <BakuCoreLayer
         match={match}
