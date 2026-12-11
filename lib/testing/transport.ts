@@ -1,50 +1,72 @@
 import type {TestOpening} from "./opening";
 import type {TestWorkerRequest,TestWorkerResponse} from "./protocol";
 import {validateTestRecipe,type TestRecipe} from "./session";
+import {validateTestHistory,type TestHistory} from "./history";
+import type {TestIntent,TestRuntimeView} from "./timeline";
 
 export type TestWorkerPort={
-  onmessage:((event:MessageEvent<TestWorkerResponse>)=>void)|null;
-  onerror:((event:ErrorEvent)=>void)|null;
-  onmessageerror:((event:MessageEvent)=>void)|null;
-  postMessage:(request:TestWorkerRequest)=>void;
-  terminate:()=>void;
+ onmessage:((event:MessageEvent<TestWorkerResponse>)=>void)|null;
+ onerror:((event:ErrorEvent)=>void)|null;
+ onmessageerror:((event:MessageEvent)=>void)|null;
+ postMessage:(request:TestWorkerRequest)=>void;
+ terminate:()=>void;
 };
-export const TEST_OPEN_TIMEOUT_MS=20000;
-/** A single-flight, abortable worker lifecycle. No main-thread engine fallback. */
-export function openTestSession(factory:()=>TestWorkerPort,recipe:TestRecipe,signal:AbortSignal,timeoutMs=TEST_OPEN_TIMEOUT_MS):Promise<TestOpening>{
-  return new Promise((resolve,reject)=>{
-    let worker:TestWorkerPort|undefined,timer:ReturnType<typeof setTimeout>|undefined,finished=false;
-    const settle=(error?:Error,opening?:TestOpening)=>{
-      if(finished)return;finished=true;
-      if(timer!==undefined)clearTimeout(timer);
-      signal.removeEventListener("abort",abort);
-      if(worker){worker.onmessage=null;worker.onerror=null;worker.onmessageerror=null;try{worker.terminate();}catch{/* terminal worker */}}
-      if(error)reject(error);else if(opening)resolve(opening);else reject(new Error("Empty test response."));
-    };
-    const abort=()=>settle(new Error("Test session cancelled."));
-    if(signal.aborted){abort();return;}
-    try{
-      const normalized=validateTestRecipe(recipe),requestId=normalized.sessionId;
-      worker=factory();
-      worker.onmessage=({data})=>{
-        if(finished||data?.requestId!==requestId)return;
-        if(data.type==="error"){settle(new Error(data.message));return;}
-        if(data.type!=="opened"){settle(new Error("Invalid test worker response."));return;}
-        try{
-          const returned=validateTestRecipe(data.opening.recipe);
-          if(JSON.stringify(returned)!==JSON.stringify(normalized)||data.opening.match?.phase!==(normalized.scenario?.phase??"draw")
-            ||data.opening.match?.players.length!==2||data.opening.match.players[0]?.id!=="test-a"||data.opening.match.players[1]?.id!=="test-b"
-            ||data.opening.match.placements.length!==12||!Number.isSafeInteger(data.opening.clock)||!Number.isSafeInteger(data.opening.commandCount)||(!normalized.scenario&&data.opening.commandCount!==16)||data.opening.commandCount<0||data.opening.commandCount>16
-            ||!/^[a-f0-9]{16}$/.test(data.opening.fingerprint))throw new Error("Invalid test opening returned by worker.");
-          settle(undefined,data.opening);
-        }catch(cause){settle(cause instanceof Error?cause:new Error("Invalid test opening."));}
-      };
-      worker.onerror=event=>{event.preventDefault();settle(new Error(event.message||"Test worker failed."));};
-      worker.onmessageerror=()=>settle(new Error("Test worker response could not be decoded."));
-      signal.addEventListener("abort",abort,{once:true});
-      if(signal.aborted){abort();return;}
-      timer=setTimeout(()=>settle(new Error("Test worker did not respond. Retry the session.")),timeoutMs);
-      worker.postMessage({type:"open",requestId,recipe:normalized});
-    }catch(cause){settle(cause instanceof Error?cause:new Error("Test worker could not start."));}
-  });
+export const TEST_OPEN_TIMEOUT_MS=60000;
+type Response=Exclude<TestWorkerResponse,{type:"error"}>;
+export type TestRuntimeHandle={opening:TestOpening;view:TestRuntimeView;operate:(intent:TestIntent,revision:number)=>Promise<TestRuntimeView>;close:()=>void;isClosed:()=>boolean};
+function validateView(view:TestRuntimeView){
+ const history=validateTestHistory(view.history),frame=view.frame;
+ if(!Number.isSafeInteger(view.revision)||view.revision<0||!frame||!Number.isSafeInteger(frame.clock)||!/^[a-f0-9]{16}$/.test(frame.fingerprint)||frame.match?.players.length!==2||frame.match.players[0]?.id!=="test-a"||frame.match.players[1]?.id!=="test-b")throw Error("Invalid test worker snapshot.");
+ const node=history.nodes[history.cursor-1];
+ if(node&&(node.fingerprint!==frame.fingerprint||node.clock!==frame.clock||node.phase!==frame.match.phase||node.turn!==frame.match.turn||node.fault!==frame.fault))throw Error("Test timeline snapshot mismatch.");
+ return {...view,history};
+}
+/** One persistent, single-flight worker owns the engine and timeline. On
+ * transport failure or abort, reject the outstanding request and terminate. */
+export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestRecipe,signal:AbortSignal,timeoutMs=TEST_OPEN_TIMEOUT_MS,recovery?:{history?:TestHistory;expectedFingerprint?:string}):Promise<TestRuntimeHandle>{
+ if(signal.aborted)throw Error("Test session cancelled.");
+ const normalized=validateTestRecipe(recipe),worker=factory();
+ let closed=false,seq=0,pending:{id:string;resolve:(response:Response)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}|null=null;
+ const finish=(error:Error)=>{const job=pending;pending=null;if(job){clearTimeout(job.timer);job.reject(error);}};
+ const close=(error=new Error("Test session cancelled."))=>{
+  if(closed)return;closed=true;finish(error);signal.removeEventListener("abort",abort);worker.onmessage=null;worker.onerror=null;worker.onmessageerror=null;try{worker.terminate();}catch{/* terminal worker */}
+ };
+ const abort=()=>close();
+ worker.onmessage=({data})=>{
+  const job=pending;if(closed||!job||data?.requestId!==job.id)return;
+  if(data.type==="error"){finish(new Error(typeof data.message==="string"?data.message:"Test operation failed."));return;}
+  if(data.type!=="opened"&&data.type!=="updated"){close(new Error("Invalid test worker response."));return;}
+  pending=null;clearTimeout(job.timer);job.resolve(data);
+ };
+ worker.onerror=event=>{event.preventDefault();close(new Error(event.message||"Test worker failed."));};
+ worker.onmessageerror=()=>close(new Error("Test worker response could not be decoded."));
+ signal.addEventListener("abort",abort,{once:true});if(signal.aborted)abort();
+ const request=(payload:Omit<Extract<TestWorkerRequest,{type:"open"}>,"requestId">|Omit<Extract<TestWorkerRequest,{type:"operate"}>,"requestId">)=>new Promise<Response>((resolve,reject)=>{
+  if(closed){reject(Error("Test worker is closed. Restore the session."));return;}
+  if(pending){reject(Error("A test operation is already in progress."));return;}
+  const id=normalized.sessionId+":"+ ++seq;
+  const timer=setTimeout(()=>close(new Error("Test worker did not respond. Restore the session.")),timeoutMs);
+  pending={id,resolve,reject,timer};
+  try{worker.postMessage({...payload,requestId:id});}catch(cause){close(cause instanceof Error?cause:Error("Test worker request failed."));}
+ });
+ try{
+  const response=await request({type:"open",recipe:normalized,...recovery});
+  if(response.type!=="opened")throw Error("Invalid test opening returned by worker.");
+  const opening=response.opening,returned=validateTestRecipe(opening.recipe);
+  if(JSON.stringify(returned)!==JSON.stringify(normalized)||opening.match?.phase!==(normalized.scenario?.phase??"draw")
+   ||opening.match.players.length!==2||opening.match.players[0]?.id!=="test-a"||opening.match.players[1]?.id!=="test-b"||opening.match.placements.length!==12||!Number.isSafeInteger(opening.clock)||!Number.isSafeInteger(opening.commandCount)||(!normalized.scenario&&opening.commandCount!==16)||opening.commandCount<0||opening.commandCount>16||!/^[a-f0-9]{16}$/.test(opening.fingerprint))throw Error("Invalid test opening returned by worker.");
+  const view=validateView(response.view);
+  if(view.revision!==0||(!view.history.cursor&&view.frame.fingerprint!==opening.fingerprint))throw Error("Invalid initial test timeline.");
+  if(recovery?.expectedFingerprint&&opening.fingerprint!==recovery.expectedFingerprint)throw Error("Saved test opening fingerprint mismatch.");
+  if(recovery?.history&&JSON.stringify(view.history)!==JSON.stringify(validateTestHistory(recovery.history)))throw Error("Saved test timeline mismatch.");
+  return {opening,view,close:()=>close(),isClosed:()=>closed,operate:async(intent,revision)=>{
+   const response=await request({type:"operate",intent,expectedRevision:revision});
+   try{
+    if(response.type!=="updated")throw Error("Invalid test operation response.");
+    const next=validateView(response.view);
+    if(next.revision!==revision+1||next.frame.match.id!==opening.match.id||(!next.history.cursor&&next.frame.fingerprint!==opening.fingerprint))throw Error("Unexpected test revision.");
+    return next;
+   }catch(cause){close(cause instanceof Error?cause:Error("Invalid test response."));throw cause;}
+  }};
+ }catch(cause){close();throw cause;}
 }
