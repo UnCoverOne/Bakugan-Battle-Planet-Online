@@ -8,7 +8,7 @@ function sampleViewport():ViewportSample{
   const viewport=window.visualViewport;
   return {width:viewport?.width??window.innerWidth,height:viewport?.height??window.innerHeight,scale:viewport?.scale??1};
 }
-export function observePresentationEnvironment(cancel:()=>void){
+export function observePresentationEnvironment(cancel:(reason:string)=>void){
   const root=document.documentElement;
   let previous=sampleViewport(),settleTimer:number|undefined;
   const stable=()=>{
@@ -19,13 +19,13 @@ export function observePresentationEnvironment(cancel:()=>void){
     const next=sampleViewport(),material=force||meaningfulViewportChange(previous,next);
     if(!material&&settleTimer===undefined)return;
     if(material){
-      previous=next;root.dataset.viewportChanging="true";cancel();
+      previous=next;root.dataset.viewportChanging="true";cancel("Viewport changed");
     }
     window.clearTimeout(settleTimer);
     settleTimer=window.setTimeout(stable,180);
   };
   const resize=()=>changed(),orientation=()=>changed(true);
-  const visibility=()=>{if(document.hidden)cancel();};
+  const visibility=()=>{if(document.hidden)cancel("Page hidden");};
   window.addEventListener("resize",resize,{passive:true});
   window.addEventListener("orientationchange",orientation,{passive:true});
   window.visualViewport?.addEventListener("resize",resize,{passive:true});
@@ -33,6 +33,6 @@ export function observePresentationEnvironment(cancel:()=>void){
   return()=>{
     window.removeEventListener("resize",resize);window.removeEventListener("orientationchange",orientation);
     window.visualViewport?.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility);
-    window.clearTimeout(settleTimer);delete root.dataset.viewportChanging;cancel();
+    window.clearTimeout(settleTimer);delete root.dataset.viewportChanging;cancel("Battlefield unmounted");
   };
 }

@@ -1,3 +1,6 @@
+import {runSimulation} from "./simulation";
+import {validateSimulationOptions} from "./simulation-model";
+import {validateTestRecipe} from "./session";
 import {TestCommandRejected} from "./diagnostics";
 import {TestTimeline} from "./timeline";
 import type {TestWorkerRequest,TestWorkerResponse} from "./protocol";
@@ -14,6 +17,26 @@ scope.onmessage=({data})=>{
   }else if(data.type==="operate"){
    if(!timeline)throw Error("Open a test session first.");
    scope.postMessage({type:"updated",requestId:data.requestId,view:timeline.apply(data.intent,data.expectedRevision)});
+  }else if(data.type==="analyze"){
+   if(!timeline)throw Error("Open a test session first.");
+   timeline.assertRevision(data.expectedRevision);
+   if(data.query.kind==="ai"){
+    scope.postMessage({type:"analysis",requestId:data.requestId,result:{kind:"ai",inspection:timeline.inspectAi(data.query.actor)}});
+   }else if(data.query.kind==="assertions"){
+    scope.postMessage({type:"analysis",requestId:data.requestId,result:{kind:"assertions",results:timeline.checkAssertions(data.query.assertions)}});
+   }else throw Error("Unknown test analysis.");
+  }else if(data.type==="simulate"){
+   if(timeline)throw Error("Simulation requires a separate worker.");
+   const recipe=validateTestRecipe(data.recipe),options=validateSimulationOptions(data.options);
+   for(let run=1;run<=options.runs;run++){
+    const seed=options.seed+":"+run;
+    scope.postMessage({type:"progress",requestId:data.requestId,run,commands:0});
+    const result=runSimulation(recipe,seed,options.maxCommands,data.checkpoint,commands=>{
+     scope.postMessage({type:"progress",requestId:data.requestId,run,commands});
+    });
+    scope.postMessage({type:"progress",requestId:data.requestId,run,commands:result.commands,result});
+   }
+   scope.postMessage({type:"simulated",requestId:data.requestId});
   }else throw Error("Unknown test worker request.");
  }catch(cause){scope.postMessage({type:"error",requestId:data.requestId,message:cause instanceof Error?cause.message:"Test operation failed.",...(cause instanceof TestCommandRejected?{rejection:cause.diagnostic}:{})});}
 };

@@ -1,3 +1,4 @@
+import {reportPresentation,type PresentationObserver} from "./observation";
 import {GameplayFocusLeases,type GameplayFocusLevel} from "../../gameplayFocusState";
 import {VisibilityLeases} from "./visibilityLeases";
 import type {PresentationAudio} from "../../../application/audio/AudioMixer";
@@ -19,7 +20,13 @@ export class MotionRuntime{
   private paused=false;
   private rate=1;
   private heard=new Set<string>();
-  private stopAudio(group?:string){try{if(group===undefined)this.audio?.stopAll();else this.audio?.stop(group);}catch{/* audio cannot prevent resource cleanup */}}
+  private stopAudio(group?:string){
+    const voices=this.observe?this.audio?.activeVoices?.():undefined;
+    try{if(group===undefined)this.audio?.stopAll();else this.audio?.stop(group);}catch{/* audio cannot prevent resource cleanup */}
+    if(this.observe&&voices&&voices!==this.audio?.activeVoices?.())reportPresentation(this.observe,{
+      source:"audio",label:group??"Battlefield cues",status:"stopped",detail:{remaining:this.audio?.activeVoices?.()??0},
+    });
+  }
   private mutation=0;
   private drawing=false;
   private serial=0;
@@ -27,12 +34,18 @@ export class MotionRuntime{
   private blockers=new Set<symbol>();
   private settledKeys=new Set<string>();
   private listeners=new Set<()=>void>();
-  constructor(private readonly driver:MotionDriver=browserDriver,private readonly audio?:PresentationAudio){}
+  constructor(private readonly driver:MotionDriver=browserDriver,private readonly audio?:PresentationAudio,private readonly observe?:PresentationObserver){}
   stopCues(){this.stopAudio();}
+  inspect(){
+    return {active:this.scheduler.frames().length,queued:this.scheduler.pendingCount,blocking:this.blockers.size,focus:this.focus.opacity,rate:this.rate,paused:this.paused,audioVoices:this.audio?.activeVoices?.()??0};
+  }
   playCue(sound:SoundName,key:string,group=key){
     if(this.paused||this.heard.has(key))return;
     this.heard.add(key);if(this.heard.size>1024)this.heard.delete(this.heard.values().next().value!);
-    try{this.audio?.play(sound,group,this.rate);}catch{/* audio never interrupts a presentation */}
+    if(!this.audio&&this.observe)reportPresentation(this.observe,{source:"audio",label:sound,status:"no mixer",detail:{group,rate:this.rate}});
+    try{this.audio?.play(sound,group,this.rate);}catch{
+      if(this.observe)reportPresentation(this.observe,{source:"audio",label:sound,status:"failed",detail:{group,rate:this.rate}});
+    }
   }
   readonly subscribeBlocking=(listener:()=>void)=>this.subscribe(listener);
   readonly readBlocking=()=>this.blocking;
@@ -82,12 +95,22 @@ export class MotionRuntime{
   schedule(task:MotionTask):PresentationCancel{
     const token=Symbol(task.id),audioGroup=this.nextId("sound:"+task.id),cleanups:(()=>void)[]=[];
     let started=false,finished=false,nextCue=0;
+    const queuedAt=this.observe?this.driver.now():0;
+    let startedAt=queuedAt;
+    if(this.observe)reportPresentation(this.observe,{source:"motion",label:task.id,status:"scheduled",detail:{resource:task.resource,duration:task.duration,delay:task.delay??0,blocking:Boolean(task.blocking)}});
     const cues=task.duration===null?[]:[...(task.cues??[])].filter(cue=>Number.isFinite(cue.at)&&cue.at>=0&&cue.at<task.duration!).sort((a,b)=>a.at-b.at);
     const own=(cleanup:()=>void)=>{if(finished){cleanup();return;}cleanups.push(cleanup);};
     const scope:PresentationResources={own,hide:(element,attribute,value)=>{const release=this.visibility.acquire(element,attribute,value);own(release);return release;},focus:level=>{const release=this.focus.acquire(task.id,level);own(release);return release;}};
     const payload={...task,onFrame:(progress:number)=>{
       if(finished||started&&task.duration===null)return;
-      if(!started&&this.scheduler.isStarted(task.id)){started=true;if(task.focus)scope.focus(task.focus);const release=task.acquire?.(scope);if(release)own(release);}
+      if(!started&&this.scheduler.isStarted(task.id)){
+        started=true;
+        if(this.observe){
+          startedAt=this.driver.now();
+          reportPresentation(this.observe,{source:"motion",label:task.id,status:"started",elapsedMs:Math.round(startedAt-queuedAt),detail:{resource:task.resource}});
+        }
+        if(task.focus)scope.focus(task.focus);const release=task.acquire?.(scope);if(release)own(release);
+      }
       if(!finished&&(started||!task.acquire&&!task.focus))task.onFrame(progress);
       if(!finished&&started&&!this.paused&&task.duration!==null){
         const elapsed=progress*task.duration;
@@ -99,13 +122,20 @@ export class MotionRuntime{
       const accepted=this.scheduler.add({...task,payload,settle:reason=>{
         if(finished)return;finished=true;this.blockers.delete(token);
         if(reason!=="complete")this.stopAudio(audioGroup);
-        for(const cleanup of cleanups.splice(0).reverse()){try{cleanup();}catch{/* cleanup must not prevent settlement */}}
-        try{task.onSettle?.(reason);}catch{/* retired renderer */}
+        const releases=cleanups.length;
+        let errors=0;
+        for(const cleanup of cleanups.splice(0).reverse()){try{cleanup();}catch{errors++;}}
+        try{task.onSettle?.(reason);}catch{errors++;}
+        if(this.observe)reportPresentation(this.observe,{source:"motion",label:task.id,status:reason,elapsedMs:Math.round(this.driver.now()-startedAt),
+          detail:{resource:task.resource,started,cleanups:releases,errors}});
       }});
       if(accepted)this.draw();
     });
     return (reason="cancelled")=>{if(!finished)this.update(()=>{this.scheduler.finish(task.id,reason);this.draw();});};
   }
   cancelResource(resource:string){this.update(()=>{this.scheduler.cancelResource(resource);this.draw();});}
-  cancelAll(){this.update(()=>{this.scheduler.cancelAll();this.visibility.clear();this.focus.clear();this.stopAudio();});}
+  cancelAll(reason?:string){
+    this.update(()=>{this.scheduler.cancelAll();this.visibility.clear();this.focus.clear();this.stopAudio();});
+    if(this.observe)reportPresentation(this.observe,{source:"environment",label:reason??"Battlefield cleanup",status:"cleared",detail:this.inspect()});
+  }
 }

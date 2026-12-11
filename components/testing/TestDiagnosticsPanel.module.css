@@ -36,3 +36,19 @@
 .stateFields dt::first-letter { text-transform: uppercase; }
 .stateFields dd { min-width: 0; margin: 0; }
 .stateFields div:has(details[open]) { display: block; }
+
+.navigation { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.navigation button { min-height:34px; }
+.form { display:flex; flex-wrap:wrap; align-items:end; gap:6px; border:0; margin:4px 0 8px; padding:0; min-width:0; }
+.form label { display:grid; flex:1 1 105px; gap:2px; min-width:0; color:var(--bb-muted); }
+.form .check { display:flex; flex:1 1 100%; gap:8px; align-items:center; min-height:32px; }
+.form .check input { appearance:auto; width:15px; height:15px; flex:none; margin:0; accent-color:var(--bb-nav-indicator); }
+.form button { min-height:34px; }
+.detailList { list-style:none; margin:0 0 6px; padding:0; }
+.detailList li { display:grid; padding:6px 0; border-top:1px solid var(--bb-border); overflow-wrap:anywhere; }
+.detailList small { color:var(--bb-muted); }
+.detailList button { justify-self:start; }
+.results { margin:6px 0; font-size:.8rem; }
+.results div { display:flex; justify-content:space-between; gap:6px; padding:3px 0; }
+.results dd { margin:0; font-variant-numeric:tabular-nums; }
+@media(max-width:760px){.navigation button,.form button,.form .check{min-height:44px}}

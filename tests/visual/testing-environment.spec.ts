@@ -257,3 +257,52 @@ test("replay checkpoint API rejects an unauthenticated request",async({request})
  const response=await request.get("/api/replays/test-checkpoint?id=test&before=1&after=2&command=DRAW_TURN_CARD");
  expect(response.status()).toBe(401);
 });
+
+
+test("advanced diagnostics inspect AI, verify assertions and exercise real presentation controls",async({page,context,baseURL})=>{
+  test.setTimeout(100000);
+  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
+  await page.goto("/admin/testing");
+  const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+  const session=workspace.locator("[data-test-session]");
+  await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});
+  const diagnostics=workspace.getByRole("complementary",{name:"Rules diagnostics"});
+  await workspace.getByRole("button",{name:"Rules diagnostics",exact:true}).click();
+  await diagnostics.getByRole("button",{name:"AI",exact:true}).click();
+  await diagnostics.getByRole("button",{name:"Inspect decision"}).click();
+  await expect(diagnostics.getByText("Selected · draw turn card",{exact:true})).toBeVisible();
+  await expect(session).toHaveAttribute("data-test-node","0");
+
+  await diagnostics.getByText("AI vs AI simulation",{exact:true}).click();
+  await diagnostics.getByRole("spinbutton",{name:"Runs",exact:true}).fill("1");
+  await diagnostics.getByRole("spinbutton",{name:"Commands per run"}).fill("2");
+  await diagnostics.getByRole("button",{name:"Run simulation"}).click();
+  await expect(diagnostics.getByRole("status").filter({hasText:"Simulation complete"})).toBeVisible();
+  await expect(session).toHaveAttribute("data-test-node","0");
+
+  await diagnostics.getByRole("button",{name:"Assertions",exact:true}).click();
+  await diagnostics.getByRole("combobox",{name:"Expected"}).selectOption("draw");
+  await diagnostics.getByRole("button",{name:"Add assertion at step 0"}).click();
+  await expect(diagnostics.getByText("Step 0 · Pass · Actual draw",{exact:true})).toBeVisible();
+  await diagnostics.getByText("Regression export",{exact:true}).click();
+  const download=page.waitForEvent("download");
+  await diagnostics.getByRole("button",{name:"Download fixture",exact:true}).click();
+  expect((await download).suggestedFilename()).toBe("gameplay-regression.json");
+
+  await diagnostics.getByRole("button",{name:"Presentation",exact:true}).click();
+  await diagnostics.getByRole("combobox",{name:"Battlefield width"}).selectOption("390");
+  await diagnostics.getByRole("checkbox",{name:"Force reduced motion"}).check();
+  await diagnostics.getByRole("button",{name:"Pause motion",exact:true}).click();
+  await expect(diagnostics.getByRole("button",{name:"Resume motion",exact:true})).toBeVisible();
+  await diagnostics.getByRole("button",{name:"Cancel presentation",exact:true}).click();
+  await expect(diagnostics.getByText("Manual cancellation",{exact:true})).toBeVisible();
+  await diagnostics.getByRole("button",{name:"Resume motion",exact:true}).click();
+  await expect(session).toHaveAttribute("data-test-node","0");
+
+  await page.reload();
+  await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});
+  await workspace.getByRole("button",{name:"Rules diagnostics",exact:true}).click();
+  await diagnostics.getByRole("button",{name:"Assertions",exact:true}).click();
+  await diagnostics.getByRole("button",{name:"Check all assertions"}).click();
+  await expect(diagnostics.getByText("Step 0 · Pass · Actual draw",{exact:true})).toBeVisible();
+});

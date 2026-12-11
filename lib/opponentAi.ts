@@ -15,7 +15,7 @@ import {
   type GameCard,
   type MatchState,
 } from "./game";
-import { bestAiRerollOpportunity, bestAiRollTarget } from "./aiRollForecast";
+import { bestAiRerollOpportunity, bestAiRollTarget, type AiRollForecast } from "./aiRollForecast";
 import { playCardWithAutoEnergy } from "./cardPayment";
 import { drawPendingCard, playerCanResolvePendingDraw } from "./drawQueue";
 import { evaluateBakuganCharacteristics } from "./rules/modifiers";
@@ -87,17 +87,20 @@ type AiContinuationLine = {
 };
 
 /** Optional, failure-only trace of the *actual* combat-policy selection path. */
+type RollCandidate = Pick<AiRollForecast,"value"|"openProbability"|"coreProbability"|"combatWinProbability"> & {cell:string};
 type CombatPolicyTrace = {
-  path?: "tactical-reroll" | "sync-reveal" | "setup-continuation" | "base";
+  path?: "tactical-reroll" | "sync-reveal" | "setup-continuation" | "base" | "roll-target";
+  rollTargets?:RollCandidate[];
   suppressedCardIds?: string[];
 };
 
 type OpponentAiSelectionDiagnostics = {
+  rollTargets?:RollCandidate[];
   path: NonNullable<CombatPolicyTrace["path"]>;
   suppressedCardIds: string[];
   forecastHandCardIds: string[];
-  beforeFilter: Array<{ cardId: string; score: number | null; paymentCost: number | null }>;
-  afterFilter: Array<{ cardId: string; score: number | null; paymentCost: number | null }>;
+  beforeFilter: Array<{ cardId: string; score: number | null; paymentCost: number | null; error?:string }>;
+  afterFilter: Array<{ cardId: string; score: number | null; paymentCost: number | null; error?:string }>;
   confidenceMargin: number;
 };
 
@@ -1553,7 +1556,12 @@ function chooseOpponentAiCommandInternal(
     (input.phase === "target" || input.phase === "reroll")
     && playerCanSelectRollTarget(input, playerId)
   ) {
-    const target = bestAiRollTarget(input, playerId);
+    const target = bestAiRollTarget(input,playerId,trace?ranked=>{
+      trace.path="roll-target";
+      trace.rollTargets=ranked.map(({target,value,openProbability,coreProbability,combatWinProbability})=>({
+        cell:target.cell,value,openProbability,coreProbability,combatWinProbability,
+      }));
+    }:undefined);
     return target ? { type: "SELECT_ROLL_TARGET", cell: target.cell } : null;
   }
   if (input.phase === "placement" && input.priority === playerId) {
@@ -1599,25 +1607,27 @@ export function chooseOpponentAiCommandWithMetrics(
   );
   // Deliberately run diagnostic evaluations *after* selection, so gathering
   // evidence cannot alter the selected command or consume its planning budget.
-  const candidateScores = (state: MatchState, cards: readonly GameCard[]) => cards.map((card) => {
-    const evaluation = evaluatePlayableCard(state, playerId, card);
-    return {
-      cardId: card.id,
-      score: evaluation?.score ?? null,
-      paymentCost: evaluation?.payment.cost ?? null,
-    };
+  const hand = trace?.path && trace.path!=="roll-target" ? playerById(input, playerId)?.hand ?? [] : [];
+  const beforeFilter = hand.map(card => {
+    try {
+      const evaluation = evaluatePlayableCard(input, playerId, card);
+      return {
+        cardId: card.id,
+        score: evaluation?.score ?? null,
+        paymentCost: evaluation?.payment.cost ?? null,
+      };
+    } catch (cause) {
+      return { cardId:card.id, score:null, paymentCost:null, error:cause instanceof Error?cause.message.slice(0,240):"Candidate evaluation failed." };
+    }
   });
+  const suppressed = new Set(trace?.suppressedCardIds ?? []);
   const diagnostics = trace?.path ? {
     path: trace.path,
-    suppressedCardIds: trace.suppressedCardIds ?? [],
-    forecastHandCardIds: playerById(input, playerId)?.hand.map((card) => card.id) ?? [],
-    beforeFilter: candidateScores(input, playerById(input, playerId)?.hand ?? []),
-    afterFilter: candidateScores(
-      input,
-      (playerById(input, playerId)?.hand ?? []).filter(
-        (card) => !trace.suppressedCardIds?.includes(card.id),
-      ),
-    ),
+    ...(trace.rollTargets?{rollTargets:trace.rollTargets}:{}),
+    suppressedCardIds: [...suppressed],
+    forecastHandCardIds: hand.map(card => card.id),
+    beforeFilter,
+    afterFilter: beforeFilter.filter(card => !suppressed.has(card.cardId)),
     confidenceMargin: input.phase === "preRoll" ? 0.4 : 0.75,
   } : undefined;
   return { command: decision.result, metrics: decision.metrics, diagnostics };

@@ -2,7 +2,9 @@ import {configureAmbientAudioSession} from "./audioEnvironment";
 import {normalizeAppSettings} from "../../../lib/settings-preferences";
 import {SOUND_LIBRARY,type SoundBus,type SoundName,type Tone} from "./soundLibrary";
 
-export type PresentationAudio={play:(name:SoundName,group:string,rate:number)=>void;stop:(group:string)=>void;stopAll:()=>void};
+export type PresentationAudio={play:(name:SoundName,group:string,rate:number)=>void;stop:(group:string)=>void;stopAll:()=>void;activeVoices?:()=>number};
+type CueStatus="played"|"muted"|"autoplay locked"|"hidden"|"unavailable"|"voice limit"|"failed";
+type CueObservation={name:SoundName;group:string;rate:number;status:CueStatus};
 type Bus=SoundBus|"music";
 type Mix=Record<Bus|"master",number>;
 type Graph={context:AudioContext;master:GainNode;limiter:DynamicsCompressorNode;buses:Record<Bus,GainNode>;noise:AudioBuffer|null};
@@ -81,9 +83,12 @@ export class AudioMixer{
      void graph.context.suspend().then(()=>{if(!this.hidden&&this.value===graph)this.resume();}).catch(()=>{});
    }
  }
- createScope():PresentationAudio{
+ createScope(observe?:(cue:CueObservation)=>void):PresentationAudio{
    const owner=Symbol("battlefield");
-   return {play:(name,group,rate)=>this.play(owner,name,group,rate),stop:group=>this.stop(owner,group),stopAll:()=>this.stop(owner)};
+   return {play:(name,group,rate)=>{
+     const status=this.play(owner,name,group,rate);
+     try{observe?.({name,group,rate,status});}catch{/* diagnostic observer */}
+   },stop:group=>this.stop(owner,group),stopAll:()=>this.stop(owner),activeVoices:()=>[...this.voices].filter(voice=>voice.owner===owner).length};
  }
  click(){this.play(this.ui,"ui-click","click",1);}
  private stop(owner:symbol,group?:string){for(const voice of [...this.voices])if(voice.owner===owner&&(group===undefined||voice.group===group))voice.stop();}
@@ -93,12 +98,15 @@ export class AudioMixer{
    let seed=0x9e3779b9;for(let i=0;i<samples.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;samples[i]=seed/2147483648-1;}
    graph.noise=buffer;return buffer;
  }
- private play(owner:symbol,name:SoundName,group:string,rate:number){
-   const profile=SOUND_LIBRARY[name];if(!profile||!this.unlocked||this.hidden||!this.mix.master||!this.mix[profile.bus])return;
-   const graph=this.value;if(!graph||graph.context.state!=="running")return; // do not queue stale sounds behind autoplay
+ private play(owner:symbol,name:SoundName,group:string,rate:number):CueStatus{
+   const profile=SOUND_LIBRARY[name];if(!profile)return "unavailable";
+   if(!this.unlocked)return "autoplay locked";
+   if(this.hidden)return "hidden";
+   if(!this.mix.master||!this.mix[profile.bus])return "muted";
+   const graph=this.value;if(!graph||graph.context.state!=="running")return "unavailable"; // do not queue stale sounds behind autoplay
    if(this.voices.size>=MAX_EFFECT_VOICES){
      const lowest=[...this.voices].sort((a,b)=>a.priority-b.priority)[0];
-     if(!lowest||lowest.priority>profile.priority)return;
+     if(!lowest||lowest.priority>profile.priority)return "voice limit";
      lowest.stop();
    }
    const ctx=graph.context,speed=Number.isFinite(rate)?Math.max(.25,Math.min(4,rate)):1;
@@ -128,7 +136,8 @@ export class AudioMixer{
        source.onended=()=>{if(--remaining===0)voice.stop();};
        source.start(at);source.stop(at+length+.015);
      }
-   }catch{voice.stop();}
+   }catch{voice.stop();return "failed";}
+   return "played";
  }
  dispose(){
    for(const voice of [...this.voices])voice.stop();

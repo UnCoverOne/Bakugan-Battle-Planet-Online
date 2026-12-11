@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import type { EngineTraceEntry, TraceBoundary } from "../../lib/engine/execution-trace";
 import { breakpointLabels, inspectTestState, type TestRejection, type TestTrace } from "../../lib/testing/diagnostics";
 import type { TestRuntimeView } from "../../lib/testing/timeline";
+import {AiDiagnostics,AssertionDiagnostics,PresentationDiagnostics,type AnalyzeTest,type SimulateTest,type PresentationOptions} from "./TestAdvancedDiagnostics";
+import type {PresentationRecording} from "./PresentationRecording";
+import type {TestAssertion} from "../../lib/testing/assertions";
 import { LucideIcon } from "../design-system/LucideIcon";
 import panelStyles from "./TestExecution.module.css";
 import styles from "./TestDiagnosticsPanel.module.css";
 
-type DiagnosticPage = "Trace" | "State" | "Changes";
-const pages: DiagnosticPage[] = ["Trace", "State", "Changes"];
+const pages = ["Trace", "State", "Changes", "AI", "Presentation", "Assertions"] as const;
+type DiagnosticPage = typeof pages[number];
 const boundaryTypes = Object.keys(breakpointLabels) as TraceBoundary[];
 const seatName = { "test-a": "Player A", "test-b": "Player B", system: "System" };
 
@@ -45,9 +48,23 @@ type Props = {
   error: string;
   onToggleBreakpoint: (boundary: TraceBoundary) => void;
   onClose: () => void;
+  busy:boolean;
+  seed:string;
+  hasReplay:boolean;
+  analyze:AnalyzeTest;
+  simulate:SimulateTest;
+  assertions:TestAssertion[];
+  onAssertions:(assertions:TestAssertion[])=>void;
+  onExport:(source:boolean,includeCheckpoint:boolean)=>void;
+  recording:PresentationRecording;
+  presentation:PresentationOptions;
+  onPresentation:(options:PresentationOptions)=>void;
+  onCancelPresentation:()=>void;
 };
 
-export function TestDiagnosticsPanel({ view, rejections, breakpoints, stoppedAt, error, onToggleBreakpoint, onClose }: Props) {
+export function TestDiagnosticsPanel({ view, rejections, breakpoints, stoppedAt, error, onToggleBreakpoint, onClose,
+  busy, seed, hasReplay, analyze, simulate, assertions, onAssertions, onExport,
+  recording, presentation, onPresentation, onCancelPresentation }: Props) {
   const [page, setPage] = useState<DiagnosticPage>("Trace");
   const content = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -71,13 +88,13 @@ export function TestDiagnosticsPanel({ view, rejections, breakpoints, stoppedAt,
         <LucideIcon name="x" />
       </button>
     </header>
-    <nav className={panelStyles.seats} aria-label="Diagnostic views">
+    <nav className={`${panelStyles.seats} ${styles.navigation}`} aria-label="Diagnostic views">
       {pages.map(name => <button key={name} type="button" aria-pressed={page === name} onClick={() => {
         setPage(name);
         if (content.current) content.current.scrollTop = 0;
       }}>{name}</button>)}
     </nav>
-    <details className={styles.breakpoints}>
+    {pages.indexOf(page)<3&&<details className={styles.breakpoints}>
       <summary>Breakpoints{breakpoints.length > 0 && <small>{breakpoints.length} enabled</small>}</summary>
       <fieldset>
         <legend className={styles.visuallyHidden}>Pause timeline playback after</legend>
@@ -86,7 +103,7 @@ export function TestDiagnosticsPanel({ view, rejections, breakpoints, stoppedAt,
           {breakpointLabels[boundary]}
         </label>)}
       </fieldset>
-    </details>
+    </details>}
     <div className={styles.content} ref={content} tabIndex={0} role="region" aria-label={page}>
       {error && !rejections.some(attempt => attempt.message === error) && <p className={styles.failure} role="alert">{error}</p>}
       {stoppedAt && <p className={styles.breakpointHit} role="status">Paused · {breakpointLabels[stoppedAt]}</p>}
@@ -104,6 +121,9 @@ export function TestDiagnosticsPanel({ view, rejections, breakpoints, stoppedAt,
         </>}
         {!diagnostics && rejections.length === 0 && <p className={styles.context}>Run an action to see its trace.</p>}
       </>}
+      <div hidden={page!=="AI"}><AiDiagnostics view={view} seed={seed} busy={busy} analyze={analyze} simulate={simulate}/></div>
+      {page==="Presentation"&&<PresentationDiagnostics view={view} recording={recording} options={presentation} onOptions={onPresentation} onCancel={onCancelPresentation}/>}
+      <div hidden={page!=="Assertions"}><AssertionDiagnostics view={view} assertions={assertions} busy={busy} analyze={analyze} onAssertions={onAssertions} onExport={onExport} hasReplay={hasReplay}/></div>
       {page === "State" && states.map(([label, value], index) => <StateSection key={label} name={label} value={value} initiallyOpen={index === 0} />)}
       {page === "Changes" && (diagnostics ? <>
         <p className={styles.context}>{diagnostics.diff.parent ? `Compared with step ${diagnostics.diff.parent}` : "Compared with test opening"}</p>

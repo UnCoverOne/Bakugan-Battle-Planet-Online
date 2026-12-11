@@ -1,10 +1,11 @@
 import type {ReplayTestCheckpoint} from "./replay-checkpoint";
 import {CHANGE_LIMIT,TRACE_LIMIT,TestCommandRejected} from "./diagnostics";
 import type {TestOpening} from "./opening";
-import type {TestWorkerRequest,TestWorkerResponse} from "./protocol";
+import type {TestAnalysis,TestQuery,TestWorkerRequest,TestWorkerResponse} from "./protocol";
 import {validateTestRecipe,type TestRecipe} from "./session";
 import {validateTestHistory,type TestHistory} from "./history";
 import type {TestIntent,TestRuntimeView} from "./timeline";
+import {validateSimulationOptions,type SimulationOptions,type SimulationRun} from "./simulation-model";
 
 export type TestWorkerPort={
  onmessage:((event:MessageEvent<TestWorkerResponse>)=>void)|null;
@@ -14,8 +15,9 @@ export type TestWorkerPort={
  terminate:()=>void;
 };
 export const TEST_OPEN_TIMEOUT_MS=60000;
-type Response=Exclude<TestWorkerResponse,{type:"error"}>;
-export type TestRuntimeHandle={opening:TestOpening;view:TestRuntimeView;operate:(intent:TestIntent,revision:number)=>Promise<TestRuntimeView>;close:()=>void;isClosed:()=>boolean};
+type Response=Extract<TestWorkerResponse,{type:"opened"|"updated"|"analysis"}>;
+type SessionRequest = TestWorkerRequest extends infer R ? R extends {type:"open"|"operate"|"analyze"} ? Omit<R,"requestId"> : never : never;
+export type TestRuntimeHandle={opening:TestOpening;view:TestRuntimeView;operate:(intent:TestIntent,revision:number)=>Promise<TestRuntimeView>;analyze:(query:TestQuery,revision:number)=>Promise<TestAnalysis>;close:()=>void;isClosed:()=>boolean};
 function validateView(view:TestRuntimeView,seatIds:readonly string[]){
  const history=validateTestHistory(view.history),frame=view.frame;
  if(!Number.isSafeInteger(view.revision)||view.revision<0||!frame||!Number.isSafeInteger(frame.clock)||!/^[a-f0-9]{16}$/.test(frame.fingerprint)||frame.match?.players.length!==2||seatIds.some((id,i)=>frame.match.players[i]?.id!==id))throw Error("Invalid test worker snapshot.");
@@ -43,13 +45,13 @@ export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestReci
    finish(rejection?new TestCommandRejected(rejection):new Error(typeof data.message==="string"?data.message:"Test operation failed."));
    return;
   }
-  if(data.type!=="opened"&&data.type!=="updated"){close(new Error("Invalid test worker response."));return;}
+  if(data.type!=="opened"&&data.type!=="updated"&&data.type!=="analysis"){close(new Error("Invalid test worker response."));return;}
   pending=null;clearTimeout(job.timer);job.resolve(data);
  };
  worker.onerror=event=>{event.preventDefault();close(new Error(event.message||"Test worker failed."));};
  worker.onmessageerror=()=>close(new Error("Test worker response could not be decoded."));
  signal.addEventListener("abort",abort,{once:true});if(signal.aborted)abort();
- const request=(payload:Omit<Extract<TestWorkerRequest,{type:"open"}>,"requestId">|Omit<Extract<TestWorkerRequest,{type:"operate"}>,"requestId">)=>new Promise<Response>((resolve,reject)=>{
+ const request=(payload:SessionRequest)=>new Promise<Response>((resolve,reject)=>{
   if(closed){reject(Error("Test worker is closed. Restore the session."));return;}
   if(pending){reject(Error("A test operation is already in progress."));return;}
   const id=normalized.sessionId+":"+ ++seq;
@@ -76,7 +78,14 @@ export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestReci
   if(view.revision!==0||(!view.history.cursor&&view.frame.fingerprint!==opening.fingerprint))throw Error("Invalid initial test timeline.");
   if(recovery?.expectedFingerprint&&opening.fingerprint!==recovery.expectedFingerprint)throw Error("Saved test opening fingerprint mismatch.");
   if(recovery?.history&&JSON.stringify(view.history)!==JSON.stringify(validateTestHistory(recovery.history)))throw Error("Saved test timeline mismatch.");
-  return {opening,view,close:()=>close(),isClosed:()=>closed,operate:async(intent,revision)=>{
+  return {opening,view,close:()=>close(),isClosed:()=>closed,analyze:async(query,revision)=>{
+   const response=await request({type:"analyze",query,expectedRevision:revision});
+   if(response.type!=="analysis"||response.result.kind!==query.kind){
+    const error=Error("Invalid test analysis response.");
+    close(error);throw error;
+   }
+   return response.result;
+  },operate:async(intent,revision)=>{
    const response=await request({type:"operate",intent,expectedRevision:revision});
    try{
     if(response.type!=="updated")throw Error("Invalid test operation response.");
@@ -86,4 +95,46 @@ export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestReci
    }catch(cause){close(cause instanceof Error?cause:Error("Invalid test response."));throw cause;}
   }};
  }catch(cause){close();throw cause;}
+}
+
+export type SimulationProgress={run:number;commands:number;result?:SimulationRun};
+
+/** This worker is deliberately separate from the interactive timeline.
+ * Aborting a long planning call can terminate it immediately. */
+export async function simulateTestGames(
+ factory:()=>TestWorkerPort,recipe:TestRecipe,options:SimulationOptions,signal:AbortSignal,
+ report:(progress:SimulationProgress)=>void,checkpoint?:ReplayTestCheckpoint,
+):Promise<void>{
+ const selected=validateSimulationOptions(options);
+ if(signal.aborted)throw Error("Simulation cancelled.");
+ const worker=factory(),requestId=recipe.sessionId+":simulation";
+ return new Promise((resolve,reject)=>{
+  let done=false,timer:ReturnType<typeof setTimeout>;
+  const finish=(error?:Error)=>{
+   if(done)return;
+   done=true;clearTimeout(timer);signal.removeEventListener("abort",abort);
+   worker.onmessage=null;worker.onerror=null;worker.onmessageerror=null;
+   try{worker.terminate();}catch{/* terminal worker */}
+   if(error)reject(error);else resolve();
+  };
+  const abort=()=>finish(Error("Simulation cancelled."));
+  const watchdog=()=>{clearTimeout(timer);timer=setTimeout(()=>finish(Error("Simulation stopped responding.")),TEST_OPEN_TIMEOUT_MS);};
+  worker.onmessage=({data})=>{
+   if(done||data?.requestId!==requestId)return;
+   if(data.type==="progress"&&Number.isInteger(data.run)&&data.run>=1&&data.run<=selected.runs
+    &&Number.isInteger(data.commands)&&data.commands>=0&&data.commands<=selected.maxCommands){
+    watchdog();
+    try{report({run:data.run,commands:data.commands,result:data.result});}catch(error){finish(error instanceof Error?error:Error("Simulation report failed."));}
+   }else if(data.type==="simulated")finish();
+   else if(data.type==="error")finish(Error(data.message));
+   else finish(Error("Invalid simulation response."));
+  };
+  worker.onerror=event=>{event.preventDefault();finish(Error(event.message||"Simulation worker failed."));};
+  worker.onmessageerror=()=>finish(Error("Simulation response could not be decoded."));
+  signal.addEventListener("abort",abort,{once:true});
+  if(signal.aborted){abort();return;}
+  watchdog();
+  try{worker.postMessage({type:"simulate",requestId,recipe,options:selected,checkpoint});}
+  catch(error){finish(error instanceof Error?error:Error("Simulation could not start."));}
+ });
 }

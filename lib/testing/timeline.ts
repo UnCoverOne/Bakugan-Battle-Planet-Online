@@ -1,12 +1,13 @@
-import {withIsolatedTestRules,type IsolatedDefinitions} from "../rules/isolated-definitions";
+import {evaluateTestAssertion,validateTestAssertions,type TestAssertion} from "./assertions";
+import {testAiDecision,type TestSeat} from "./ai";
+import type {IsolatedDefinitions} from "../rules/isolated-definitions";
 import {testDraftRuntime} from "./draft-input";
 import type {ReplayTestCheckpoint} from "./replay-checkpoint";
 import {withEngineTrace,type EngineTraceSink} from "../engine/execution-trace";
 import {diffTestState,recordTestTrace,TestCommandRejected,traceNewChoices,type TestStepDiagnostics} from "./diagnostics";
-import {reduceMatch} from "../engine/reducer";
-import {canonicalJson} from "../engine/commands";
 import {replayStateHash} from "../engine/replay-codec";
-import {ENGINE_METADATA_KEY,EngineCommandError,EngineInvariantError,type EngineBackedMatchState,type GameCommand} from "../engine/types";
+import {EngineCommandError,EngineInvariantError,type GameCommand} from "../engine/types";
+import {executeTestTransition,testCommandTime,testFault} from "./transition";
 import type {MatchState} from "../game";
 import {createTestOpening,type TestOpening} from "./opening";
 import {validateTestRecipe,type TestRecipe} from "./session";
@@ -17,20 +18,8 @@ export type TestRuntimeView={revision:number;history:TestHistory;frame:TestFrame
 export type TestIntent={type:"command";actor:TestActor;command:GameCommand}|{type:"seek";node:number}|{type:"checkpoint";name:string}|{type:"remove-checkpoint";node:number};
 const MAX_CACHE=8;
 function frameFrom(match:MatchState,clock:number):TestFrame{
- const fault=(match as EngineBackedMatchState)[ENGINE_METADATA_KEY]?.fault?.code;
+ const fault=testFault(match);
  return {match,clock,fingerprint:replayStateHash(match),...(fault?{fault}:{})};
-}
-/** Time advances only on a command. Animation gates are satisfied using the
- * engine's logical timestamps, never wall-clock waits. Deadlines are explicit. */
-function commandTime(frame:TestFrame,command:GameCommand){
- let at=frame.clock+1000;const m=frame.match;
- if(command.type==="DRAW_TURN_CARD")at=Math.max(at,m.drawReadyAt??0);
- if(command.type==="BEGIN_CORE_PLACEMENT")at=Math.max(at,m.startingPlayerRevealedAt??0);
- if(command.type==="COMPLETE_COIN_FLIP")at=Math.max(at,m.pendingCoinFlip?.resolveAt??0);
- if(command.type==="NEXT_TURN"&&m.phase==="charge")at=Math.max(at,m.deadline);
- if(command.type==="RESOLVE_DEADLINE")at=Math.max(at,m.deadline+1,m.startingPlayerRevealedAt??0);
- if(!Number.isSafeInteger(at)||at>1900000000000)throw Error("Test logical clock exceeds its limit.");
- return at;
 }
 export class TestTimeline{
  readonly opening:TestOpening;
@@ -58,13 +47,15 @@ export class TestTimeline{
   while(this.cache.size>MAX_CACHE+1){const victim=[...this.cache.keys()].find(k=>k!==0);if(victim===undefined)break;this.cache.delete(victim);}
  }
  private execute(parent:TestFrame,actor:TestActor,command:GameCommand,depth:number,emit?:EngineTraceSink):TestFrame{
-  const clock=commandTime(parent,command),commandId=this.opening.recipe.replay?this.opening.recipe.sessionId+":"+depth:"test-step-"+depth;
-  const actorId=actor==="system"?actor:parent.match.players[actor==="test-a"?0:1].id;
-  const reduce=()=>withIsolatedTestRules(this.opening.recipe.sessionId,this.definitions,()=>reduceMatch(parent.match,{gameId:parent.match.id,actorId,command,commandId,expectedVersion:parent.match.version,issuedAt:clock,randomSeed:this.opening.recipe.seed+":"+commandId,requestHash:canonicalJson({actor,command,clock})}));
+  const clock=testCommandTime(parent,command);
+  const reduce=()=>executeTestTransition(parent,actor,command,depth,this.opening.recipe,this.definitions,clock);
   emit?.({kind:"command",label:command.type,detail:{actor,command,clock,phase:parent.match.phase,priority:parent.match.priority}});
   const result=emit?withEngineTrace(emit,reduce):reduce();
-  if(!result.changed||result.duplicate)throw new EngineCommandError("NO_STATE_CHANGE","Command did not advance the test.");
   if(emit){
+   for(const event of result.events){
+    if(event.type==="COMMAND_ACCEPTED"||event.type==="COMMAND_COMPLETED"||event.type==="LOG_ENTRY_ADDED")continue;
+    emit({kind:"event",label:event.type,detail:{sequence:event.sequence,actor:event.actorId,clock}});
+   }
    if(!result.faulted)traceNewChoices(parent.match,result.state,emit);
    emit({kind:"command",label:command.type,outcome:result.faulted?"faulted":"completed",detail:{phase:result.state.phase,version:result.state.version,...(result.faulted?{reason:"Engine suspended; partial changes discarded"}:{})}},"command");
   }
@@ -97,9 +88,19 @@ export class TestTimeline{
   if(next.fault)trace.boundaries=["command"];
   this.frame=next;this.diagnostics={trace,diff};this.remember(id,next);
  }
+ checkAssertions(assertions:TestAssertion[]){
+  return validateTestAssertions(assertions,this.history).map(assertion=>evaluateTestAssertion(this.reconstruct(assertion.node).match,assertion));
+ }
+ inspectAi(actor:TestSeat){
+  if(actor!=="test-a"&&actor!=="test-b")throw Error("Choose an AI player.");
+  return {node:this.history.cursor,...testAiDecision(this.frame,this.opening.recipe,this.definitions,actor,true)};
+ }
  view():TestRuntimeView{return structuredClone({revision:this.revision,history:this.history,frame:this.frame,...(this.diagnostics?{diagnostics:this.diagnostics}:{})});}
- apply(intent:TestIntent,expectedRevision:number):TestRuntimeView{
+ assertRevision(expectedRevision:number){
   if(expectedRevision!==this.revision)throw Error("Test state changed. Retry from the current timeline position.");
+ }
+ apply(intent:TestIntent,expectedRevision:number):TestRuntimeView{
+  this.assertRevision(expectedRevision);
   if(intent.type==="seek"){
    if(!Number.isSafeInteger(intent.node)||intent.node<0||intent.node>this.history.nodes.length)throw Error("Unknown test timeline position.");
    if(intent.node!==this.history.cursor){this.moveTo(intent.node);this.history={...this.history,cursor:intent.node};}

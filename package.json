@@ -54,7 +54,8 @@
     "assets:illustrations": "node --import tsx scripts/generate-card-illustrations.mts",
     "test:tie-break": "node --import tsx --test tests/tie-break-presentation.test.ts tests/manual-tie-break.test.ts tests/tie-break-hud-victor-highlight.test.ts",
     "audit:decisions": "node scripts/audit-decision-retirement.mjs",
-    "test:decisions": "npm run audit:decisions && node --import tsx --test tests/decision-session.test.ts tests/targeting-state.test.ts tests/batch-presentation.test.ts tests/card-drag.test.ts"
+    "test:decisions": "npm run audit:decisions && node --import tsx --test tests/decision-session.test.ts tests/targeting-state.test.ts tests/batch-presentation.test.ts tests/card-drag.test.ts",
+    "test:regression": "node --import tsx scripts/check-testing-regression.mts"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",

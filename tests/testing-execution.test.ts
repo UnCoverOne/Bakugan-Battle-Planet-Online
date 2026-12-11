@@ -1,3 +1,8 @@
+import {runSimulation} from "../lib/testing/simulation";
+import {regressionTestSource} from "../lib/testing/regression-model";
+import {verifyTestRegression} from "../lib/testing/regression";
+import {MotionRuntime} from "../components/game-screen-v2/animation/core/motionRuntime";
+import type {PresentationDiagnostic} from "../components/game-screen-v2/animation/core/observation";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createTestRecipe,writeTestSession,readTestSession} from "../lib/testing/session";
@@ -5,7 +10,7 @@ import {TestTimeline,type TestRuntimeView} from "../lib/testing/timeline";
 import {CHANGE_LIMIT,TRACE_LIMIT,diffTestState,hitTestBreakpoint,recordTestTrace,TestCommandRejected,traceNewChoices} from "../lib/testing/diagnostics";
 import {withEngineTrace,traceEngine} from "../lib/engine/execution-trace";
 import {historyChildren,historyPath,normalizeTestCommand,validateTestHistory,TEST_HISTORY_LIMIT,type TestActor} from "../lib/testing/history";
-import {openTestSession,type TestWorkerPort} from "../lib/testing/transport";
+import {openTestSession,simulateTestGames,type TestWorkerPort} from "../lib/testing/transport";
 import type {TestWorkerRequest,TestWorkerResponse} from "../lib/testing/protocol";
 import type {GameCommand} from "../lib/engine/types";
 import {testActions} from "../components/testing/testActions";
@@ -308,4 +313,100 @@ test("handoffs scope draft and replay inputs to the account and carry versioned 
  assert.throws(()=>readTestingHandoff(storage,"other",recipe.sessionId,1000),/unavailable/);
  assert.throws(()=>readTestingHandoff(storage,"admin",recipe.sessionId,90_000_000),/expired/);
  assert.throws(()=>createTestRecipe(recipe.sessionId,recipe.seed,undefined,{drafts:{cards:[draft,draft],focus:"bb-2"}}),/one draft per printing/);
+});
+
+test("AI inspection is read-only and candidate diagnostics use the authoritative planner",()=>{
+ const t=new TestTimeline(recipe);
+ const opening=t.view();
+ const draw=t.inspectAi("test-a");
+ assert.equal(draw.ready,true);
+ assert.equal(draw.command?.type,"DRAW_TURN_CARD");
+ assert.deepEqual(t.view(),opening);
+ const power=changeScenarioPhase(scenarioFromOpening(t.opening.match),"power");
+ power.priority="A";power.players.A.energy=10;
+ const tactical=new TestTimeline(createTestRecipe(recipe.sessionId,recipe.seed,power));
+ const before=tactical.view(),plan=tactical.inspectAi("test-a");
+ assert.ok(plan.diagnostics?.beforeFilter.length);
+ assert.equal(plan.metrics?.matchVersion,before.frame.match.version);
+ assert.ok(plan.command);
+ assert.deepEqual(tactical.view(),before);
+ assert.equal(tactical.inspectAi("test-b").ready,false);
+});
+
+test("AI roll inspection reports actual ranked forecasts",()=>{
+ const config=changeScenarioPhase(scenarioFromOpening(new TestTimeline(recipe).opening.match),"target");
+ const t=new TestTimeline(createTestRecipe(recipe.sessionId,recipe.seed,config));
+ const inspection=t.inspectAi("test-a");
+ assert.equal(inspection.command?.type,"SELECT_ROLL_TARGET");
+ if(inspection.command?.type!=="SELECT_ROLL_TARGET")throw Error("Roll target not selected.");
+ assert.equal(inspection.diagnostics?.rollTargets?.[0].cell,inspection.command.cell);
+ assert.ok((inspection.diagnostics?.rollTargets?.length??0)>1);
+});
+
+test("cancelling simulation terminates just its worker and ignores late reports",async()=>{
+ const signal=new AbortController();
+ let terminated=0,request:TestWorkerRequest|undefined;
+ const port:TestWorkerPort={onmessage:null,onerror:null,onmessageerror:null,terminate(){terminated++;},postMessage(message){request=message;}};
+ const running=simulateTestGames(()=>port,recipe,{seed:"test",runs:2,maxCommands:20},signal.signal,()=>assert.fail("Unexpected progress"));
+ assert.equal(request?.type,"simulate");
+ signal.abort();
+ await assert.rejects(running,/cancelled/);
+ assert.equal(terminated,1);
+ assert.equal(port.onmessage,null);
+});
+
+test("seeded simulation reports completed games and deterministic budget stops",()=>{
+ const actual=runSimulation(recipe,"verification:1",300);
+ assert.ok(["A","B","other-result"].includes(actual.outcome),JSON.stringify(actual));
+ assert.ok(actual.commands>20&&actual.logicalMs>0);
+ const bounded=runSimulation(recipe,"repeated:1",10);
+ const repeated=runSimulation(recipe,"repeated:1",10);
+ assert.equal(bounded.outcome,"command-limit");
+ assert.deepEqual({...bounded,durationMs:0},{...repeated,durationMs:0});
+});
+
+test("checkpoint assertions and regression exports verify branches without changing the selected step",()=>{
+ const t=new TestTimeline(recipe);
+ const dealt=t.opening.match.players[0].deckCards[0].catalogId;
+ command(t,"test-a",{type:"DRAW_TURN_CARD"});
+ seek(t,0);
+ const current=t.view();
+ const assertions=[
+  {node:0,field:"phase",operator:"equal",expected:"draw"},
+  {node:1,field:"hand-card",seat:"A",operator:"equal",cardId:dealt,expected:"Yes"},
+  {node:1,field:"pending",operator:"equal",expected:"No"},
+ ] as const;
+ assert.throws(()=>t.checkAssertions([...assertions] as Parameters<TestTimeline["checkAssertions"]>[0]),/Invalid assertion/);
+ const valid=[
+  assertions[0],assertions[1],{node:1,field:"hand",seat:"A",operator:"equal",expected:0} as const,
+ ];
+ assert.deepEqual(t.checkAssertions(valid).map(result=>result.passed),[true,true,false]);
+ assert.deepEqual(t.view(),current);
+ const fixture={schema:1 as const,recipe,fingerprint:t.opening.fingerprint,history:current.history,assertions:valid};
+ assert.deepEqual(verifyTestRegression(JSON.parse(JSON.stringify(fixture))).assertions,t.checkAssertions(valid));
+ assert.match(regressionTestSource(fixture),/verifyTestRegression\(fixture\)/);
+ const storageData=new Map<string,string>();
+ const storage={getItem:(key:string)=>storageData.get(key)??null,setItem:(key:string,value:string)=>storageData.set(key,value),removeItem:(key:string)=>storageData.delete(key)};
+ assert.equal(writeTestSession(storage,"test-admin",fixture),true);
+ const recovered=readTestSession(storage,"test-admin");
+ assert.equal(recovered.kind,"ready");
+ if(recovered.kind==="ready")assert.deepEqual(recovered.record.assertions,valid);
+});
+
+test("presentation observations capture timing, cancellation and scoped cleanup",()=>{
+ let now=0,cleaned=0;
+ const diagnostics:PresentationDiagnostic[]=[];
+ const runtime=new MotionRuntime({
+  now:()=>now,request:()=>1,cancel:()=>{},timeout:()=>1,clearTimeout:()=>{},
+ },undefined,event=>diagnostics.push(event));
+ runtime.schedule({id:"test-motion",resource:"hand",duration:450,blocking:true,acquire:scope=>scope.own(()=>{cleaned++;}),onFrame:()=>{}});
+ assert.equal(runtime.inspect().blocking,1);
+ now=65;
+ runtime.cancelAll("Manual cancellation");
+ assert.equal(cleaned,1);
+ assert.deepEqual(diagnostics.map(item=>item.status),["scheduled","started","cancelled","cleared"]);
+ assert.equal(diagnostics[2].elapsedMs,65);
+ assert.equal(diagnostics[2].detail?.cleanups,1);
+ assert.equal(diagnostics[3].detail?.active,0);
+ assert.equal(diagnostics[3].detail?.blocking,0);
 });

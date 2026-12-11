@@ -1,5 +1,7 @@
 "use client";
 
+import {BattlefieldReducedMotion} from "../application/useReducedMotion";
+import type {PresentationObserver} from "../game-screen-v2/animation/core/observation";
 import type { MatchState } from "../../lib/game";
 import { AlternateWinPresentationLayer } from "../game-screen-v2/AlternateWinPresentationLayer";
 import { BakuCoreLayer } from "../game-screen-v2/BakuCoreLayer";
@@ -30,6 +32,7 @@ type ReplayBattlefieldProps = {
   containerLayout?:boolean;
   authoredCheckpoint?:boolean;
   testInput?:TestSnapshotInput;
+  diagnostics?:{observe:PresentationObserver;cancelRequest:number;layoutWidth:number;reduced:boolean};
 };
 
 /**
@@ -50,9 +53,11 @@ export function ReplayBattlefield({
   containerLayout=false,
   authoredCheckpoint=false,
   testInput,
+  diagnostics,
 }: ReplayBattlefieldProps) {
   return (
-    <GameplayAnimationProvider key={`${match.id}:snapshot:${playerId??""}:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange}>
+    <BattlefieldReducedMotion.Provider value={diagnostics?.reduced??false}>
+    <GameplayAnimationProvider key={`${match.id}:snapshot:${playerId??""}:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange} observe={diagnostics?.observe} cancelRequest={diagnostics?.cancelRequest} layoutWidth={diagnostics?.layoutWidth}>
     <BakuCorePresentationProvider
       match={match}
       playerId={playerId}
@@ -63,6 +68,7 @@ export function ReplayBattlefield({
       <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} snapshotLabel={snapshotLabel} containerLayout={containerLayout} authoredCheckpoint={authoredCheckpoint} testInput={testInput} observedAt={observedAt}/>
     </BakuCorePresentationProvider>
     </GameplayAnimationProvider>
+    </BattlefieldReducedMotion.Provider>
   );
 }
 

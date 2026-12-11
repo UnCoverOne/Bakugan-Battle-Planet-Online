@@ -1,14 +1,15 @@
+import {validateTestAssertions,type TestAssertion} from "./assertions";
 import {DRAFT_BYTES,validateTestDrafts,type TestDraft} from "./draft-input";
 import {validateReplayTestReference,type ReplayTestReference} from "./replay-checkpoint";
 import {CURRENT_GAME_VERSION_PROFILE,type GameVersionProfile} from "../content/versions";
 import {SCENARIO_MAX_BYTES,validateScenarioConfig,type ScenarioConfig} from "./scenario";
-import {TEST_HISTORY_BYTES,validateTestHistory,type TestHistory} from "./history";
+import {TEST_HISTORY_BYTES,emptyTestHistory,validateTestHistory,type TestHistory} from "./history";
 
 export const TEST_SESSION_SCHEMA=1 as const;
 export const TEST_SESSION_PREFIX="bbp-testing-session-v1:";
 export type TestDraftPreset={cards:TestDraft[];focus:string;activeHero?:true};
 export type TestRecipe={schema:typeof TEST_SESSION_SCHEMA;sessionId:string;seed:string;template:"standard-opening";versions:GameVersionProfile;scenario?:ScenarioConfig;drafts?:TestDraftPreset;replay?:ReplayTestReference};
-export type TestSessionRecord={recipe:TestRecipe;fingerprint:string;entryKey?:string;savedScenarioId?:string;savedRevision?:number;history?:TestHistory};
+export type TestSessionRecord={recipe:TestRecipe;fingerprint:string;entryKey?:string;savedScenarioId?:string;savedRevision?:number;history?:TestHistory;assertions?:TestAssertion[]};
 export type TestSessionRecovery={kind:"empty"}|{kind:"ready";record:TestSessionRecord}|{kind:"invalid"|"unavailable";message:string};
 type SessionStorage=Pick<Storage,"getItem"|"setItem"|"removeItem">;
 const isRecord=(value:unknown):value is Record<string,unknown>=>value!==null&&typeof value==="object"&&!Array.isArray(value);
@@ -53,7 +54,9 @@ export function validateTestRecord(value:unknown):TestSessionRecord{
   const source=value.entryKey,saved=value.savedScenarioId,revision=value.savedRevision;
   if(source!==undefined&&(typeof source!=="string"||source.length>200||!/^[a-zA-Z0-9:-]+$/.test(source)))throw Error("Invalid test session entry.");
   if(saved!==undefined&&(typeof saved!=="string"||!uuid.test(saved)||typeof revision!=="number"||!Number.isSafeInteger(revision)||revision<0))throw Error("Invalid saved scenario reference.");
-  return {recipe:validateTestRecipe(value.recipe),fingerprint:value.fingerprint,...(value.history===undefined?{}:{history:validateTestHistory(value.history)}),...(typeof source==="string"?{entryKey:source}:{}),...(typeof saved==="string"&&typeof revision==="number"?{savedScenarioId:saved,savedRevision:revision}:{})};
+  const history=value.history===undefined?undefined:validateTestHistory(value.history);
+  const assertions=value.assertions===undefined?undefined:validateTestAssertions(value.assertions,history??emptyTestHistory());
+  return {recipe:validateTestRecipe(value.recipe),fingerprint:value.fingerprint,...(history?{history}:{}),...(assertions?{assertions}:{}),...(typeof source==="string"?{entryKey:source}:{}),...(typeof saved==="string"&&typeof revision==="number"?{savedScenarioId:saved,savedRevision:revision}:{})};
 }
 export function testSessionKey(accountId:string){
   if(typeof accountId!=="string"||!accountId.trim()||accountId.length>200)throw new Error("An administrator account is required.");
@@ -65,7 +68,7 @@ export function readTestSession(storage:SessionStorage,accountId:string):TestSes
   catch{return {kind:"unavailable",message:"Session storage is unavailable. Tests can run without recovery."};}
   if(raw===null)return {kind:"empty"};
   try{
-    if(raw.length>SCENARIO_MAX_BYTES+DRAFT_BYTES+TEST_HISTORY_BYTES+2048)throw new Error("Saved test session exceeds the size limit.");
+    if(raw.length>SCENARIO_MAX_BYTES+DRAFT_BYTES+TEST_HISTORY_BYTES+16384)throw new Error("Saved test session exceeds the size limit.");
     return {kind:"ready",record:validateTestRecord(JSON.parse(raw))};
   }catch(cause){return {kind:"invalid",message:cause instanceof Error?cause.message:"Invalid saved test session."};}
 }

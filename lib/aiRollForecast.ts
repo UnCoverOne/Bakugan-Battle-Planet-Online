@@ -304,18 +304,19 @@ function rankedForecasts(
     ));
 }
 
-export function bestAiRollTarget(match: MatchState, playerId: string) {
+export function bestAiRollTarget(
+  match: MatchState,
+  playerId: string,
+  observe?: (ranked: readonly AiRollForecast[]) => void,
+) {
   const player = playerById(match, playerId);
   const bakugan = player?.bakugan.find(
     (candidate) => candidate.id === match.selected[playerId],
   );
   if (!player || !bakugan) return undefined;
-  return rankedForecasts(
-    match,
-    playerId,
-    bakugan,
-    combatObjective(match, playerId),
-  )[0]?.target;
+  const forecasts = rankedForecasts(match,playerId,bakugan,combatObjective(match,playerId));
+  observe?.(forecasts);
+  return forecasts[0]?.target;
 }
 
 /**

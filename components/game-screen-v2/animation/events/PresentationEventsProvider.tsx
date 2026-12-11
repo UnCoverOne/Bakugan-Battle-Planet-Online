@@ -1,5 +1,5 @@
 "use client";
-import {createContext,useContext,useState,type ReactNode} from "react";
+import {createContext,useContext,useLayoutEffect,useState,type ReactNode} from "react";
 import type {MatchState} from "../../../../lib/game";
 import type {PublicGameEvent} from "../../../../lib/engine/projection";
 import type {PresentationMode} from "../../presentationContinuity";
@@ -12,13 +12,25 @@ export function usePresentationTransition(){
   if(!transition)throw Error("Missing presentation event provider");
   return transition;
 }
-type Props={children:ReactNode;match:MatchState|null;playerId?:string;mode:PresentationMode;observedAt:number;events?:readonly PublicGameEvent[]};
+import {reportPresentation,type PresentationObserver} from "../core/observation";
+
+type Props={children:ReactNode;match:MatchState|null;playerId?:string;mode:PresentationMode;observedAt:number;events?:readonly PublicGameEvent[];observe?:PresentationObserver;reduced?:boolean};
 /** React owns the observation update, so abandoned renders cannot advance an
  * external cursor. All descendant layout effects see the same event batch. */
-export function PresentationEventsProvider({children,match,playerId,mode,events,observedAt}:Props){
+export function PresentationEventsProvider({children,match,playerId,mode,events,observedAt,observe,reduced}:Props){
   const options={viewerId:playerId,mode,now:observedAt,projectedEvents:events};
   const [observed,setObserved]=useState(()=>observePresentation(null,match,options));
   const next=observePresentation(observed,match,options);
   if(next!==observed)setObserved(next);
+  useLayoutEffect(()=>{
+    if(!observe)return;
+    const {transition}=next;
+    reportPresentation(observe,{source:"event",label:"Battlefield snapshot",status:transition.continuity,
+      detail:{version:next.match?.version??null,previous:transition.previousVersion,events:transition.events.length}});
+    for(const entry of transition.events)reportPresentation(observe,{source:"event",label:entry.kind,detail:{version:entry.version,identity:entry.id}});
+  },[next,observe]);
+  useLayoutEffect(()=>{
+    reportPresentation(observe,{source:"environment",label:"Reduced motion",status:reduced?"enabled":"disabled"});
+  },[observe,reduced]);
   return <Context.Provider value={next.transition}>{children}</Context.Provider>;
 }

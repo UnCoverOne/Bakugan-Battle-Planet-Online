@@ -9,6 +9,7 @@ import {ResponsiveCardImage} from "../ResponsiveCardImage";
 import {GameplayFocusProvider} from "../GameplayFocusLayer";
 import {useMatchSelector,readPresentationPublication} from "../matchStore";
 import type {AnimationFrame} from "./core/scheduler";
+import type {PresentationObserver} from "./core/observation";
 import type {PresentationResources} from "./core/motionRuntime";
 import {MotionRuntimeProvider,useMotionRuntime} from "./core/useMotionRuntime";
 import {PresentationEventsProvider,usePresentationTransition} from "./events/PresentationEventsProvider";
@@ -26,16 +27,16 @@ type FlightEntry={frame:AnimationFrame<CardFlight>;cancel:()=>void;release:()=>v
 type RuntimeApi={rememberDragOrigin:(origin:Omit<DragOrigin,"expires">)=>void;forgetDragOrigin:(cardId:string)=>void};
 const Context=createContext<RuntimeApi>({rememberDragOrigin:()=>undefined,forgetDragOrigin:()=>undefined});
 export const useGameplayAnimation=()=>useContext(Context);
-type Props={children:ReactNode;match:MatchState|null;playerId?:string;mode?:"live"|"replay";rate?:number;paused?:boolean;onBlockingChange?:(blocking:boolean)=>void;events?:readonly PublicGameEvent[];observedAt?:number;portalRoot?:HTMLElement|null};
+type Props={children:ReactNode;match:MatchState|null;playerId?:string;mode?:"live"|"replay";rate?:number;paused?:boolean;onBlockingChange?:(blocking:boolean)=>void;events?:readonly PublicGameEvent[];observedAt?:number;portalRoot?:HTMLElement|null;observe?:PresentationObserver;cancelRequest?:number;layoutWidth?:number};
 type Observation={match:MatchState;viewerId:string;anchors:AnchorSnapshot};
-export function GameplayAnimationProvider({children,match,playerId,mode="live",rate=1,paused=false,events,observedAt=Infinity,portalRoot,onBlockingChange}:Props){
+export function GameplayAnimationProvider({children,match,playerId,mode="live",rate=1,paused=false,events,observedAt=Infinity,portalRoot,onBlockingChange,observe,cancelRequest,layoutWidth}:Props){
   const reduced=useReducedMotion();
   const origins=useRef(new Map<string,DragOrigin>());
   const api=useMemo<RuntimeApi>(()=>({
     rememberDragOrigin:origin=>{origins.current.set(origin.cardId,{...origin,expires:performance.now()+8000});},
     forgetDragOrigin:cardId=>{origins.current.delete(cardId);},
   }),[]);
-  return <MotionRuntimeProvider rate={rate} paused={paused} onBlockingChange={onBlockingChange}><GameplayFocusProvider mode={mode} portalRoot={portalRoot}><PresentationEventsProvider match={match} playerId={playerId} mode={mode} events={events} observedAt={observedAt}><Context.Provider value={api}>{children}<PresentationAudioCues reduced={reduced} viewerId={playerId??match?.players[0]?.id}/><CardMovementLayer match={match} playerId={playerId} mode={mode} reduced={reduced} portalRoot={portalRoot} origins={origins.current}/></Context.Provider></PresentationEventsProvider></GameplayFocusProvider></MotionRuntimeProvider>;
+  return <MotionRuntimeProvider rate={rate} paused={paused} onBlockingChange={onBlockingChange} observe={observe} cancelRequest={cancelRequest} layoutWidth={layoutWidth} layoutRoot={portalRoot}><GameplayFocusProvider mode={mode} portalRoot={portalRoot}><PresentationEventsProvider match={match} playerId={playerId} mode={mode} events={events} observedAt={observedAt} observe={observe} reduced={reduced}><Context.Provider value={api}>{children}<PresentationAudioCues reduced={reduced} viewerId={playerId??match?.players[0]?.id}/><CardMovementLayer match={match} playerId={playerId} mode={mode} reduced={reduced} portalRoot={portalRoot} origins={origins.current}/></Context.Provider></PresentationEventsProvider></GameplayFocusProvider></MotionRuntimeProvider>;
 }
 export function LiveGameplayAnimationProvider({children}:{children:ReactNode}){
   const match=useMatchSelector(state=>state.route==="match"?state.match:null);

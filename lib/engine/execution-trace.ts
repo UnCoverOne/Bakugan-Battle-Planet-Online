@@ -1,7 +1,7 @@
 export type TraceBoundary = "command" | "trigger" | "choice" | "effect";
 
 export type EngineTraceEntry = {
-  kind: "command" | "condition" | "instruction" | "action" | "replacement" | "target" | "modifier" | "trigger" | "choice" | "effect";
+  kind: "event" | "command" | "condition" | "instruction" | "action" | "replacement" | "target" | "modifier" | "trigger" | "choice" | "effect";
   label: string;
   detail?: Record<string, unknown>;
   outcome?: "passed" | "skipped" | "waiting" | "completed" | "rejected" | "faulted";
