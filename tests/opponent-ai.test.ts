@@ -186,6 +186,7 @@ test("resolution choices use their stored schema and locate the source in the ba
       fields: [{
         id: "confirmed",
         kind: "confirm",
+        timing: "resolve",
         label: "Use this optional effect?",
         chooserId: ai.id,
         visibility: "public",
