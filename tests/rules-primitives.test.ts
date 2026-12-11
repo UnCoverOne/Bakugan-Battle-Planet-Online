@@ -16,6 +16,7 @@ import {
 } from "../lib/rules/primitives";
 import type { ChoiceSpec } from "../lib/rules/model";
 import { evaluateNumberValue, type NumberExpression } from "../lib/rules/values";
+import { forecastNumberValue } from "../lib/ai-rule-values";
 
 function stateWithPlayers(count = 2): MatchState {
   const players = [
@@ -708,4 +709,20 @@ test("all-bakugan choices target both teams and respect explicit ownership and o
   const filtered = buildChoiceSchemaFromSpecs(match, "first", card, [{ ...spec, owner: "opponent", openState: "open" }], "resolve").fields[0];
   assert.equal(filtered.kind, "bakugan");
   assert.deepEqual(filtered.options.map(option => option.id), match.players[1].bakugan.filter(bakugan => bakugan.open).map(bakugan => bakugan.id));
+});
+
+
+test("AI forecasts known numerical expressions and legal candidate selections without inspecting hidden opposing card identities", () => {
+  const match = stateWithPlayers();
+  const controller = match.players[0];
+  const opponent = match.players[1];
+  const card = CARDS.find(candidate => candidate.type === "Action");
+  assert.ok(card);
+  controller.discard = [card, card];
+  opponent.hand = [card, card];
+  assert.equal(forecastNumberValue(match, { kind: "product", factors: [100, { kind: "count", source: "discard" }] }, controller.id, card), 200);
+  assert.equal(forecastNumberValue(match, { kind: "product", factors: [100, { kind: "choice-count", choiceId: "discardCardIds" }] }, controller.id, card, { discardCardIds: ["candidate"] }), 100);
+  assert.equal(forecastNumberValue(match, { kind: "count", source: "hand", owner: "opponent" }, controller.id, card), 2);
+  assert.equal(forecastNumberValue(match, { kind: "count", source: "hand", owner: "opponent", cardType: "Action" }, controller.id, card), 0);
+  assert.equal(evaluateNumberValue(match, { kind: "count", source: "hand", owner: "opponent", cardType: "Action" }, { controllerId: controller.id }), 2);
 });
