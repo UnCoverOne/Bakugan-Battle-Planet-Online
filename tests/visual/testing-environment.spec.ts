@@ -79,9 +79,11 @@ test("scenario setup applies and saves a validated custom checkpoint",async({pag
  await expect(workspace.locator(":scope > header h1")).toHaveText("Power checkpoint",{timeout:45000});
  await expect(workspace.getByRole("button",{name:"Save scenario",exact:true})).toBeEnabled();
  await setup.getByRole("button",{name:"Close setup"}).click();
+ await expect(workspace.getByLabel("Brawl Preview",{exact:true})).toBeVisible();
  await workspace.getByRole("button",{name:"Save scenario",exact:true}).click();
- await expect(workspace.getByRole("status")).toContainText("Scenario saved.");
+ await expect(workspace.getByRole("status").filter({hasText:"Scenario saved."})).toBeVisible();
  const fingerprint=await workspace.locator("[data-test-session]").getAttribute("data-test-fingerprint");
+ await page.reload();await expect(workspace.locator("[data-test-session]")).toHaveAttribute("data-test-fingerprint",fingerprint!,{timeout:45000});
  await workspace.getByRole("link",{name:"Return to Testing"}).click();
  await expect(page.getByRole("link",{name:"Open Power checkpoint",exact:true})).toBeVisible();
  await page.getByRole("link",{name:"Open Power checkpoint",exact:true}).click();

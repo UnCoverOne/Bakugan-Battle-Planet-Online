@@ -30,7 +30,7 @@ export function ScenarioEditor({value,seed,busy,error,onChange,onSeed,onApply,on
  useEffect(()=>{first.current?.focus();},[]);
  const p=value.players[seat],b=p.bakugan[slot],cards=p.zones[zone],selected=Math.min(index,Math.max(0,cards.length-1)),card=cards[selected]?CARD_BY_ID.get(cards[selected]):undefined;
  function change(fn:(next:ScenarioConfig)=>void){const next=structuredClone(value);fn(next);onChange(next);setLocalError("");}
- function player(fn:(next:ScenarioPlayer)=>void,clearBatch=false){change(next=>{fn(next.players[seat]);if(clearBatch&&next.batch.length){next.batch=[];}});}
+ function player(fn:(next:ScenarioPlayer)=>void,clearBatch=false){change(next=>{fn(next.players[seat]);if(clearBatch&&next.batch.length){next.batch=[];}});if(clearBatch&&value.batch.length)setLocalError("Batch queue cleared after changing card assignments.");}
  function bakugan(fn:(next:ScenarioBakugan)=>void){player(next=>fn(next.bakugan[slot]));}
  function move(target:ScenarioZone,toIndex?:number){
   try{const next=structuredClone(value);next.players[seat]=moveScenarioCard(p,zone,selected,target,toIndex);next.batch=[];onChange(next);setIndex(toIndex===undefined?Math.max(0,selected-1):toIndex);setLocalError(value.batch.length?"Batch queue cleared after changing card order.":"");}catch(cause){setLocalError(String(cause));}
@@ -47,7 +47,7 @@ export function ScenarioEditor({value,seed,busy,error,onChange,onSeed,onApply,on
     <Row label="Name"><input aria-label="Scenario name" value={value.name} maxLength={80} onChange={e=>change(n=>{n.name=e.target.value;})}/></Row>
     <Row label="Format"><select aria-label="Match format" value={value.format} onChange={e=>change(n=>{n.format=e.target.value as ScenarioConfig["format"];})}><option value="bo1">Best of 1</option><option value="bo3">Best of 3</option></select></Row>
     <Row label="Turn"><NumberField label="Turn" min={1} max={100} value={value.turn} onChange={v=>change(n=>{n.turn=v;})}/></Row>
-    <Row label="Phase"><select aria-label="Phase" value={value.phase} onChange={e=>onChange(changeScenarioPhase(value,e.target.value as ScenarioConfig["phase"]))}>{SCENARIO_PHASES.map(phase=><option key={phase} value={phase}>{PHASE_LABELS[phase]}</option>)}</select></Row>
+    <Row label="Phase"><select aria-label="Phase" value={value.phase} onChange={e=>{onChange(changeScenarioPhase(value,e.target.value as ScenarioConfig["phase"]));setLocalError(value.batch.length?"Batch queue cleared after changing phase.":"");}}>{SCENARIO_PHASES.map(phase=><option key={phase} value={phase}>{PHASE_LABELS[phase]}</option>)}</select></Row>
     <Row label="Starting player"><SeatSelect label="Starting player" value={value.starting} onChange={s=>change(n=>{n.starting=s;})}/></Row>
     <Row label="Priority"><SeatSelect label="Priority" value={value.priority} onChange={s=>change(n=>{n.priority=s;})}/></Row>
    </>}

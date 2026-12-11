@@ -71,10 +71,10 @@ export function publicBrawlCards(match:MatchState|null|undefined):GameCard[]{
     ...(rules?.scheduledActions??[]).map(e=>e.card),
   ].filter(publicCard).map(c=>[c.id,c])).values()];
 }
-export function brawlIsEngaged(match:MatchState|null|undefined){
+export function brawlIsEngaged(match:MatchState|null|undefined,authoredCheckpoint=false){
   if(!match||!BRAWL_PREVIEW_PHASES.has(match.phase)||match.players.length!==2)return false;
   const entries=match.players.map(p=>({bakugan:activeBakugan(match,p),roll:match.rolls[p.id]}));
-  return entries.every(({bakugan,roll})=>Boolean(bakugan&&roll&&bakugan.id===roll.bakuganId))&&entries.some(({bakugan,roll})=>Boolean(bakugan?.open&&roll?.result!=="miss-closed"));
+  return entries.every(({bakugan,roll})=>Boolean(bakugan&&(roll?bakugan.id===roll.bakuganId:authoredCheckpoint)))&&entries.some(({bakugan,roll})=>Boolean(bakugan?.open&&(roll?roll.result!=="miss-closed":authoredCheckpoint)));
 }
 const combatTriggerEvents=new Set(["VICTOR_DECLARED","ATTACK_CREATED","ATTACK_DAMAGE_DEALT","TEAM_ATTACK_STARTED","TEAM_ATTACK_COMPLETED"]);
 /** These are descriptions of available abilities, not assertions that a
@@ -89,10 +89,14 @@ function abilityText(ability:AbilityDefinition):string{
   return [...new Set(ability.instructions.map(i=>i.sourceText.trim()).filter(Boolean))].join(" ");
 }
 
-export function brawlCombatantView(match:MatchState,player:PlayerState,publicCards=publicBrawlCards(match)):BrawlCombatantView|null{
+export function brawlCombatantView(match:MatchState,player:PlayerState,publicCards=publicBrawlCards(match),authoredCheckpoint=false):BrawlCombatantView|null{
   const bakugan=activeBakugan(match,player);
   if(!bakugan)return null;
-  const card=brawlTopCard(bakugan),roll=brawlRollView(match.rolls[player.id]);
+  const card=brawlTopCard(bakugan),recordedRoll=match.rolls[player.id];
+  const held=match.placements.filter(p=>p.attachedTo===bakugan.id);
+  const roll:BrawlRollView=authoredCheckpoint&&!recordedRoll
+    ?{status:bakugan.open?"open":"closed",label:bakugan.open?"Configured open":"Configured closed",coreCount:held.length,result:null,note:"Authored checkpoint — no historical roll recorded",reroll:false,coreTypes:held.map(p=>p.core.type)}
+    :brawlRollView(recordedRoll);
   const participating=bakugan.open&&roll.status==="open";
   const basePower=card.bPower??bakugan.bPower,baseDamage=card.damage??bakugan.damage;
   const identity={playerId:player.id,playerName:player.name,bakuganId:bakugan.id,bakuganName:publicCard(card)?card.displayName||bakugan.name:bakugan.name||"Bakugan",card,factions:publicCard(card)?effectiveBakuganFactions(bakugan):[],participating,roll,basePower,baseDamage};
@@ -186,11 +190,11 @@ export function brawlCombatantView(match:MatchState,player:PlayerState,publicCar
   if(participating&&evaluated.doubleStrike)keywords.push({name:"DoubleStrike"});
   return {...identity,statsAvailable:true,power:evaluated.power,damage:evaluated.damage,keywords,sources:[...rows.values()].filter(r=>r.contributions.length>0)};
 }
-export function brawlCombatants(match:MatchState|null|undefined,playerId?:string):readonly BrawlCombatantView[]{
-  if(!match||!brawlIsEngaged(match))return [];
+export function brawlCombatants(match:MatchState|null|undefined,playerId?:string,authoredCheckpoint=false):readonly BrawlCombatantView[]{
+  if(!match||!brawlIsEngaged(match,authoredCheckpoint))return [];
   const local=match.players.find(p=>p.id===playerId)??match.players[0];
   const cards=publicBrawlCards(match);
-  return [local,...match.players.filter(p=>p.id!==local.id)].map(p=>brawlCombatantView(match,p,cards)).filter((v):v is BrawlCombatantView=>Boolean(v));
+  return [local,...match.players.filter(p=>p.id!==local.id)].map(p=>brawlCombatantView(match,p,cards,authoredCheckpoint)).filter((v):v is BrawlCombatantView=>Boolean(v));
 }
 export type BrawlStanding={kind:"ahead"|"tie"|"automatic"|"victor"|"unknown";playerId?:string;difference?:number};
 export function brawlStanding(match:MatchState,views:readonly BrawlCombatantView[]):BrawlStanding{

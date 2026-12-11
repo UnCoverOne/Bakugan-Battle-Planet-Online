@@ -27,6 +27,7 @@ type ReplayBattlefieldProps = {
   onBlockingChange?:(blocking:boolean)=>void;
   snapshotLabel?:string;
   containerLayout?:boolean;
+  authoredCheckpoint?:boolean;
 };
 
 /**
@@ -45,6 +46,7 @@ export function ReplayBattlefield({
   onBlockingChange,
   snapshotLabel,
   containerLayout=false,
+  authoredCheckpoint=false,
 }: ReplayBattlefieldProps) {
   return (
     <GameplayAnimationProvider key={`${match.id}:snapshot:${playerId??""}:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange}>
@@ -55,13 +57,13 @@ export function ReplayBattlefield({
      
      
     >
-      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} snapshotLabel={snapshotLabel} containerLayout={containerLayout}/>
+      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} snapshotLabel={snapshotLabel} containerLayout={containerLayout} authoredCheckpoint={authoredCheckpoint}/>
     </BakuCorePresentationProvider>
     </GameplayAnimationProvider>
   );
 }
 
-function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLayout}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"snapshotLabel"|"containerLayout">){
+function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLayout,authoredCheckpoint}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"snapshotLabel"|"containerLayout"|"authoredCheckpoint">){
   const {rollPresentationPending}=useBakuCorePresentation();
   const damage=useDamagePresentation(match,playerId);
   const placement=useCorePlacement(match,playerId,{enabled:false,readOnly:true});
@@ -90,6 +92,7 @@ function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLa
        />
       <TieBreakLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>
       <BrawlExperienceLayer
+        authoredCheckpoint={authoredCheckpoint}
         match={match}
         playerId={playerId}
         presentationMode="replay"

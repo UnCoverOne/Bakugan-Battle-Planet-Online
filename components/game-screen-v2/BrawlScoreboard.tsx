@@ -54,8 +54,8 @@ function Combatant({view,owner,compact,selected,onSelect,deciding,standing,disab
     {view.keywords.length>0&&<div className={styles.keywords}>{view.keywords.map(k=><span key={k.name}><Symbol token={"["+k.name+"]"}/>{k.amount??null}</span>)}</div>}
   </article>;
 }
-export function BrawlScoreboard({match,playerId,rollPresentationPending,presentationMode="live"}:{match:MatchState;playerId?:string;rollPresentationPending:boolean;presentationMode?:"live"|"replay"}){
-  const views=useMemo(()=>brawlCombatants(match,playerId),[match,playerId]);
+export function BrawlScoreboard({match,playerId,rollPresentationPending,presentationMode="live",authoredCheckpoint=false}:{match:MatchState;playerId?:string;rollPresentationPending:boolean;presentationMode?:"live"|"replay";authoredCheckpoint?:boolean}){
+  const views=useMemo(()=>brawlCombatants(match,playerId,authoredCheckpoint),[match,playerId,authoredCheckpoint]);
   const [compact,setCompact]=useState(false),[selected,setSelected]=useState<string|null>(null);
   const root=useRef<HTMLDivElement>(null),detailClose=useRef<HTMLButtonElement>(null);
   const returnFocus=useRef<HTMLElement|null>(null);

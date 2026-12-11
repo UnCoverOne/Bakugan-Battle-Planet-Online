@@ -20,10 +20,12 @@ export function readScenarioLibrary(storage:Store,account:string):SavedScenario[
  if(new Set(records.map(r=>r.id)).size!==records.length)throw Error("Duplicate saved scenario ID.");
  return records.sort((a,b)=>b.updatedAt-a.updatedAt||a.id.localeCompare(b.id));
 }
-export function saveScenario(storage:Store,account:string,record:SavedScenario){
+export function saveScenario(storage:Store,account:string,record:SavedScenario,expectedRevision?:number){
  const recipe=validateTestRecipe(record.recipe);
  if(!recipe.scenario||!uuid.test(record.id)||!Number.isSafeInteger(record.updatedAt)||record.updatedAt<0)throw Error("Invalid saved scenario.");
- const records=readScenarioLibrary(storage,account).filter(r=>r.id!==record.id);
+ const existing=readScenarioLibrary(storage,account),current=existing.find(r=>r.id===record.id);
+ if(expectedRevision!==undefined&&current?.updatedAt!==expectedRevision)throw Error("Saved scenario changed or was deleted in another tab. Save a copy instead.");
+ const records=existing.filter(r=>r.id!==record.id);
  if(records.length>=SCENARIO_MAX_SAVED)throw Error("Scenario library is full. Delete an unused scenario first.");
  records.unshift({id:record.id,recipe,updatedAt:record.updatedAt});
  storage.setItem(scenarioLibraryKey(account),JSON.stringify(records));return records;

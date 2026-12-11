@@ -1,5 +1,5 @@
 import {BAKUGAN,CARD_BY_ID,CORES} from "../data";
-import {HEX_CELLS,CENTER_CELL,legalPlacementCells,type GameCard,type MatchState,type PlayerState,type Bakugan,type Core} from "../game";
+import {HEX_CELLS,CENTER_CELL,legalPlacementCells,type GameCard,type PlayerState,type Bakugan,type Core} from "../game";
 import {initializeMatch,reduceMatch} from "../engine/reducer";
 import {ensureEngineMetadata} from "../engine/events";
 import {canonicalJson} from "../engine/commands";

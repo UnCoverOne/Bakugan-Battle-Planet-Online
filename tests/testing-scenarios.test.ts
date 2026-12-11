@@ -7,6 +7,7 @@ import {scenarioFromOpening,changeScenarioPhase,moveScenarioCard} from "../lib/t
 import {scenarioCardCount} from "../lib/testing/scenario";
 import {readScenarioLibrary,saveScenario,deleteScenario,exportScenario,importScenario,scenarioLibraryKey} from "../lib/testing/scenario-library";
 import {totalPower} from "../lib/game";
+import {brawlCombatants,brawlIsEngaged} from "../components/game-screen-v2/brawlState";
 import {ruleDefinitionForCard} from "../lib/rules/catalogue";
 const id="12345678-1234-4234-8234-123456789abc",seed="scenario-stage-2";
 const standard=()=>createTestOpening(createTestRecipe(id,seed));
@@ -78,4 +79,24 @@ test("library is account-scoped, bounded, exportable and independent of current 
  deleteScenario(store,"a",id);assert.equal(readScenarioLibrary(store,"a").length,1);assert.equal(readTestSession(store,"a").kind,"ready");
  assert.throws(()=>importScenario('{"schema":999}',id,0),/Unsupported/);assert.throws(()=>importScenario("x".repeat(70000),id,0),/too large/);
  store.data.set(scenarioLibraryKey("a"),"{bad");assert.throws(()=>saveScenario(store,"a",record));assert.equal(store.data.get(scenarioLibraryKey("a")),"{bad");
+});
+
+test("authored Power preview uses real statistics without fabricated roll records",()=>{
+ const value=changeScenarioPhase(config(),"power"),state=open(value).match;
+ assert.deepEqual(state.rolls,{});
+ assert.equal(brawlIsEngaged(state),false);
+ assert.equal(brawlIsEngaged(state,true),true);
+ const views=brawlCombatants(state,"test-a",true);
+ assert.equal(views.length,2);
+ assert.ok(views.every(v=>v.roll.result===null&&v.participating&&v.statsAvailable));
+ assert.equal(views[0].power,totalPower(state,"test-a"));
+});
+test("saved scenario references survive recovery and competing edits are rejected",()=>{
+ const store=storage(),value=config(),recipe=createTestRecipe(id,seed,value),record={id,recipe,updatedAt:10};
+ saveScenario(store,"a",record);
+ const result=open(value),session={recipe,fingerprint:result.fingerprint,entryKey:"new:123",savedScenarioId:id,savedRevision:10};
+ assert.ok(writeTestSession(store,"a",session));assert.deepEqual(readTestSession(store,"a"),{kind:"ready",record:session});
+ saveScenario(store,"a",{...record,updatedAt:20},10);
+ assert.throws(()=>saveScenario(store,"a",{...record,updatedAt:30},10),/changed or was deleted/);
+ assert.equal(readScenarioLibrary(store,"a")[0].updatedAt,20);
 });
