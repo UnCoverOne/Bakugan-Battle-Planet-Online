@@ -115,6 +115,11 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     const warn=(event:BeforeUnloadEvent)=>{if(!transferringDraft.current){event.preventDefault();event.returnValue="";}};
     window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);
   },[signature,saved,rollingChanged]);
+  useEffect(()=>{
+    const resetTransfer=()=>{transferringDraft.current=false;};
+    window.addEventListener("pageshow",resetTransfer);
+    return()=>window.removeEventListener("pageshow",resetTransfer);
+  },[]);
   const close=async()=>{
     if(busy)return;
     if(rollingChanged&&!await confirmAction({title:"Discard unsaved rolling changes?",consequence:"The current live rolling probabilities will be retained.",confirmLabel:"Discard"}))return;

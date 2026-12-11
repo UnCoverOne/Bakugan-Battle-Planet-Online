@@ -69,7 +69,7 @@ export function DraftPresetPanel({ value, busy, error, onApply, onClose }: {
       }} />
       <button type="button" className="bb-button" disabled={cards.length >= DRAFT_LIMIT} onClick={() => input.current?.click()}>Add review bundles</button>
       {cards.map(draft => <div key={draft.card.id} className={styles.row}>
-        <button type="button" className="bb-button bb-button--quiet" aria-pressed={draft.card.id === focus} onClick={() => {setFocus(draft.card.id);setActiveHero(false);}}>
+        <button type="button" className={`bb-button bb-button--quiet ${styles.draftCard}`} aria-pressed={draft.card.id === focus} onClick={() => {setFocus(draft.card.id);setActiveHero(false);}}>
           {draft.card.displayName}
         </button>
         <button type="button" className={styles.icon} aria-label={"Remove " + draft.card.displayName} disabled={cards.length === 1} onClick={() => remove(draft)}>
