@@ -46,6 +46,7 @@ export default defineConfig(async () => {
       __BBP_BUILD_ID__: JSON.stringify(buildId),
       __BBP_ASSET_REVISIONS__: JSON.stringify(assetRevisions(fileURLToPath(new URL("./public/assets", import.meta.url)))),
     },
+    worker: { format: "es" as const },
     server: {
       host: "0.0.0.0",
       allowedHosts: ["terminal.local"],

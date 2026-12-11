@@ -154,7 +154,7 @@ test("Dragonoid Maximus uses the shared alternate victory definition and runtime
   assert.ok(definition);assert.equal(definition.accent,"#eb1d25");
   assert.equal(definition.duration,4000);assert.equal(definition.reducedDuration,900);
   assert.ok(definition.cues.every(cue=>cue.at>=0&&cue.at<definition.duration));
-  assert.match(read("GameplayRuntime.tsx"),/<AlternateWinPresentationLayer\s*\/>/);
+  assert.match(read("GameplayRuntime.tsx"),/<AlternateWinPresentationLayer match=\{match\} playerId=\{playerId\}/);
   assert.match(read("AlternateWinPresentationLayer.tsx"),/dispatchPresentation\(runtime,alternateWinDefinition/);
   assert.match(read("MatchStateCoordinator.tsx"),/dispatchPresentation\(runtime,resultRecoveryDefinition/);
   assert.match(read("alternateWinPresentation.ts"),/assets\/cards\/sets\/ex\/full\/ex-2\.webp/);

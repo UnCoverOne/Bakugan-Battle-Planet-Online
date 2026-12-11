@@ -7,7 +7,6 @@ import type {PublicGameEvent} from "../../../lib/engine/projection";
 import {useReducedMotion} from "../../application/useReducedMotion";
 import {ResponsiveCardImage} from "../ResponsiveCardImage";
 import {GameplayFocusProvider} from "../GameplayFocusLayer";
-import {useMatchSelector,readPresentationPublication} from "../matchStore";
 import type {AnimationFrame} from "./core/scheduler";
 import type {PresentationObserver} from "./core/observation";
 import type {PresentationResources} from "./core/motionRuntime";
@@ -37,12 +36,6 @@ export function GameplayAnimationProvider({children,match,playerId,mode="live",r
     forgetDragOrigin:cardId=>{origins.current.delete(cardId);},
   }),[]);
   return <MotionRuntimeProvider rate={rate} paused={paused} onBlockingChange={onBlockingChange} observe={observe} cancelRequest={cancelRequest} layoutWidth={layoutWidth} layoutRoot={portalRoot}><GameplayFocusProvider mode={mode} portalRoot={portalRoot}><PresentationEventsProvider match={match} playerId={playerId} mode={mode} events={events} observedAt={observedAt} observe={observe} reduced={reduced}><Context.Provider value={api}>{children}<PresentationAudioCues reduced={reduced} viewerId={playerId??match?.players[0]?.id}/><CardMovementLayer match={match} playerId={playerId} mode={mode} reduced={reduced} portalRoot={portalRoot} origins={origins.current}/></Context.Provider></PresentationEventsProvider></GameplayFocusProvider></MotionRuntimeProvider>;
-}
-export function LiveGameplayAnimationProvider({children}:{children:ReactNode}){
-  const match=useMatchSelector(state=>state.route==="match"?state.match:null);
-  const playerId=useMatchSelector(state=>state.playerId);
-  const publication=readPresentationPublication(match,playerId);
-  return <GameplayAnimationProvider match={match} playerId={playerId} events={publication?.events} observedAt={publication?.observedAt}>{children}</GameplayAnimationProvider>;
 }
 function CardMovementLayer({match,playerId,mode,reduced,portalRoot,origins}:Omit<Props,"children">&{reduced:boolean;origins:Map<string,DragOrigin>}){
   const runtime=useMotionRuntime(),transition=usePresentationTransition();

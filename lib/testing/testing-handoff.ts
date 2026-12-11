@@ -33,3 +33,15 @@ export function readTestingHandoff(storage: HandoffStorage, account: string, tok
   }
   return normalizeSource(item.source);
 }
+
+/** Retire a launch only once its recipe can be recovered independently. */
+export function retireTestingHandoff(storage: Pick<Storage, "getItem" | "removeItem">, account: string, token: string) {
+  const storageKey = key(account);
+  const raw = storage.getItem(storageKey);
+  if (!tokenPattern.test(token) || !raw || raw.length > DRAFT_BYTES + 1024) return;
+  let storedToken: unknown;
+  try { storedToken = JSON.parse(raw)?.token; }
+  catch { return; }
+  if (storedToken !== token) return;
+  storage.removeItem(storageKey);
+}

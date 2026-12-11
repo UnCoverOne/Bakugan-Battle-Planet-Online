@@ -4,7 +4,6 @@ import {createPortal} from "react-dom";
 import type {MatchState} from "../../lib/game";
 import {OriginalImage} from "../media/OriginalImage";
 import {useReducedMotion} from "../application/useReducedMotion";
-import {useMatchSelector} from "./matchStore";
 import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
 import {alternateWinDefinition,dispatchPresentation} from "./animation/definitions/presentationDefinitions";
 import type {PresentationCancel} from "./animation/core/motionRuntime";
@@ -13,15 +12,14 @@ import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
 import {alternateWinDefinitions,type AlternateWinCard} from "./alternateWinPresentation";
 import styles from "./AlternateWinPresentationLayer.module.css";
 
-type Props={match?:MatchState|null;presentationMode?:"live"|"replay";playerId?:string;portalRoot?:HTMLElement|null};
+type Props={match:MatchState|null;presentationMode?:"live"|"replay";playerId?:string;portalRoot?:HTMLElement|null};
 const clamp=(p:number)=>Math.max(0,Math.min(1,p));
 const ease=(p:number)=>1-Math.pow(1-clamp(p),3);
 type Pose={left:number;top:number;width:number;height:number;rotation:number};
 function mix(a:Pose,b:Pose,p:number):Pose{return {left:a.left+(b.left-a.left)*p,top:a.top+(b.top-a.top)*p,width:a.width+(b.width-a.width)*p,height:a.height+(b.height-a.height)*p,rotation:a.rotation*(1-p)};}
-export function AlternateWinPresentationLayer({match:replayMatch,presentationMode="live",playerId,portalRoot}:Props={}){
- const live=useMatchSelector(s=>({match:s.match,active:s.route==="match",playerId:s.playerId}));
- const replay=presentationMode==="replay",match=replay?replayMatch??null:live.active?live.match:null;
- const viewer=playerId??(replay?undefined:live.playerId)??match?.players[0]?.id;
+export function AlternateWinPresentationLayer({match,presentationMode="live",playerId,portalRoot}:Props){
+ const replay=presentationMode==="replay";
+ const viewer=playerId??match?.players[0]?.id;
  const transition=usePresentationTransition();
  const {alternateWin:event}=transition;
  const definition=alternateWinDefinitions.find(d=>d.id===event?.payload.definitionId),key=event?.id??"";

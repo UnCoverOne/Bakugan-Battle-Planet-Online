@@ -10,7 +10,7 @@ test("the local main deck remains an accessible Draw action only while legal",()
 });
 test("live and replay share one card movement renderer and no legacy controllers",()=>{
   const live=read("components/game-screen-v2/GameplayRuntime.tsx"),replay=read("components/replay/ReplayBattlefield.tsx");
-  assert.match(live,/<LiveGameplayAnimationProvider>/);
+  assert.match(live,/<GameplayAnimationProvider match=\{match\} playerId=\{playerId\}/);
   assert.match(replay,/<GameplayAnimationProvider/);
   assert.doesNotMatch(live+replay,/DrawAnimationLayer|DiscardFlipAnimationLayer|EnergyArrivalLayer/);
 });

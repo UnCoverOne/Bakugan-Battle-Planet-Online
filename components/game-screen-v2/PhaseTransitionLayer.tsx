@@ -10,7 +10,6 @@ import {usePresentationTransition} from "./animation/events/PresentationEventsPr
 import {eventsOf,type PresentationEvent} from "./animation/events/presentationEvents";
 import {dispatchPresentation,progressionDefinition} from "./animation/definitions/presentationDefinitions";
 import {useBakuCorePresentation} from "./BakuCorePresentation";
-import {useMatchSelector} from "./matchStore";
 import {PhaseTransitionStepIcon} from "./PhaseTransitionStepIcon";
 import {TURN_PROGRESS_PHASE_ICON_STEP_BY_KEY} from "./TurnProgressTracker";
 import {turnProgressSnapshot,type TurnTransition} from "./turnProgressState";
@@ -21,12 +20,6 @@ import styles from "./PhaseTransitionLayer.module.css";
 type Props={match:MatchState|null;playerId?:string;mode?:"live"|"replay";portalRoot?:HTMLElement|null};
 type Job={cancel?:()=>void};
 const targetSignature=(targets:readonly ProgressionTarget[])=>targets.map(target=>target.key).join("|");
-
-export function LivePhaseTransitionLayer(){
-  const match=useMatchSelector(state=>state.route==="match"?state.match:null);
-  const playerId=useMatchSelector(state=>state.playerId);
-  return <PhaseTransitionLayer match={match} playerId={playerId}/>;
-}
 
 /** Latest-state renderer. Only the optional cue clock is consolidated; the
  * progression tracker, legal actions and rules always use the live snapshot. */

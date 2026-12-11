@@ -79,7 +79,7 @@ test("live and replay share the renderer, with no legacy global cues or replay w
   const layer=source("components/game-screen-v2/PhaseTransitionLayer.tsx"),css=source("components/game-screen-v2/PhaseTransitionLayer.module.css");
   assert.match(layer,/dispatchPresentation\(runtime,progressionDefinition/);assert.doesNotMatch(layer,/setTimeout|requestAnimationFrame|ResizeObserver/);
   assert.match(css,/border-radius:0/);assert.doesNotMatch(css,/@keyframes|::backdrop/);
-  assert.match(source("components/game-screen-v2/GameplayRuntime.tsx"),/<LivePhaseTransitionLayer/);
+  assert.match(source("components/game-screen-v2/GameplayRuntime.tsx"),/<PhaseTransitionLayer match=\{match\} playerId=\{playerId\}/);
   assert.match(source("components/replay/ReplayBattlefield.tsx"),/<PhaseTransitionLayer[^>]*mode="replay"/);
   assert.match(source("components/game-screen-v2/TurnProgressTracker.tsx"),/mode==="live"\?<StepCountdown/);
 });

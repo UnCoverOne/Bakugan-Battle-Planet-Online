@@ -1,5 +1,5 @@
 import {evaluateTestAssertion,validateTestAssertions,type TestAssertion} from "./assertions";
-import {testAiDecision,type TestSeat} from "./ai";
+import type {testAiDecision,TestSeat} from "./ai";
 import type {IsolatedDefinitions} from "../rules/isolated-definitions";
 import {testDraftRuntime} from "./draft-input";
 import type {ReplayTestCheckpoint} from "./replay-checkpoint";
@@ -91,9 +91,9 @@ export class TestTimeline{
  checkAssertions(assertions:TestAssertion[]){
   return validateTestAssertions(assertions,this.history).map(assertion=>evaluateTestAssertion(this.reconstruct(assertion.node).match,assertion));
  }
- inspectAi(actor:TestSeat){
+ inspectAi(actor:TestSeat,plan:typeof testAiDecision){
   if(actor!=="test-a"&&actor!=="test-b")throw Error("Choose an AI player.");
-  return {node:this.history.cursor,...testAiDecision(this.frame,this.opening.recipe,this.definitions,actor,true)};
+  return {node:this.history.cursor,...plan(this.frame,this.opening.recipe,this.definitions,actor,true)};
  }
  view():TestRuntimeView{return structuredClone({revision:this.revision,history:this.history,frame:this.frame,...(this.diagnostics?{diagnostics:this.diagnostics}:{})});}
  assertRevision(expectedRevision:number){

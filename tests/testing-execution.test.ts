@@ -1,3 +1,4 @@
+import {testAiDecision} from "../lib/testing/ai";
 import {runSimulation} from "../lib/testing/simulation";
 import {regressionTestSource} from "../lib/testing/regression-model";
 import {verifyTestRegression} from "../lib/testing/regression";
@@ -21,7 +22,7 @@ import {CONTROLLED_CATALOGUE} from "../lib/content/catalogue";
 import {createCardAuthoringBundle} from "../lib/content/card-authoring";
 import {authoredRulesFromDefinition} from "../lib/content/rule-authoring-schema";
 import {testDraftFromBundle} from "../lib/testing/draft-input";
-import {prepareTestingHandoff,readTestingHandoff} from "../lib/testing/testing-handoff";
+import {prepareTestingHandoff,readTestingHandoff,retireTestingHandoff} from "../lib/testing/testing-handoff";
 import {replayTestCheckpoint,validateReplayTestCheckpoint} from "../lib/testing/replay-checkpoint";
 import {replayStateHash} from "../lib/engine/replay-codec";
 import type {ReplayFrame} from "../lib/engine/replay-types";
@@ -305,38 +306,47 @@ test("replay checkpoint preserves real seat IDs, deck order and immutable source
 });
 
 test("handoffs scope draft and replay inputs to the account and carry versioned recipes",()=>{
- const data=new Map<string,string>(),storage={getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>data.set(key,value)};
+ const data=new Map<string,string>(),storage={getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>data.set(key,value),removeItem:(key:string)=>data.delete(key)};
  const draft=draftPrinting("bb-2");
  const url=prepareTestingHandoff(storage,"admin",{draft},recipe.sessionId,1000);
  assert.equal(url,"/admin/testing?handoff="+recipe.sessionId);
  assert.ok("draft" in readTestingHandoff(storage,"admin",recipe.sessionId,1000));
  assert.throws(()=>readTestingHandoff(storage,"other",recipe.sessionId,1000),/unavailable/);
  assert.throws(()=>readTestingHandoff(storage,"admin",recipe.sessionId,90_000_000),/expired/);
+ const replacement="12345678-4321-4321-8321-123456789abc";
+ prepareTestingHandoff(storage,"admin",{draft},replacement,2000);
+ prepareTestingHandoff(storage,"other",{draft},replacement,2000);
+ retireTestingHandoff(storage,"admin",recipe.sessionId);
+ assert.ok("draft" in readTestingHandoff(storage,"admin",replacement,2000));
+ retireTestingHandoff(storage,"admin",replacement);
+ retireTestingHandoff(storage,"admin",replacement);
+ assert.throws(()=>readTestingHandoff(storage,"admin",replacement,2000),/unavailable/);
+ assert.ok("draft" in readTestingHandoff(storage,"other",replacement,2000));
  assert.throws(()=>createTestRecipe(recipe.sessionId,recipe.seed,undefined,{drafts:{cards:[draft,draft],focus:"bb-2"}}),/one draft per printing/);
 });
 
 test("AI inspection is read-only and candidate diagnostics use the authoritative planner",()=>{
  const t=new TestTimeline(recipe);
  const opening=t.view();
- const draw=t.inspectAi("test-a");
+ const draw=t.inspectAi("test-a",testAiDecision);
  assert.equal(draw.ready,true);
  assert.equal(draw.command?.type,"DRAW_TURN_CARD");
  assert.deepEqual(t.view(),opening);
  const power=changeScenarioPhase(scenarioFromOpening(t.opening.match),"power");
  power.priority="A";power.players.A.energy=10;
  const tactical=new TestTimeline(createTestRecipe(recipe.sessionId,recipe.seed,power));
- const before=tactical.view(),plan=tactical.inspectAi("test-a");
+ const before=tactical.view(),plan=tactical.inspectAi("test-a",testAiDecision);
  assert.ok(plan.diagnostics?.beforeFilter.length);
  assert.equal(plan.metrics?.matchVersion,before.frame.match.version);
  assert.ok(plan.command);
  assert.deepEqual(tactical.view(),before);
- assert.equal(tactical.inspectAi("test-b").ready,false);
+ assert.equal(tactical.inspectAi("test-b",testAiDecision).ready,false);
 });
 
 test("AI roll inspection reports actual ranked forecasts",()=>{
  const config=changeScenarioPhase(scenarioFromOpening(new TestTimeline(recipe).opening.match),"target");
  const t=new TestTimeline(createTestRecipe(recipe.sessionId,recipe.seed,config));
- const inspection=t.inspectAi("test-a");
+ const inspection=t.inspectAi("test-a",testAiDecision);
  assert.equal(inspection.command?.type,"SELECT_ROLL_TARGET");
  if(inspection.command?.type!=="SELECT_ROLL_TARGET")throw Error("Roll target not selected.");
  assert.equal(inspection.diagnostics?.rollTargets?.[0].cell,inspection.command.cell);

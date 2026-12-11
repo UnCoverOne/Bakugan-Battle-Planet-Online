@@ -224,7 +224,7 @@ export function BakuCoreLayer({
     action: "target" | "roll",
     payload: Record<string, unknown>,
   ) => {
-    if (!match || !actorId || busy) return;
+    if (readOnly || !match || !actorId || busy) return;
     setBusy(true);
     setError("");
     try {

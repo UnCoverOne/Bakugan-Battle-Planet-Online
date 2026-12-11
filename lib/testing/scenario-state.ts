@@ -98,7 +98,7 @@ export function createScenarioOpening(recipe:TestRecipe, preset?:{
  }
  for(const entry of pending){
   const card=state.players.find(p=>p.id===entry.actor)?.hand.find(c=>c.id===entry.id);
-  if(!card||card.type!=="Action")throw Error("Only Action cards in hand can be queued in Stage 2.");
+  if(!card||card.type!=="Action")throw Error("Only Action cards in hand can be queued.");
   const definition=ruleDefinitionForCard(card);
   if(definition.play.choices.some(c=>c.timing==="announce"||c.timing==="pay"))throw Error(card.name+" requires an announce/payment choice; configure it during interactive testing.");
   if(state.priority!==entry.actor)apply(state.priority,{type:"PASS_PRIORITY"});

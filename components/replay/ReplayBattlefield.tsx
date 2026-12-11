@@ -62,8 +62,6 @@ export function ReplayBattlefield({
       match={match}
       playerId={playerId}
       presentationMode="replay"
-     
-     
     >
       <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} snapshotLabel={snapshotLabel} containerLayout={containerLayout} authoredCheckpoint={authoredCheckpoint} testInput={testInput} observedAt={observedAt}/>
     </BakuCorePresentationProvider>
@@ -102,8 +100,7 @@ function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLa
         portalRoot={portalRoot}
       />
       {match.phase!=="startingPlayer"&&!placementActive&&<CardHandLayer match={match} playerId={playerId} revealOpponentCards allowSnapshotSelection={Boolean(testInput)} onCardSelect={testInput?.onHandSelect} onDiscardCardSelect={testInput?()=>testInput.onHandSelect(""):undefined} selectedCardId={testInput?.selectedCardId}/>}
-      <CoinFlipLayer match={match} playerId={playerId} mode="replay"
-       />
+      <CoinFlipLayer match={match} playerId={playerId} mode="replay" />
       <TieBreakLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>
       <BrawlExperienceLayer
         authoredCheckpoint={authoredCheckpoint}
@@ -117,8 +114,6 @@ function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLa
         presentationMode="replay"
         playerId={playerId}
         portalRoot={portalRoot}
-       
-       
       />
   </>;
 }

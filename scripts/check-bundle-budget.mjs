@@ -13,6 +13,10 @@ const sizes = await Promise.all(files.map(async (relativePath) => ({
 const budgets = [
   { label: "shared page JavaScript", pattern: /^(?:page|index)-.*\.js$/, maximum: 360_000 },
   { label: "gameplay route JavaScript", pattern: /^GameplayRuntime-.*\.js$/, maximum: 170_000 },
+  { label: "testing workspace JavaScript", pattern: /^TestingWorkspace-.*\.js$/, maximum: 95_000 },
+  // The starting worker includes the canonical catalogue and engine. The
+  // planner is a separate chunk loaded only by advanced diagnostics.
+  { label: "testing session worker JavaScript", pattern: /^session\.worker-.*\.js$/, maximum: 950_000 },
   // Account identity, recovery, and administrator surfaces join the consolidated
   // production stylesheet. Preserve a strict ceiling with a small release buffer.
   { label: "global CSS", pattern: /^index[.-].*\.css$/, maximum: 260_000 },

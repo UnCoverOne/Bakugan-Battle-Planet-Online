@@ -3,7 +3,7 @@ import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from "
 import {TestActionPanel} from "./TestActionPanel";
 import {DraftPresetPanel} from "./DraftPresetPanel";
 import {testDraftRuntime} from "../../lib/testing/draft-input";
-import {readTestingHandoff} from "../../lib/testing/testing-handoff";
+import {readTestingHandoff,retireTestingHandoff} from "../../lib/testing/testing-handoff";
 import {registerDisplayedTestRules} from "../../lib/rules/isolated-definitions";
 import {PresentationRecording} from "./PresentationRecording";
 import type {AnalyzeTest,PresentationOptions,SimulateTest} from "./TestAdvancedDiagnostics";
@@ -57,6 +57,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   const savedRef=useRef<{id:string;revision:number}|null>(null);
   const sourceRef=useRef<string|undefined>(entryKey??undefined);
   const openNew=useRef(newScenario);
+  const pendingHandoff=useRef(handoff);
   const applied=useRef<TestOpening|null>(null),runtime=useRef<TestRuntimeHandle|null>(null),currentView=useRef<TestRuntimeView|null>(null),inFlight=useRef(false);
   const [view,setView]=useState<TestRuntimeView|null>(null),[operating,setOperating]=useState(false),[workerLost,setWorkerLost]=useState(false),[executionError,setExecutionError]=useState("");
   const [panel,setPanel]=useState<"actions"|"timeline"|"diagnostics"|null>(null),[selectedCard,setSelectedCard]=useState(""),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[blocking,setBlocking]=useState(false),[epoch,setEpoch]=useState(0);
@@ -75,6 +76,12 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   const persist=useCallback((root:TestOpening,next:TestRuntimeView)=>{
     let persisted=false;
     try{persisted=writeTestSession(window.sessionStorage,accountId,{recipe:root.recipe,fingerprint:root.fingerprint,history:next.history,assertions:storedAssertions.current,entryKey:sourceRef.current,savedScenarioId:savedRef.current?.id,savedRevision:savedRef.current?.revision});}catch{/* memory-only session */}
+    if(persisted&&pendingHandoff.current!==null){
+      try{
+        retireTestingHandoff(window.sessionStorage,accountId,pendingHandoff.current);
+        pendingHandoff.current=null;
+      }catch{/* the recovered session takes precedence over the handoff */}
+    }
     setStorageWarning(persisted?"":"Session storage is unavailable. This test will not be restored.");
     return persisted;
   },[accountId]);
@@ -199,7 +206,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   const retry=()=>{
     if(!launch||busy||operating)return;
     if(view&&!workerLost){setPlaying(false);void operate({type:"seek",node:0});return;}
-    setBusy(true);setLaunch({recipe:applied.current?.recipe??launch.recipe,expectedFingerprint:applied.current?.fingerprint??launch.expectedFingerprint,history:currentView.current?.history??launch.history,assertions:storedAssertions.current,attempt:launch.attempt+1});
+    setBusy(true);setLaunch({recipe:applied.current?.recipe??launch.recipe,expectedFingerprint:applied.current?.fingerprint??launch.expectedFingerprint,history:currentView.current?.history??launch.history,assertions:applied.current?storedAssertions.current:launch.assertions,attempt:launch.attempt+1});
   };
   useEffect(()=>{
     if(!playing||!view||busy||operating||blocking||workerLost||setup||presentation.paused)return;
@@ -217,7 +224,10 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   };
   const discard=async()=>{
     if(!await confirmAction({title:"Discard local test?",consequence:"Remove this account’s test recovery from this browser tab.",confirmLabel:"Discard"}))return;
-    try{if(!removeTestSession(window.sessionStorage,accountId)){setStorageWarning("Could not remove local test recovery.");return;}}
+    try{
+      if(pendingHandoff.current!==null)retireTestingHandoff(window.sessionStorage,accountId,pendingHandoff.current);
+      if(!removeTestSession(window.sessionStorage,accountId)){setStorageWarning("Could not remove local test recovery.");return;}
+    }
     catch{setStorageWarning("Could not remove local test recovery.");return;}
     window.location.assign(back);
   };

@@ -25,7 +25,7 @@ test("administrator test opening is deterministic and independent on each viewpo
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
  await hydrateAdministrator(page);
  const forbidden:string[]=[];
- page.on("request",request=>{if(request.method()!=="GET"&&/\/api\/(?:match|lobby|replay|ranked)(?:\/|\?|$)/.test(request.url()))forbidden.push(request.url());});
+ page.on("request",request=>{if(request.method()!=="GET"&&/\/api\/(?:game|match|lobby|replays?|ranked)(?:\/|\?|$)/.test(request.url()))forbidden.push(request.url());});
  await page.goto("/admin?tab=testing");
  const navigation=page.getByRole("navigation",{name:"Administrator sections"});
  await expect(navigation.getByRole("link")).toHaveCount(7,{timeout:30000});
@@ -60,6 +60,8 @@ test("administrator test opening is deterministic and independent on each viewpo
  await workspace.getByRole("link",{name:"Return to Testing"}).click();
  await expect(page.getByRole("link",{name:"Resume",exact:true})).toBeVisible();
  await page.goto("/game-screen-lab");await expect(page).toHaveURL(/\/admin\?tab=testing$/);
+ await page.goto("/game-screen-lab/card?handoff=retired");await expect(page).toHaveURL(/\/admin\/testing$/);
+ await expect(session).toHaveAttribute("data-test-session",id!,{timeout:45000});
 });
 test("direct testing route denies unauthenticated access",async({page})=>{
  await page.goto("/admin/testing");
@@ -198,7 +200,9 @@ function testingSources(){
 }
 async function seedHandoff(page:Page,source:TestingSources["draft"]) {
  await page.addInitScript(entries=>{
+  if(sessionStorage.getItem("test-fixture-handoff-installed"))return;
   for(const [key,value] of entries)sessionStorage.setItem(key,value);
+  sessionStorage.setItem("test-fixture-handoff-installed","1");
  },source.entries);
  return source.url;
 }
@@ -208,16 +212,26 @@ test("a draft handoff runs a preset and loads a second unpublished printing",asy
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
  const {draft,second,actionName}=testingSources();
  const url=await seedHandoff(page,draft);
+ await page.addInitScript(()=>{
+  const setItem=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(key,value){
+   if(this===sessionStorage&&key.startsWith("bbp-testing-session-")&&!sessionStorage.getItem("allow-test-recovery"))throw Error("Storage unavailable");
+   setItem.call(this,key,value);
+  };
+ });
  await page.goto(url);
  const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
  const session=workspace.locator("[data-test-session]");
  await expect(session).toHaveAttribute("data-test-phase","power",{timeout:45000});
+ expect(await page.evaluate(key=>sessionStorage.getItem(key),draft.entries[0][0])).not.toBeNull();
+ await page.evaluate(()=>sessionStorage.setItem("allow-test-recovery","1"));
  await workspace.getByRole("button",{name:"Draft presets",exact:true}).click();
  const panel=workspace.getByRole("complementary",{name:"Draft presets"});
  await panel.locator("input[type=file]").setInputFiles({name:"flip-review.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(second))});
  await panel.getByRole("button",{name:second.card.displayName,exact:true}).click();
  await panel.getByRole("button",{name:"Apply preset",exact:true}).click();
  await expect(session).toHaveAttribute("data-test-phase","damage",{timeout:45000});
+ expect(await page.evaluate(key=>sessionStorage.getItem(key),draft.entries[0][0])).toBeNull();
  await expect(panel.getByRole("button",{name:actionName,exact:true})).toBeVisible();
  await panel.getByRole("button",{name:"Close setup",exact:true}).click();
  await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
@@ -234,14 +248,19 @@ test("replay checkpoint handoff restores both recorded players and runs a new co
  const {replay}=testingSources(),{checkpoint}=replay;
  let reads=0;
  await page.route(url=>url.pathname==="/api/replays/test-checkpoint",route=>{
-  reads++;
+  expect(route.request().method()).toBe("GET");
+  if(++reads===1)return route.fulfill({status:503,json:{error:"Checkpoint temporarily unavailable."}});
   return route.fulfill({json:{checkpoint}});
  });
  const url=await seedHandoff(page,replay);
  await page.goto(url);
  const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
  const session=workspace.locator("[data-test-session]");
+ await expect(workspace.getByText("Checkpoint temporarily unavailable.")).toBeVisible({timeout:45000});
+ expect(await page.evaluate(key=>sessionStorage.getItem(key),replay.entries[0][0])).not.toBeNull();
+ await workspace.getByRole("button",{name:"Retry",exact:true}).click();
  await expect(session).toHaveAttribute("data-test-fingerprint",checkpoint.fingerprint,{timeout:45000});
+ expect(await page.evaluate(key=>sessionStorage.getItem(key),replay.entries[0][0])).toBeNull();
  await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
  const actions=workspace.getByRole("complementary",{name:"Test gameplay actions"});
  await actions.getByRole("button",{name:/^Recorded B/}).click();
@@ -250,7 +269,7 @@ test("replay checkpoint handoff restores both recorded players and runs a new co
  expect(await session.getAttribute("data-test-fingerprint")).not.toEqual(checkpoint.fingerprint);
  await page.reload();
  await expect(session).toHaveAttribute("data-test-node","1",{timeout:45000});
- expect(reads).toBe(2);
+ expect(reads).toBe(3);
 });
 
 test("replay checkpoint API rejects an unauthenticated request",async({request})=>{
