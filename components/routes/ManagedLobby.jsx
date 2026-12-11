@@ -65,7 +65,7 @@ export function ManagedLobby(){
   const confirmAction=useConfirmation();
   const router=useRouter();
   const intermissionSeries=useRef(null);
-  const session=useLobbySession(),{decks,profile,match,online,playerId,matchCapability,matchControllerId}=useAppFields(["decks","profile","match","online","playerId","matchCapability","matchControllerId"]);
+  const session=useLobbySession(),{decks,profile,match,online,playerId,matchCapability,matchControllerId,catalogueRevision}=useAppFields(["decks","profile","match","online","playerId","matchCapability","matchControllerId","catalogueRevision"]);
   const r=session.recovery,room=r.lobby,p=r.preparation;
   const own=p?.seats.find(s=>s.own),active=Boolean(room?.currentSeriesId),host=room?.hostMemberId===r.membership?.id;
   const localSeries=Boolean(active&&match?.id===room.currentSeriesId&&session.claimedSeries===room.currentSeriesId);
@@ -149,7 +149,7 @@ export function ManagedLobby(){
         </div>
         <div className={styles.feedback} role="status">{localError||session.error||""}</div>
     </LobbyWorkspace>
-    {picker!==null&&!active&&<LobbyDeckPicker decks={decks??[]} committed={own.decks} configuration={configuration} ruleset={p.ruleset} mode={room.mode}
+    {picker!==null&&!active&&<LobbyDeckPicker decks={decks??[]} catalogueRevision={catalogueRevision} committed={own.decks} configuration={configuration} ruleset={p.ruleset} mode={room.mode}
       limit={count} slot={picker} busy={busy} error={localError} onCancel={()=>{setPicker(null);setLocalError("");}}
       onConfirm={async selected=>{if(await send("select-decks",{decks:selected}))setPicker(null);}}/>}
   </section>;

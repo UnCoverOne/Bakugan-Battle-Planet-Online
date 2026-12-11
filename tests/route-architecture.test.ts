@@ -49,7 +49,8 @@ test("the root graph has no static catalogue, reference, or gameplay imports", (
 
 test("catalogue and reference data are route-local and gameplay is dynamically isolated", () => {
   assert.match(deckRouteSource(), /from ["']\.\.\/\.\.\/lib\/data["']/);
-  assert.match(source("components/routes/CompendiumScreen.tsx"), /from ["']\.\.\/\.\.\/lib\/reference["']/);
+  assert.match(source("components/routes/CompendiumScreen.tsx"), /import \{ OfficialRulebook \} from "\.\/OfficialRulebook"/);
+  assert.match(source("components/routes/OfficialRulebook.tsx"), /from ["']\.\.\/\.\.\/lib\/rulebook-reader["']/);
   const runtime = source("components/routes/MatchRuntime.tsx");
   assert.match(runtime, /dynamic\(/);
   assert.match(runtime, /import\(["']\.\.\/game-screen-v2\/GameplayRuntime["']\)/);

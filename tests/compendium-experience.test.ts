@@ -591,18 +591,18 @@ test("stat filters round-trip and filter only matching B Power and Damage values
 });
 
 test("Compendium Rulings leaves submission and heading to the global feedback menu", async () => {
-  const [compendium, rulings, shell] = await Promise.all([
+  const [compendium, rulings, menu] = await Promise.all([
     read("components/routes/CompendiumScreen.tsx"),
     read("components/routes/RulingsReference.tsx"),
-    read("components/application/AppShell.jsx"),
+    read("components/application/ProfileMenu.tsx"),
   ]);
   assert.match(rulings, /<CompendiumSidebar/);
   assert.doesNotMatch(rulings, /<h2>Rulings<\/h2>|Submit a question|onSubmit/);
   // The ruling-submission UI lives in Feedback & Reports, not Compendium.
   // Referencing its removed setter caused a ReferenceError on every tab load.
   assert.doesNotMatch(compendium, /\b(?:setShowSubmission|showSubmission|submitRuling|rulingCardId)\b/);
-  assert.match(shell, /Feedback &amp; Reports/);
-  assert.match(shell, /<FeedbackReportsDialog/);
+  assert.match(menu, /Feedback & Reports/);
+  assert.match(menu, /import\("\.\/FeedbackReportsDialog"\)/);
 });
 
 
@@ -626,7 +626,8 @@ test("Bakugan rolling probabilities remain in other galleries and the inspector"
   assert.match(rollingStyles, /\.plain\s*\{/);
   assert.doesNotMatch(collection, /<BakuganRollingOverlay card=/);
   for (const gallery of [builder, administrator, detail]) {
-    assert.match(gallery, /<BakuganRollingOverlay card=/);
+    assert.match(gallery, /<BakuganRollingStat kind="rollAccuracy"/);
+    assert.match(gallery, /<BakuganRollingStat kind="doubleCoreChance"/);
   }
   assert.match(inspector, /<dt>Roll Accuracy<\/dt>/);
   assert.match(inspector, /<dt>Double Core Chance<\/dt>/);
@@ -791,13 +792,13 @@ test("Cards has frameless Detailed and Compact galleries with artwork-only compa
   assert.match(route, /"Detailed view enabled"/);
   assert.match(gallery, /data-cards-view=\{compact \? "compact" : "detailed"\}/);
   assert.match(gallery, /!compact && <span className=\{styles\.details\} data-card-details(?:\s|>)/);
-  assert.match(gallery, /<strong className=\{styles\.name\} data-card-name title=\{card\.displayName\}>/);
-  assert.match(gallery, /<span className=\{styles\.metadata\} data-card-meta>/);
-  assert.match(gallery, /FACTION_SYMBOLS\[faction\]/);
+  assert.match(gallery, /<strong className=\{styles\.name\} data-card-name title=\{displayed\.displayName\}>/);
+  assert.match(gallery, /!collection && <span className=\{[^>]+data-card-meta>/);
+  assert.match(gallery, /<CardFactionTag key=\{faction\} faction=\{faction\}/);
   assert.match(gallery, /CARD_SET_INFO\[set\]\.name/);
-  assert.match(gallery, /title=\{card\.type\}/);
-  assert.match(gallery, /onClick=\{event => onSelect\(card, event\.currentTarget\)\}/);
-  assert.match(gallery, /aria-pressed=\{selectedId === card\.catalogId\}/);
+  assert.match(gallery, /title=\{displayed\.type === "Character" \? "Character Card" : displayed\.type\}/);
+  assert.match(gallery, /onClick=\{event => onSelect\(displayed, event\.currentTarget\)\}/);
+  assert.match(gallery, /aria-pressed=\{selectedId === displayed\.catalogId\}/);
   assert.match(galleryCss, /grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 13rem\), 1fr\)\)/);
   assert.match(galleryCss, /grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 9rem\), 1fr\)\)/);
   assert.match(galleryCss, /\.gallery \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);

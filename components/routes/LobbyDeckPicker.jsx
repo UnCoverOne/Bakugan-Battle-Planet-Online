@@ -58,7 +58,7 @@ const sortDecks=(a,b,sort)=>sort==="name"?a.name.localeCompare(b.name):
   sort==="set"?setIndex(b)-setIndex(a)||a.name.localeCompare(b.name):
   (Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0)||a.name.localeCompare(b.name);
 
-export function LobbyDeckPicker({decks,committed,configuration,ruleset,mode,limit,slot,onCancel,onConfirm,busy,error}){
+export function LobbyDeckPicker({decks,catalogueRevision,committed,configuration,ruleset,mode,limit,slot,onCancel,onConfirm,busy,error}){
   const [draft,setDraft]=useState(()=>[...committed]),[query,setQuery]=useState(""),[faction,setFaction]=useState("all"),
     [sort,setSort]=useState("updated"),[favourites,setFavourites]=useState(false),[showIncompatible,setShowIncompatible]=useState(false);
   const original=useRef([...committed]),[replacement,setReplacement]=useState(committed[slot]?.id??null);
@@ -78,7 +78,7 @@ export function LobbyDeckPicker({decks,committed,configuration,ruleset,mode,limi
       const duplicate=!selected&&!invalid&&candidate!==null&&rosterProblem(candidate,mode,configuration,ruleset,false)==="Already selected";
       return {deck,selected,problem:invalid||(duplicate?"Already selected":null),full:!selected&&candidate===null};
     }).sort((a,b)=>sortDecks(a.deck,b.deck,sort));
-  },[decks,draft,replacement,configuration,ruleset,mode,limit,sort,ruleUnavailable]);
+  },[decks,draft,replacement,configuration,ruleset,mode,limit,sort,ruleUnavailable,catalogueRevision]);
   const visible=choices.filter(({deck,selected,problem})=>
     (selected||showIncompatible||!problem)&&(!query.trim()||deck.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&
     (faction==="all"||deck.factions?.includes(faction))&&(!favourites||deck.favourite||decks.some(saved=>saved.id===deck.id&&saved.favourite)));

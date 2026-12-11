@@ -83,5 +83,5 @@ test("below 500px the library artwork remains above the management footer", asyn
   assert.match(gallery, /:global\(\[data-deck-library-card\]\) \.previewLink\s*\{[\s\S]*?grid-column: 1;\s*grid-row: 1;/);
   assert.match(gallery, /:global\(\[data-deck-library-card\]\) \.preview\s*\{[\s\S]*?height: auto;\s*aspect-ratio: 1\.16 \/ 1/);
   assert.match(gallery, /\.featuredCard img\{[^}]*object-fit:contain!important/);
-  assert.match(gallery, /:global\(\[data-deck-library-card\]\) \.portrait img\s*\{[^}]*object-fit: cover !important/);
+  assert.match(gallery, /\.portrait img\{[^}]*width:113\.63636%!important;[^}]*transform:translateY\(-15%\)/);
 });
