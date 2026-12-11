@@ -74,7 +74,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario}:{accountId:string;s
   },[accountId,launch]);
   const retry=()=>{if(launch&&!busy){const recipe=applied.current?.recipe??launch.recipe;setBusy(true);setLaunch({recipe,expectedFingerprint:applied.current?.fingerprint??launch.expectedFingerprint,attempt:launch.attempt+1});}};
   const restart=async()=>{
-    if(!await confirmAction({title:"Start a new test?",consequence:"Replace the local test session. Live matches and Training are not affected.",confirmLabel:"New test"}))return;
+    if(!await confirmAction({title:"Start a new test?",consequence:"Replace the local test session and any unapplied setup. Live matches and Training are not affected.",confirmLabel:"New test"}))return;
     try{
       // Do not delete the previous recovery record until the replacement opens successfully.
       setViewer("test-a");setSavedId(null);setSaveNotice("");setSetup(false);openNew.current=true;setLaunch({recipe:freshRecipe(),attempt:(launch?.attempt??0)+1});setError("");setBusy(true);
@@ -98,14 +98,14 @@ function SessionWorkspace({accountId,scenarioId,newScenario}:{accountId:string;s
     try{const id=savedId??crypto.randomUUID();persistSavedScenario(accountId,{id,recipe:opening.recipe,updatedAt:Date.now()});setSavedId(id);setSaveNotice("Scenario saved.");}
     catch(cause){setSaveNotice(cause instanceof Error?cause.message:"Scenario could not be saved.");}
   };
-  const closeSetup=()=>{setSetup(false);setSetupError("");};
+  const closeSetup=()=>{setSetup(false);};
   return <section className={styles.workspace} data-setup-open={setup||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
     <header className={styles.header}>
-      <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing"><LucideIcon name="arrow-left"/></Link>
+      <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing" onClick={async e=>{if(!dirty)return;e.preventDefault();if(await confirmAction({title:"Leave setup?",consequence:"Unapplied setup changes will be lost.",confirmLabel:"Leave"}))window.location.assign(back);}}><LucideIcon name="arrow-left"/></Link>
       <h1>{opening?.recipe.scenario?.name??"Standard match"}</h1>
       <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="Scenario setup" title="Scenario setup" aria-expanded={setup} onClick={()=>setSetup(v=>!v)}><LucideIcon name="sliders-horizontal"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||!opening?.recipe.scenario||dirty} aria-label="Save scenario" title="Save scenario" onClick={save}><LucideIcon name="download"/></button>
-      <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="Reset test opening" title="Reset test opening" onClick={retry}><LucideIcon name="refresh-cw"/></button>
+      <button type="button" className={styles.iconButton} disabled={busy||!opening||dirty} aria-label="Reset test opening" title="Reset test opening" onClick={retry}><LucideIcon name="refresh-cw"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="Switch player perspective" title={viewer==="test-a"?"Viewing Player A — switch to B":"Viewing Player B — switch to A"} aria-pressed={viewer==="test-b"} onClick={()=>setViewer(current=>current==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
       <details className={styles.more}><summary className={styles.iconButton} aria-label="Test actions" title="Test actions"><LucideIcon name="ellipsis"/></summary><div><button type="button" disabled={busy||!opening} onClick={()=>void restart()}>New test</button><button type="button" disabled={busy} onClick={()=>void discard()}>Discard test</button></div></details>
     </header>

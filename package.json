@@ -41,7 +41,7 @@
     "assets:native": "python3 scripts/import-native-card-assets.py",
     "assets:clean": "python3 scripts/cleanup-card-assets.py",
     "test:simulation": "node --import tsx --test tests/physical-simulation.test.ts",
-    "test:testing": "node scripts/audit-testing-isolation.mjs && node --import tsx --test tests/testing-foundation.test.ts",
+    "test:testing": "node scripts/audit-testing-isolation.mjs && node --import tsx --test tests/testing-foundation.test.ts tests/testing-scenarios.test.ts",
     "test:authoring": "node scripts/generate-rule-authoring-schema.mjs --check && node scripts/audit-card-editor-retirement.mjs && node --import tsx --test tests/card-authoring.test.ts tests/card-editor.test.ts",
     "test:performance": "node --import tsx --test tests/navigation-performance.test.ts tests/second-round-performance.test.ts tests/route-architecture.test.ts tests/compendium-experience.test.ts",
     "test:extended": "node scripts/run-regression-tests.mjs --all",

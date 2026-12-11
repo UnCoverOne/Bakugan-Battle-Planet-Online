@@ -15,7 +15,7 @@ import type {TestRecipe} from "./session";
 import type {TestOpening} from "./opening";
 const pid=(s:Seat)=>"test-"+s.toLowerCase();
 const logicalTime=1700000000000;
-const canonicalCore=new Map(CORES.map(c=>[c.catalogId??c.id,c]));
+const canonicalCore=new Map(CORES.flatMap(c=>[[c.id,c] as const,[c.catalogId??c.id,c] as const]));
 function physicalCard(catalogId:string,instanceId:string):GameCard{
  const c=CARD_BY_ID.get(catalogId);if(!c||c.type==="Character")throw Error("Unknown or invalid Main Deck card: "+catalogId);
  return {...structuredClone(c),id:instanceId};

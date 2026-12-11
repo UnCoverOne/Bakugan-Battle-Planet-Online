@@ -62,3 +62,30 @@ test("direct testing route denies unauthenticated access",async({page})=>{
  await expect(page).not.toHaveURL(/\/admin\/testing\/?$/);
  await expect(page.locator("[data-testing-workspace]")).toHaveCount(0);
 });
+
+
+test("scenario setup applies and saves a validated custom checkpoint",async({page,context,baseURL})=>{
+ test.setTimeout(100000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
+ await page.goto("/admin?tab=testing");await page.getByRole("link",{name:"New scenario",exact:true}).click();
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"}),setup=workspace.getByRole("complementary",{name:"Scenario setup"});
+ await expect(setup).toBeVisible({timeout:45000});
+ await setup.getByRole("textbox",{name:"Scenario name"}).fill("Power checkpoint");
+ await setup.getByRole("spinbutton",{name:"Turn",exact:true}).fill("4");
+ await setup.getByRole("combobox",{name:"Phase",exact:true}).selectOption("power");
+ await setup.getByRole("button",{name:"Players",exact:true}).click();
+ await setup.getByRole("spinbutton",{name:"Floating Energy",exact:true}).fill("6");
+ await setup.getByRole("button",{name:"Apply setup"}).click();
+ await expect(workspace.locator(":scope > header h1")).toHaveText("Power checkpoint",{timeout:45000});
+ await expect(workspace.getByRole("button",{name:"Save scenario",exact:true})).toBeEnabled();
+ await setup.getByRole("button",{name:"Close setup"}).click();
+ await workspace.getByRole("button",{name:"Save scenario",exact:true}).click();
+ await expect(workspace.getByRole("status")).toContainText("Scenario saved.");
+ const fingerprint=await workspace.locator("[data-test-session]").getAttribute("data-test-fingerprint");
+ await workspace.getByRole("link",{name:"Return to Testing"}).click();
+ await expect(page.getByRole("link",{name:"Open Power checkpoint",exact:true})).toBeVisible();
+ await page.getByRole("link",{name:"Open Power checkpoint",exact:true}).click();
+ await expect(workspace.getByLabel("Game play area",{exact:true})).toBeVisible({timeout:45000});
+ await expect(workspace.locator("[data-test-session]")).toHaveAttribute("data-test-fingerprint",fingerprint!);
+ await expect(workspace.locator(":scope > header h1")).toHaveText("Power checkpoint");
+});

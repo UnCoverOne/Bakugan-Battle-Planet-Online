@@ -65,6 +65,8 @@ export function validateScenarioConfig(value:unknown):ScenarioConfig{
   if(phase==="energize"&&players.A.energized&&players.B.energized)throw Error("Use Selection after both Energize decisions.");
   if(["selection","preRoll","target","power","endPlay"].includes(phase)&&!p.energized)throw Error("Both players must have completed Energize.");
  }
+ if(phase==="draw"&&priority!==starting)throw Error("Draw priority must begin with the starting player.");
+ if(phase==="selection"&&players[priority].selected!==null)throw Error("Selection priority must belong to a player who has not selected.");
  for(const item of placements)if(item.holder&&!players[item.holder.seat].bakugan[item.holder.slot].open)throw Error("Only an open Bakugan may hold a BakuCore.");
  if(phase==="target"&&placements.every(p=>p.holder))throw Error("Roll targeting requires a free BakuCore.");
  return {name:str(s.name,"Scenario name",80),format:oneOf(s.format,["bo1","bo3"],"Format"),turn:num(s.turn,"Turn",1,100),phase,starting,priority,players,placements,batch};

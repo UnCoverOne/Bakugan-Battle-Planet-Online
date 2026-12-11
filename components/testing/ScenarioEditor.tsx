@@ -30,10 +30,10 @@ export function ScenarioEditor({value,seed,busy,error,onChange,onSeed,onApply,on
  useEffect(()=>{first.current?.focus();},[]);
  const p=value.players[seat],b=p.bakugan[slot],cards=p.zones[zone],selected=Math.min(index,Math.max(0,cards.length-1)),card=cards[selected]?CARD_BY_ID.get(cards[selected]):undefined;
  function change(fn:(next:ScenarioConfig)=>void){const next=structuredClone(value);fn(next);onChange(next);setLocalError("");}
- function player(fn:(next:ScenarioPlayer)=>void,clearBatch=false){change(next=>{fn(next.players[seat]);if(clearBatch)next.batch=[];});}
+ function player(fn:(next:ScenarioPlayer)=>void,clearBatch=false){change(next=>{fn(next.players[seat]);if(clearBatch&&next.batch.length){next.batch=[];}});}
  function bakugan(fn:(next:ScenarioBakugan)=>void){player(next=>fn(next.bakugan[slot]));}
  function move(target:ScenarioZone,toIndex?:number){
-  try{const next=structuredClone(value);next.players[seat]=moveScenarioCard(p,zone,selected,target,toIndex);next.batch=[];onChange(next);setIndex(toIndex===undefined?Math.max(0,selected-1):toIndex);setLocalError("");}catch(cause){setLocalError(String(cause));}
+  try{const next=structuredClone(value);next.players[seat]=moveScenarioCard(p,zone,selected,target,toIndex);next.batch=[];onChange(next);setIndex(toIndex===undefined?Math.max(0,selected-1):toIndex);setLocalError(value.batch.length?"Batch queue cleared after changing card order.":"");}catch(cause){setLocalError(String(cause));}
  }
  function changeSection(s:Section){setSection(s);setLocalError("");setReplacement("");setAttachFrom("");}
  const sharedSeat=<SeatSelect label="Configure player" value={seat} onChange={s=>{setSeat(s);setIndex(0);setSlot(0);setReplacement("");setAttachFrom("");}}/>;

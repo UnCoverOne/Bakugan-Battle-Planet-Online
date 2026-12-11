@@ -70,7 +70,7 @@ test("invalid or stale recovery is preserved and unavailable storage fails safel
  store.data.set(key,"{bad");
  assert.equal(readTestSession(store,"admin-a").kind,"invalid");
  assert.equal(store.data.get(key),"{bad");
- store.data.set(key,"x".repeat(8193));
+ store.data.set(key,"x".repeat(32769));
  assert.equal(readTestSession(store,"admin-a").kind,"invalid");
  const blocked={getItem(){throw Error("blocked");},setItem(){throw Error("blocked");},removeItem(){throw Error("blocked");}};
  assert.equal(readTestSession(blocked,"admin-a").kind,"unavailable");
