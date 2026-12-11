@@ -150,16 +150,17 @@ test("Fused-side Character previews inherit their Bakugan rolling stats", async 
   assert.ok(fusion?.fusionCharacter, "Expected an actual Fusion Bakugan with two faces");
   assert.equal(bakuganRollingValues(fusion.fusionCharacter)?.rollAccuracy, fusion.rollAccuracy);
   assert.equal(bakuganRollingValues(fusion.fusionCharacter)?.doubleCoreChance, fusion.doubleCoreChance);
-  const [screen, inspector, rolling] = await Promise.all([
+  const [screen, filters, inspector, rolling] = await Promise.all([
     read("components/routes/CompendiumScreen.tsx"),
+    read("components/routes/CatalogueFilters.tsx"),
     read("components/cards/CardInspector.tsx"),
     read("components/routes/CardsGallery.tsx"),
   ]);
-  assert.match(screen, /label="Fusions"/);
+  assert.match(filters, /label="Fusions"/);
   assert.match(screen, /onFusionChange/);
   assert.match(screen, /fusionOnly: false/);
   assert.match(inspector, /inspectorFusionFace/);
-  assert.match(rolling, /bakuganRollingValues\(card\)/);
+  assert.match(rolling, /bakuganRollingValues\(displayed\)/);
 });
 
 test("Compendium query state preserves spaces while filtering ignores edge whitespace", () => {
@@ -338,6 +339,7 @@ test("BakuCore compendium state filters, sorts, and selects both sets", () => {
     density: "compact",
     page: 2,
     core: "aa-core-70",
+    printing: "",
     tab: "overview",
   });
   assert.deepEqual(parseCoreCompendiumState(coreCompendiumSearchParams(state)), state);
@@ -464,7 +466,7 @@ test("BakuCore effect icons preserve original artwork colours and faction glyph 
   assert.doesNotMatch(galleryCss, /mask-position|mask-size|background-color:\s*currentColor|filter:\s*grayscale/);
   assert.match(galleryCss, /\.effectSymbol\s*\{[^}]*object-fit:\s*contain/);
   assert.match(effectTag, /<CardFactionGlyph faction=\{faction\} className=\{styles\.factionSymbol\} useFactionColor\s*\/>/);
-  for (const color of ["#f62230", "#5b9ce9", "#17af57", "#6d6d6d", "#4fdbda", "#fbee37"]) {
+  for (const color of ["#c52a38", "#3379bf", "#1b9352", "#625f6b", "#148f96", "#b87c0c"]) {
     assert.ok(factionTag.includes(color), `Missing faction colour ${color}`);
   }
   assert.match(factionTag, /style=\{useFactionColor \? \{ color: symbol\.background \} : undefined\}/);
@@ -758,7 +760,7 @@ test("Compendium sidebar communicates visibility and animates desktop collapse",
   assert.match(sidebar, /id=\{COMPENDIUM_SIDEBAR_ID\}/);
   assert.match(sidebar, /Collapse \$\{label\} panel/);
   assert.match(sidebar, /className=\{styles\.collapseIcon\}/);
-  assert.match(sidebar, /m15 18-6-6 6-6/);
+  assert.match(sidebar, /<LucideIcon name="chevron-left" className=\{styles\.collapseIcon\}/);
   assert.match(sidebar, /className=\{styles\.closeIcon\}/);
   assert.match(sidebar, /inert=\{!desktopVisible && !open \? true : undefined\}/);
   assert.match(sidebarCss, /\.panel\[data-desktop-visible="false"\] \{/);
@@ -786,7 +788,7 @@ test("Cards has frameless Detailed and Compact galleries with artwork-only compa
   assert.match(toolbar, /"Switch to detailed view"/);
   assert.match(route, /"Detailed view enabled"/);
   assert.match(gallery, /data-cards-view=\{compact \? "compact" : "detailed"\}/);
-  assert.match(gallery, /!compact && <span className=\{styles\.details\} data-card-details>/);
+  assert.match(gallery, /!compact && <span className=\{styles\.details\} data-card-details(?:\s|>)/);
   assert.match(gallery, /<strong className=\{styles\.name\} data-card-name title=\{card\.displayName\}>/);
   assert.match(gallery, /<span className=\{styles\.metadata\} data-card-meta>/);
   assert.match(gallery, /FACTION_SYMBOLS\[faction\]/);

@@ -274,11 +274,12 @@ async function musicUploadById(db: AccountDatabase, uploadId: string, administra
 }
 
 export async function storeMusicUploadObject(
-  db: AccountDatabase, bucket: R2Bucket, uploadId: string, data: ReadableStream,
+  db: AccountDatabase, bucket: R2Bucket, uploadId: string, data: ReadableStream | ArrayBuffer,
   byteLength: number, administratorId: string,
 ) {
   const upload = await musicUploadById(db, uploadId, administratorId);
   if (!Number.isSafeInteger(byteLength) || byteLength !== upload.byte_length) throw new ValidationError("Music upload size is invalid.");
+  if (data instanceof ArrayBuffer && data.byteLength !== byteLength) throw new ValidationError("Music upload size is invalid.");
   await bucket.put(trackObjectKey(upload.id), data, {
     httpMetadata: { contentType: "audio/ogg" }, customMetadata: { sourceName: upload.source_name },
   });

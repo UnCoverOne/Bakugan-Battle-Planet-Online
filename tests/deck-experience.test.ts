@@ -158,7 +158,7 @@ test("Save preserves preferred artwork without reinstating a preselected play de
   ]);
   assert.match(deck, /printingPreferences\?: Record<string, string>/);
   assert.match(transfer, /printingPreferences: cleanDeckPrintingPreferences/);
-  assert.match(transfer, /printingPreferences: deck\.printingPreferences/);
+  assert.match(await read("lib/deck-code-v2.ts"), /activePreferences\(deck\)/);
   assert.match(session, /printingPreferences: deck\.printingPreferences/);
   assert.match(builder, /printingPreferences: \{ \.\.\.deck\.printingPreferences/);
   assert.match(builder, /setDecks\(\(items: DeckRecord\[\]\)/);
@@ -187,7 +187,7 @@ test("Builder and Compendium use the same Lucide glyphs for view and filter cont
   const [builder, compendium, iconSource, css] = await Promise.all([
     read("components/routes/DeckBuilderScreen.tsx"),
     read("components/routes/CompendiumToolbar.tsx"),
-    read("components/design-system/LucideIcon.tsx"),
+    Promise.all(["LucideIcon.tsx","lucide/basic.tsx","lucide/menu.tsx","lucide/features.tsx","lucide/utilities.tsx","lucide/extra.tsx"].map(path => read("components/design-system/" + path))).then(parts => parts.join("\n")),
     read("components/routes/DeckBuilder.module.css"),
   ]);
   assert.match(builder, /import \{ LucideIcon \} from "\.\.\/design-system\/LucideIcon"/);
@@ -207,7 +207,7 @@ test("Builder and Compendium use the same Lucide glyphs for view and filter cont
 test("Builder uses Lucide icons throughout its controls without text-symbol fallbacks", async () => {
   const [builder, icons] = await Promise.all([
     read("components/routes/DeckBuilderScreen.tsx"),
-    read("components/design-system/LucideIcon.tsx"),
+    Promise.all(["LucideIcon.tsx","lucide/basic.tsx","lucide/menu.tsx","lucide/features.tsx","lucide/utilities.tsx","lucide/extra.tsx"].map(path => read("components/design-system/" + path))).then(parts => parts.join("\n")),
   ]);
   for (const icon of [
     "arrow-left", "arrow-down-up", "check", "circle-alert", "layout-list",
@@ -274,24 +274,24 @@ test("Team inspection uses the same pointer cursor, sheen and focus behavior as 
 test("Team counts use a matching Lucide card and BakuCore icon", async () => {
   const [builder, icons, style] = await Promise.all([
     read("components/routes/DeckBuilderScreen.tsx"),
-    read("components/design-system/LucideIcon.tsx"),
+    Promise.all(["LucideIcon.tsx","lucide/basic.tsx","lucide/menu.tsx","lucide/features.tsx","lucide/utilities.tsx","lucide/extra.tsx"].map(path => read("components/design-system/" + path))).then(parts => parts.join("\n")),
     read("components/routes/DeckBuilder.module.css"),
   ]);
   assert.match(builder, /name="rectangle-vertical" size=\{16\}/);
   assert.match(builder, /name="hexagon" size=\{16\}/);
   assert.match(builder, /className=\{styles\.teamCountDivider\}/);
-  assert.match(icons, /"rectangle-vertical": <rect width="12" height="20" x="6" y="2" rx="2"\/>/);
+  assert.match(icons, /"rectangle-vertical": <><rect width="12" height="20" x="6" y="2" rx="2"\s*\/>/);
   assert.match(style, /\.teamCountDivider\{display:block/);
 });
 
 test("Team remove bars use Lucide minus beneath Character tags and BakuCore artwork", async () => {
   const [builder, icons, style] = await Promise.all([
     read("components/routes/DeckBuilderScreen.tsx"),
-    read("components/design-system/LucideIcon.tsx"),
+    Promise.all(["LucideIcon.tsx","lucide/basic.tsx","lucide/menu.tsx","lucide/features.tsx","lucide/utilities.tsx","lucide/extra.tsx"].map(path => read("components/design-system/" + path))).then(parts => parts.join("\n")),
     read("components/routes/DeckBuilder.module.css"),
   ]);
   assert.equal((builder.match(/name="minus" size=\{1[67]\}/g) ?? []).length, 2);
-  assert.match(icons, /"minus": <path d="M5 12h14"\/>/);
+  assert.match(icons, /"minus": <><path d="M5 12h14"\s*\/>/);
   assert.match(builder, /className=\{styles\.removeCharacter\} onClick=\{\(\) => toggleCharacter\(character\.id\)\}/);
   assert.match(builder, /className=\{styles\.removeCore\} onClick=\{\(\) => adjustCore\(core\.id, -1\)\}/);
   assert.match(builder, /<LucideIcon name="minus" size=\{17\} \/><span>Remove<\/span><\/button>/);
