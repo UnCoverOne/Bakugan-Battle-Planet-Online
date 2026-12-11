@@ -68,10 +68,8 @@ test("public preview exposes the complete sharing and export surface", async () 
   assert.match(exporter, /const coreX = characterX \+ teamCharacterWidth \+ teamImageGap;/);
   assert.match(exporter, /const coreY = y \+ coreIndex \* \(teamCoreSize \+ teamCoreGap\);/);
   assert.match(exporter, /drawContainedImage\(context, image, x, y, size, size, false, false\);/);
-  assert.match(exporter, /core\.set !== "Armored Alliance" \|\| core\.hasProvidedScan === true/);
-  assert.match(exporter, /const CORE_OVERLAY_ICONS =/);
-  assert.match(exporter, /bakuGear: "\/assets\/symbols\/baku-gear\.svg"/);
-  assert.match(exporter, /drawCoreFallbackOverlay\(context, core, icons, x, y, size\);/);
+  assert.doesNotMatch(exporter, /hasProvidedScan|drawCoreFallbackOverlay|CORE_OVERLAY_ICONS/);
+  assert.match(exporter, /preferredCorePrinting\(core, deck\.printingPreferences\)\.art/);
   assert.match(exporter, /const FACTION_SYMBOLS: Record<string, string> =/);
   assert.match(exporter, /Aquos: "\/assets\/symbols\/factions\/aquos\.png"/);
   assert.match(exporter, /const factionIconSize = 34;/);

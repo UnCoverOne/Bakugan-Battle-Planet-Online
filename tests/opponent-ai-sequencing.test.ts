@@ -449,7 +449,6 @@ test("emergency priority recovery passes a pending batch instead of stranding re
     card: namedCard("Fire Launcher", "pending-fire-launcher-card"),
     choices: { targetBakuganId: human.bakugan[0].id },
     kind: "card",
-    choices: {},
   } as (typeof match)["batch"][number]];
 
   const command = recoverOpponentAiCommand(match, ai.id);

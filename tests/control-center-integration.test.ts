@@ -34,7 +34,7 @@ test("Control Center persists independent deck templates, audit transactions and
   // Test storage and byte-range transport, not codec decoding.
   const bytes=new Uint8Array(2048);bytes.set(new TextEncoder().encode("OggS"));
   const {uploadId}=await beginMusicUpload(db,bucket,{fileName:"fixture.opus",byteLength:bytes.length,metadata:{name:"Integration track",categories:["menu"],durationMs:1000,enabled:false}},"admin");
-  await storeMusicUploadObject(db,bucket,uploadId,new Blob([bytes]).stream(),bytes.length,"admin");
+  await storeMusicUploadObject(db,bucket,uploadId,new Request("https://test.invalid/upload", { method: "PUT", body: bytes }).body!,bytes.length,"admin");
   const track=await finalizeMusicUpload(db,bucket,uploadId,"admin");
   assert.equal(track.enabled,false);
   const request=new Request("https://test.invalid/api/music",{headers:{range:"bytes=0-31"}});
