@@ -54,7 +54,7 @@ export function createTestOpening(input:TestRecipe):TestOpening{
   }
   if((state as MatchState).phase!=="draw")throw new Error("Test opening did not reach the Draw step.");
   const readyAt=(state as TurnStartMatchState).drawReadyAt??clock;
-  // Stop before the first player decision. Stage 3 will own interactive commands.
+  // Genesis stops before the first player decision; the timeline owns subsequent commands.
   clock=Math.max(clock,readyAt);
   return {recipe,match:structuredClone(state),clock,fingerprint:replayStateHash(state),commandCount:sequence};
 }

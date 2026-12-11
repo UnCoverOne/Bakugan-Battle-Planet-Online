@@ -108,7 +108,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
       if(next.frame.fault)setPlaying(false);
     }catch(cause){
       if(runtime.current===handle){setExecutionError(cause instanceof Error?cause.message:"Test operation failed.");setPlaying(false);setWorkerLost(handle.isClosed());}
-    }finally{inFlight.current=false;setOperating(false);}
+    }finally{inFlight.current=false;if(runtime.current===handle)setOperating(false);}
   },[persist]);
   const retry=()=>{
     if(!launch||busy||operating)return;
@@ -163,7 +163,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
   const submit=(actor:TestActor,command:GameCommand)=>{if(!locked)void operate({type:"command",actor,command});};
   const seek=(node:number)=>{setPlaying(false);if(!busy&&!operating&&!workerLost)void operate({type:"seek",node});};
   const children=view?historyChildren(view.history):[],parent=view?.history.nodes[view.history.cursor-1]?.parent??0;
-  const actionList=view&&!locked?testActions(view.frame.match,viewer,view.frame.clock):[];
+  const actionList=view&&!locked?testActions(structuredClone(view.frame.match),viewer,view.frame.clock):[];
   const boardDraw=actionList.find(a=>a.command.type==="DRAW_TURN_CARD"),boardFlip=actionList.find(a=>a.command.type==="REVEAL_DAMAGE_FLIP");
   const isTieFlip=boardFlip?.label==="Flip tie-break card";
   const executeBoard=async(actor:TestActor,command:GameCommand)=>{if(!locked)await operate({type:"command",actor,command});};

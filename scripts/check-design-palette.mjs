@@ -24,6 +24,7 @@ const targets = [
   "components/card-editor/CardTestHandoff.module.css",
   "components/testing/TestingLauncher.module.css",
   "components/testing/ScenarioEditor.module.css",
+  "components/testing/TestExecution.module.css",
   "components/testing/TestingWorkspace.module.css",
   "components/profile/PlayerPreview.module.css",
   "components/routes/AchievementsScreen.module.css",
