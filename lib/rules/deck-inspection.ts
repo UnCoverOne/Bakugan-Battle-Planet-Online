@@ -373,7 +373,7 @@ export function enhanceDeckInspectionAbilities(
     for (const dependent of group.slice(1)) consumed.add(dependent.instruction);
   }
 
-  return abilities.map((ability) => ({
+  const enhanced = abilities.map((ability) => ({
     ...ability,
     instructions: ability.instructions.flatMap((instruction) => {
       if (instruction.id.endsWith(":enter-play")) return [instruction];
@@ -381,6 +381,20 @@ export function enhanceDeckInspectionAbilities(
       return [enhanceSearchInstruction(replacements.get(instruction) ?? instruction, card.effect)];
     }),
   })).filter((ability) => ability.instructions.length > 0);
+  // A dependent clause may have been classified as a spell before being
+  // merged into its owning trigger. Keep a distinct, inert card-entry
+  // instruction for permanents so playing the card cannot execute the trigger.
+  if (["Hero", "Evo", "Baku-Gear"].includes(card.type)
+    && enhanced.length > 0 && enhanced.every(ability => ability.kind === "triggered")) {
+    const trigger = enhanced[0].instructions[0];
+    const sourceText = trigger.sourceText.split(/[,;:]/, 1)[0]?.trim() || trigger.sourceText;
+    const effects: RuleAction[] = [{ kind: "sequence", effects: [] }];
+    enhanced.unshift({
+      id: `${card.catalogId}:spell`, kind: "spell",
+      instructions: [{ id: `${card.catalogId}:enter-play`, condition: { kind: "always" }, effects, actions: effects, choices: [], sourceText }],
+    });
+  }
+  return enhanced;
 }
 
 /** Deck inspection is a resolution-time operation, never an announce-time play choice. */

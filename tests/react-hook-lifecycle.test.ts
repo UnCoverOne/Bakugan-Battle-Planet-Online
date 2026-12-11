@@ -63,9 +63,9 @@ test("presentation events only run for adjacent same-game snapshots and hidden t
   assert.equal(presentationContinuity(previous, { ...previous, id: "match-2", version: 9 }), "discontinuous");
   assert.equal(presentationContinuity(previous, { ...previous, gameNumber: 2, version: 9 }), "discontinuous");
   const provider=readFileSync(new URL("../components/game-screen-v2/animation/core/useMotionRuntime.tsx",import.meta.url),"utf8");
-  assert.match(provider,/observePresentationEnvironment\(\(\)=>runtime\.cancelAll\(\)\)/);
+  assert.match(provider,/observePresentationEnvironment\(reason=>runtime\.cancelAll\(reason\)\)/);
   const environment=readFileSync(new URL("../components/game-screen-v2/animation/core/viewportStability.ts",import.meta.url),"utf8");
-  assert.match(environment,/document\.hidden\)cancel\(\)/);
+  assert.match(environment,/document\.hidden\)cancel\("Page hidden"\)/);
 });
 
 test("automatic action scheduling wakes on reconnect and visible-tab resume", () => {

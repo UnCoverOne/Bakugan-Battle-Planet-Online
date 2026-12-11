@@ -439,7 +439,9 @@ test("signed-in persistence never writes guest browser keys", () => {
   const provider = source("components/application/AppProvider.jsx");
   assert.match(provider, /const writeLocal = persistenceScope === "local"/);
   assert.match(provider, /blocked\.current \|\| !writeEnabled/);
-  assert.ok((provider.match(/writeEnabled: writeLocal/g) ?? []).length >= 20);
+  const storedHooks = provider.split("\n").filter(line => / = useStoredState\("bbp-/.test(line));
+  assert.ok(storedHooks.length > 0);
+  for (const hook of storedHooks) assert.match(hook, /writeEnabled: writeLocal/, hook);
   assert.match(provider, /setPersistenceScope\("cloud"\)/);
   assert.match(provider, /guestSnapshot\.current/);
   assert.match(provider, /applySnapshot\(guestSnapshot\.current, false\)/);
@@ -472,7 +474,7 @@ test("signed-in bootstrap survives auth-triggered dependency rerenders", () => {
   assert.doesNotMatch(provider, /user = authUser/);
   assert.match(provider, /AbortSignal\.timeout\(12_000\)/);
   assert.match(provider, /mounted\.current = true/);
-  assert.match(provider, /finally \{ if \(mounted\.current\) setAuthChecking\(false\); \}/);
+  assert.match(provider, /finally \{ if \(mounted\.current&&!sessionInvalidated\.current\) setAuthChecking\(false\); \}/);
   assert.doesNotMatch(provider, /return \(\) => \{ cancelled = true; \}/);
 });
 
@@ -503,7 +505,7 @@ test("session expiry and recovery logout retain unsynced account data", () => {
   assert.match(provider, /leaveAccountLocally\(error\.message\)/);
   assert.match(provider, /retainUnsynced/);
   assert.match(provider, /bbp-skipped-account-session-v1/);
-  assert.match(shell, /keep the unsynced account recovery copy/);
+  assert.match(shell, /Unsaved account data is retained for recovery where possible/);
 });
 
 

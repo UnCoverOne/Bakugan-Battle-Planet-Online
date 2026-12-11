@@ -255,7 +255,7 @@ test("redesigned profile keeps three metrics, visible achievement requirements a
   assert.match(shared,/achievement\.description/);
   assert.match(shared,/<DeckPreview/);
   assert.match(shared,/> Match Records /);
-  assert.match(shared,/>Leaderboards /);
+  assert.match(shared,/>Leaderboard /);
   assert.match(shared,/>Achievements /);
   assert.match(shared,/>Select Deck /);
   assert.match(owner,/dialog\.showModal\(\)/);

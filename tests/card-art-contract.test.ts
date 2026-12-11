@@ -91,23 +91,10 @@ test("large responsive card presentations avoid thumbnail upscaling and transfor
   );
 });
 
-test("deck-detail Flip cards are explicitly centered and copy badges straddle the art edge", () => {
-  const css = readFileSync(
-    new URL("../components/cards/CardArt.module.css", import.meta.url),
-    "utf8",
-  );
-
-  assert.match(
-    css,
-    /data-card-art-kind="flip"[\s\S]*?aria-label\$=" copies"[\s\S]*?>\s*img\.image[\s\S]*?position:\s*absolute;[\s\S]*?top:\s*50%;[\s\S]*?left:\s*50%;[\s\S]*?translate:\s*-50%\s+-50%;/,
-  );
-  assert.match(
-    css,
-    />\s*span\[aria-label\$=" copies"\][\s\S]*?left:\s*50%;[\s\S]*?right:\s*auto;[\s\S]*?bottom:\s*0;[\s\S]*?translate:\s*-50%\s+50%;/,
-  );
-  assert.match(css, /background:\s*rgba\(0,\s*0,\s*0,\s*\.72\);/);
-  assert.match(
-    css,
-    />\s*span\[aria-label\$=" copies"\][\s\S]*?height:\s*1\.5rem;[\s\S]*?min-height:\s*1\.5rem;[\s\S]*?padding:\s*0\s+\.55rem;[\s\S]*?border-radius:\s*\.3rem;/,
-  );
+test("deck-detail Flip cards are centered and quantities stay beneath readable artwork", () => {
+  const view = readFileSync(new URL("../components/routes/DeckDetailPresentation.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../components/routes/DeckDetail.module.css", import.meta.url), "utf8");
+  assert.match(view, /<\/button>\s*<div className=\{styles\.quantity\} aria-label=\{String\(quantity\) \+ " copies"\}>/);
+  assert.match(css, /\.quantity\{[^}]*text-align:center;[^}]*padding-top:5px/);
+  assert.doesNotMatch(css.match(/\.quantity\{[^}]*\}/)?.[0] ?? "", /position:absolute|translate:/);
 });

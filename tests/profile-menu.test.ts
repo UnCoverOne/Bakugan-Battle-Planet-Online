@@ -44,7 +44,7 @@ test("personal menu links to real routes, preserves access and uses server prese
   assert.match(menu,/roles\?\.includes\("administrator"\)/);
   assert.match(admin,/roles\.includes\("administrator"\)/);
   assert.match(menu,/import\("\.\/FeedbackReportsDialog"\)/);
-  assert.match(menu,/signedIn=\{Boolean\(authUser\)\}/);
+  assert.match(menu,/\{authUser\?<nav aria-label="Personal features"/);
   assert.match(menu,/void onLogout\(\)/);
   assert.match(app,/signOutAccount\(\{ retainUnsynced: true \}\)/);
   assert.match(menu,/snapshot\.selfPresence/);

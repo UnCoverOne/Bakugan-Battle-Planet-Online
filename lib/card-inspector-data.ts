@@ -101,6 +101,9 @@ export function inspectorDeveloperRulings(
   ).flatMap(candidate => [normalize(candidate.name), normalize(candidate.displayName)]));
   return DEVELOPER_RULINGS.filter(ruling => ruling.mentionedCards.some(value => {
     const name = normalize(value);
+    // Ruling 40 explicitly identifies the Battle Brawlers printing, not
+    // every later Evo that happens to share its printed name.
+    if (ruling.number === 40 && name === "pyrus titan dragonoid") return card.catalogId === "bb-270";
     return exact.has(name) && !ambiguousNames.has(name);
   }));
 }

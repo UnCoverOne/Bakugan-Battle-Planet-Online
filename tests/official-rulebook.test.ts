@@ -75,7 +75,7 @@ test("Glossary uses the shared Contents panel, frameless entries, and direct Rul
   const parentCss = read("components/routes/CompendiumScreen.module.css");
   const parent = read("components/routes/CompendiumScreen.tsx");
   const toolbar = read("components/routes/CompendiumToolbar.tsx");
-  assert.match(view, /<ContentsNavigation items=/);
+  assert.match(view, /<ContentsNavigation onNavigate=\{sidebarOpen \? onSidebarClose : undefined\} items=/);
   assert.match(view, /id: "glossary-icons", label: "Printed Icons"/);
   assert.match(view, /groups\.map\(\(\{ name, items \}\)/);
   assert.match(view, /<RuleLink title=\{symbol\.name\}/);
@@ -92,7 +92,7 @@ test("Glossary uses the shared Contents panel, frameless entries, and direct Rul
   assert.match(css, /grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,104px\),1fr\)\)/);
   assert.match(css, /\.iconHeading h3 \{ font-size:\.79rem/);
   assert.match(css, /\.iconArtwork \{ width:28px; height:28px; \}/);
-  assert.match(css, /border-bottom:1px solid var\(--bb-border-row\)/);
+  assert.match(css, /border-bottom:1px solid var\(--bb-border\)/);
 });
 
 test("Rules view retains the anchors that Glossary links target", () => {
@@ -171,7 +171,7 @@ test("Printed Icon headings stay on one line and every entry has equal four-line
   assert.match(css, /height:5\.6em; max-height:5\.6em;/);
   assert.match(css, /grid-auto-rows:1fr; align-items:stretch;/);
   assert.match(css, /\.iconEntry \{ height:100%; box-sizing:border-box; \}/);
-  assert.match(css, /border-bottom:1px solid var\(--bb-border-row\)/);
+  assert.match(css, /border-bottom:1px solid var\(--bb-border\)/);
 });
 
 test("mobile Contents selection closes the panel before section scrolling on every reference page", () => {

@@ -21,11 +21,11 @@ export function AppShell({ children }) {
   const {
     ready, authChecking, authUser, accountDataReady, authError, identityReloadRequired,
     retryCloudLoad, signOutAccount, accountPrompt, dismissAccountPrompt,
-    accountAccessMode, requestAccountAccess, closeAccountAccess, toast,
+    accountAccessMode, requestAccountAccess, closeAccountAccess, toast, storageHealth,
   } = useAppFields([
     "ready", "authChecking", "authUser", "accountDataReady", "authError", "identityReloadRequired",
     "retryCloudLoad", "signOutAccount", "accountPrompt", "dismissAccountPrompt",
-    "accountAccessMode", "requestAccountAccess", "closeAccountAccess", "toast",
+    "accountAccessMode", "requestAccountAccess", "closeAccountAccess", "toast", "storageHealth",
   ]);
   const [versionMismatch, setVersionMismatch] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
@@ -67,6 +67,7 @@ export function AppShell({ children }) {
         <a className="skip-link" href="#main-content">Skip to content</a>
         {!immersiveMatch && <SiteNavigation onLogout={logout} />}
         {!isOnline && <p role="status">Offline: network features are unavailable.</p>}
+        {!authUser && storageHealth.status === "error" && <p role="alert">Browser data could not be saved. {storageHealth.message} Export your data from Settings before leaving.</p>}
         <main id="main-content">{children}</main>
         {accountPrompt && !(pathname==="/play/match"&&accountPrompt==="match-complete") && !authUser && !isAccountRequiredPage(pathname) && <GuestAccountPrompt reason={accountPrompt}
           onLogin={() => requestAccountAccess("login", true)}

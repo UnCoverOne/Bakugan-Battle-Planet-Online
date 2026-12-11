@@ -26,7 +26,8 @@ test("Shared preview retains three vertically stacked portraits beside a feature
   assert.match(component, /function DeckPreview/);
   assert.match(component, /className=\{styles\.portraits\}/);
   assert.match(component, /Array\.from\(\{ length: 3 \}/);
-  assert.match(component, /const featured = deckLeadCard\(deck\)/);
+  assert.match(component, /const selected = deckLeadCard\(deck\)/);
+  assert.match(component, /preferredCardPrinting\(selected, deck\.printingPreferences\)/);
   assert.match(component, /className=\{styles\.featuredCard\}/);
   assert.match(css, /\.portraits\{display:grid;grid-template-rows:repeat\(3/);
   assert.equal((route.match(/<DeckGalleryBody/g) ?? []).length, 2);
@@ -66,7 +67,7 @@ test("Obsolete deck library selection styles are removed", async () => {
   assert.match(library, /\.filterPanel\{/);
 });
 
-test("below 500px the library artwork spans both deck details and footer", async () => {
+test("below 500px the library artwork remains above the management footer", async () => {
   const [library, gallery, personal, publicCards] = await Promise.all([
     read("components/routes/DeckLibrary.module.css"),
     read("components/routes/DeckGalleryCard.module.css"),
@@ -79,8 +80,8 @@ test("below 500px the library artwork spans both deck details and footer", async
   assert.match(library, /\.card\[data-deck-library-card\] \.cardMain\s*\{\s*display: contents/);
   assert.match(library, /\.card\[data-deck-library-card\] \.cardFooter\s*\{\s*grid-column: 2;\s*grid-row: 2/);
   assert.match(gallery, /:global\(\[data-deck-library-card\]\) \.body\s*\{\s*display: contents/);
-  assert.match(gallery, /:global\(\[data-deck-library-card\]\) \.previewLink\s*\{[\s\S]*?grid-column: 1;\s*grid-row: 1 \/ span 2/);
-  assert.match(gallery, /:global\(\[data-deck-library-card\]\) \.preview\s*\{[\s\S]*?height: 100%;\s*aspect-ratio: auto/);
+  assert.match(gallery, /:global\(\[data-deck-library-card\]\) \.previewLink\s*\{[\s\S]*?grid-column: 1;\s*grid-row: 1;/);
+  assert.match(gallery, /:global\(\[data-deck-library-card\]\) \.preview\s*\{[\s\S]*?height: auto;\s*aspect-ratio: 1\.16 \/ 1/);
   assert.match(gallery, /\.featuredCard img\{[^}]*object-fit:contain!important/);
   assert.match(gallery, /:global\(\[data-deck-library-card\]\) \.portrait img\s*\{[^}]*object-fit: cover !important/);
 });

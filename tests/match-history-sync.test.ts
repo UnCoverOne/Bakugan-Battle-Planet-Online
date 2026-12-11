@@ -269,12 +269,12 @@ test("all player surfaces use the same all-mode statistics and distinguish compe
 });
 
 test("all statistics surfaces share the same selector and homepage uses profile achievement persistence", () => {
-  const menu = source("components/application/AppShell.jsx");
+  const activity = source("components/routes/BattleActivityPanel.tsx");
   const dashboard = source("components/routes/BlankDashboardScreen.tsx");
   const ownProfile = source("components/routes/ProfileScreen.tsx");
   const publicProfile = source("lib/public-profile-server.ts");
-  for (const code of [menu, dashboard, ownProfile]) {
-    assert.match(code, /playerMatchSummary\(history, lifetimeStats, Boolean\(authUser\)\)/);
+  for (const code of [activity, ownProfile]) {
+    assert.match(code, /playerMatchSummary\(\s*history,\s*lifetimeStats,\s*Boolean\(authUser\),?\s*\)/);
   }
   assert.match(publicProfile, /playerMatchSummary\(history, lifetimeStats, true\)/);
   assert.match(dashboard, /achievementsForProfile\(decks, history, lifetimeStats, profile\)/);

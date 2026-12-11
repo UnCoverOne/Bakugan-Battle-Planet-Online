@@ -76,7 +76,7 @@ test("Rulings UI is a frameless summary-first reference with accessible source m
   assert.match(view, /View source Q&amp;A/);
   assert.match(view, /Match in source Q&amp;A/);
   assert.match(view, /role="dialog" aria-modal="true"/);
-  assert.match(view, /event.key === "Tab"/);
+  assert.match(view, /event.key !== "Tab"/);
   assert.match(view, /event.key === "Escape"/);
   assert.match(view, /if \(returnTo\?\.isConnected\) returnTo.focus\(\)/);
   assert.match(view, /data-source-match/);
