@@ -25,7 +25,7 @@ export function PrintedTextEditor({draft,rules,suggested,reviewedText,onChange,o
     <div className={styles.symbols} aria-label="Insert printed symbol">
       {symbols.map(symbol=><button type="button" className={styles.symbolButton} disabled={disabled} key={symbol.token} aria-label={"Insert "+symbol.name+" symbol"} title={symbol.name+" "+symbol.token} onMouseDown={event=>event.preventDefault()} onClick={()=>insert(symbol.token)}><GameSymbol token={symbol.token}/><span>{symbol.name}</span></button>)}
     </div>
-    <Field label="Printed effect"><textarea ref={input} rows={7} spellCheck={false} disabled={disabled} value={draft.effect} onChange={event=>onChange({effect:event.target.value})}/></Field>
+    <Field label="Printed effect"><textarea aria-label="Printed effect" ref={input} rows={7} spellCheck={false} disabled={disabled} value={draft.effect} onChange={event=>onChange({effect:event.target.value})}/></Field>
     <div className={styles.textPreview} aria-label="Rendered printed effect"><h4>Rendered text</h4>{draft.effect?<GameEffectText text={draft.effect}/>:<span className={styles.hint}>No printed effect.</span>}</div>
     <div className={styles.textPreview} aria-label="Printed syntax review"><h4>Printed syntax</h4>{printedTextSegments(draft.effect,diagnostics.recognized).map((part,i)=>part.kind==="text"?<span key={i}>{part.value}</span>:<mark key={i} data-unknown={part.kind==="unknown"}>{part.value}</mark>)}</div>
     <h4>Recognised mechanics</h4><div className={styles.chips}>{diagnostics.recognized.length?diagnostics.recognized.map(mechanic=><StatusChip key={mechanic} tone={diagnostics.missing.includes(mechanic)?"warning":"neutral"}>{mechanic}</StatusChip>):<span className={styles.hint}>No mechanics recognised.</span>}</div>
