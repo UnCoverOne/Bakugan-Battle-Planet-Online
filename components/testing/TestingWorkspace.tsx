@@ -57,7 +57,7 @@ function SessionWorkspace({accountId}:{accountId:string}){
     }).catch(cause=>{if(!controller.signal.aborted){setError(cause instanceof Error?cause.message:"Test session failed.");setBusy(false);}});
     return()=>controller.abort();
   },[accountId,launch]);
-  const retry=()=>{if(launch)setLaunch({...launch,expectedFingerprint:opening?.fingerprint??launch.expectedFingerprint,attempt:launch.attempt+1});};
+  const retry=()=>{if(launch&&!busy){setBusy(true);setLaunch({...launch,expectedFingerprint:opening?.fingerprint??launch.expectedFingerprint,attempt:launch.attempt+1});}};
   const restart=async()=>{
     if(!await confirmAction({title:"Start a new test?",consequence:"Replace the local test session. Live matches and Training are not affected.",confirmLabel:"New test"}))return;
     try{
@@ -76,7 +76,7 @@ function SessionWorkspace({accountId}:{accountId:string}){
       <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing"><LucideIcon name="arrow-left"/></Link>
       <h1>Standard match</h1>
       <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="Reset test opening" title="Reset test opening" onClick={retry}><LucideIcon name="refresh-cw"/></button>
-      <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="Switch player perspective" title="Switch player perspective" onClick={()=>setViewer(current=>current==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
+      <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="Switch player perspective" title={viewer==="test-a"?"Viewing Player A — switch to B":"Viewing Player B — switch to A"} aria-pressed={viewer==="test-b"} onClick={()=>setViewer(current=>current==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="New test" title="New test" onClick={()=>void restart()}><LucideIcon name="plus"/></button>
       <button type="button" className={styles.iconButton} disabled={busy} aria-label="Discard test" title="Discard test" onClick={()=>void discard()}><LucideIcon name="trash-2"/></button>
     </header>
@@ -85,7 +85,7 @@ function SessionWorkspace({accountId}:{accountId:string}){
       {busy&&<div className={styles.state}><LoadingScreen variant="section" label="Preparing test session…"/></div>}
       {!busy&&error&&<div className={styles.state}><SystemState variant="section" tone="error" title="Test unavailable" description={error} actions={<>{launch&&<button type="button" className="bb-button" onClick={retry}>Retry</button>}<button type="button" className="bb-button bb-button--primary" onClick={()=>void restart()}>New test</button></>}/></div>}
     </div>
-    <footer className={styles.footer}><span>Opening preview · Read-only</span>{opening&&<span className={styles.seed} title={opening.recipe.seed}>Seed {opening.recipe.seed.slice(0,8)}</span>}</footer>
+    <footer className={styles.footer}><span>Opening preview · Read-only</span>{opening&&<span className={styles.seed} title={opening.recipe.seed} aria-label={"Seed "+opening.recipe.seed}>Seed {opening.recipe.seed.slice(0,8)}</span>}</footer>
     {storageWarning&&<p className={styles.warning} role="status">{storageWarning}</p>}
   </section>;
 }

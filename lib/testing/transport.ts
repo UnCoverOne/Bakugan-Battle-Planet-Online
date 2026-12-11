@@ -33,7 +33,8 @@ export function openTestSession(factory:()=>TestWorkerPort,recipe:TestRecipe,sig
         try{
           const returned=validateTestRecipe(data.opening.recipe);
           if(returned.sessionId!==normalized.sessionId||returned.seed!==normalized.seed||data.opening.match?.phase!=="draw"
-            ||data.opening.match?.players.length!==2||!Number.isFinite(data.opening.clock)||!Number.isInteger(data.opening.commandCount)
+            ||data.opening.match?.players.length!==2||data.opening.match.players[0]?.id!=="test-a"||data.opening.match.players[1]?.id!=="test-b"
+            ||data.opening.match.placements.length!==12||!Number.isSafeInteger(data.opening.clock)||!Number.isSafeInteger(data.opening.commandCount)||data.opening.commandCount!==16
             ||!/^[a-f0-9]{16}$/.test(data.opening.fingerprint))throw new Error("Invalid test opening returned by worker.");
           settle(undefined,data.opening);
         }catch(cause){settle(cause instanceof Error?cause:new Error("Invalid test opening."));}

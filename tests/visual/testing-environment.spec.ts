@@ -26,8 +26,7 @@ test("administrator test opening is deterministic and independent on each viewpo
  const navigation=page.getByRole("navigation",{name:"Administrator sections"});
  await expect(navigation.getByRole("link")).toHaveCount(7,{timeout:30000});
  await expect(navigation.getByRole("link",{name:"Testing",exact:true})).toHaveAttribute("aria-current","page");
- const bounds=await navigation.getByRole("link").evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,width:r.width};}));
- expect(bounds.every(r=>r.width>0&&r.x>=0&&r.right<=page.viewportSize()!.width+1&&Math.abs(r.y-bounds[0].y)<1)).toBe(true);
+ await expect.poll(async()=>{const rects=await navigation.getByRole("link").evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,width:r.width};}));return rects.filter(r=>r.width<=0||r.x<0||r.right>page.viewportSize()!.width+1||Math.abs(r.y-rects[0].y)>=1);}).toEqual([]);
  const liveBefore=await page.evaluate(()=>[localStorage.getItem("bbp-active-match-v1"),localStorage.getItem("bbp-player-id")]);
  await page.getByRole("link",{name:"Open test",exact:true}).click();
  const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
@@ -36,13 +35,14 @@ test("administrator test opening is deterministic and independent on each viewpo
  await expect(board).toBeVisible({timeout:45000});
  await expect(session).toHaveAttribute("data-test-fingerprint",/^[0-9a-f]{16}$/);
  const fingerprint=await session.getAttribute("data-test-fingerprint"),id=await session.getAttribute("data-test-session");
- const rect=await board.boundingBox(),header=await workspace.locator("header").boundingBox(),footer=await workspace.locator("footer").boundingBox();
+ const rect=await board.boundingBox(),header=await workspace.locator(":scope > header").boundingBox(),footer=await workspace.locator(":scope > footer").boundingBox();
  expect(rect).not.toBeNull();expect(rect!.x).toBeGreaterThanOrEqual(-1);expect(rect!.x+rect!.width).toBeLessThanOrEqual(page.viewportSize()!.width+1);
  expect(rect!.y).toBeGreaterThanOrEqual(header!.y+header!.height-1);expect(rect!.y+rect!.height).toBeLessThanOrEqual(footer!.y+1);
  await expect(workspace.getByText("Opening preview · Read-only")).toBeVisible();
  await workspace.getByRole("button",{name:"Switch player perspective"}).click();
  await expect(session).toHaveAttribute("data-test-perspective","test-b");
  await workspace.getByRole("button",{name:"Reset test opening"}).click();
+ await expect(workspace.getByRole("button",{name:"Reset test opening"})).toBeEnabled({timeout:45000});
  await expect(board).toBeVisible({timeout:45000});
  await expect(session).toHaveAttribute("data-test-fingerprint",fingerprint!);
  await expect(session).toHaveAttribute("data-test-session",id!);

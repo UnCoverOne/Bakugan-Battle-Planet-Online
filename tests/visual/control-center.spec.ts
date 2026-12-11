@@ -7,8 +7,7 @@ test("authorized Control Center navigation stays in one row on wide and narrow s
  const labels=["Inbox","Decks","Ranked","Brawlers","Music","Testing","Audit"];
  for(const width of [320,390,768,1440]){
   await page.setViewportSize({width,height:900});
-  const rects=await nav.getByRole("link").evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,width:r.width};}));
-  expect(rects.every(r=>r.width>0&&r.x>=0&&r.right<=width+1&&Math.abs(r.y-rects[0].y)<1)).toBe(true);
+  await expect.poll(async()=>{const rects=await nav.getByRole("link").evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,width:r.width};}));return rects.filter(r=>r.width<=0||r.x<0||r.right>width+1||Math.abs(r.y-rects[0].y)>=1);}).toEqual([]);
   for(const label of labels)await expect(nav.getByRole("link",{name:label,exact:true})).toBeVisible();
  }
  const report=page.getByRole("button").filter({hasText:"Control Center fixture report"});

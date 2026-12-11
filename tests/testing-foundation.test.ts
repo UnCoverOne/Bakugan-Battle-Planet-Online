@@ -105,3 +105,14 @@ test("worker rejection, malformed response, construction failure, timeout and ca
  await assert.rejects(openTestSession(()=>{constructed=true;return cancelled.port;},recipe,controller.signal),/cancelled/);
  assert.equal(constructed,false);
 });
+
+
+test("worker decode and execution errors terminate the isolated worker",async()=>{
+ const decode=fakeWorker((_request,port)=>port.onmessageerror?.({} as MessageEvent));
+ await assert.rejects(openTestSession(()=>decode.port,recipe,new AbortController().signal,100),/could not be decoded/);
+ assert.equal(decode.terminated(),1);
+ let prevented=false;
+ const crash=fakeWorker((_request,port)=>port.onerror?.({message:"worker crashed",preventDefault(){prevented=true;}} as ErrorEvent));
+ await assert.rejects(openTestSession(()=>crash.port,recipe,new AbortController().signal,100),/worker crashed/);
+ assert.equal(crash.terminated(),1);assert.equal(prevented,true);
+});

@@ -13,3 +13,5 @@ The shared read-only ReplayBattlefield mounts GameScreen and existing presentati
 ## Verification
 
 Run npm run test:testing. The suite checks deterministic generation, reducer setup, independent clones, account-scoped recovery, malformed/stale records, worker success/failure/abort/timeout and the retirement boundary. Browser contracts exercise authenticated entry, desktop and mobile geometry, reset, perspective, recovery, old-route redirection and authorization. Existing Live, Training and Replay checks remain in CI.
+
+The seven-column Control Center navigation has explicit cascade precedence over the shared five-column Compendium grid; browser tests verify the actual rendered row at all viewport sizes. The first CI pass verified the unit suite, server denial at all four viewports, and existing focused gameplay/authoring suites; the authenticated browser contract exposed this grid specificity issue before launching the workspace.
