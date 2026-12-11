@@ -323,8 +323,9 @@ test("serialized Training Worker planning develops Energy instead of returning a
   assert.equal(response.error, undefined);
   assert.equal(response.command?.type, "ENERGIZE");
   if (response.command?.type === "ENERGIZE") {
-    assert.ok(response.command.cardId);
-    assert.ok(ai.hand.some((card) => card.id === response.command?.cardId));
+    const { cardId } = response.command;
+    assert.ok(cardId);
+    assert.ok(ai.hand.some((card) => card.id === cardId));
   }
 });
 
@@ -350,6 +351,7 @@ test("serialized Training Worker develops Energy over successive turns", () => {
     bot.energizedThisTurn = false;
     const serialized = JSON.parse(JSON.stringify(match)) as typeof match;
     const response = decideOpponentAiWorkerRequest({
+      type: "decide",
       requestId: 824282 + turn,
       match: serialized,
       playerId: ai.id,

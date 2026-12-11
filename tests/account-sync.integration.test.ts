@@ -166,7 +166,7 @@ async function drainLatest(
       const merged = resolveEntityConflicts(
         current,
         result.data,
-        result.conflicts ?? request.entities.map((entity) => entityKey(entity.type, entity.id)),
+        ("conflicts" in result ? result.conflicts : undefined) ?? request.entities.map((entity) => entityKey(entity.type, entity.id)),
       );
       Object.assign(current, merged);
       baseline = result.data;

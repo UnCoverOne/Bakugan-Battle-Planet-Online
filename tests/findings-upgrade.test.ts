@@ -133,6 +133,7 @@ test("undo retains an explicit irreversible-information flag from preparation th
     cardId: card.id,
     schema: {
       id: "irreversible-schema",
+      timing: "announce",
       sourceId: card.id,
       sourceName: card.name,
       controllerId: player.id,

@@ -178,6 +178,7 @@ test("resolution choices use their stored schema and locate the source in the ba
     cardId: source.id,
     schema: {
       id: "stored-schema",
+      timing: "resolve",
       sourceId: source.id,
       sourceName: source.name,
       controllerId: ai.id,

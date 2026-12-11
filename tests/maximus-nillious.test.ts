@@ -27,7 +27,8 @@ test("Maximus Nillious compiles its conditional global end-turn return", () => {
   const returnAction = endTurn.instructions
     .flatMap((instruction) => instruction.effects)
     .find((effect) => effect.kind === "move" && effect.verb === "return" && effect.object === "card");
-  assert.deepEqual(returnAction && {
+  assert.ok(returnAction?.kind === "move");
+  assert.deepEqual({
     subject: returnAction.subject,
     destination: returnAction.destination,
   }, {

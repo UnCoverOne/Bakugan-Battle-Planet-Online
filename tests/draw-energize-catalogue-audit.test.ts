@@ -198,7 +198,8 @@ for(const catalogId of ["ff-33", "av-39", "av-57", "ff-123"]) {
     const actions = ruleDefinitionForCard(source).abilities.flatMap((ability) => ability.instructions.flatMap((instruction) => instruction.actions));
     const energize = actions.filter((action) => action.kind === "energize" && action.source === "hand");
     assert.equal(energize.length, 1);
-    assert.equal(energize[0].enters, catalogId === "ff-123" ? "charged" : "uncharged");
+    assert.ok(energize[0]?.kind === "energize");
+  assert.equal(energize[0].enters, catalogId === "ff-123" ? "charged" : "uncharged");
   });
 }
 

@@ -268,7 +268,7 @@ test("Sync reveals only a qualifying hand card and replaces or gates its effect"
   assert.ok(syncField.options.some((option) => option.id === qualifying.id));
   assert.ok(!syncField.options.some((option) => option.id === tooCheap.id));
   const revealStartedAt = Date.now();
-  state = submitCardChoice(state, actor, { syncCardId: [qualifying.id] });
+  state = submitCardChoice(state, actor, { syncCardId: qualifying.id });
   assert.equal(totalPower(state, actor), before + 500, "the Sync branch replaces the base +200 B effect");
   const revealed = state.players.find((candidate) => candidate.id === actor)!.hand.find((card) => card.id === qualifying.id);
   assert.ok(revealed?.revealedToOpponentsUntil);
@@ -310,7 +310,7 @@ test("optional Sync can be declined without applying its bonus", () => {
   state = playCard(state, actor, syncCard.id);
   state = passWindow(state);
   assert.equal(state.pendingChoice?.schema.fields.find((field) => field.id === "syncCardId")?.minimum, 0);
-  state = submitCardChoice(state, actor, { syncCardId: [] });
+  state = submitCardChoice(state, actor, {});
   assert.equal(totalPower(state, actor), before + 200);
 });
 

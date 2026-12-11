@@ -163,7 +163,6 @@ test("normalization removes a completed Turn to Energy object stranded in the ba
   const player = played.players.find((candidate) => candidate.id === playerId)!;
   player.energyZone.push(pending.card);
   pending.status = "resolved";
-  pending.instructionIndex = 1;
   pending.cursor.instructionIndex = 1;
 
   normalizeRuleObjects(played);

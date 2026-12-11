@@ -57,7 +57,7 @@ test("achievement catalogue uses only the four current progression paths", () =>
     assert.ok(item.target > 0);
     assert.ok(item.name.trim());
     assert.ok(item.description.trim());
-    assert.ok(ACHIEVEMENT_CATEGORY_DETAILS[item.category].glyph);
+    assert.ok(ACHIEVEMENT_CATEGORY_DETAILS[item.category].description);
     assert.match(ACHIEVEMENT_CATEGORY_DETAILS[item.category].color, /^#[0-9a-f]{6}$/i);
   }
 });

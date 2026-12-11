@@ -1,3 +1,4 @@
+import { isRuleObject } from "../lib/rules/state";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CARD_BY_ID, CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
@@ -136,7 +137,7 @@ test("Pact of Darkness Sacrifice is a generic atomic alternative cost and free b
   assert.equal(next.players[0].energy, 0);
   assert.equal(next.players[0].hand.some((candidate) => candidate.id === fodder.id), false);
   assert.equal(next.players[0].discard.some((candidate) => candidate.id === fodder.id), true);
-  assert.equal(next.batch.some((object) => object.card.id === pact.id && object.rulesObjectVersion === 3), true);
+  assert.equal(next.batch.some((object) => object.card.id === pact.id && isRuleObject(object)), true);
   assert.equal(next.revealedFlip, undefined);
 });
 
@@ -230,7 +231,7 @@ test("Luck Aura's free play becomes a normal typed card play without paying the 
   next = playCard(next, first.id, played.id);
   assert.equal(next.players[0].hand.some((candidate) => candidate.id === played.id), false);
   const object = next.batch.find((candidate) => candidate.card.id === played.id);
-  assert.ok(object);
+  assert.ok(isRuleObject(object));
   assert.equal(object.rulesObjectVersion, 3);
   assert.equal(object.controllerId, first.id);
   assert.equal(next.players[0].cardsPlayedThisTurn, 1);
@@ -390,7 +391,7 @@ test("Wynton, Prank Master gives +1000 B to both Ventus and Aquos Bakugan only",
     .flatMap((ability) => ability.instructions)
     .flatMap((instruction) => instruction.effects)
     .find((effect) => effect.kind === "modify-stat" && effect.stat === "power");
-  assert.ok(power);
+  assert.ok(power?.kind === "modify-stat");
   assert.equal(power.scope, "all-friendly");
   assert.equal(power.duration, "while-source-active");
 });

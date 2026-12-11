@@ -78,6 +78,7 @@ test("guest storage sanitizes malformed legacy records before application code s
   assert.deepEqual(decks, []);
   assert.equal(history.length, 1);
   assert.equal(history[0].at, "1970-01-01T00:00:00.000Z");
+  assert.ok(history[0].log);
   assert.equal(history[0].log.length, 1);
   assert.equal(history[0].log[0].message, "");
   assert.equal(normalizeStoredMatch({ phase: "lobby", players: [] }), null);

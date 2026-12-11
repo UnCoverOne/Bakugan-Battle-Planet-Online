@@ -1100,7 +1100,7 @@ test("Group 7 Energize resolution follows each chooser without changing zone own
     controllerId: player.id,
     card: hyperdrive,
     ability: hyperdriveAbility,
-    kind: "spell",
+    kind: "card",
     sourceId: hyperdrive.id,
     choices: {},
   });
@@ -1183,7 +1183,7 @@ test("Group 9 scaling reads live stats, team factions, Heroes, and the chosen pl
       controllerId: player.id,
       card: source,
       ability,
-      kind: "spell",
+      kind: "card",
       sourceId: source.id,
       choices: {},
     }));
@@ -1244,7 +1244,7 @@ test("Group 9 scaling reads live stats, team factions, Heroes, and the chosen pl
     controllerId: ritePlayer.id,
     card: rite,
     ability: riteAbility,
-    kind: "spell",
+    kind: "card",
     sourceId: rite.id,
     choices: {},
   }));
