@@ -241,8 +241,8 @@ export function assembleEntitySnapshot(
       : "";
   const decks = rows
     .filter((row) => row.entity_type === "deck" && !row.deleted_at && row.data_json)
-    .map((row) => parse(row, null))
-    .filter(Boolean) as UserSnapshot["decks"];
+    .map((row) => parse<UserSnapshot["decks"][number] | null>(row, null))
+    .filter((deck): deck is UserSnapshot["decks"][number] => deck !== null);
   const deletedDecks = rows
     .filter((row) => row.entity_type === "deck" && Boolean(row.deleted_at))
     .map((row) => ({ id: row.entity_id, deletedAt: row.deleted_at! }));

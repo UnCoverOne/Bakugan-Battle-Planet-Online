@@ -101,7 +101,7 @@ export const CORE_SET_OPTIONS: readonly CardFilterOption[] = [
   { value: "Armored Alliance", label: "Armored Alliance" },
 ];
 
-const setNameByCode = new Map(Object.values(CARD_SET_INFO).map((set) => [set.code, set.name]));
+const setNameByCode = new Map<string, string>(Object.values(CARD_SET_INFO).map((set) => [set.code, set.name]));
 
 export function createEmptyCardFilters(
   initial: Partial<Record<CardFilterFacet, readonly string[]>> = {},
@@ -222,7 +222,7 @@ export function cardMatchesFilters(card: GameCard, filters: CardFilterState) {
 }
 
 export function coreMatchesFilters(core: Core, filters: CardFilterState) {
-  const printingSets = new Set([
+  const printingSets = new Set<string>([
     core.set ?? "Battle Brawlers",
     ...(core.printings ?? []).map((printing) => printing.set),
   ]);

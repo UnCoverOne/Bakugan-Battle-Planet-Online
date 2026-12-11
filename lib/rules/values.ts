@@ -330,9 +330,9 @@ export function evaluateNumberValue(state: MatchState, value: NumberValue, conte
       }
       return finite(context.previousResult?.amount ?? 0);
     }
-    case "sum": return finite(value.terms.reduce((sum, term) => sum + evaluateNumberValue(state, term, context), 0));
+    case "sum": return finite(value.terms.reduce<number>((sum, term) => sum + evaluateNumberValue(state, term, context), 0));
     case "subtract": return finite(evaluateNumberValue(state, value.left, context) - evaluateNumberValue(state, value.right, context));
-    case "product": return finite(value.factors.reduce((product, factor) => product * evaluateNumberValue(state, factor, context), 1));
+    case "product": return finite(value.factors.reduce<number>((product, factor) => product * evaluateNumberValue(state, factor, context), 1));
     case "divide": {
       const denominator = evaluateNumberValue(state, value.denominator, context);
       return denominator === 0 ? 0 : finite(evaluateNumberValue(state, value.numerator, context) / denominator);

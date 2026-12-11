@@ -112,11 +112,11 @@ export async function publicBrawlerProfile(
   const completedAchievementIds = new Set(
     achievements.filter((item) => item.unlocked).map((item) => item.id),
   );
-  const titleRequirement = assignments.titles[profile.titleId] ?? null;
+  const titleRequirement = profile.titleId ? assignments.titles[profile.titleId] ?? null : null;
   if (titleRequirement && !completedAchievementIds.has(titleRequirement)) {
     profile.titleId = PROFILE_TITLES[0].id;
   }
-  const coverRequirement = assignments.covers[profile.coverId] ?? null;
+  const coverRequirement = profile.coverId ? assignments.covers[profile.coverId] ?? null : null;
   if (coverRequirement && !completedAchievementIds.has(coverRequirement)) {
     profile.coverId = PROFILE_COVERS[0].id;
   }

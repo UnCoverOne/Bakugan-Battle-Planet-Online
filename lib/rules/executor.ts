@@ -19,12 +19,12 @@ export type RuleExecutionContext = {
   afterInstruction?(instruction: RuleInstruction, instructionIndex: number): "continue" | "suspend";
 };
 
-function nestedInstruction(parent: RuleInstruction, condition: RuleInstruction["condition"], effects: RuleAction[]): RuleInstruction {
+function nestedInstruction(parent: RuleInstruction, condition: RuleInstruction["condition"], effects: RuleInstruction["effects"]): RuleInstruction {
   return {
     ...parent,
     id: `${parent.id}:branch`,
     condition,
-    effects: effects.filter((effect): effect is RuleInstruction["effects"][number] => effect.kind !== "choice"),
+    effects,
     actions: effects,
     choices: [],
   };
@@ -107,8 +107,9 @@ export function executeRuleProgram(
 ) {
   for (let instructionIndex = startInstruction; instructionIndex < program.instructions.length; instructionIndex += 1) {
     const instruction = program.instructions[instructionIndex];
-    const selectionCondition = instruction.condition.kind === "selection-made"
-      && instruction.choices.some((choice) => choice.id === instruction.condition.choiceId);
+    const condition = instruction.condition;
+    const selectionCondition = condition.kind === "selection-made"
+      && instruction.choices.some((choice) => choice.id === condition.choiceId);
     const traceInstruction = (outcome: "completed" | "skipped" | "waiting", reason?: string) => traceEngine(() => ({
       kind: "instruction", label: instruction.id, outcome,
       detail: { ...context.traceSource, instructionIndex, condition: instruction.condition.kind, reason },

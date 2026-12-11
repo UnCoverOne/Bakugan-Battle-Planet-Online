@@ -38,8 +38,8 @@ export function CompendiumSidebar({ label, open, desktopVisible, onClose, childr
     window.addEventListener("keydown", onKey);
     return () => { document.body.style.overflow = oldOverflow; window.removeEventListener("keydown", onKey); };
   }, [open, mobile, onClose]);
-  const Element = as;
-  return <Element ref={panelRef as never} id={COMPENDIUM_SIDEBAR_ID} className={`${styles.panel} ${className}`} data-compendium-sidebar
+  const PanelElement = as;
+  return <PanelElement ref={panelRef as never} id={COMPENDIUM_SIDEBAR_ID} className={`${styles.panel} ${className}`} data-compendium-sidebar
     data-open={open} data-desktop-visible={desktopVisible} aria-label={label}
     aria-hidden={mobile ? !open : !desktopVisible}
     inert={!desktopVisible && !open ? true : undefined}
@@ -58,5 +58,5 @@ export function CompendiumSidebar({ label, open, desktopVisible, onClose, childr
     {onClear && <div className={styles.clearRow}><span>{activeCount} active {activeCount === 1 ? "filter" : "filters"}</span><button type="button" onClick={onClear} disabled={activeCount === 0}>Clear all</button></div>}
     <div className={styles.body}>{children}</div>
     {footer && <div className={styles.footer}>{footer}</div>}
-  </Element>;
+  </PanelElement>;
 }

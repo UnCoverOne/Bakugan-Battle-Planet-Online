@@ -345,8 +345,8 @@ function missOptions(
     .filter((candidate) => candidate.lateral > profile.geometry.laneHalfWidth * 0.35)
     .sort((a, b) => Math.abs(a.lateral) - Math.abs(b.lateral) || a.placement.order - b.placement.order)[0]?.placement;
   return [
-    { result: "miss-closed", weight: profile.missWeights.closed },
-    { result: "open-no-core", weight: profile.missWeights.openNoCore },
+    { result: "miss-closed" as const, weight: profile.missWeights.closed },
+    { result: "open-no-core" as const, weight: profile.missWeights.openNoCore },
     ...(undershoot ? [{ result: "undershoot" as const, weight: profile.missWeights.undershoot, placement: undershoot }] : []),
     ...(overshoot ? [{ result: "overshoot" as const, weight: profile.missWeights.overshoot, placement: overshoot }] : []),
     ...(left ? [{ result: "skew-left" as const, weight: profile.missWeights.skewLeft, placement: left }] : []),

@@ -694,3 +694,18 @@ test("Empower cards compile their non-Flip plays, attacks, replacement wording, 
   assert.equal(discount.costScope, "empower");
   assert.equal(discount.duration, "next-card");
 });
+
+
+test("all-bakugan choices target both teams and respect explicit ownership and open-state restrictions", () => {
+  const match = stateWithPlayers();
+  const card = CARDS.find(candidate => candidate.type === "Action");
+  assert.ok(card);
+  const spec: ChoiceSpec = { id: "targetBakuganId", timing: "resolve", selector: "all-bakugan", label: "Choose a Bakugan", chooser: "controller", minimum: 1, maximum: 1 };
+  const all = buildChoiceSchemaFromSpecs(match, "first", card, [spec], "resolve").fields[0];
+  assert.equal(all.kind, "bakugan");
+  assert.deepEqual(all.options.map(option => option.id).sort(), match.players.flatMap(player => player.bakugan.map(bakugan => bakugan.id)).sort());
+  match.players[1].bakugan[0].open = true;
+  const filtered = buildChoiceSchemaFromSpecs(match, "first", card, [{ ...spec, owner: "opponent", openState: "open" }], "resolve").fields[0];
+  assert.equal(filtered.kind, "bakugan");
+  assert.deepEqual(filtered.options.map(option => option.id), match.players[1].bakugan.filter(bakugan => bakugan.open).map(bakugan => bakugan.id));
+});

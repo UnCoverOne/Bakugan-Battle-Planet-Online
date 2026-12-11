@@ -9,6 +9,7 @@ import { evaluateNumberValue, type NumberValue } from "./values";
 import { bakuganHasFaction, effectiveCardFactions } from "./derived-characteristics";
 import { hasActiveRulePermission } from "./permissions";
 import { cardHasMechanic } from "./baku-gear";
+import { isRuleObject } from "./state";
 
 /** A Flip Hero has both of its printed card types for rules that name Hero or Flip. */
 export function cardTypeMatches(actual: GameCard["type"], required: GameCard["type"]) {
@@ -246,7 +247,7 @@ function optionsFor(
       }, chooserId, priorChoices).map((owner) => owner.id));
       return match.batch
         .filter((object) => owners.has(object.controllerId))
-        .filter((object) => !object.negated && object.status !== "negated" && object.status !== "resolved")
+        .filter((object) => !object.negated && (!isRuleObject(object) || (object.status !== "negated" && object.status !== "resolved")))
         .filter((object) => !spec.objectKinds?.length || spec.objectKinds.includes(object.kind))
         .filter((object) => cardMatchesSpec(object.card, spec))
         .map((object) => option(
@@ -274,7 +275,8 @@ function optionsFor(
     case "active-friendly":
     case "active-enemy":
     case "all-friendly":
-    case "all-enemy": {
+    case "all-enemy":
+    case "all-bakugan": {
       const evoSourceChoice = card.type === "Evo"
         && (spec.id === "sourceBakuganId" || spec.label === "Choose the matching Character");
       const owners = spec.selector === "active-enemy" || spec.selector === "all-enemy"
@@ -418,7 +420,7 @@ function optionsFor(
 function kindFor(spec: ChoiceSpec): ChoiceKind {
   if (spec.selector === "batch-object") return "batch-object";
   if (spec.selector === "discarded-card-this-turn") return "discard-pile-cards";
-  if (["chosen-bakugan", "active-friendly", "active-enemy", "all-friendly", "all-enemy"].includes(spec.selector)) return "bakugan";
+  if (["chosen-bakugan", "active-friendly", "active-enemy", "all-friendly", "all-enemy", "all-bakugan"].includes(spec.selector)) return "bakugan";
   if (spec.selector === "player" || spec.selector === "controller" || spec.selector === "opponent") return "player";
   if (spec.selector === "hero") return "hero";
   if (spec.selector === "evo") return "evo";

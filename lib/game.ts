@@ -4265,8 +4265,9 @@ function stageResolutionInstructionChoice(
     ? schema.fields.find((field) => field.id === stopWhenEmpty)
     : undefined;
   if (repeatField && repeatField.options.length === 0) return skip("No repeat selections available");
-  const selectionField = instruction.condition.kind === "selection-made"
-    ? schema.fields.find((field) => field.id === instruction.condition.choiceId)
+  const selectionCondition = instruction.condition;
+  const selectionField = selectionCondition.kind === "selection-made"
+    ? schema.fields.find((field) => field.id === selectionCondition.choiceId)
     : undefined;
   if (selectionField && selectionField.options.length === 0) return skip("No selections available for the condition");
   // A replacement-style Sync instruction can contain a non-Sync fallback
@@ -5162,7 +5163,7 @@ export const redactForPlayer = (input: MatchState, playerId: string) => {
     (state.pendingChoice.pendingEffectId && startTriggerIds.has(state.pendingChoice.pendingEffectId))
     || startTriggerCardIds.has(state.pendingChoice.cardId)
   );
-  if (pendingStartTrigger && state.pendingChoice?.controllerId !== playerId) {
+  if (pendingStartTrigger && state.pendingChoice && state.pendingChoice.controllerId !== playerId) {
     state.pendingChoice.cardId = "hidden-start-of-game";
     state.pendingChoice.schema.sourceId = "hidden-start-of-game";
     state.pendingChoice.schema.sourceName = "Hidden start-of-game effect";

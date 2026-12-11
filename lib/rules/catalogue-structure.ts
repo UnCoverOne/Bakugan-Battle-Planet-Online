@@ -308,7 +308,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
           : [clause];
       })
     : [""];
-  const instructions = clauses.map((clause, index) => {
+  const instructions = clauses.map<RuleInstruction>((clause, index) => {
     const condition = conditionFor(clause);
     const effectText = clause.replace(
       /^Trifecta:\s*If your Bakugan have three or more BakuCores? (?:attached|attaced) to them\s*[,;:]\s*/i,
