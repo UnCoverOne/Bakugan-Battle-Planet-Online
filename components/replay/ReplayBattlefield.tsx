@@ -16,6 +16,7 @@ import { TurnProgressTracker } from "../game-screen-v2/TurnProgressTracker";
 import {useCorePlacement} from "../game-screen-v2/useCorePlacement";
 import {useBakuCorePresentation} from "../game-screen-v2/BakuCorePresentation";
 
+type TestSnapshotInput={onDraw?:()=>Promise<void>;onTapEnergy?:(id:string)=>Promise<void>;onFlipDamage?:()=>void;onFlipTieBreak?:()=>void;onHandSelect:(id:string)=>void;selectedCardId:string};
 type ReplayBattlefieldProps = {
   match: MatchState;
   playerId?: string;
@@ -28,6 +29,7 @@ type ReplayBattlefieldProps = {
   snapshotLabel?:string;
   containerLayout?:boolean;
   authoredCheckpoint?:boolean;
+  testInput?:TestSnapshotInput;
 };
 
 /**
@@ -47,6 +49,7 @@ export function ReplayBattlefield({
   snapshotLabel,
   containerLayout=false,
   authoredCheckpoint=false,
+  testInput,
 }: ReplayBattlefieldProps) {
   return (
     <GameplayAnimationProvider key={`${match.id}:snapshot:${playerId??""}:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange}>
@@ -57,13 +60,13 @@ export function ReplayBattlefield({
      
      
     >
-      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} snapshotLabel={snapshotLabel} containerLayout={containerLayout} authoredCheckpoint={authoredCheckpoint}/>
+      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} snapshotLabel={snapshotLabel} containerLayout={containerLayout} authoredCheckpoint={authoredCheckpoint} testInput={testInput} observedAt={observedAt}/>
     </BakuCorePresentationProvider>
     </GameplayAnimationProvider>
   );
 }
 
-function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLayout,authoredCheckpoint}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"snapshotLabel"|"containerLayout"|"authoredCheckpoint">){
+function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLayout,authoredCheckpoint,testInput,observedAt}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"snapshotLabel"|"containerLayout"|"authoredCheckpoint"|"testInput"|"observedAt">){
   const {rollPresentationPending}=useBakuCorePresentation();
   const damage=useDamagePresentation(match,playerId);
   const placement=useCorePlacement(match,playerId,{enabled:false,readOnly:true});
@@ -76,6 +79,11 @@ function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLa
         playerId={playerId}
         presentationMode="replay"
         containerLayout={containerLayout}
+        logicalClock={testInput?Math.max(observedAt,match.drawReadyAt??observedAt):undefined}
+        onDrawCard={testInput?.onDraw}
+        onTapEnergyCard={testInput?.onTapEnergy}
+        onFlipDamage={testInput?.onFlipDamage}
+        onFlipTieBreak={testInput?.onFlipTieBreak}
       />
       <TurnProgressTracker match={match} mode="replay" snapshotLabel={snapshotLabel}/>
       <PhaseTransitionLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>
@@ -87,7 +95,7 @@ function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLa
         placement={placement}
         portalRoot={portalRoot}
       />
-      {match.phase!=="startingPlayer"&&!placementActive&&<CardHandLayer match={match} playerId={playerId} revealOpponentCards />}
+      {match.phase!=="startingPlayer"&&!placementActive&&<CardHandLayer match={match} playerId={playerId} revealOpponentCards allowSnapshotSelection={Boolean(testInput)} onCardSelect={testInput?.onHandSelect} onDiscardCardSelect={testInput?()=>testInput.onHandSelect(""):undefined} selectedCardId={testInput?.selectedCardId}/>}
       <CoinFlipLayer match={match} playerId={playerId} mode="replay"
        />
       <TieBreakLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>

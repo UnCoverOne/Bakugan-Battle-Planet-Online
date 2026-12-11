@@ -377,6 +377,7 @@ export function CardHandLayer({
   selectedCardId = "",
   selectedDiscardCardIds = [],
   revealOpponentCards = false,
+  allowSnapshotSelection=false,
   dragEnabled = false,
   interactionLocked=false,
   onCardSelect,
@@ -388,6 +389,7 @@ export function CardHandLayer({
   selectedCardId?: string;
   selectedDiscardCardIds?: readonly string[];
   revealOpponentCards?: boolean;
+  allowSnapshotSelection?:boolean;
   dragEnabled?: boolean;
   interactionLocked?:boolean;
   onCardSelect?: (cardId: string) => void;
@@ -413,7 +415,7 @@ export function CardHandLayer({
   }, [opponentCards, revealOpponentHand, revealClock]);
   const playerBounds = useHandViewportBounds("player", cards.length);
   const opponentBounds = useHandViewportBounds("opponent", opponentCardCount);
-  const effectiveActionMode = revealOpponentCards?null:resolvedHandActionMode(match, playerId, actionMode);
+  const effectiveActionMode = revealOpponentCards&&!allowSnapshotSelection?null:resolvedHandActionMode(match, playerId, actionMode);
   if (!cards.length && !opponentCardCount) return null;
 
   return (
@@ -433,7 +435,7 @@ export function CardHandLayer({
         playerId={playerId}
         actionMode={effectiveActionMode}
         dragEnabled={dragEnabled&&!revealOpponentCards&&!interactionLocked}
-        selectionLocked={interactionLocked||revealOpponentCards}
+        selectionLocked={interactionLocked||revealOpponentCards&&!allowSnapshotSelection}
         selectedCardId={selectedCardId}
         selectedDiscardCardIds={selectedDiscardCardIds}
         onCardSelect={onCardSelect}

@@ -61,7 +61,8 @@ export function testActions(match:MatchState,actor:"test-a"|"test-b",clock:numbe
  if(match.pendingEffectPlay&&match.pendingEffectPlay.controllerId!==actor)return actions;
  for(const c of playableHandCards(match,actor))add(c.displayName,{type:"PREPARE_CARD_PLAY",cardId:c.id,choices:{}},"Play from hand",c.id);
  for(const c of playableDiscardCards(match,actor))add(c.displayName,{type:"PREPARE_CARD_PLAY",cardId:c.id,choices:{}},"Play from discard",c.id);
- for(const c of p.energyZone)if(energyCardCanTap(structuredClone(match),actor,c.id))add(c.displayName,{type:"TAP_ENERGY_CARD",cardId:c.id},"Uncharge Energy",c.id);
+ const energySnapshot=structuredClone(match);
+ for(const c of p.energyZone)if(energyCardCanTap(energySnapshot,actor,c.id))add(c.displayName,{type:"TAP_ENERGY_CARD",cardId:c.id},"Uncharge Energy",c.id);
  if(playerCanActivateIntrinsicReroll(match,actor))add("Reroll",{type:"ACTIVATE_REROLL"});
  if(match.priority===actor&&isPriorityWindow(match)&&!match.pendingReroll&&!match.pendingEffectPlay)for(const b of p.bakugan)for(const requirement of fusionActivationRequirements(match,actor,b.id).filter(r=>r.legal))add(b.name+" · "+requirement.label,{type:"ACTIVATE_FUSION",bakuganId:b.id,requirement:requirement.id},"Fusion");
  const pass=match.pendingEffectPlay?match.pendingEffectPlay.controllerId===actor&&match.pendingEffectPlay.optional:match.priority===actor&&(isPriorityWindow(match)||(match.phase==="draw"&&match.turn===1&&match.batch.length>0)||(match.phase==="energize"&&match.players.every(p=>p.energizedThisTurn)&&match.batch.length>0)||(match.phase==="reset"&&match.batch.length>0));

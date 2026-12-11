@@ -1,4 +1,4 @@
-.workspace{--replay-header-height:calc(44px + env(safe-area-inset-top,0px));--replay-footer-height:calc(24px + env(safe-area-inset-bottom,0px));--replay-progression-height:62px;position:fixed;inset:0;z-index:12000;isolation:isolate;overflow:hidden;background:var(--bb-page);color:var(--bb-text)}
+.workspace{--replay-header-height:calc(44px + env(safe-area-inset-top,0px));--replay-footer-height:calc(44px + env(safe-area-inset-bottom,0px));--replay-progression-height:62px;position:fixed;inset:0;z-index:12000;isolation:isolate;overflow:hidden;background:var(--bb-page);color:var(--bb-text)}
 .header{position:absolute;inset:0 0 auto;z-index:30000;display:flex;align-items:center;min-height:var(--replay-header-height);padding:env(safe-area-inset-top,0px) max(0px,env(safe-area-inset-right,0px)) 0 max(0px,env(safe-area-inset-left,0px));background:var(--bb-nav);border-bottom:1px solid var(--bb-border);box-sizing:border-box}
 .header h1{flex:1;min-width:0;margin:0;padding:0 4px;font:600 1rem/1.1 var(--bb-font-interface);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
@@ -18,3 +18,7 @@
 @media(max-width:760px){.workspace[data-setup-open=true] .board{visibility:hidden}.workspace[data-setup-open=true] .header h1{font-size:.85rem}.header .iconButton{flex-basis:40px;width:40px}.header h1{font-size:.85rem}}
 
 .workspace [data-batch-presentation=true]{position:absolute}.workspace [data-brawl-scoreboard=true]{position:absolute;top:calc(var(--replay-header-height) + 6px);bottom:calc(var(--replay-footer-height) + 6px)}
+
+.executionControls{display:flex;align-items:center;gap:0;flex:none}.executionControls .iconButton{width:36px;height:40px;flex-basis:36px}.executionControls select{font:inherit;color:var(--bb-text);background:var(--bb-page);border:0;height:36px;max-width:62px;padding:3px}.executionControls button[aria-expanded=true]{background:var(--bb-panel);color:var(--bb-focus)}.executionStatus{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.footer .seed{margin-left:auto}
+@media(min-width:1101px){.workspace[data-execution-open=true] .board{left:350px}.workspace[data-execution-open=true] .warning{left:350px}}
+@media(max-width:760px){.footer{justify-content:space-between;gap:2px}.footer .seed{display:none}.executionControls .iconButton{width:36px;flex-basis:36px}.executionControls select{max-width:50px}.executionStatus{font-size:.72rem}.footer .bb-button{font-size:.72rem}}

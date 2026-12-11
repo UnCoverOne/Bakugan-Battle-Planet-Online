@@ -38,7 +38,7 @@ test("administrator test opening is deterministic and independent on each viewpo
  const rect=await board.boundingBox(),header=await workspace.locator(":scope > header").boundingBox(),footer=await workspace.locator(":scope > footer").boundingBox();
  expect(rect).not.toBeNull();expect(rect!.x).toBeGreaterThanOrEqual(-1);expect(rect!.x+rect!.width).toBeLessThanOrEqual(page.viewportSize()!.width+1);
  expect(rect!.y).toBeGreaterThanOrEqual(header!.y+header!.height-1);expect(rect!.y+rect!.height).toBeLessThanOrEqual(footer!.y+1);
- await expect(workspace.getByText("Opening preview · Read-only")).toBeVisible();
+ await expect(workspace.getByText("Step 0 / 0 · A",{exact:true})).toBeVisible();
  await workspace.getByRole("button",{name:"Switch player perspective"}).click();
  await expect(session).toHaveAttribute("data-test-perspective","test-b");
  await workspace.getByRole("button",{name:"Reset test opening"}).click();

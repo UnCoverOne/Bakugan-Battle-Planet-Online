@@ -734,6 +734,7 @@ export function GameScreen({
   playerId,
   presentationMode = "live",
   containerLayout = false,
+  logicalClock,
   playmatId,
   placementMode,
   damage,
@@ -751,6 +752,7 @@ export function GameScreen({
   playerId?: string;
   presentationMode?: "live" | "replay";
   containerLayout?: boolean;
+  logicalClock?:number;
   playmatId?: string;
   placementMode?: "initial"|"return"|null;
   damage?:DamagePresentation|null;
@@ -805,7 +807,7 @@ export function GameScreen({
   const drawAvailable = Boolean(
     onDrawCard
     && !drawPending
-    && playerCanDrawTurnCard(match, localPlayerId, drawClock),
+    && playerCanDrawTurnCard(match, localPlayerId, logicalClock??drawClock),
   );
   const resolvedCounts: GameScreenZoneCounts = match
     ? {
@@ -875,7 +877,7 @@ export function GameScreen({
   }, [match?.version, openDiscardOwner, zoneState]);
 
   const drawFromDeck = async () => {
-    if (!onDrawCard || drawPending || !playerCanDrawTurnCard(match, localPlayerId, Date.now())) return;
+    if (!onDrawCard || drawPending || !playerCanDrawTurnCard(match, localPlayerId, logicalClock??Date.now())) return;
     setDrawPending(true);
     setDrawError("");
     try {
