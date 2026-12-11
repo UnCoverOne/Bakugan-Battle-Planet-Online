@@ -24,8 +24,8 @@ function CardPicker({value,onChange,filter,label="Choose card"}:{value:string;on
  return <div className={styles.picker}><input type="search" aria-label="Search catalogue" placeholder="Search catalogue" value={query} onChange={e=>setQuery(e.target.value)}/>
  <select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}><option value="">Select card</option>{value&&!choices.some(c=>c.catalogId===value)&&<option value={value}>{cardName(value)} · {value}</option>}{choices.map(c=><option key={c.catalogId} value={c.catalogId}>{c.displayName} · {c.catalogId}</option>)}</select></div>;
 }
-export function ScenarioEditor({value,seed,busy,error,onChange,onSeed,onApply,onClose}:{value:ScenarioConfig;seed:string;busy:boolean;error:string;onChange:(v:ScenarioConfig)=>void;onSeed:(s:string)=>void;onApply:()=>void;onClose:()=>void}){
- const [section,setSection]=useState<Section>("Match"),[seat,setSeat]=useState<Seat>("A"),[zone,setZone]=useState<ScenarioZone>("hand"),[index,setIndex]=useState(0),[slot,setSlot]=useState(0),[moveTo,setMoveTo]=useState<ScenarioZone>("deck"),[replacement,setReplacement]=useState(""),[attachFrom,setAttachFrom]=useState(""),[batchSeat,setBatchSeat]=useState<Seat>("A"),[batchIndex,setBatchIndex]=useState(""),[localError,setLocalError]=useState("");
+export function ScenarioEditor({value,seed,busy,dirty,error,onChange,onSeed,onApply,onRevert,onClose}:{value:ScenarioConfig;seed:string;busy:boolean;dirty:boolean;error:string;onChange:(v:ScenarioConfig)=>void;onSeed:(s:string)=>void;onApply:()=>void;onRevert:()=>void;onClose:()=>void}){
+ const [section,setSection]=useState<Section>("Match"),[seat,setSeat]=useState<Seat>("A"),[zone,setZone]=useState<ScenarioZone>("hand"),[index,setIndex]=useState(0),[slot,setSlot]=useState(0),[moveTo,setMoveTo]=useState<ScenarioZone>("deck"),[replacement,setReplacement]=useState(""),[attachFrom,setAttachFrom]=useState(""),[batchSeat,setBatchSeat]=useState<Seat>("A"),[batchIndex,setBatchIndex]=useState(""),[localError,setLocalError]=useState(""),[coreIndex,setCoreIndex]=useState(0);
  const first=useRef<HTMLButtonElement>(null);
  useEffect(()=>{first.current?.focus();},[]);
  const p=value.players[seat],b=p.bakugan[slot],cards=p.zones[zone],selected=Math.min(index,Math.max(0,cards.length-1)),card=cards[selected]?CARD_BY_ID.get(cards[selected]):undefined;
@@ -83,11 +83,14 @@ export function ScenarioEditor({value,seed,busy,error,onChange,onSeed,onApply,on
     <button type="button" className="bb-button" disabled={!attachFrom} onClick={()=>{const [z,i]=attachFrom.split(":") as [ScenarioZone,string];const at=Number(i),id=p.zones[z][at],kind=CARD_BY_ID.get(id)?.type==="Evo"?"evo":"gear";if(!id)return;player(n=>{n.zones[z].splice(at,1);if(z==="energy")n.uncharged=n.uncharged.filter(x=>x!==at).map(x=>x>at?x-1:x);n.bakugan[slot][kind].push(id);},true);setAttachFrom("");}}>Attach</button>
    </>}
    {section==="Hide Matrix"&&<>
+    <p className={styles.hint}>Select a Core, then choose its cell. Occupied cells swap positions.</p>
+    <div className={styles.matrix} role="group" aria-label="Hide Matrix cells">{HEX_CELLS.map(cell=>{const occupied=value.placements.findIndex(p=>p.cell===cell.id);return <button key={cell.id} type="button" className={styles.hex} style={{left:(50+(cell.q+cell.r/2)*8.2)+"%",top:(50+cell.r*8.6)+"%"}} aria-label={cell.id+(occupied<0?", empty":", Core "+(occupied+1))} aria-pressed={occupied===coreIndex} data-occupied={occupied>=0||undefined} onClick={()=>change(n=>{const old=n.placements[coreIndex].cell;if(occupied>=0)n.placements[occupied].cell=old;n.placements[coreIndex].cell=cell.id;})}>{occupied<0?"":occupied+1}</button>;})}</div>
+    <Row label="Edit Core"><select aria-label="Select Core to position" value={coreIndex} onChange={e=>setCoreIndex(Number(e.target.value))}>{value.placements.map((p,i)=><option key={i} value={i}>{i+1} · {p.seat} {p.core+1}</option>)}</select></Row>
     <p className={styles.hint}>Placement order must start at the centre and remain connected.</p>
     {value.placements.map((item,i)=><div className={styles.core} key={item.seat+":"+item.core}>
-      <strong>{i+1}. {item.seat} · {item.core+1}</strong>
+      <button type="button" className={styles.coreSelect} aria-pressed={i===coreIndex} onClick={()=>setCoreIndex(i)}>{i+1}. {item.seat} · {item.core+1}</button>
       <select aria-label={"Core "+(i+1)+" catalogue"} value={value.players[item.seat].cores[item.core]} onChange={e=>change(n=>{n.players[item.seat].cores[item.core]=e.target.value;})}>{CORES.map(c=><option key={c.id} value={c.catalogId??c.id}>{coreName(c.catalogId??c.id)}</option>)}</select>
-      <div className={styles.actions}><select aria-label={"Core "+(i+1)+" cell"} value={item.cell} onChange={e=>change(n=>{n.placements[i].cell=e.target.value;})}>{HEX_CELLS.map(c=><option key={c.id} value={c.id}>{c.id}</option>)}</select>
+      <div className={styles.actions}><select aria-label={"Core "+(i+1)+" cell"} value={item.cell} onChange={e=>change(n=>{const old=n.placements[i].cell,other=n.placements.findIndex(p=>p.cell===e.target.value);if(other>=0)n.placements[other].cell=old;n.placements[i].cell=e.target.value;})}>{HEX_CELLS.map(c=><option key={c.id} value={c.id}>{c.id}</option>)}</select>
       <select aria-label={"Core "+(i+1)+" holder"} value={item.holder?item.holder.seat+":"+item.holder.slot:""} onChange={e=>change(n=>{const [s,t]=e.target.value.split(":");n.placements[i].holder=s?{seat:s as Seat,slot:Number(t)}:null;})}><option value="">Matrix</option>{SEATS.flatMap(s=>value.players[s].bakugan.map((b,j)=><option key={s+":"+j} value={s+":"+j} disabled={!b.open}>{s} · {cardName(b.character)}</option>))}</select></div>
     </div>)}
    </>}
@@ -109,6 +112,6 @@ export function ScenarioEditor({value,seed,busy,error,onChange,onSeed,onApply,on
     <p className={styles.hint}>The seed determines repeatable engine randomness. Roll probabilities are configured per Bakugan.</p>
    </>}
   </fieldset>
-  <footer className={styles.footer}>{(error||localError)&&<p role="alert">{error||localError}</p>}<button type="button" className="bb-button bb-button--primary" disabled={busy} onClick={onApply}>{busy?"Applying…":"Apply setup"}</button></footer>
+  <footer className={styles.footer}>{(error||localError)&&<p role="alert">{error||localError}</p>}<div className={styles.footerActions}>{dirty&&<button type="button" className="bb-button bb-button--quiet" disabled={busy} onClick={()=>{onRevert();setLocalError("");}}>Revert</button>}<button type="button" className="bb-button bb-button--primary" disabled={busy} onClick={onApply}>{busy?"Applying…":"Apply setup"}</button></div></footer>
  </aside>;
 }

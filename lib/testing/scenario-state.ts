@@ -94,7 +94,7 @@ export function createScenarioOpening(recipe:TestRecipe):TestOpening{
   if(state.priority!==entry.actor)apply(state.priority,{type:"PASS_PRIORITY"});
   const phase=state.phase;
   apply(entry.actor,{type:"PLAY_CARD",cardId:entry.id,choices:{}});
-  if(state.phase!==phase||state.pendingChoice||state.triggerOrders.some(t=>!t.orderedIds)||!state.batch.some(b=>b.card.id===entry.id))throw Error(card.name+" requires an interactive decision before it can enter the Batch.");
+  if(state.phase!==phase||state.pendingChoice||state.pendingCoinFlip||state.triggerOrders.some(t=>!t.orderedIds)||!state.batch.some(b=>b.card.id===entry.id))throw Error(card.name+" requires an interactive decision before it can enter the Batch.");
  }
  delete state.undoWindow;
  assertStateWithinRuntimeLimits(state);ensureEngineMetadata(state);

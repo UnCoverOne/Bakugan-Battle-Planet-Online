@@ -71,6 +71,10 @@ test("scenario setup applies and saves a validated custom checkpoint",async({pag
  const workspace=page.getByRole("region",{name:"Gameplay testing workspace"}),setup=workspace.getByRole("complementary",{name:"Scenario setup"});
  await expect(setup).toBeVisible({timeout:45000});
  await setup.getByRole("textbox",{name:"Scenario name"}).fill("Power checkpoint");
+ await setup.getByRole("spinbutton",{name:"Turn",exact:true}).fill("0");
+ await setup.getByRole("button",{name:"Apply setup"}).click();
+ await expect(setup.getByRole("alert")).toContainText("Turn");
+ await expect(workspace.locator(":scope > header h1")).toHaveText("Standard match");
  await setup.getByRole("spinbutton",{name:"Turn",exact:true}).fill("4");
  await setup.getByRole("combobox",{name:"Phase",exact:true}).selectOption("power");
  await setup.getByRole("button",{name:"Players",exact:true}).click();

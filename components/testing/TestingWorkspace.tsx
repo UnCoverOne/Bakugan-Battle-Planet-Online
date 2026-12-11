@@ -95,16 +95,18 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
     window.location.assign(back);
   };
   const dirty=Boolean(opening&&draft&&(draftSeed!==opening.recipe.seed||JSON.stringify(draft)!==JSON.stringify(opening.recipe.scenario??scenarioFromOpening(opening.match))));
+  useEffect(()=>{if(!dirty)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[dirty]);
+  const revertSetup=()=>{if(!opening)return;setDraft(opening.recipe.scenario?structuredClone(opening.recipe.scenario):scenarioFromOpening(opening.match));setDraftSeed(opening.recipe.seed);setSetupError("");setSaveNotice("");};
   const applySetup=()=>{
     if(!draft||busy)return;
     try{const config=validateScenarioConfig(draft),recipe=createTestRecipe(opening?.recipe.sessionId??crypto.randomUUID(),draftSeed,config);
       setBusy(true);setSetupError("");setSaveNotice("");setLaunch({recipe,attempt:(launch?.attempt??0)+1});}
     catch(cause){setSetupError(cause instanceof Error?cause.message:"Invalid scenario setup.");}
   };
-  const save=(copy=false)=>{
+  const save=(now:number,copy=false)=>{
     if(!opening?.recipe.scenario||busy||dirty)return;
     try{
-      const previous=copy?null:savedRef.current,id=previous?.id??crypto.randomUUID(),updatedAt=Math.max(Date.now(),(previous?.revision??0)+1);
+      const previous=copy?null:savedRef.current,id=previous?.id??crypto.randomUUID(),updatedAt=Math.max(now,(previous?.revision??0)+1);
       persistSavedScenario(accountId,{id,recipe:opening.recipe,updatedAt},previous?.revision);
       savedRef.current={id,revision:updatedAt};
       let recovered=false;
@@ -119,17 +121,17 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
       <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing" onClick={async e=>{if(!dirty)return;e.preventDefault();if(await confirmAction({title:"Leave setup?",consequence:"Unapplied setup changes will be lost.",confirmLabel:"Leave"}))window.location.assign(back);}}><LucideIcon name="arrow-left"/></Link>
       <h1>{opening?.recipe.scenario?.name??"Standard match"}</h1>
       <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="Scenario setup" title="Scenario setup" aria-expanded={setup} onClick={()=>setup?closeSetup():setSetup(true)}><LucideIcon name="sliders-horizontal"/></button>
-      <button type="button" className={styles.iconButton} disabled={busy||!opening?.recipe.scenario||dirty} aria-label="Save scenario" title="Save scenario" onClick={()=>save()}><LucideIcon name="download"/></button>
+      <button type="button" className={styles.iconButton} disabled={busy||!opening?.recipe.scenario||dirty} aria-label="Save scenario" title="Save scenario" onClick={()=>save(Date.now())}><LucideIcon name="download"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||!opening||dirty} aria-label="Reset test opening" title="Reset test opening" onClick={retry}><LucideIcon name="refresh-cw"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="Switch player perspective" title={viewer==="test-a"?"Viewing Player A — switch to B":"Viewing Player B — switch to A"} aria-pressed={viewer==="test-b"} onClick={()=>setViewer(current=>current==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
-      <details className={styles.more}><summary className={styles.iconButton} aria-label="Test actions" title="Test actions"><LucideIcon name="ellipsis"/></summary><div><button type="button" disabled={busy||!opening?.recipe.scenario||dirty} onClick={()=>save(true)}>Save a copy</button><button type="button" disabled={busy||!opening} onClick={()=>void restart()}>New test</button><button type="button" disabled={busy} onClick={()=>void discard()}>Discard test</button></div></details>
+      <details className={styles.more}><summary className={styles.iconButton} aria-label="Test actions" title="Test actions"><LucideIcon name="ellipsis"/></summary><div><button type="button" disabled={busy||!opening?.recipe.scenario||dirty} onClick={()=>save(Date.now(),true)}>Save a copy</button><button type="button" disabled={busy||!opening} onClick={()=>void restart()}>New test</button><button type="button" disabled={busy} onClick={()=>void discard()}>Discard test</button></div></details>
     </header>
     <div className={styles.board} ref={setPortalRoot} aria-busy={busy} data-test-session={opening?.recipe.sessionId} data-test-fingerprint={opening?.fingerprint} data-test-perspective={viewer}>
       {opening&&portalRoot&&<ReplayBattlefield match={opening.match} playerId={viewer} playbackRate={1} observedAt={opening.clock} paused={false} presentationEpoch={launch?.attempt??0} portalRoot={portalRoot} snapshotLabel="Test" containerLayout authoredCheckpoint={Boolean(opening.recipe.scenario)}/>}
       {busy&&!opening&&<div className={styles.state}><LoadingScreen variant="section" label="Preparing test session…"/></div>}
       {!busy&&error&&<div className={styles.state}><SystemState variant="section" tone="error" title="Test unavailable" description={error} actions={<>{launch&&<button type="button" className="bb-button" onClick={retry}>Retry</button>}<button type="button" className="bb-button bb-button--primary" onClick={()=>void restart()}>New test</button></>}/></div>}
     </div>
-    {setup&&draft&&<ScenarioEditor value={draft} seed={draftSeed} busy={busy} error={setupError} onChange={v=>{setDraft(v);setSetupError("");setSaveNotice("");}} onSeed={v=>{setDraftSeed(v);setSetupError("");setSaveNotice("");}} onApply={applySetup} onClose={closeSetup}/>}
+    {setup&&draft&&<ScenarioEditor value={draft} seed={draftSeed} busy={busy} dirty={dirty} error={setupError} onChange={v=>{setDraft(v);setSetupError("");setSaveNotice("");}} onSeed={v=>{setDraftSeed(v);setSetupError("");setSaveNotice("");}} onApply={applySetup} onRevert={revertSetup} onClose={closeSetup}/>}
     <footer className={styles.footer}><span>{dirty?"Unapplied setup":busy?"Applying setup…":"Opening preview · Read-only"}</span>{opening&&<span className={styles.seed} title={opening.recipe.seed} aria-label={"Seed "+opening.recipe.seed}>Seed {opening.recipe.seed.slice(0,8)}</span>}</footer>
     {saveNotice&&<p className={styles.warning} role="status">{saveNotice}</p>}
     {storageWarning&&<p className={styles.warning} role="status">{storageWarning}</p>}
