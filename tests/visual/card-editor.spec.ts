@@ -1,4 +1,5 @@
 import {test,expect} from "@playwright/test";
+import {hydrateAdministrator} from "./fixtures/admin-hydration";
 import {readFile} from "node:fs/promises";
 
 test("authenticated Compendium editor keeps printed symbols and authored rules in a local draft",async({page,context,baseURL},testInfo)=>{
@@ -7,6 +8,7 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  // usable content-encoding header. Prefer identity encoding for this test.
  await context.setExtraHTTPHeaders({"Accept-Encoding":"identity"});
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
+ await hydrateAdministrator(page);
  await page.goto("/compendium?card=bb-93");
  await page.getByRole("button",{name:"Edit Card",exact:true}).click({timeout:30000});
  const editor=page.getByRole("dialog",{name:/Edit Card/});

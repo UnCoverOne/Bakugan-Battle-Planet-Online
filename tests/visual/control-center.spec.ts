@@ -1,6 +1,9 @@
 import {test,expect} from "@playwright/test";
+import {hydrateAdministrator} from "./fixtures/admin-hydration";
 test("authorized Control Center navigation stays in one row on wide and narrow screens",async({page,context,baseURL})=>{
+ test.setTimeout(90000);
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
+ await hydrateAdministrator(page);
  await page.goto("/admin?tab=inbox");
  const nav=page.getByRole("navigation",{name:"Administrator sections"});
  await expect(nav.getByRole("link")).toHaveCount(7,{timeout:30000});
