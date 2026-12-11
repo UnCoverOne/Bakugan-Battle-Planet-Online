@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {TestActionPanel} from "./TestActionPanel";
 import {TestTimelinePanel} from "./TestTimelinePanel";
 import {testActions} from "./testActions";
@@ -163,7 +163,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
   const submit=(actor:TestActor,command:GameCommand)=>{if(!locked)void operate({type:"command",actor,command});};
   const seek=(node:number)=>{setPlaying(false);if(!busy&&!operating&&!workerLost)void operate({type:"seek",node});};
   const children=view?historyChildren(view.history):[],parent=view?.history.nodes[view.history.cursor-1]?.parent??0;
-  const actionList=view&&!locked?testActions(structuredClone(view.frame.match),viewer,view.frame.clock):[];
+  const actionList=useMemo(()=>view&&!locked?testActions(structuredClone(view.frame.match),viewer,view.frame.clock):[],[view,locked,viewer]);
   const boardDraw=actionList.find(a=>a.command.type==="DRAW_TURN_CARD"),boardFlip=actionList.find(a=>a.command.type==="REVEAL_DAMAGE_FLIP");
   const isTieFlip=boardFlip?.label==="Flip tie-break card";
   const executeBoard=async(actor:TestActor,command:GameCommand)=>{if(!locked)await operate({type:"command",actor,command});};
@@ -175,7 +175,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
       <button type="button" className={styles.iconButton} disabled={busy||operating||!opening} aria-label="Scenario setup" title="Scenario setup" aria-expanded={setup} onClick={()=>{setPlaying(false);setPanel(null);if(setup)closeSetup();else setSetup(true);}}><LucideIcon name="sliders-horizontal"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||operating||!opening?.recipe.scenario||dirty} aria-label="Save scenario" title="Save scenario" onClick={()=>save(Date.now())}><LucideIcon name="download"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||operating||!opening||dirty} aria-label="Reset test opening" title="Reset test opening" onClick={retry}><LucideIcon name="refresh-cw"/></button>
-      <button type="button" className={styles.iconButton} disabled={busy||!opening} aria-label="Switch player perspective" title={viewer==="test-a"?"Viewing Player A — switch to B":"Viewing Player B — switch to A"} aria-pressed={viewer==="test-b"} onClick={()=>changeViewer(viewer==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
+      <button type="button" className={styles.iconButton} disabled={busy||operating||playing||!opening} aria-label="Switch player perspective" title={viewer==="test-a"?"Viewing Player A — switch to B":"Viewing Player B — switch to A"} aria-pressed={viewer==="test-b"} onClick={()=>changeViewer(viewer==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
       <details className={styles.more}><summary className={styles.iconButton} aria-label="Test actions" title="Test actions"><LucideIcon name="ellipsis"/></summary><div><button type="button" disabled={busy||operating||!opening?.recipe.scenario||dirty} onClick={()=>save(Date.now(),true)}>Save a copy</button><button type="button" disabled={busy||operating||!opening} onClick={()=>void restart()}>New test</button><button type="button" disabled={locked||!view||["lobby","result"].includes(view.frame.match.phase)} onClick={async()=>{if(await confirmAction({title:"Resolve deadline?",consequence:"Advance the logical clock and apply the engine’s normal timeout behavior, including automatic decisions and timeout penalties.",confirmLabel:"Resolve deadline"}))submit("system",{type:"RESOLVE_DEADLINE"});}}>Resolve deadline</button><button type="button" disabled={busy||operating} onClick={()=>void discard()}>Discard test</button></div></details>
     </header>
     <div className={styles.board} ref={setPortalRoot} aria-busy={busy||operating} data-test-session={opening?.recipe.sessionId} data-test-fingerprint={view?.frame.fingerprint} data-test-perspective={viewer} data-test-node={view?.history.cursor} data-test-phase={view?.frame.match.phase}>
@@ -188,12 +188,12 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey}:{accountId
     {!setup&&view&&panel==="timeline"&&<TestTimelinePanel history={view.history} busy={busy||operating||workerLost} onClose={()=>setPanel(null)} onOperate={intent=>{setPlaying(false);void operate(intent);}}/>}
     <footer className={styles.footer}>
       <div className={styles.executionControls}>
-        <button type="button" className={styles.iconButton} aria-label="Previous test step" title="Previous step" disabled={busy||operating||workerLost||!view?.history.cursor} onClick={()=>seek(parent)}><LucideIcon name="chevron-left"/></button>
-        <button type="button" className={styles.iconButton} aria-label={playing?"Pause playback":"Play timeline"} title={playing?"Pause":"Play timeline"} disabled={!playing&&(busy||operating||workerLost||!children.length||setup)} onClick={()=>setPlaying(v=>!v)}><LucideIcon name={playing?"pause":"play"}/></button>
-        <button type="button" className={styles.iconButton} aria-label="Next test step" title="Next step" disabled={busy||operating||workerLost||!children.length} onClick={()=>children.length===1?seek(children[0].id):togglePanel("timeline")}><LucideIcon name="chevron-right"/></button>
+        <button type="button" className={styles.iconButton} aria-label="Previous test step" title="Previous step" disabled={busy||operating||workerLost||setup||dirty||!view?.history.cursor} onClick={()=>seek(parent)}><LucideIcon name="chevron-left"/></button>
+        <button type="button" className={styles.iconButton} aria-label={playing?"Pause playback":"Play timeline"} title={playing?"Pause":"Play timeline"} disabled={!playing&&(busy||operating||workerLost||!children.length||setup||dirty)} onClick={()=>setPlaying(v=>!v)}><LucideIcon name={playing?"pause":"play"}/></button>
+        <button type="button" className={styles.iconButton} aria-label="Next test step" title="Next step" disabled={busy||operating||workerLost||setup||dirty||!children.length} onClick={()=>children.length===1?seek(children[0].id):togglePanel("timeline")}><LucideIcon name="chevron-right"/></button>
         <select aria-label="Playback speed" value={rate} onChange={e=>setRate(Number(e.target.value))}>{[.5,1,2,4].map(v=><option key={v} value={v}>{v}×</option>)}</select>
-        <button type="button" className={styles.iconButton} aria-label="Test timeline" title="Timeline" aria-expanded={panel==="timeline"} disabled={!view||busy} onClick={()=>togglePanel("timeline")}><LucideIcon name="history"/></button>
-        <button type="button" className={styles.iconButton} aria-label="Gameplay actions" title="Actions" aria-expanded={panel==="actions"} disabled={!view||busy} onClick={()=>togglePanel("actions")}><LucideIcon name="gamepad-2"/></button>
+        <button type="button" className={styles.iconButton} aria-label="Test timeline" title="Timeline" aria-expanded={panel==="timeline"} disabled={!view||busy||operating||dirty} onClick={()=>togglePanel("timeline")}><LucideIcon name="history"/></button>
+        <button type="button" className={styles.iconButton} aria-label="Gameplay actions" title="Actions" aria-expanded={panel==="actions"} disabled={!view||busy||operating||dirty} onClick={()=>togglePanel("actions")}><LucideIcon name="gamepad-2"/></button>
       </div>
       <span className={styles.executionStatus}>{dirty?"Unapplied setup":busy?"Applying setup…":workerLost?"Worker disconnected":view?.frame.fault?"Engine suspended":operating?"Executing…":view?"Step "+view.history.cursor+" / "+view.history.nodes.length+" · "+(viewer==="test-a"?"A":"B"):"Test"}</span>
       {workerLost&&<button type="button" className="bb-button" onClick={retry}>Restore session</button>}

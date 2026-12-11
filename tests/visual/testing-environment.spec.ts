@@ -99,7 +99,7 @@ test("scenario setup applies and saves a validated custom checkpoint",async({pag
 test("interactive test commands, checkpoints, branches and recovery work at each viewport",async({page,context,baseURL})=>{
  test.setTimeout(120000);
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
- const forbidden:string[]=[];page.on("request",r=>{if(r.method()!=="GET"&&/\\/api\\/(?:match|lobby|replay|ranked)(?:\\/|\\?|$)/.test(r.url()))forbidden.push(r.url());});
+ const forbidden:string[]=[];page.on("request",r=>{if(r.method()!=="GET"&&["game","match","lobby","replay","ranked"].includes(new URL(r.url()).pathname.split("/")[2]??""))forbidden.push(r.url());});
  await page.goto("/admin/testing");
  const workspace=page.getByRole("region",{name:"Gameplay testing workspace"}),session=workspace.locator("[data-test-session]");
  await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});

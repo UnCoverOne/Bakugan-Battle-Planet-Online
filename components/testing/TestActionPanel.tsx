@@ -20,10 +20,10 @@ function ChoiceInput({field,answers,onChange}:{field:ChoiceField;answers:CardCho
  const selected=choiceValues(answers,field);
  const options=field.options.filter(o=>!o.disabled);
  if(field.viewerOnly)return <div className={styles.choice}><strong>{field.label}</strong><ol className={styles.order}>{options.map(o=><li key={o.id}>{o.card&&<ResponsiveCardImage src={o.card.art} alt="" cardType={o.card.type}/>}<span>{o.label}</span></li>)}</ol></div>;
- if(field.kind==="deck-order"&&selected.length===options.length&&selected.length>1)return <div className={styles.choice}><strong>{field.label}</strong><Order ids={selected} labels={Object.fromEntries(options.map(o=>[o.id,o.label]))} move={(id,target)=>onChange(assignChoice(answers,field,moveDecisionId(selected,id,target)))}/></div>;
+ if(field.kind==="deck-order"&&field.minimum===field.maximum&&selected.length===options.length&&selected.length>1)return <div className={styles.choice}><strong>{field.label}</strong><Order ids={selected} labels={Object.fromEntries(options.map(o=>[o.id,o.label]))} move={(id,target)=>onChange(assignChoice(answers,field,moveDecisionId(selected,id,target)))}/></div>;
  return <div className={styles.choice}><strong>{field.label} <small>{field.minimum===field.maximum?field.maximum:field.minimum+"–"+field.maximum}</small></strong>
  {field.maximum===1&&options.length>12&&!options.some(o=>o.card)?<select aria-label={field.label} value={selected[0]??""} onChange={e=>onChange(assignChoice(answers,field,e.target.value?[e.target.value]:[]))}><option value="">Select</option>{options.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select>:<div className={styles.options}>{options.map(o=><button type="button" key={o.id} aria-pressed={selected.includes(o.id)} disabled={!canToggleTarget(field,selected,o.id)} onClick={()=>onChange(toggleChoice(answers,field,o.id))}>{o.card&&<ResponsiveCardImage src={o.card.art} alt="" cardType={o.card.type}/>}<span>{o.label}</span></button>)}</div>}
- {field.kind==="deck-order"&&selected.length>1&&selected.length!==options.length&&<Order ids={selected} labels={Object.fromEntries(options.map(o=>[o.id,o.label]))} move={(id,target)=>onChange(assignChoice(answers,field,moveDecisionId(selected,id,target)))}/>}
+ {field.kind==="deck-order"&&selected.length>1&&<Order ids={selected} labels={Object.fromEntries(options.map(o=>[o.id,o.label]))} move={(id,target)=>onChange(assignChoice(answers,field,moveDecisionId(selected,id,target)))}/>}
  </div>;
 }
 function Decision({match,actor,submit}:{match:MatchState;actor:"test-a"|"test-b";submit:Submit}){
@@ -43,7 +43,7 @@ function TriggerOrder({match,actor,submit}:{match:MatchState;actor:"test-a"|"tes
 export function TestActionPanel({match,clock,actor,busy,fault,selectedCard,onClose,onSelectActor,onSubmit,error}:{match:MatchState;clock:number;actor:"test-a"|"test-b";busy:boolean;fault?:string;selectedCard:string;onClose:()=>void;onSelectActor:(id:"test-a"|"test-b")=>void;onSubmit:Submit;error:string}){
  const [group,setGroup]=useState(""),[selected,setSelected]=useState(""),[core,setCore]=useState(""),[cell,setCell]=useState(""),[discards,setDiscards]=useState<string[]>([]);
  const p=match.players.find(p=>p.id===actor)!;
- const actions=useMemo(()=>fault?[]:testActions(match,actor,clock),[match,actor,clock,fault]);
+ const actions=useMemo(()=>fault?[]:testActions(structuredClone(match),actor,clock),[match,actor,clock,fault]);
  const groups=[...new Set(actions.flatMap(a=>a.group?[a.group]:[]))];
  const cardAction=actions.find(a=>a.cardId===selectedCard);
  const currentGroup=group||cardAction?.group||groups[0]||"";
@@ -55,7 +55,7 @@ export function TestActionPanel({match,clock,actor,busy,fault,selectedCard,onClo
  const invoke=(action:TestAction)=>onSubmit(action.actor,action.command);
  return <aside className={styles.panel} aria-label="Test gameplay actions">
  <header><h2>Actions</h2><button className={styles.icon} type="button" aria-label="Close actions" onClick={onClose}><LucideIcon name="x"/></button></header>
- <div className={styles.seats}>{match.players.map(p=><button type="button" key={p.id} aria-pressed={actor===p.id} onClick={()=>onSelectActor(p.id as "test-a"|"test-b")}>{p.name}{match.priority===p.id?" · Priority":""}</button>)}</div>
+ <div className={styles.seats}>{match.players.map(p=><button type="button" key={p.id} disabled={busy} aria-pressed={actor===p.id} onClick={()=>onSelectActor(p.id as "test-a"|"test-b")}>{p.name}{match.priority===p.id?" · Priority":""}</button>)}</div>
  <fieldset disabled={busy||Boolean(fault)} className={styles.body}>
  {fault?<p role="alert">Engine suspended: {fault}. Seek to an earlier step.</p>:match.triggerOrders.some(r=>!r.orderedIds)?<TriggerOrder match={match} actor={actor} submit={onSubmit}/>:match.pendingChoice?<Decision match={match} actor={actor} submit={onSubmit}/>:placement?.mine?<>
  <label>BakuCore<select aria-label="BakuCore to place" value={core||placement.items[0]?.core.id||""} onChange={e=>setCore(e.target.value)}>{placement.items.map(i=><option key={i.key} value={i.core.id}>{i.core.type} · {i.core.bonus} B / {i.core.damageBonus} D</option>)}</select></label>
