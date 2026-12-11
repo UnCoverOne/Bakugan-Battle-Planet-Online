@@ -2,6 +2,7 @@
 import {SystemState} from "../application/SystemState";
 import {LoadingScreen} from "../application/LoadingScreen";
 
+import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import { useEffect, useRef, useState } from "react";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { PlayerPreview } from "../profile/PlayerPreview";
@@ -12,6 +13,18 @@ import styles from "./LeaderboardScreen.module.css";
 
 type Entry = { position: number; userId: string; displayName: string; faction: string; rank: string; bp: number; wins: number; losses: number; winRate: number };
 type Standings = { entries: Entry[]; total: number; page: number; pageSize: number; viewerPosition: number | null; viewerUserId: string | null };
+function isEntry(value: unknown): value is Entry {
+  const entry = jsonObject(value);
+  return ["position", "bp", "wins", "losses", "winRate"].every(key => typeof entry[key] === "number" && Number.isFinite(entry[key]))
+    && ["userId", "displayName", "faction", "rank"].every(key => typeof entry[key] === "string");
+}
+function isStandings(value: unknown): value is Standings {
+  const data = jsonObject(value);
+  return Array.isArray(data.entries) && data.entries.every(isEntry)
+    && ["total", "page", "pageSize"].every(key => typeof data[key] === "number" && Number.isFinite(data[key]))
+    && (data.viewerPosition === null || typeof data.viewerPosition === "number")
+    && (data.viewerUserId === null || typeof data.viewerUserId === "string");
+}
 const PAGE_SIZE = 25;
 
 export function LeaderboardScreen() {
@@ -44,7 +57,7 @@ export function LeaderboardScreen() {
     fetch("/api/ranked?" + new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), search }), { cache: "no-store", signal: controller.signal })
       .then(async response => {
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? "Leaderboard unavailable.");
+        if (!response.ok || !isStandings(result)) throw new Error(jsonErrorMessage(jsonObject(result).error, "Leaderboard unavailable."));
         if (!controller.signal.aborted) { setData(result); setLoadedRequest(requestKey); setLoading(false); }
       })
       .catch(() => {

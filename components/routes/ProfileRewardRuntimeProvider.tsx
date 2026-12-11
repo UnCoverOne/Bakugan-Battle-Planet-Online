@@ -34,6 +34,8 @@ import {
   resetProfileRewardRuntime,
   setProfileRewardRuntime,
 } from "../../lib/profile-reward-runtime";
+import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
+import type { BrawlerProfile } from "../../lib/persistence";
 import { useAppFields } from "../application/AppProvider";
 
 type ProfileRewardState = { achievements: Achievement[]; definitions: AchievementDefinition[]; assignments: AchievementRewardAssignments; configuration: "loading" | "ready" | "fallback" };
@@ -100,8 +102,8 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
     const controller = new AbortController();
     fetch("/api/profile-rewards", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok || !Array.isArray(result.achievements) || !result.assignments || typeof result.assignments !== "object") throw new Error(result.error ?? "Profile rewards unavailable.");
+        const result = jsonObject(await response.json());
+        if (!response.ok || !Array.isArray(result.achievements) || !result.assignments || typeof result.assignments !== "object") throw new Error(jsonErrorMessage(result.error, "Profile rewards unavailable."));
         const nextDefinitions = normalizeAchievementDefinitions(result.achievements);
         const activeAchievementIds = new Set(nextDefinitions.map((item) => item.id));
         setDefinitions(nextDefinitions);
@@ -131,7 +133,7 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
   // library forever. Once a qualifying legal deck has been observed, later edits
   // or deletion do not take that progress away.
   useEffect(() => {
-    setProfile((current) => {
+    setProfile((current: BrawlerProfile) => {
       const before = normalizeAchievementProgress(current.achievementProgress);
       const resetTime = Date.parse(current.achievementResetAt ?? "");
       const afterReset = (date: string | undefined) => !Number.isFinite(resetTime) || Date.parse(date ?? "") > resetTime;
@@ -165,7 +167,7 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
   // ignored without carrying migration logic into the live system.
   useEffect(() => {
     if (!definitionsAuthoritative) return;
-    setProfile((current) => {
+    setProfile((current: BrawlerProfile) => {
       const stored = current.achievementCompletions ?? {};
       const newlyCompleted = liveAchievements.filter(
         (achievement) => achievement.unlocked && !stored[achievementCompletionKey(achievement.id)],
@@ -185,7 +187,7 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
   // or when the request fails and the default catalogue is used as a fallback.
   useEffect(() => {
     if (!definitionsAuthoritative) return;
-    setProfile((current) => {
+    setProfile((current: BrawlerProfile) => {
       const selected = current.showcaseAchievementIds ?? [];
       const eligible = normalizeShowcaseIds(selected).filter((id) => completedAchievementIds.has(id));
       return selected.length === eligible.length && selected.every((id: string, index: number) => id === eligible[index])
@@ -195,15 +197,15 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
 
   useEffect(() => {
     if (!definitionsAuthoritative) return;
-    setProfile((current) => {
+    setProfile((current: BrawlerProfile) => {
       const next = { ...current };
       let changed = false;
-      const titleRequirement = assignments.titles[current.titleId] ?? null;
+      const titleRequirement = current.titleId ? assignments.titles[current.titleId] ?? null : null;
       if (titleRequirement && !completedAchievementIds.has(titleRequirement)) {
         next.titleId = PROFILE_TITLES[0].id;
         changed = true;
       }
-      const coverRequirement = assignments.covers[current.coverId] ?? null;
+      const coverRequirement = current.coverId ? assignments.covers[current.coverId] ?? null : null;
       if (coverRequirement && !completedAchievementIds.has(coverRequirement)) {
         next.coverId = PROFILE_COVERS[0].id;
         changed = true;

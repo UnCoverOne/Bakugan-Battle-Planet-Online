@@ -9,6 +9,7 @@ import { BattleActivityPanel } from "./BattleActivityPanel";
 import { WebsiteUpdatesStrip } from "./WebsiteUpdatesStrip";
 import { legalDeckFormats } from "../../lib/data";
 import { rememberAccountIntent } from "../../lib/account-intent";
+import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import { invalidateResponse } from "../../lib/response-cache";
 import { usePublicDeckCatalogue } from "./PublicDeckCatalogue";
 import { useCompetitiveRules, useOnlineStatus } from "./DeckRouteShared";
@@ -59,9 +60,10 @@ export function BlankDashboardScreen() {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: nextFavorited ? "favorite" : "unfavorite", deckId: featuredDeck.id }),
       });
-      const result = await response.json();
-      if (!response.ok || !result.favorite) throw new Error(result.error ?? "Unable to update likes.");
-      catalogue.updateFavorite(featuredDeck.id, result.favorite);
+      const result = jsonObject(await response.json());
+      const metadata = jsonObject(result.favorite);
+      if (!response.ok || typeof metadata.favoriteCount !== "number" || !Number.isFinite(metadata.favoriteCount) || typeof metadata.viewerHasFavorited !== "boolean") throw new Error(jsonErrorMessage(result.error, "Unable to update likes."));
+      catalogue.updateFavorite(featuredDeck.id, { favoriteCount: metadata.favoriteCount, viewerHasFavorited: metadata.viewerHasFavorited });
       invalidateResponse("public-decks:");
     } catch (error) {
       catalogue.updateFavorite(featuredDeck.id, favorite);

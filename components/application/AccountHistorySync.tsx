@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { matchHistoriesEqual, mergeMatchHistories } from "../../lib/match-history-sync";
 import { lifetimeMatchStatsFromHistory } from "../../lib/match-statistics";
-import type { MatchResultRecord } from "../../lib/persistence";
+import type { LifetimeMatchStats, MatchResultRecord } from "../../lib/persistence";
 import { readJsonResponse } from "../../lib/json-response";
 import { useAppFields } from "./AppProvider";
 
@@ -109,7 +109,7 @@ export function AccountHistorySync() {
         setHistory(merged);
       }
       const repairedStats = lifetimeMatchStatsFromHistory(merged);
-      setLifetimeStats((current) => (
+      setLifetimeStats((current: LifetimeMatchStats) => (
         JSON.stringify(current) === JSON.stringify(repairedStats)
           ? current
           : repairedStats

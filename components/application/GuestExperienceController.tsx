@@ -8,6 +8,7 @@ import {
   readAccountIntent,
   rememberAccountIntent,
 } from "../../lib/account-intent";
+import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import { useAppFields } from "./AppProvider";
 import { RecoveryCodeDialog } from "./RecoveryCodeDialog";
 import { readPendingRecoveryCode, clearPendingRecoveryCode } from "../../lib/pending-recovery-code";
@@ -105,8 +106,8 @@ export function GuestExperienceController() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "favorite", deckId: intent.deckId }),
       }).then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? "Public deck could not be favorited.");
+        const result = jsonObject(await response.json());
+        if (!response.ok) throw new Error(jsonErrorMessage(result.error, "Public deck could not be favorited."));
         if (active) {
           notify("Public deck added to My Favorites.");
           window.dispatchEvent(new Event("bbp-public-deck-favorites-updated"));

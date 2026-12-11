@@ -9,6 +9,7 @@ import { generateRecoveryCode, normalizeRecoveryCode, validRecoveryCode } from "
 import { LucideIcon } from "../design-system/LucideIcon";
 import { useAppFields } from "./AppProvider";
 import { RecoveryCodeContent } from "./RecoveryCodeDialog";
+import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import styles from "./AccountAccessModal.module.css";
 
 export type AccountAccessMode = "login" | "signup";
@@ -106,9 +107,9 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
         const response=await fetch("/api/auth",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
           action:"recover-password",email:email.trim(),recoveryCode:normalizeRecoveryCode(recoveryCode),newPassword:password,nextRecoveryCode,
         })});
-        const result=await response.json().catch(()=>null);
-        if(response.status===429)rateLimit(Number(response.headers.get("retry-after")??result?.retryAfter??60));
-        if(!response.ok||!result?.ok)throw new Error(result?.error??"Password could not be reset. Please try again.");
+        const result=jsonObject(await response.json().catch(()=>null));
+        if(response.status===429)rateLimit(Number(response.headers.get("retry-after")??result.retryAfter??60));
+        if(!response.ok||result.ok !== true)throw new Error(jsonErrorMessage(result.error,"Password could not be reset. Please try again."));
         setReplacementCode(nextRecoveryCode);setPassword("");setConfirmation("");setRecoveryCode("");setView("saved");
       }else{
         const nextRecoveryCode=view==="signup"?generateRecoveryCode():"";

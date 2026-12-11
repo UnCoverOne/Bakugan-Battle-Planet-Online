@@ -1,5 +1,6 @@
 "use client";
 
+import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PROFILE_TITLES } from "../../lib/profile-customization";
@@ -33,8 +34,8 @@ export function PlayerPreview({
       cache: "no-store",
     })
       .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? "Profile unavailable.");
+        const result = jsonObject(await response.json());
+        if (!response.ok) throw new Error(jsonErrorMessage(result.error, "Profile unavailable."));
         const normalized = normalizePublicBrawlerProfile(result.profile);
         if (!normalized) throw new Error("Profile data is invalid.");
         setSummary(normalized);

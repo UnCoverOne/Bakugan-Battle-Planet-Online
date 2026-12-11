@@ -2,6 +2,7 @@
 import {SystemState} from "../application/SystemState";
 import {LoadingScreen} from "../application/LoadingScreen";
 
+import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
@@ -33,8 +34,8 @@ export function PublicProfileScreen({ userId }: { userId: string }) {
       signal: controller.signal,
     })
       .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? "Profile unavailable.");
+        const result = jsonObject(await response.json());
+        if (!response.ok) throw new Error(jsonErrorMessage(result.error, "Profile unavailable."));
         const normalized = normalizePublicBrawlerProfile(result.profile);
         if (!normalized) throw new Error("Profile data is invalid.");
         setProfile(normalized);

@@ -14,6 +14,7 @@ import { buildPublicBrawlerProfile, normalizePublicBrawlerProfile, type PublicRa
 import { PROFILE_AVATARS, PROFILE_COVERS, PROFILE_TITLES, PROFILE_SHOWCASE_LIMIT, profileRewardUnlocked, toggleShowcaseId } from "../../lib/profile-customization";
 import { profileRewardRequirement, PROFILE_REWARD_UNAVAILABLE } from "../../lib/profile-reward-runtime";
 import { FACTION_SYMBOLS } from "../../lib/card-filters";
+import { jsonObject } from "../../lib/json-response";
 import { useAppFields } from "../application/AppProvider";
 import { BrawlerProfileView } from "../profile/BrawlerProfileView";
 import { AchievementCategoryIcon } from "./AchievementCategoryIcon";
@@ -52,7 +53,7 @@ function ProfileOwner({achievementPage}:{achievementPage:boolean}){
     setRankState("loading");
     fetch("/api/profile?userId="+encodeURIComponent(authUser.id),{cache:"no-store",signal:controller.signal}).then(async response=>{
       if(!response.ok)throw Error("Profile unavailable");
-      const data=normalizePublicBrawlerProfile((await response.json()).profile);
+      const data=normalizePublicBrawlerProfile(jsonObject(await response.json()).profile);
       if(!data)throw Error("Invalid profile");
       if(!controller.signal.aborted){setRankedProfile(data.ranked);setRankState("ready");}
     }).catch(()=>{if(!controller.signal.aborted)setRankState("error");});
