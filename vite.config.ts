@@ -70,7 +70,9 @@ export default defineConfig(async ({ command }) => {
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         inspectorPort: false,
         // Placeholder bindings are for local development only.
-        ...(command === "serve" ? { config: localBindingConfig } : {}),
+        config: command === "serve"
+          ? localBindingConfig
+          : { main: "./worker/index.ts" },
       }),
     ],
   };
