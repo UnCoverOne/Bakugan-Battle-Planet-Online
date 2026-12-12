@@ -770,6 +770,12 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     cardMechanic: "Rapid Fire",
     sourceOwner: "controller",
   });
+  if (/play a Baku-Gear from your hand on this\s+for free/i.test(text)) actions.push({
+    kind: "play", source: "hand", free: true, cardType: "Baku-Gear", onSourceBakugan: true,
+  });
+  if (/for the rest of this turn, you may play Baku-Gear cards for free/i.test(text)) actions.push({
+    kind: "cost", amount: 0, operation: "free", duration: "turn", cardType: "Baku-Gear", playerScope: "controller",
+  });
   const persistentFreePermission = /for the rest of the turn,\s*both players may play Evo cards from their hand for free/i.test(text);
   const freeFactionPlay = text.match(/play\s+an?\s+\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s+card(?:\s+(?:with cost|that costs?)\s+(\d+)\s+\[Energy\]\s+or less)?\s+for free/i);
   if (/play a \[Dual\] Baku-Gear for free/i.test(text)) actions.push({

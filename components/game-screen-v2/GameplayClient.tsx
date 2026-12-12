@@ -62,6 +62,7 @@ import { TieBreakLayer } from "./TieBreakLayer";
 import {tieBreakCanFlip,tieBreakCompletion,tieBreakInterrupted} from "./tieBreakPresentationState";
 import { TurnProgressTracker } from "./TurnProgressTracker";
 import {
+  AUTOMATIC_PASS_DELAY_MS,
   cardPlayDispatchAction,
   handDiscardRequirement,
   shouldAutomaticallyPass,
@@ -70,7 +71,6 @@ import {
 
 const OPPONENT_AI_DECISION_TIMEOUT_MS = 8_000;
 const OPPONENT_AI_WORKER_READY_TIMEOUT_MS = 2_500;
-export const AUTOMATIC_PASS_DELAY_MS = 1_500;
 
 function downloadJsonFile(filename: string, value: unknown) {
   const blob = new Blob([JSON.stringify(value, null, 2)], { type: "application/json;charset=utf-8" });

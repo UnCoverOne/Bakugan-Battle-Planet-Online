@@ -811,7 +811,9 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
       "chosen-bakugan",
       "Choose a Bakugan",
     );
-    selected.owner = /^At the start of the game,\s+a Bakugan gets/i.test(text)
+    selected.owner = /^Choose a Bakugan\. Your opponent chooses if it gets/i.test(text)
+      ? "any"
+      : /^At the start of the game,\s+a Bakugan gets/i.test(text)
       ? "controller"
       : /attach (?:this|(?:an?|one) (?:opposing )?Baku-Gear) (?:to|on) [^.;]*\bone of your\s+Bakugan/i.test(text)
       ? "controller"
@@ -1117,13 +1119,15 @@ if (swapsBakucore) {
     selected.maximum = 1;
     result.push(selected);
   }
-  if (/Battle Mastery:.*Choose one|choose one of the following/i.test(text)) result.push(choice("mode", timing, "mode", "Choose a Battle Mastery mode"));
+  if (/your opponent chooses if it gets/i.test(text)) result.push(choice("mode", "resolve", "mode", "Choose a bonus", false, "opponent"));
+  else if (/Battle Mastery:.*Choose one|choose one of the following/i.test(text)) result.push(choice("mode", timing, "mode", "Choose a Battle Mastery mode"));
   else if (/\bChoose one\s*:/i.test(text)) result.push(choice("mode", targetTiming, "mode", "Choose one effect"));
   else if (/For each \[Energy\] used, give a Bakugan \+\d+ \[B\] or \+\d+ \[Damage Rating\]/i.test(text)) result.push(choice("mode", "resolve", "mode", "Choose a scaling bonus"));
   if (card.cost === "X" || /choose (?:a value for )?x/i.test(text)) result.push(choice("xValue", "pay", "number", "Choose X"));
   if ((/\bmay\b/i.test(text) || /\byou can play\b/i.test(text))
     && !/you may Empower the next card you play(?: this turn)? for free/i.test(text)
     && !persistentFreePermission
+    && !/for the rest of this turn, you may play Baku-Gear cards for free/i.test(text)
     // The ongoing extra Energize allowance is a static Hero permission, not an
     // optional enter-play effect requesting a yes/no confirmation.
     && !/\bmay Energize an additional card from your hand each turn\b/i.test(text)

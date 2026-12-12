@@ -245,7 +245,10 @@ export function collectRuleTriggers(state: MatchState, event: RuleEvent): RuleOb
         // modifies an implicit Bakugan instead apply to the Bakugan carrying
         // that source, while explicit "A Bakugan" effects retain event/choice
         // targeting.
-        const controllerTargetBakuganId = event.actorId === owner.id
+        // The event identifies the victor, not the other Bakugan selected at resolution.
+        const selectsAnother = ability.instructions.some(instruction =>
+          instruction.choices.some(choice => choice.id === "targetBakuganId" && choice.excludeSourceBakugan));
+        const controllerTargetBakuganId = !selectsAnother && event.actorId === owner.id
           ? (actionOnThis || sourceLocalTarget ? sourceBakuganId : event.targetBakuganId)
           : undefined;
         const choices: CardChoices = {

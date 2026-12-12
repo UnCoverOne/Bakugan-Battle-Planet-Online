@@ -115,6 +115,8 @@ test("local engine history resynchronizes after a same-version hash gap and keep
 
 test("server replay recovery skips a damaged command and resumes exact history after a snapshot", () => {
   const { first, state: initialized } = initializedMatch("GAPSERVER");
+  initialized.phase = "power";
+  initialized.turn = 1;
   let state = initialized;
   const genesis = structuredClone(state);
   const rows: SegmentedReplayCommandRow[] = [];

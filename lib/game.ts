@@ -27,7 +27,7 @@ import { ensureRulesState, isRuleObject, normalizeRuleObjects, resetRulesStateFo
 import type { AbilityDefinition, ContinuousModifier, PendingCardPlay, RuleActionResult, RuleCondition, RulesCardId, RulesState } from "./rules/model";
 import { collectRuleTriggers, emitRuleEvent } from "./rules/triggers";
 import { effectiveBakuganFactions, effectiveBakucoreCells, effectiveCardFactions } from "./rules/derived-characteristics";
-import { isDualWieldGear } from "./rules/baku-gear";
+import { cardHasMechanic, isDualWieldGear } from "./rules/baku-gear";
 import { applyEnergyEntryVisibility } from "./energyVisibility";
 import {
   BATTLE_PLANET_PHYSICAL_SIMULATION_PROFILE,
@@ -315,6 +315,7 @@ export type PendingEffectDamageResume = {
 };
 
 export type PendingEffectPlay = {
+  requiredBakuganId?: string;
   controllerId: string;
   sourceOwnerId: string;
   cardOwnerId: string;
@@ -581,7 +582,7 @@ function cardMatchesEffectPlayOpportunity(
   if (opportunity.cardType && !cardTypeMatches(card.type, opportunity.cardType)) return false;
   if (opportunity.excludedCardTypes?.some((type) => cardTypeMatches(card.type, type))) return false;
   if (opportunity.factions?.length && !effectiveCardFactions(card).some((faction) => opportunity.factions!.includes(faction))) return false;
-  if (opportunity.cardMechanic && !card.mechanics.some((mechanic) => mechanic.toLowerCase() === opportunity.cardMechanic!.toLowerCase())) return false;
+  if (opportunity.cardMechanic && !cardHasMechanic(card, opportunity.cardMechanic)) return false;
   if (opportunity.cardName) {
     const wanted = normalizedCardName(opportunity.cardName);
     if (![card.displayName, card.name].some((value) => normalizedCardName(value) === wanted)) return false;
@@ -2049,6 +2050,7 @@ function effectOriginCardPlayRequest(
     throw new Error("That card is not legal for the pending effect play.");
   }
   const childChoices = { ...choices };
+  if (opportunity.requiredBakuganId) childChoices.targetBakuganId = opportunity.requiredBakuganId;
   if (card.type === "Evo" && !childChoices.targetBakuganId && !childChoices.sourceBakuganId) {
     const definition = ruleDefinitionForCard(card);
     const owner = playerById(state, playerId);
@@ -3712,6 +3714,7 @@ case "swap-bakucore": {
             excludedCardTypes: action.excludedCardTypes,
             factions: action.factions,
             cardMechanic: action.cardMechanic,
+            requiredBakuganId: action.onSourceBakugan ? choices.sourceBakuganId : undefined,
             cardName: action.cardName,
             maximumCost: action.maximumCost == null ? undefined : resolveNumber(action.maximumCost),
             resumePriority: state.priority,
@@ -3760,7 +3763,7 @@ case "swap-bakucore": {
       if (!selected || (action.cardType && !cardTypeMatches(selected.type, action.cardType))) return;
       if (action.excludedCardTypes?.some((type) => cardTypeMatches(selected.type, type))) return;
       if (action.factions?.length && !effectiveCardFactions(selected).some((faction) => action.factions!.includes(faction))) return;
-      if (action.cardMechanic && !selected.mechanics.some((mechanic) => mechanic.toLowerCase() === action.cardMechanic!.toLowerCase())) return;
+      if (action.cardMechanic && !cardHasMechanic(selected, action.cardMechanic)) return;
       if (action.cardName) {
         const normalize = (value: string) => value
           .replace(/[\[\]]/g, "")
@@ -3790,7 +3793,7 @@ case "swap-bakucore": {
         delete player.revealedDeckCardId;
         return;
       }
-      const childChoices: CardChoices = {};
+      const childChoices: CardChoices = action.onSourceBakugan ? {targetBakuganId: choices.sourceBakuganId} : {};
       if (selected.type === "Evo") {
         const definition = ruleDefinitionForCard(selected);
         const printedTarget = choices.sourceBakuganId ?? choices.targetBakuganId;

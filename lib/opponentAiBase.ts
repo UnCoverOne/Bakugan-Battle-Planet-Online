@@ -1642,7 +1642,7 @@ function optionScore(
   return 0;
 }
 
-function chooseChoicesFromSchema(
+export function chooseChoicesFromSchema(
   match: MatchState,
   controllerId: string,
   card: GameCard,

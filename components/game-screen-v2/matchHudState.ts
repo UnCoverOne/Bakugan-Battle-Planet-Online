@@ -494,3 +494,5 @@ export function defaultCardChoices(
 
   return choices;
 }
+
+export const AUTOMATIC_PASS_DELAY_MS = 1_500;

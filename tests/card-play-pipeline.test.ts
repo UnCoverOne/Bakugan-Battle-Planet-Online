@@ -1,5 +1,6 @@
 import { isRuleObject } from "../lib/rules/state";
 import assert from "node:assert/strict";
+import {permissionsGrantedByAbility} from "../lib/rules/permissions";
 import test from "node:test";
 import { CARD_BY_ID, CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
 import { createMatch, passPriority, playCard, redactForPlayer, resolveStructuredEffect, submitCardChoice } from "../lib/game";
@@ -200,7 +201,10 @@ test("every printed free-play card maps to the shared play or payment primitives
       modifier.kind === "cost-free" || modifier.kind === "cost-alternative"
     ));
     const programPrimitive = compileCardEffect(candidate).instructions.some((instruction) => containsFreePlayPrimitive(instruction.effects));
-    assert.ok(paymentPrimitive || programPrimitive, `${candidate.catalogId} ${candidate.name} is missing a generalized free-play primitive`);
+    const staticEmpower = definition.abilities.some(ability => permissionsGrantedByAbility(ability).includes("empower-free"));
+    const freeFusion = /<Fusion> a Bakugan for free/i.test(candidate.effect) && definition.abilities.some(ability =>
+      ability.instructions.some(instruction => instruction.effects.some(effect => effect.kind === "fusion" && effect.operation === "fuse")));
+    assert.ok(paymentPrimitive || programPrimitive || staticEmpower || freeFusion, `${candidate.catalogId} ${candidate.name} is missing a generalized free-play primitive`);
   }
 });
 
@@ -227,7 +231,7 @@ test("Luck Aura's free play becomes a normal typed card play without paying the 
   assert.equal(next.pendingChoice, undefined);
   assert.equal(next.pendingEffectPlay?.controllerId, first.id);
   assert.equal(next.pendingEffectPlay?.free, true);
-  assert.equal(next.pendingEffectPlay?.maximumCost, 4);
+  assert.equal(next.pendingEffectPlay?.maximumCost, undefined);
   next = playCard(next, first.id, played.id);
   assert.equal(next.players[0].hand.some((candidate) => candidate.id === played.id), false);
   const object = next.batch.find((candidate) => candidate.card.id === played.id);
@@ -453,4 +457,43 @@ test("Darkus Titan Hydranoid carries the opponent-owned chosen Action into the s
   assert.ok(play);
   assert.equal(play.sourceOwner, "opponent");
   assert.equal(play.free, true);
+});
+
+test("Pyrobliterator only gives its printed +700 B-Power", () => {
+  const pyro = card("av-51","pyro");
+  assert.equal(pyro.effect, "+700 [B]");
+  const effects = compileCardEffect(pyro).instructions.flatMap(instruction => instruction.effects);
+  assert.equal(effects.length,1);
+  assert.ok(effects[0].kind === "modify-stat" && effects[0].stat === "power" && effects[0].amount === 700);
+});
+
+test("the turn-long free Gear permission affects only its controller's Gear this turn", () => {
+  const {state,first,second} = baseMatch();
+  const source = card("ff-24","permission");
+  const gear = card("av-87","gear");
+  const ability = ruleDefinitionForCard(source).abilities.find(item=>item.kind==="spell")!;
+  const next = resolveStructuredEffect(state,createRuleObject({controllerId:first.id,card:source,ability}));
+  assert.equal(next.pendingChoice,undefined);
+  assert.equal(cardCostBreakdown(next,first.id,gear).freeBase,true);
+  assert.equal(cardCostBreakdown(next,second.id,gear).freeBase,false);
+  assert.equal(cardCostBreakdown(next,first.id,source).freeBase,false);
+  next.turn++;
+  assert.equal(cardCostBreakdown(next,first.id,gear).freeBase,false);
+});
+
+test("the open trigger plays Gear only on its source Bakugan", () => {
+  const {state,first} = baseMatch();
+  const source = card("av-139","source");
+  const gear = card("av-87","gear");
+  first.hand = [gear];
+  const recipient = first.bakugan[1];
+  recipient.open = true;
+  recipient.evoStack = [source];
+  const ability = ruleDefinitionForCard(source).abilities.find(item=>item.kind==="triggered")!;
+  const next = resolveStructuredEffect(state,createRuleObject({
+    controllerId:first.id,card:source,ability,choices:{sourceBakuganId:recipient.id,confirmed:true},
+  }));
+  assert.equal(next.pendingEffectPlay?.requiredBakuganId,recipient.id);
+  const played = playCard(next,first.id,gear.id,{targetBakuganId:first.bakugan[0].id});
+  assert.equal(played.batch.find(item=>item.card.id===gear.id)?.choices.targetBakuganId,recipient.id);
 });

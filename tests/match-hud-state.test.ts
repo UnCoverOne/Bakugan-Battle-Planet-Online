@@ -9,8 +9,8 @@ import {
   playerCanDrawTurnCard,
   type TurnStartMatchState,
 } from "../lib/turnStart";
-import { AUTOMATIC_PASS_DELAY_MS } from "../components/game-screen-v2/GameplayClient";
 import {
+  AUTOMATIC_PASS_DELAY_MS,
   cardRequiresSelection,
   compactMatchHudSlots,
   defaultCardChoices,
@@ -269,7 +269,7 @@ test("the Action HUD keeps Pass in the left slot and primary actions on the righ
 test("a revealed Flip replaces the Action HUD with Play and Skip", () => {
   const player = makePlayer("player-a", "Dan", STARTER_DECKS[0]);
   const opponent = makePlayer("player-b", "Magnus", STARTER_DECKS[1]);
-  const flip = CARDS.find((card) => card.type === "Flip");
+  const flip = CARDS.find((card) => card.type === "Flip" && !card.effect.includes("[Stop]"));
   assert.ok(flip);
   const match = createMatch("HUDFLP", "bo1", [player, opponent]);
   match.turn = 1;
@@ -278,7 +278,7 @@ test("a revealed Flip replaces the Action HUD with Play and Skip", () => {
   match.pendingDamage = 2;
   // Use a payable, condition-independent Flip fixture rather than relying
   // on the catalogue's first printing and an empty Energy Zone.
-  match.revealedFlip = { ...flip, id: "revealed-flip", cost:0, effect:"" };
+  match.revealedFlip = { ...flip, id: "revealed-flip", cost:0 };
   match.players[0].energy=40;
 
   const actions = visibleMatchHudActions({

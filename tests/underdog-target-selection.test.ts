@@ -194,7 +194,7 @@ test("click targeting is wired to Batch, Hero, Evo, Energy, Bakugan, and BakuCor
     read("components/game-screen-v2/targetingState.ts"),
     read("components/game-screen-v2/TargetingLayer.tsx"),
     read("components/game-screen-v2/GameScreen.tsx"),
-    read("components/game-screen-v2/BrawlExperienceLayer.tsx"),
+    read("components/game-screen-v2/BatchPresentation.tsx"),
     read("components/game-screen-v2/TargetingLayer.module.css"),
   ]);
   for(const kind of ["batch-object","hero","evo","energy","bakugan","core"])assert.ok(state.includes('"'+kind+'"'));
