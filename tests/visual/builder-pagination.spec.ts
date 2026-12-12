@@ -1,4 +1,7 @@
+import {seedDecks} from "./fixtures/decks";
 import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({page}) => seedDecks(page));
 
 test("Builder uses the Compendium galleries and paginates all three categories", async ({ page }) => {
   await page.goto("/builder/deck-pyrus");
@@ -58,6 +61,7 @@ test("A missing core slot opens a core-type-filtered gallery", async ({ page }) 
   await page.goto("/builder/deck-pyrus");
   const builder = page.locator('[data-ui="deck-builder"]');
   const views = builder.getByRole("navigation", { name: "Builder views" });
+  await expect(builder).toBeVisible();
   if (await views.isVisible()) await views.getByRole("button", { name: "Deck", exact: true }).click();
   const deck = builder.locator('aside[aria-label="Current deck"]');
   const coreSlot = deck.locator('[class*="coreSlot"]').first();
@@ -78,6 +82,7 @@ test("Team cards display left-aligned full-size faction and rolling tags below t
   await page.goto("/builder/deck-pyrus");
   const builder = page.locator('[data-ui="deck-builder"]');
   const tabs = builder.getByRole("navigation", { name: "Builder views" });
+  await expect(page.locator('[data-ui="deck-builder"]')).toBeVisible();
   if (await tabs.isVisible()) await tabs.getByRole("button", { name: "Deck", exact: true }).click();
   const team = builder.locator('aside[aria-label="Current deck"]');
   const character = team.locator('[class*="teamCharacter"]').first();
@@ -90,7 +95,7 @@ test("Team cards display left-aligned full-size faction and rolling tags below t
   await expect(faction).toBeVisible();
   await expect(rollAccuracy).toBeVisible();
   await expect(doubleCore).toBeVisible();
-  await expect(tags).toHaveCSS("justify-content", "flex-start");
+  await expect(tags).toHaveCSS("justify-content", /^(flex|flow)-start$/);
   await expect(tags).toHaveCSS("flex-wrap", "wrap");
   const artwork = inspectCharacter.locator('[class*="artwork"]');
   const artworkBounds = await artwork.boundingBox();
@@ -119,10 +124,11 @@ test("Team cards display left-aligned full-size faction and rolling tags below t
     getComputedStyle(element, "::after").opacity)).toBe("1");
 });
 
-test("Team removal controls use dark circular backings and appear on hover or focus", async ({ page }) => {
+test("Team removal controls remain visible below artwork and support keyboard focus", async ({ page }) => {
   await page.goto("/builder/deck-pyrus");
   const builder = page.locator('[data-ui="deck-builder"]');
   const tabs = builder.getByRole("navigation", { name: "Builder views" });
+  await expect(page.locator('[data-ui="deck-builder"]')).toBeVisible();
   if (await tabs.isVisible()) await tabs.getByRole("button", { name: "Deck", exact: true }).click();
   const team = builder.locator('aside[aria-label="Current deck"]');
   const heading = team.locator('[class*="sectionHeading"]').first();
@@ -130,36 +136,33 @@ test("Team removal controls use dark circular backings and appear on hover or fo
   const character = team.locator('[class*="teamCharacter"]').first();
   const removeCharacter = character.getByRole("button", { name: /^Remove / });
   await expect(removeCharacter.locator("svg")).toBeVisible();
-  await expect(removeCharacter).toHaveCSS("background-color", "rgba(2, 12, 17, 0.85)");
-  await expect(removeCharacter).toHaveCSS("border-top-width", "0px");
-  await expect(removeCharacter).toHaveCSS("top", "4px");
-  await expect(removeCharacter).toHaveCSS("right", "4px");
-  await expect(removeCharacter).toHaveCSS("border-radius", "50%");
-  await expect(removeCharacter.locator("svg")).toHaveCSS("filter", "none");
-  await character.hover();
-  await expect.poll(() => removeCharacter.evaluate(el => getComputedStyle(el).opacity)).toBe("1");
   const coreSlot = team.locator('[class*="coreSlot"]').first();
-  const removeCore = coreSlot.getByRole("button", { name: /^Remove / });
-  await coreSlot.hover();
-  await expect.poll(() => removeCore.evaluate(el => getComputedStyle(el).opacity)).toBe("1");
-  await expect(removeCore).toHaveCSS("background-color", "rgba(2, 12, 17, 0.85)");
-  await expect(removeCore).toHaveCSS("border-top-width", "0px");
-  await expect(removeCore).toHaveCSS("top", "3px");
-  await expect(removeCore).toHaveCSS("right", "3px");
-  await expect(removeCore).toHaveCSS("border-radius", "50%");
-  await expect(removeCore.locator("svg")).toHaveCSS("filter", "none");
+  for (const slot of [character, coreSlot]) {
+    const remove = slot.getByRole("button", {name: /^Remove /});
+    const inspect = slot.getByRole("button", {name: /^Inspect /});
+    await expect(remove).toBeVisible();
+    await expect(remove).toHaveCSS("opacity", "1");
+    await expect(remove).toHaveCSS("border-radius", "0px");
+    const art = (await inspect.boundingBox())!;
+    expect((await remove.boundingBox())!.y).toBeGreaterThanOrEqual(art.y + art.height - 1);
+    await inspect.focus();
+    await page.keyboard.press("Tab");
+    await expect(remove).toBeFocused();
+    await expect(remove).toHaveCSS("outline-style", "solid");
+  }
 });
 
 test("Team Character tags stay full-size and left aligned at narrow mobile widths", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto("/builder/deck-pyrus");
   const tabs = page.getByRole("navigation", { name: "Builder views" });
+  await expect(page.locator('[data-ui="deck-builder"]')).toBeVisible();
   if (await tabs.isVisible()) await tabs.getByRole("button", { name: "Deck", exact: true }).click();
   const character = page.locator('aside[aria-label="Current deck"] [class*="teamCharacter"]').first();
   const tags = character.locator('[data-ui="team-character-tags"]');
   await expect(tags).toBeVisible();
   await expect(tags).toHaveCSS("flex-wrap", "wrap");
-  await expect(tags).toHaveCSS("justify-content", "flex-start");
+  await expect(tags).toHaveCSS("justify-content", /^(flex|flow)-start$/);
   const faction = tags.locator('[role="img"][title]').first();
   await expect(faction).toBeVisible();
   const badgeSize = await faction.boundingBox();

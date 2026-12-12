@@ -195,6 +195,7 @@ test("deck names, metadata, and visual coverage retain their stabilization contr
   assert.match(visualSuite, /metadata must remain at least 12px/);
   assert.match(visualSuite, /full scans must not be enlarged beyond source width/);
   assert.match(source("tests/visual/settings-menu.spec.ts"), /Settings/);
-  assert.match(visualSuite, /visible route panels must retain the shared chamfer/);
-  assert.match(visualSuite, /the focused control must expose a visible indicator/);
+  assert.match(visualSuite, /ready\[route.name\]/);
+  assert.match(visualSuite, /expect\(skip\).toBeFocused/);
+  assert.match(visualSuite, /toHaveCSS\("outline-style",\s*"solid"\)/);
 });

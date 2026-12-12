@@ -14,9 +14,25 @@ workflows and multiple full-suite rebuilds. Content validation remains path-filt
 - `npm run test:visual` — Playwright browser checks
 - `npm run test:rules` and `npm run test:engine` — focused developer subsets
 
-The Node runner discovers `tests/*.test.ts` automatically, so new root-level test
-files are no longer left unwired. Four Playwright files run separately, manually
-and each Saturday (04:00 UTC), alongside the visibly failing quarantined tests.
+The Node runner discovers `tests/*.test.ts` automatically. Both continuous
+integration and extended checks use the same browser workflow. Each viewport
+runs the full Playwright directory against its own local database, with no
+retries. Viewport-specific tests skip only incompatible layouts. The extended
+workflow also runs the quarantined Node tests manually and each Saturday at
+04:00 UTC.
+
+## Browser verification
+
+Use a disposable local checkout. The administrator scenarios modify fixture
+data. Never point them at a deployed service. Install dependencies with
+`npm ci`, then reproduce the Chromium installation and local database setup
+from [the shared workflow](../.github/workflows/browser-regressions.yml).
+The compatibility date override applies only to the local checkout.
+
+Run `npm run test:visual -- --project=mobile --workers=2 --retries=0`.
+Use tablet, laptop or ultrawide for the other layouts. Recreate the local
+fixture between projects. To use an existing local Chromium executable,
+set `CHROMIUM_PATH`. By default Playwright uses its pinned Chromium.
 
 ## Quarantine
 

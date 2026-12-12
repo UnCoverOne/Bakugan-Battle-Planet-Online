@@ -28,7 +28,7 @@
 .setTag{border-color:var(--bb-deck-accent-border);color:var(--bb-deck-accent-soft);background:var(--bb-deck-accent-deep)}
 .invalidTag{border-color:var(--bb-deck-warning-border);color:var(--bb-deck-warning-text)}
 .description{height:calc(1.4em * 3);min-height:calc(1.4em * 3);line-height:1.4;margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;overflow-wrap:anywhere;font-size:clamp(11px,2.2cqw,14px);color:var(--bb-deck-muted-light)}
-.footer{display:flex;justify-content:space-between;align-items:center;gap:6px;min-width:0;white-space:nowrap;color:var(--bb-deck-caption);font-size:clamp(9px,1.8cqw,12px)}
+.footer{display:flex;justify-content:space-between;align-items:center;gap:6px;min-width:0;white-space:nowrap;color:var(--bb-deck-caption);font-size:12px}
 .date{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .engagement{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .views,.like{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:inherit;color:var(--bb-deck-stat)}
@@ -40,7 +40,7 @@
 .bodyFeatured{grid-template-columns:minmax(0,36%) minmax(0,1fr);padding:clamp(12px,2vw,22px);gap:clamp(12px,2vw,25px)}
 @media (max-width:600px){.body{grid-template-columns:minmax(0,27%) minmax(0,1fr);padding:9px;gap:8px}.info{gap:5px}.engagement{gap:5px}.footer{gap:3px}.bodyFeatured{grid-template-columns:minmax(0,27%) minmax(0,1fr)}}
 
-@media (max-width:360px){.body{grid-template-columns:minmax(0,25%) minmax(0,1fr);padding:7px;gap:6px}.info{gap:4px}.tags{gap:3px}.setTag,.formatTag,.invalidTag{padding-inline:3px}.footer{font-size:9px}}
+@media (max-width:360px){.body{grid-template-columns:minmax(0,25%) minmax(0,1fr);padding:7px;gap:6px}.info{gap:4px}.tags{gap:3px}.setTag,.formatTag,.invalidTag{padding-inline:3px}}
 
 /* Library legality is informational, not a pre-selected play state. */
 .statusReady,.statusInvalid{display:block;font:600 11px/1.35 var(--bb-font-interface)}

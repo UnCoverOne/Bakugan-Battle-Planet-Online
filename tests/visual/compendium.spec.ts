@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 test("search accepts spaces immediately and debounces its shareable URL", async ({ page }) => {
   await page.goto("/compendium");
   await waitForCompendium(page);
-  const search = page.getByLabel("Search the archive");
+  const search = page.getByPlaceholder("Search cards…");
   await search.fill("Light's");
   await search.press("Space");
   await search.type("Courage");
@@ -64,209 +64,98 @@ test("selected cards preserve result state and use the modal inspector", async (
 test("opening an inspector preserves the current result scroll position", async ({ page }) => {
   await page.goto("/compendium?page=2");
   await waitForCompendium(page);
-  await page.evaluate(() => window.scrollTo(0, 1200));
+  const card = page.locator('[data-ui="card-grid"] > button').last();
+  await card.evaluate(el => el.scrollIntoView({block:"center", behavior:"instant"}));
   const scrollBefore = await page.evaluate(() => window.scrollY);
   expect(scrollBefore).toBeGreaterThan(0);
-  await page.locator('[data-ui="card-grid"] > button').first().click();
+  await card.click();
   await expect(page.locator('[data-ui="card-inspector"]')).toBeVisible();
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-ui="card-inspector"]')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollBefore);
 });
 
-test("Compendium filter rail and sheet stay compact and usable", async ({ page }) => {
+async function openFilters(page: Page) {
+  const mobile = page.viewportSize()!.width <= 900;
+  if (mobile) await page.getByRole("button", {name:"Show filters and sorting"}).click();
+  const panel = page.getByRole(mobile ? "dialog" : "complementary", {name:"Filters & Sort"});
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+test("Filters fit the desktop rail or fill the mobile viewport", async ({page}) => {
   await page.goto("/compendium");
   await waitForCompendium(page);
-  const viewport = page.viewportSize()!;
-
-  if (viewport.width > 1180) {
-    const rail = page.getByRole("complementary", { name: "Card filters" });
-    await expect(rail).toBeVisible();
-    const width = await rail.evaluate((element) => element.getBoundingClientRect().width);
-    expect(width).toBeLessThanOrEqual(210);
-    const triggerHeight = await rail.getByRole("button", { name: /^Faction:/ })
-      .evaluate((element) => element.getBoundingClientRect().height);
-    expect(triggerHeight).toBeGreaterThanOrEqual(40);
-    return;
-  }
-
-  await page.getByRole("button", { name: /^Filters/ }).click();
-  const sheet = page.getByRole("dialog", { name: "Card filters" });
-  await expect(sheet).toBeVisible();
-  const dimensions = await sheet.evaluate((element) => {
-    const rect = element.getBoundingClientRect();
-    return {
-      width: rect.width,
-      height: rect.height,
-      columns: getComputedStyle(element).gridTemplateColumns.split(" ").length,
-    };
-  });
-  expect(dimensions.width).toBeLessThanOrEqual(Math.min(viewport.width, 608) + 1);
-  expect(dimensions.height).toBeLessThanOrEqual(Math.min(viewport.height * .8, 672) + 2);
-  expect(dimensions.columns).toBe(2);
-  const triggerHeight = await sheet.getByRole("button", { name: /^Faction:/ })
-    .evaluate((element) => element.getBoundingClientRect().height);
-  expect(triggerHeight).toBeGreaterThanOrEqual(44);
+  const panel = await openFilters(page);
+  const {width, height} = page.viewportSize()!;
+  const bounds = (await panel.boundingBox())!;
+  expect(bounds.width).toBeCloseTo(width <= 900 ? width : 240, 0);
+  if (width <= 900) expect(bounds.height).toBeCloseTo(height, 0);
+  else expect(bounds.height).toBeLessThanOrEqual(height);
+  await expect(panel.getByRole("button",{name:/^Faction:/})).toBeVisible();
 });
 
-test("card and BakuCore filter surfaces stay fixed-size and never scroll internally", async ({ page }) => {
-  const viewport = page.viewportSize()!;
-  for (const [url, accessibleName, height, lastFacet] of [
-    ["/compendium", "Card filters", 576, "Keyword"],
-    ["/compendium/cores", "BakuCore filters", viewport.width > 1180 ? 288 : 368, "Set"],
-  ] as const) {
+test("Card and BakuCore panels keep their last filter reachable on short screens", async ({page}) => {
+  await page.setViewportSize({...page.viewportSize()!, height: 600});
+  for (const [url, last] of [["/compendium", /^Keyword:/], ["/compendium/cores", /^Conditional Factions:/]] as const) {
     await page.goto(url);
     await waitForCompendium(page);
-    if (viewport.width <= 1180) {
-      await page.getByRole("button", { name: /^Filters/ }).click();
-    }
-    const surface = viewport.width > 1180
-      ? page.getByRole("complementary", { name: accessibleName })
-      : page.getByRole("dialog", { name: accessibleName });
-    await expect(surface).toBeVisible();
-
-    const check = async () => {
-      const layout = await surface.evaluate((element) => {
-        const box = element.getBoundingClientRect();
-        const css = getComputedStyle(element);
-        return {
-          width: box.width,
-          height: box.height,
-          overflowY: css.overflowY,
-          clientHeight: element.clientHeight,
-          scrollHeight: element.scrollHeight,
-        };
-      });
-      expect(layout.height).toBe(viewport.width > 1180 ? height : (url === "/compendium" ? 512 : 368));
-      expect(layout.width).toBeLessThanOrEqual(viewport.width);
-      if (viewport.width > 1180) expect(layout.width).toBe(200);
-      expect(layout.overflowY).not.toMatch(/auto|scroll/);
-      expect(layout.scrollHeight).toBeLessThanOrEqual(layout.clientHeight + 1);
-      const finalField = surface.getByRole("button", { name: new RegExp(`^${lastFacet}:`) });
-      const bounds = await Promise.all([
-        surface.boundingBox(),
-        finalField.boundingBox(),
-      ]);
-      expect(bounds[0]).not.toBeNull();
-      expect(bounds[1]).not.toBeNull();
-      expect(bounds[1]!.y + bounds[1]!.height).toBeLessThanOrEqual(bounds[0]!.y + bounds[0]!.height);
-    };
-    await check();
-
-    if (url === "/compendium") {
-      await surface.getByRole("button", { name: /^Card type:/ }).click();
-      const picker = page.getByRole("dialog", { name: "Card type options" });
-      await picker.getByRole("option", { name: /^◇?\s*Character$/ }).click();
-      await picker.getByRole("button", { name: "Done" }).click();
-      await check();
-    }
+    const panel = await openFilters(page);
+    const field = panel.getByRole("button",{name:last});
+    await field.scrollIntoViewIfNeeded();
+    await expect(field).toBeInViewport({ratio:0.95});
+    await field.click();
+    await expect(page.getByRole("dialog",{name:/^(Keyword|Conditional Factions)$/})).toBeVisible();
   }
 });
 
-test("long selected filter values truncate inside the trigger at every breakpoint", async ({ page }) => {
+test("Long filter selections remain accessible without overflowing the panel", async ({page}) => {
   await page.goto("/compendium?set=BB&set=BR&faction=Pyrus&faction=Haos");
   await waitForCompendium(page);
-
-  const viewport = page.viewportSize()!;
-  let surface;
-  if (viewport.width > 1180) {
-    surface = page.getByRole("complementary", { name: "Card filters" });
-  } else {
-    await page.getByRole("button", { name: /^Filters/ }).click();
-    surface = page.getByRole("dialog", { name: "Card filters" });
-  }
-
-  const trigger = surface.getByRole("button", { name: /^Set: Battle Brawlers, Bakugan Resurgence$/ });
+  const panel = await openFilters(page);
+  const trigger = panel.getByRole("button", {name:"Set: Battle Brawlers, Bakugan Resurgence"});
   await expect(trigger).toBeVisible();
-  await expect(trigger).toHaveAttribute("title", "Battle Brawlers, Bakugan Resurgence");
-
-  const bounds = await trigger.evaluate((button) => {
-    const summary = button.querySelector('[class*="triggerSummary"]')!;
-    const chevron = button.querySelector('[class*="chevron"]')!;
-    const labels = [...button.querySelectorAll('[class*="summaryLabel"]')];
-    const buttonBounds = button.getBoundingClientRect();
-    const summaryBounds = summary.getBoundingClientRect();
-    const chevronBounds = chevron.getBoundingClientRect();
-    return {
-      buttonWidth: buttonBounds.width,
-      scrollWidth: button.scrollWidth,
-      clippedLabels: labels.filter((label) => label.scrollWidth > label.clientWidth + 1).length,
-      ellipsis: labels.every((label) => getComputedStyle(label).textOverflow === "ellipsis"),
-      summaryRight: summaryBounds.right,
-      chevronLeft: chevronBounds.left,
-      chevronRight: chevronBounds.right,
-      buttonRight: buttonBounds.right,
-    };
-  });
-  expect(bounds.scrollWidth).toBeLessThanOrEqual(bounds.buttonWidth + 1);
-  expect(bounds.ellipsis).toBe(true);
-  expect(bounds.clippedLabels).toBeGreaterThan(0);
-  expect(bounds.summaryRight).toBeLessThanOrEqual(bounds.chevronLeft + 1);
-  expect(bounds.chevronRight).toBeLessThanOrEqual(bounds.buttonRight + 1);
-
-  // The whole dropdown box must stay within its picker and its containing
-  // rail/sheet, not merely clip the selected text or hide the right border.
-  const fieldBoxes = await surface.locator('[data-ui="filter-picker"]').evaluateAll((pickers) =>
-    pickers.map((picker) => {
-      const button = picker.querySelector('button[aria-haspopup="dialog"]')!;
-      const pickerRect = picker.getBoundingClientRect();
-      const buttonRect = button.getBoundingClientRect();
-      const containerRect = picker.parentElement!.getBoundingClientRect();
-      return {
-        pickerWidth: pickerRect.width,
-        buttonWidth: buttonRect.width,
-        pickerLeft: pickerRect.left,
-        pickerRight: pickerRect.right,
-        buttonLeft: buttonRect.left,
-        buttonRight: buttonRect.right,
-        containerRight: containerRect.right,
-      };
-    }),
-  );
-  expect(fieldBoxes.length).toBeGreaterThan(0);
-  for (const field of fieldBoxes) {
-    expect(field.pickerWidth).toBeGreaterThan(0);
-    expect(field.buttonWidth).toBeLessThanOrEqual(field.pickerWidth + 1);
-    expect(field.buttonLeft).toBeGreaterThanOrEqual(field.pickerLeft - 1);
-    expect(field.buttonRight).toBeLessThanOrEqual(field.pickerRight + 1);
-    expect(field.buttonRight).toBeLessThanOrEqual(field.containerRight + 1);
+  const bounds = (await panel.boundingBox())!;
+  for (const field of await panel.locator('button[aria-haspopup="dialog"]').all()) {
+    const box = (await field.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+    expect(await field.locator('[class*="summary"]').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
+  await trigger.click();
+  await expect(page.getByRole("checkbox",{checked:true})).toHaveCount(2);
 });
 
-test("mobile filtering opens an accessible sheet", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1000) > 900, "Mobile and tablet contract");
+test("Faction drafts update the shared URL only when applied", async ({page}) => {
   await page.goto("/compendium");
   await waitForCompendium(page);
-  await page.getByRole("button", { name: /^Filters/ }).click();
-  const sheet = page.getByRole("dialog", { name: "Card filters" });
-  await expect(sheet).toBeVisible();
-  await sheet.getByRole("button", { name: /^Faction:/ }).click();
-  const factionPicker = page.getByRole("dialog", { name: "Faction options" });
-  await expect(factionPicker).toBeVisible();
-  const aquosOption = factionPicker.getByRole("option", { name: /Aquos/ });
-  const darkusOption = factionPicker.getByRole("option", { name: /Darkus/ });
-  await aquosOption.click();
-  await darkusOption.click();
-  await expect.poll(() => new URL(page.url()).searchParams.getAll("faction")).toEqual(["Aquos", "Darkus"]);
-
-  await darkusOption.click();
-  await aquosOption.click();
-  await expect(aquosOption).toHaveAttribute("aria-selected", "false");
-  await expect.poll(() => new URL(page.url()).searchParams.getAll("faction")).toEqual([]);
-  expect(await aquosOption.evaluate((element) => getComputedStyle(element).backgroundColor))
-    .toBe("rgba(0, 0, 0, 0)");
-
-  await factionPicker.getByRole("button", { name: "Done" }).click();
-  await expect(sheet.getByRole("button", { name: /Show \d+ cards/ })).toBeVisible();
+  const panel = await openFilters(page);
+  const factions = () => new URL(page.url()).searchParams.getAll("faction");
+  for (const selecting of [true,false]) {
+    await panel.getByRole("button",{name:/^Faction:/}).click();
+    const picker = page.getByRole("dialog",{name:"Faction",exact:true});
+    for (const name of ["Aquos","Darkus"]) {
+      const option = picker.getByRole("checkbox",{name});
+      await option.click();
+      await expect(option).toHaveAttribute("aria-checked", String(selecting));
+    }
+    expect(factions()).toEqual(selecting ? [] : ["Aquos","Darkus"]);
+    await picker.getByRole("button",{name:/^Apply/}).click();
+    await expect.poll(factions).toEqual(selecting ? ["Aquos","Darkus"] : []);
+  }
 });
 
 test("BakuCore gallery filters by Set and opens the corresponding printing", async ({ page }) => {
   await page.goto("/compendium/cores");
   await waitForCompendium(page);
   await expect(page.locator('[data-ui="core-grid"]')).toBeVisible();
-  await page.getByRole("button", { name: /^Set:/ }).click();
+  const panel = await openFilters(page);
+  await panel.getByRole("button", { name: /^Set:/ }).click();
   const picker = page.getByRole("dialog", { name: "Set" });
   await picker.getByRole("checkbox", { name: /Armored Alliance/ }).click();
   await picker.getByRole("button", { name: /Apply/ }).click();
   await expect.poll(() => new URL(page.url()).searchParams.getAll("coreSet")).toEqual(["Armored Alliance"]);
+  if (page.viewportSize()!.width <= 900) await panel.getByRole("button",{name:"Close Filters & Sort"}).click();
   const tile = page.locator('[data-ui="core-grid"] > button').first();
   await expect(tile.locator('[data-core-meta]')).toContainText("AA #");
   await tile.click();
@@ -306,6 +195,7 @@ test("BakuCore detailed previews have uniform single-line effects and artwork-on
 test("BakuCore effect and numeric filters can be combined and shared", async ({ page }) => {
   await page.goto("/compendium/cores");
   await waitForCompendium(page);
+  await openFilters(page);
   await page.getByRole("button", { name: /^Effects:/ }).click();
   const effects = page.getByRole("dialog", { name: "Effects" });
   await effects.getByRole("checkbox", { name: /Fusion Damage/ }).click();
@@ -325,34 +215,35 @@ test("BakuCore effect and numeric filters can be combined and shared", async ({ 
 });
 
 test("desktop cards and BakuCore controls live in their filter rails", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1000) <= 1180, "Desktop filter rail contract");
+  test.skip((page.viewportSize()?.width ?? 1000) <= 900, "Desktop filter rail contract");
   await page.goto("/compendium");
   await waitForCompendium(page);
-  const cardRail = page.getByRole("complementary", { name: "Card filters" });
+  const cardRail = page.getByRole("complementary", { name: "Filters & Sort" });
   await expect(cardRail).toBeVisible();
-  await expect(cardRail.getByRole("button", { name: /^Sort:/ })).toBeVisible();
-  await cardRail.getByRole("button", { name: /^Card type:/ }).click();
-  const cardTypePicker = page.getByRole("dialog", { name: "Card type options" });
-  await cardTypePicker.getByRole("option", { name: /Character/ }).click();
-  await cardTypePicker.getByRole("button", { name: "Done" }).click();
-  await expect(cardRail.getByRole("button", { name: /^Energy cost:/ })).toHaveCount(0);
+  await expect(cardRail.getByRole("button", { name: /^Sort By:/ })).toBeVisible();
+  await cardRail.getByRole("button", { name: /^Card Type:/ }).click();
+  const cardTypePicker = page.getByRole("dialog", { name: "Card Type" });
+  await cardTypePicker.getByRole("checkbox", { name: /Character/ }).click();
+  await cardTypePicker.getByRole("button", { name: /^Apply/ }).click();
+  await expect(cardRail.getByRole("button", { name: /^Cost:/ })).toHaveCount(0);
   await expect(cardRail.getByRole("button", { name: /^Rarity:/ })).toHaveCount(0);
-  await expect(cardRail.getByRole("button", { name: /^Core type:/ })).toBeVisible();
-  await cardRail.getByRole("button", { name: /^Sort:/ }).click();
-  const sortPicker = page.getByRole("dialog", { name: "Sort options" });
-  const characterSorts = await sortPicker.getByRole("option").allTextContents();
+  await expect(cardRail.getByRole("button", { name: /^BakuCores:/ })).toBeVisible();
+  await cardRail.getByRole("button", { name: /^Sort By:/ }).click();
+  const sortPicker = page.getByRole("dialog", { name: "Sort By" });
+  const characterSorts = await sortPicker.getByRole("radio").allTextContents();
+  expect(characterSorts).toEqual(expect.arrayContaining(["Roll Accuracy high–low","Double Core Chance high–low"]));
   expect(characterSorts.some((label) => label.includes("B-Power high–low"))).toBe(true);
   expect(characterSorts.some((label) => label.includes("Damage high–low"))).toBe(true);
   expect(characterSorts.some((label) => label.includes("Energy low–high"))).toBe(false);
   expect(characterSorts.some((label) => label.includes("Energy high–low"))).toBe(false);
-  await sortPicker.getByRole("button", { name: "Done" }).click();
+  await sortPicker.getByRole("button", { name: /^Apply/ }).click();
 
   await page.goto("/compendium/cores");
   await waitForCompendium(page);
   const coreRail = page.getByRole("complementary", { name: "Filters & Sort" });
   await expect(coreRail).toBeVisible();
   await expect(coreRail.getByRole("button", { name: /^Set:/ })).toBeVisible();
-  await expect(coreRail.getByRole("button", { name: /^Core type:/ })).toBeVisible();
+  await expect(coreRail.getByRole("button", { name: /^Core Type:/ })).toBeVisible();
   await expect(coreRail.getByRole("button", { name: /^Sort By:/ })).toBeVisible();
 });
 
@@ -361,8 +252,8 @@ test("mobile reference contents slide in from the left and collapse after naviga
   for (const section of ["rules", "glossary", "rulings"]) {
     await page.goto(`/compendium/${section}`);
     await waitForCompendium(page);
-    const contents = page.locator("[data-reference-contents]");
-    const toggle = page.getByRole("button", { name: "Open contents" });
+    const contents = page.getByRole("dialog",{name:"Contents"});
+    const toggle = page.getByRole("button", { name: "Show contents" });
     await expect(toggle).toBeVisible();
     await expect(contents).toBeHidden();
     await toggle.click();
@@ -377,14 +268,14 @@ test("mobile reference contents slide in from the left and collapse after naviga
   }
 });
 
-test("mobile glossary terms render in two columns", async ({ page }) => {
+test("mobile glossary terms stack in one column", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1000) > 700, "Portrait mobile glossary layout");
   await page.goto("/compendium/glossary");
   await waitForCompendium(page);
-  const grid = page.locator('[id^="glossary-letter-"] > div').first();
+  const grid = page.locator('[id^="glossary-category-"] > div:has(article)').first();
   await expect(grid).toBeVisible();
   const columns = await grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length);
-  expect(columns).toBe(2);
+  expect(columns).toBe(1);
 });
 
 test("Cards Detailed and Compact views differ in metadata and preview density", async ({ page }) => {

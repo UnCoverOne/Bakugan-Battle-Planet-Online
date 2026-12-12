@@ -22,7 +22,7 @@ export function AccountRequired({feature,variant="page",returnTo,beforeAccess}:P
     requestAccountAccess(mode, true);
   };
   return <StateLayout data-account-required={feature} variant={variant} aria-label={copy.title} visual={variant!=="inline"?<LucideIcon name={copy.icon} size={48}/>:null} title={variant==="inline"?undefined:copy.title} heading={variant==="drawer"?"h3":"h1"} description={copy.copy} actions={<>
-    <button type="button" className="bb-button bb-button--primary" onClick={()=>open("signup")}>Create Account</button>
-    <button type="button" className="bb-button bb-button--quiet" onClick={()=>open("login")}>Log In</button>
+    <button type="button" data-account-access="signup" className="bb-button bb-button--primary" onClick={()=>open("signup")}>Create Account</button>
+    <button type="button" data-account-access="login" className="bb-button bb-button--quiet" onClick={()=>open("login")}>Log In</button>
   </>}/>;
 }

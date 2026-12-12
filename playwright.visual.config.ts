@@ -16,6 +16,7 @@ export default defineConfig({
   },
   use: {
     baseURL,
+    launchOptions: { executablePath: process.env.CHROMIUM_PATH },
     colorScheme: "dark",
     screenshot: "only-on-failure",
     trace: "retain-on-failure",

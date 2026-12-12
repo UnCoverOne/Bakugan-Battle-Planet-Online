@@ -73,10 +73,12 @@ test("details show current reward, allow atomic showcase replacement and restore
   await expect(dialog).toHaveCount(0);
   await expect(entry).toBeFocused();
 });
-test("guest achievement deep link returns through account gateway",async({page})=>{
+test("guest achievement deep link preserves filters through the inline sign-in gate",async({page})=>{
   await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user:null}}));
   await page.goto("/profile/achievements/in-progress?category=Arena");
-  await expect(page).toHaveURL(/\/account\?feature=achievements/,{timeout:15000});
+  await expect(page).toHaveURL(/\/profile\/achievements\?category=Arena&status=in-progress$/);
+  await page.locator('[data-account-required="achievements"]').getByRole("button",{name:"Log In"}).click();
+  await expect(page.getByRole("dialog",{name:"Log In"})).toBeVisible();
   const intent=await page.evaluate(()=>JSON.parse(sessionStorage.getItem("bbp-account-intent-v1")??"null"));
   expect(intent?.returnTo).toBe("/profile/achievements?category=Arena&status=in-progress");
 });

@@ -43,3 +43,7 @@ next-env.d.ts
 
 # Reproducible card illustrations generated before build
 /public/assets/cards/illustration/
+
+# Local Playwright reports and diagnostics
+/test-results/
+/playwright-report/

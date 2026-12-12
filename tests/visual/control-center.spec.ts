@@ -16,11 +16,21 @@ test("authorized Control Center navigation stays in one row on wide and narrow s
  const report=page.getByRole("button").filter({hasText:"Control Center fixture report"});
  await expect(report).toBeVisible({timeout:30000});
  await report.click();
- await page.getByLabel("Review status").selectOption("in_review");
+ const status=page.getByLabel("Review status");
+ const previous=await status.inputValue();
+ const next=previous==="pending"?"in_review":"pending";
+ const auditUrl="/api/admin/audit?category=Inbox&resource=f1000000-0000-4000-8000-000000000001";
+ type ReviewEvent={id:string;before?:{status?:string};after?:{status?:string}};
+ const readAudit=async():Promise<ReviewEvent[]>=>{
+  const response=await page.request.get(auditUrl);
+  expect(response.ok()).toBe(true);
+  return (await response.json()).events;
+ };
+ const existing=new Set((await readAudit()).map(event=>event.id));
+ await status.selectOption(next);
  await expect(page.getByText("Review status saved.")).toBeVisible();
- const audit=await page.request.get("/api/admin/audit?category=Inbox&resource=f1000000-0000-4000-8000-000000000001");
- expect(audit.ok()).toBe(true);
- expect((await audit.json()).events.some((event:{after?:{status?:string}})=>event.after?.status==="in_review")).toBe(true);
+ await expect(status).toHaveValue(next);
+ expect((await readAudit()).some(event=>!existing.has(event.id)&&event.before?.status===previous&&event.after?.status===next)).toBe(true);
  for(const label of labels.slice(1)){
   await nav.getByRole("link",{name:label,exact:true}).click();
   await expect(nav.getByRole("link",{name:label,exact:true})).toHaveAttribute("aria-current","page");

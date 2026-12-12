@@ -50,7 +50,7 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
   const pending=useRef(false);
   const dialogRef=useRef<HTMLDialogElement>(null),heading=useRef<HTMLHeadingElement>(null),content=useRef<HTMLDivElement>(null);
   const titleId=useId(),emailId=useId(),nameId=useId(),codeId=useId();
-  const origin=useRef<HTMLElement|null>(null);
+
   const labels=transferableGuestLabels(guestData);
   const nameError=view==="signup"&&displayName?brawlerNameError(displayName):"";
   const mismatch=view!=="login"&&confirmation&&confirmation!==password;
@@ -63,7 +63,7 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
   useEffect(()=>{
     const dialog=dialogRef.current;
     if(!dialog)return;
-    origin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    const origin=document.activeElement instanceof HTMLElement?document.activeElement:null;
     const previous=document.body.style.overflow;
     document.body.style.overflow="hidden";
     dialog.showModal();
@@ -72,12 +72,14 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
       document.body.style.overflow=previous;
       requestAnimationFrame(()=>{
         if(document.querySelector("dialog[open]:modal"))return;
-        const target=origin.current;
+        // A route refresh may replace the gate while the dialog is open.
+        const target=origin?.isConnected && origin!==document.body ? origin :
+          document.querySelector<HTMLElement>(`[data-account-required][data-variant="page"] [data-account-access="${mode}"]`);
         if(target?.isConnected&&target.getClientRects().length&&!target.closest("dialog:not([open])"))target.focus();
         else document.querySelector<HTMLElement>('[aria-label="Open profile menu"]')?.focus();
       });
     };
-  },[]);
+  },[mode]);
   useEffect(()=>{heading.current?.focus();if(content.current)content.current.scrollTop=0;},[view]);
   useEffect(()=>{
     if(!retryUntil)return;
