@@ -12,7 +12,7 @@ import {SocialAvatar,Presence,SocialOptions,allAccounts} from "./SocialActions";
 const tabs:{name:SocialTab;icon:LucideIconName}[]=[{name:"Brawlers",icon:"users"},{name:"Messages",icon:"message-square"},{name:"Requests",icon:"inbox"}];
 function Badge({count}:{count:number}){return count>0?<span className={styles.badge} aria-label={count+" unread"}>{count>99?"99+":count}</span>:null;}
 export function SocialMenuButton(){
- const {snapshot,inbox,open,setOpen}=useSocial(),count=snapshot.unreadCount+inbox.unreadCount;
+ const {snapshot,invitations,inbox,open,setOpen}=useSocial(),count=(snapshot.unreadCount+invitations.filter(item=>item.availability==="open").length)+inbox.unreadCount;
  return <button type="button" className={styles.socialButton} aria-label={"Social menu"+(count?", "+count+" outstanding notifications":"")} aria-haspopup="dialog" aria-expanded={open} aria-controls="social-drawer" onClick={()=>setOpen(!open)}>
   <LucideIcon name="users" size={23}/><Badge count={count}/>
  </button>;
@@ -72,7 +72,7 @@ function Inbox(){
  </div>;
 }
 function Requests(){
- const {snapshot,perform,openConversation}=useSocial();
+ const {snapshot,invitations,invitationError,refreshInvitations,perform,openConversation}=useSocial();
  const [busy,setBusy]=useState(""),[error,setError]=useState("");
  const act=async(action:string,account?:SocialAccountSummary,invite?:LobbyInviteSummary)=>{
   if(busy)return;setBusy(account?.userId??invite?.id??action);setError("");
@@ -81,12 +81,14 @@ function Requests(){
  };
  return <div className={styles.list}>
   {error&&<p className={styles.error} role="alert">{error}</p>}
-  <section><h3 className={styles.groupLabel}>Lobby invitations <small>{snapshot.invitations.length}</small></h3>
-   {snapshot.invitations.map(invite=><article key={invite.id} className={styles.request}>
+  <section><h3 className={styles.groupLabel}>Lobby invitations <small>{invitations.length}</small></h3>
+   {invitationError&&<div role="status">{invitationError} <button type="button" className="bb-button" onClick={()=>void refreshInvitations()}>Retry</button></div>}
+   {invitations.map(invite=><article key={invite.id} className={styles.request}>
     <div className={styles.requestIdentity}><SocialAvatar account={invite.inviter}/><button type="button" className={styles.identity} onClick={()=>openConversation(invite.inviter)}><strong>{invite.inviter.displayName}</strong><small>{invite.rulesFormat} · {invite.format==="bo3"?"Best of 3":"Best of 1"}</small></button></div>
-    <div className={styles.requestActions}><button type="button" disabled={Boolean(busy)} className="bb-button bb-button--primary" onClick={()=>void act("accept-invite",undefined,invite)}>Join lobby</button><ActionButton disabled={Boolean(busy)} onClick={()=>void act("decline-invite",undefined,invite)}>Decline</ActionButton></div>
+    {invite.availability!=="open" ? <span>{{full:"Lobby full",closed:"Lobby closed",started:"Match started"}[invite.availability]}</span> :
+    <div className={styles.requestActions}><button type="button" disabled={Boolean(busy)} className="bb-button bb-button--primary" onClick={()=>void act("accept-invite",undefined,invite)}>Join lobby</button><ActionButton disabled={Boolean(busy)} onClick={()=>void act("decline-invite",undefined,invite)}>Decline</ActionButton></div>}
    </article>)}
-   {!snapshot.invitations.length&&<p className={styles.empty}>No lobby invitations.</p>}
+   {!invitationError&&!invitations.length&&<p className={styles.empty}>No lobby invitations.</p>}
   </section>
   <section><h3 className={styles.groupLabel}>Incoming friend requests <small>{snapshot.incomingRequests.length}</small></h3>
    {snapshot.incomingRequests.map(account=><article key={account.userId} className={styles.request}><div className={styles.requestIdentity}><SocialAvatar account={account}/><button type="button" className={styles.identity} onClick={()=>openConversation(account)}><strong>{account.displayName}</strong><Presence account={account}/></button></div><div className={styles.requestActions}><ActionButton disabled={Boolean(busy)} onClick={()=>void act("accept-friend",account)}>Accept</ActionButton><ActionButton disabled={Boolean(busy)} onClick={()=>void act("decline-friend",account)}>Decline</ActionButton></div></article>)}
@@ -112,7 +114,7 @@ function Requests(){
 }
 export function SocialDrawer(){
  const {authUser}=useAppFields(["authUser"]);
- const {snapshot,inbox,open,setOpen,tab,setTab,peer,setPeer,socialError,messageError,refresh,refreshInbox}=useSocial();
+ const {snapshot,invitations,inbox,open,setOpen,tab,setTab,peer,setPeer,socialError,messageError,refresh,refreshInbox}=useSocial();
  const dialog=useRef<HTMLDialogElement>(null);
  const [query,setQuery]=useState(""),[collapsed,setCollapsed]=useState<string[]>([]);
  useEffect(()=>{
@@ -131,7 +133,7 @@ export function SocialDrawer(){
  return <dialog ref={dialog} id="social-drawer" className={styles.drawer} aria-labelledby="social-title" onCancel={e=>{e.preventDefault();setOpen(false);}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)setOpen(false);}}}>
   <header className={styles.header}><h2 id="social-title">Social</h2><button className={styles.iconButton} type="button" aria-label="Close social menu" onClick={()=>setOpen(false)}><LucideIcon name="x" size={24}/></button></header>
   {!authUser?<AccountRequired feature="social" variant="drawer" beforeAccess={()=>setOpen(false)}/>:<>
-   <nav className={styles.tabs} aria-label="Social views">{tabs.map(item=><button type="button" key={item.name} aria-pressed={tab===item.name} onClick={()=>{setTab(item.name);if(item.name==="Messages")setPeer(null);}}><LucideIcon name={item.icon} size={17}/><span>{item.name}</span><Badge count={item.name==="Messages"?inbox.unreadCount:item.name==="Requests"?snapshot.unreadCount:0}/></button>)}</nav>
+   <nav className={styles.tabs} aria-label="Social views">{tabs.map(item=><button type="button" key={item.name} aria-pressed={tab===item.name} onClick={()=>{setTab(item.name);if(item.name==="Messages")setPeer(null);}}><LucideIcon name={item.icon} size={17}/><span>{item.name}</span><Badge count={item.name==="Messages"?inbox.unreadCount:item.name==="Requests"?(snapshot.unreadCount+invitations.filter(item=>item.availability==="open").length):0}/></button>)}</nav>
    {(socialError||messageError)&&<div className={styles.warning} role="status"><span>{socialError||messageError}</span><button type="button" className="bb-button" onClick={()=>{void refresh();void refreshInbox();}}>Retry</button></div>}
    {tab==="Brawlers"?<Brawlers query={query} setQuery={setQuery} collapsed={collapsed} setCollapsed={setCollapsed}/>:tab==="Requests"?<Requests/>:current?<Conversation key={current.userId} account={current}/>:<Inbox/>}
   </>}

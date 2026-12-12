@@ -78,7 +78,11 @@ function chooseOneBranches(text: string): BattleMasteryBranch[] | null {
 }
 
 function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
+  // Keep a comparative payoff attached to the reveal that supplies both costs.
   const normalized = source.replace(
+    /(each (?:Bakugan|player) reveals the top card of\s+their deck)\.\s*(?=If yours costs more,)/i,
+    "$1; ",
+  ).replace(
     // Some printed Actions omit a period between their combat modifier and
     // a distinct self-Energize trigger. Respect the source line break before
     // the generic whitespace normalizer flattens it.

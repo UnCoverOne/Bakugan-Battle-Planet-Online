@@ -1,5 +1,5 @@
 export const SOCIAL_SHARD_COUNT = 8;
-export const SOCIAL_INVITE_TTL_MS = 10 * 60 * 1000;
+export const SOCIAL_INVITE_TTL_MS = 5 * 60 * 1000;
 
 export const SOCIAL_AWAY_MS = 5 * 60_000;
 export const SOCIAL_ACTIVITY_REPORT_MS = 15_000;
@@ -55,6 +55,7 @@ export type LobbyInviteSummary = {
   id: string;
   lobbyCode: string;
   inviter: SocialAccountSummary;
+  availability: "open" | "full" | "started" | "closed";
   format: "bo1" | "bo3";
   rulesFormat: "standard" | "singleton" | "competitive";
   createdAt: number;
@@ -75,7 +76,6 @@ export type SocialSnapshot = {
   outgoingRequests: SocialAccountSummary[];
   onlineBrawlers: SocialAccountSummary[];
   offlineBrawlers: SocialAccountSummary[];
-  invitations: LobbyInviteSummary[];
   activeLobby: ActiveSocialLobby | null;
   unreadCount: number;
 };

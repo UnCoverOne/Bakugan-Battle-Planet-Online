@@ -85,3 +85,25 @@ test("legacy inventory distinguishes BO3 intermissions, terminal results, malfor
   });
   db.close();
 });
+
+test("invitation inbox is recipient scoped and reflects occupancy, hidden players and expiry", () => {
+  const { db, invite, join } = fixture();
+  const source = readFileSync("lib/social-server.ts", "utf8");
+  const sql = source.match(/db\.prepare\(`(SELECT i\.id, i\.inviter_user_id[^\x60]+)`\)/)?.[1];
+  assert.ok(sql);
+  const read = db.prepare(sql);
+  const inbox = (viewer = "guest", now = 150) => read.all(now, now, viewer, now, now - 30_000);
+  invite("first");
+  assert.equal(inbox("other").length, 0);
+  assert.equal(inbox()[0].availability, "open");
+  assert.equal(inbox("guest", 600100).length, 0);
+  db.exec("INSERT INTO social_hidden_accounts VALUES('host')");
+  assert.equal(inbox().length, 0);
+  db.exec("DELETE FROM social_hidden_accounts");
+  join("g", "account:other");
+  assert.equal(inbox()[0].availability, "full");
+  db.exec("UPDATE lobby_memberships SET left_at=200,departure_reason='left' WHERE id='h'");
+  assert.equal(inbox("guest", 201)[0].availability, "closed");
+  assert.equal(inbox("guest", 30200).length, 0);
+  db.close();
+});

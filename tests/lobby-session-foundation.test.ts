@@ -117,3 +117,21 @@ test("expired active series are reserved pending settlement, not silently remove
   assert.equal((await service.activeMembership(alice))?.id, a.membershipId);
   assert.equal(await service.leave(alice, a.membershipId), false);
 });
+
+test("refresh preserves a seat but switching accounts or rejoining cannot reuse it", async () => {
+  const { service, sql } = fixture();
+  const host = await service.create(alice, "casual", "ABC234", configuration);
+  const old = await service.join(bob, host.lobbyId);
+  assert.equal((await service.activeMembership(bob))?.id, old.membershipId);
+  assert.equal(await service.heartbeat(alice, old.membershipId), false);
+  assert.equal(await service.leave(bob, old.membershipId), true);
+  const other = { kind: "account" as const, id: "another" };
+  const swapped = await service.join(other, host.lobbyId);
+  assert.equal(await service.leave(bob, swapped.membershipId), false);
+  assert.equal(await service.leave(other, swapped.membershipId), true);
+  const fresh = await service.join(bob, host.lobbyId);
+  assert.equal(new Set([old.membershipId, swapped.membershipId, fresh.membershipId]).size, 3);
+  assert.equal(await service.heartbeat(bob, old.membershipId), false);
+  assert.equal(await service.heartbeat(bob, fresh.membershipId), true);
+  sql.close();
+});

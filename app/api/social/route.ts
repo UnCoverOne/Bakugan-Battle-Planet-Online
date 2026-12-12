@@ -6,6 +6,7 @@ import {
   acceptFriend,
   acceptLobbyInvitation,
   buildSocialSnapshot,
+  lobbyInvitationInbox,
   cancelFriend,
   createLobbyInvitation,
   declineFriend,
@@ -74,6 +75,9 @@ export async function GET(request: Request) {
     const user = await requireUser(request);
     const db = await getDatabase();
     await enforceD1RateLimit(db, `social:get:${user.id}:${requestClientKey(request)}`, 120, 60_000);
+    if (action === "invitations") {
+      return json({ invitations: await lobbyInvitationInbox(db, user.id), accountId: user.id, correlationId });
+    }
     if (action === "snapshot") {
       const snapshot = await buildSocialSnapshot(db, user.id, await onlineSocialAccounts());
       return json({ snapshot, correlationId });
@@ -153,7 +157,8 @@ export async function POST(request: Request) {
     }
     if (action === "decline-invite") {
       const inviteId = text(body.inviteId, "Invitation", 100);
-      await declineLobbyInvitation(db, user.id, inviteId);
+      const sender = await declineLobbyInvitation(db, user.id, inviteId);
+      await notifySafely([sender], { type: "lobby.invite-declined", actorId: user.id, inviteId }, correlationId);
       await notifySafely([user.id], { type: "lobby.invite-responded", actorId: user.id, inviteId }, correlationId);
       return json({ ok: true, correlationId });
     }

@@ -13,10 +13,6 @@ export async function managedInvitableLobby(db:AccountDatabase,userId:string):Pr
   if(!room||room.mode==="training"||room.currentSeriesId||room.members.length!==1||!member||member.expiresAt<=Date.now())return null;
   return {id:room.id,hostMemberId:member.id,code:room.code,format:room.configuration.structure,rulesFormat:room.configuration.format,openSlots:1};
 }
-export async function managedInvitationLobby(db:AccountDatabase,inviterId:string,lobbyId:string,memberId:string){
-  const room=await managedInvitableLobby(db,inviterId);
-  return room&&room.id===lobbyId&&room.hostMemberId===memberId?room:null;
-}
 /** Admission and invitation acceptance are one transaction. The usual
  * membership uniqueness and capacity triggers still govern the insert. */
 export async function acceptManagedInvitation(db:AccountDatabase,userId:string,inviteId:string,guestId?:string){

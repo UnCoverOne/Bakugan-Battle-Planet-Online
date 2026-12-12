@@ -23,3 +23,32 @@ test("guest social drawer follows the responsive shell and closes via Escape",as
   await dialog.getByRole("button",{name:"Close social menu"}).click();
   await expect(dialog).toHaveCount(0);
 });
+
+test("invitations recover independently during a presence outage and expire locally",async({page})=>{
+  const user={id:"recipient",displayName:"Recipient",email:"player@example.invalid",faction:"Aquos",roles:[],createdAt:1700000000000};
+  const data={schemaVersion:1,profile:{name:user.displayName,faction:user.faction,avatar:"",titleId:"battle-ready",signedIn:true}};
+  await page.route("**/api/auth",route=>route.fulfill({json:{user}}));
+  await page.route("**/api/user-data*",route=>route.fulfill({json:{data,updatedAt:1700000000000,revisions:{},resetVersion:0}}));
+  await page.route("**/api/lobby/session*",route=>route.fulfill({json:{status:"none",accountId:user.id}}));
+  await page.route("**/api/social/messages*",route=>route.fulfill({json:{inbox:{conversations:[],blockedIds:[],unreadCount:0}}}));
+  let available=false;
+  await page.route(url=>url.pathname==="/api/social",route=>{
+    if(!available||new URL(route.request().url()).searchParams.get("action")!=="invitations")
+      return route.fulfill({status:503,json:{error:"Presence unavailable"}});
+    return route.fulfill({json:{accountId:user.id,invitations:[{
+      id:"invite",inviter:{userId:"host",displayName:"Test Host",faction:"Aquos"},format:"bo1",
+      rulesFormat:"standard",availability:"open",expiresAt:Date.now()+3000,
+    }]}});
+  });
+  await page.routeWebSocket("**/api/social/socket",ws=>ws.send(JSON.stringify({type:"presence.snapshot"})));
+  await page.goto("/");
+  await page.getByRole("button",{name:"Social menu"}).click();
+  const dialog=page.getByRole("dialog",{name:"Social",exact:true});
+  await dialog.getByRole("button",{name:/Requests/}).click();
+  const failure=dialog.getByRole("status").filter({hasText:"Could not refresh invitations"});
+  await expect(failure).toBeVisible();
+  available=true;
+  await failure.getByRole("button",{name:"Retry"}).click();
+  await expect(dialog.getByRole("button",{name:"Join lobby"})).toBeVisible();
+  await expect(dialog.getByText("No lobby invitations.")).toBeVisible();
+});

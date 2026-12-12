@@ -16,6 +16,7 @@ import { SOCIAL_AWAY_MS, SOCIAL_ACTIVITY_REPORT_MS, type SocialAccountSummary, t
 import { readJsonResponse } from "../../lib/json-response";
 import { useAppFields } from "../application/AppProvider";
 import { EMPTY_INBOX, type MessageInbox } from "../../lib/social-messages";
+import { useInvitationInbox } from "./useInvitationInbox";
 import { messageRequest } from "./message-client";
 
 const EMPTY_SNAPSHOT: SocialSnapshot = {
@@ -24,13 +25,12 @@ const EMPTY_SNAPSHOT: SocialSnapshot = {
   outgoingRequests: [],
   onlineBrawlers: [],
   offlineBrawlers: [],
-  invitations: [],
   activeLobby: null,
   unreadCount: 0,
 };
 
 export type SocialTab = "Brawlers" | "Messages" | "Requests";
-type SocialContextValue = {
+type SocialContextValue = ReturnType<typeof useInvitationInbox> & {
   inbox: MessageInbox;
   inboxRevision: number;
   messageError: string;
@@ -65,6 +65,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   } = useAppFields(["authUser", "notify", "requestAccountAccess"]);
   const router = useRouter();
   const [snapshot, setSnapshot] = useState<SocialSnapshot>(EMPTY_SNAPSHOT);
+  const { invitations, invitationError, refreshInvitations } = useInvitationInbox(authUser?.id);
   const lobbySession=useLobbySession();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -135,20 +136,22 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refreshLatest.current = refresh;
     requestId.current += 1;
-    if (!authUser) setSnapshot(EMPTY_SNAPSHOT);
+    setSnapshot(EMPTY_SNAPSHOT);
+    setLoading(false);
+    setSocialError("");
   }, [authUser, refresh]);
 
   useEffect(() => {
     if (!authUser) return;
-    void refresh(); void refreshInbox();
+    void refresh(); void refreshInbox(); void refreshInvitations();
     const refreshVisible = () => {
-      if (document.visibilityState === "visible" && navigator.onLine) { void refresh(); void refreshInbox(); }
+      if (document.visibilityState === "visible" && navigator.onLine) { void refresh(); void refreshInbox(); void refreshInvitations(); }
     };
     const interval = window.setInterval(refreshVisible, open ? 20_000 : 60_000);
     document.addEventListener("visibilitychange", refreshVisible);
     window.addEventListener("online",refreshVisible);
     return () => { window.clearInterval(interval); document.removeEventListener("visibilitychange", refreshVisible); window.removeEventListener("online",refreshVisible); };
-  }, [authUser, open, refresh, refreshInbox]);
+  }, [authUser, open, refresh, refreshInbox, refreshInvitations]);
 
   useEffect(() => {
     if (!authUser) return;
@@ -184,16 +187,25 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       socket = new WebSocket(`${protocol}//${location.host}/api/social/socket`, "bbp-social-v1");
       socket.addEventListener("open", () => { attempts = 0; reportActivity(true); });
       socket.addEventListener("message", (event) => {
+        if (disposed) return;
         let message: { type?: string; actorId?: string } = {};
         try { message = JSON.parse(String(event.data)) as { type?: string; actorId?: string }; } catch { return; }
-        if (message.type === "lobby.invited") notify("New lobby invitation received.");
+        if (message.type === "lobby.invite-declined") {
+          notify("Lobby invitation declined.");
+          return;
+        }
+        if (message.type === "lobby.invited" || message.type === "lobby.invite-responded") {
+          if (message.type === "lobby.invited") notify("New lobby invitation received.");
+          void refreshInvitations();
+          return;
+        }
         if (message.type === "message.changed") {
           void refreshInbox();
           const current=snapshotRef.current;
           if(message.actorId&&message.actorId!==authUser.id&&![...current.friends,...current.onlineBrawlers,...current.offlineBrawlers].some(account=>account.userId===message.actorId)) void refresh();
         } else if (message.type !== "pong") {
           void refresh();
-          if(message.type==="presence.snapshot")void refreshInbox();
+          if(message.type==="presence.snapshot"){ void refreshInbox(); void refreshInvitations(); }
         }
       });
       socket.addEventListener("close", () => {
@@ -217,7 +229,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       for (const event of activityEvents) window.removeEventListener(event, interact);
       socket?.close(1000, "Page closed");
     };
-  }, [authUser, notify, refresh, refreshInbox]);
+  }, [authUser, notify, refresh, refreshInbox, refreshInvitations]);
 
   // Lobby membership and eligibility change independently of the Social menu.
   const recovery=lobbySession.recovery;
@@ -246,6 +258,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       error?: string;
       lobby?: { code: string; format: "bo1" | "bo3"; joined?: boolean };
     };
+    if (inviteId) void refreshInvitations();
     if (!response.ok) { void refresh(); throw new Error(result.error ?? "Social action failed."); }
     if (action === "accept-invite" && result.lobby) {
       setOpen(false);
@@ -264,11 +277,11 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       "decline-invite": "Lobby invitation declined.",
     };
     if (success[action]) notify(success[action]);
-    await refresh();
-  }, [authUser, notify, refresh, requestAccountAccess, router, snapshot.activeLobby?.code, lobbySession]);
+    if (!inviteId) await refresh();
+  }, [authUser, notify, refresh, refreshInvitations, requestAccountAccess, router, snapshot.activeLobby?.code, lobbySession]);
 
   const openConversation=useCallback((account:SocialAccountSummary)=>{setPeer(account);setTab("Messages");setOpen(true);},[]);
-  const value = useMemo(() => ({ snapshot, inbox, inboxRevision, messageError, socialError, tab, setTab, peer, setPeer, openConversation, refreshInbox, open, setOpen, loading, refresh, perform }), [snapshot, inbox, inboxRevision, messageError, socialError, tab, peer, openConversation, refreshInbox, open, loading, refresh, perform]);
+  const value = useMemo(() => ({ invitations, invitationError, refreshInvitations, snapshot, inbox, inboxRevision, messageError, socialError, tab, setTab, peer, setPeer, openConversation, refreshInbox, open, setOpen, loading, refresh, perform }), [invitations, invitationError, refreshInvitations, snapshot, inbox, inboxRevision, messageError, socialError, tab, peer, openConversation, refreshInbox, open, loading, refresh, perform]);
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
 }
 

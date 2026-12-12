@@ -314,7 +314,7 @@ function triggerFor(text: string): TriggerDefinition | undefined {
     [/when you play this(?: card)?|when this is played/i, "CARD_PLAYED", "controller", "self"],
     [/when you play/i, "CARD_PLAYED", "controller"],
     [/when you select a Bakugan/i, "BAKUGAN_SELECTED", "controller"],
-    [/when this opens|when you turn this face up|when you open a Bakugan/i, "BAKUGAN_OPENED", "controller"],
+    [/when this opens|when you turn this face up|when you open a Bakugan|when your Bakugan opens/i, "BAKUGAN_OPENED", "controller"],
     [/when you discard|if this is discarded/i, "CARD_DISCARDED", "controller"],
     [/(?:\[?Victor\]?)[\s]*[-,:]/i, "VICTOR_DECLARED", "controller"],
     [/when one of your Bakugan attacks/i, "ATTACK_CREATED", "controller"],
@@ -425,6 +425,14 @@ function numberValueForDynamicAmount(text: string, baseAmount: number, dynamicSo
 }
 
 export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
+  const comparison = text.match(/^When your Bakugan opens,\s*each (?:Bakugan|player) reveals the top card of their deck;\s*If yours costs more,\s*\+(\d+) \[B\]\.?$/i);
+  if (comparison) {
+    const definition = triggerFor(text);
+    if (definition) return [
+      { kind: "compare-revealed-deck-costs", bonus: Number(comparison[1]) },
+      { kind: "trigger", event: definition.event, definition },
+    ];
+  }
   const actions: RuleAction[] = [];
   // In “When you <Fusion> another Bakugan, <Fusion> this”, the first token
   // describes the trigger. Only the second token is an executable effect.

@@ -1,5 +1,5 @@
 import { enrichSocialPresence } from "./social-presence-state";
-import { managedInvitableLobby, managedInvitationLobby, acceptManagedInvitation } from "./lobby-social-server";
+import { managedInvitableLobby, acceptManagedInvitation } from "./lobby-social-server";
 import { ensureAdministrationSchema, type AccountDatabase } from "./account-server";
 import { ensureAccountDataSchema } from "./account-data-server";
 import { rankForBp } from "./ranked";
@@ -9,7 +9,6 @@ import {
   SOCIAL_INVITE_TTL_MS,
   canonicalSocialPair,
   sortSocialAccounts,
-  type ActiveSocialLobby,
   type LobbyInviteSummary,
   type SocialAccountSummary,
   type SocialRelationship,
@@ -272,10 +271,44 @@ export async function acceptLobbyInvitation(db: AccountDatabase, recipientId: st
 }
 
 export async function declineLobbyInvitation(db: AccountDatabase, recipientId: string, inviteId: string) {
-  await requirePendingInvite(db, inviteId, recipientId);
-  await db.prepare("UPDATE lobby_invitations SET status = 'declined', responded_at = ? WHERE id = ? AND recipient_user_id = ? AND status = 'pending'")
-    .bind(Date.now(), inviteId, recipientId).run();
-  return true;
+  const invite = await requirePendingInvite(db, inviteId, recipientId);
+  const now = Date.now();
+  const changed = await db.prepare(`UPDATE lobby_invitations SET status='declined', responded_at=?
+    WHERE id=? AND recipient_user_id=? AND status='pending' AND expires_at>? RETURNING id`)
+    .bind(now, inviteId, recipientId, now).first();
+  if (!changed) throw new ConflictError("That lobby invitation is no longer available.");
+  return invite.inviter_user_id;
+}
+
+// Resolve availability in one read. The admission transaction still rechecks the seat.
+export async function lobbyInvitationInbox(db: AccountDatabase, viewerId: string, now = Date.now()): Promise<LobbyInviteSummary[]> {
+  const rows = await db.prepare(`SELECT i.id, i.inviter_user_id, i.lobby_code, i.created_at,
+      CASE WHEN i.status='cancelled' THEN MIN(i.expires_at,i.responded_at+30000) ELSE i.expires_at END AS expires_at,
+      l.configuration_json,
+      CASE WHEN l.current_series_id IS NOT NULL THEN 'started'
+           WHEN i.status='cancelled' OR l.closed_at IS NOT NULL OR h.left_at IS NOT NULL
+             OR h.expires_at<=? THEN 'closed'
+           WHEN EXISTS (SELECT 1 FROM lobby_memberships m WHERE m.lobby_id=l.id
+             AND m.id<>h.id AND m.left_at IS NULL AND m.expires_at>?) THEN 'full'
+           ELSE 'open' END AS availability
+    FROM lobby_invitations i JOIN lobby_sessions l ON l.id=i.managed_lobby_id
+    JOIN lobby_memberships h ON h.id=i.inviter_membership_id AND h.lobby_id=l.id
+    WHERE i.recipient_user_id=? AND i.expires_at>?
+      AND (i.status='pending' OR (i.status='cancelled' AND i.responded_at>?))
+      AND NOT EXISTS (SELECT 1 FROM social_hidden_accounts WHERE user_id IN (i.inviter_user_id,i.recipient_user_id))
+    ORDER BY i.created_at DESC, i.id`)
+    .bind(now, now, viewerId, now, now - 30_000)
+    .all<InviteRow & { configuration_json: string; availability: LobbyInviteSummary["availability"] }>();
+  const invites = rows.results ?? [];
+  const accounts = await loadSocialAccounts(db, invites.map(row => row.inviter_user_id));
+  const byId = new Map(accounts.map(account => [account.userId, account]));
+  return invites.flatMap(row => {
+    const inviter = byId.get(row.inviter_user_id);
+    if (!inviter) return [];
+    const config = JSON.parse(row.configuration_json) as import("./lobby-session").LobbyConfiguration;
+    return [{ id: row.id, lobbyCode: row.lobby_code, inviter, availability: row.availability,
+      format: config.structure, rulesFormat: config.format, createdAt: row.created_at, expiresAt: row.expires_at }];
+  });
 }
 
 function relationshipTarget(row: RelationshipRow, viewerId: string) {
@@ -290,26 +323,15 @@ export async function buildSocialSnapshot(
   await ensureSocialSchema(db);
   await expireInvitations(db);
   onlineAccounts = await enrichSocialPresence(db, onlineAccounts);
-  const [relationships, inviteRows, lobby] = await Promise.all([
+  const [relationships, lobby] = await Promise.all([
     db.prepare("SELECT user_low, user_high, requested_by, status FROM social_relationships WHERE user_low = ? OR user_high = ? ORDER BY updated_at DESC")
       .bind(viewerId, viewerId).all<RelationshipRow>(),
-    db.prepare("SELECT id,lobby_code,inviter_user_id,recipient_user_id,status,created_at,expires_at,managed_lobby_id,inviter_membership_id FROM lobby_invitations WHERE recipient_user_id=? AND status='pending' AND expires_at>? AND managed_lobby_id IS NOT NULL ORDER BY created_at DESC")
-      .bind(viewerId, Date.now()).all<InviteRow>(),
     activeSocialLobby(db, viewerId),
   ]);
   const hiddenRows = await db.prepare("SELECT user_id FROM social_hidden_accounts").all<{ user_id: string }>();
   const hiddenIds = new Set((hiddenRows.results ?? []).map((row) => row.user_id));
   const relationshipRows = (relationships.results ?? []).filter((row) => !hiddenIds.has(relationshipTarget(row, viewerId)));
-  const visibleInvites = (inviteRows.results ?? []).filter((row) => !hiddenIds.has(row.inviter_user_id));
-  const targetIds = relationshipRows.map((row) => relationshipTarget(row, viewerId));
-  const inviterIds = visibleInvites.map((row) => row.inviter_user_id);
-  const storedAccounts = await loadSocialAccounts(db, [...targetIds, ...inviterIds]);
-  const inviteLobbies = new Map<string, ActiveSocialLobby>();
-  for (const row of visibleInvites) {
-    if (!row.managed_lobby_id || !row.inviter_membership_id) continue;
-    const summary = await managedInvitationLobby(db, row.inviter_user_id, row.managed_lobby_id, row.inviter_membership_id);
-    if (summary) inviteLobbies.set(row.id, summary);
-  }
+  const storedAccounts = await loadSocialAccounts(db, relationshipRows.map(row => relationshipTarget(row, viewerId)));
   const byId = new Map<string, SocialAccountSummary>();
   for (const account of [...storedAccounts, ...onlineAccounts].filter((account) => !hiddenIds.has(account.userId))) {
     const existing = byId.get(account.userId);
@@ -345,23 +367,6 @@ export async function buildSocialSnapshot(
       const row = relationshipRows.find((candidate) => relationshipTarget(candidate, viewerId) === account.userId) ?? null;
       return { ...account, online: true, relationship: relationshipFor(row, viewerId) };
     });
-  const invitations: LobbyInviteSummary[] = visibleInvites.flatMap((row) => {
-    const inviter = byId.get(row.inviter_user_id);
-    const invitedLobby = inviteLobbies.get(row.id);
-    if (!inviter || !invitedLobby) return [];
-    return [{
-      id: row.id,
-      lobbyCode: row.lobby_code,
-      inviter: { ...inviter, relationship: relationshipFor(
-        relationshipRows.find((candidate) => relationshipTarget(candidate, viewerId) === inviter.userId) ?? null,
-        viewerId,
-      ) },
-      format: invitedLobby.format,
-      rulesFormat: invitedLobby.rulesFormat,
-      createdAt: row.created_at,
-      expiresAt: row.expires_at,
-    }];
-  });
   return {
     selfPresence: onlineAccounts.find(account => account.userId === viewerId)?.presence ?? { kind: "offline" },
     friends: sortSocialAccounts(friends),
@@ -369,9 +374,8 @@ export async function buildSocialSnapshot(
     outgoingRequests: sortSocialAccounts(outgoingRequests),
     onlineBrawlers: sortSocialAccounts(onlineBrawlers),
     offlineBrawlers: sortSocialAccounts(offlineBrawlers),
-    invitations,
     activeLobby: lobby,
-    unreadCount: incomingRequests.length + invitations.length,
+    unreadCount: incomingRequests.length,
   };
 }
 

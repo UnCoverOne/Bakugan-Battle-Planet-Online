@@ -3511,6 +3511,20 @@ case "swap-bakucore": {
       }
       return;
     }
+    case "compare-revealed-deck-costs": {
+      const [own] = revealTopDeckCards(state, player, 1, "compare");
+      const [other] = revealTopDeckCards(state, opponent, 1, "compare");
+      const wins = own && other && (own.cost === "X" ? 0 : own.cost) > (other.cost === "X" ? 0 : other.cost);
+      const opened = player.bakugan.find(candidate => candidate.id === choices.targetBakuganId);
+      recordResult({ amount: wins && opened ? action.bonus : 0 });
+      if (wins && opened) {
+        executeRuleAction(state, pending, instruction, {
+          kind: "modify-stat", stat: "power", amount: action.bonus, duration: "turn",
+          scope: "target", targetChoiceId: "targetBakuganId",
+        }, instructionIndex, actionIndex);
+      }
+      return;
+    }
     case "reorder-deck": {
       const ids = choices.orderedCardIds ?? [];
       const owner=playerById(state,zoneOwnerIdsFor(state,action.sourceOwner??"controller",{controllerId,choices})[0]??controllerId);
@@ -3960,12 +3974,15 @@ function instructionOffersRevealedDeckPlay(instruction: RuleInstruction) {
   ));
 }
 
-function revealTopDeckCards(state:MatchState,owner:PlayerState,count:number){
+function revealTopDeckCards(state:MatchState,owner:PlayerState,count:number, purpose: "selection" | "compare" = "selection"){
   const cards=owner.deckCards.slice(0,count);
   const known=new Set(owner.revealedDeckCardIds??(owner.revealedDeckCardId?[owner.revealedDeckCardId]:[]));
   const newlyRevealed=cards.filter(c=>!known.has(c.id));
-  owner.revealedDeckCardIds=cards.map(c=>c.id);
-  owner.revealedDeckCardId=cards[0]?.id;
+  // A comparison reveals both cards publicly without authorising later selection.
+  if (purpose === "selection") {
+    owner.revealedDeckCardIds=cards.map(c=>c.id);
+    owner.revealedDeckCardId=cards[0]?.id;
+  }
   if(newlyRevealed.length){state.informationEpoch+=1;state.undoWindow=undefined;for(const c of newlyRevealed)entry(state,"game",owner.name+" revealed "+c.name+" from the top of their deck.");}
   return cards;
 }
