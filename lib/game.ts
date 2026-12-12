@@ -51,7 +51,7 @@ import {
 // the clearer manual-damage name directly.
 
 export type Faction = "Pyrus" | "Aquos" | "Darkus" | "Haos" | "Ventus" | "Aurelus";
-export type CoreType = typeof import("./core-types").CORE_TYPES[number];
+export type CoreType = "Fist" | "Flaming Fist" | "Shield" | "Magic Shield" | "Helix";
 export type CardType = "Action" | "Flip" | "Flip Hero" | "Hero" | "Baku-Gear" | "Evo" | "Character";
 
 export type GameCard = {
