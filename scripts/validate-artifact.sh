@@ -38,6 +38,21 @@ fi
   exit 69
 }
 
+# Check the generated configuration used by Wrangler preview, not just the source.
+node --input-type=module - "${SITES_PROJECT_ROOT}/dist/server/wrangler.json" <<'NODE'
+import { readFileSync } from "node:fs";
+const config = JSON.parse(readFileSync(process.argv[2], "utf8"));
+const names = new Set();
+for (const { binding } of config.d1_databases ?? []) {
+  if (names.has(binding)) throw new Error("Duplicate D1 binding: " + binding);
+  names.add(binding);
+}
+const db = (config.d1_databases ?? []).find(entry => entry.binding === "DB");
+if (!db || db.database_id === "00000000-0000-4000-8000-000000000000") {
+  throw new Error("Generated deployment configuration is missing the real DB binding");
+}
+NODE
+
 # Let Wrangler/workerd validate Cloudflare-native module resolution instead of
 # executing the Worker artifact under Node. This is a dry run only.
 validation_dir="$(mktemp -d)"
