@@ -1,17 +1,6 @@
 # Self-hosting guide
 
-This guide deploys the complete application, including multiplayer API and persistent match rooms. The recommended free-tier architecture is:
-
-```text
-GitHub repository
-        |
-        v
-Cloudflare Workers Builds or GitHub Actions
-        |
-        +--> Cloudflare Worker + static assets
-        |
-        +--> Cloudflare D1 (matches, accounts, sessions, synced user data)
-```
+This guide deploys the complete application, including multiplayer API and persistent match rooms. Use the [release checklist](docs/redesign-release.md) before publishing. The Worker serves the frontend and API. It uses D1, R2 for music, Images and Durable Objects for matches and social presence. Verify service availability on the target account.
 
 ## 1. What you need
 
@@ -45,35 +34,28 @@ npx wrangler login
 npx wrangler whoami
 ```
 
-Create the database:
+For an existing deployment, skip database creation and follow the [upgrade procedure](docs/redesign-release.md). For a new installation, create your own database.
 
 ```bash
 npx wrangler d1 create bakugan-battle-planet-online
 ```
 
-Wrangler prints a `database_id`. Open `wrangler.jsonc` and replace:
+Set the database name and ID in `wrangler.jsonc` to the values returned by Wrangler. The repository already contains a configured ID. Keep the binding `DB`. Provision the R2 bucket named in the configuration or change its name to your own bucket. Keep the binding `MUSIC_BUCKET`.
 
-```json
-"database_id": "00000000-0000-0000-0000-000000000000"
-```
-
-with the ID Wrangler returned. Keep the binding name exactly `DB`; the server API reads `env.DB`.
-
-Initialize the remote schema:
+On the verified empty target only, initialise the full schema from `migrations/` before the first publish. The normal publish command checks lobby tables before it applies upgrades. Use Bash or WSL 2.
 
 ```bash
-npx wrangler d1 execute bakugan-battle-planet-online --remote --file=./drizzle/0000_sad_silver_centurion.sql --config wrangler.jsonc
-npx wrangler d1 execute bakugan-battle-planet-online --remote --file=./drizzle/0001_accounts_and_sync.sql --config wrangler.jsonc
+npm run cf:migrate
+npm run cf:preflight -- --after-migrations
+npm run cf:verify-collection
 ```
-
-The APIs also create the tables defensively on first use, but applying both migrations makes deployment state explicit.
 
 ### Configure the bootstrap administrator by immutable user ID
 
-Administrator access is never granted from an email address. First register the intended administrator account, then read its immutable user ID:
+Administrator access is never granted from an email address. After the first deployment, register the intended administrator account, then read its immutable user ID:
 
 ```bash
-npx wrangler d1 execute bakugan-battle-planet-online --remote --command="SELECT id, email FROM users ORDER BY created_at ASC;" --config wrangler.jsonc
+npx wrangler d1 execute DB --remote --command="SELECT id, email FROM users ORDER BY created_at ASC;" --config wrangler.jsonc
 ```
 
 Store that exact ID as the Worker secret `BOOTSTRAP_ADMIN_USER_ID`:
@@ -104,12 +86,12 @@ Wrangler builds and deploys the site, then prints a `*.workers.dev` URL. Open it
 
 1. Set a display name on each profile.
 2. Build or select a legal deck.
-3. On browser A, create a room in Online Match.
-4. On browser B, join with the room code.
+3. On browser A, open Play, choose Casual and create a lobby.
+4. On browser B, join with the lobby code.
 5. Ready both players, place the twelve BakuCores, and advance through energize, selection, secret targeting, roll, brawl, damage, end, and result states.
-6. Refresh one browser during the match and confirm it reconnects within the two-minute grace period.
+6. Refresh one browser during the match and confirm it returns to the same match and player seat.
 7. Create an account, edit a deck or setting, then log in from a second browser profile and confirm that the data appears there.
-8. Sign out and confirm that the browser copy remains available through **Local Profile** mode.
+8. Sign out and confirm that the original guest data returns without account-only edits.
 
 ## 6. Put the project on GitHub
 
@@ -126,7 +108,9 @@ git push -u origin main
 
 The D1 database ID is an infrastructure identifier, not a password, so it can remain in `wrangler.jsonc`. Never commit Cloudflare API tokens, `.dev.vars`, `.env` files, account credentials, or the bootstrap administrator user ID.
 
-## 7A. Recommended continuous deployment: Cloudflare Workers Builds
+## 7A. Cloudflare Workers Builds
+
+Keep automatic publishing paused during the first redesign cutover. Enable a single deployment path only after verification.
 
 Cloudflare Workers Builds connects directly to GitHub and deploys every push without storing a Cloudflare API token in GitHub.
 
@@ -203,13 +187,13 @@ npx wrangler d1 list
 Inspect recent rooms:
 
 ```bash
-npx wrangler d1 execute bakugan-battle-planet-online --remote --command="SELECT code, updated_at FROM matches ORDER BY updated_at DESC LIMIT 20" --config wrangler.jsonc
+npx wrangler d1 execute DB --remote --command="SELECT code, updated_at FROM matches ORDER BY updated_at DESC LIMIT 20" --config wrangler.jsonc
 ```
 
 Export the production database before destructive schema changes:
 
 ```bash
-npx wrangler d1 export bakugan-battle-planet-online --remote --output=backup.sql --config wrangler.jsonc
+npx wrangler d1 export DB --remote --output=backup.sql --config wrangler.jsonc
 ```
 
 `backup.sql` may contain player-selected names, email addresses, password hashes and salts, hashed session tokens, deck data, settings, and match history. Store it privately, restrict access, and do not commit it.
@@ -283,7 +267,7 @@ Review Cloudflare's current Workers and D1 usage dashboards. Limits and pricing 
 
 ### Accounts work locally but not after deployment
 
-Confirm that `0001_accounts_and_sync.sql` was applied and that the deployed Worker has the `DB` binding. Account routes are `/api/auth` and `/api/user-data`; both require the Worker runtime and cannot operate on a static-only host.
+Confirm that the full Wrangler migration chain was applied and that the deployed Worker has the `DB` binding. Account routes are `/api/auth` and `/api/user-data`; both require the Worker runtime and cannot operate on a static-only host.
 
 ### Cloud sync reports a conflict
 

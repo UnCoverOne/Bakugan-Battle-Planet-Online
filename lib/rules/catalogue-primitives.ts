@@ -314,7 +314,7 @@ function triggerFor(text: string): TriggerDefinition | undefined {
     [/when you play this(?: card)?|when this is played/i, "CARD_PLAYED", "controller", "self"],
     [/when you play/i, "CARD_PLAYED", "controller"],
     [/when you select a Bakugan/i, "BAKUGAN_SELECTED", "controller"],
-    [/when this opens|when you turn this face up|when you open a Bakugan|when your Bakugan opens/i, "BAKUGAN_OPENED", "controller"],
+    [/when this opens|when you turn this face up|when you open a Bakugan/i, "BAKUGAN_OPENED", "controller"],
     [/when you discard|if this is discarded/i, "CARD_DISCARDED", "controller"],
     [/(?:\[?Victor\]?)[\s]*[-,:]/i, "VICTOR_DECLARED", "controller"],
     [/when one of your Bakugan attacks/i, "ATTACK_CREATED", "controller"],
@@ -426,15 +426,6 @@ function numberValueForDynamicAmount(text: string, baseAmount: number, dynamicSo
 
 export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   const actions: RuleAction[] = [];
-  // Well Practiced's reveal and cost comparison is one atomic opening effect,
-  // not an unconditional stat modification or a persistent Hero characteristic.
-  if (ruleCardId(card) === "av-75" && /^When your Bakugan opens\b/i.test(text)) {
-    const trigger = triggerFor(text);
-    return [
-      { kind: "compare-revealed-deck-costs", bonus: 500 },
-      ...(trigger ? [{ kind: "trigger" as const, event: trigger.event, definition: trigger }] : []),
-    ];
-  }
   // In “When you <Fusion> another Bakugan, <Fusion> this”, the first token
   // describes the trigger. Only the second token is an executable effect.
   const executableText = text.replace(/^When you\s+<Fusion>[^,]+,\s*/i, "");
@@ -703,6 +694,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   }
   for (const [pattern, verb, object] of movement) {
     if (!pattern.test(text)) continue;
+    if (verb === "shuffle" && /shuffle your discard pile,? then randomly reveal/i.test(text)) continue;
     if (verb === "destroy" && object === "energy" && /destroy all but/i.test(text)) continue;
     const amount: NumberValue = /any number/i.test(text)
       ? { kind: "choice-count", choiceId: /from your hand/i.test(text) ? "handCardIds" : "discardCardIds" }
@@ -722,6 +714,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
         ? { subject: "self" as const, destination: "owner-hand" as const }
         : {}),
       ...(/destroy all other Evos/i.test(text) ? { excludeSource: true } : {}),
+      ...(verb==="return"&&/from (?:your |the )?discard\s+pile to your hand/i.test(text)?{sourceZone:"discard" as const}:{}),
     };
     actions.push(/after this attack/i.test(text)
       ? { kind: "schedule", timing: "after-attack", effects: [movementAction] }
@@ -769,12 +762,19 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     source: /(?:this is discarded|discard this card)/i.test(text) ? "self" : "revealed-deck",
     free: true,
   });
+  if(/randomly reveal one card from (?:it|your discard pile)/i.test(text))actions.push({kind:"play",source:"discard",free:true,randomDiscard:true,excludedCardTypes:["Flip","Flip Hero","Character"],sourceOwner:"controller"});
   if (/play a Rapid Fire in your discard pile for free/i.test(text)) actions.push({
     kind: "play",
     source: "discard",
     free: true,
     cardMechanic: "Rapid Fire",
     sourceOwner: "controller",
+  });
+  if (/play a Baku-Gear from your hand on this\s+for free/i.test(text)) actions.push({
+    kind: "play", source: "hand", free: true, cardType: "Baku-Gear", onSourceBakugan: true,
+  });
+  if (/for the rest of this turn, you may play Baku-Gear cards for free/i.test(text)) actions.push({
+    kind: "cost", amount: 0, operation: "free", duration: "turn", cardType: "Baku-Gear", playerScope: "controller",
   });
   const persistentFreePermission = /for the rest of the turn,\s*both players may play Evo cards from their hand for free/i.test(text);
   const freeFactionPlay = text.match(/play\s+an?\s+\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s+card(?:\s+(?:with cost|that costs?)\s+(\d+)\s+\[Energy\]\s+or less)?\s+for free/i);

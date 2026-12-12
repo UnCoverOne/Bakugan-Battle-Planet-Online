@@ -1,9 +1,29 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { canonicalSocialPair, isLobbyInviteSummary, socialPresenceShard, sortSocialAccounts } from "../lib/social";
+import ts from "typescript";
+import {DatabaseSync,type SQLInputValue} from "node:sqlite";
+import type {AccountDatabase} from "../lib/account-server";
+import {markMessagesRead,messageInbox,messageThread,reportMessagePeer,sendDirectMessage,setMessageBlock} from "../lib/social-messages-server";
+import {enrichSocialPresence} from "../lib/social-presence-state";
+import type {SocialAccountSummary} from "../lib/social";
+import {mergeMessages,normalizeMessage} from "../lib/social-messages";
+import { canonicalSocialPair, socialPresenceShard, sortSocialAccounts, socialIsAway, resolveSocialPresence, socialPresenceDisplay, SOCIAL_AWAY_MS } from "../lib/social";
 
 const source = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("social components parse as valid TSX", async () => {
+  for (const name of ["SocialMenu", "SocialProvider", "Conversation", "MatchResultSocial"]) {
+    const path = `components/social/${name}.tsx`;
+    const result = ts.transpileModule(await source(path), {
+      fileName: path,
+      reportDiagnostics: true,
+      compilerOptions: { jsx: ts.JsxEmit.Preserve, target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
+    });
+    const errors = (result.diagnostics ?? []).filter(diagnostic => diagnostic.category === ts.DiagnosticCategory.Error);
+    assert.deepEqual(errors.map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")), [], path);
+  }
+});
 
 test("friendship pairs are canonical and self-friending is rejected", () => {
   assert.deepEqual(canonicalSocialPair("user-z", "user-a"), ["user-a", "user-z"]);
@@ -26,6 +46,24 @@ test("social accounts sort online first and then by display name", () => {
   assert.deepEqual(sorted.map((account) => account.displayName), ["Dan", "Wynton", "Zane"]);
 });
 
+test("automatic presence respects connection, inactivity, lobby and game priority", () => {
+  assert.equal(socialIsAway(1000, 1000 + SOCIAL_AWAY_MS - 1), false);
+  assert.equal(socialIsAway(1000, 1000 + SOCIAL_AWAY_MS), true);
+  assert.deepEqual(socialPresenceDisplay({online:true}), {label:"Online",tone:"active",away:false});
+  assert.equal(socialPresenceDisplay({online:true,presence:resolveSocialPresence(true,true)}).label,"Away");
+  for (const mode of ["casual","ranked","training"] as const) {
+    const label=mode[0].toUpperCase()+mode.slice(1);
+    for(const away of [false,true]) {
+      assert.deepEqual(socialPresenceDisplay({online:true,presence:resolveSocialPresence(true,away,{mode,inGame:false})}),
+        {label:"In Lobby – "+label,tone:away?"away":"active",away});
+      assert.deepEqual(socialPresenceDisplay({online:true,presence:resolveSocialPresence(true,away,{mode,inGame:true})}),
+        {label:"In Game – "+label,tone:"game",away:false});
+      assert.deepEqual(resolveSocialPresence(false,away,{mode,inGame:true}),{kind:"offline"});
+    }
+  }
+  assert.equal(socialPresenceDisplay({online:false,presence:{kind:"game",mode:"ranked"}}).label,"Offline");
+});
+
 test("social persistence enforces relationship and invitation invariants", async () => {
   const migration = await source("migrations/0006_social.sql");
   assert.match(migration, /PRIMARY KEY \(user_low, user_high\)/);
@@ -45,21 +83,19 @@ test("presence uses authenticated hibernating WebSockets and independent social 
   assert.match(config, /"SocialPresence"/);
 });
 
-test("drawer and both match result surfaces expose the shared social actions", async () => {
-  const [drawer, shell, coordinator, routes] = await Promise.all([
-    source("components/social/SocialProvider.tsx"),
-    source("components/application/AppShell.jsx"),
-    source("components/game-screen-v2/MatchStateCoordinator.tsx"),
-    source("components/routes/PlayRoutes.tsx"),
+test("social drawer uses the shared navigation and preserves result actions",async()=>{
+  const [menu,nav,coordinator,result]=await Promise.all([
+    Promise.all([source("components/social/SocialMenu.tsx"),source("components/social/SocialActions.tsx")]).then(parts=>parts.join("\n")),source("components/application/SiteNavigation.tsx"),
+    source("components/routes/ManagedSeriesResult.tsx"),source("components/social/MatchResultSocial.tsx")
   ]);
-  assert.match(shell, /<SocialMenuButton \/>/);
-  assert.match(drawer, /FRIENDS/);
-  assert.match(drawer, /ONLINE BRAWLERS/);
-  assert.match(drawer, /ADD FRIEND/);
-  assert.match(drawer, /REMOVE FRIEND/);
-  assert.match(drawer, /INVITE TO LOBBY/);
-  assert.match(coordinator, /<MatchResultSocial/);
-  assert.match(routes, /<MatchResultSocial/);
+  assert.match(nav,/<SocialMenuButton \/>/);
+  for(const label of ["Brawlers","Messages","Requests","Friends","Online","Offline","Add friend","Remove friend","Invite to lobby"]) assert.ok(menu.includes(label));
+  assert.match(menu,/openConversation\(account\)/);
+  assert.match(menu,/profileHref\(account\)/);
+  assert.match(coordinator,/<MatchResultSocial opponentUserId=\{opponent\.userId\}/);
+  assert.match(coordinator,/player\.userId!==authUser\.id/);
+  assert.match(result,/<SocialAccountActions/);
+  assert.doesNotMatch(result,/SocialAccountPreview/);
 });
 
 test("server match archives preserve the opponent account association", async () => {
@@ -74,13 +110,13 @@ test("server match archives preserve the opponent account association", async ()
 
 test("offline directory and hidden-account controls are wired through the social API", async () => {
   const [drawer, social, admin, migration, schema] = await Promise.all([
-    source("components/social/SocialProvider.tsx"),
+    Promise.all([source("components/social/SocialMenu.tsx"),source("components/social/SocialActions.tsx")]).then(parts=>parts.join("\n")),
     source("lib/social-server.ts"),
     source("app/api/admin/route.ts"),
     source("migrations/0015_social_hidden_accounts.sql"),
     source("db/schema.ts"),
   ]);
-  assert.match(drawer, /OFFLINE BRAWLERS/);
+  assert.match(drawer, /name:"Offline"/);
   assert.match(drawer, /snapshot\.offlineBrawlers/);
   assert.match(social, /offlineBrawlers: sortSocialAccounts\(offlineBrawlers\)/);
   assert.match(social, /hiddenIds\.has/);
@@ -90,122 +126,131 @@ test("offline directory and hidden-account controls are wired through the social
   assert.match(schema, /socialHiddenAccounts/);
 });
 
-test("lobby invitations have five-minute validity and are not hidden when the room is unavailable", async () => {
-  const [types, server, api] = await Promise.all([
-    source("lib/social.ts"), source("lib/social-server.ts"), source("app/api/social/route.ts"),
-  ]);
-  assert.match(types, /SOCIAL_INVITE_TTL_MS = 5 \* 60 \* 1000/);
-  assert.match(server, /available: Boolean\(lobby\)/);
-  assert.match(server, /getPendingLobbyInvitations/);
-  assert.match(server, /expires_at > \?/);
-  assert.match(server, /recordInviteEvent\(db, invite, "accepted"\)/);
-  assert.match(server, /recordInviteEvent\(db, invite, "declined"\)/);
-  assert.match(api, /accepted\.inviterId/);
-  assert.match(api, /declined\.inviterId/);
-  assert.match(api, /loadSocialAccount\(db, user\.id\)\.catch\(\(\) => null\)/);
-});
-
-test("actionable invites, activity labels, and invitation events are connected to the lobby UI", async () => {
-  const [drawer, room, legacyRoom, worker, migration] = await Promise.all([
-    source("components/social/SocialProvider.tsx"),
-    source("components/routes/StreamlinedLobbyRoomScreen.tsx"),
-    source("components/routes/LobbyRoomScreen.tsx"),
-    source("worker/index.ts"),
-    source("migrations/0016_social_lobby_events.sql"),
-  ]);
-  assert.match(drawer, /function LobbyInviteNotice/);
-  assert.match(drawer, /useState\(15\)/);
-  assert.match(drawer, /respond\("accept-invite"\)/);
-  assert.match(drawer, /respond\("decline-invite"\)/);
-  assert.match(drawer, /activityLabel = activity === "lobby"/);
-  assert.match(room, /lobbyChatEntries/);
-  assert.match(legacyRoom, /lobbyChatEntries/);
-  assert.match(worker, /presence\.activity/);
-  assert.match(worker, /expireLobbyInvitations/);
-  assert.match(migration, /social_lobby_events/);
-});
-
-test("lobby system messages are scoped and ordered alongside player chat", async () => {
-  const { lobbyChatEntries } = await import("../lib/chat");
-  const match = {
-    code: "ABC123",
-    log: [{ id: "player-chat", kind: "chat", at: 300, playerId: "p1", author: "Dan", message: "Hi" }],
-  } as Parameters<typeof lobbyChatEntries>[0];
-  const output = lobbyChatEntries(match, [
-    { id: "other", lobbyCode: "OTHER1", at: 50, message: "Hidden" },
-    { id: "invite", lobbyCode: "ABC123", at: 100, message: "An invitation was sent." },
-  ]);
-  assert.deepEqual(output.map((event) => event.id), ["invite", "player-chat"]);
-  assert.equal(output[0]?.author, "SYSTEM");
-});
-
-
-test("complete lobby events validate without a social snapshot", () => {
-  const invite = {
-    id: "inv-123",
-    lobbyCode: "ABC234",
-    inviter: { userId: "player-a", displayName: "Dan" },
-    format: "bo3",
-    rulesFormat: "standard",
-    available: true,
-    createdAt: Date.now() - 500,
-    expiresAt: Date.now() + 300_000,
+async function messageDatabase(){
+  const sqlite=new DatabaseSync(":memory:");
+  sqlite.exec("PRAGMA foreign_keys=ON; CREATE TABLE users(id TEXT PRIMARY KEY); CREATE TABLE account_bans(user_id TEXT PRIMARY KEY); CREATE TABLE social_hidden_accounts(user_id TEXT PRIMARY KEY); INSERT INTO users VALUES ('alice'),('bob'),('carol');");
+  sqlite.exec(await source("migrations/0013_feedback_reports.sql"));
+  sqlite.exec(await source("migrations/0022_social_messages.sql"));
+  const prepare=(sql:string)=>{
+    const statement=sqlite.prepare(sql);
+    const bind=(...args:SQLInputValue[])=>({
+      first:async()=>statement.get(...args)??null,
+      all:async()=>({results:statement.all(...args)}),
+      run:async()=>({meta:{changes:Number(statement.run(...args).changes)}}),
+    });
+    return {bind,...bind()};
   };
-  assert.equal(isLobbyInviteSummary(invite), true);
-  assert.equal(isLobbyInviteSummary({ ...invite, id: "" }), false);
-  assert.equal(isLobbyInviteSummary({ ...invite, inviter: null }), false);
-  assert.equal(isLobbyInviteSummary({ ...invite, expiresAt: "tomorrow" }), false);
-  assert.equal(isLobbyInviteSummary({ ...invite, lobbyCode: "abc234" }), false);
-  assert.equal(isLobbyInviteSummary(null), false);
+  const db={prepare,batch:async(statements:{run():Promise<unknown>}[])=>{
+    sqlite.exec("BEGIN");try{const results=[];for(const statement of statements)results.push(await statement.run());sqlite.exec("COMMIT");return results;}
+    catch(error){sqlite.exec("ROLLBACK");throw error;}
+  }} as unknown as AccountDatabase;
+  return {sqlite,db};
+}
+test("presence uses current unexpired lobby memberships, not client mode claims",async()=>{
+  const {sqlite,db}=await messageDatabase();
+  const now=100000;
+  const account=(userId:string,online=true,away=false):SocialAccountSummary=>({
+    userId,displayName:userId,faction:"Pyrus",avatar:"",titleId:"",rank:"",bp:0,wins:0,losses:0,winRate:0,
+    online,relationship:"none",presence:resolveSocialPresence(online,away),
+  });
+  try {
+    sqlite.exec(await source("migrations/0016_lobby_sessions.sql"));
+    const add=sqlite.prepare("INSERT INTO lobby_sessions(id,code,mode,configuration_json,created_at) VALUES (?,?,?,'{}',0)");
+    const join=sqlite.prepare("INSERT INTO lobby_memberships(id,lobby_id,identity_key,joined_at,last_seen_at,expires_at) VALUES (?,?,?,0,?,?)");
+    for(const mode of ["casual","ranked","training"]){
+      add.run(mode,mode,mode);
+      join.run(mode,mode,"account:"+mode,0,3600000);
+    }
+    const accounts=[account("casual",true,true),account("ranked"),account("training"),account("other"),account("offline",false)];
+    const get=async()=>Object.fromEntries((await enrichSocialPresence(db,accounts,now)).map(a=>[a.userId,socialPresenceDisplay(a)]));
+    let statuses=await get();
+    assert.deepEqual(statuses.casual,{label:"In Lobby – Casual",tone:"away",away:true});
+    assert.equal(statuses.ranked.label,"In Lobby – Ranked");
+    assert.equal(statuses.training.label,"In Lobby – Training");
+    assert.equal(statuses.other.label,"Online");
+    assert.equal(statuses.offline.label,"Offline");
+    sqlite.exec("UPDATE lobby_sessions SET current_series_id='series-'||id");
+    statuses=await get();
+    for(const mode of ["casual","ranked","training"])assert.equal(statuses[mode].tone,"game");
+    sqlite.exec("UPDATE lobby_sessions SET current_series_id=NULL WHERE id='ranked'; UPDATE lobby_memberships SET left_at=100,departure_reason='left' WHERE id='casual'; UPDATE lobby_memberships SET last_seen_at=-3600000,expires_at=0 WHERE id='training'");
+    statuses=await get();
+    assert.equal(statuses.casual.label,"Away");
+    assert.equal(statuses.ranked.label,"In Lobby – Ranked");
+    assert.equal(statuses.training.label,"Online");
+  }finally{sqlite.close();}
 });
-
-test("dedicated invite endpoint does not use presence shards and sends complete socket payloads", async () => {
-  const [api, drawer, server, events] = await Promise.all([
-    source("app/api/social/route.ts"),
-    source("components/social/SocialProvider.tsx"),
-    source("lib/social-server.ts"),
-    source("lib/social-presence-server.ts"),
-  ]);
-  assert.ok(api.indexOf('action === "invitations"') < api.indexOf("await onlineSocialAccounts()"));
-  assert.match(api, /type: "lobby.invited"[\s\S]*invite: inviteSummary/);
-  assert.match(events, /invite\?: LobbyInviteSummary/);
-  assert.match(server, /JOIN users inviter ON inviter.id = invite.inviter_user_id/);
-  assert.match(server, /LEFT JOIN matches ON matches.code = invite.lobby_code/);
-  assert.match(drawer, /setIncomingInvite\(invite\)/);
-  assert.match(drawer, /api\/social\?action=invitations/);
-  assert.match(drawer, /Could not refresh lobby invitations\. Retry below/);
-  assert.match(drawer, /RETRY INVITES/);
-  assert.doesNotMatch(drawer, /Loading invitation details/);
+const key=(n:number)=>"test-message-id-"+String(n).padStart(6,"0");
+test("non-friends can message offline accounts; history, unread and retries are account-scoped",async()=>{
+  const {sqlite,db}=await messageDatabase();
+  try{
+    const first=await sendDirectMessage(db,"alice","bob"," Hello Bob ",key(1));
+    assert.equal(first.body,"Hello Bob");
+    assert.equal((await sendDirectMessage(db,"alice","bob","Hello Bob",key(1))).id,first.id);
+    await assert.rejects(sendDirectMessage(db,"alice","carol","different target",key(1)),/already been used/);
+    const reply=await sendDirectMessage(db,"bob","alice","Hello Alice",key(2));
+    assert.equal((await messageInbox(db,"bob")).unreadCount,1);
+    assert.equal((await messageInbox(db,"alice")).unreadCount,1);
+    assert.equal((await messageInbox(db,"carol")).unreadCount,0);
+    assert.deepEqual((await messageThread(db,"carol","bob")).messages,[]);
+    assert.deepEqual((await messageThread(db,"bob","alice")).messages.map(m=>m.id),[first.id,reply.id]);
+    assert.equal(await markMessagesRead(db,"bob","alice",first.id),1);
+    assert.equal((await messageInbox(db,"bob")).unreadCount,0);
+    assert.equal((await messageInbox(db,"alice")).unreadCount,1);
+    const later=await sendDirectMessage(db,"alice","bob","Another message",key(3));
+    assert.equal(await markMessagesRead(db,"bob","alice",first.id),0);
+    assert.equal((await messageInbox(db,"bob")).unreadCount,1);
+    assert.equal((await messageInbox(db,"bob")).conversations[0].latest.id,later.id);
+    await assert.rejects(sendDirectMessage(db,"alice","alice","self",key(4)),/another Brawler/);
+    await assert.rejects(sendDirectMessage(db,"alice","bob"," ".repeat(3),key(5)),/characters/);
+    await assert.rejects(sendDirectMessage(db,"alice","bob","x".repeat(2001),key(6)),/characters/);
+  }finally{sqlite.close();}
 });
-
-test("pending invitation is still returned by the small endpoint when the lobby is unavailable", async () => {
-  const { getPendingLobbyInvitations } = await import("../lib/social-server");
-  const sqlStatements: string[] = [];
-  const db = {
-    prepare(sql: string) {
-      sqlStatements.push(sql);
-      const statement = {
-        bind(..._values: unknown[]) { return statement; },
-        run: async () => ({ meta: { changes: 1 } }),
-        all: async () => ({
-          results: sql.includes("FROM lobby_invitations invite")
-            ? [{
-              id: "inv-1", lobby_code: "ABC234", inviter_user_id: "player-a",
-              created_at: 10, expires_at: Date.now() + 300_000,
-              display_name: "Dan", faction: "Pyrus", state_json: null,
-            }]
-            : [],
-        }),
-      };
-      return statement;
-    },
-    batch: async () => [],
-  } as unknown as Parameters<typeof getPendingLobbyInvitations>[0];
-  const invitations = await getPendingLobbyInvitations(db, "player-b");
-  assert.equal(invitations.length, 1);
-  assert.equal(invitations[0]?.id, "inv-1");
-  assert.equal(invitations[0]?.inviter.displayName, "Dan");
-  assert.equal(invitations[0]?.available, false);
-  assert.match(invitations[0]?.unavailableReason ?? "", /no longer open/);
-  assert.ok(sqlStatements.some((sql) => sql.includes("invite.recipient_user_id = ?")));
+test("blocks, visibility, reports and deletion are enforced by persistent message storage",async()=>{
+  const {sqlite,db}=await messageDatabase();
+  try{
+    await sendDirectMessage(db,"alice","bob","original",key(10));
+    await setMessageBlock(db,"bob","alice",true);
+    assert.equal((await messageInbox(db,"bob")).unreadCount,0);
+    assert.deepEqual((await messageInbox(db,"bob")).blockedIds,["alice"]);
+    assert.equal((await messageThread(db,"alice","bob")).canSend,false);
+    await assert.rejects(sendDirectMessage(db,"alice","bob","blocked",key(11)),/not accepting/);
+    await assert.rejects(sendDirectMessage(db,"bob","alice","also blocked",key(12)),/not accepting/);
+    await setMessageBlock(db,"bob","alice",false);
+    assert.equal((await messageThread(db,"alice","bob")).canSend,true);
+    await sendDirectMessage(db,"bob","alice","unblocked",key(13));
+    sqlite.exec("INSERT INTO social_hidden_accounts VALUES ('bob')");
+    assert.equal((await messageInbox(db,"alice")).conversations.length,0);
+    await assert.rejects(messageThread(db,"alice","bob"),/unavailable/);
+    await assert.rejects(sendDirectMessage(db,"bob","alice","hidden",key(14)),/unavailable/);
+    sqlite.exec("DELETE FROM social_hidden_accounts; INSERT INTO account_bans VALUES ('bob')");
+    await assert.rejects(sendDirectMessage(db,"alice","bob","banned",key(15)),/unavailable/);
+    sqlite.exec("DELETE FROM account_bans");
+    await reportMessagePeer(db,"alice","bob","This is a user-submitted description.");
+    const report=sqlite.prepare("SELECT message,source_url FROM feedback_reports").get();
+    assert.match(String(report?.message),/account bob/);
+    assert.doesNotMatch(String(report?.message),/original/);
+    assert.equal(report?.source_url,"/brawlers/bob");
+    await setMessageBlock(db,"alice","bob",true);
+    sqlite.exec("DELETE FROM users WHERE id='bob'");
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM social_messages").get()?.n,0);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM social_message_blocks").get()?.n,0);
+  }finally{sqlite.close();}
+});
+test("history pagination and message merging keep stable ascending order without duplicates",async()=>{
+  const {sqlite,db}=await messageDatabase();
+  try{
+    for(let i=0;i<53;i++)await sendDirectMessage(db,"alice","bob",String(i),key(100+i));
+    const page=await messageThread(db,"bob","alice");
+    assert.equal(page.messages.length,50);assert.equal(page.hasOlder,true);
+    const older=await messageThread(db,"bob","alice",page.messages[0].id);
+    assert.equal(older.messages.length,3);assert.equal(older.hasOlder,false);
+    assert.equal(mergeMessages(older.messages,[...page.messages,page.messages[0]]).length,53);
+    assert.equal(normalizeMessage("  hi\u0000  "),"hi");
+  }finally{sqlite.close();}
+});
+test("social menu source no longer contains legacy preview or decorative branding",async()=>{
+  const [provider,menu,css,route]=await Promise.all([source("components/social/SocialProvider.tsx"),Promise.all([source("components/social/SocialMenu.tsx"),source("components/social/SocialActions.tsx")]).then(parts=>parts.join("\n")),source("components/social/SocialProvider.module.css"),source("app/api/social/messages/route.ts")]);
+  assert.doesNotMatch(provider+menu+css,/SocialAccountPreview|COMM-LINK|linear-gradient|radial-gradient|previewLayer/);
+  assert.match(menu,/badgeSlot/);assert.match(menu,/node.showModal\(\)/);
+  assert.match(route,/getSessionUser\(request\)/);assert.match(route,/assertSameOrigin\(request\)/);
 });

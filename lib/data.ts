@@ -1,3 +1,5 @@
+import { safeLiveCardPatch } from "./content/card-editor-live";
+import { RANKED_DEFAULT_DECK_SIZE } from "./ranked";
 import { CONTROLLED_CATALOGUE } from "./content/catalogue";
 import type { Bakugan, Core, CorePrinting, CoreType, Faction, GameCard, PlayerState } from "./game";
 import { deckValidationMessages, validateDeckConstruction, type DeckRestriction } from "./deck-validation";
@@ -70,41 +72,18 @@ const baseCores = seeds.map(([number, type, bonus, damageBonus, extra = {}]) => 
   name: coreName(type, bonus, damageBonus, extra),
   art: `/assets/cores/full/${number}.webp`,
 }));
-/**
- * Only these Armored Alliance catalogue records have front scans in the supplied archive.
- * Artwork-only reprints are kept below as compendium references so they never become
- * additional playable identities or duplicate runtime effects.
+/** Existing AA art for #1–17 and supplied scans for #73, #75, #76, #78 and #79.
+ * The six outstanding #69–79 fronts use their own AA placeholder assets until
+ * replacement artwork is supplied; never substitute unrelated BB gameplay art.
  */
-export const ARMORED_ALLIANCE_CORE_SCAN_NUMBERS = new Set([2, 7, 15, 16, 17, 73, 75, 76, 78, 79]);
-const armoredAllianceEffectFallbacks: Record<number, string> = {
-  // Missing AA fronts reuse the closest Battle Brawlers artwork; BakuCoreArt
-  // overlays the AA-specific Baku-Gear reduction on top of that artwork.
-  1: "/assets/cores/full/1.webp",
-  3: "/assets/cores/full/3.webp",
-  4: "/assets/cores/full/4.webp",
-  5: "/assets/cores/full/6.webp",
-  6: "/assets/cores/full/19.webp",
-  8: "/assets/cores/full/22.webp",
-  9: "/assets/cores/full/23.webp",
-  10: "/assets/cores/full/24.webp",
-  11: "/assets/cores/full/25.webp",
-  12: "/assets/cores/full/26.webp",
-  13: "/assets/cores/full/37.webp",
-  14: "/assets/cores/full/37.webp",
-  69: "/assets/cores/full/51.webp",
-  70: "/assets/cores/full/47.webp",
-  71: "/assets/cores/full/17.webp",
-  72: "/assets/cores/full/18.webp",
-  74: "/assets/cores/full/37.webp",
-  77: "/assets/cores/full/38.webp",
+const pendingArmoredAllianceFronts = new Set([69, 70, 71, 72, 74, 77]);
+const armoredAllianceArt = (number: number) => {
+  const stem = `/assets/cores/armored-alliance/aa-${String(number).padStart(2, "0")}`;
+  return `${stem}${pendingArmoredAllianceFronts.has(number) ? "-placeholder" : ""}.png`;
 };
-const armoredAllianceArt = (number: number) => ARMORED_ALLIANCE_CORE_SCAN_NUMBERS.has(number)
-  ? `/assets/cores/armored-alliance/aa-${String(number).padStart(2, "0")}.png`
-  : armoredAllianceEffectFallbacks[number] ?? "/assets/cores/full/1.webp";
 const armoredAllianceCores: Core[] = armoredAllianceSeeds.map(([number, type, bonus, damageBonus, extra = {}]) => ({
   id: `aa-core-${number}`, catalogId: `aa-core-${number}`, set: "Armored Alliance" as const, number, type, bonus, damageBonus, ...extra,
   name: coreName(type, bonus, damageBonus, extra),
-  hasProvidedScan: ARMORED_ALLIANCE_CORE_SCAN_NUMBERS.has(number),
   art: armoredAllianceArt(number),
 }));
 
@@ -200,23 +179,37 @@ export function defaultBakuganRollingProperties(catalogId: string) {
   return defaults ? { ...defaults } : undefined;
 }
 
-/** Replace, rather than merge, the current rolling overrides so resets take effect. */
-export function applyBakuganRollingOverrides(overrides: readonly BakuganRollingOverride[]) {
-  const byId = new Map(BAKUGAN.map((bakugan) => [bakugan.id, bakugan]));
-  for (const bakugan of BAKUGAN) {
-    const defaults = DEFAULT_BAKUGAN_ROLLING.get(bakugan.id)!;
-    bakugan.rollAccuracy = defaults.rollAccuracy;
-    bakugan.doubleCoreChance = defaults.doubleCoreChance;
-  }
-  for (const override of overrides) {
-    const bakugan = byId.get(override.catalogId);
-    if (!bakugan) continue;
-    if (!Number.isInteger(override.rollAccuracy) || override.rollAccuracy < 0 || override.rollAccuracy > 100
-      || !Number.isInteger(override.doubleCoreChance) || override.doubleCoreChance < 0 || override.doubleCoreChance > 100) continue;
-    bakugan.rollAccuracy = override.rollAccuracy;
-    bakugan.doubleCoreChance = override.doubleCoreChance;
-  }
+// Keep collection handles stable for validators. A publication replaces records,
+// so an existing inspection, match or replay cannot change under its reader.
+export const BAKUGAN_BY_ID = new Map(BAKUGAN.map(item => [item.id, item]));
+const baseBakugan = [...BAKUGAN];
+let rolling = new Map<string, BakuganRollingOverride>();
+
+function publishBakugan() {
+  const next = baseBakugan.map(base => {
+    const character = CARD_BY_ID.get(base.id)!;
+    const values = rolling.get(base.id) ?? base;
+    return {
+      ...base, character, name: character.displayName, faction: character.faction,
+      bPower: character.bPower ?? base.bPower, damage: character.damage ?? base.damage,
+      art: character.art, rollAccuracy: values.rollAccuracy, doubleCoreChance: values.doubleCoreChance,
+      fusionCharacter: base.fusionCharacter && CARD_BY_ID.get(base.fusionCharacter.catalogId),
+    };
+  });
+  BAKUGAN.splice(0, BAKUGAN.length, ...next);
+  for (const item of next) BAKUGAN_BY_ID.set(item.id, item);
   return BAKUGAN;
+}
+
+export function applyBakuganRollingOverrides(overrides: readonly BakuganRollingOverride[]) {
+  const next = new Map<string, BakuganRollingOverride>();
+  for (const override of overrides) {
+    if (!BAKUGAN_BY_ID.has(override.catalogId)) continue;
+    if (![override.rollAccuracy, override.doubleCoreChance].every(value => Number.isInteger(value) && value >= 0 && value <= 100)) continue;
+    next.set(override.catalogId, {...override});
+  }
+  rolling = next;
+  return publishBakugan();
 }
 
 export type CardOverrideRecord = {
@@ -225,48 +218,18 @@ export type CardOverrideRecord = {
 };
 
 export function applyCardOverrides(overrides: CardOverrideRecord[]) {
-  for (const card of CARDS) {
-    const base = BASE_CARD_BY_ID.get(card.catalogId);
-    if (!base) continue;
-    for (const key of Object.keys(card)) {
-      if (!(key in base)) delete (card as unknown as Record<string, unknown>)[key];
-    }
-    Object.assign(card, base, {
-      factions: [...base.factions],
-      mechanics: [...base.mechanics],
-      coreTypes: [...base.coreTypes],
-    });
-  }
+  const next = new Map(BASE_CARD_BY_ID);
   for (const override of overrides) {
-    const card = CARD_BY_ID.get(override.catalogId);
-    if (!card || !override.card || typeof override.card !== "object") continue;
-    const base = BASE_CARD_BY_ID.get(card.catalogId) as (GameCard & { constructionIdentity?: string }) | undefined;
-    const immutable = {
-      id: card.id,
-      catalogId: card.catalogId,
-      ...(base?.constructionIdentity ? { constructionIdentity: base.constructionIdentity } : {}),
-    };
-    Object.assign(card, override.card, immutable);
-    const bakugan = BAKUGAN.find((candidate) => candidate.id === card.catalogId);
-    if (bakugan) {
-      bakugan.name = card.displayName;
-      bakugan.faction = card.faction;
-      bakugan.bPower = card.bPower ?? bakugan.bPower;
-      bakugan.damage = card.damage ?? bakugan.damage;
-      bakugan.art = card.art;
-      bakugan.character = card;
-    }
+    const base = next.get(override.catalogId);
+    if (!base || !override.card || typeof override.card !== "object") continue;
+    next.set(base.catalogId, {...base, ...safeLiveCardPatch(override.card)});
   }
-  for (const bakugan of BAKUGAN) {
-    const card = CARD_BY_ID.get(bakugan.id);
-    if (!card) continue;
-    bakugan.name = card.displayName;
-    bakugan.faction = card.faction;
-    bakugan.bPower = card.bPower ?? bakugan.bPower;
-    bakugan.damage = card.damage ?? bakugan.damage;
-    bakugan.art = card.art;
-    bakugan.character = card;
-  }
+  const cards = Array.from(next.values(), card => ({
+    ...card, factions: [...card.factions], mechanics: [...card.mechanics], coreTypes: [...card.coreTypes],
+  }));
+  CARDS.splice(0, CARDS.length, ...cards);
+  for (const card of cards) CARD_BY_ID.set(card.catalogId, card);
+  publishBakugan();
   return CARDS;
 }
 
@@ -280,6 +243,8 @@ export type DeckRecord = {
   bakuganIds: string[];
   coreIds: string[];
   cardIds: string[];
+  /** Preferred artwork for each shared card identity or canonical BakuCore. */
+  printingPreferences?: Record<string, string>;
   updatedAt: string;
   visibility: "Draft" | "Private" | "Public";
   format?: DeckFormat;
@@ -328,18 +293,6 @@ export const STARTER_DECKS: DeckRecord[] = [
   { id:"deck-darkus",name:"Darkus Strike",factions:["Darkus","Ventus","Haos"],bakuganIds:darkusTeam,coreIds:coreLoadout(darkusTeam),cardIds:darkusCards,leadCardId:darkusCards[0],updatedAt:"2026-07-24T00:00:00.000Z",visibility:"Private",format:"standard",revision:1 },
 ];
 
-export const OFFLINE_PUBLIC_DECK_SLOT_IDS = ["slot-1", "slot-2", "slot-3"] as const;
-export type OfflinePublicDeckSlotId = typeof OFFLINE_PUBLIC_DECK_SLOT_IDS[number];
-
-export const BUNDLED_OFFLINE_PUBLIC_DECKS: DeckRecord[] = [
-  { ...STARTER_DECKS[1], id: "offline-slot-1", name: "Aurelus Tide Control", visibility: "Public", creator: "Mira Nova", description: "A patient Aquos control list that converts efficient Heroes and late-game Aurelus threats into a decisive Brawl.", publishedAt: "2026-07-25T18:00:00.000Z", updatedAt: "2026-07-25T18:00:00.000Z" },
-  { ...STARTER_DECKS[0], id: "offline-slot-2", name: "Pyrus Fury", visibility: "Public", creator: "DanBrawler", description: "Fast pressure, flexible combat tricks, and a Pyrus-led plan built to finish Brawls before the opponent stabilizes.", publishedAt: "2026-07-23T15:30:00.000Z", updatedAt: "2026-07-23T15:30:00.000Z" },
-  { ...STARTER_DECKS[2], id: "offline-slot-3", name: "Darkus Strike", visibility: "Public", creator: "Magnus", description: "Darkus disruption backed by Ventus tempo and Haos protection for a resilient midrange strategy.", publishedAt: "2026-07-21T20:00:00.000Z", updatedAt: "2026-07-21T20:00:00.000Z" },
-];
-
-/** @deprecated Bundled offline bootstrap data only. Do not merge this into the online public catalogue. */
-export const PUBLIC_DECKS = BUNDLED_OFFLINE_PUBLIC_DECKS;
-
 export const deckLeadCard = (deck: Pick<DeckRecord, "leadCardId" | "cardIds">) => {
   const selected = deck.leadCardId && deck.cardIds.includes(deck.leadCardId) ? deck.leadCardId : deck.cardIds[0];
   return selected ? CARD_BY_ID.get(selected) : undefined;
@@ -347,34 +300,34 @@ export const deckLeadCard = (deck: Pick<DeckRecord, "leadCardId" | "cardIds">) =
 
 const deckValidationCatalogue = {
   cards: CARD_BY_ID,
-  characters: new Map(BAKUGAN.map((bakugan) => [bakugan.id, bakugan])),
+  characters: BAKUGAN_BY_ID,
   cores: new Map(CORES.map((core) => [core.id, core])),
 };
 
 export const validateDeck = (
   deck: DeckRecord,
   restrictions: readonly DeckRestriction[] = [],
-  competitiveDeckSize = 50,
+  competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
 ) => validateDeckConstruction(deck, deckValidationCatalogue, { restrictions, competitiveDeckSize });
 
 export const validateDeckForFormat = (
   deck: DeckRecord,
   format: DeckFormat,
   restrictions: readonly DeckRestriction[] = [],
-  competitiveDeckSize = 50,
+  competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
 ) => validateDeck({ ...deck, format }, restrictions, competitiveDeckSize);
 
 export const legalDeckFormats = (
   deck: DeckRecord,
   restrictions: readonly DeckRestriction[] = [],
-  competitiveDeckSize = 50,
+  competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
 ) => DECK_FORMATS.filter((format) => validateDeckForFormat(deck, format, restrictions, competitiveDeckSize).isLegal);
 
 export const deckIsLegalForFormat = (
   deck: DeckRecord,
   format: DeckFormat,
   restrictions: readonly DeckRestriction[] = [],
-  competitiveDeckSize = 50,
+  competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
 ) => validateDeckForFormat(deck, format, restrictions, competitiveDeckSize).isLegal;
 
 export const deckErrors = (deck: DeckRecord) => deckValidationMessages(validateDeck(deck));
@@ -447,7 +400,7 @@ function applyCanonicalCosmetics(player: PlayerState, selection: CanonicalPlayer
 export function makeCanonicalPlayerWithRestrictions(
   selection: CanonicalPlayerSelection,
   restrictions: readonly DeckRestriction[],
-  competitiveDeckSize = 50,
+  competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
 ): PlayerState {
   const playerId = String(selection.playerId ?? "").trim().slice(0, 80);
   const name = String(selection.name ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 40);

@@ -4,15 +4,25 @@ on:
   pull_request:
     branches:
       - main
+      - redesign/frontend-clean-slate
   push:
     branches:
       - main
+      - redesign/frontend-clean-slate
+      - redesign/control-center-rebuild
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  presentation-retirement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Presentation retirement scan
+        run: node scripts/audit-presentation-retirement.mjs
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -26,7 +36,41 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Control Center retirement scan
+        run: node scripts/audit-control-center-retirement.mjs
       - name: Lint
         run: npm run lint
+      - name: TypeScript diagnostics
+        if: always()
+        run: npx tsc --noEmit --pretty false
+      - name: Testing environment foundation
+        if: always()
+        run: npm run test:testing
+      - name: Card editor and authoring regression tests
+        if: always()
+        run: npm run test:authoring
+      - name: Gameplay preview and communication regression tests
+        if: always()
+        run: npm run test:preview
+      - name: Full animation regression tests
+        if: always()
+        run: npm run test:gameplay-animation
+      - name: Board presentation and replay regression tests
+        if: always()
+        run: node --import tsx --test tests/gameplay-card-presentation.test.ts tests/replay-archive.test.ts tests/replay-display.test.ts tests/training-rematch-ai-regressions.test.ts tests/terminal-series-results-sql.test.ts
+      - name: Specialised decision regression tests
+        if: always()
+        run: npm run test:decisions
+      - name: Native Tie Break regression tests
+        if: always()
+        run: npm run test:tie-break
       - name: Test
+        if: always()
         run: npm test
+      - name: Control Center focused integration tests
+        if: always()
+        run: node --import tsx --test tests/control-center-integration.test.ts tests/administration.test.ts tests/ranked-play.test.ts tests/public-deck-favorites.test.ts tests/view-deck-redesign.test.ts
+  browser-visuals:
+    uses: ./.github/workflows/browser-regressions.yml
+    permissions:
+      contents: read

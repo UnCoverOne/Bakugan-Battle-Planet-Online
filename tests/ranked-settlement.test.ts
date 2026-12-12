@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { settleRankedSeries } from "../lib/ranked-server";
+import { rankedLeaderboard, settleRankedSeries } from "../lib/ranked-server";
 
 class D1StatementStub {
   constructor(private database: DatabaseSync, private sql: string, private values: unknown[] = []) {}
@@ -56,3 +56,23 @@ test("Ranked settlement is idempotent and preserves total BP", async () => {
   ]);
   assert.equal(database.sqlite.prepare("SELECT COUNT(*) AS count FROM ranked_rating_events").get()?.count, 1);
 });
+
+ test("leaderboard keeps global positions through filtering, resolves ties and excludes banned accounts", async () => {
+  const database = new D1DatabaseStub();
+  database.sqlite.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, display_name TEXT, faction TEXT);
+    CREATE TABLE account_bans (user_id TEXT PRIMARY KEY);
+    CREATE TABLE ranked_ratings (user_id TEXT PRIMARY KEY, bp INTEGER, wins INTEGER, losses INTEGER, last_achieved_at INTEGER, updated_at INTEGER);
+    INSERT INTO users VALUES ('a','Alpha','Pyrus'),('b','Beta','Aquos'),('c','Gamma','Darkus'),('d','Banned','Haos');
+    INSERT INTO ranked_ratings VALUES ('a',1200,5,2,100,100),('b',1200,5,2,100,100),('c',1100,2,2,100,100),('d',1600,10,0,100,100);
+    INSERT INTO account_bans VALUES ('d');`);
+  const result = await rankedLeaderboard(database as never,{page:1,pageSize:25,search:"Beta",viewer:{id:"b"} as never});
+  assert.equal(result.total,1);
+  assert.equal(result.entries[0].position,2);
+  assert.equal(result.viewerPosition,2);
+  assert.equal(result.viewer?.rank,"Gold");
+  const global = await rankedLeaderboard(database as never,{page:9,pageSize:25,search:"",viewer:{id:"d"} as never});
+  assert.equal(global.page,1);
+  assert.deepEqual(global.entries.map(e=>e.userId),["a","b","c"]);
+  assert.equal(global.viewerPosition,null);
+  assert.equal((await rankedLeaderboard(database as never,{page:1,pageSize:25,search:"%"})).total,0);
+ });

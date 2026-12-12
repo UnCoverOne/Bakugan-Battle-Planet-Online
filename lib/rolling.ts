@@ -196,9 +196,18 @@ export function rollResultSignature(
     .join("|")}`;
 }
 
-export function rollResultCells(
-  match: MatchState | null | undefined,
-) {
+/** Only the participants in the latest resolved roll; a reroll must not replay
+ * the other Bakugan's previous trajectory or transfer its held Cores again. */
+export function currentRollOutcomes(match: MatchState | null | undefined): RollOutcome[] {
+  if (!match || !rollResultSignature(match)) return [];
+  const outcomes = match.players.map(player => match.rolls[player.id]).filter((roll): roll is RollOutcome => Boolean(roll));
+  const rerolls = match.rerollSequence > 0 ? outcomes.filter(roll => roll.rerollSequence === match.rerollSequence) : [];
+  return rerolls.length ? rerolls : outcomes;
+}
+
+export function rollResultCells(match: MatchState | null | undefined) {
   if (!match) return [];
-  return [...new Set(match.players.flatMap((player) => match.rolls[player.id]?.cores ?? []))];
+  return [...new Set(currentRollOutcomes(match).flatMap(roll => roll.cores.filter(cell =>
+    match.placements.some(placement => placement.cell === cell && placement.attachedTo === roll.bakuganId)
+  )))];
 }

@@ -1,17 +1,16 @@
 "use client";
+import {SystemState} from "../application/SystemState";
 
 import { OfficialRulebook } from "./OfficialRulebook";
 import { GlossaryScreen } from "./GlossaryScreen";
 import { RulingsReference } from "./RulingsReference";
-import { FusionSymbol } from "@/components/media/FusionSymbol";
-import { BakuCoreArt } from "@/components/bakucore/BakuCoreArt";
+import { CompendiumPagination } from "./CompendiumPagination";
 
 import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { compendiumLocation, compendiumSectionHref, type CompendiumSection } from "../../lib/compendium-navigation";
 import { CardInspector } from "../cards/CardInspector";
-import { ResponsiveCardImage } from "../cards/ResponsiveCardImage";
-import { BakuganRollingOverlay } from "../cards/BakuganRollingStats";
+import dynamic from "next/dynamic";
 import {
   COMPENDIUM_PAGE_SIZE,
   CORE_COMPENDIUM_PAGE_SIZE,
@@ -27,159 +26,28 @@ import {
   type CoreCompendiumState,
   type CompendiumState,
 } from "../../lib/compendium";
-import { CARDS, CORE_COMPENDIUM, RULE_ENTRIES } from "../../lib/data";
+import { CARDS, CORE_COMPENDIUM } from "../../lib/data";
 import { updateCollection, type CollectionField } from "../../lib/collection";
-import { CARD_SET_INFO, cardSetCode } from "../../lib/content/catalogue";
-import { GLOSSARY_ENTRIES, PUBLISHED_RULINGS, REFERENCE_REVIEWED_AT } from "../../lib/reference";
 import { useAppFields } from "../application/AppProvider";
 import { copyText } from "../application/ui";
-import { ActionButton, CardGrid, Field, RouteHero, StatusChip, Surface, Tabs } from "../design-system/primitives";
-import { CardFilterPanel } from "../filters/CardFilterPanel";
-import { FilterPicker, type FilterOption } from "../filters/FilterPicker";
+import { CardsGallery } from "./CardsGallery";
+import { CoresGallery } from "./CoresGallery";
+import { FilterControls, CoreFilterControls } from "./CatalogueFilters";
 import {
   activeCardFilterCount,
-  CORE_SET_OPTIONS,
-  CORE_TYPE_OPTIONS,
   createCardFilterOptionCatalogue,
   type CardFilterFacet,
-  type CardFilterOptionCatalogue,
 } from "../../lib/card-filters";
-import { SORT_LABELS, CHARACTER_SORTS, NON_CHARACTER_SORTS, CORE_SORT_LABELS } from "../../lib/catalogue-sorting";
-import { coreForSet, corePreviewStats } from "../../lib/core-preview";
+import { CHARACTER_SORTS, NON_CHARACTER_SORTS } from "../../lib/catalogue-sorting";
 import styles from "./CompendiumScreen.module.css";
+import { CompendiumToolbar } from "./CompendiumToolbar";
+import { CompendiumSidebar } from "./CompendiumSidebar";
 
+const AdminCardEditor=dynamic(()=>import("./AdministratorCardManagement").then(module=>module.AdminCardEditor));
 const SEARCH_URL_DEBOUNCE_MS = 450;
-
-const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-const CORE_SORT_OPTIONS: FilterOption[] = Object.entries(CORE_SORT_LABELS)
-  .map(([value, label]) => ({ value, label }));
 
 type FilterKey = CardFilterFacet;
 type StatePatch = Partial<CompendiumState>;
-
-const ruleReferences = [
-  ...RULE_ENTRIES.map((entry) => ({
-    ...entry,
-    slug: slug(entry.title),
-    source: "Digital adaptation reference",
-    sourceSection: entry.category,
-    reviewedAt: REFERENCE_REVIEWED_AT,
-  })),
-  ...GLOSSARY_ENTRIES,
-];
-
-function FilterControls({
-  state,
-  filterOptions,
-  onChange,
-  onSortChange,
-  onClear,
-}: {
-  state: CompendiumState;
-  filterOptions: CardFilterOptionCatalogue;
-  onChange: (key: FilterKey, values: string[]) => void;
-  onSortChange: (sort: CompendiumState["sort"]) => void;
-  onClear: () => void;
-}) {
-  const isCharacterOnly = state.type.length === 1 && state.type[0] === "Character";
-  const includesCharacter = state.type.includes("Character");
-  const sortOptions = Object.entries(SORT_LABELS).filter(([value]) => (
-    (isCharacterOnly ? CHARACTER_SORTS : NON_CHARACTER_SORTS).has(value as CompendiumState["sort"])
-  ));
-  const selectedSort = sortOptions.some(([value]) => value === state.sort) ? state.sort : "collector";
-  const secondaryFacets: CardFilterFacet[] = ["set", "faction"];
-  if (!isCharacterOnly) secondaryFacets.push("cost", "rarity");
-  if (includesCharacter) secondaryFacets.push("coreType");
-  secondaryFacets.push("keyword");
-
-  const updateFilters = (next: CompendiumState, facet: CardFilterFacet) => {
-    onChange(facet, next[facet]);
-  };
-
-  return (
-    <>
-      <div className={styles.filterHeading}>
-        <div><h2>Filters &amp; sort</h2></div>
-        <button type="button" onClick={onClear}>Clear</button>
-      </div>
-      <CardFilterPanel
-        filters={state}
-        facets={["type"]}
-        options={filterOptions}
-        onChange={updateFilters}
-      />
-      <div className={styles.filterDivider} role="separator" />
-      <FilterPicker
-        label="Sort"
-        values={[selectedSort]}
-        options={sortOptions.map(([value, label]) => ({ value, label }))}
-        onChange={(values) => {
-          const next = values[0] as CompendiumState["sort"] | undefined;
-          if (next) onSortChange(next);
-        }}
-        mode="single"
-        clearable={false}
-      />
-      <div className={styles.filterDivider} role="separator" />
-      <CardFilterPanel
-        filters={state}
-        facets={secondaryFacets}
-        options={filterOptions}
-        onChange={updateFilters}
-      />
-    </>
-  );
-}
-
-function CoreFilterControls({
-  state,
-  onChange,
-  onSortChange,
-  onClear,
-}: {
-  state: CoreCompendiumState;
-  onChange: (patch: Partial<CoreCompendiumState>) => void;
-  onSortChange: (sort: CoreCompendiumState["sort"]) => void;
-  onClear: () => void;
-}) {
-  return (
-    <>
-      <div className={styles.filterHeading}>
-        <div><h2>Filters &amp; sort</h2></div>
-        <button type="button" onClick={onClear}>Clear</button>
-      </div>
-      <FilterPicker
-        label="Core type"
-        values={state.type === "All" ? [] : [state.type]}
-        options={CORE_TYPE_OPTIONS}
-        onChange={(values) => onChange({ type: values[0] ?? "All" })}
-        mode="single"
-      />
-      <div className={styles.filterDivider} role="separator" />
-      <FilterPicker
-        label="Sort"
-        values={[state.sort]}
-        options={CORE_SORT_OPTIONS}
-        onChange={(values) => {
-          const next = values[0] as CoreCompendiumState["sort"] | undefined;
-          if (next) onSortChange(next);
-        }}
-        mode="single"
-        clearable={false}
-      />
-      <div className={styles.filterDivider} role="separator" />
-      <FilterPicker
-        label="Set"
-        values={state.set === "All" ? [] : [state.set]}
-        options={CORE_SET_OPTIONS}
-        onChange={(values) => onChange({ set: values[0] ?? "All" })}
-        mode="single"
-      />
-    </>
-  );
-}
-
-
 
 export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   const pathname = usePathname();
@@ -187,14 +55,19 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   const { setCompendiumTab, authUser, notify, collection, setCollection, catalogueRevision } = useAppFields(["setCompendiumTab", "authUser", "notify", "collection", "setCollection", "catalogueRevision"]);
   const changeCollection = useCallback((catalogId: string, field: CollectionField, delta: number) => {
     if (!authUser) return;
-    setCollection((current) => updateCollection(current, catalogId, field, delta));
+    setCollection((current:import("../../lib/collection").Collection) => updateCollection(current, catalogId, field, delta));
   }, [authUser, setCollection]);
-  const { section, legacyDetail } = compendiumLocation(pathname, segments);
+  const { section } = compendiumLocation(pathname, segments);
   const state = useMemo(() => parseCompendiumState(searchParams.toString()), [searchParams]);
   const coreState = useMemo(() => parseCoreCompendiumState(searchParams.toString()), [searchParams]);
   const [searchQuery, setSearchQuery] = useState(state.q);
   const deferredSearchQuery = useDeferredValue(searchQuery);
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [editingCard,setEditingCard]=useState<import("../../lib/game").GameCard|null>(null);
+  const [desktopSidebarVisible, setDesktopSidebarVisible] = useState(true);
+  const [viewMessage, setViewMessage] = useState("");
+  const sidebarTrigger = useRef<HTMLButtonElement>(null);
+  const resultsStartRef = useRef<HTMLElement>(null);
   const inspectorTrigger = useRef<HTMLElement | null>(null);
   const localSearchEditRef = useRef(false);
   const searchTimerRef = useRef<number | null>(null);
@@ -204,13 +77,13 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     setSearchQuery(value);
   }, []);
 
-  const filterOptions = useMemo(() => createCardFilterOptionCatalogue(CARDS), [catalogueRevision]);
+  const filterOptions = useMemo(() => {void catalogueRevision;return createCardFilterOptionCatalogue(CARDS);}, [catalogueRevision]);
   const searchState = useMemo(
     () => ({ ...state, q: deferredSearchQuery }),
     [deferredSearchQuery, state],
   );
   const cards = useMemo(
-    () => section === "cards" ? filterAndSortCompendiumCards(CARDS, searchState) : [],
+    () => {void catalogueRevision;return section === "cards" ? filterAndSortCompendiumCards(CARDS, searchState) : [];} ,
     [searchState, section, catalogueRevision],
   );
   const cores = useMemo(
@@ -223,9 +96,11 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   const corePages = Math.max(1, Math.ceil(cores.length / CORE_COMPENDIUM_PAGE_SIZE));
   const corePage = Math.min(coreState.page, corePages);
   const visibleCores = cores.slice((corePage - 1) * CORE_COMPENDIUM_PAGE_SIZE, corePage * CORE_COMPENDIUM_PAGE_SIZE);
-  const selected = section === "cards" ? selectedCompendiumCard(CARDS, state.card || legacyDetail) : null;
+  const selected = section === "cards"
+    ? selectedCompendiumCard(CARDS, state.card, state.fusionOnly)
+    : null;
   const selectedCore = section === "cores" ? selectedCompendiumCore(CORE_COMPENDIUM, coreState.core) : null;
-  const normalized = deferredSearchQuery.trim().toLowerCase();
+
 
   const urlFor = useCallback((next: CompendiumState, path = "/compendium") => {
     const query = compendiumSearchParams(next).toString();
@@ -261,13 +136,22 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     if (options.scroll) window.scrollTo({ top: 0 });
   }, [coreState, coreUrlFor, searchQuery]);
 
+  const changeResultsPage = (nextPage: number, kind: "cards" | "cores") => {
+    if (kind === "cards") navigate({ page: nextPage }, { push: true });
+    else navigateCore({ page: nextPage }, { push: true });
+    window.requestAnimationFrame(() => resultsStartRef.current?.scrollIntoView({
+      block: "start",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    }));
+  };
+
   const closeInspector = useCallback(() => {
-    navigate({ card: "", tab: "overview" });
+    navigate({ card: "", printing: "", tab: "overview" });
   }, [navigate]);
 
   useEffect(() => {
     setCompendiumTab(section);
-    setFilterSheetOpen(false);
+    setSidebarOpen(false);
   }, [section, setCompendiumTab]);
   useEffect(() => {
     const onPopState = () => {
@@ -302,11 +186,6 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     return () => { if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current); };
   }, [coreState, coreUrlFor, searchQuery, section, state, urlFor]);
   useEffect(() => {
-    if (legacyDetail && !state.card) {
-      window.history.replaceState(null, "", urlFor({ ...state, card: legacyDetail, tab: "overview" }));
-    }
-  }, [legacyDetail, state, urlFor]);
-  useEffect(() => {
     if (section !== "cards" || searchQuery !== state.q) return;
     if (state.page > pages) navigate({ page: pages });
   }, [navigate, pages, searchQuery, section, state.page, state.q]);
@@ -317,16 +196,19 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   useEffect(() => {
     const closeOverlays = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (filterSheetOpen) setFilterSheetOpen(false);
+      if (sidebarOpen) setSidebarOpen(false);
       else if (selectedCore) navigateCore({ core: "" });
     };
     addEventListener("keydown", closeOverlays);
     return () => removeEventListener("keydown", closeOverlays);
-  }, [closeInspector, filterSheetOpen, navigateCore, selected, selectedCore]);
+  }, [closeInspector, sidebarOpen, navigateCore, selected, selectedCore]);
 
-  const activeFilterCount = activeCardFilterCount(state);
-  const activeCoreFilterCount = (["set", "type"] as const)
-    .filter((key) => coreState[key] !== "All").length;
+  const activeFilterCount = activeCardFilterCount(state) + (state.fusionOnly ? 1 : 0);
+  const activeCoreFilterCount = (["set", "type", "bonus", "damage", "effects", "faction"] as const)
+    .reduce((total, key) => total + coreState[key].length, 0);
+
+  const activeCount = section === "cards" ? activeFilterCount : section === "cores" ? activeCoreFilterCount : 0;
+  const density = section === "cores" ? coreState.density : state.density;
 
   const setFilter = (key: FilterKey, values: string[]) => {
     if (key !== "type") return navigate({ [key]: values } as StatePatch, { resetPage: true });
@@ -336,7 +218,8 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     const nextSorts = nextIsCharacterOnly ? CHARACTER_SORTS : NON_CHARACTER_SORTS;
     const patch: StatePatch = {
       type: values,
-      ...(!includesCharacter ? { coreType: [] } : {}),
+      ...(!nextIsCharacterOnly ? { coreType: [], fusionOnly: false } : {}),
+      ...(!includesCharacter && !values.includes("Evo") ? { bPower: [], damage: [] } : {}),
       ...(nextIsCharacterOnly ? { cost: [], rarity: [] } : {}),
       ...(nextSorts.has(state.sort) ? {} : { sort: "collector" }),
     };
@@ -345,28 +228,25 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   const clearFilters = () => navigate({
     set: [],
     type: [],
+    fusionOnly: false,
     coreType: [],
+    bPower: [],
+    damage: [],
     faction: [],
     cost: [],
     rarity: [],
     keyword: [],
   }, { resetPage: true });
   const clearCoreFilters = () => navigateCore({
-    q: "",
-    set: "All",
-    type: "All",
-    sort: "collector",
-    density: "gallery",
-    page: 1,
-    core: "",
-  });
+    set: [], type: [], bonus: [], damage: [], effects: [], faction: [],
+  }, { resetPage: true });
   const selectCard = (card: typeof CARDS[number], trigger?: HTMLElement | null) => {
     inspectorTrigger.current = trigger ?? inspectorTrigger.current;
-    navigate({ card: card.slug ?? card.catalogId, tab: "overview" }, { push: true });
+    navigate({ card: card.slug ?? card.catalogId, printing: "", tab: "overview" }, { push: true });
   };
   const selectCore = (core: typeof CORE_COMPENDIUM[number], trigger?: HTMLElement | null) => {
     inspectorTrigger.current = trigger ?? inspectorTrigger.current;
-    navigateCore({ core: core.catalogId ?? core.id }, { push: true });
+    navigateCore({ core: core.catalogId ?? core.id, printing: "", tab: "overview" }, { push: true });
   };
   const copyCurrentLink = async (label: string) => {
     const path = section === "cores"
@@ -381,224 +261,134 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     localSearchEditRef.current = false;
     window.history.pushState(null, "", compendiumSectionHref(next, searchQuery));
   };
+  useEffect(() => {
+    if (!viewMessage) return;
+    const timeout = window.setTimeout(() => setViewMessage(""), 1500);
+    return () => window.clearTimeout(timeout);
+  }, [viewMessage]);
+  const closeSidebar = useCallback(() => {
+    if (window.matchMedia("(max-width: 900px)").matches) setSidebarOpen(false);
+    else setDesktopSidebarVisible(false);
+    sidebarTrigger.current?.focus();
+  }, []);
   const copyLink = async (path: string, label: string) => {
-    await copyText(`${location.origin}${path}`);
-    notify(`${label} link copied.`);
+    try {
+      await copyText(`${location.origin}${path}`);
+      notify(`${label} link copied.`);
+    } catch {
+      notify("Unable to copy link.");
+    }
   };
   return (
     <div className={styles.route}>
-      <RouteHero
-        eyebrow="AUTHORITATIVE REFERENCE"
-        title="Compendium"
-        aside={<div className={styles.sourceSummary}><strong>{Object.keys(CARD_SET_INFO).length} sets · {CARDS.length} cards · {CORE_COMPENDIUM.length} BakuCores</strong></div>}
-      />
-      <section className={styles.toolbar}>
-        <Field className={styles.search} label="Search the archive">
-          <input type="search" value={searchQuery} onChange={(event) => handleSearchChange(event.target.value)} placeholder="Cards, effects, IDs, mechanics…" />
-        </Field>
-        {(section === "cards" || section === "cores") && (
-          <ActionButton className={styles.toolbarFilterButton} tone="secondary" onClick={() => setFilterSheetOpen(true)}>
-            Filters{section === "cards" ? (activeFilterCount ? ` (${activeFilterCount})` : "") : (activeCoreFilterCount ? ` (${activeCoreFilterCount})` : "")}
-          </ActionButton>
-        )}
-        <Tabs label="Compendium sections">
-          <button type="button" className={section === "cards" ? "active" : ""} onClick={() => switchSection("cards")}>CARDS</button>
-          <button type="button" className={section === "cores" ? "active" : ""} onClick={() => switchSection("cores")}>BAKUCORES</button>
-          <button type="button" className={section === "rules" ? "active" : ""} onClick={() => switchSection("rules")}>RULES</button>
-          <button type="button" className={section === "glossary" ? "active" : ""} onClick={() => switchSection("glossary")}>GLOSSARY</button>
-          <button type="button" className={section === "rulings" ? "active" : ""} onClick={() => switchSection("rulings")}>RULINGS</button>
-        </Tabs>
-      </section>
+      <h1 className={styles.visuallyHidden}>Compendium</h1>
+      <CompendiumToolbar section={section} onSectionChange={switchSection} query={searchQuery} onSearch={handleSearchChange}
+        sidebarTrigger={sidebarTrigger} activeCount={activeCount} density={density} sidebarOpen={sidebarOpen} desktopSidebarVisible={desktopSidebarVisible}
+        onSidebar={() => {
+          if (window.matchMedia("(max-width: 900px)").matches) setSidebarOpen(true);
+          else setDesktopSidebarVisible((visible) => !visible);
+        }}
+        onDensityChange={() => {
+          const next = density === "gallery" ? "compact" : "gallery";
+          if (section === "cards") navigate({ density: next });
+          else navigateCore({ density: next });
+          setViewMessage(next === "compact" ? "Compact view enabled" : section === "cards" ? "Detailed view enabled" : "Gallery view enabled");
+        }} />
+      {viewMessage && <div className={styles.viewToast} role="status">{viewMessage}</div>}
 
       <div key={section} data-ui="compendium-section-content">
       {section === "cards" && (
         <>
-          <section className={styles.resultsToolbar}>
-            <div>
-              <strong>{cards.length.toLocaleString()} cards</strong>
-              <span>Page {page} of {pages}</span>
-            </div>
-            <ActionButton className={styles.mobileFilterButton} tone="secondary" onClick={() => setFilterSheetOpen(true)}>
-              Filters{activeFilterCount ? ` (${activeFilterCount})` : ""}
-            </ActionButton>
-            <Tabs className={styles.densityTabs} label="Gallery density">
-              <button className={state.density === "gallery" ? "active" : ""} onClick={() => navigate({ density: "gallery" })}>Gallery</button>
-              <button className={state.density === "compact" ? "active" : ""} onClick={() => navigate({ density: "compact" })}>Compact</button>
-            </Tabs>
-            <button className={styles.shareResults} type="button" onClick={() => void copyCurrentLink("Filtered results")}>Share results</button>
-          </section>
-          <div className={styles.workspace}>
-            <Surface as="aside" className={styles.filterRail} aria-label="Card filters">
+          <div className={`${styles.workspace} ${desktopSidebarVisible ? "" : styles.withoutSidebar}`}>
+            <CompendiumSidebar label="Filters & Sort" open={sidebarOpen} desktopVisible={desktopSidebarVisible} onClose={closeSidebar} onClear={clearFilters} activeCount={activeFilterCount} footer={<button type="button" onClick={closeSidebar}>Show {cards.length.toLocaleString()} cards</button>}>
               <FilterControls
                 state={state}
                 filterOptions={filterOptions}
                 onChange={setFilter}
+                onFusionChange={(fusionOnly) => navigate({ fusionOnly }, { resetPage: true })}
                 onSortChange={(sort) => navigate({ sort }, { resetPage: true })}
-                onClear={clearFilters}
               />
-            </Surface>
-            <main className={styles.gallery}>
+            </CompendiumSidebar>
+            <main ref={resultsStartRef} className={styles.gallery}>
+              <div className={styles.galleryHeader}>
+                <CompendiumPagination page={page} totalPages={pages} totalResults={cards.length}
+                  pageSize={COMPENDIUM_PAGE_SIZE} noun="cards" onPageChange={next => changeResultsPage(next, "cards")} />
+                {pages <= 1 && <span className={styles.singlePageCount}>{cards.length.toLocaleString()} cards</span>}
+              </div>
               {visible.length ? (
-                <CardGrid
-                  className={`${styles.cardGrid} ${state.density === "compact" ? styles.cardGridCompact : ""}`}
-                  minCardWidth={state.density === "compact" ? "9.25rem" : "11.5rem"}
-                >
-                  {visible.map((card) => (
-                    <button
-                      className={`${styles.cardTile} ${selected?.catalogId === card.catalogId ? styles.cardTileSelected : ""}`}
-                      type="button"
-                      aria-pressed={selected?.catalogId === card.catalogId}
-                      key={card.catalogId}
-                      onClick={(event) => selectCard(card, event.currentTarget)}
-                    >
-                      <span className={styles.cardArt}>
-                        <span className={styles.cardArtFrame}>
-                          <ResponsiveCardImage card={card} presentation="tile" />
-                          <BakuganRollingOverlay card={card} />
-                          {card.fusionPairId && (
-                            <span className={styles.fusionBadge} aria-label="Fusion Character Card">
-                              <FusionSymbol alt="" width={24} height={24} />
-                            </span>
-                          )}
-                        </span>
-                      </span>
-                      <span className={styles.cardCopy}>
-                        <span className={styles.cardBadges}><StatusChip tone="info">{card.faction}</StatusChip><StatusChip>{cardSetCode(card)}</StatusChip></span>
-                        <strong>{card.displayName}</strong>
-                        <small>{card.type} · {card.cost} Energy · {card.rarity}</small>
-                      </span>
-                    </button>
-                  ))}
-                </CardGrid>
+                <CardsGallery cards={visible} density={state.density} selectedId={selected?.catalogId}
+                  onSelect={(card, trigger) => selectCard(card, trigger)} />
               ) : (
-                <Surface className={styles.emptyResults} role="status">
-                  <span>◇</span><h2>No cards match</h2><p>Adjust the search or clear the active filters to return to the full archive.</p>
-                  <ActionButton tone="secondary" onClick={clearFilters}>Clear filters</ActionButton>
-                </Surface>
+                <SystemState variant="section" tone="empty" icon="library-big" title="No cards match" description="Adjust the search or clear the active filters." actions={<button className="bb-button bb-button--quiet" onClick={clearFilters}>Clear Filters</button>}/>
               )}
-              <nav className={styles.pagination} aria-label="Card result pages">
-                <button disabled={page === 1} onClick={() => navigate({ page: page - 1 }, { push: true })}>← Previous</button>
-                <span>Page {page} of {pages}</span>
-                <button disabled={page === pages} onClick={() => navigate({ page: page + 1 }, { push: true })}>Next →</button>
-              </nav>
+              {pages > 1 && <div className={styles.galleryFooter}>
+                <CompendiumPagination placement="bottom" page={page} totalPages={pages} totalResults={cards.length}
+                  pageSize={COMPENDIUM_PAGE_SIZE} noun="cards" onPageChange={next => changeResultsPage(next, "cards")} />
+              </div>}
             </main>
-            {selected && (
+            {selected && (editingCard && authUser?.roles?.includes("administrator") ? <AdminCardEditor key={editingCard.catalogId} card={editingCard} onClose={()=>setEditingCard(null)}/> :
               <CardInspector
                 card={selected}
                 allCards={CARDS}
-                rules={ruleReferences}
-                rulings={PUBLISHED_RULINGS}
                 tab={state.tab}
+                printingId={state.printing}
+                onPrintingChange={(printing) => navigate({ printing }, { push: true })}
                 onTabChange={(tab: CardInspectorTab) => navigate({ tab }, { push: true })}
                 onSelectCard={(card) => selectCard(card)}
                 onClose={closeInspector}
                 returnFocusRef={inspectorTrigger}
                 onShare={() => void copyCurrentLink(selected.displayName)}
+                onEdit={authUser?.roles?.includes("administrator")?setEditingCard:undefined}
+                onManageRestriction={authUser?.roles?.includes("administrator")&&selected.type!=="Character"?()=>{window.location.assign(`/admin?tab=ranked&card=${encodeURIComponent(selected.catalogId)}`)}:undefined}
                 collectionEnabled={Boolean(authUser)}
                 collection={collection}
                 onCollectionChange={changeCollection}
               />
             )}
           </div>
-          {filterSheetOpen && (
-            <div data-ui="filter-backdrop" className={styles.filterBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFilterSheetOpen(false); }}>
-              <Surface as="aside" data-motion-surface="filter-sheet" className={styles.filterSheet} role="dialog" aria-modal="true" aria-label="Card filters">
-                <FilterControls
-                  state={state}
-                  filterOptions={filterOptions}
-                  onChange={setFilter}
-                  onSortChange={(sort) => navigate({ sort }, { resetPage: true })}
-                  onClear={clearFilters}
-                />
-                <div className={styles.sheetDensity}>
-                  <strong>Display</strong>
-                  <Tabs label="Card gallery density">
-                    <button type="button" className={state.density === "gallery" ? "active" : ""} onClick={() => navigate({ density: "gallery" })}>Gallery</button>
-                    <button type="button" className={state.density === "compact" ? "active" : ""} onClick={() => navigate({ density: "compact" })}>Compact</button>
-                  </Tabs>
-                </div>
-                <ActionButton onClick={() => setFilterSheetOpen(false)}>Show {cards.length} cards</ActionButton>
-              </Surface>
-            </div>
-          )}
+
         </>
       )}
 
       {section === "cores" && (
         <>
-          <section className={styles.resultsToolbar}>
-            <div>
-              <strong>{cores.length.toLocaleString()} BakuCores</strong>
-              <span>Page {corePage} of {corePages}</span>
-            </div>
-            <ActionButton className={styles.mobileFilterButton} tone="secondary" onClick={() => setFilterSheetOpen(true)}>
-              Filters{activeCoreFilterCount ? ` (${activeCoreFilterCount})` : ""}
-            </ActionButton>
-            <Tabs className={styles.densityTabs} label="BakuCore gallery density">
-              <button className={coreState.density === "gallery" ? "active" : ""} onClick={() => navigateCore({ density: "gallery" })}>Gallery</button>
-              <button className={coreState.density === "compact" ? "active" : ""} onClick={() => navigateCore({ density: "compact" })}>Compact</button>
-            </Tabs>
-            <button className={styles.shareResults} type="button" onClick={() => void copyCurrentLink("BakuCore results")}>Share results</button>
-          </section>
-          <div className={styles.coreWorkspace}>
-            <Surface as="aside" className={`${styles.filterRail} ${styles.coreFilterRail}`} aria-label="BakuCore filters">
+          <div className={`${styles.coreWorkspace} ${desktopSidebarVisible ? "" : styles.withoutSidebar}`}>
+            <CompendiumSidebar label="Filters & Sort" open={sidebarOpen} desktopVisible={desktopSidebarVisible} onClose={closeSidebar} onClear={clearCoreFilters} activeCount={activeCoreFilterCount} footer={<button type="button" onClick={closeSidebar}>Show {cores.length.toLocaleString()} BakuCores</button>}>
               <CoreFilterControls
                 state={coreState}
                 onChange={(patch) => navigateCore(patch, { resetPage: true })}
                 onSortChange={(sort) => navigateCore({ sort }, { resetPage: true })}
-                onClear={clearCoreFilters}
               />
-            </Surface>
-            <main className={styles.gallery}>
+            </CompendiumSidebar>
+            <main ref={resultsStartRef} className={styles.gallery}>
+              <div className={styles.galleryHeader}>
+                <CompendiumPagination page={corePage} totalPages={corePages} totalResults={cores.length}
+                  pageSize={CORE_COMPENDIUM_PAGE_SIZE} noun="BakuCores" onPageChange={next => changeResultsPage(next, "cores")} />
+                {corePages <= 1 && <span className={styles.singlePageCount}>{cores.length.toLocaleString()} BakuCores</span>}
+              </div>
               {visibleCores.length ? (
-                <CardGrid className={`${styles.cardGrid} ${styles.coreGrid} ${coreState.density === "compact" ? styles.cardGridCompact : ""}`} minCardWidth={coreState.density === "compact" ? "9.25rem" : "11.5rem"}>
-                  {visibleCores.map((core) => {
-                    const displayedCore = coreForSet(core, coreState.set);
-                    const stats = corePreviewStats(core);
-                    const printedSet = displayedCore.set ?? "Battle Brawlers";
-                    return (
-                      <button
-                        className={`${styles.cardTile} ${styles.coreTile} ${selectedCore?.id === core.id ? styles.cardTileSelected : ""}`}
-                        type="button"
-                        aria-pressed={selectedCore?.id === core.id}
-                        key={core.id}
-                        onClick={(event) => selectCore(core, event.currentTarget)}
-                      >
-                        <span className={styles.coreArt}><BakuCoreArt core={displayedCore} alt="" /></span>
-                        <span className={styles.cardCopy}>
-                          <strong>{core.type}</strong>
-                          <span className={styles.coreStatList} aria-label="BakuCore stats">
-                            {stats.map((stat) => <span key={stat}>{stat}</span>)}
-                          </span>
-                          <span className={styles.coreSetLabel} aria-label={`${printedSet}, collector number ${displayedCore.number}`}>
-                            {printedSet === "Armored Alliance" ? "AA" : "BB"} #{displayedCore.number}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </CardGrid>
+                <CoresGallery cores={visibleCores} selectedSets={coreState.set} density={coreState.density}
+                  selectedId={selectedCore?.id} onSelect={(core, trigger) => selectCore(core, trigger)} />
               ) : (
-                <Surface className={styles.emptyResults} role="status">
-                  <span>◇</span><h2>No BakuCores match</h2><p>Adjust the search or clear the active BakuCore filters to return to the full archive.</p>
-                  <ActionButton tone="secondary" onClick={clearCoreFilters}>Clear filters</ActionButton>
-                </Surface>
+                <SystemState variant="section" tone="empty" icon="hexagon" title="No BakuCores match" description="Adjust the search or clear the active BakuCore filters." actions={<button className="bb-button bb-button--quiet" onClick={clearCoreFilters}>Clear Filters</button>}/>
               )}
-              <nav className={styles.pagination} aria-label="BakuCore result pages">
-                <button disabled={corePage === 1} onClick={() => navigateCore({ page: corePage - 1 }, { push: true })}>← Previous</button>
-                <span>Page {corePage} of {corePages}</span>
-                <button disabled={corePage === corePages} onClick={() => navigateCore({ page: corePage + 1 }, { push: true })}>Next →</button>
-              </nav>
+              {corePages > 1 && <div className={styles.galleryFooter}>
+                <CompendiumPagination placement="bottom" page={corePage} totalPages={corePages} totalResults={cores.length}
+                  pageSize={CORE_COMPENDIUM_PAGE_SIZE} noun="BakuCores" onPageChange={next => changeResultsPage(next, "cores")} />
+              </div>}
             </main>
             {selectedCore && (
               <CardInspector
                 core={selectedCore}
                 allCores={CORE_COMPENDIUM}
-                rules={ruleReferences}
-                rulings={PUBLISHED_RULINGS}
+                preferredCorePrintingId={coreState.set.length === 1
+                  ? selectedCore.printings?.find((printing) => printing.set === coreState.set[0])?.id
+                  : undefined}
                 tab={coreState.tab}
+                printingId={coreState.printing}
+                onPrintingChange={(printing) => navigateCore({ printing }, { push: true })}
                 onTabChange={(tab) => navigateCore({ tab }, { push: true })}
-                onClose={() => navigateCore({ core: "", tab: "overview" })}
+                onClose={() => navigateCore({ core: "", printing: "", tab: "overview" })}
                 returnFocusRef={inspectorTrigger}
                 onShare={() => void copyCurrentLink(selectedCore.name)}
                 collectionEnabled={Boolean(authUser)}
@@ -607,33 +397,14 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
               />
             )}
           </div>
-          {filterSheetOpen && (
-            <div data-ui="filter-backdrop" className={styles.filterBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFilterSheetOpen(false); }}>
-              <Surface as="aside" data-motion-surface="filter-sheet" className={`${styles.filterSheet} ${styles.coreFilterSheet}`} role="dialog" aria-modal="true" aria-label="BakuCore filters">
-                <CoreFilterControls
-                  state={coreState}
-                  onChange={(patch) => navigateCore(patch, { resetPage: true })}
-                  onSortChange={(sort) => navigateCore({ sort }, { resetPage: true })}
-                  onClear={clearCoreFilters}
-                />
-                <div className={styles.sheetDensity}>
-                  <strong>Display</strong>
-                  <Tabs label="BakuCore gallery density">
-                    <button type="button" className={coreState.density === "gallery" ? "active" : ""} onClick={() => navigateCore({ density: "gallery" })}>Gallery</button>
-                    <button type="button" className={coreState.density === "compact" ? "active" : ""} onClick={() => navigateCore({ density: "compact" })}>Compact</button>
-                  </Tabs>
-                </div>
-                <ActionButton onClick={() => setFilterSheetOpen(false)}>Show {cores.length} BakuCores</ActionButton>
-              </Surface>
-            </div>
-          )}
+
         </>
       )}
 
-      {section === "rules" && <div className={styles.rulebookFrame}><OfficialRulebook query={deferredSearchQuery} /></div>}
-      {section === "glossary" && <div className={styles.rulebookFrame}><GlossaryScreen query={deferredSearchQuery} /></div>}
+      {section === "rules" && <div className={styles.rulebookFrame} data-sidebar-hidden={!desktopSidebarVisible}><OfficialRulebook query={deferredSearchQuery} sidebarOpen={sidebarOpen} desktopSidebarVisible={desktopSidebarVisible} onSidebarClose={closeSidebar} /></div>}
+      {section === "glossary" && <div className={styles.rulebookFrame} data-sidebar-hidden={!desktopSidebarVisible}><GlossaryScreen query={deferredSearchQuery} sidebarOpen={sidebarOpen} desktopSidebarVisible={desktopSidebarVisible} onSidebarClose={closeSidebar} /></div>}
 
-      {section === "rulings" && <div className={styles.rulebookFrame}><RulingsReference query={deferredSearchQuery} onCopy={copyLink} /></div>}
+      {section === "rulings" && <div className={styles.rulebookFrame} data-sidebar-hidden={!desktopSidebarVisible}><RulingsReference query={deferredSearchQuery} onCopy={copyLink} sidebarOpen={sidebarOpen} desktopSidebarVisible={desktopSidebarVisible} onSidebarClose={closeSidebar} /></div>}
 
       </div>
 

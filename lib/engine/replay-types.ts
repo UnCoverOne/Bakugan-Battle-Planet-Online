@@ -2,7 +2,7 @@ import type { MatchState, PlayerState } from "../game";
 import type { GameCommand, GameVersionProfile } from "./types";
 import type { StatePatchOperation } from "./state-patch";
 
-export const REPLAY_SCHEMA_VERSION = 1 as const;
+export const REPLAY_SCHEMA_VERSION = 2 as const;
 
 export type CompactCardInstance = {
   /** Physical instance ID used by commands and rules. */
@@ -41,6 +41,8 @@ export type CompactPlayerState = {
   /** Lobby deck format/name are mutable player state, not catalogue data. */
   lf?: "standard" | "singleton" | "competitive";
   ln?: string;
+  /** Explicit deck selection, including an unconfirmed temporary lobby deck. Absent in older archives. */
+  lc?: 0 | 1;
   b: CompactBakuganInstance[];
   c: CompactCoreInstance[];
   d: CompactCardInstance[];
@@ -107,15 +109,6 @@ export type ReplayArchive = {
    * were authoritative. New archives prefer this over re-running old commands.
    */
   playback?: FrozenReplayPlayback;
-};
-
-/** Device-local draft kept outside MatchState while a Training match is live. */
-export type ReplayJournalDraft = {
-  replayId: string;
-  ownerId: string;
-  startedAt: number;
-  updatedAt: number;
-  recording: ReplayRecording;
 };
 
 export type ReplayMarker = {

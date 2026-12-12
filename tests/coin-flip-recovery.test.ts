@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
-import { createMatch, type GameCard } from "../lib/game";
+import { beginCorePlacement, concedeMatch, createMatch, setReady, startNextSeriesGame, type GameCard } from "../lib/game";
 import {
   COIN_FLIP_RECOVERY_GRACE_MS,
   coinFlipRecoveryAt,
   nextMatchAlarmAt,
   resolveExpiredDeadline,
 } from "../lib/deadlines";
+import { projectMatchForPlayer } from "../lib/engine/projection";
+import { withDeterministicRuntime } from "../lib/engine/runtime";
 import { apiActionToCommand } from "../lib/engine/commands";
 import { dispatchRulesCommand } from "../lib/rules/runtime";
 
@@ -67,8 +69,8 @@ function suspendLostAtSea() {
 
 test("online transport exposes the same coin-flip completion command as the gameplay client", () => {
   const route = readFileSync("app/api/game/route.ts", "utf8");
-  const gameplay = readFileSync("components/game-screen-v2/GameplayClient.tsx", "utf8");
-  const coinLayer = readFileSync("components/game-screen-v2/CoinFlipLayer.tsx", "utf8");
+  const gameplay = readFileSync("components/gameplay/GameplayClient.tsx", "utf8");
+  const coinLayer = readFileSync("components/gameplay/CoinFlipLayer.tsx", "utf8");
 
   assert.match(route, /ACTIONS[\s\S]*"complete-coin-flip"/);
   assert.match(gameplay, /submitMatchAction\(\s*"complete-coin-flip"/);
@@ -78,7 +80,58 @@ test("online transport exposes the same coin-flip completion command as the game
   // failure must be retried while the same pending flip is still visible.
   assert.match(coinLayer, /COIN_FLIP_COMPLETION_RETRY_MS/);
   assert.match(coinLayer, /catch[\s\S]*scheduleCompletion\(COIN_FLIP_COMPLETION_RETRY_MS\)/);
-  assert.match(coinLayer, /pendingResolveAt - Date\.now\(\)/);
+  assert.match(coinLayer, /resolveAt - Date\.now\(\)/);
+});
+
+test("opening toss projects the same seat assignment and outcome to both players", () => {
+  const opening = createMatch("COINOP", "bo3", [
+    makePlayer("alpha", "Alpha", STARTER_DECKS[0]),
+    makePlayer("beta", "Beta", STARTER_DECKS[1]),
+  ]);
+  const ready = setReady(opening, "beta");
+  assert.equal(ready.startingPlayerCoinFlip, undefined);
+  const now = 1_900_000_000_000;
+  const seen = new Set();
+
+  for (const randomSeed of ["opening-a", "opening-b", "opening-c", "opening-d"]) {
+    const start = () => withDeterministicRuntime({ now, randomSeed }, () => setReady(ready, "alpha"));
+    const match = start();
+    const toss = match.startingPlayerCoinFlip;
+    assert.ok(toss);
+    seen.add(toss.result);
+    assert.deepEqual(toss, start().startingPlayerCoinFlip);
+    assert.deepEqual(toss.sides, { heads: "alpha", tails: "beta" });
+    assert.equal(match.initialStartingPlayer, toss.sides[toss.result]);
+    assert.deepEqual(projectMatchForPlayer(match, "alpha").startingPlayerCoinFlip, toss);
+    assert.deepEqual(projectMatchForPlayer(match, "beta").startingPlayerCoinFlip, toss);
+    assert.throws(() => beginCorePlacement(match, toss.resolveAt - 1), /animation/i);
+    assert.equal(nextMatchAlarmAt(match, now), toss.resolveAt);
+    const placement = resolveExpiredDeadline(match, toss.resolveAt);
+    assert.equal(placement.phase, "placement");
+    assert.equal(placement.priority, toss.sides[toss.result]);
+    assert.equal(placement.startingPlayerCoinFlip, undefined);
+
+    const legacy = { ...match, startingPlayerCoinFlip: undefined };
+    assert.equal(resolveExpiredDeadline(legacy, toss.resolveAt).priority, placement.priority);
+  }
+  assert.deepEqual([...seen].sort(), ["heads", "tails"]);
+});
+
+test("series games get a fresh opening toss and forfeits remove it", () => {
+  const initial = createMatch("COINBO3", "bo3", [
+    makePlayer("alpha", "Alpha", STARTER_DECKS[0]),
+    makePlayer("beta", "Beta", STARTER_DECKS[1]),
+  ]);
+  const first = setReady(setReady(initial, "alpha"), "beta");
+  assert.ok(first.startingPlayerCoinFlip);
+  const conceded = concedeMatch(first, "beta");
+  assert.equal(conceded.startingPlayerCoinFlip, undefined);
+  const next = startNextSeriesGame(conceded);
+  assert.equal(next.phase, "startingPlayer");
+  assert.equal(next.gameNumber, 2);
+  assert.ok(next.startingPlayerCoinFlip);
+  assert.notEqual(next.startingPlayerCoinFlip.id, first.startingPlayerCoinFlip.id);
+  assert.equal(next.initialStartingPlayer, next.startingPlayerCoinFlip.sides[next.startingPlayerCoinFlip.result]);
 });
 
 test("coin flip recovery gets its own alarm before the generic action deadline", () => {

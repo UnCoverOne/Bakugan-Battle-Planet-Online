@@ -9,11 +9,11 @@ import {
   clearCardPreviewTarget,
   EMPTY_CARD_PREVIEW_OWNERSHIP,
   releaseCardPreviewTarget,
-} from "../components/game-screen-v2/cardPreviewState";
+} from "../components/gameplay/cardPreviewState";
 import {
   canonicalPreviewPath,
   corePreviewSourceIsRevealed,
-} from "../components/game-screen-v2/cardPreviewController";
+} from "../components/gameplay/cardPreviewController";
 
 test("card previews accept only explicit card and revealed-Core zones", () => {
   for (const zone of [
@@ -24,10 +24,12 @@ test("card previews accept only explicit card and revealed-Core zones", () => {
     "discard-browser",
     "hero",
     "batch",
+    "event-log",
     "bakucore",
   ]) {
     assert.equal(cardPreviewZoneAllowed(zone), true, `${zone} should be previewable`);
   }
+  assert.equal(cardPreviewZoneAllowed("brawl-source"), true);
   assert.equal(cardPreviewZoneAllowed("deck"), false);
   assert.equal(cardPreviewZoneAllowed("energy"), false);
   assert.equal(cardPreviewZoneAllowed(""), false);
@@ -52,9 +54,9 @@ test("preview sides follow hard zone rules without geometry", () => {
   assert.equal(cardPreviewSideForZone("bakucore", "opponent"), "left");
 });
 
-test("all card previews retain the canonical physical-card footprint", () => {
-  assert.equal(cardPreviewOrientation("Flip"), "vertical");
-  assert.equal(cardPreviewOrientation("Flip Hero"), "vertical");
+test("Flip previews use the canonical readable landscape orientation", () => {
+  assert.equal(cardPreviewOrientation("Flip"), "horizontal");
+  assert.equal(cardPreviewOrientation("Flip Hero"), "horizontal");
   assert.equal(cardPreviewOrientation("Action"), "vertical");
   assert.equal(cardPreviewOrientation("Character"), "vertical");
 });

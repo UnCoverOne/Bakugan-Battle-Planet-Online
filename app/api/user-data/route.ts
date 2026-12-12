@@ -1,3 +1,4 @@
+import {accountRequestIdentityMatches} from "../../../lib/identity-transition";
 import { getDatabase, getSessionUser } from "../../../lib/account-server";
 import {
   MAX_SYNC_BYTES,
@@ -51,6 +52,7 @@ export async function GET(request: Request) {
   try {
     const user = await getSessionUser(request);
     if (!user) throw new AuthenticationError();
+    if(!accountRequestIdentityMatches(request.headers.get("x-account-id"),user.id))return json({error:"Account session changed.",identityChanged:true,correlationId},409);
     return json({ ...(await loadAccountDataPayload(await getDatabase(), user.id)), correlationId });
   } catch (error) {
     return serverErrorResponse(error, correlationId, "Could not load synced data.", { route: "/api/user-data", method: "GET" });
@@ -63,6 +65,7 @@ export async function PUT(request: Request) {
     assertSameOrigin(request);
     const user = await getSessionUser(request);
     if (!user) throw new AuthenticationError();
+    if(!accountRequestIdentityMatches(request.headers.get("x-account-id"),user.id))return json({error:"Account session changed.",identityChanged:true,correlationId},409);
     const db = await getDatabase();
     await enforceD1RateLimit(db, `sync:${user.id}:${requestClientKey(request)}`, 30, 60_000);
     const raw = await readBoundedText(request, MAX_SYNC_BYTES);

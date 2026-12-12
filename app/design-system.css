@@ -1,0 +1,239 @@
+/* Bakugan Online — shared Midnight / Pyrus design system.
+   Major display headings use locally hosted RBNo3.1 WOFF2 assets. */
+@import url("https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Titillium+Web:wght@400;500;600;700&display=swap");
+
+@font-face {
+  font-family: "RBNo3.1";
+  src: url("/fonts/RBNo3.1-Bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "RBNo3.1";
+  src: url("/fonts/RBNo3.1-BoldItalic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "RBNo3.1";
+  src: url("/fonts/RBNo3.1-Extrabold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "RBNo3.1";
+  src: url("/fonts/RBNo3.1-ExtraboldItalic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --bb-page: #10151c;
+  --bb-nav: #151b23;
+  --bb-panel: #202832;
+  --bb-panel-hover: #303c4a;
+  --bb-pressed: #131a23;
+  --bb-active: #34252d;
+  --bb-pyrus: #e60012;
+  --bb-pyrus-hover: #fa1728;
+  --bb-pyrus-pressed: #b8000f;
+  --bb-text: #f1f5f9;
+  --bb-muted: #a5b2c2;
+  --bb-border: #34404d;
+  --bb-border-hover: #536173;
+  --bb-focus: #7cc9ff;
+  --bb-panel-inset: #253442;
+  --bb-border-row: #293946;
+  --bb-border-divider: #344351;
+  --bb-progress-track: #344554;
+  --bb-border-panel: #354958;
+  --bb-border-inset: #415565;
+  --bb-white: #ffffff;
+  --bb-black: #000000;
+  --bb-panel-deep: #141f29;
+  --bb-text-soft: #edf3f8;
+  --bb-link: #7bd7f4;
+  --bb-text-tertiary: #acbdc9;
+  --bb-progress-accent: #40b9da;
+  --bb-success: #48c78e;
+  --bb-presence-away: #e5b34b;
+  --bb-text-stat: #c8d8e1;
+  --bb-text-placeholder: #aabcca;
+  --bb-pyrus-border: #ff6673;
+  --bb-pyrus-border-hover: #ff929a;
+  --bb-focus-warm: #f28a8d;
+  --bb-nav-indicator: #168ee0;
+  --bb-aquos: #00aeef;
+  --bb-darkus: #9e64d7;
+  --bb-haos: #f3e7b8;
+  --bb-ventus: #58c76c;
+  --bb-aurelus: #d6a83f;
+  /* Roll traces: same faction hue, distinct local/opposing ownership shades. */
+  --bb-roll-pyrus-player: #ff6673;
+  --bb-roll-pyrus-opponent: #e60012;
+  --bb-roll-aquos-player: #7bd7f4;
+  --bb-roll-aquos-opponent: #009bd9;
+  --bb-roll-ventus-player: #9ae8a2;
+  --bb-roll-ventus-opponent: #32ad48;
+  --bb-roll-haos-player: #fff7df;
+  --bb-roll-haos-opponent: #d9c489;
+  --bb-roll-darkus-player: #c7a0f4;
+  --bb-roll-darkus-opponent: #9654ce;
+  --bb-roll-aurelus-player: #f5d478;
+  --bb-roll-aurelus-opponent: #c3932b;
+  --bb-selection: #087ac7;
+  --bb-active-border: #664c56;
+  --bb-home-title-mid: #dadde2;
+  --bb-home-title-shadow: #8c949f;
+  --bb-nav-panel-line: #354252;
+  --bb-nav-shadow-translucent: #0008;
+  --bb-deck-title: #eef4fa;
+  --bb-deck-surface: #233340;
+  --bb-deck-muted: #9eb0be;
+  --bb-deck-accent: #7fd1ff;
+  --bb-deck-divider: #4b5c6c;
+  --bb-deck-raised: #243341;
+  --bb-deck-text: #e1ecf4;
+  --bb-deck-accent-border: #30718d;
+  --bb-deck-accent-soft: #8dd8ef;
+  --bb-deck-accent-deep: #102c3b;
+  --bb-deck-warning-border: #a94b4b;
+  --bb-deck-warning-text: #ffd0d0;
+  /* Muted save/discard actions, aliased to established palette colours. */
+  --bb-action-save: var(--bb-deck-accent-border);
+  --bb-action-discard: var(--bb-deck-warning-border);
+  --bb-action-save-hover: color-mix(in srgb, var(--bb-action-save) 94%, var(--bb-white));
+  --bb-action-discard-hover: color-mix(in srgb, var(--bb-action-discard) 94%, var(--bb-white));
+  --bb-action-save-pressed: color-mix(in srgb, var(--bb-action-save) 82%, var(--bb-black));
+  --bb-action-discard-pressed: color-mix(in srgb, var(--bb-action-discard) 82%, var(--bb-black));
+  --bb-deck-muted-light: #c2cdd7;
+  --bb-deck-caption: #a7b8c6;
+  --bb-deck-stat: #bfccd9;
+  --bb-deck-stat-bright: #d0dae6;
+  --bb-deck-alert: #ff7788;
+  --bb-activity-surface: #202e3a;
+  --bb-activity-border: #344654;
+  --bb-activity-muted: #adbdc8;
+  --bb-activity-gold: #e3bd73;
+  --bb-activity-text: #f0f5f9;
+  --bb-activity-secondary: #a9bac7;
+  --bb-activity-panel: #263948;
+  --bb-activity-rule: #66869a;
+  --bb-activity-divider: #30414c;
+  --bb-activity-caption: #b7c8d4;
+  --bb-activity-success-panel: #234537;
+  --bb-activity-success: #68dca8;
+  --bb-activity-danger-panel: #4b2e34;
+  --bb-activity-danger: #ef9290;
+  --bb-activity-border-muted: #35424d;
+  --bb-activity-secondary-bright: #b6c5d0;
+  --bb-activity-primary-bright: #d3dfe7;
+  --bb-activity-neutral: #7a94a5;
+  --bb-radius: 0px;
+  --bb-transition: 150ms ease-out;
+  --bb-font-display: "RBNo3.1", "Titillium Web", Impact, sans-serif;
+  --bb-font-interface: "Titillium Web", "Arial Narrow", Arial, sans-serif;
+  --bb-font-content: "Lato", Arial, sans-serif;
+}
+html, body { font-family: var(--bb-font-content); background-color: var(--bb-page); color: var(--bb-text); }
+body { line-height: 1.5; }
+:where(h1, h2, h3, h4, h5, h6) { color: var(--bb-text); }
+:where(h1, h2) { font-family: var(--bb-font-display); font-weight: 700; line-height: 1.15; }
+.bb-display--heavy { font-family: var(--bb-font-display); font-weight: 800; }
+:where(h3, h4, h5, h6, legend) { font-family: var(--bb-font-interface); font-weight: 600; line-height: 1.25; }
+:where(button, input, select, textarea, [role="button"], [role="tab"]) { font-family: var(--bb-font-interface); }
+:where(button, input, select, textarea) { font-size: inherit; }
+:where(button, select, input:not([type="checkbox"]):not([type="radio"]), textarea, [role="button"], [role="tab"]) { border-radius: var(--bb-radius); }
+:where(button, [role="button"], [role="tab"], a) {
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--bb-transition), border-color var(--bb-transition), color var(--bb-transition);
+}
+:where(button, [role="button"], [role="tab"]):active:not(:disabled):not([aria-disabled="true"]) { transition-duration: 0ms; }
+:where(button, input, select, textarea, a, [role="button"], [role="tab"]):focus-visible {
+  outline: 2px solid var(--bb-focus);
+  outline-offset: 2px;
+}
+:where(button, input, select, textarea):disabled, :where([aria-disabled="true"]) { cursor: not-allowed; opacity: .55; }
+::selection { background: var(--bb-selection); color: var(--bb-white); }
+
+/* Shared semantic component primitives; new screens should opt in to these
+   classes rather than relying on brittle selectors over every game control. */
+.bb-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 44px; padding: .625rem 1.1rem;
+  border: 1px solid var(--bb-border); border-radius: 0;
+  background: var(--bb-panel); color: var(--bb-text);
+  font: 600 .925rem/1.2 var(--bb-font-interface);
+  text-align: center; text-decoration: none; cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .bb-button:not(:disabled):not([aria-disabled="true"]):hover { background: var(--bb-panel-hover); border-color: var(--bb-border-hover); }
+}
+.bb-button:not(:disabled):active { background: var(--bb-pressed); }
+.bb-button[aria-pressed="true"], .bb-button[aria-selected="true"], .bb-button[aria-current] { background: var(--bb-active); border-color: var(--bb-active-border); }
+.bb-button--primary { background: var(--bb-pyrus); border-color: var(--bb-pyrus); color: var(--bb-white); }
+@media (hover: hover) and (pointer: fine) {
+  .bb-button--primary:not(:disabled):hover { background: var(--bb-pyrus-hover); border-color: var(--bb-pyrus-hover); }
+}
+.bb-button--primary:not(:disabled):active { background: var(--bb-pyrus-pressed); border-color: var(--bb-pyrus-pressed); }
+/* Save/discard variants share the restrained deck palette, not the brighter
+   Pyrus/Selection tokens that remain in use for other controls. */
+.bb-button--danger { background: var(--bb-action-discard); border-color: var(--bb-action-discard); color: var(--bb-white); }
+.bb-button--blue { background: var(--bb-action-save); border-color: var(--bb-action-save); color: var(--bb-white); }
+@media (hover: hover) and (pointer: fine) {
+  .bb-button.bb-button--danger:not(:disabled):not([aria-disabled="true"]):hover {
+    background: var(--bb-action-discard-hover); border-color: var(--bb-action-discard-hover);
+  }
+  .bb-button.bb-button--blue:not(:disabled):not([aria-disabled="true"]):hover {
+    background: var(--bb-action-save-hover); border-color: var(--bb-action-save-hover);
+  }
+}
+.bb-button.bb-button--danger:not(:disabled):active {
+  background: var(--bb-action-discard-pressed); border-color: var(--bb-action-discard-pressed);
+}
+.bb-button.bb-button--blue:not(:disabled):active {
+  background: var(--bb-action-save-pressed); border-color: var(--bb-action-save-pressed);
+}
+.bb-button--outline { background: transparent; }
+.bb-field {
+  min-height: 44px; padding: .6rem .75rem; color: var(--bb-text);
+  border: 1px solid var(--bb-border); border-radius: 0; background: var(--bb-nav);
+  font: 400 1rem/1.4 var(--bb-font-content);
+}
+.bb-field::placeholder { color: var(--bb-muted); }
+.bb-field:focus-visible { border-color: var(--bb-focus); }
+.bb-panel { background: var(--bb-panel); border: 1px solid var(--bb-border); border-radius: 0; color: var(--bb-text); }
+.bb-interactive { border-radius: 0; background-color: var(--bb-panel); color: var(--bb-text); }
+@media (hover:hover) and (pointer:fine) { .bb-interactive:hover { background-color: var(--bb-panel-hover); } }
+.bb-interactive:active { background-color: var(--bb-pressed); }
+.bb-interactive:is([aria-selected="true"],[aria-pressed="true"],[data-selected="true"]) { background-color: var(--bb-active); }
+@media (prefers-reduced-motion: reduce) {
+  :where(button, [role="button"], [role="tab"], a) { transition: none; }
+}
+
+/* Accessibility preferences use the same semantic tokens as ordinary screens. */
+:root[data-contrast="high"]{
+  --bb-page:#090d12;--bb-nav:#10151c;--bb-panel:#202832;--bb-panel-hover:#3b4a5b;
+  --bb-text:#ffffff;--bb-muted:#e0e7ef;--bb-border:#8394a7;--bb-border-hover:#a8b8c9;
+  --bb-focus:#a6e2ff;--bb-focus-warm:#ffe1e3;--bb-nav-indicator:#56bcff;
+  --bb-border-row:#8394a7;--bb-border-divider:#8394a7;--bb-border-panel:#8394a7;
+}
+:root[data-motion="reduced"] :where(.blank-shell:not(.immersive-shell) *,dialog[data-settings-menu] *,dialog[data-match-menu] *){
+  animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important;
+}
+
+/* Shared Lucide icons stay aligned with text and keep their aspect ratio in flex rows. */
+.bb-lucide{vertical-align:middle;flex-shrink:0}
+
+/* Secondary system-state actions remain quiet, without decorative outlines. */
+.bb-button.bb-button--quiet{background:transparent;border-color:transparent;color:var(--bb-muted)}
+@media(hover:hover) and (pointer:fine){.bb-button.bb-button--quiet:not(:disabled):hover{background:var(--bb-panel);border-color:transparent;color:var(--bb-text)}}
+.bb-button.bb-button--quiet:not(:disabled):active{background:var(--bb-panel-hover);border-color:transparent}

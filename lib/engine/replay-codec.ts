@@ -1,4 +1,4 @@
-import { BAKUGAN, CARD_BY_ID, CORES, defaultBakuganRollingProperties } from "../data";
+import { BAKUGAN_BY_ID, CARD_BY_ID, CORES, defaultBakuganRollingProperties } from "../data";
 import type { Bakugan, Core, GameCard, MatchState, PlayerState } from "../game";
 import { cloneMatch } from "../game";
 import {
@@ -26,7 +26,7 @@ import {
 } from "./replay-types";
 
 const CORE_BY_ID = new Map(CORES.map((core) => [core.catalogId ?? core.id, core]));
-const BAKUGAN_BY_ID = new Map(BAKUGAN.map((bakugan) => [bakugan.id, bakugan]));
+
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -105,6 +105,7 @@ export function compactReplayPlayer(player: PlayerState): CompactPlayerState {
     avatar?: string;
     lobbyDeckFormat?: "standard" | "singleton" | "competitive";
     lobbyDeckName?: string;
+    lobbyDeckChosen?: boolean;
   };
   const avatar = configured.avatar;
   return {
@@ -112,7 +113,8 @@ export function compactReplayPlayer(player: PlayerState): CompactPlayerState {
     n: player.name,
     ...(avatar ? { a: avatar } : {}),
     ...(configured.lobbyDeckFormat ? { lf: configured.lobbyDeckFormat } : {}),
-    ...(configured.lobbyDeckName ? { ln: configured.lobbyDeckName } : {}),
+    ...(configured.lobbyDeckName !== undefined ? { ln: configured.lobbyDeckName } : {}),
+    ...(typeof configured.lobbyDeckChosen === "boolean" ? { lc: configured.lobbyDeckChosen ? 1 as const : 0 as const } : {}),
     b: player.bakugan.map(compactBakugan),
     c: player.cores.map(compactCore),
     d: player.deckCards.map(compactCard),
@@ -138,6 +140,7 @@ export function expandReplayPlayer(player: CompactPlayerState): PlayerState {
     avatar?: string;
     lobbyDeckFormat?: "standard" | "singleton" | "competitive";
     lobbyDeckName?: string;
+    lobbyDeckChosen?: boolean;
   } = {
     id: player.id,
     name: player.n,
@@ -162,7 +165,8 @@ export function expandReplayPlayer(player: CompactPlayerState): PlayerState {
   };
   if (player.a) expanded.avatar = player.a;
   if (player.lf) expanded.lobbyDeckFormat = player.lf;
-  if (player.ln) expanded.lobbyDeckName = player.ln;
+  if (player.ln !== undefined) expanded.lobbyDeckName = player.ln;
+  if (player.lc === 0 || player.lc === 1) expanded.lobbyDeckChosen = player.lc === 1;
   return expanded;
 }
 
@@ -217,6 +221,9 @@ export function createReplayRecording(state: MatchState): ReplayRecording {
 function canonicalStateForHash(state: MatchState) {
   const copy = cloneMatch(state) as EngineBackedMatchState;
   delete copy[ENGINE_METADATA_KEY];
+  // Terminal summaries are derived presentation metadata, not battlefield state.
+  delete copy.seriesEnd;
+  delete copy.completedGames;
   // Online persistence deliberately prunes the legacy text log while replay
   // reconstruction replays the complete command journal. The log is an audit
   // surface, not battlefield state, so retention must not invalidate an
@@ -240,16 +247,6 @@ function canonicalStateForHash(state: MatchState) {
   return copy;
 }
 
-function legacyCanonicalStateForHash(state: MatchState) {
-  const copy = cloneMatch(state) as EngineBackedMatchState;
-  delete copy[ENGINE_METADATA_KEY];
-  for (const player of copy.players) {
-    player.connected = true;
-    player.lastSeen = 0;
-  }
-  return copy;
-}
-
 function stableJson(value: unknown): string {
   if (value == null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
@@ -260,19 +257,6 @@ function stableJson(value: unknown): string {
 /** Portable integrity digest; compatibility, not cryptographic authentication. */
 export function replayStateHash(state: MatchState): string {
   const input = stableJson(canonicalStateForHash(state));
-  let left = 0x811c9dc5;
-  let right = 0x9e3779b9;
-  for (let index = 0; index < input.length; index += 1) {
-    const code = input.charCodeAt(index);
-    left = Math.imul(left ^ code, 0x01000193) >>> 0;
-    right = Math.imul(right ^ code, 0x85ebca6b) >>> 0;
-  }
-  return `${left.toString(16).padStart(8, "0")}${right.toString(16).padStart(8, "0")}`;
-}
-
-/** Hash compatibility for archives produced before account settlement left gameplay playback. */
-export function legacyReplayStateHash(state: MatchState): string {
-  const input = stableJson(legacyCanonicalStateForHash(state));
   let left = 0x811c9dc5;
   let right = 0x9e3779b9;
   for (let index = 0; index < input.length; index += 1) {

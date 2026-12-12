@@ -1,20 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { legalDeckFormats, validateDeck, type DeckFormat, type DeckRecord } from "../../lib/data";
-import type { DeckValidationResult } from "../../lib/deck-validation";
+import { legalDeckFormats, type DeckFormat, type DeckRecord } from "../../lib/data";
 import { rememberAccountIntent } from "../../lib/account-intent";
 import { DECK_LIMIT, uniqueDeckName } from "../../lib/deck-transfer";
 import { invalidateResponse } from "../../lib/response-cache";
 import { deckSetName } from "../../lib/deck-set";
 import { useAppFields } from "../application/AppProvider";
-import { formatTimestamp } from "../application/ui";
-import { CardGrid, StatusChip, Surface } from "../design-system/primitives";
-import styles from "./DeckRoutes.module.css";
-import { MotionValue } from "../design-system/MotionValue";
-import { type LibraryView, type DeckFormatFilter, DeckAreaHeader, DeckLibrarySkeleton, DeckToolbar, CharacterFan, DeckFactionSymbols } from "./DeckLibraryPresentation";
-import { deckFormatLabel, useCompetitiveRules, clone, useOnlineStatus, DeckState } from "./DeckRouteShared";
+
+import library from "./DeckLibrary.module.css";
+import { type LibraryView, type DeckFormatFilter, DeckLibraryHeader, DeckLibrarySkeleton, DeckToolbar, DeckLibraryEmpty } from "./DeckLibraryPresentation";
+import { DeckGalleryBody } from "./DeckGalleryCard";
+import { useCompetitiveRules, clone, useOnlineStatus, DeckState } from "./DeckRouteShared";
 import { type PublicDeckFavoriteMetadata, usePublicDeckCatalogue } from "./PublicDeckCatalogue";
 
 export function PublicDeckLibraryScreen() {
@@ -38,19 +37,10 @@ export function PublicDeckLibraryScreen() {
   if (!ready || catalogue.status === "loading") return <DeckLibrarySkeleton />;
   if (catalogue.status === "error") {
     return (
-      <div className={styles.route}>
-        <DeckAreaHeader section="public" count={0} legalCount={0} />
-        <DeckState tone="error" role="alert" title="Public decks are unavailable" copy={catalogue.error ?? "Reconnect and try again."} />
-      </div>
+      <div className={library.route}><div className={library.shell}><DeckLibraryHeader section="public" /><DeckState tone="error" role="alert" title="Public decks are unavailable" copy={catalogue.error ?? "Reconnect and try again."} /></div></div>
     );
   }
 
-  const reports = new Map<string, DeckValidationResult>(
-    allPublic.map((deck): [string, DeckValidationResult] => [
-      deck.id,
-      validateDeck(deck, competitiveRules.restrictions, competitiveRules.deckSize),
-    ]),
-  );
   const compatibility = new Map<string, DeckFormat[]>(
     allPublic.map((deck): [string, DeckFormat[]] => [
       deck.id,
@@ -101,7 +91,7 @@ export function PublicDeckLibraryScreen() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: nextFavorited ? "favorite" : "unfavorite", deckId: deck.id }),
       });
-      const result = await response.json();
+      const result = await response.json() as {error?:string;favorite?:{favoriteCount:number;viewerHasFavorited:boolean}};
       if (!response.ok || !result.favorite) throw new Error(result.error ?? "Favorite could not be changed.");
       invalidateResponse("public-decks:");
       catalogue.updateFavorite(deck.id, {
@@ -141,122 +131,51 @@ export function PublicDeckLibraryScreen() {
     router.push(`/decks/${encodeURIComponent(copy.id)}`);
   };
 
-  return (
-    <div className={styles.route}>
-      <DeckAreaHeader
-        section="public"
-        count={allPublic.length}
-        legalCount={[...compatibility.values()].filter((formats) => formats.length > 0).length}
-      />
-      {catalogue.status === "offline" && (
-        <DeckState
-          tone="offline"
-          role="status"
-          title="Showing offline fallback decks"
-          copy="These are the latest administrator-managed fallback decks cached on this device. They are not part of the online Public Deck library."
-        />
-      )}
-      <DeckToolbar
-        query={query}
-        setQuery={setQuery}
-        faction={faction}
-        setFaction={setFaction}
-        legality={legality}
-        setLegality={setLegality}
-        formatFilter={formatFilter}
-        setFormatFilter={setFormatFilter}
-        sort={sort}
-        setSort={setSort}
-        view={view}
-        setView={setView}
-        count={visible.length}
-        sortOptions={["Updated", "Name", "Set", "Most Favorited"]}
-        favoritesOnly={favoritesOnly}
-        setFavoritesOnly={setFavoritesOnly}
-        favoritesEnabled={catalogue.status === "online" && Boolean(authUser)}
-      />
-      {visible.length ? (
-        <CardGrid className={`${styles.deckGrid} ${styles[`deckGrid_${view}`]}`} minCardWidth="20rem">
-          {visible.map((deck) => (
-            <PublicDeckTile
-              key={deck.id}
-              deck={deck}
-              report={reports.get(deck.id)!}
-              legalFormats={compatibility.get(deck.id) ?? []}
-              view={view}
-              favorite={catalogue.favorites[deck.id] ?? { favoriteCount: 0, viewerHasFavorited: false }}
-              favoriteAvailable={catalogue.status === "online"}
-              favoritePending={pendingFavoriteIds.has(deck.id)}
-              onFavorite={() => void toggleFavorite(deck)}
-              onOpen={() => router.push(`/decks/public/${encodeURIComponent(deck.id)}`)}
-              onCopy={() => copyDeck(deck)}
-            />
-          ))}
-        </CardGrid>
-      ) : (
-        <DeckState title="No public decks found" copy="Try a broader search or clear the current filters." />
-      )}
+  return <div className={library.route}><div className={library.shell}>
+    <DeckLibraryHeader section="public" />
+    {catalogue.status === "offline" && <DeckState tone="offline" role="status" title="Public Decks unavailable"
+      copy="Reconnect to the server to browse the community catalogue." />}
+    <DeckToolbar query={query} setQuery={setQuery} faction={faction} setFaction={setFaction}
+      legality={legality} setLegality={setLegality} formatFilter={formatFilter} setFormatFilter={setFormatFilter}
+      sort={sort} setSort={setSort} view={view} setView={setView}
+      sortOptions={["Updated", "Name", "Set", "Most Favorited"]}
+      favoritesOnly={favoritesOnly} setFavoritesOnly={setFavoritesOnly}
+      favoritesEnabled={catalogue.status === "online" && Boolean(authUser)} />
+    <div className={library.libraryMeta}>
+      <p className={library.count}>{allPublic.length} public decks{visible.length !== allPublic.length ? ` · ${visible.length} shown` : ""}</p>
     </div>
-  );
+    {visible.length ? <div className={`${library.grid} ${view === "list" ? library.gridList : ""}`}>
+      {visible.map((deck) => <PublicDeckTile key={deck.id} deck={deck}
+        legalFormats={compatibility.get(deck.id) ?? []}
+        favorite={catalogue.favorites[deck.id] ?? { favoriteCount: 0, viewerHasFavorited: false }}
+        favoriteAvailable={catalogue.status === "online"} favoritePending={pendingFavoriteIds.has(deck.id)}
+        onFavorite={() => void toggleFavorite(deck)}
+        onCopy={() => copyDeck(deck)} />)}
+    </div> : <DeckLibraryEmpty title="No public decks found" message="Try another search or clear your filters."
+      action={<button type="button" onClick={() => { setQuery("");setFaction("All");setLegality("All");setFormatFilter("all");setFavoritesOnly(false); }}>Clear filters</button>} />}
+  </div></div>;
 }
 
 function PublicDeckTile({
-  deck,
-  report,
-  legalFormats,
-  view,
-  favorite,
-  favoriteAvailable,
-  favoritePending,
-  onFavorite,
-  onOpen,
-  onCopy,
+  deck, legalFormats, favorite, favoriteAvailable, favoritePending, onFavorite, onCopy,
 }: {
-  deck: DeckRecord;
-  report: DeckValidationResult;
-  legalFormats: DeckFormat[];
-  view: LibraryView;
-  favorite: PublicDeckFavoriteMetadata;
-  favoriteAvailable: boolean;
-  favoritePending: boolean;
-  onFavorite: () => void;
-  onOpen: () => void;
-  onCopy: () => void;
+  deck: DeckRecord; legalFormats: DeckFormat[];
+  favorite: PublicDeckFavoriteMetadata; favoriteAvailable: boolean;
+  favoritePending: boolean; onFavorite: () => void; onCopy: () => void;
 }) {
-  return (
-    <Surface as="article" className={`${styles.deckCard} ${styles.publicDeckCard} ${styles[`deckCard_${view}`]}`}>
-      <button className={styles.deckCardMain} onClick={onOpen} aria-label={`View ${deck.name}`}>
-        <CharacterFan deck={deck} compact={view === "list"} featured />
-        <div className={styles.deckCardCopy}>
-          <div className={styles.deckTitleRow}><h2 data-deck-name>{deck.name}</h2></div>
-          <p>by {deck.creator ?? "Community Brawler"}</p>
-          <div className={styles.chipRow}>
-            <StatusChip tone="info">{deckSetName(deck).toUpperCase()}</StatusChip>
-            <StatusChip tone={legalFormats.length ? "success" : "danger"}>{legalFormats.length ? "Legal" : `${report.issues.length} issues`}</StatusChip>
-          </div>
-          <DeckFactionSymbols factions={deck.factions} />
-          <small>{legalFormats.length ? `Legal formats: ${legalFormats.map(deckFormatLabel).join(" · ")}` : "No legal formats"}</small>
-          <small>Published {formatTimestamp(deck.publishedAt ?? deck.updatedAt)}</small>
-        </div>
-      </button>
-      <div className={`${styles.deckCardActions} ${styles.publicDeckActions}`}>
-        <button onClick={onOpen}>View Deck</button>
-        <button onClick={onCopy} disabled={!legalFormats.length} title="Copy to My Decks">Copy</button>
-        {favoriteAvailable && (
-          <button
-            data-ui="favorite-button"
-            className={styles.favoriteButton}
-            aria-label={`${favorite.viewerHasFavorited ? "Remove" : "Add"} ${deck.name} ${favorite.viewerHasFavorited ? "from" : "to"} Favorites. ${favorite.favoriteCount} ${favorite.favoriteCount === 1 ? "favorite" : "favorites"}.`}
-            aria-pressed={favorite.viewerHasFavorited}
-            disabled={favoritePending}
-            title={`${favorite.viewerHasFavorited ? "Favorited" : "Favorite"} · ${favorite.favoriteCount}`}
-            onClick={onFavorite}
-          >
-            <MotionValue value={favorite.viewerHasFavorited}><span aria-hidden="true">{favorite.viewerHasFavorited ? "★" : "☆"}</span></MotionValue>
-            <MotionValue value={favorite.favoriteCount}><span>{favorite.favoriteCount}</span></MotionValue>
-          </button>
-        )}
+  const href = `/decks/public/${encodeURIComponent(deck.id)}`;
+  return <article className={library.card} data-deck-library-card>
+    <div className={library.cardMain}><DeckGalleryBody deck={deck} href={href}
+      creatorName={deck.creator ?? "Community Brawler"}
+      creatorUserId={(deck as DeckRecord & { creatorUserId?: string }).creatorUserId}
+      legalFormats={legalFormats} likes={favorite.favoriteCount} liked={favorite.viewerHasFavorited}
+      onLike={favoriteAvailable ? onFavorite : undefined} likeDisabled={favoritePending} /></div>
+    <footer className={library.cardFooter}>
+      
+      <div className={library.cardActions}>
+        <Link href={href}>View deck</Link>
+        <button type="button" onClick={onCopy} disabled={!legalFormats.length} title="Copy to My Decks">Copy</button>
       </div>
-    </Surface>
-  );
+    </footer>
+  </article>;
 }

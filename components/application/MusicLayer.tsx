@@ -18,26 +18,12 @@ import {
   type MusicTrack,
 } from "../../lib/music";
 import { useAppFields } from "./AppProvider";
+import {useAudioMixer} from "./audio/AudioProvider";
+import {shouldSuspendAudioInBackground} from "./audio/audioEnvironment";
 
 type IdleWindow = typeof window & {
   requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number;
   cancelIdleCallback?: (id: number) => void;
-};
-
-type AudioContextWindow = typeof window & {
-  webkitAudioContext?: typeof AudioContext;
-};
-
-type NavigatorWithAudioSession = Navigator & {
-  audioSession?: {
-    type: "auto" | "ambient" | "playback" | "transient" | "transient-solo" | "play-and-record";
-  };
-};
-
-type NavigatorWithMobileHint = Navigator & {
-  userAgentData?: {
-    mobile?: boolean;
-  };
 };
 
 type MusicTransition = {
@@ -71,29 +57,9 @@ type PrefetchedTrack = {
 const clampVolume = (value: number) => Math.min(1, Math.max(0, value));
 const trackBufferKey = (track: MusicTrack) => `${track.id}:${track.revision}`;
 
-const configureAmbientAudioSession = () => {
-  const session = (navigator as NavigatorWithAudioSession).audioSession;
-  if (!session) return;
-  try {
-    session.type = "ambient";
-  } catch {
-    // Audio Session is progressive enhancement; unsupported values must not block playback.
-  }
-};
-
-const isMobileAudioEnvironment = () => {
-  const nav = navigator as NavigatorWithMobileHint;
-  if (nav.userAgentData?.mobile === true) return true;
-  if (/Android|iPhone|iPad|iPod/i.test(nav.userAgent)) return true;
-  return nav.platform === "MacIntel" && nav.maxTouchPoints > 1;
-};
-
-const shouldSuspendMusicInBackground = () => (
-  document.visibilityState === "hidden" && isMobileAudioEnvironment()
-);
-
 export function MusicLayer() {
   const pathname = usePathname();
+  const mixer=useAudioMixer();
   const { settings, match, online, playerId } = useAppFields(["settings", "match", "online", "playerId"]);
   const [manifest, setManifest] = useState<MusicManifest | null>(null);
   const [cycle, setCycle] = useState(0);
@@ -123,18 +89,14 @@ export function MusicLayer() {
   const prefetchedRef = useRef<PrefetchedTrack | null>(null);
   const nearEndTriggeredRef = useRef(false);
   const selectionGenerationRef = useRef(0);
-  const unlockedRef = useRef(false);
   const musicEnabledRef = useRef(true);
   const targetVolumeRef = useRef(55);
-  const masterVolumeRef = useRef(100);
 
   const musicEnabled = settings.musicEnabled !== false;
   const targetVolume = settings.musicVolume ?? 55;
-  const masterVolume = settings.masterVolume ?? 100;
   manifestRef.current = manifest;
   musicEnabledRef.current = musicEnabled;
   targetVolumeRef.current = targetVolume;
-  masterVolumeRef.current = masterVolume;
 
   const intensity = useMemo(
     () => pathname === "/play/match" ? musicBattleIntensity(match) : null,
@@ -169,37 +131,23 @@ export function MusicLayer() {
   }, [baseCategory, intenseThroughTurn, match]);
 
   const ensureAudioGraph = useCallback(() => {
-    let context = audioContextRef.current;
-    if (!context) {
-      const AudioContextApi = window.AudioContext
-        ?? (window as AudioContextWindow).webkitAudioContext;
-      if (!AudioContextApi) return null;
-      context = new AudioContextApi();
-      audioContextRef.current = context;
-    }
+    const graph=mixer?.graph();if(!graph)return null;
+    const context=graph.context;audioContextRef.current=context;
     for (const index of [0, 1] as const) {
       if (gainNodesRef.current[index]) continue;
       const gain = context.createGain();
       gain.gain.value = 0;
-      gain.connect(context.destination);
+      gain.connect(graph.buses.music);
       gainNodesRef.current[index] = gain;
     }
     return context;
-  }, []);
+  }, [mixer]);
 
   const resumeAudioContext = useCallback(() => {
-    configureAmbientAudioSession();
     const context = ensureAudioGraph();
-    if (
-      context
-      && !shouldSuspendMusicInBackground()
-      && context.state !== "running"
-      && context.state !== "closed"
-    ) {
-      void context.resume().catch(() => undefined);
-    }
+    if(!shouldSuspendAudioInBackground())mixer?.resume();
     return context;
-  }, [ensureAudioGraph]);
+  }, [ensureAudioGraph,mixer]);
 
   const clearNearEndTimer = useCallback((index: 0 | 1) => {
     const timer = nearEndTimersRef.current[index];
@@ -317,7 +265,7 @@ export function MusicLayer() {
   }, [ensureAudioGraph, releaseSlot]);
 
   const gainForTrack = useCallback((track: MusicTrack | null) => (
-    track ? musicGain(targetVolumeRef.current, masterVolumeRef.current, track.gainDb) : 0
+    track ? musicGain(targetVolumeRef.current, 100, track.gainDb) : 0
   ), []);
 
   const scheduleChannelGain = useCallback((
@@ -428,7 +376,7 @@ export function MusicLayer() {
     if (
       !context
       || fadeInRef.current !== fadeIn
-      || shouldSuspendMusicInBackground()
+      || shouldSuspendAudioInBackground()
     ) return;
     const remainingMs = Math.max(
       0,
@@ -444,7 +392,7 @@ export function MusicLayer() {
 
   const scheduleNearEnd = useCallback((index: 0 | 1) => {
     clearNearEndTimer(index);
-    if (shouldSuspendMusicInBackground()) return;
+    if (shouldSuspendAudioInBackground()) return;
     const track = tracksRef.current[index];
     const buffer = buffersRef.current[index];
     if (!track || !buffer || track.loop) return;
@@ -470,7 +418,7 @@ export function MusicLayer() {
     const gain = gainNodesRef.current[index];
     const buffer = buffersRef.current[index];
     const track = tracksRef.current[index];
-    if (!context || !gain || !buffer || !track || !musicEnabledRef.current || !unlockedRef.current) {
+    if (!context || !gain || !buffer || !track || !musicEnabledRef.current || !mixer?.isUnlocked) {
       return false;
     }
 
@@ -511,20 +459,20 @@ export function MusicLayer() {
     }
     scheduleNearEnd(index);
     return true;
-  }, [clearNearEndTimer, ensureAudioGraph, scheduleNearEnd]);
+  }, [clearNearEndTimer, ensureAudioGraph, scheduleNearEnd,mixer]);
 
   const beginLeadInFade = useCallback((index: 0 | 1) => {
     const pending = pendingFadeInRef.current;
     const context = audioContextRef.current;
     if (
-      shouldSuspendMusicInBackground()
+      shouldSuspendAudioInBackground()
       || !pending
       || pending.index !== index
       || !context
       || !buffersRef.current[index]
       || !tracksRef.current[index]
       || transitionRef.current
-      || !unlockedRef.current
+      || !mixer?.isUnlocked
       || !musicEnabledRef.current
     ) return;
 
@@ -543,7 +491,7 @@ export function MusicLayer() {
     fadeInRef.current = fadeIn;
     applyVolumes();
     armFadeInTimer(fadeIn);
-  }, [applyVolumes, armFadeInTimer, startSource]);
+  }, [applyVolumes, armFadeInTimer, startSource,mixer]);
 
   const invalidatePrefetch = useCallback(() => {
     const prefetched = prefetchedRef.current;
@@ -627,7 +575,7 @@ export function MusicLayer() {
     if (
       !context
       || transitionRef.current !== transition
-      || shouldSuspendMusicInBackground()
+      || shouldSuspendAudioInBackground()
     ) return;
     const remainingMs = Math.max(
       0,
@@ -756,7 +704,6 @@ export function MusicLayer() {
   ]);
 
   useEffect(() => {
-    configureAmbientAudioSession();
     ensureAudioGraph();
     return () => {
       selectionGenerationRef.current += 1;
@@ -766,15 +713,12 @@ export function MusicLayer() {
       for (const index of [0, 1] as const) releaseSlot(index);
       for (const gain of gainNodesRef.current) gain?.disconnect();
       gainNodesRef.current = [null, null];
-      const context = audioContextRef.current;
       audioContextRef.current = null;
-      if (context && context.state !== "closed") void context.close().catch(() => undefined);
     };
   }, [clearLeadInFade, clearTransitionTimer, ensureAudioGraph, releaseSlot]);
 
   useEffect(() => {
     const unlock = () => {
-      unlockedRef.current = true;
       resumeAudioContext();
       if (!musicEnabledRef.current) return;
 
@@ -793,13 +737,9 @@ export function MusicLayer() {
         applyVolumes();
       }
     };
-    window.addEventListener("pointerdown", unlock);
-    window.addEventListener("keydown", unlock);
-    return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
-    };
-  }, [applyVolumes, beginLeadInFade, resumeAudioContext, startSource]);
+    if(mixer?.isUnlocked)unlock();
+    return mixer?.onUnlock(unlock);
+  }, [applyVolumes, beginLeadInFade, resumeAudioContext, startSource,mixer]);
 
   useEffect(() => {
     if (!musicEnabled || manifest) return;
@@ -894,7 +834,7 @@ export function MusicLayer() {
       for (const index of [0, 1] as const) stopSource(index);
       return;
     }
-    if (!unlockedRef.current) return;
+    if (!mixer?.isUnlocked) return;
 
     resumeAudioContext();
     const transition = transitionRef.current;
@@ -915,8 +855,8 @@ export function MusicLayer() {
     applyVolumes,
     beginLeadInFade,
     clearLeadInFade,
-    masterVolume,
     musicEnabled,
+    mixer,
     resumeAudioContext,
     startSource,
     stopSource,
@@ -957,7 +897,7 @@ export function MusicLayer() {
       && current.categories.includes(category)
     ) {
       applyVolumes();
-      if (unlockedRef.current) {
+      if (mixer?.isUnlocked) {
         resumeAudioContext();
         if (pendingFadeInRef.current?.index === activeIndex) beginLeadInFade(activeIndex);
         else startSource(activeIndex);
@@ -1040,7 +980,7 @@ export function MusicLayer() {
         };
         setCycle(0);
         applyVolumes();
-        if (unlockedRef.current) {
+        if (mixer?.isUnlocked) {
           resumeAudioContext();
           beginLeadInFade(activeIndex);
         }
@@ -1054,48 +994,18 @@ export function MusicLayer() {
         startTimerRef.current = null;
       }
     };
-  }, [
-    applyVolumes,
-    beginLeadInFade,
-    cancelTransition,
-    category,
-    clearLeadInFade,
-    cycle,
-    invalidatePrefetch,
-    loadTrackBuffer,
-    manifest,
-    musicEnabled,
-    pathname,
-    prefetchNextForActive,
-    releaseSlot,
-    resumeAudioContext,
-    startSource,
-    startTransition,
-  ]);
+  }, [applyVolumes, beginLeadInFade, cancelTransition, category, clearLeadInFade, cycle, invalidatePrefetch, loadTrackBuffer, manifest, mixer?.isUnlocked, musicEnabled, pathname, prefetchNextForActive, releaseSlot, resumeAudioContext, startSource, startTransition]);
 
   useEffect(() => {
     const recover = () => {
-      const context = audioContextRef.current;
-      if (shouldSuspendMusicInBackground()) {
+      if (shouldSuspendAudioInBackground()) {
         clearTransitionTimer();
         clearFadeInTimer();
         for (const index of [0, 1] as const) clearNearEndTimer(index);
-        if (context?.state === "running") {
-          void context.suspend().then(() => {
-            if (
-              !shouldSuspendMusicInBackground()
-              && musicEnabledRef.current
-              && unlockedRef.current
-              && context.state === "suspended"
-            ) {
-              void context.resume().catch(() => undefined);
-            }
-          }).catch(() => undefined);
-        }
         return;
       }
 
-      if (document.visibilityState !== "visible" || !musicEnabledRef.current || !unlockedRef.current) return;
+      if (document.visibilityState !== "visible" || !musicEnabledRef.current || !mixer?.isUnlocked) return;
       const resumedContext = resumeAudioContext();
       if (!resumedContext) return;
 
@@ -1146,6 +1056,7 @@ export function MusicLayer() {
     clearNearEndTimer,
     clearTransitionTimer,
     finishTransition,
+    mixer,
     resumeAudioContext,
     scheduleNearEnd,
     startSource,

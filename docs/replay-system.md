@@ -2,7 +2,7 @@
 
 ## Player experience
 
-The Match Records screen is a short, useful list: the latest ten completed matches, newest first. Opening a current record launches an immersive read-only board with play/pause, previous/next frame, 0.5–4× speed, a scrubber, phase/result markers, keyboard navigation, and nearby action context. `Escape` returns to records; Space toggles playback; Left/Right step; Home/End jump.
+The Match Records screen shows the latest ten records, newest first, before mode filtering. All, Training, Casual (including legacy online), and Ranked are the only tabs. Opening a record displays its details; a separate playback shortcut launches the read-only replay. The full account history ledger remains independent of the visible limit. The replay viewer uses the same compact header and bottom control bar at all viewport sizes. Both recorded participant names and the completed state score are displayed in battlefield-perspective order; the viewer account is never substituted for a participant. The collapsible event log follows playback and supports direct seeking. First/previous/play/next/last, 0.5–4× speed, scrubber and major markers remain visible on every screen. Escape closes the log first or returns to records; Space toggles playback; Left/Right step; Home/End jump when no interactive control has focus.
 
 Legacy records still open their chronological event log. A missing local archive or incompatible build produces a specific recovery message rather than a broken board.
 
@@ -40,3 +40,9 @@ Operational checks:
 - track replay load latency and payload size;
 - verify participant retention never exceeds ten;
 - verify orphan replay cleanup and stat-event growth during scheduled maintenance.
+
+## Records and replay routes
+
+`/profile/records` is the canonical list. `/profile/records/[id]` opens match information; `/profile/records/[id]/replay` opens playback. `?mode=training|casual|ranked` persists the selected tab. Log-only records have no playable replay. Replay availability uses participant summaries and local archive keys/sealed journal checks without compiling replays. A stale record flag is not an availability guarantee. Missing data is distinguished from verification failure; the existing replay API remains authoritative for access. Historical logs without full state cannot establish both participant names, so missing names are labelled unknown rather than using the current viewer's name. A replay requires a current journal or archive with reconstructable frames.
+
+New result records store score in the player's perspective order. Existing stored scores are displayed as recorded, not silently rewritten. The catalogue removes the unused legacy HistoryScreen and its dedicated CSS, while the history API continues to preserve full statistics data. The viewer's authorization remains participant-scoped wherever the existing replay endpoint requires it; the neutral header does not grant access to private recordings.

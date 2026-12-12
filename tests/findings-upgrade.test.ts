@@ -1,3 +1,5 @@
+import { temporaryAmount } from "../lib/rules/temporary";
+import {draftCard} from "./fixtures/draft-rules";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -5,8 +7,7 @@ import { BAKUGAN, CARDS, STARTER_DECKS, deckErrors, makePlayer } from "../lib/da
 import {
   collectTriggersForEvent,
   createMatch,
-  passPriority,
-  playCard,
+  passPriority, prepareCardPlay,
   submitCardChoice,
   type GameCard,
 } from "../lib/game";
@@ -45,14 +46,14 @@ test("canonical deck construction rejects every unresolved catalogue ID", () => 
     id: "invalid-ids",
     cardIds: Array.from({ length: 40 }, (_, index) => `missing-card-${index}`),
   };
-  assert.ok(deckErrors(invalid).some((error) => /catalogue ID/i.test(error)));
-  assert.throws(() => makePlayer("invalid", "Invalid", invalid), /catalogue ID/i);
+  assert.ok(deckErrors(invalid).some((error) => /ID.*catalogue|catalogue ID/i.test(error)));
+  assert.throws(() => makePlayer("invalid", "Invalid", invalid), /ID.*catalogue|catalogue ID/i);
 });
 
-test("a clause target is chosen only when that clause resolves, then RuleActions mutate state", () => {
-  const { match, player, opponent } = priorityMatch("CHOICE");
+test("a declared target survives batch entry and RuleActions mutate state only at resolution", () => {
+  const { match, player } = priorityMatch("CHOICE");
   const base = CARDS.find((card) => card.type === "Action")!;
-  const card: GameCard = {
+  const card: GameCard = draftCard({
     ...structuredClone(base),
     id: "structured-target-action",
     catalogId: "test-structured-target-action",
@@ -60,23 +61,20 @@ test("a clause target is chosen only when that clause resolves, then RuleActions
     displayName: "Structured Target",
     cost: 0,
     effect: "Choose a Bakugan. +500 [B].",
-  };
+  });
   player.hand = [card];
 
-  let state = playCard(match, player.id, card.id);
-  assert.equal(state.pendingChoice, undefined, "the card enters the batch before its target clause resolves");
-  assert.equal(state.batch.length, 1);
-  state = passPriority(state, player.id);
-  state = passPriority(state, opponent.id);
-  assert.equal(state.pendingChoice?.kind, "resolution");
-  assert.deepEqual(state.pendingChoice?.schema.fields.map((field) => field.id), ["targetBakuganId"]);
-
+  let state = prepareCardPlay(match, player.id, card.id);
+  assert.equal(state.pendingChoice?.kind, "card-play");
   const target = state.players[0].bakugan[0];
-  state = submitCardChoice(state, player.id, { targetBakuganId: target.id });
-  assert.equal(state.pendingChoice, undefined);
+  state = submitCardChoice(state, player.id, {targetBakuganId:target.id});
+  assert.equal(state.batch.length, 1);
+  assert.equal(temporaryAmount(state, target.id, "power"), 0);
+  state = passPriority(state, state.priority);
+  state = passPriority(state, state.priority);
   assert.equal(state.batch.length, 0);
-  assert.equal(state.powerBoost[target.id], 500);
-  assert.ok(state.log.some((entry) => /structured RuleAction program/.test(entry.message)));
+  assert.equal(temporaryAmount(state, target.id, "power"), 500);
+  assert.ok(state.log.some((entry) => /typed rule program/.test(entry.message)));
 });
 
 test("compound clauses preserve earlier targets while an opponent answers only their own later choice", () => {
@@ -85,28 +83,28 @@ test("compound clauses preserve earlier targets while an opponent answers only t
   const card = { ...structuredClone(source), id: "gravity-shift-test", cost: 0 as const };
   player.hand = [card];
 
-  let state = playCard(match, player.id, card.id);
-  state = passPriority(state, player.id);
-  state = passPriority(state, opponent.id);
+  let state = prepareCardPlay(match, player.id, card.id);
   assert.equal(state.pendingChoice?.schema.fields[0]?.chooserId, player.id);
   const target = state.players[0].bakugan[1];
   state = submitCardChoice(state, player.id, { targetBakuganId: target.id });
+  state = passPriority(state, state.priority);
+  state = passPriority(state, state.priority);
   assert.equal(state.pendingChoice?.schema.fields[0]?.id, "mode");
   assert.equal(state.pendingChoice?.schema.fields[0]?.chooserId, opponent.id);
 
   state = submitCardChoice(state, opponent.id, { mode: "damage" });
-  assert.equal(state.damageBoost[target.id], 10);
-  assert.equal(state.powerBoost[target.id] ?? 0, 0);
+  assert.equal(temporaryAmount(state, target.id, "damage"), 10);
+  assert.equal(temporaryAmount(state, target.id, "power"), 0);
 });
 
 test("general event collection finds matching active-card and Hero triggers once per event", () => {
   const { match, player } = priorityMatch("TRIGGR");
-  const hero: GameCard = {
+  const hero: GameCard = draftCard({
     ...structuredClone(CARDS.find((card) => card.type === "Hero")!),
     id: "general-trigger-hero",
     catalogId: "test-general-trigger-hero",
     effect: "When you play an Action card, draw a card.",
-  };
+  });
   player.heroes.push(hero);
   const event = { id: "turn-2-action", type: "card-play" as const, playerId: player.id, cardType: "Action" as const };
   const first = collectTriggersForEvent(match, event);
@@ -124,27 +122,12 @@ test("draw, damage, and turn-start modules contain no state-rewind compatibility
 
 test("undo retains an explicit irreversible-information flag from preparation through play", () => {
   const { match, player } = priorityMatch("UNDO01");
-  const card = { ...structuredClone(CARDS.find((candidate) => candidate.type === "Action")!), id: "undo-card", cost: 0 as const };
+  const card = {...CARDS.find(c=>c.catalogId==="bb-38")!,id:"undo-card",cost:0};
   player.hand = [card];
-  match.pendingChoice = {
-    id: "irreversible-preparation",
-    kind: "card-play",
-    controllerId: player.id,
-    cardId: card.id,
-    schema: {
-      id: "irreversible-schema",
-      sourceId: card.id,
-      sourceName: card.name,
-      controllerId: player.id,
-      fields: [],
-      simultaneous: false,
-    },
-    answers: {},
-    createdVersion: match.version,
-    beforeState: JSON.stringify({ ...match, pendingChoice: undefined, undoWindow: undefined }),
-    irreversibleInformation: true,
-  };
-  const played = playCard(match, player.id, card.id);
+  const prepared = prepareCardPlay(match, player.id, card.id);
+  assert.ok(prepared.pendingChoice?.playRequest);
+  prepared.pendingChoice.irreversibleInformation = true;
+  const played = submitCardChoice(prepared, player.id, {targetBakuganId: player.bakugan[0].id});
   assert.equal(played.undoWindow?.irreversibleInformation, true);
   assert.equal(canUndoLatest(played, player.id), false);
 });
@@ -158,11 +141,11 @@ test("Durable Object alarms resolve deadlines and abandonment without client hea
   assert.equal(nextMatchAlarmAt(match, 500), 1_500, "alarms keep Cloudflare's one-second minimum scheduling margin");
 
   const worker = rootFile("worker/index.ts");
-  const store = rootFile("components/game-screen-v2/matchStore.ts");
+  const store = rootFile("components/gameplay/matchStore.ts");
   assert.match(worker, /async alarm\(\)/);
-  assert.match(worker, /resolveExpiredDeadline/);
-  assert.match(worker, /Opponent abandoned the match/);
-  assert.doesNotMatch(worker, /webSocketMessage/);
+  assert.match(worker, /runCommand\(snapshot, "system", \{ type: "RESOLVE_DEADLINE"/);
+  assert.match(worker, /type: "CONCEDE", reason: "disconnect"/);
+  assert.match(worker, /MATCH_RECONNECT_GRACE_MS/);
   assert.doesNotMatch(store, /heartbeatTimer|type:\s*["']ping["']/);
   assert.equal(player.id, match.priority);
 });

@@ -1,0 +1,212 @@
+/* Frameless Cards catalogue. The viewport and sidebar decide how many previews fit. */
+.gallery {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  align-items: start;
+  column-gap: var(--space-4);
+  row-gap: var(--space-6);
+}
+.gallery.compact {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+  column-gap: var(--space-3);
+  row-gap: var(--space-3);
+}
+.tile {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--bb-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  appearance: none;
+}
+.artwork {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  /* Match the supplied card scans' proportional corner rounding. */
+  border-radius: 4.6% / 3.3%;
+  isolation: isolate;
+  overflow: hidden;
+}
+.artwork img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: center;
+  /* Match the clip used by the gallery sheen. */
+  border-radius: 4.6% / 3.3%;
+  clip-path: inset(0.85% round 4.6% / 3.3%);
+}
+/* Light travels diagonally over the preview; the card and metadata never move. */
+.artwork::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  /* Same inset and rounded silhouette as the card image in card-art-transparency.css. */
+  clip-path: inset(0.85% round 4.6% / 3.3%);
+  background: linear-gradient(135deg, rgba(255,255,255,.20), rgba(218,237,255,.10) 43%, rgba(255,255,255,0) 100%);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.tile:hover .artwork::after,
+.tile:focus-visible .artwork::after,
+.tile:active .artwork::after { opacity: 1; }
+/* Shape-matched focus/selection outline: never draw a rectangular ring. */
+.artwork::before {
+  content: "";
+  position: absolute;
+  inset: 0.85%;
+  z-index: 2;
+  pointer-events: none;
+  border: 2px solid var(--bb-focus);
+  border-radius: 4.6% / 3.3%;
+  opacity: 0;
+}
+.tile:focus-visible { outline: none; }
+.tile:focus-visible .artwork::before,
+.tile[aria-pressed="true"] .artwork::before { opacity: 1; }
+/* Exactly two nonwrapping metadata rows, displayed only in Detailed mode. */
+.details {
+  display: grid;
+  grid-template-rows: minmax(0,auto) 24px;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 8px;
+}
+.name {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--bb-text);
+  font: 600 13px/20px var(--bb-font-interface);
+}
+.metadata {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.factions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.faction {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  aspect-ratio: 1 / 1;
+  border: 1px solid rgba(0, 0, 0, .22);
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+.factionGlyph {
+  display: block;
+  width: 18px;
+  height: 18px;
+  color: #f7f9fc; /* One shared light foreground across every faction. */
+}
+.factionFallback {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding-inline: 4px;
+  border: 1px solid var(--bb-border);
+  border-radius: 2px;
+  background: var(--bb-panel);
+  color: var(--bb-text);
+  font-size: 10px;
+}
+.tag {
+  display: inline-block;
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--bb-border);
+  border-radius: 2px;
+  background: var(--bb-panel);
+  color: var(--bb-muted);
+  /* 16px line + 6px padding + 2px borders = 24px, matching faction tags. */
+  font: 500 10px/16px var(--bb-font-interface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.typeTag { flex: 0 1 auto; }
+.metadataWithRolling .typeTag { flex: none; }
+/* Character rolling stats reuse the existing metadata line rather than adding a row. */
+.tile { container-type: inline-size; }
+.metadataWithRolling { gap: 3px; }
+.rollingTag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding-inline: 4px;
+  color: var(--bb-text);
+  font-variant-numeric: tabular-nums;
+}
+.rollingTag > span { gap: 2px; }
+
+/* All metadata stays visible; adjust spacing instead of hiding Character/CC. */
+@container (max-width: 220px) {
+  .metadataWithRolling { gap: 2px; }
+  .metadataWithRolling .factions { gap: 1px; }
+  .metadataWithRolling .factionGlyph { width: 15px; height: 15px; }
+  .metadataWithRolling .tag { padding-inline: 3px; font-size: 9px; }
+  .metadataWithRolling .rollingTag { padding-inline: 2px; }
+  .metadataWithRolling .rollingTag > span { gap: 1px; }
+}
+@container (max-width: 175px) {
+  .metadataWithRolling .factionGlyph { width: 13px; height: 13px; }
+  .metadataWithRolling .factions { gap: 0; }
+  .metadataWithRolling .tag { padding-inline: 2px; font-size: 9px; }
+  .metadataWithRolling .rollingTag { padding-inline: 1px; font-size: 9px; }
+}
+
+@media (max-width: 700px) {
+  .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+  .gallery.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+  .name { font-size: 12px; }
+  .tag { padding-inline: 4px; font-size: 9px; }
+  /* Keep faction backgrounds square and level with the 24px metadata tags. */
+  .factionGlyph { width: 16px; height: 16px; }
+}
+/* Avoid clipping the metadata on the very narrowest phone displays. */
+@media (max-width: 350px) {
+  .gallery:not(.compact) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .artwork::after { transition: none; }
+}
+
+/* Optional controls remain independent of the inspection button. */
+.entry{min-width:0;display:grid;align-content:start;gap:7px}
+
+/* Collection swaps the metadata strip for a fixed-height counter row. */
+.details[data-collection-details="true"]{grid-template-rows:20px}
+.entry[data-collection-entry="true"]{gap:4px}
+@media(max-width:360px){.gallery.compact:has(>[data-collection-entry]){grid-template-columns:repeat(2,minmax(0,1fr))}}

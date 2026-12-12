@@ -20,7 +20,8 @@ import {
   weightedMusicTrack,
   type MusicTrack,
 } from "../lib/music";
-import type { MatchState } from "../lib/game";
+import { createMatch, type MatchState } from "../lib/game";
+import { makePlayer, STARTER_DECKS } from "../lib/data";
 
 const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -78,8 +79,12 @@ test("offline and online matches share Battle music and intensity follows deck p
     "defeat",
   ]);
   assert.deepEqual(normalizeMusicCategories(["training"]), ["battle"]);
-  const player = (id: string, deck: number) => ({ id, deck, deckCards: Array.from({ length: deck }) }) as never;
-  const base = {
+  const player = (id: string, deck: number) => {
+    const state = makePlayer(id, id, STARTER_DECKS[0]);
+    return { ...state, deck, deckCards: state.deckCards.slice(0, deck) };
+  };
+  const base: MatchState = {
+    ...createMatch("MUSIC", "bo3", [player("p1", 20), player("p2", 20)]),
     id: "match",
     phase: "draw",
     winner: "",
@@ -169,7 +174,7 @@ test("music management is admin-only and gameplay playback stays pure Web Audio,
     read("lib/music-server.ts"),
     read("components/routes/MusicAdmin.tsx"),
     read("components/application/MusicLayer.tsx"),
-    read("components/routes/SettingsScreen.tsx"),
+    read("components/application/SettingsMenu.tsx"),
     read("migrations/0012_music_settings.sql"),
     read("migrations/0011_music_r2.sql"),
     read("migrations/0009_music_library.sql"),
@@ -248,17 +253,16 @@ test("music management is admin-only and gameplay playback stays pure Web Audio,
   assert.match(layer, /linearRampToValueAtTime/);
   assert.match(layer, /prefetchNextForActive/);
   assert.match(layer, /buffersRef\.current\[index\] = buffersRef\.current\[otherIndex\]/);
-  assert.match(layer, /audioSession/);
-  assert.match(layer, /session\.type = "ambient"/);
-  assert.match(layer, /isMobileAudioEnvironment/);
-  assert.match(layer, /userAgentData\?\.mobile === true/);
-  assert.match(layer, /Android\|iPhone\|iPad\|iPod/);
-  assert.match(layer, /document\.visibilityState === "hidden" && isMobileAudioEnvironment\(\)/);
-  assert.match(layer, /if \(shouldSuspendMusicInBackground\(\)\) \{/);
-  assert.match(layer, /context\.suspend\(\)/);
-  assert.match(layer, /clearTransitionTimer\(\);\s*clearFadeInTimer\(\);/);
-  assert.match(layer, /for \(const index of \[0, 1\] as const\) clearNearEndTimer\(index\)/);
-  assert.match(layer, /!shouldSuspendMusicInBackground\(\)[\s\S]*context\.resume\(\)/);
+  const [environment,mixer]=await Promise.all([read("components/application/audio/audioEnvironment.ts"),read("components/application/audio/AudioMixer.ts")]);
+  assert.match(environment,/audioSession/);
+  assert.match(environment,/isMobileAudioEnvironment/);
+  assert.match(environment,/document\.visibilityState==="hidden"&&isMobileAudioEnvironment\(\)/);
+  assert.match(layer,/if \(shouldSuspendAudioInBackground\(\)\) \{/);
+  assert.match(mixer,/graph\.context\.suspend\(\)/);
+  assert.match(layer,/!shouldSuspendAudioInBackground\(\)\)mixer\?\.resume\(\)/);
+  assert.doesNotMatch(layer,/context\.suspend\(|context\.resume\(/);
+  assert.match(layer,/gain\.connect\(graph\.buses\.music\)/);
+  assert.doesNotMatch(layer,/new AudioContext|context\.close\(/);
   assert.doesNotMatch(layer, /requestAnimationFrame|cancelAnimationFrame/);
   assert.doesNotMatch(layer, /AudioEncoder/);
   assert.match(layer, /pendingFadeInRef/);

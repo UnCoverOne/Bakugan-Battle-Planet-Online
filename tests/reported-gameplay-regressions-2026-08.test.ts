@@ -1,3 +1,4 @@
+import { temporaryAmount, setTurnAdjustment } from "../lib/rules/temporary";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
@@ -25,14 +26,14 @@ import {
 import { activePendingDraw, drawPendingCard } from "../lib/drawQueue";
 import { advanceOpponentAi } from "../lib/opponentAi";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
-import { activeTappedEnergyIds } from "../lib/rules/costs";
+import { activeUnchargedEnergyIds } from "../lib/rules/costs";
 import { conditionFor } from "../lib/rules/catalogue-primitives";
 import { compileCardEffect } from "../lib/rules/effects";
 import { evaluateBakuganCharacteristics } from "../lib/rules/modifiers";
 import { createRuleObject } from "../lib/rules/objects";
 import { dispatchRulesCommand } from "../lib/rules/runtime";
 import { emitRuleEvent } from "../lib/rules/triggers";
-import { handDiscardRequirement } from "../components/game-screen-v2/matchHudState";
+import { handDiscardRequirement } from "../components/gameplay/matchHudState";
 
 function card(catalogId: string, id: string): GameCard {
   const source = CARDS.find((candidate) => candidate.catalogId === catalogId);
@@ -110,7 +111,7 @@ test("Cycling stat Actions resolve their primary effect and return to the owner 
     const owner = state.players.find((player) => player.id === setup.controllerId)!;
     assert.equal(owner.deckCards.at(-1)?.id, setup.cycling.id, `${catalogId} should be the bottom card`);
     assert.equal(owner.discard.some((card) => card.id === setup.cycling.id), false);
-    assert.equal(stat === "power" ? state.powerBoost[targetId] : state.damageBoost[targetId], amount);
+    assert.equal(stat === "power" ? temporaryAmount(state, targetId, "power") : temporaryAmount(state, targetId, "damage"), amount);
     assert.ok(state.log.some((entry) => entry.message.includes("returned to the bottom")));
   }
 });
@@ -510,7 +511,7 @@ test("Aquos Hyper Cubbo applies its held-Core bonus exactly once after evolving"
   const evolved = evolvedPlayer.bakugan.find((candidate) => candidate.id === bakugan.id)!;
   const characteristics = evaluateBakuganCharacteristics(state, evolved, evolvedPlayer);
   assert.equal(characteristics.power, 1_100);
-  assert.equal(state.powerBoost[evolved.id] ?? 0, 0, "the intrinsic +800 is not also stored as a temporary bonus");
+  assert.equal(temporaryAmount(state, evolved.id, "power"), 0, "the intrinsic +800 is not also stored as a temporary bonus");
   assert.equal(characteristics.applied.filter((entry) => entry.sourceId === hyper.id && entry.stat === "power").length, 1);
 });
 
@@ -627,8 +628,7 @@ test("Ventus Trox Ultra energizes the selected hand card uncharged", () => {
   live.hand = [fodder];
   live.energyZone = [existing];
   live.energy = 0;
-  (live as typeof live & { energyTapTurn?: number; tappedEnergyIds?: string[] }).energyTapTurn = state.turn;
-  (live as typeof live & { energyTapTurn?: number; tappedEnergyIds?: string[] }).tappedEnergyIds = [];
+  (live as typeof live & { unchargedEnergyIds?: string[] }).unchargedEnergyIds = [];
   live.bakugan[0].character = trox;
   live.bakugan[0].open = true;
   state.selected[live.id] = live.bakugan[0].id;
@@ -659,8 +659,8 @@ test("Ventus Trox Ultra energizes the selected hand card uncharged", () => {
   assert.equal(after.hand.some((candidate) => candidate.id === fodder.id), false);
   assert.equal(after.energyZone.some((candidate) => candidate.id === fodder.id), true);
   assert.equal(after.energyZone.length, 2);
-  assert.deepEqual(activeTappedEnergyIds(after, resolving.turn), [fodder.id]);
-  assert.equal(activeTappedEnergyIds(after, resolving.turn).includes(existing.id), false);
+  assert.deepEqual(activeUnchargedEnergyIds(after), [fodder.id]);
+  assert.equal(activeUnchargedEnergyIds(after).includes(existing.id), false);
 });
 
 test("unqualified Energize effects add Energy cards charged", () => {
@@ -687,8 +687,7 @@ test("unqualified Energize effects add Energy cards charged", () => {
   live.energy = 0;
   live.deckCards = [first, second];
   live.deck = 2;
-  (live as typeof live & { energyTapTurn?: number; tappedEnergyIds?: string[] }).energyTapTurn = state.turn;
-  (live as typeof live & { energyTapTurn?: number; tappedEnergyIds?: string[] }).tappedEnergyIds = [oldEnergy.id];
+  (live as typeof live & { unchargedEnergyIds?: string[] }).unchargedEnergyIds = [oldEnergy.id];
 
   const ability = ruleDefinitionForCard(sourceCard).abilities.find((candidate) => candidate.kind !== "triggered");
   assert.ok(ability);
@@ -707,7 +706,7 @@ test("unqualified Energize effects add Energy cards charged", () => {
 
   const after = resolving.players.find((candidate) => candidate.id === live.id)!;
   assert.deepEqual(after.energyZone.map((candidate) => candidate.id), [oldEnergy.id, first.id, second.id]);
-  assert.deepEqual(activeTappedEnergyIds(after, resolving.turn), [oldEnergy.id]);
+  assert.deepEqual(activeUnchargedEnergyIds(after), [oldEnergy.id]);
   assert.equal(after.energyZone.length, 3);
   assert.equal(after.deck, 0);
 });
@@ -831,13 +830,16 @@ test("Night Lightning draws once and repeats its paid Damage bonus with refreshe
   const firstField = state.pendingChoice?.schema.fields.find((field) => field.id === "discardCardIds");
   assert.ok(firstField?.options.some((option) => option.id === first.id));
   state = submitCardChoice(state, setup.controllerId, { discardCardIds: [first.id] });
-  assert.equal(state.damageBoost[state.selected[setup.controllerId]], 3);
+  assert.equal(temporaryAmount(state, state.selected[setup.controllerId], "damage"), 3);
 
   const secondField = state.pendingChoice?.schema.fields.find((field) => field.id === "discardCardIds");
   assert.equal(secondField?.options.some((option) => option.id === first.id), false);
   assert.ok(secondField?.options.some((option) => option.id === second.id));
   state = submitCardChoice(state, setup.controllerId, { discardCardIds: [second.id] });
-  assert.equal(state.damageBoost[state.selected[setup.controllerId]], 6);
+  assert.equal(temporaryAmount(state, state.selected[setup.controllerId], "damage"), 6);
+  const grants = state.rules!.modifiers.filter(m => m.source.kind === "card" && m.source.instanceId === setup.cycling.id && m.stat === "damage");
+  assert.deepEqual(grants.map(m => m.amount), [3, 3]);
+  assert.equal(new Set(grants.map(m => m.id)).size, 2);
 
   state = submitCardChoice(state, setup.controllerId, { discardCardIds: [] });
   const after = state.players.find((player) => player.id === setup.controllerId)!;
@@ -878,13 +880,13 @@ test("Darkus Hyper Nillious repeats only inside its Victor trigger and requires 
   let resolving = resolveStructuredEffect(state, pending);
   assert.ok(resolving.pendingChoice?.schema.fields.some((field) => field.id === "discardCardIds"));
   resolving = submitCardChoice(resolving, live.id, { discardCardIds: [first.id] });
-  assert.equal(resolving.damageBoost[live.bakugan[0].id], 2);
+  assert.equal(temporaryAmount(resolving, live.bakugan[0].id, "damage"), 2);
   assert.ok(resolving.pendingChoice?.schema.fields.some((field) => (
     field.id === "discardCardIds" && field.options.some((option) => option.id === second.id)
   )));
 
   resolving = submitCardChoice(resolving, live.id, { discardCardIds: [] });
-  assert.equal(resolving.damageBoost[live.bakugan[0].id], 2, "declining must not grant another bonus");
+  assert.equal(temporaryAmount(resolving, live.bakugan[0].id, "damage"), 2, "declining must not grant another bonus");
   assert.equal(resolving.pendingChoice, undefined);
   assert.equal(resolving.batch.some((effect) => effect.id === pending.id), false);
 });
@@ -937,17 +939,17 @@ test("Flip-discard Victor abilities offer only Flips and require successful paym
     assert.equal(after.hand.some((candidate) => candidate.id === paying.flip.id), false);
     assert.equal(after.discard.some((candidate) => candidate.id === paying.flip.id), true);
     assert.equal(after.hand.some((candidate) => candidate.id === paying.action.id), true);
-    assert.equal(resolved.damageBoost[paying.bakuganId], amount);
+    assert.equal(temporaryAmount(resolved, paying.bakuganId, "damage"), amount);
 
     const declining = beginVictor(catalogId, `${catalogId}-decline`);
     resolved = submitCardChoice(declining.state, declining.playerId, { discardCardIds: [] });
-    assert.equal(resolved.damageBoost[declining.bakuganId] ?? 0, 0);
+    assert.equal(temporaryAmount(resolved, declining.bakuganId, "damage"), 0);
     assert.equal(resolved.players.find((candidate) => candidate.id === declining.playerId)?.hand.length, 2);
   }
 
   const unavailable = beginVictor("aa-111", "aa-111-no-flip", false);
   assert.equal(unavailable.state.pendingChoice, undefined);
-  assert.equal(unavailable.state.damageBoost[unavailable.bakuganId] ?? 0, 0);
+  assert.equal(temporaryAmount(unavailable.state, unavailable.bakuganId, "damage"), 0);
   assert.equal(unavailable.state.batch.some((effect) => effect.id === unavailable.pendingId), false);
 });
 
@@ -1100,7 +1102,7 @@ test("Group 7 Energize resolution follows each chooser without changing zone own
     controllerId: player.id,
     card: hyperdrive,
     ability: hyperdriveAbility,
-    kind: "spell",
+    kind: "card",
     sourceId: hyperdrive.id,
     choices: {},
   });
@@ -1183,7 +1185,7 @@ test("Group 9 scaling reads live stats, team factions, Heroes, and the chosen pl
       controllerId: player.id,
       card: source,
       ability,
-      kind: "spell",
+      kind: "card",
       sourceId: source.id,
       choices: {},
     }));
@@ -1191,15 +1193,15 @@ test("Group 9 scaling reads live stats, team factions, Heroes, and the chosen pl
   };
 
   let state = resolveSpell("bb-31", (candidate) => {
-    candidate.damageBoost[candidate.players[0].bakugan[0].id] = 2;
+    setTurnAdjustment(candidate, candidate.players[0].bakugan[0].id, "damage", 2);
   });
-  assert.equal(state.powerBoost[state.players[0].bakugan[0].id], 700);
+  assert.equal(temporaryAmount(state, state.players[0].bakugan[0].id, "power"), 700);
 
   state = resolveSpell("bb-60", (candidate) => {
-    candidate.frostStrike[candidate.players[0].bakugan[0].id] = 2;
+    setTurnAdjustment(candidate, candidate.players[0].bakugan[0].id, "FrostStrike", 2);
   });
-  assert.equal(state.frostStrike[state.players[0].bakugan[0].id], 3);
-  assert.equal(state.damageBoost[state.players[0].bakugan[0].id], 3);
+  assert.equal(temporaryAmount(state, state.players[0].bakugan[0].id, "FrostStrike"), 3);
+  assert.equal(temporaryAmount(state, state.players[0].bakugan[0].id, "damage"), 3);
 
   state = resolveSpell("bb-98", (candidate) => {
     const live = candidate.players[0];
@@ -1208,7 +1210,7 @@ test("Group 9 scaling reads live stats, team factions, Heroes, and the chosen pl
     }
     live.bakugan[2].character = { ...live.bakugan[2].character, faction: "Aquos", factions: ["Aquos"] };
   });
-  assert.equal(state.damageBoost[state.players[0].bakugan[0].id], 4);
+  assert.equal(temporaryAmount(state, state.players[0].bakugan[0].id, "damage"), 4);
 
   const bentonPlayer = makePlayer("benton-player", "Benton Player", STARTER_DECKS[0]);
   const bentonOpponent = makePlayer("benton-opponent", "Opponent", STARTER_DECKS[1]);
@@ -1244,7 +1246,7 @@ test("Group 9 scaling reads live stats, team factions, Heroes, and the chosen pl
     controllerId: ritePlayer.id,
     card: rite,
     ability: riteAbility,
-    kind: "spell",
+    kind: "card",
     sourceId: rite.id,
     choices: {},
   }));
@@ -1281,7 +1283,7 @@ test("Group 10 resolves a discarded or revealed card's printed Energy cost befor
     targetBakuganId: state.players[0].bakugan[0].id,
     discardCardIds: [discarded.id],
   });
-  assert.equal(state.damageBoost[state.players[0].bakugan[0].id], 4);
+  assert.equal(temporaryAmount(state, state.players[0].bakugan[0].id, "damage"), 4);
   assert.equal(state.players[0].discard.some((candidate) => candidate.id === discarded.id), true);
 
   const pegatrixPlayer = makePlayer("pegatrix-cost-player", "Pegatrix Player", STARTER_DECKS[0]);
@@ -1305,7 +1307,7 @@ test("Group 10 resolves a discarded or revealed card's printed Energy cost befor
     choices: { sourceBakuganId: state.players[0].bakugan[0].id },
   }));
   state = submitCardChoice(state, pegatrixPlayer.id, { orderedCardIds: [revealed.id] });
-  assert.equal(state.damageBoost[state.players[0].bakugan[0].id], 6);
+  assert.equal(temporaryAmount(state, state.players[0].bakugan[0].id, "damage"), 6);
 });
 
 test("AA-84 Hyper Pyravian Ultra grants FrostStrike only while it is the controller's sole open Bakugan", () => {

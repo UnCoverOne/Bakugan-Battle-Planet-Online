@@ -1,8 +1,39 @@
 export const SOCIAL_SHARD_COUNT = 8;
-export const SOCIAL_INVITE_TTL_MS = 5 * 60 * 1000;
+export const SOCIAL_INVITE_TTL_MS = 10 * 60 * 1000;
+
+export const SOCIAL_AWAY_MS = 5 * 60_000;
+export const SOCIAL_ACTIVITY_REPORT_MS = 15_000;
+export type SocialMode = "casual" | "ranked" | "training";
+export type SocialPresence =
+  | { kind: "offline" | "online" | "away" }
+  | { kind: "lobby"; mode: SocialMode; away: boolean }
+  | { kind: "game"; mode: SocialMode };
+
+export function socialIsAway(lastActiveAt: number, now = Date.now()) {
+  return now - lastActiveAt >= SOCIAL_AWAY_MS;
+}
+
+export function resolveSocialPresence(online: boolean, away: boolean, lobby?: { mode: SocialMode; inGame: boolean }): SocialPresence {
+  if (!online) return { kind: "offline" };
+  if (lobby?.inGame) return { kind: "game", mode: lobby.mode };
+  if (lobby) return { kind: "lobby", mode: lobby.mode, away };
+  return { kind: away ? "away" : "online" };
+}
+
+const MODE_LABELS: Record<SocialMode, string> = { casual: "Casual", ranked: "Ranked", training: "Training" };
+
+export function socialPresenceDisplay(account: Pick<SocialAccountSummary, "online" | "presence">) {
+  const presence: SocialPresence = account.online ? account.presence ?? { kind: "online" } : { kind: "offline" };
+  switch (presence.kind) {
+    case "game": return { label: "In Game – " + MODE_LABELS[presence.mode], tone: "game", away: false };
+    case "lobby": return { label: "In Lobby – " + MODE_LABELS[presence.mode], tone: presence.away ? "away" : "active", away: presence.away };
+    case "away": return { label: "Away", tone: "away", away: true };
+    case "online": return { label: "Online", tone: "active", away: false };
+    default: return { label: "Offline", tone: "offline", away: false };
+  }
+}
 
 export type SocialRelationship = "friend" | "incoming" | "outgoing" | "none";
-export type SocialActivity = "offline" | "online" | "lobby" | "game";
 
 export type SocialAccountSummary = {
   userId: string;
@@ -16,7 +47,7 @@ export type SocialAccountSummary = {
   losses: number;
   winRate: number;
   online: boolean;
-  activity?: SocialActivity;
+  presence?: SocialPresence;
   relationship: SocialRelationship;
 };
 
@@ -24,19 +55,10 @@ export type LobbyInviteSummary = {
   id: string;
   lobbyCode: string;
   inviter: SocialAccountSummary;
-  format: "bo1" | "bo3" | null;
-  rulesFormat: "standard" | "singleton" | "competitive" | null;
-  available: boolean;
-  unavailableReason?: string;
+  format: "bo1" | "bo3";
+  rulesFormat: "standard" | "singleton" | "competitive";
   createdAt: number;
   expiresAt: number;
-};
-
-export type LobbySystemMessage = {
-  id: string;
-  lobbyCode: string;
-  at: number;
-  message: string;
 };
 
 export type ActiveSocialLobby = {
@@ -47,13 +69,13 @@ export type ActiveSocialLobby = {
 };
 
 export type SocialSnapshot = {
+  selfPresence?: SocialPresence;
   friends: SocialAccountSummary[];
   incomingRequests: SocialAccountSummary[];
   outgoingRequests: SocialAccountSummary[];
   onlineBrawlers: SocialAccountSummary[];
   offlineBrawlers: SocialAccountSummary[];
   invitations: LobbyInviteSummary[];
-  lobbyMessages: LobbySystemMessage[];
   activeLobby: ActiveSocialLobby | null;
   unreadCount: number;
 };
@@ -85,18 +107,4 @@ export function sortSocialAccounts<T extends Pick<SocialAccountSummary, "display
     Number(right.online) - Number(left.online)
     || left.displayName.localeCompare(right.displayName, undefined, { sensitivity: "base" })
   ));
-}
-
-/** Reject incomplete legacy/malformed socket payloads before rendering invite controls. */
-export function isLobbyInviteSummary(value: unknown): value is LobbyInviteSummary {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const invite = value as Partial<LobbyInviteSummary>;
-  return typeof invite.id === "string" && invite.id.length > 0
-    && typeof invite.lobbyCode === "string" && /^[A-Z2-9]{6}$/.test(invite.lobbyCode)
-    && typeof invite.inviter?.displayName === "string"
-    && typeof invite.inviter.userId === "string"
-    && Number.isFinite(invite.expiresAt)
-    && typeof invite.available === "boolean"
-    && (invite.format === null || invite.format === "bo1" || invite.format === "bo3")
-    && (invite.rulesFormat === null || invite.rulesFormat === "standard" || invite.rulesFormat === "singleton" || invite.rulesFormat === "competitive");
 }

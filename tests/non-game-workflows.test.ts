@@ -22,7 +22,7 @@ const snapshot = (updatedAt: number): UserSnapshot => ({
   settings: {
     reducedMotion: false,
     highContrast: false,
-    sound: true,
+    gameSoundsEnabled: true,
     cardScale: 100,
     logDetail: "All events",
     challenges: "Everyone",
@@ -41,8 +41,6 @@ const snapshot = (updatedAt: number): UserSnapshot => ({
   online: false,
   selectedCore: "",
   logFilter: "all",
-  replay: null,
-  replayIndex: 0,
   playerId: "player",
 });
 
@@ -52,14 +50,14 @@ test("versioned deck share codes round-trip a complete legal deck", () => {
   assert.ok(code.startsWith(DECK_CODE_PREFIX));
   const decoded = decodeDeckCode(code, () => "imported");
   assert.equal(decoded.id, "imported");
-  assert.equal(decoded.name, source.name);
+  assert.equal(decoded.name, "Imported Deck");
   assert.deepEqual(decoded.bakuganIds, source.bakuganIds);
   assert.deepEqual(decoded.coreIds, source.coreIds);
-  assert.deepEqual(decoded.cardIds, source.cardIds);
+  assert.deepEqual([...decoded.cardIds].sort(), [...source.cardIds].sort());
 });
 
 test("deck imports reject damaged or unsupported payloads with useful errors", () => {
-  assert.throws(() => decodeDeckCode("not-a-code", () => "x"), /version prefix/i);
+  assert.throws(() => decodeDeckCode("not-a-code", () => "x"), /Unsupported deck-code format.*BBP2/i);
   assert.throws(() => decodeDeckCode(`${DECK_CODE_PREFIX}damaged`, () => "x"), /damaged or incomplete/i);
 });
 

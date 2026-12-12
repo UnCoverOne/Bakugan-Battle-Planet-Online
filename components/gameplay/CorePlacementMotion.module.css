@@ -1,0 +1,5 @@
+.overlay{position:fixed;inset:0;z-index:20106;pointer-events:none;overflow:hidden}
+.overlay[data-mode=replay]{position:absolute}
+.sprite{position:absolute;display:block;object-fit:contain;pointer-events:none;transform-origin:center;filter:drop-shadow(0 2px 3px #0007)}
+:global([data-placement-field-cell] image[data-placement-motion-owned]){visibility:hidden}
+:global([data-placement-core-id][data-placement-motion-owned])>span{visibility:hidden}

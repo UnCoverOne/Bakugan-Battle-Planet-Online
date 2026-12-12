@@ -1,5 +1,7 @@
+import { CORE_TYPES } from "./core-types";
 import { CARD_SET_INFO, cardSetCode } from "./content/catalogue";
 import type { Core, GameCard } from "./game";
+import { coreEffects } from "./core-preview";
 
 export const CARD_FILTER_FACETS = [
   "type",
@@ -8,6 +10,8 @@ export const CARD_FILTER_FACETS = [
   "cost",
   "rarity",
   "coreType",
+  "bPower",
+  "damage",
   "keyword",
 ] as const;
 
@@ -20,6 +24,8 @@ export type CardFilterState = {
   cost: string[];
   rarity: string[];
   coreType: string[];
+  bPower: string[];
+  damage: string[];
   keyword: string[];
 };
 
@@ -37,13 +43,15 @@ export const CARD_FILTER_LABELS: Record<CardFilterFacet, string> = {
   faction: "Faction",
   cost: "Energy cost",
   rarity: "Rarity",
-  coreType: "Core type",
+  coreType: "BakuCores",
+  bPower: "B Power",
+  damage: "Damage",
   keyword: "Keyword",
 };
 
 export const FACTIONS = ["Aquos", "Aurelus", "Darkus", "Haos", "Pyrus", "Ventus"] as const;
 export const CARD_TYPES = ["Action", "Flip", "Flip Hero", "Hero", "Baku-Gear", "Evo", "Character"] as const;
-export const CORE_TYPES = ["Fist", "Flaming Fist", "Shield", "Magic Shield", "Helix"] as const;
+export { CORE_TYPES } from "./core-types";
 
 export const FACTION_SYMBOLS: Record<string, string> = {
   Aquos: "/assets/symbols/factions/aquos.png",
@@ -94,7 +102,7 @@ export const CORE_SET_OPTIONS: readonly CardFilterOption[] = [
   { value: "Armored Alliance", label: "Armored Alliance" },
 ];
 
-const setNameByCode = new Map(Object.values(CARD_SET_INFO).map((set) => [set.code, set.name]));
+const setNameByCode = new Map<string, string>(Object.values(CARD_SET_INFO).map((set) => [set.code, set.name]));
 
 export function createEmptyCardFilters(
   initial: Partial<Record<CardFilterFacet, readonly string[]>> = {},
@@ -106,6 +114,8 @@ export function createEmptyCardFilters(
     cost: [...(initial.cost ?? [])],
     rarity: [...(initial.rarity ?? [])],
     coreType: [...(initial.coreType ?? [])],
+    bPower: [...(initial.bPower ?? [])],
+    damage: [...(initial.damage ?? [])],
     keyword: [...(initial.keyword ?? [])],
   };
 }
@@ -121,6 +131,12 @@ export function createCardFilterOptionCatalogue(cards: readonly GameCard[]): Car
       .toSorted()
       .map((value) => ({ value, label: value })),
     coreType: CORE_TYPE_OPTIONS,
+    bPower: [...new Set(cards.filter((card) => card.type === "Character" || card.type === "Evo")
+      .map((card) => card.bPower).filter((value): value is number => value !== null))]
+      .sort((a, b) => a - b).map((value) => ({ value: String(value), label: String(value) })),
+    damage: [...new Set(cards.filter((card) => card.type === "Character" || card.type === "Evo")
+      .map((card) => card.damage).filter((value): value is number => value !== null))]
+      .sort((a, b) => a - b).map((value) => ({ value: String(value), label: String(value) })),
     keyword: [...new Set(cards.flatMap((card) => card.mechanics))]
       .filter((value) => value && !HIDDEN_KEYWORD_FILTERS.has(value))
       .toSorted()
@@ -140,6 +156,8 @@ export function restrictCardFilters(
     cost: visible.has("cost") ? [...filters.cost] : [],
     rarity: visible.has("rarity") ? [...filters.rarity] : [],
     coreType: visible.has("coreType") ? [...filters.coreType] : [],
+    bPower: visible.has("bPower") ? [...filters.bPower] : [],
+    damage: visible.has("damage") ? [...filters.damage] : [],
     keyword: visible.has("keyword") ? [...filters.keyword] : [],
   };
 }
@@ -156,6 +174,8 @@ export function clearCardFilterFacets(
     cost: cleared.has("cost") ? [] : [...filters.cost],
     rarity: cleared.has("rarity") ? [] : [...filters.rarity],
     coreType: cleared.has("coreType") ? [] : [...filters.coreType],
+    bPower: cleared.has("bPower") ? [] : [...filters.bPower],
+    damage: cleared.has("damage") ? [] : [...filters.damage],
     keyword: cleared.has("keyword") ? [] : [...filters.keyword],
   };
 }
@@ -181,6 +201,9 @@ export function cardMatchesFilters(card: GameCard, filters: CardFilterState) {
     || (isCharacter
       ? explicitlyIncludesCharacter
       : filters.cost.includes(String(card.cost)));
+  const statsCard = isCharacter || card.type === "Evo";
+  const bPowerMatches = filters.bPower.length === 0 || (!statsCard && mixesCharacterAndNonCharacter) || (card.bPower !== null && filters.bPower.includes(String(card.bPower)));
+  const damageMatches = filters.damage.length === 0 || (!statsCard && mixesCharacterAndNonCharacter) || (card.damage !== null && filters.damage.includes(String(card.damage)));
   const rarityMatches = filters.rarity.length === 0
     || (isCharacter
       ? explicitlyIncludesCharacter
@@ -190,6 +213,8 @@ export function cardMatchesFilters(card: GameCard, filters: CardFilterState) {
     (filters.set.length === 0 || filters.set.includes(cardSetCode(card)))
     && (filters.type.length === 0 || filters.type.includes(card.type))
     && coreTypeMatches
+    && bPowerMatches
+    && damageMatches
     && (filters.faction.length === 0 || card.factions.some((faction) => filters.faction.includes(faction)))
     && costMatches
     && rarityMatches
@@ -198,7 +223,7 @@ export function cardMatchesFilters(card: GameCard, filters: CardFilterState) {
 }
 
 export function coreMatchesFilters(core: Core, filters: CardFilterState) {
-  const printingSets = new Set([
+  const printingSets = new Set<string>([
     core.set ?? "Battle Brawlers",
     ...(core.printings ?? []).map((printing) => printing.set),
   ]);
@@ -207,5 +232,9 @@ export function coreMatchesFilters(core: Core, filters: CardFilterState) {
     || printingSets.has(setNameByCode.get(selected) ?? "")
   ));
   return setMatches
-    && (filters.coreType.length === 0 || filters.coreType.includes(core.type));
+    && (filters.coreType.length === 0 || filters.coreType.includes(core.type))
+    && (filters.bPower.length === 0 || filters.bPower.includes(String(core.bonus)))
+    && (filters.damage.length === 0 || filters.damage.includes(String(core.damageBonus)))
+    && (filters.keyword.length === 0 || coreEffects(core).some(effect => filters.keyword.includes(effect.kind)))
+    && (filters.faction.length === 0 || core.conditionalFactions?.some(faction => filters.faction.includes(faction)) === true);
 }

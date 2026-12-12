@@ -4,6 +4,11 @@ import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import styles from "./InspectorModal.module.css";
 
+// Both the Inspector and its artwork zoom can be open simultaneously. A shared
+// lock prevents closing the upper dialog from re-enabling background scrolling.
+let openDialogCount = 0;
+let originalBodyOverflow = "";
+
 type InspectorModalProps = {
   children: ReactNode;
   dataUi: string;
@@ -38,7 +43,8 @@ export function InspectorModal({
     const activeElement = document.activeElement;
     const returnFocus = returnFocusRef?.current
       ?? (activeElement instanceof HTMLElement ? activeElement : null);
-    const previousOverflow = document.body.style.overflow;
+    if (openDialogCount === 0) originalBodyOverflow = document.body.style.overflow;
+    openDialogCount += 1;
     document.body.style.overflow = "hidden";
     const focusableSelector = [
       "button:not([disabled])",
@@ -55,6 +61,10 @@ export function InspectorModal({
       (first ?? panel)?.focus();
     });
     const onKeyDown = (event: KeyboardEvent) => {
+      // An enlarged card image opens a second dialog above the Inspector.
+      // Only the topmost dialog may handle Escape or trap the Tab key.
+      const stack=document.querySelectorAll('[data-inspector-dialog="true"]');
+      if(stack[stack.length-1]!==panel)return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -70,7 +80,10 @@ export function InspectorModal({
       }
       const first = candidates[0];
       const last = candidates[candidates.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (!panel.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -82,10 +95,11 @@ export function InspectorModal({
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("keydown", onKeyDown, true);
-      document.body.style.overflow = previousOverflow;
+      openDialogCount = Math.max(0, openDialogCount - 1);
+      if (openDialogCount === 0) document.body.style.overflow = originalBodyOverflow;
       if (returnFocus?.isConnected) window.requestAnimationFrame(() => returnFocus.focus());
     };
-  }, [mounted, returnFocusRef]);
+  }, [mounted, returnFocusRef, dataUi]);
 
   if (!mounted) return null;
   return createPortal(
@@ -100,6 +114,7 @@ export function InspectorModal({
       <aside
         ref={panelRef}
         data-ui={dataUi}
+        data-inspector-dialog="true"
         className={[styles.panel, className].filter(Boolean).join(" ")}
         role="dialog"
         aria-modal="true"

@@ -1,0 +1,22 @@
+/* Territory-anchored, non-modal roll results. Never reflow the board. */
+.overlay{position:absolute;inset:0;z-index:49;pointer-events:none;color:var(--bb-text);font-family:var(--bb-font-interface)}
+.panel{position:absolute;left:50%;translate:-50% 0;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:max-content;max-width:min(440px,calc(100% - 20px));min-width:min(300px,calc(100% - 20px));min-height:84px;padding:8px 10px 8px 12px;background:var(--bb-panel);border:1px solid var(--bb-border);border-radius:0;isolation:isolate;opacity:var(--roll-panel-progress,1);transform:translateY(calc(var(--result-offset,0px) * (1 - var(--roll-panel-progress,1))))}
+.panel::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:linear-gradient(var(--roll-accent-start),var(--roll-accent));pointer-events:none}
+.panel[data-owner=opponent]{top:8px;--result-offset:-5px}
+.panel[data-owner=player]{bottom:8px;--result-offset:5px}
+.token{width:clamp(48px,6cqw,76px);flex:none}
+.copy{display:grid;min-width:0;flex:1;gap:3px}
+.identity{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:14px;line-height:1.15}
+.identity strong{overflow-wrap:anywhere;font-weight:600}
+.faction{width:15px;height:15px;object-fit:contain;flex:none}
+.outcome{font-size:clamp(16px,2.1cqw,22px);line-height:1.1;font-weight:700;color:var(--roll-accent);overflow-wrap:anywhere}
+.qualifiers{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:12px;line-height:1.2;color:var(--bb-muted)}
+.cores{display:flex;gap:4px;flex:none}
+.core{width:clamp(32px,4.2cqw,50px);aspect-ratio:1;opacity:var(--roll-core-progress,1);transform:scale(calc(.94 + .06 * var(--roll-core-progress,1)))}
+.skip{position:absolute;right:8px;bottom:8px;pointer-events:auto;background:var(--bb-nav);border:1px solid var(--bb-border);border-radius:0;color:var(--bb-text);font:500 12px/1.2 var(--bb-font-interface);padding:7px 10px;cursor:pointer}
+.skip:hover{background:var(--bb-panel-hover)}.skip:focus-visible{outline:2px solid var(--bb-focus);outline-offset:2px}
+@media(max-width:760px){.panel{gap:6px;min-height:56px;padding:5px 7px 5px 9px;min-width:0;max-width:calc(100% - 12px)}.token{width:46px}.identity{font-size:12px}.outcome{font-size:16px}.qualifiers{font-size:10px}.core{width:34px}.panel[data-owner=opponent]{top:4px}.panel[data-owner=player]{bottom:36px}.skip{bottom:4px;right:6px;padding:5px 8px}}
+@media(max-height:500px) and (orientation:landscape){.panel{min-height:48px;gap:5px;padding:4px 6px 4px 9px}.token{width:42px}.identity{font-size:12px}.outcome{font-size:15px}.qualifiers{font-size:10px}.core{width:30px}}
+
+/* Preserve exact trace shades on borders; brighten opposing result text for contrast. */
+.panel[data-owner=opponent] .outcome{color:color-mix(in srgb,var(--roll-accent) 65%,var(--bb-text))}

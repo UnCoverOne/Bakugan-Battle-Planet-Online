@@ -1,3 +1,10 @@
+import {recordTemporaryCardStatModifier} from "./rules/temporary-modifiers";
+import {cloneMatch} from "./engine/match-snapshot";
+export {cloneMatch,normalizeMatchState} from "./engine/match-snapshot";
+import { MATCH_STATE_SCHEMA } from "./session-version";
+import { temporaryAmount } from "./rules/temporary";
+import { traceEngine } from "./engine/execution-trace";
+import {cardInteractionTarget,coreInteractionTarget,effectInteraction,mergeInteractionTargets,publicBakuganCard,publicPermanentCards,selectedInteractionTargets,type GameplayInteraction,type InteractionTarget} from "./gameplay-interactions";
 import {
   buildChoiceSchema,
   buildChoiceSchemaFromSpecs,
@@ -22,10 +29,10 @@ import { captureCardPlayValues, captureInstructionValues, captureRuleConditionVa
 import { beginRuleObjectResolution, completeRuleObject, copyRuleObject, createRuleObject, negateRuleObject } from "./rules/objects";
 import { applyReplacements, registerReplacement } from "./rules/replacements";
 import { ensureRulesState, isRuleObject, normalizeRuleObjects, resetRulesStateForNextGame } from "./rules/state";
-import type { AbilityDefinition, ContinuousModifier, PendingCardPlay, RuleActionResult, RuleCondition, RulesCardId } from "./rules/model";
+import type { AbilityDefinition, ContinuousModifier, PendingCardPlay, RuleActionResult, RuleCondition, RulesCardId, RulesState } from "./rules/model";
 import { collectRuleTriggers, emitRuleEvent } from "./rules/triggers";
 import { effectiveBakuganFactions, effectiveBakucoreCells, effectiveCardFactions } from "./rules/derived-characteristics";
-import { isDualWieldGear } from "./rules/baku-gear";
+import { cardHasMechanic, isDualWieldGear } from "./rules/baku-gear";
 import { applyEnergyEntryVisibility } from "./energyVisibility";
 import {
   BATTLE_PLANET_PHYSICAL_SIMULATION_PROFILE,
@@ -42,7 +49,6 @@ import {
 
 // Backward-compatible server/test entry point. The interactive client imports
 // the clearer manual-damage name directly.
-export { resolveManualDamage as resolveDamage } from "./manualDamage";
 
 export type Faction = "Pyrus" | "Aquos" | "Darkus" | "Haos" | "Ventus" | "Aurelus";
 export type CoreType = "Fist" | "Flaming Fist" | "Shield" | "Magic Shield" | "Helix";
@@ -51,6 +57,8 @@ export type CardType = "Action" | "Flip" | "Flip Hero" | "Hero" | "Baku-Gear" | 
 export type GameCard = {
   id: string;
   catalogId: string;
+  /** Namespace of an unpublished printing in the isolated testing workspace. */
+  testingDraft?: string;
   number: number;
   name: string;
   displayName: string;
@@ -85,8 +93,6 @@ export type GameCard = {
   energyFaceRevealUntil?: number;
   /** Deadline for a temporary Sync reveal to remain public to opponents. */
   revealedToOpponentsUntil?: number;
-  /** @deprecated Legacy persistent Sync visibility marker; ignored by current presentation/redaction. */
-  revealedToOpponents?: boolean;
 };
 
 export type Bakugan = {
@@ -139,8 +145,6 @@ export type Core = {
   conditionalDamage?: number;
   /** Alternate physical printings that share this catalogue core's rules. */
   printings?: CorePrinting[];
-  /** True only when the supplied archive contains a front scan for this printing. */
-  hasProvidedScan?: boolean;
   art: string;
 };
 
@@ -161,9 +165,6 @@ export type PlayerState = {
   unchargedEnergyIds?: string[];
   /** Automatic Charge Step recharge prevention keyed by card id and turn. */
   energyRechargeLocks?: Record<string, number>;
-  /** @deprecated Legacy orientation aliases retained for snapshot compatibility. */
-  tappedEnergyIds?: string[];
-  energyTapTurn?: number;
   ready: boolean;
   connected: boolean;
   lastSeen: number;
@@ -185,6 +186,7 @@ export type PlayerState = {
   discardedCardIdsThisTurn?: string[];
   /** Publicly revealed top-deck card awaiting a linked free-play decision. */
   revealedDeckCardId?: string;
+  revealedDeckCardIds?:string[];
 };
 
 export type Placement = { playerId: string; core: Core; cell: string; order: number; attachedTo?: string; revealed?: boolean };
@@ -212,6 +214,8 @@ export type RollOutcome = {
   resolvedTarget: string;
   result: RollResult;
   cores: string[];
+  /** Public type of each successfully collected Core at the time of this roll. */
+  capturedCoreTypes?: CoreType[];
   accuracyRoll: number;
   deviationRoll: number;
   doubleRoll: number;
@@ -250,6 +254,7 @@ export type CardChoices = {
   handCardIds?: string[];
   orderedCardIds?: string[];
   deckCardId?: string;
+  deckCardIds?: string[];
   /** Physical event card used by generic play-triggered copy effects. */
   eventCardId?: string;
   /** Card revealed from hand to satisfy a Sync clause. */
@@ -280,14 +285,21 @@ export type PendingReroll = {
 
 export type CoinFlipResult = "heads" | "tails";
 
-export type PendingCoinFlip = {
+export type CoinFlip = {
   id: string;
-  controllerId: string;
-  sourceEffectId: string;
-  sourceName: string;
   result: CoinFlipResult;
   createdAt: number;
   resolveAt: number;
+};
+
+export type StartingPlayerCoinFlip = CoinFlip & {
+  sides: Record<CoinFlipResult, string>;
+};
+
+export type PendingCoinFlip = CoinFlip & {
+  controllerId: string;
+  sourceEffectId: string;
+  sourceName: string;
   resumePriority: string;
   resumeDeadline: number;
   resumeStepLabel: string;
@@ -302,6 +314,7 @@ export type PendingEffectDamageResume = {
 };
 
 export type PendingEffectPlay = {
+  requiredBakuganId?: string;
   controllerId: string;
   sourceOwnerId: string;
   cardOwnerId: string;
@@ -334,6 +347,8 @@ export type PendingEffect = {
   /** Event that created this trigger, used for timing and information redaction. */
   createdByEventId?: string;
   negated?: boolean;
+  /** Public historical target observations, independent of mutable board locations. */
+  previewTargets?: InteractionTarget[];
   /** Next compiled instruction to execute. Persisted so a choice can suspend resolution. */
   instructionIndex?: number;
   /** Clause-scoped answers keyed by compiled instruction index. */
@@ -379,11 +394,15 @@ export type MatchLogEntry = {
   cardCatalogId?: string;
   cardInstanceId?: string;
   cardEvent?: CardLogEvent;
+  turn?: number;
+  phase?: Phase;
+  interaction?: GameplayInteraction;
   /** Player who played the card or controlled the resolving effect. */
   playerId?: string;
 };
 
 export type MatchState = {
+  matchSchema: typeof MATCH_STATE_SCHEMA;
   id: string;
   code: string;
   format: "bo1" | "bo3";
@@ -391,6 +410,8 @@ export type MatchState = {
   gameNumber: number;
   turn: number;
   series: Record<string, number>;
+  seriesEnd?: import("./match-result-navigation").SeriesEnd;
+  completedGames?: import("./match-result-navigation").CompletedGame[];
   phase: Phase;
   stepLabel: string;
   players: PlayerState[];
@@ -419,13 +440,9 @@ export type MatchState = {
   /** One-shot permission that makes the next card's Empower cost free. */
   nextCardEmpowerFree: Record<string, boolean>;
   temporaryVictorDiscards: Record<string, { controllerId: string; sourceName: string; amount: number }>;
-  powerBoost: Record<string, number>;
-  damageBoost: Record<string, number>;
-  frostStrike: Record<string, number>;
-  doubleStrike: Record<string, boolean>;
-  shadowStrike: Record<string, boolean>;
   passes: string[];
   batch: PendingEffect[];
+  rules?: RulesState;
   pendingChoice?: import("./rules/choices").PendingCardChoice;
   triggerOrders: TriggerOrderRequest[];
   collectedEventKeys: string[];
@@ -436,6 +453,7 @@ export type MatchState = {
   undoWindow?: UndoWindow;
   initialStartingPlayer: string;
   startingPlayerRevealedAt: number;
+  startingPlayerCoinFlip?: StartingPlayerCoinFlip;
   drawPreparedTurn?: number;
   drawReadyAt?: number;
   drawDeadline?: number;
@@ -456,6 +474,9 @@ export type MatchState = {
   resultReason: string;
   /** Players who have acknowledged the current completed game before the series lobby opens. */
   resultAcknowledgedBy?: string[];
+  /** Source deck and available alternatives used by local Training lobby selection. */
+  trainingAiDeckRecord?: import("./data").DeckRecord;
+  trainingAiDeckPool?: import("./data").DeckRecord[];
   /** Administrator-selected Training AI resource used when this match began. */
   trainingAiDeck?: {
     resourceId: string;
@@ -465,11 +486,11 @@ export type MatchState = {
   log: MatchLogEntry[];
 };
 
-// Radius-four axial board: a true hexagon containing 61 legal cells.
-// Existing radius-three cell IDs stay stable so saved matches remain compatible.
-export const HEX_CELLS = Array.from({ length: 9 }, (_, qIndex) => qIndex - 4).flatMap((q) =>
-  Array.from({ length: 9 }, (_, rIndex) => rIndex - 4)
-    .filter((r) => Math.max(Math.abs(q), Math.abs(r), Math.abs(-q - r)) <= 4)
+// Stable axial IDs preserve every previously valid position.
+export const HIDE_MATRIX_RADIUS = 5;
+export const HEX_CELLS = Array.from({ length: HIDE_MATRIX_RADIUS * 2 + 1 }, (_, qIndex) => qIndex - HIDE_MATRIX_RADIUS).flatMap((q) =>
+  Array.from({ length: HIDE_MATRIX_RADIUS * 2 + 1 }, (_, rIndex) => rIndex - HIDE_MATRIX_RADIUS)
+    .filter((r) => Math.max(Math.abs(q), Math.abs(r), Math.abs(-q - r)) <= HIDE_MATRIX_RADIUS)
     .map((r) => ({ id: `h${q + 3}-${r + 3}`, q, r })),
 );
 export const CENTER_CELL = "h3-3";
@@ -505,12 +526,16 @@ const entry = (
   card?: Pick<GameCard, "catalogId" | "id">,
   cardEvent?: CardLogEvent,
   playerId?: string,
+  interaction?: GameplayInteraction,
 ) => {
   state.log.push({
     id: `${Date.now()}-${state.log.length}-${Math.random().toString(36).slice(2, 5)}`,
     at: Date.now(),
     kind,
     message,
+    turn: state.turn,
+    phase: state.phase,
+    ...(interaction ? {interaction} : {}),
     ...(card && cardEvent ? {
       cardCatalogId: card.catalogId,
       cardInstanceId: card.id,
@@ -531,7 +556,7 @@ const withVersion = (state: MatchState) => {
   state.version += 1;
   return state;
 };
-export const cloneMatch = (state: MatchState): MatchState => JSON.parse(JSON.stringify(state));
+
 
 function normalizedCardName(value: string) {
   return value
@@ -552,7 +577,7 @@ function cardMatchesEffectPlayOpportunity(
   if (opportunity.cardType && !cardTypeMatches(card.type, opportunity.cardType)) return false;
   if (opportunity.excludedCardTypes?.some((type) => cardTypeMatches(card.type, type))) return false;
   if (opportunity.factions?.length && !effectiveCardFactions(card).some((faction) => opportunity.factions!.includes(faction))) return false;
-  if (opportunity.cardMechanic && !card.mechanics.some((mechanic) => mechanic.toLowerCase() === opportunity.cardMechanic!.toLowerCase())) return false;
+  if (opportunity.cardMechanic && !cardHasMechanic(card, opportunity.cardMechanic)) return false;
   if (opportunity.cardName) {
     const wanted = normalizedCardName(opportunity.cardName);
     if (![card.displayName, card.name].some((value) => normalizedCardName(value) === wanted)) return false;
@@ -580,103 +605,6 @@ export function effectPlayCardIsLegal(
   );
 }
 
-/** Upgrade resumable snapshots created before current engine fields existed. */
-export const normalizeMatchState = (input: MatchState): MatchState => {
-  const state = cloneMatch(input);
-  ensureRulesState(state);
-  normalizeRuleObjects(state);
-  state.triggerOrders = Array.isArray(state.triggerOrders) ? state.triggerOrders : [];
-  state.collectedEventKeys = Array.isArray(state.collectedEventKeys) ? state.collectedEventKeys : [];
-  state.gameStartEventedGame = Number.isFinite(state.gameStartEventedGame) ? Number(state.gameStartEventedGame) : 0;
-  state.informationEpoch = Number.isFinite(state.informationEpoch) ? Number(state.informationEpoch) : 0;
-  state.priorityEpoch = Number.isFinite(state.priorityEpoch) ? Number(state.priorityEpoch) : 0;
-  state.initialStartingPlayer = state.initialStartingPlayer || state.startingPlayer || state.players[0]?.id || "";
-  state.startingPlayerRevealedAt = Number.isFinite(state.startingPlayerRevealedAt)
-    ? Number(state.startingPlayerRevealedAt)
-    : 0;
-  state.batch = Array.isArray(state.batch) ? state.batch : [];
-  state.passes = Array.isArray(state.passes) ? state.passes : [];
-  state.placements = Array.isArray(state.placements) ? state.placements : [];
-  state.pendingBrawlRetracts = Array.isArray(state.pendingBrawlRetracts) ? state.pendingBrawlRetracts : [];
-  for (const player of state.players) {
-    normalizeEnergyCardState(player, state.turn);
-    const legacyIds = new Map<string, Core[]>();
-    player.cores = player.cores.map((core, index) => {
-      const catalogId = core.catalogId ?? core.id;
-      const instance = core.catalogId
-        ? core
-        : { ...core, catalogId, id: `${catalogId}-${player.id}-core-${index}` };
-      const copies = legacyIds.get(catalogId) ?? [];
-      copies.push(instance);
-      legacyIds.set(catalogId, copies);
-      return instance;
-    });
-    const usedInstances = new Set<string>();
-    for (const placement of state.placements.filter((item) => item.playerId === player.id)) {
-      const catalogId = placement.core.catalogId ?? placement.core.id;
-      const copies = legacyIds.get(catalogId) ?? [];
-      // Current snapshots already name the physical copy that was actually placed.
-      // Only fall back to another copy of the same catalogue entry for legacy states.
-      const instance = copies.find((core) => (
-        core.id === placement.core.id && !usedInstances.has(core.id)
-      )) ?? copies.find((core) => !usedInstances.has(core.id));
-      if (instance) {
-        placement.core = instance;
-        usedInstances.add(instance.id);
-      }
-    }
-    const playedCards = [
-      ...player.deckCards,
-      ...player.hand,
-      ...player.discard,
-      ...player.energyZone,
-      ...player.heroes,
-      ...player.bakugan.flatMap((bakugan) => [
-        bakugan.character,
-        ...bakugan.evoStack,
-        ...(bakugan.bakuGear ?? []),
-      ]),
-      ...state.batch.filter((object) => object.controllerId === player.id).map((object) => object.card),
-    ].filter((card) => card.playedTurn === state.turn);
-    player.factionsPlayedThisTurn = [...new Set([
-      ...(Array.isArray(player.factionsPlayedThisTurn) ? player.factionsPlayedThisTurn : []),
-      ...playedCards.flatMap(effectiveCardFactions),
-    ])];
-    player.playedCardCostsThisTurn = playedCards.map((card) => card.cost === "X" ? 0 : card.cost);
-    player.playedCardTypesThisTurn = playedCards.map((card) => card.type);
-    player.playedCardMechanicsThisTurn = playedCards.flatMap((card) => card.mechanics ?? []);
-  }
-  state.selected = state.selected && typeof state.selected === "object" ? state.selected : {};
-  state.targets = state.targets && typeof state.targets === "object" ? state.targets : {};
-  state.rolls = state.rolls && typeof state.rolls === "object" ? state.rolls : {};
-  state.coinFlipResults = state.coinFlipResults && typeof state.coinFlipResults === "object" ? state.coinFlipResults : {};
-  if (state.pendingCoinFlip && typeof state.pendingCoinFlip !== "object") state.pendingCoinFlip = undefined;
-  state.rerollOpenedByEffect = state.rerollOpenedByEffect && typeof state.rerollOpenedByEffect === "object" ? state.rerollOpenedByEffect : {};
-  state.rerollTargetByEffect = state.rerollTargetByEffect && typeof state.rerollTargetByEffect === "object" ? state.rerollTargetByEffect : {};
-  state.rerollUsage = state.rerollUsage && typeof state.rerollUsage === "object" ? state.rerollUsage : {};
-  state.rerollSequence = Number.isFinite(state.rerollSequence) ? Number(state.rerollSequence) : 0;
-  state.repeatRollAfterReroll = Boolean(state.repeatRollAfterReroll);
-  if (state.pendingEffectDamageResume && typeof state.pendingEffectDamageResume !== "object") state.pendingEffectDamageResume = undefined;
-  if (state.pendingRerollOpenEvent && typeof state.pendingRerollOpenEvent !== "object") state.pendingRerollOpenEvent = undefined;
-  state.nextCardCostReduction = state.nextCardCostReduction && typeof state.nextCardCostReduction === "object" ? state.nextCardCostReduction : {};
-  state.nextCardEmpowerReduction = state.nextCardEmpowerReduction && typeof state.nextCardEmpowerReduction === "object" ? state.nextCardEmpowerReduction : {};
-  state.nextCardEmpowerFree = state.nextCardEmpowerFree && typeof state.nextCardEmpowerFree === "object" ? state.nextCardEmpowerFree : {};
-  state.temporaryVictorDiscards = state.temporaryVictorDiscards && typeof state.temporaryVictorDiscards === "object" ? state.temporaryVictorDiscards : {};
-  for (const roll of Object.values(state.rolls)) {
-    const legacyResult = roll.result as RollOutcome["result"] | "miss" | "target-core" | "adjacent-core" | "double-core";
-    if (legacyResult === "miss") roll.result = "miss-closed";
-    else if (legacyResult === "target-core") roll.result = "intended-core";
-    else if (legacyResult === "adjacent-core") roll.result = "skew-left";
-    else if (legacyResult === "double-core") roll.result = "intended-core";
-    roll.deviationRoll = Number.isFinite(roll.deviationRoll) ? roll.deviationRoll : roll.accuracyRoll * 100;
-    roll.secondCoreRoll = Number.isFinite(roll.secondCoreRoll) ? roll.secondCoreRoll : roll.doubleRoll * 100;
-    roll.doubleCore = typeof roll.doubleCore === "boolean" ? roll.doubleCore : roll.cores.length > 1;
-    roll.path = Array.isArray(roll.path) ? roll.path : [];
-  }
-  state.log = Array.isArray(state.log) ? state.log : [];
-  return state;
-};
-
 const otherPlayer = (state: MatchState, playerId: string) => state.players.find((player) => player.id !== playerId)!;
 const playerById = (state: MatchState, playerId: string) => state.players.find((player) => player.id === playerId)!;
 export const syncRevealIsActive = (card: GameCard, now = Date.now()) => (
@@ -686,7 +614,6 @@ export const clearSyncReveals = (state: MatchState) => {
   for (const player of state.players) {
     for (const card of player.hand) {
       delete card.revealedToOpponentsUntil;
-      delete card.revealedToOpponents;
     }
   }
 };
@@ -758,12 +685,12 @@ const setPhase = (state: MatchState, phase: Phase, label: string, priority = sta
 export const createMatch = (code: string, format: "bo1" | "bo3", players: PlayerState[]): MatchState => {
   const startingPlayer = players[0]?.id ?? "";
   return {
-    id: uid(), code, format, version: 1, gameNumber: 1, turn: 0,
+    matchSchema: MATCH_STATE_SCHEMA, id: uid(), code, format, version: 1, gameNumber: 1, turn: 0,
     series: Object.fromEntries(players.map((player) => [player.id, 0])), phase: "lobby", stepLabel: "Players ready",
     players, startingPlayer, initialStartingPlayer: startingPlayer, startingPlayerRevealedAt: 0,
     priority: startingPlayer, placementTurn: 0, placements: [], selected: {}, targets: {}, rolls: {},
     coinFlipResults: {}, rerollOpenedByEffect: {}, rerollTargetByEffect: {}, rerollUsage: {}, rerollSequence: 0, repeatRollAfterReroll: false, nextCardCostReduction: {}, nextCardEmpowerReduction: {}, nextCardEmpowerFree: {}, temporaryVictorDiscards: {},
-    powerBoost: {}, damageBoost: {}, frostStrike: {}, doubleStrike: {}, shadowStrike: {}, passes: [], batch: [], victorByDamage: false,
+    passes: [], batch: [], victorByDamage: false,
     pendingDamage: 0, pendingLoser: "", damageOrigin: "", teamAttack: false, pendingBrawlRetracts: [], delayedRetracts: [], copyNextAction: {}, brawlWinner: "", winner: "", resultReason: "",
     triggerOrders: [], collectedEventKeys: [], gameStartEventedGame: 0, informationEpoch: 0, priorityEpoch: 0,
     deadline: deadlineFor("lobby"),
@@ -771,21 +698,41 @@ export const createMatch = (code: string, format: "bo1" | "bo3", players: Player
   };
 };
 
+const flipCoin = (): CoinFlipResult => secureRandomInt(2) === 0 ? "heads" : "tails";
+
+function startOpeningCoinFlip(state: MatchState, result: CoinFlipResult) {
+  const [heads, tails] = state.players;
+  const sides = { heads: heads.id, tails: tails.id };
+  const createdAt = Date.now();
+  const resolveAt = createdAt + 2_500;
+  const firstPlacer = sides[result];
+
+  state.startingPlayerCoinFlip = {
+    id: `${state.id}:opening-coin:${state.gameNumber}`,
+    result,
+    sides,
+    createdAt,
+    resolveAt,
+  };
+  state.initialStartingPlayer = firstPlacer;
+  state.startingPlayer = firstPlacer;
+  state.startingPlayerRevealedAt = resolveAt;
+  setPhase(state, "startingPlayer", "Coin flip for first BakuCore placement", firstPlacer);
+  state.deadline = resolveAt + 30_000;
+  state.informationEpoch += 1;
+  entry(state, "random", `Opening coin flip (starting-player selection): ${result}. ${playerById(state, firstPlacer).name} places the first BakuCore.`);
+}
+
 export const setReady = (input: MatchState, playerId: string) => {
   const state = cloneMatch(input); const player = playerById(state, playerId);
   if (!player || state.phase !== "lobby") throw new Error("Ready is not legal now.");
-  if (player.bakugan.length !== 3 || player.cores.length !== 6 || player.deckCards.length !== 35 || player.hand.length !== 5) throw new Error("Lock a legal 40-card deck, three Bakugan, and six matching BakuCores.");
+  const ranked = (state as MatchState & {ranked?:{deckSize?:number}}).ranked;
+  const expectedSize = ranked ? ranked.deckSize ?? 50 : 40;
+  const expectedHand = Math.min(5, expectedSize);
+  if (player.bakugan.length !== 3 || player.cores.length !== 6 || player.deckCards.length !== expectedSize - expectedHand || player.hand.length !== expectedHand) throw new Error(`Lock a legal ${expectedSize}-card deck, three Bakugan, and six matching BakuCores.`);
   player.ready = true; player.lastSeen = Date.now(); entry(state, "system", `${player.name} locked a legal deck.`);
   if (state.players.length === 2 && state.players.every((candidate) => candidate.ready)) {
-    const selected = state.players[secureRandomInt(state.players.length)];
-    state.initialStartingPlayer = selected.id;
-    state.startingPlayer = selected.id;
-    state.priority = selected.id;
-    state.startingPlayerRevealedAt = Date.now() + 2_500;
-    setPhase(state, "startingPlayer", "Selecting the first BakuCore player", selected.id);
-    state.deadline = state.startingPlayerRevealedAt + 30_000;
-    state.informationEpoch += 1;
-    entry(state, "random", `Server starting-player selection: ${selected.name} will place the first BakuCore.`);
+    startOpeningCoinFlip(state, flipCoin());
   }
   return withVersion(state);
 };
@@ -794,8 +741,9 @@ export const beginCorePlacement = (input: MatchState, now = Date.now()) => {
   const state = cloneMatch(input);
   if (state.phase !== "startingPlayer") throw new Error("Starting-player selection is not active.");
   if (now < state.startingPlayerRevealedAt) throw new Error("The starting-player reveal animation is still running.");
+  state.startingPlayerCoinFlip = undefined;
   setPhase(state, "placement", "BakuCore placement 1 / 12", state.initialStartingPlayer);
-  entry(state, "game", `${playerById(state, state.initialStartingPlayer).name} won the server selection and places the first BakuCore in the centre.`);
+  entry(state, "game", `${playerById(state, state.initialStartingPlayer).name} places the first BakuCore in the centre.`);
   return withVersion(state);
 };
 
@@ -828,12 +776,14 @@ export const placeCore = (input: MatchState, playerId: string, coreId: string, c
 
 const beginTurn = (state: MatchState) => {
   state.turn += 1; state.startingPlayer = state.brawlWinner || state.startingPlayer; state.priority = state.startingPlayer;
-  ensureRulesState(state).delayedCardTriggers = [];
-  ensureRulesState(state).scheduledActions = [];
-  state.selected = {}; state.targets = {}; state.rolls = {}; state.pendingReroll = undefined; state.pendingCoinFlip = undefined; state.coinFlipResults = {}; state.pendingEffectDamageResume = undefined; state.pendingRerollOpenEvent = undefined; state.rerollOpenedByEffect = {}; state.rerollTargetByEffect = {}; state.rerollUsage = {}; state.rerollSequence = 0; state.repeatRollAfterReroll = false; state.nextCardCostReduction = {}; state.nextCardEmpowerReduction = {}; state.nextCardEmpowerFree = {}; state.temporaryVictorDiscards = {}; state.powerBoost = {}; state.damageBoost = {}; state.frostStrike = {};
+  const rules = ensureRulesState(state);
+  rules.delayedCardTriggers = [];
+  rules.scheduledActions = [];
+  rules.modifiers = rules.modifiers.filter(modifier => modifier.duration !== "turn");
+  state.selected = {}; state.targets = {}; state.rolls = {}; state.pendingReroll = undefined; state.pendingCoinFlip = undefined; state.coinFlipResults = {}; state.pendingEffectDamageResume = undefined; state.pendingRerollOpenEvent = undefined; state.rerollOpenedByEffect = {}; state.rerollTargetByEffect = {}; state.rerollUsage = {}; state.rerollSequence = 0; state.repeatRollAfterReroll = false; state.nextCardCostReduction = {}; state.nextCardEmpowerReduction = {}; state.nextCardEmpowerFree = {}; state.temporaryVictorDiscards = {};
   ensureRulesState(state).ignoreArmorRating = {};
   ensureRulesState(state).armorDamageReducedThisTurn = {};
-  state.doubleStrike = {}; state.shadowStrike = {}; state.batch = []; state.victorByDamage = false; state.pendingDamage = 0;
+  state.batch = []; state.victorByDamage = false; state.pendingDamage = 0;
   state.pendingLoser = ""; state.damageOrigin = ""; state.revealedFlip = undefined; state.teamAttack = false; state.pendingBrawlRetracts = []; state.delayedRetracts = []; state.winner = "";
   state.collectedEventKeys = [];
   for (const player of state.players) {
@@ -986,6 +936,7 @@ const performRolls = (state: MatchState) => {
   state.undoWindow = undefined;
   const openedPlayerIds: string[] = [];
   for (const roll of outcomes) {
+    captureRollCoreTypes(state,roll);
     state.rolls[roll.playerId] = roll;
     const player = playerById(state, roll.playerId);
     const bakugan = player.bakugan.find((candidate) => candidate.id === roll.bakuganId)!;
@@ -1012,6 +963,10 @@ const performRolls = (state: MatchState) => {
     playerIds: openedPlayerIds,
   });
 };
+function captureRollCoreTypes(state:MatchState,roll:RollOutcome){
+  const types=roll.cores.map(cell=>state.placements.find(p=>p.cell===cell)?.core.type);
+  if(types.every((type):type is CoreType=>Boolean(type)))roll.capturedCoreTypes=types;
+}
 export const targetCore = (input: MatchState, playerId: string, cell: string) => {
   const state = cloneMatch(input);
   if (state.phase !== "target" || !state.placements.some((placement) => placement.cell === cell && !placement.attachedTo)) throw new Error("Choose an available Core in the Hide Matrix.");
@@ -1258,6 +1213,7 @@ export function confirmReroll(
   state.rerollSequence += 1;
   outcome.rerollSequence = state.rerollSequence;
   outcome.rerollSource = pending.sourceName;
+  captureRollCoreTypes(state,outcome);
   state.rolls[playerId] = outcome;
   const opened = outcome.result !== "miss-closed";
   bakugan.open = opened;
@@ -1336,7 +1292,7 @@ const conditionActive = (state: MatchState, player: PlayerState, text: string, c
   );
   if (/damage rating\] becomes 10 or greater/i.test(text)) {
     const bakugan = chooseBakugan(state, player.id, choices);
-    return Boolean(bakugan && (topCard(bakugan).damage ?? bakugan.damage) + (state.damageBoost[bakugan.id] ?? 0) >= 10);
+    return Boolean(bakugan && (topCard(bakugan).damage ?? bakugan.damage) + temporaryAmount(state, bakugan.id, "damage") >= 10);
   }
   const controlledHero = text.match(/if you control ([^,.]+)/i)?.[1]?.trim().toLowerCase();
   if (controlledHero) return player.heroes.some((hero) => hero.name.toLowerCase() === controlledHero);
@@ -1373,6 +1329,7 @@ export const cardChoiceSpec = (_state: MatchState, _playerId: string, card: Game
     handCardIds: "multiHand",
     orderedCardIds: "deckOrder",
     deckCardId: "deckCard",
+    deckCardIds: "deckCard",
     xValue: "xValue",
     mode: "mode",
     paymentMode: "mode",
@@ -1403,6 +1360,10 @@ const stageSimultaneousTriggers = (state: MatchState, event: string, triggers: P
     };
   }).filter((request) => request.triggers.length);
   state.triggerOrders.push(...requests);
+  traceEngine(() => ({
+    kind: "trigger", label: "Triggers queued",
+    detail: { event, requests: requests.map(({ controllerId, triggerIds, orderedIds }) => ({ controllerId, triggerIds, orderedIds })) },
+  }), "trigger");
   if (state.triggerOrders.some((request) => !request.orderedIds)) {
     state.stepLabel = `${event} • Order simultaneous triggers`;
     state.priority = state.triggerOrders.find((request) => !request.orderedIds)!.controllerId;
@@ -1546,7 +1507,7 @@ function removePlaySourceCard(state: MatchState, request: PendingCardPlay) {
   else if (request.sourceZone === "deck") {
     owner.deckCards = owner.deckCards.filter((candidate) => candidate.id !== card.id);
     syncDeck(owner);
-    delete owner.revealedDeckCardId;
+    delete owner.revealedDeckCardId;delete owner.revealedDeckCardIds;
   } else {
     owner.discard = owner.discard.filter((candidate) => candidate.id !== card.id);
     if (request.sourceZone === "damage-reveal") state.revealedFlip = undefined;
@@ -1568,9 +1529,7 @@ function validateCardPlayRequest(state: MatchState, request: PendingCardPlay, ch
     if (!["preRoll", "power", "victor", "postDamage", "endPlay"].includes(state.phase) || state.priority !== request.controllerId) {
       throw new Error("You do not have priority in a card-play window.");
     }
-    if (request.sourceZone !== "hand" || request.sourceOwnerId !== request.controllerId) {
-      throw new Error("An ordinary priority play must begin in your hand.");
-    }
+    if(request.sourceOwnerId!==request.controllerId||!(request.sourceZone==="hand"||request.sourceZone==="discard"&&ruleDefinitionForCard(card).play.sourceZones.includes("discard"))){throw Error("This card cannot be played from that zone.");}
     if (card.type === "Flip" || card.type === "Flip Hero") throw new Error("Flip cards are played only when revealed by damage.");
   }
   if (request.origin === "damage") {
@@ -1777,6 +1736,7 @@ function commitCardPlayMutable(state: MatchState, request: PendingCardPlay) {
   });
   batchObject.valueSnapshots = structuredClone(request.valueSnapshots ?? {});
   state.batch.push(batchObject);
+  batchObject.previewTargets = selectedInteractionTargets(state, choices, played.type === "Evo");
   state.passes = [];
   if (played.type === "Action") {
     if ((state.copyNextAction[request.controllerId] ?? 0) > 0) {
@@ -1809,7 +1769,7 @@ function commitCardPlayMutable(state: MatchState, request: PendingCardPlay) {
   }
 
   const freeWording = mode.freeBase ? " after its base Energy cost became free" : "";
-  entry(state, "game", `${controller.name} added ${played.name} to the batch for ${payment.calculatedCost} Energy${freeWording}.`, played, "played", request.controllerId);
+  entry(state, "game", `${controller.name} added ${played.name} to the batch for ${payment.calculatedCost} Energy${freeWording}.`, played, "played", request.controllerId, effectInteraction(state,batchObject,"pending"));
 
   if (request.origin === "priority") {
     state.undoWindow = {
@@ -1903,8 +1863,9 @@ function finishNestedCardPlayContinuation(state: MatchState, request: PendingCar
   if (request.origin !== "effect" || !request.parentEffectId) return;
   const parent = state.batch.find((candidate) => candidate.id === request.parentEffectId);
   if (!parent) return;
-  parent.instructionIndex = request.parentNextInstructionIndex ?? parent.instructionIndex ?? 0;
-  if (isRuleObject(parent)) parent.cursor.instructionIndex = parent.instructionIndex;
+  const nextInstructionIndex = request.parentNextInstructionIndex ?? (isRuleObject(parent) ? parent.cursor.instructionIndex : parent.instructionIndex ?? 0);
+  parent.instructionIndex = nextInstructionIndex;
+  if (isRuleObject(parent)) parent.cursor.instructionIndex = nextInstructionIndex;
   state.priority = request.resumePriority ?? state.startingPlayer;
   state.deadline = request.resumeDeadline ?? deadlineFor(state.phase);
   state.stepLabel = request.resumeStepLabel ?? state.stepLabel;
@@ -1943,8 +1904,9 @@ export const skipPendingEffectPlay = (input: MatchState, playerId: string) => {
   state.stepLabel = opportunity.resumeStepLabel;
   const parent = state.batch.find((candidate) => candidate.id === opportunity.parentEffectId);
   if (parent) {
-    parent.instructionIndex = opportunity.instructionIndex + 1;
-    if (isRuleObject(parent)) parent.cursor.instructionIndex = parent.instructionIndex;
+    const nextInstructionIndex = opportunity.instructionIndex + 1;
+    parent.instructionIndex = nextInstructionIndex;
+    if (isRuleObject(parent)) parent.cursor.instructionIndex = nextInstructionIndex;
     const completed = resolvePendingEffect(state, parent);
     if (completed) {
       state.batch = state.batch.filter((candidate) => candidate.id !== parent.id);
@@ -1986,6 +1948,7 @@ function effectOriginCardPlayRequest(
     throw new Error("That card is not legal for the pending effect play.");
   }
   const childChoices = { ...choices };
+  if (opportunity.requiredBakuganId) childChoices.targetBakuganId = opportunity.requiredBakuganId;
   if (card.type === "Evo" && !childChoices.targetBakuganId && !childChoices.sourceBakuganId) {
     const definition = ruleDefinitionForCard(card);
     const owner = playerById(state, playerId);
@@ -2034,12 +1997,12 @@ export const prepareCardPlay = (
     return withVersion(state);
   }
   const player = playerById(state, playerId);
-  const card = player.hand.find((candidate) => candidate.id === cardId);
-  if (!card) throw new Error("That card is not in your hand.");
+  const card = player.hand.find(candidate=>candidate.id===cardId)??player.discard.find(candidate=>candidate.id===cardId&&ruleDefinitionForCard(candidate).play.sourceZones.includes("discard"));
+  if(!card)throw Error("That card is not available to play.");
   const request: PendingCardPlay = {
     controllerId: playerId,
     cardId,
-    sourceZone: "hand",
+    sourceZone: player.hand.some(c=>c.id===cardId)?"hand":"discard",
     sourceOwnerId: playerId,
     cardOwnerId: playerId,
     origin: "priority",
@@ -2106,7 +2069,6 @@ export const submitCardChoice = (input: MatchState, playerId: string, choices: C
     const revealed = playerById(state, pending.controllerId).hand.find((card) => card.id === submittedSyncCardId);
     if (revealed) {
       revealed.revealedToOpponentsUntil = Date.now() + SYNC_REVEAL_DURATION_MS;
-      delete revealed.revealedToOpponents;
       entry(state, "game", `${playerById(state, pending.controllerId).name} revealed ${revealed.name} from hand for Sync.`);
       revealTriggers = syncCauseCard ? emitHandRevealEvents(
         state,
@@ -2301,7 +2263,7 @@ export const playCard = (input: MatchState, playerId: string, cardId: string, ch
   const request: PendingCardPlay = {
     controllerId: playerId,
     cardId,
-    sourceZone: "hand",
+    sourceZone:playerById(state,playerId).hand.some(c=>c.id===cardId)?"hand":"discard",
     sourceOwnerId: playerId,
     cardOwnerId: playerId,
     origin: "priority",
@@ -2729,45 +2691,9 @@ function returnSelfCardToHand(state: MatchState, owner: PlayerState, card: GameC
   // fallback instead of manufacturing a duplicate.
   returned ??= card;
   delete returned.revealedToOpponentsUntil;
-  delete returned.revealedToOpponents;
   owner.hand.push(returned);
   entry(state, "game", `${returned.displayName || returned.name} returned to ${owner.name}'s hand.`, returned, "effect", owner.id);
   return true;
-}
-
-function recordTemporaryCardStatModifier(
-  state: MatchState,
-  pending: PendingEffect,
-  action: Extract<RuleAction, { kind: "modify-stat" }>,
-  targetBakuganId: string,
-  amount: number,
-  instructionIndex: number,
-  actionIndex: number,
-) {
-  const rules = ensureRulesState(state);
-  const id = `${pending.id}:legacy-mirror:${instructionIndex}:${actionIndex}:${targetBakuganId}:${action.stat}`;
-  const base = {
-    id,
-    source: {
-      kind: "card" as const,
-      instanceId: pending.sourceId ?? pending.card.id,
-      catalogId: pending.card.catalogId as RulesCardId,
-    },
-    controllerId: pending.controllerId,
-    target: "chosen-bakugan" as const,
-    targetBakuganId,
-    amount,
-    layer: "temporary" as const,
-    duration: "turn" as const,
-    condition: action.condition,
-    createdTurn: state.turn,
-    sourceCategory: "card" as const,
-  };
-  const modifier: ContinuousModifier = action.stat === "frost"
-    ? { ...base, keyword: "FrostStrike" }
-    : { ...base, stat: action.stat };
-  rules.modifiers = rules.modifiers.filter((candidate) => candidate.id !== id);
-  rules.modifiers.push(modifier);
 }
 
 const executeRuleAction = (
@@ -2931,7 +2857,7 @@ const executeRuleAction = (
       return;
     case "coin-flip": {
       const now = Date.now();
-      const result: CoinFlipResult = secureRandomInt(2) === 0 ? "heads" : "tails";
+      const result = flipCoin();
       state.coinFlipResults[pending.id] = result;
       pending.instructionIndex = instructionIndex + 1;
       if (isRuleObject(pending)) pending.cursor.instructionIndex = instructionIndex + 1;
@@ -2952,7 +2878,7 @@ const executeRuleAction = (
       state.deadline = now + 35_000;
       state.informationEpoch += 1;
       state.undoWindow = undefined;
-      entry(state, "random", `${player.name}: ${card.displayName || card.name} coin flip → ${result}.`, card, "effect", controllerId);
+      entry(state, "random", `${player.name}: ${card.displayName || card.name} coin flip → ${result}.`, card, "effect", controllerId, effectInteraction(state,pending,"pending"));
       throw new CoinFlipResolutionSuspended();
     }
     case "reroll": {
@@ -3019,14 +2945,8 @@ const executeRuleAction = (
           : action.scope === "all-bakugan" ? allBakugan
             : selectedTarget ? [selectedTarget] : [];
       for (const selected of targets) {
-        // Keep the legacy aggregate maps for snapshot/UI compatibility, but
-        // also retain each card modifier as an independently filterable rules
-        // object. The modifier evaluator subtracts these mirrored entries from
-        // the aggregate before applying them, so positive and negative effects
-        // never collapse into a single number for ShadowStrike.
-        if (action.stat === "power") state.powerBoost[selected.id] = (state.powerBoost[selected.id] ?? 0) + amount;
-        else if (action.stat === "damage") state.damageBoost[selected.id] = (state.damageBoost[selected.id] ?? 0) + amount;
-        else state.frostStrike[selected.id] = (state.frostStrike[selected.id] ?? 0) + amount;
+        const visibleTarget=publicBakuganCard(selected);
+        if(visibleTarget&&amount!==0)pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],[cardInteractionTarget(visibleTarget,choices.targetBakuganId===selected.id||choices.secondaryTargetBakuganId===selected.id?"target":"affected",amount>0?"increased":"decreased",`${amount>0?"+":""}${amount} ${action.stat==="power"?"B-Power":action.stat==="damage"?"Damage":"FrostStrike"}`)]);
         recordTemporaryCardStatModifier(
           state,
           pending,
@@ -3042,9 +2962,16 @@ const executeRuleAction = (
     case "grant-keyword":
       if (pending.kind === "card" && ["Hero", "Evo"].includes(card.type) && action.duration === "while-source-active") return;
       if (!target) return;
-      if (action.keyword === "DoubleStrike") state.doubleStrike[target.id] = true;
-      else if (action.keyword === "ShadowStrike") state.shadowStrike[target.id] = true;
-      else if (action.keyword === "FrostStrike") state.frostStrike[target.id] = (state.frostStrike[target.id] ?? 0) + resolveNumber(action.value ?? 1);
+      if (action.keyword === "DoubleStrike" || action.keyword === "ShadowStrike") {
+        const rules=ensureRulesState(state);
+        const id=`${pending.id}:keyword:${instructionIndex}:${actionIndex}:${target.id}:${action.keyword}`;
+        const modifier:ContinuousModifier={id,source:{kind:"card",instanceId:pending.sourceId??card.id,catalogId:card.catalogId as RulesCardId},controllerId,target:"chosen-bakugan",targetBakuganId:target.id,keyword:action.keyword,amount:1,layer:"temporary",duration:"turn",createdTurn:state.turn,sourceCategory:"card"};
+        rules.modifiers=rules.modifiers.filter(m=>m.id!==id);
+        rules.modifiers.push(modifier);
+      } else if (action.keyword === "FrostStrike") {
+        const amount=resolveNumber(action.value??1);
+        recordTemporaryCardStatModifier(state,pending,{kind:"modify-stat",stat:"frost",amount,duration:"turn"},target.id,amount,instructionIndex,actionIndex);
+      }
       else if (action.keyword === "Stop" && flipStopsDamage(state, card)) {
         state.pendingDamage = 0;
         state.revealedFlip = undefined;
@@ -3226,7 +3153,7 @@ const executeRuleAction = (
       const recipientIds = playerIdsForScope(state, action.playerScope ?? "controller", { controllerId, choices, chosenPlayerId: choices.targetPlayerId });
       for (const recipientId of recipientIds) {
         const recipient = playerById(state, recipientId);
-        const uncharged = new Set(activeUnchargedEnergyIds(recipient, state.turn));
+        const uncharged = new Set(activeUnchargedEnergyIds(recipient));
         const charged = recipient.energyZone.filter((energyCard) => !uncharged.has(energyCard.id));
         const amount = action.amount === "all"
 ? charged.length
@@ -3251,8 +3178,9 @@ preventChargeStepRecharge: action.preventChargeStepRecharge,
     case "set-stat":
       if (target) {
         const value = resolveNumber(action.value);
-        if (action.stat === "power") state.powerBoost[target.id] = value - (topCard(target).bPower ?? target.bPower);
-        else state.damageBoost[target.id] = value - (topCard(target).damage ?? target.damage);
+        const base = action.stat === "power" ? (topCard(target).bPower ?? target.bPower) : (topCard(target).damage ?? target.damage);
+        const delta = value - base - temporaryAmount(state, target.id, action.stat);
+        recordTemporaryCardStatModifier(state, pending, {kind:"modify-stat",stat:action.stat,amount:delta,duration:"turn"}, target.id, delta, instructionIndex, actionIndex);
       }
       return;
     case "set-rule":
@@ -3280,7 +3208,7 @@ return;
       for (let index = 0; index < amount; index += 1) {
         const damageCard = player.deckCards.shift();
         if (!damageCard) break;
-            player.hand.push({ ...damageCard, revealedToOpponentsUntil: undefined, revealedToOpponents: undefined });
+            player.hand.push({ ...damageCard, revealedToOpponentsUntil: undefined });
       }
       syncDeck(player);
       state.pendingDamage = 0;
@@ -3338,6 +3266,14 @@ case "swap-bakucore": {
 }
     case "move": {
       const actionAmount = Math.max(0, Math.floor(resolveNumber(action.amount)));
+      if(action.sourceZone==="discard"&&action.verb==="return"){
+        if(choices.confirmed===false)return;
+        const ids=new Set(choices.discardCardIds??[]);
+        const moved=player.discard.filter(c=>ids.has(c.id)&&(action.object!=="baku-gear"||c.type==="Baku-Gear")).slice(0,actionAmount);
+        if(moved.length!==ids.size)return;
+        player.discard=player.discard.filter(c=>!ids.has(c.id));player.hand.push(...moved);
+        for(const c of moved)entry(state,"game",player.name+" returned "+c.name+" to hand.");return;
+      }
       const destroyCount = (owner: PlayerState) => action.object === "hero"
         ? owner.heroes.length
         : action.object === "evo"
@@ -3484,7 +3420,7 @@ case "swap-bakucore": {
             const index = (bakugan.bakuGear ?? []).findIndex((gear) => gear.id === gearId);
             if (index < 0) continue;
             const [returned] = bakugan.bakuGear!.splice(index, 1);
-            owner.hand.push({ ...returned, revealedToOpponentsUntil: undefined, revealedToOpponents: undefined });
+            owner.hand.push({ ...returned, revealedToOpponentsUntil: undefined });
             break;
           }
         }
@@ -3528,7 +3464,7 @@ case "swap-bakucore": {
         } else if (!player.hand.some((candidate) => candidate.id === card.id)) {
           const owner = playerById(state, pending.cardOwnerId ?? controllerId);
           owner.discard = owner.discard.filter((candidate) => candidate.id !== card.id);
-          owner.hand.push({ ...card, revealedToOpponentsUntil: undefined, revealedToOpponents: undefined });
+          owner.hand.push({ ...card, revealedToOpponentsUntil: undefined });
         }
       } else if (action.verb === "shuffle" && action.object === "card") {
         const ids = choices.handCardIds ?? choices.discardCardIds ?? [];
@@ -3557,25 +3493,6 @@ case "swap-bakucore": {
       }
       return;
     }
-    case "compare-revealed-deck-costs": {
-      // Reveal both cards even if there is no eligible bonus. The top cards
-      // remain in their decks; revealTopDeckCard maintains public visibility.
-      const ownCard = revealTopDeckCard(state, player);
-      const opposingCard = revealTopDeckCard(state, opponent);
-      const ownCost = ownCard?.cost === "X" ? 0 : ownCard?.cost;
-      const opposingCost = opposingCard?.cost === "X" ? 0 : opposingCard?.cost;
-      const openedBakugan = player.bakugan.find((bakugan) => bakugan.id === choices.targetBakuganId);
-      const winsComparison = ownCost !== undefined && opposingCost !== undefined && ownCost > opposingCost;
-      recordResult({ amount: winsComparison ? action.bonus : 0 });
-      if (winsComparison && openedBakugan) {
-        state.powerBoost[openedBakugan.id] = (state.powerBoost[openedBakugan.id] ?? 0) + action.bonus;
-        recordTemporaryCardStatModifier(state, pending, {
-          kind: "modify-stat", stat: "power", amount: action.bonus, duration: "turn",
-        }, openedBakugan.id, action.bonus, instructionIndex, actionIndex);
-        entry(state, "game", `${card.displayName || card.name} granted ${openedBakugan.name} +${action.bonus} B-Power after winning the revealed-cost comparison.`);
-      }
-      return;
-    }
     case "reveal": {
       if (action.object === "bakucore") {
         const placement = state.placements.find((candidate) => candidate.cell === choices.coreCell && !candidate.attachedTo);
@@ -3585,9 +3502,10 @@ case "swap-bakucore": {
         }
       } else {
         const revealOwnerId = zoneOwnerIdsFor(state, action.sourceOwner ?? "controller", { controllerId, choices })[0] ?? controllerId;
-        const revealed = revealTopDeckCard(state, playerById(state, revealOwnerId));
+        const revealedCards = revealTopDeckCards(state, playerById(state, revealOwnerId), Math.max(0,Math.floor(resolveNumber(action.amount))));
+        const revealed=revealedCards[0];
         recordResult({
-          amount: revealed ? 1 : 0,
+          amount: revealedCards.length,
           ...(revealed ? { cardCost: revealed.cost === "X" ? 0 : revealed.cost } : {}),
         });
       }
@@ -3595,14 +3513,27 @@ case "swap-bakucore": {
     }
     case "reorder-deck": {
       const ids = choices.orderedCardIds ?? [];
-      const top = player.deckCards.slice(0, Math.max(0, Math.floor(resolveNumber(action.amount))));
+      const owner=playerById(state,zoneOwnerIdsFor(state,action.sourceOwner??"controller",{controllerId,choices})[0]??controllerId);
+      const top = owner.deckCards.slice(0, Math.max(0, Math.floor(resolveNumber(action.amount))));
       if (ids.length !== top.length || new Set(ids).size !== ids.length || ids.some((id) => !top.some((card) => card.id === id))) return;
       const byId = new Map(top.map((candidate) => [candidate.id, candidate]));
-      player.deckCards.splice(0, top.length, ...ids.map((id) => byId.get(id)!));
-      syncDeck(player);
+      const ordered=ids.map(id=>byId.get(id)!);
+      if(action.selectedDisposition){
+        const selectedIds=choices.deckCardIds??(choices.deckCardId?[choices.deckCardId]:[]);
+        if(new Set(selectedIds).size!==selectedIds.length||selectedIds.some(id=>!byId.has(id)))return;
+        const selected=new Set(selectedIds),taken=ordered.filter(c=>selected.has(c.id)),rest=ordered.filter(c=>!selected.has(c.id));
+        if(action.order==="random")shuffle(rest);
+        owner.deckCards.splice(0,top.length);
+        if(action.selectedDisposition==="hand"){
+          player.hand.push(...taken.map(c=>({...c,revealedToOpponentsUntil:undefined})));
+          for(const c of taken)entry(state,"game",player.name+" took "+c.name+" into hand.");
+        }else owner.deckCards.unshift(...taken);
+        if(action.destination==="bottom")owner.deckCards.push(...rest);else owner.deckCards.splice(action.selectedDisposition==="retain-for-play"?taken.length:0,0,...rest);
+      }else owner.deckCards.splice(0, top.length, ...ordered);
+      syncDeck(owner);
       state.informationEpoch += 1;
       state.undoWindow = undefined;
-      entry(state, "game", `${player.name} reordered the top ${top.length} cards of their deck.`);
+      entry(state, "game", `${player.name} reordered ${top.length} cards in ${owner.name}’s deck.`);
       return;
     }
     case "play": {
@@ -3632,6 +3563,7 @@ case "swap-bakucore": {
             excludedCardTypes: action.excludedCardTypes,
             factions: action.factions,
             cardMechanic: action.cardMechanic,
+            requiredBakuganId: action.onSourceBakugan ? choices.sourceBakuganId : undefined,
             cardName: action.cardName,
             maximumCost: action.maximumCost == null ? undefined : resolveNumber(action.maximumCost),
             resumePriority: state.priority,
@@ -3656,8 +3588,10 @@ case "swap-bakucore": {
       } else if (action.source === "discard") {
         const ownerId = zoneOwnerIdsFor(state, action.sourceOwner ?? "controller", { controllerId, choices })[0] ?? controllerId;
         const owner = playerById(state, ownerId);
-        const selectedId = choices.discardCardIds?.[0];
-        selected = owner.discard.find((candidate) => candidate.id === selectedId);
+        if(action.randomDiscard){
+          shuffle(owner.discard);selected=owner.discard[0];
+          if(selected){entry(state,"game",owner.name+" randomly revealed "+selected.name+" from the discard pile.");state.informationEpoch+=1;state.undoWindow=undefined;}
+        }else{const selectedId=choices.discardCardIds?.[0];selected=owner.discard.find(candidate=>candidate.id===selectedId);}
         sourceZone = "discard";
         sourceOwnerId = ownerId;
       } else if (action.source === "self") {
@@ -3670,13 +3604,15 @@ case "swap-bakucore": {
         selected = playerById(state, sourceOwnerId).hand.find((candidate) => candidate.id === card.id);
       } else {
         sourceZone = "deck";
-        const revealedId = player.revealedDeckCardId ?? choices.deckCardId;
-        selected = player.deckCards.find((candidate) => candidate.id === revealedId);
+        sourceOwnerId=zoneOwnerIdsFor(state,action.sourceOwner??"controller",{controllerId,choices})[0]??controllerId;
+        const owner=playerById(state,sourceOwnerId);
+        const revealedId=action.requiresDeckSelection?choices.deckCardId:choices.deckCardId??owner.revealedDeckCardId;
+        selected=owner.deckCards.find(candidate=>candidate.id===revealedId);
       }
       if (!selected || (action.cardType && !cardTypeMatches(selected.type, action.cardType))) return;
       if (action.excludedCardTypes?.some((type) => cardTypeMatches(selected.type, type))) return;
       if (action.factions?.length && !effectiveCardFactions(selected).some((faction) => action.factions!.includes(faction))) return;
-      if (action.cardMechanic && !selected.mechanics.some((mechanic) => mechanic.toLowerCase() === action.cardMechanic!.toLowerCase())) return;
+      if (action.cardMechanic && !cardHasMechanic(selected, action.cardMechanic)) return;
       if (action.cardName) {
         const normalize = (value: string) => value
           .replace(/[\[\]]/g, "")
@@ -3706,7 +3642,7 @@ case "swap-bakucore": {
         delete player.revealedDeckCardId;
         return;
       }
-      const childChoices: CardChoices = {};
+      const childChoices: CardChoices = action.onSourceBakugan ? {targetBakuganId: choices.sourceBakuganId} : {};
       if (selected.type === "Evo") {
         const definition = ruleDefinitionForCard(selected);
         const printedTarget = choices.sourceBakuganId ?? choices.targetBakuganId;
@@ -3796,6 +3732,10 @@ case "swap-bakucore": {
       if (index >= 0) {
         const [negated] = state.batch.splice(index, 1);
         if (isRuleObject(negated)) negateRuleObject(negated);
+        if(!negated.createdByEventId?.startsWith("game-start:")){
+          pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],[{...cardInteractionTarget(negated.card,"target","negated"),key:"effect:"+negated.id}]);
+          entry(state,"game",`${negated.card.displayName||negated.card.name} was negated.`,negated.card,"effect",negated.controllerId,effectInteraction(state,negated,"negated"));
+        }
         if (negated.kind === "card" && ["Action", "Flip", "Flip Hero", "Hero", "Baku-Gear", "Evo"].includes(negated.card.type)) {
           if (action.destination?.zone === "energy" && action.destination.player === "target-controller") {
             const destination = playerById(state, negated.controllerId);
@@ -3820,17 +3760,19 @@ case "swap-bakucore": {
     case "search": {
       const index = player.deckCards.findIndex((candidate) => (
         candidate.id === choices.deckCardId
-        && (!action.cardType || candidate.type === action.cardType)
+        && (!action.cardType || cardTypeMatches(candidate.type,action.cardType as CardType))
+        && (!action.minimumFactions||new Set(effectiveCardFactions(candidate)).size>=action.minimumFactions)
       ));
       if (index >= 0) {
         const [found] = player.deckCards.splice(index, 1);
-        player.hand.push({ ...found, revealedToOpponentsUntil: undefined, revealedToOpponents: undefined });
-        shuffle(player.deckCards);
-        syncDeck(player);
-        state.informationEpoch += 1;
-        state.undoWindow = undefined;
+        player.hand.push({ ...found, revealedToOpponentsUntil: undefined });
         entry(state, "game", `${player.name} searched, revealed ${found.name}, put it into hand, then shuffled.`);
       }
+      shuffle(player.deckCards);
+      syncDeck(player);
+      state.informationEpoch += 1;
+      state.undoWindow = undefined;
+      if(index<0)entry(state,"game",player.name+" shuffled their deck.");
       return;
     }
     case "copy": {
@@ -3911,20 +3853,39 @@ case "swap-bakucore": {
       }
       return;
     }
-    case "rules-text": {
-      const setPower = text.match(/\[B\] becomes (\d+)/i);
-      if (target && setPower) state.powerBoost[target.id] = Number(setPower[1]) - (topCard(target).bPower ?? target.bPower);
-      if (/victor is decided by highest \[damage rating\]/i.test(text)) state.victorByDamage = true;
-      if (/retract your Bakugan at the end of the turn/i.test(text) && target) state.delayedRetracts.push(target.id);
-      if (/return this to (?:your )?hand|put this into your hand/i.test(text)) player.hand.push({ ...card, revealedToOpponentsUntil: undefined, revealedToOpponents: undefined });
-      else if (/bottom of your deck/i.test(text)) {
-        player.deckCards.push(card);
-        syncDeck(player);
-      }
-      return;
-    }
+
   }
 };
+
+/** Record observations at the action boundary, not by comparing unrelated commands.
+ * Only actual destruction of previously public permanents gets a red X. */
+function executeTrackedRuleAction(state:MatchState,pending:PendingEffect,instruction:RuleInstruction,action:RuleAction,instructionIndex:number,actionIndex:number){
+  const choices=instructionChoices(pending,instructionIndex);
+  pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],selectedInteractionTargets(state,choices,pending.card.type==="Evo"));
+  const destroying=action.kind==="move"&&action.verb==="destroy";
+  const before=destroying?publicPermanentCards(state):[];
+  const energyBefore=destroying?new Set(state.players.flatMap(p=>p.energyZone.map(c=>c.id))):null;
+  const coreBefore=(action.kind==="move"||action.kind==="swap-bakucore")?state.placements.filter(p=>p.attachedTo||p.revealed).map(p=>({cell:p.cell,attachedTo:p.attachedTo,core:structuredClone(p.core)})):[];
+  const discardedBefore=action.kind==="discard"?new Set(state.players.flatMap(p=>p.discard.map(c=>c.id))):null;
+  executeRuleAction(state,pending,instruction,action,instructionIndex,actionIndex);
+  if(before.length){
+    const remaining=new Set(publicPermanentCards(state).map(c=>c.id));
+    const discarded=new Set(state.players.flatMap(p=>p.discard.map(c=>c.id)));
+    pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],before.filter(c=>!remaining.has(c.id)&&discarded.has(c.id)).map(c=>cardInteractionTarget(c,"affected","destroyed")));
+  }
+  if(energyBefore){
+    const revealed=state.players.flatMap(p=>p.discard).filter(c=>energyBefore.has(c.id));
+    pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],revealed.map(c=>cardInteractionTarget(c,"affected","destroyed")));
+  }
+  if(discardedBefore){
+    const now=state.players.flatMap(p=>p.discard).filter(c=>!discardedBefore.has(c.id));
+    pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],now.map(c=>cardInteractionTarget(c,"affected","discarded")));
+  }
+  for(const old of coreBefore){
+    const next=state.placements.find(p=>p.cell===old.cell);
+    if(old.attachedTo!==next?.attachedTo)pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],[coreInteractionTarget(old.core,"affected",next?.attachedTo?"attached":"removed")]);
+  }
+}
 
 /** Execute and consume deterministic effects promised for the end of an attack. */
 export function completeScheduledAttackActions(state: MatchState) {
@@ -3958,7 +3919,7 @@ export function completeScheduledAttackActions(state: MatchState) {
       sourceId: scheduled.sourceId,
     });
     for (const [index, effect] of scheduled.effects.entries()) {
-      executeRuleAction(state, object, instruction, effect, 0, index);
+      executeTrackedRuleAction(state, object, instruction, effect, 0, index);
     }
   }
 }
@@ -3999,35 +3960,25 @@ function instructionOffersRevealedDeckPlay(instruction: RuleInstruction) {
   ));
 }
 
-function revealTopDeckCard(state: MatchState, player: PlayerState) {
-  const revealed = player.deckCards[0];
-  if (!revealed || player.revealedDeckCardId === revealed.id) return revealed;
-  player.revealedDeckCardId = revealed.id;
-  state.informationEpoch += 1;
-  state.undoWindow = undefined;
-  entry(state, "game", `${player.name} revealed ${revealed.name} from the top of their deck.`);
-  return revealed;
+function revealTopDeckCards(state:MatchState,owner:PlayerState,count:number){
+  const cards=owner.deckCards.slice(0,count);
+  const known=new Set(owner.revealedDeckCardIds??(owner.revealedDeckCardId?[owner.revealedDeckCardId]:[]));
+  const newlyRevealed=cards.filter(c=>!known.has(c.id));
+  owner.revealedDeckCardIds=cards.map(c=>c.id);
+  owner.revealedDeckCardId=cards[0]?.id;
+  if(newlyRevealed.length){state.informationEpoch+=1;state.undoWindow=undefined;for(const c of newlyRevealed)entry(state,"game",owner.name+" revealed "+c.name+" from the top of their deck.");}
+  return cards;
 }
 
-function stageMandatoryDeckReveal(
-  state: MatchState,
-  pending: PendingEffect,
-  instruction: RuleInstruction,
-  schema: ReturnType<typeof buildChoiceSchema>,
-) {
-  const publicReveal = schema.fields.some((field) => (
-    field.kind === "deck-order"
-    && field.visibility === "public"
-    && /^Reveal the top \d+ cards?$/i.test(field.label)
-  ));
-  if (!publicReveal || !/reveal the top card of your deck/i.test(instruction.sourceText)) return;
-  const revealed = revealTopDeckCard(state, playerById(state, pending.controllerId));
-  if (
-    (revealed?.type !== "Flip" && revealed?.type !== "Flip Hero")
-    || !instructionOffersRevealedDeckPlay(instruction)
-  ) return;
-  const confirmation = schema.fields.find((field) => field.id === "confirmed");
-  if (confirmation) confirmation.options = confirmation.options.filter((option) => option.id === "no");
+function stageMandatoryDeckReveal(state:MatchState,pending:PendingEffect,instruction:RuleInstruction,schema:ReturnType<typeof buildChoiceSchema>){
+  const field=schema.fields.find(f=>f.kind==="deck-order"&&f.visibility==="public"&&(f.deckScope?.kind==="top"||f.requestedWindowSize));
+  if(!field)return;
+  const ownerId=field.options[0]?.ownerId??pending.controllerId;
+  const cards=revealTopDeckCards(state,playerById(state,ownerId),field.deckScope?.kind==="top"?field.deckScope.count:field.requestedWindowSize??1);
+  const revealed=cards[0];
+  if(cards.length!==1||(revealed?.type!=="Flip"&&revealed?.type!=="Flip Hero")||!instructionOffersRevealedDeckPlay(instruction))return;
+  const confirmation=schema.fields.find(f=>f.id==="confirmed");
+  if(confirmation)confirmation.options=confirmation.options.filter(o=>o.id==="no");
 }
 
 function captureResolvedInstructionValues(
@@ -4054,6 +4005,13 @@ function stageResolutionInstructionChoice(
   instructionIndex: number,
   stopWhenEmpty?: keyof CardChoices,
 ): "continue" | "suspend" | "skip" {
+  const skip = (reason: string) => {
+    traceEngine(() => ({
+      kind: "choice", label: pending.card.displayName || pending.card.name, outcome: "skipped",
+      detail: { effectId: pending.id, instructionId: instruction.id, instructionIndex, reason },
+    }));
+    return "skip" as const;
+  };
   const existing = pending.resolvedChoices?.[String(instructionIndex)];
   const partialSync = Boolean(existing?.syncCardId && instruction.choices.some((choice) => choice.id === "syncCardId"));
   const optionalCoreAttachment = instruction.choices.some((choice) => choice.id === "confirmed")
@@ -4063,7 +4021,7 @@ function stageResolutionInstructionChoice(
     && instruction.choices.some((choice) => choice.timing === "resolve" && existing[choice.id] == null);
   if (existing && !partialSync && !partialCoreAttachment) {
     captureResolvedInstructionValues(state, pending, instruction, instructionIndex);
-    return existing.confirmed === false ? "skip" : "continue";
+    return existing.confirmed === false ? skip("Controller declined") : "continue";
   }
   if (!instruction.effects.some(ruleActionIsExecutable)) {
     captureResolvedInstructionValues(state, pending, instruction, instructionIndex);
@@ -4132,7 +4090,7 @@ function stageResolutionInstructionChoice(
     return "continue";
   }
   stageMandatoryDeckReveal(state, pending, instruction, schema);
-  const topDeckSelection = schema.fields.find((field) => field.id === "deckCardId");
+  const topDeckSelection = schema.fields.find((field) => field.kind==="deck-card");
   if (
     schema.fields.some((field) => field.kind === "deck-order" && field.requestedWindowSize)
     && topDeckSelection
@@ -4148,16 +4106,17 @@ function stageResolutionInstructionChoice(
   ));
   if (emptyTopDeckWindow) {
     entry(state, "game", `${pending.card.name}: there were no cards to inspect, so the clause did nothing.`);
-    return "skip";
+    return skip("No cards in the inspection window");
   }
   const repeatField = stopWhenEmpty
     ? schema.fields.find((field) => field.id === stopWhenEmpty)
     : undefined;
-  if (repeatField && repeatField.options.length === 0) return "skip";
-  const selectionField = instruction.condition.kind === "selection-made"
-    ? schema.fields.find((field) => field.id === instruction.condition.choiceId)
+  if (repeatField && repeatField.options.length === 0) return skip("No repeat selections available");
+  const selectionCondition = instruction.condition;
+  const selectionField = selectionCondition.kind === "selection-made"
+    ? schema.fields.find((field) => field.id === selectionCondition.choiceId)
     : undefined;
-  if (selectionField && selectionField.options.length === 0) return "skip";
+  if (selectionField && selectionField.options.length === 0) return skip("No selections available for the condition");
   // A replacement-style Sync instruction can contain a non-Sync fallback
   // branch (for example Aquofreeze Beam's base +200 B). If the optional Sync
   // reveal has no legal cards, that means Sync was not used; continue so the
@@ -4167,12 +4126,12 @@ function stageResolutionInstructionChoice(
     captureResolvedInstructionValues(state, pending, instruction, instructionIndex);
     return "continue";
   }
-  if (schema.fields.every((field) => field.maximum === 0 && field.options.length === 0)) return "skip";
+  if (schema.fields.every((field) => field.maximum === 0 && field.options.length === 0)) return skip("No targets available");
   if (!schemaHasLegalCompletion(schema)) {
     entry(state, "game", `${pending.card.name}: the clause had no legal choice and did nothing.`);
-    return "skip";
+    return skip("Choice has no legal completion");
   }
-  const handViewer = schema.fields.find((field) => field.viewerOnly);
+  const handViewer = schema.fields.find((field) => field.viewerOnly&&field.kind==="hand-cards");
   if (handViewer) {
     const revealedIds = new Set(handViewer.options.map((option) => option.id));
     const revealedCards = state.players.flatMap((owner) => owner.hand)
@@ -4218,6 +4177,12 @@ function resolvePendingEffect(state: MatchState, pending: PendingEffect) {
   let result: ReturnType<typeof executeRuleProgram>;
   try {
     result = executeRuleProgram(program, {
+      traceSource: {
+        cardId: pending.card.id,
+        card: pending.card.displayName || pending.card.name,
+        effectId: pending.id,
+        abilityId: isRuleObject(pending) ? pending.abilityId : undefined,
+      },
       conditionIsActive: (instruction, instructionIndex) => {
         if (isRuleObject(pending)) {
           pending.valueSnapshots = captureRuleConditionValues(state, instruction.condition, "resolve", {
@@ -4239,7 +4204,7 @@ function resolvePendingEffect(state: MatchState, pending: PendingEffect) {
         return stageResolutionInstructionChoice(state, pending, instruction, instructionIndex);
       },
       execute: (action, instruction, cursor) => {
-        executeRuleAction(state, pending, instruction, action, cursor.instructionIndex, cursor.effectIndex);
+        executeTrackedRuleAction(state, pending, instruction, action, cursor.instructionIndex, cursor.effectIndex);
         pending.instructionIndex = cursor.instructionIndex;
       },
       afterInstruction: (instruction, instructionIndex) => {
@@ -4363,7 +4328,7 @@ function resolvePendingEffect(state: MatchState, pending: PendingEffect) {
     cardOwner.discard.push(pending.card);
   }
   for (const owner of state.players) {
-    if (owner.id === player.id || choices.orderedCardIds?.includes(owner.revealedDeckCardId ?? "")) delete owner.revealedDeckCardId;
+    if (owner.id === player.id || choices.orderedCardIds?.includes(owner.revealedDeckCardId ?? "")){delete owner.revealedDeckCardId;delete owner.revealedDeckCardIds;}
   }
   if (isRuleObject(pending)) completeRuleObject(pending);
   // Completion and removal are one transaction. Self-moving effects such as
@@ -4372,7 +4337,15 @@ function resolvePendingEffect(state: MatchState, pending: PendingEffect) {
   state.batch = state.batch.filter((candidate) => candidate.id !== pending.id);
   delete state.coinFlipResults[pending.id];
   if (!pending.alternateWin) stageDragonoidMaximusWinEffect(state);
-  entry(state, "game", `${pending.card.name} finished resolving its typed rule program.`, pending.card, "effect", pending.controllerId);
+  const interaction=effectInteraction(state,pending,"resolved");
+  if(interaction)entry(state, "game", `${pending.card.name} finished resolving its typed rule program.`, pending.card, "effect", pending.controllerId,interaction);
+  else entry(state,"game","Start-of-game effect resolved.");
+  traceEngine(() => ({
+    kind: "effect",
+    label: pending.card.displayName || pending.card.name,
+    outcome: "completed",
+    detail: { effectId: pending.id, cardId: pending.card.id, controllerId: pending.controllerId },
+  }), "effect");
   return true;
 }
 
@@ -4560,7 +4533,7 @@ const declareVictor = (state: MatchState) => {
   if (participants.length === 2) {
     const values = participants.map((player) => state.victorByDamage ? totalDamage(state, player.id) : totalPower(state, player.id));
     winnerId = values[0] === values[1] ? tieBreak(state) : participants[values[0] > values[1] ? 0 : 1].id;
-    if (!winnerId) { state.phase = "result"; state.resultReason = "Simultaneous empty-deck tie-break"; state.winner = ""; return; }
+    if (!winnerId) { state.phase = "result"; state.resultReason = "Simultaneous empty-deck tie-break"; state.winner = ""; state.completedGames = [...(state.completedGames ?? []), { number: state.gameNumber, outcome: "draw", reason: state.resultReason }]; state.seriesEnd = { outcome: "draw", reason: state.resultReason }; return; }
   }
   state.brawlWinner = winnerId; state.startingPlayer = winnerId; setPhase(state, "victor", "Brawl Phase • Victor Step", winnerId);
   entry(state, "game", `${playerById(state, winnerId).name} was declared Victor by ${state.victorByDamage ? "Damage Rating" : "B-Power"}.`);
@@ -4687,11 +4660,6 @@ function beginChargeStep(state: MatchState) {
 }
 
 function beginResetStep(state: MatchState) {
-  state.powerBoost = {};
-  state.damageBoost = {};
-  state.frostStrike = {};
-  state.doubleStrike = {};
-  state.shadowStrike = {};
   const rules = ensureRulesState(state);
   rules.modifiers = rules.modifiers.filter((modifier) => modifier.duration !== "turn");
   rules.replacements = rules.replacements.filter((replacement) => replacement.effect.kind !== "prevention");
@@ -4775,9 +4743,12 @@ export const discardToHandLimit = (input: MatchState, playerId: string, cardIds:
 export function completeMatch(state: MatchState, winnerId: string, reason: string) {
   if (state.phase === "result") return;
   state.series[winnerId] = (state.series[winnerId] ?? 0) + 1; state.phase = "result"; state.stepLabel = "Game complete";
-  state.winner = winnerId; state.resultReason = reason; state.resultAcknowledgedBy = []; state.deadline = deadlineFor("result"); entry(state, "system", `${playerById(state, winnerId).name} wins game ${state.gameNumber}: ${reason}.`);
+  state.winner = winnerId; state.resultReason = reason; state.resultAcknowledgedBy = [];
+  state.completedGames = [...(state.completedGames ?? []), { number: state.gameNumber, outcome: "winner", winnerId, reason }];
+  if (state.series[winnerId] >= (state.format === "bo3" ? 2 : 1)) state.seriesEnd = { outcome: "winner", winnerId, reason }; state.deadline = deadlineFor("result"); entry(state, "system", `${playerById(state, winnerId).name} wins game ${state.gameNumber}: ${reason}.`);
   state.priority = ""; state.passes = []; state.batch = []; state.triggerOrders = [];
   state.pendingChoice = undefined; state.pendingReroll = undefined; state.revealedFlip = undefined;
+  state.pendingCoinFlip = undefined; state.startingPlayerCoinFlip = undefined; state.coinFlipResults = {};
   state.pendingEffectDamageResume = undefined; state.pendingRerollOpenEvent = undefined;
   state.undoWindow = undefined;
 }
@@ -4820,13 +4791,9 @@ function resetSeriesGameTransientState(state: MatchState) {
   resetRulesStateForNextGame(state);
   state.coinFlipResults = {};
   state.pendingCoinFlip = undefined;
+  state.startingPlayerCoinFlip = undefined;
   state.collectedEventKeys = [];
   state.victorByDamage = false;
-  state.powerBoost = {};
-  state.damageBoost = {};
-  state.frostStrike = {};
-  state.doubleStrike = {};
-  state.shadowStrike = {};
   state.pendingEffectPlay = undefined;
   state.pendingChoice = undefined;
   state.revealedFlip = undefined;
@@ -4886,11 +4853,6 @@ export const prepareNextSeriesGameLobby = (input: MatchState) => {
   state.nextCardEmpowerReduction = {};
   state.nextCardEmpowerFree = {};
   state.temporaryVictorDiscards = {};
-  state.powerBoost = {};
-  state.damageBoost = {};
-  state.frostStrike = {};
-  state.doubleStrike = {};
-  state.shadowStrike = {};
   state.pendingDamage = 0;
   state.pendingLoser = "";
   state.damageOrigin = "";
@@ -4916,8 +4878,6 @@ export const prepareNextSeriesGameLobby = (input: MatchState) => {
     player.energy = 0;
     player.unchargedEnergyIds = [];
     player.energyRechargeLocks = {};
-    player.tappedEnergyIds = [];
-    player.energyTapTurn = state.turn;
     player.ready = false;
     player.energizedThisTurn = false;
     player.energizeStepActionsThisTurn = 0;
@@ -4954,10 +4914,9 @@ export const startNextSeriesGame = (input: MatchState) => {
   if (state.phase !== "result" || Math.max(...Object.values(state.series)) >= needed) throw new Error("The match is complete.");
   state.gameNumber += 1; state.turn = 0; state.gameStartEventedGame = 0; state.placements = []; state.placementTurn = 0; state.selected = {}; state.targets = {}; state.rolls = {}; state.batch = [];
   state.pendingReroll = undefined; state.pendingEffectDamageResume = undefined; state.pendingRerollOpenEvent = undefined; state.rerollOpenedByEffect = {}; state.rerollTargetByEffect = {}; state.rerollUsage = {}; state.rerollSequence = 0; state.repeatRollAfterReroll = false; state.nextCardCostReduction = {}; state.nextCardEmpowerReduction = {}; state.nextCardEmpowerFree = {}; state.temporaryVictorDiscards = {};
-  const selected = state.players[secureRandomInt(state.players.length)];
-  state.startingPlayer = selected.id; state.initialStartingPlayer = selected.id; state.priority = selected.id;
-  state.startingPlayerRevealedAt = Date.now() + 2_500; state.brawlWinner = ""; state.winner = ""; state.resultReason = "";
+  state.brawlWinner = ""; state.winner = ""; state.resultReason = "";
   resetSeriesGameTransientState(state);
+  const openingResult = flipCoin();
   for (const player of state.players) {
     const attachedCards = player.bakugan.flatMap((bakugan) => [...bakugan.evoStack, ...(bakugan.bakuGear ?? [])]);
     const all = [...player.deckCards, ...player.hand, ...player.discard, ...player.energyZone, ...player.heroes, ...attachedCards];
@@ -4970,8 +4929,6 @@ export const startNextSeriesGame = (input: MatchState) => {
     player.energy = 0;
     player.unchargedEnergyIds = [];
     player.energyRechargeLocks = {};
-    player.tappedEnergyIds = [];
-    player.energyTapTurn = state.turn;
     player.ready = true;
     player.energizedThisTurn = false;
     player.energizeStepActionsThisTurn = 0;
@@ -4991,11 +4948,8 @@ export const startNextSeriesGame = (input: MatchState) => {
     });
     drawCards(state, player, 5);
   }
-  setPhase(state, "startingPlayer", `Game ${state.gameNumber} • Selecting the first BakuCore player`, selected.id);
-  state.deadline = state.startingPlayerRevealedAt + 30_000;
-  state.informationEpoch += 1;
+  startOpeningCoinFlip(state, openingResult);
   entry(state, "system", `Game ${state.gameNumber} begins with cryptographically shuffled decks and a fresh Hide Matrix.`);
-  entry(state, "random", `Server starting-player selection: ${selected.name} will place the first BakuCore.`);
   return withVersion(state);
 };
 
@@ -5006,7 +4960,7 @@ export const redactForPlayer = (input: MatchState, playerId: string) => {
     delete state.pendingChoice.beforeState;
     for (const chooserId of Object.keys(state.pendingChoice.answers)) if (chooserId !== playerId) delete state.pendingChoice.answers[chooserId];
     state.pendingChoice.schema.fields = state.pendingChoice.schema.fields.map((field) => (
-      field.visibility === "private" && field.chooserId !== playerId
+      field.visibility !== "public" && field.chooserId !== playerId
         ? { ...field, options: [] }
         : field
     ));
@@ -5037,7 +4991,7 @@ export const redactForPlayer = (input: MatchState, playerId: string) => {
     (state.pendingChoice.pendingEffectId && startTriggerIds.has(state.pendingChoice.pendingEffectId))
     || startTriggerCardIds.has(state.pendingChoice.cardId)
   );
-  if (pendingStartTrigger && state.pendingChoice?.controllerId !== playerId) {
+  if (pendingStartTrigger && state.pendingChoice && state.pendingChoice.controllerId !== playerId) {
     state.pendingChoice.cardId = "hidden-start-of-game";
     state.pendingChoice.schema.sourceId = "hidden-start-of-game";
     state.pendingChoice.schema.sourceName = "Hidden start-of-game effect";
@@ -5086,7 +5040,7 @@ export const redactForPlayer = (input: MatchState, playerId: string) => {
   }
   const redactStartTrigger = (effect: PendingEffect) => (
     effect.createdByEventId?.startsWith("game-start:") && effect.controllerId !== playerId
-      ? { ...effect, card: hiddenCard(`hidden-start-effect-${effect.id}`), effect: "Start-of-game effect", sourceId: undefined }
+      ? { ...effect, card: hiddenCard(`hidden-start-effect-${effect.id}`), effect: "Start-of-game effect", sourceId: undefined, previewTargets: undefined }
       : effect
   );
   state.batch = state.batch.map(redactStartTrigger);

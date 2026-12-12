@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { STARTER_DECKS, type DeckRecord } from "../lib/data";
+import { STARTER_DECKS, makePlayer, type DeckRecord } from "../lib/data";
+import { playerHasChosenLobbyDeck, tagLobbyPlayerDeck } from "../lib/lobby-config";
 import { createTrainingLobbyState, syncTrainingBotForLobby } from "../lib/training-lobby";
 import { archiveReplayRecording, compactReplayCommand, createReplayRecording, replayStateHash } from "../lib/engine/replay-codec";
 import { buildReplayFrames } from "../lib/engine/replay-playback";
+import { buildDisplayableReplayArchive } from "../lib/replay-finalization";
 import { reduceMatch } from "../lib/engine/reducer";
 import type { CommandEnvelope, GameCommand } from "../lib/engine/types";
 import {
@@ -38,7 +40,7 @@ test("Training lobby uses the administrator-selected AI deck instead of the buil
     bot.bakugan.map((bakugan) => bakugan.character.catalogId),
     selectedAiDeck.bakuganIds,
   );
-  assert.equal((state as typeof state & { trainingAiDeck?: DeckRecord }).trainingAiDeck?.id, selectedAiDeck.id);
+  assert.equal(state.trainingAiDeckRecord?.id, selectedAiDeck.id);
 });
 
 test("Training lobby keeps its selected AI source deck when the bot is resynchronised", () => {
@@ -53,7 +55,10 @@ test("Training lobby keeps its selected AI source deck when the bot is resynchro
     tags: [...(STARTER_DECKS[0].tags ?? [])],
   };
   let state = createTrainingLobbyState("TRAIN3", "bo1", "player-1", "Player 1", STARTER_DECKS[1], selectedAiDeck);
+  state.trainingAiDeck = { resourceId: "admin-resource", configurationRevision: 7 };
   state = syncTrainingBotForLobby(state);
+  assert.deepEqual(state.trainingAiDeck, { resourceId: "admin-resource", configurationRevision: 7 });
+  assert.equal(state.trainingAiDeckRecord?.id, selectedAiDeck.id);
   const bot = state.players.find((player) => player.id === "training-bot");
   assert.ok(bot);
   assert.deepEqual(
@@ -86,44 +91,28 @@ test("the current Training lobby path starts a reconstructable replay when gamep
     recording.commands.push(compactReplayCommand(envelope));
     state = reduceMatch(state, envelope).state;
   };
-  apply("player-1", { type: "SET_LOBBY_READY", ready: true }, 1);
-  apply("player-1", { type: "START_MATCH" }, 2);
+  const deck={...STARTER_DECKS[0],format:"standard" as const};
+  const chosen=tagLobbyPlayerDeck(makePlayer("player-1","Player 1",deck),deck);
+  apply("player-1", { type: "UPDATE_LOBBY_DECK", player:chosen }, 1);
+  apply("player-1", { type: "SET_LOBBY_READY", ready: true }, 2);
+  apply("player-1", { type: "START_MATCH" }, 3);
 
   const metadata = (state as typeof state & { __engine?: Record<string, unknown> }).__engine;
   assert.equal("replay" in (metadata ?? {}), false);
   const archive = archiveReplayRecording(recording, state, 1_900_000_010_000);
   const playback = buildReplayFrames(archive);
-  assert.equal(playback.frames.length, 3);
+  assert.equal(playback.frames.length, 4);
+  assert.equal(playerHasChosenLobbyDeck(playback.frames[0].state.players[0]),false);
+  assert.equal(playerHasChosenLobbyDeck(playback.frames[1].state.players[0]),true);
   assert.equal(replayStateHash(playback.frames.at(-1)!.state), archive.finalStateHash);
+  const frozen=buildDisplayableReplayArchive(recording,state,1_900_000_010_000);
+  assert.equal(frozen.recording.commands.length,3,"a valid journal must not fall back to a single final frame");
+  assert.equal(buildReplayFrames(frozen).frames.length,4);
 });
-
-test("Match Creation clears completed-session state before opening another lobby and loads AI selection from the server", async () => {
-  const creation = await readFile(new URL("../components/routes/MatchCreationScreen.tsx", import.meta.url), "utf8");
-  assert.match(creation, /resetPreviousSession/);
-  assert.match(creation, /primeMatchStore\(\{ route: "play", match: null, online: false/);
-  assert.match(creation, /setMatch\(null\)/);
-  assert.match(creation, /fetch\("\/api\/ai-decks", \{ cache: "no-store" \}\)/);
-  assert.match(creation, /createTrainingLobbyState\(code, structure, playerId, profile\.name, launchDeck, result\.deck, availableAiDecks\)/);
-  assert.doesNotMatch(creation, /matchError/);
-});
-
-test("AI deck endpoint only chooses enabled legal administrator resources", async () => {
-  const route = await readFile(new URL("../app/api/ai-decks/route.ts", import.meta.url), "utf8");
-  const administration = await readFile(new URL("../lib/administration-server.ts", import.meta.url), "utf8");
-  assert.match(route, /const enabledLegal = \(await listAiDecks\(database\)\)\.filter/);
-  assert.match(route, /item\.enabled/);
-  assert.match(route, /validateDeck\(item\.deck\)\.isLegal/);
-  assert.match(route, /selectAiDeckForMeta\(enabledLegal\.map\(\(item\) => item\.deck\), meta\)/);
-  assert.match(route, /if \(!selectedDeck\) throw new ServiceUnavailableError/);
-  assert.match(administration, /item\.enabled && validateDeck\(item\.deck\)\.isLegal/);
-  assert.doesNotMatch(route, /randomAiDeck/);
-  assert.doesNotMatch(route, /STARTER_DECKS/);
-});
-
 
 test("Training AI gateway journals Worker failures and falls straight back to deterministic recovery", async () => {
-  const client = await readFile(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
-  const worker = await readFile(new URL("../components/game-screen-v2/opponentAi.worker.ts", import.meta.url), "utf8");
+  const client = await readFile(new URL("../components/gameplay/GameplayClient.tsx", import.meta.url), "utf8");
+  const worker = await readFile(new URL("../components/gameplay/opponentAi.worker.ts", import.meta.url), "utf8");
   const protocol = await readFile(new URL("../lib/opponentAiWorkerProtocol.ts", import.meta.url), "utf8");
 
   assert.match(client, /withOpponentAiRecoveryDiagnostic/);
@@ -146,7 +135,7 @@ test("Training AI gateway journals Worker failures and falls straight back to de
 });
 
 test("Training AI falls back to a journaled legal command after the planner dispatch is rejected", async () => {
-  const client = await readFile(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
+  const client = await readFile(new URL("../components/gameplay/GameplayClient.tsx", import.meta.url), "utf8");
   const rejection = client.indexOf('reason: "rejected-planner-command"');
   assert.ok(rejection > 0, "Rejected planner commands should be diagnosed");
   const recovery = client.slice(rejection - 700, rejection + 900);
@@ -197,17 +186,20 @@ test("Training AI Worker construction failures reject instead of escaping startu
 });
 
 test("Training startup remains independent from Worker preflight and READY timeout", async () => {
-  const client = await readFile(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
+  const client = await readFile(new URL("../components/gameplay/GameplayClient.tsx", import.meta.url), "utf8");
 
-  const startupEffect = client.indexOf('match?.phase !== "startingPlayer"');
-  const placementPrewarm = client.indexOf('storedState.match?.phase === "placement"');
-  const tacticalStartingPlayerGuard = client.indexOf('|| match.phase === "startingPlayer"');
-  const readyTimeout = client.indexOf("OPPONENT_AI_WORKER_READY_TIMEOUT_MS");
+  const coinLayer = await readFile(new URL("../components/gameplay/CoinFlipLayer.tsx", import.meta.url), "utf8");
 
-  assert.ok(startupEffect >= 0);
-  assert.ok(placementPrewarm >= 0);
-  assert.ok(tacticalStartingPlayerGuard >= 0);
-  assert.ok(readyTimeout >= 0);
-  assert.match(client.slice(startupEffect, startupEffect + 2_000), /await beginPlacement\(\)/);
+  const beginPlacement = client.slice(
+    client.indexOf("const beginPlacement ="),
+    client.indexOf("const undo ="),
+  );
+  assert.match(beginPlacement, /await submitMatchAction\("begin-placement"/);
+  assert.doesNotMatch(beginPlacement, /[Ww]orker/);
+  assert.match(coinLayer, /onComplete=\{onBeginPlacement\}/);
+  assert.match(client, /onBeginPlacement=\{beginPlacement\}/);
+  assert.match(client, /storedState\.match\?\.phase === "placement"/);
+  assert.match(client, /\|\| match\.phase === "startingPlayer"/);
+  assert.match(client, /OPPONENT_AI_WORKER_READY_TIMEOUT_MS/);
   assert.match(client, /WorkerReadyTimeout/);
 });

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
+import { CARDS, CORES, STARTER_DECKS, makePlayer } from "../lib/data";
 import { createMatch } from "../lib/game";
 import {
-  emitRuleEvent,
-  evaluateBakuganCharacteristics,
   ruleDefinitionForCard,
-} from "../lib/rules";
+} from "../lib/rules/catalogue";
+import { emitRuleEvent } from "../lib/rules/triggers";
+import { evaluateBakuganCharacteristics } from "../lib/rules/modifiers";
 import { buildChoiceSchemaFromSpecs } from "../lib/rules/choices";
 import type { ChoiceSpec } from "../lib/rules/model";
 
@@ -197,6 +197,9 @@ test("Haos Titan Nillious attaches only when its own Bakugan opens with the Evo 
   const otherBakugan = first.bakugan[1];
   const titan = { ...card("bb-257"), id: "test-haos-titan-nillious-open" };
   const shun = { ...card("br-77"), id: "test-shun-open" };
+  const shield = CORES.find(core => core.type === "Magic Shield")!;
+  state.placements.push({ playerId: first.id, core: shield, cell: "0,0", order: 0, attachedTo: sourceBakugan.id });
+  sourceBakugan.heldCoreCells = ["0,0"];
   sourceBakugan.evoStack = [titan];
   sourceBakugan.open = true;
   otherBakugan.open = true;
@@ -268,6 +271,6 @@ test("up-to-three Field-core effects resolve as three sequential optional legal 
 });
 
 test("highlighted SVG BakuCores retain a painted pointer hit target", async () => {
-  const css = await readFile(new URL("../components/game-screen-v2/ChoiceQueueLayer.module.css", import.meta.url), "utf8");
-  assert.match(css, /\[data-choice-target-valid=\\?"true\\?"\]\[data-core-cell\]\s*>\s*image\)\s*\{\s*pointer-events:\s*all\s*!important/s);
+  const css = await readFile(new URL("../components/gameplay/TargetingLayer.module.css", import.meta.url), "utf8");
+  assert.ok(css.includes("[data-target-valid=true][data-core-cell]>image){pointer-events:all!important}"));
 });

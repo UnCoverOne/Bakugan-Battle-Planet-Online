@@ -11,7 +11,7 @@ import {
   filterAndSortCompendiumCards,
   parseCoreCompendiumState,
   parseCompendiumState,
-  relatedCompendiumCards,
+  selectedCompendiumCard,
   selectedCompendiumCore,
 } from "../lib/compendium";
 import {
@@ -27,6 +27,7 @@ import { compareCardCollectorOrder, CONTROLLED_CATALOGUE } from "../lib/content/
 import { BAKUGAN } from "../lib/data";
 import { CHARACTER_SORTS, NON_CHARACTER_SORTS } from "../lib/catalogue-sorting";
 import { bakuganRollingValues } from "../lib/bakugan-rolling";
+import { coreEffects, coreForSet, CORE_EFFECT_OPTIONS } from "../lib/core-preview";
 
 const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -61,12 +62,15 @@ const core = (overrides: Partial<Core> & Pick<Core, "id" | "number" | "name">): 
 
 
 test("Compendium URL state round-trips filters, density, selection, and inspector tab", () => {
-  const state = parseCompendiumState("q=dragonoid&set=BB&type=Character&coreType=Magic+Shield&faction=Pyrus&cost=2&rarity=Rare&keyword=Victor&sort=name-desc&density=compact&page=3&card=bb-1&tab=rulings");
+  const state = parseCompendiumState("q=dragonoid&set=BB&type=Character&coreType=Magic+Shield&faction=Pyrus&cost=2&rarity=Rare&keyword=Victor&sort=name-desc&density=compact&page=3&card=bb-1&printing=bb-7&tab=rulings");
   assert.deepEqual(state, {
     q: "dragonoid",
     set: ["BB"],
     type: ["Character"],
+    fusionOnly: false,
     coreType: ["Magic Shield"],
+    bPower: [],
+    damage: [],
     faction: ["Pyrus"],
     cost: ["2"],
     rarity: ["Rare"],
@@ -75,13 +79,88 @@ test("Compendium URL state round-trips filters, density, selection, and inspecto
     density: "compact",
     page: 3,
     card: "bb-1",
-    tab: "rulings",
+    printing: "bb-7",
+    tab: "references",
   });
   assert.deepEqual(parseCompendiumState(compendiumSearchParams(state)), state);
   assert.deepEqual(
     parseCompendiumState("sort=unsupported&density=huge&page=-4&tab=unknown"),
     DEFAULT_COMPENDIUM_STATE,
   );
+});
+
+test("Fusions filter round-trips only for Character-only URLs and stays absent by default", () => {
+  const state = parseCompendiumState("type=Character&fusions=1&faction=Aquos&sort=bpower-desc&page=2");
+  assert.equal(state.fusionOnly, true);
+  assert.equal(compendiumSearchParams(state).get("fusions"), "1");
+  assert.deepEqual(parseCompendiumState(compendiumSearchParams(state)), state);
+  assert.equal(parseCompendiumState("type=Character").fusionOnly, false);
+  for (const type of ["", "type=Action", "type=Character&type=Evo"]) {
+    const invalid = parseCompendiumState(`${type}${type ? "&" : ""}fusions=1`);
+    assert.equal(invalid.fusionOnly, false);
+    assert.equal(compendiumSearchParams(invalid).has("fusions"), false);
+  }
+});
+
+test("Fusions filter shows exclusively fused-side Character Cards and respects other facets", () => {
+  const unfused = card({
+    catalogId: "bb-201a", displayName: "Alpha", type: "Character",
+    fusionPairId: "fusion-alpha", fusionFace: "a", bPower: 400, damage: 2,
+  });
+  const fused = card({
+    catalogId: "bb-201b", displayName: "Alpha Fused", type: "Character",
+    fusionPairId: "fusion-alpha", fusionFace: "b",
+    faction: "Aquos", factions: ["Pyrus", "Aquos"], bPower: 1000, damage: 8,
+  });
+  const anotherFused = card({
+    catalogId: "bb-202b", displayName: "Beta Fused", type: "Character",
+    fusionPairId: "fusion-beta", fusionFace: "b", bPower: 600, damage: 5,
+  });
+  const ordinary = card({
+    catalogId: "bb-203", displayName: "Ordinary", type: "Character",
+    bPower: 1000, damage: 8,
+  });
+  const action = card({ catalogId: "bb-204", displayName: "Fusion Action", type: "Action" });
+  const catalogue = [unfused, fused, anotherFused, ordinary, action];
+  const state = parseCompendiumState("type=Character&fusions=1");
+  assert.deepEqual(
+    filterAndSortCompendiumCards(catalogue, state).map(candidate => candidate.catalogId),
+    ["bb-201b", "bb-202b"],
+  );
+  assert.deepEqual(
+    filterAndSortCompendiumCards(catalogue, {
+      ...state, faction: ["Aquos"], bPower: ["1000"], damage: ["8"],
+    }).map(candidate => candidate.catalogId),
+    ["bb-201b"],
+  );
+  assert.deepEqual(
+    filterAndSortCompendiumCards(catalogue, { ...state, fusionOnly: false })
+      .map(candidate => candidate.catalogId),
+    ["bb-201a", "bb-203"],
+  );
+  assert.equal(selectedCompendiumCard(catalogue, fused.catalogId), unfused);
+  assert.equal(selectedCompendiumCard(catalogue, fused.catalogId, true), fused);
+  // Invalid programmatic states must not expose fused faces in the general catalogue.
+  assert.ok(!filterAndSortCompendiumCards(catalogue, { ...state, type: [], fusionOnly: true })
+    .some(candidate => candidate.fusionFace === "b"));
+});
+
+test("Fused-side Character previews inherit their Bakugan rolling stats", async () => {
+  const fusion = BAKUGAN.find(candidate => candidate.fusionCharacter);
+  assert.ok(fusion?.fusionCharacter, "Expected an actual Fusion Bakugan with two faces");
+  assert.equal(bakuganRollingValues(fusion.fusionCharacter)?.rollAccuracy, fusion.rollAccuracy);
+  assert.equal(bakuganRollingValues(fusion.fusionCharacter)?.doubleCoreChance, fusion.doubleCoreChance);
+  const [screen, filters, inspector, rolling] = await Promise.all([
+    read("components/routes/CompendiumScreen.tsx"),
+    read("components/routes/CatalogueFilters.tsx"),
+    read("components/cards/CardInspector.tsx"),
+    read("components/routes/CardsGallery.tsx"),
+  ]);
+  assert.match(filters, /label="Fusions"/);
+  assert.match(screen, /onFusionChange/);
+  assert.match(screen, /fusionOnly: false/);
+  assert.match(inspector, /inspectorFusionFace/);
+  assert.match(rolling, /bakuganRollingValues\(displayed\)/);
 });
 
 test("Compendium query state preserves spaces while filtering ignores edge whitespace", () => {
@@ -246,23 +325,21 @@ test("EX participates in set filtering and collector release order", () => {
   );
 });
 
-test("related cards connect evolutions and alternate identities", () => {
-  const base = card({ catalogId: "bb-1", displayName: "Dragonoid", name: "Dragonoid", type: "Character" });
-  const evo = card({ catalogId: "bb-2", displayName: "Hyper Dragonoid", name: "Hyper Dragonoid", type: "Evo", evolvesFrom: "Dragonoid" });
-  const unrelated = card({ catalogId: "bb-3", displayName: "Dan Kouzo", type: "Hero" });
-  assert.deepEqual(relatedCompendiumCards(base, [base, evo, unrelated]).map((candidate) => candidate.catalogId), ["bb-2"]);
-});
-
 test("BakuCore compendium state filters, sorts, and selects both sets", () => {
   const state = parseCoreCompendiumState("q=fusion&coreSet=Armored+Alliance&coreType=Fist&coreSort=bonus&coreDensity=compact&corePage=2&core=aa-core-70");
   assert.deepEqual(state, {
     q: "fusion",
-    set: "Armored Alliance",
-    type: "Fist",
+    set: ["Armored Alliance"],
+    type: ["Fist"],
+    bonus: [],
+    damage: [],
+    effects: [],
+    faction: [],
     sort: "bonus",
     density: "compact",
     page: 2,
     core: "aa-core-70",
+    printing: "",
     tab: "overview",
   });
   assert.deepEqual(parseCoreCompendiumState(coreCompendiumSearchParams(state)), state);
@@ -274,6 +351,127 @@ test("BakuCore compendium state filters, sorts, and selects both sets", () => {
   ];
   assert.deepEqual(filterAndSortCompendiumCores(candidates, state).map((candidate) => candidate.id), ["aa-core-70", "aa-core-71"]);
   assert.equal(selectedCompendiumCore(candidates, "aa-core-70")?.number, 70);
+});
+
+test("BakuCore effect tags cover all ten supported mechanics without ranking them", () => {
+  const all = core({
+    id: "effects-all", number: 90, name: "Effects",
+    bonus: -100, damageBonus: 3, bakuGearCostReduction: 2,
+    frostStrike: 1, shadowStrike: true,
+    fusionBonus: 500, fusionDamageBonus: 4, fusionFrostStrike: 2,
+    conditionalFactions: ["Pyrus", "Darkus"], conditionalBonus: 400, conditionalDamage: 3,
+  });
+  const effects = coreEffects(all);
+  assert.deepEqual(effects.map((effect) => effect.kind), CORE_EFFECT_OPTIONS.map((option) => option.value));
+  assert.ok(effects.every((effect) => effect.label.length > 0));
+  assert.equal(effects.find((effect) => effect.kind === "power")?.value, "-100");
+  assert.deepEqual(effects.find((effect) => effect.kind === "conditional-damage")?.factions, ["Pyrus", "Darkus"]);
+  assert.deepEqual(coreEffects(core({ id: "zero", number: 91, name: "Zero", damageBonus: 0 })), []);
+});
+
+test("Core multi-select fields combine OR within a facet and AND between facets", () => {
+  const candidates = [
+    core({ id: "aa-core-70", number: 70, name: "Fusion Damage", set: "Armored Alliance",
+      type: "Fist", fusionDamageBonus: 5, damageBonus: 0 }),
+    core({ id: "aa-core-74", number: 74, name: "Fusion Power", set: "Armored Alliance",
+      type: "Shield", fusionBonus: 500, bonus: 0 }),
+    core({ id: "core-11", number: 11, name: "Conditional", set: "Battle Brawlers",
+      type: "Fist", bonus: 100, damageBonus: 0, conditionalFactions: ["Pyrus", "Darkus"], conditionalDamage: 3 }),
+    core({ id: "core-37", number: 37, name: "Magic Shield", set: "Battle Brawlers",
+      type: "Magic Shield", bonus: 500 }),
+  ];
+  const state = parseCoreCompendiumState(
+    "coreSet=Armored+Alliance&coreSet=Battle+Brawlers&coreType=Fist&coreType=Shield" +
+    "&coreEffect=fusion-damage&coreEffect=conditional-damage",
+  );
+  assert.deepEqual(state.set, ["Armored Alliance", "Battle Brawlers"]);
+  assert.deepEqual(state.type, ["Fist", "Shield"]);
+  assert.deepEqual(coreCompendiumSearchParams(state).getAll("coreEffect"), ["fusion-damage", "conditional-damage"]);
+  assert.deepEqual(parseCoreCompendiumState(coreCompendiumSearchParams(state)), state);
+  assert.deepEqual(filterAndSortCompendiumCores(candidates, state).map((candidate) => candidate.id),
+    ["core-11", "aa-core-70"]);
+  assert.deepEqual(filterAndSortCompendiumCores(candidates, {
+    ...state, effects: ["conditional-damage"], faction: ["Darkus"], bonus: ["100"], damage: ["0"],
+  }).map((candidate) => candidate.id), ["core-11"]);
+  assert.equal(filterAndSortCompendiumCores(candidates, { ...state, effects: ["fusion-power"], type: ["Fist"] }).length, 0);
+});
+
+test("Core alternate printings follow the chosen set and never duplicate playable identities", () => {
+  const candidate = core({ id: "core-7", number: 7, name: "Reprinted Fist",
+    set: "Battle Brawlers", printings: [
+      { id: "aa-printing-24", set: "Armored Alliance", number: 24, art: "/assets/cores/armored-alliance/aa-24.png" },
+    ],
+  });
+  assert.equal(coreForSet(candidate, []).number, 7);
+  assert.equal(coreForSet(candidate, ["Armored Alliance"]).number, 24);
+  assert.equal(coreForSet(candidate, ["Armored Alliance"]).art, "/assets/cores/armored-alliance/aa-24.png");
+  assert.equal(coreForSet(candidate, ["Battle Brawlers", "Armored Alliance"]).number, 7);
+  assert.deepEqual(filterAndSortCompendiumCores([candidate],
+    { ...DEFAULT_CORE_COMPENDIUM_STATE, set: ["Armored Alliance"] }).map((core) => core.id), ["core-7"]);
+});
+
+test("Core gallery uses a single nonwrapping equal-weight effect row and no fallback overlays", async () => {
+  const [gallery, css, tag, artwork, artworkCss, screen, screenCss] = await Promise.all([
+    read("components/routes/CoresGallery.tsx"),
+    read("components/routes/CoresGallery.module.css"),
+    read("components/routes/CoreEffectTag.tsx"),
+    read("components/bakucore/BakuCoreArt.tsx"),
+    read("components/bakucore/BakuCoreArt.module.css"),
+    read("components/routes/CompendiumScreen.tsx"),
+    read("components/routes/CompendiumScreen.module.css"),
+  ]);
+  assert.match(gallery, /useLayoutEffect/);
+  assert.match(gallery, /ResizeObserver/);
+  assert.match(gallery, /additional effects/);
+  assert.match(gallery, /data-core-meta/);
+  assert.match(css, /grid-template-rows: 20px 24px/);
+  assert.match(css, /white-space: nowrap/);
+  assert.match(css, /aspect-ratio: 240 \/ 209/);
+  assert.match(tag, /CORE_EFFECT_OPTIONS|CoreEffectTag/);
+  assert.doesNotMatch(artwork, /overlayItems|effectFallback|hasProvidedScan/);
+  assert.doesNotMatch(artworkCss, /\.overlay/);
+  assert.match(screen, /<CoresGallery/);
+  assert.doesNotMatch(screen, /corePreviewStats|<CardGrid/);
+  assert.doesNotMatch(screenCss, /\.coreTile|\.coreStatList|\.cardGridCompact/);
+});
+
+test("BakuCore gallery widths, mobile columns and overflow labels follow the compact design", async () => {
+  const [gallery, css, cardsCss] = await Promise.all([
+    read("components/routes/CoresGallery.tsx"),
+    read("components/routes/CoresGallery.module.css"),
+    read("components/routes/CardsGallery.module.css"),
+  ]);
+  assert.match(css, /minmax\(min\(100%, 10\.5rem\), 1fr\)/);
+  assert.match(css, /minmax\(min\(100%, 8rem\), 1fr\)/);
+  assert.match(css, /@media \(min-width: 560px\) and \(max-width: 700px\)/);
+  assert.match(css, /\.gallery:not\(\.compact\) \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/);
+  assert.match(css, /@media \(max-width: 350px\)/);
+  assert.match(gallery, /}>\+\{hidden\.length\}<\/span>/);
+  assert.doesNotMatch(gallery, /}>\+\$\{hidden\.length\}<\/span>/);
+  assert.match(gallery, /getComputedStyle\(available\)\.columnGap/);
+  assert.match(cardsCss, /minmax\(min\(100%, 13rem\), 1fr\)/);
+  assert.match(cardsCss, /minmax\(min\(100%, 9rem\), 1fr\)/);
+});
+
+test("BakuCore effect icons preserve original artwork colours and faction glyph colours", async () => {
+  const [effectTag, galleryCss, factionTag, cardsGallery] = await Promise.all([
+    read("components/routes/CoreEffectTag.tsx"),
+    read("components/routes/CoresGallery.module.css"),
+    read("components/routes/CardFactionTag.tsx"),
+    read("components/routes/CardsGallery.tsx"),
+  ]);
+  assert.match(effectTag, /src=\{SYMBOLS\[kind\]\}/);
+  assert.match(effectTag, /<OriginalImage className=\{styles\.effectSymbol\}/);
+  assert.doesNotMatch(effectTag, /maskImage|WebkitMaskImage|filter:\s*grayscale/);
+  assert.doesNotMatch(galleryCss, /mask-position|mask-size|background-color:\s*currentColor|filter:\s*grayscale/);
+  assert.match(galleryCss, /\.effectSymbol\s*\{[^}]*object-fit:\s*contain/);
+  assert.match(effectTag, /<CardFactionGlyph faction=\{faction\} className=\{styles\.factionSymbol\} useFactionColor\s*\/>/);
+  for (const color of ["#c52a38", "#3379bf", "#1b9352", "#625f6b", "#148f96", "#b87c0c"]) {
+    assert.ok(factionTag.includes(color), `Missing faction colour ${color}`);
+  }
+  assert.match(factionTag, /style=\{useFactionColor \? \{ color: symbol\.background \} : undefined\}/);
+  assert.match(factionTag, /useFactionColor = false/);
+  assert.match(cardsGallery, /<CardFactionTag key=\{faction\} faction=\{faction\}/);
 });
 
 test("BakuCore collector ordering groups sets and sorts each set numerically", () => {
@@ -291,162 +489,127 @@ test("BakuCore collector ordering groups sets and sorts each set numerically", (
     ["core-2", "core-11", "aa-core-2", "aa-core-10"],
   );
   assert.deepEqual(
-    filterAndSortCompendiumCores(candidates, { ...DEFAULT_CORE_COMPENDIUM_STATE, set: "Armored Alliance" })
+    filterAndSortCompendiumCores(candidates, { ...DEFAULT_CORE_COMPENDIUM_STATE, set: ["Armored Alliance"] })
       .map((item) => item.id),
     ["aa-core-2", "core-11", "aa-core-10"],
   );
 });
 
-test("Collection reuses the complete filter controls in desktop and mobile surfaces", async () => {
+test("Collection uses the redesigned catalogue surfaces and floating counter editor", async () => {
   const route = await read("components/routes/CollectionScreen.tsx");
-  assert.match(route, /const renderCollectionFilterControls = \(\) =>/);
-  assert.equal((route.match(/\{renderCollectionFilterControls\(\)\}/g) ?? []).length, 2);
-  for (const label of ["Archive sort", "Collection sort", "Core type", "Standard", "Foil", "Wishlist"]) {
-    assert.match(route, new RegExp(`label=["']${label}["']|label=\\{quantityLabel`));
-  }
-  assert.match(route, /CardFilterPanel/);
-  assert.match(route, /facets=\{\["type"\]\}/);
-  assert.match(route, /facets=\{secondaryCardFacets\}/);
-  assert.match(route, /const secondaryCardFacets: CardFilterFacet\[\] = \["set", "faction"/);
-  assert.match(route, /!isCharacterOnly \? \["cost", "rarity"\]/);
-  assert.match(route, /includesCharacter \? \["coreType"\]/);
-  assert.match(route, /nextIsCharacterOnly \? \{ cost: null, rarity: null \}/);
+  const counters = await read("components/routes/CollectionCounters.tsx");
+  const css = await read("components/routes/CollectionCounters.module.css");
+  for (const component of ["CompendiumToolbar", "CompendiumSidebar", "CompendiumPagination", "CardsGallery", "CoresGallery", "FilterControls", "CoreFilterControls", "CollectionCounters"]) assert.ok(route.includes("<" + component));
+  assert.doesNotMatch(route, /RouteHero|CardFilterPanel|BakuganRollingOverlay|filterSheetOpen|CollectionFooter/);
+  assert.match(counters, /createPortal/);
+  assert.match(css, /position:fixed/);
+  assert.match(css, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
 });
 
-test("Compendium renders the complete gallery and reusable inspector contracts", async () => {
-  const [route, css, inspector, inspectorCss, modalCss, image] = await Promise.all([
-    Promise.all([read("components/routes/CompendiumScreen.tsx"), read("lib/catalogue-sorting.ts")]).then(parts => parts.join("\n")),
-    read("components/routes/CompendiumScreen.module.css"),
+test("Compendium uses unified sticky toolbar, sidebar and responsive field pickers", async () => {
+  const [route, toolbar, toolbarCss, sidebar, sidebarCss, picker, pickerCss, inspector] = await Promise.all([
+    read("components/routes/CompendiumScreen.tsx"),
+    read("components/routes/CompendiumToolbar.tsx"),
+    read("components/routes/CompendiumToolbar.module.css"),
+    read("components/routes/CompendiumSidebar.tsx"),
+    read("components/routes/CompendiumSidebar.module.css"),
+    read("components/routes/CompendiumFieldPicker.tsx"),
+    read("components/routes/CompendiumFieldPicker.module.css"),
     read("components/cards/CardInspector.tsx"),
-    read("components/cards/CardInspector.module.css"),
-    read("components/cards/InspectorModal.module.css"),
-    read("components/cards/ResponsiveCardImage.tsx"),
   ]);
-  for (const contract of [
-    "parseCompendiumState",
-    "filterAndSortCompendiumCards",
-    "coreType",
-    "bpower-desc",
-    "damage-desc",
-    "COMPENDIUM_PAGE_SIZE",
-    "FilterControls",
-    "CardFilterPanel",
-    "FilterPicker",
-    "createCardFilterOptionCatalogue",
-    "activeCardFilterCount",
-    "CoreFilterControls",
-    "filterRail",
-    "Card filters",
-    "BakuCore filters",
-    "Filters &amp; sort",
-    "filterDivider",
-    "Share results",
-    "Gallery",
-    "Compact",
-    "CardInspector",
-    "useDeferredValue",
-    "startTransition",
-    "setSearchQuery",
-    "handleSearchChange",
-    "localSearchEditRef",
-    "SEARCH_URL_DEBOUNCE_MS",
-    "window.setTimeout",
-    "window.history.pushState",
-    "BAKUCORES",
-    "CORE_COMPENDIUM_PAGE_SIZE",
-    "CORE_COMPENDIUM",
-    "corePreviewStats",
-    "coreForSet",
-    "coreStatList",
-    "coreSetLabel",
-    "filterAndSortCompendiumCores",
-    "returnFocusRef",
-  ]) assert.match(route, new RegExp(contract));
-  assert.match(route, /onSortChange/);
-  assert.match(route, /className=\{styles\.filterRail\}/);
-  assert.match(route, /core=\{selectedCore\}/);
-  assert.match(route, /tab=\{coreState\.tab\}/);
-  const coreTiles = route.slice(route.indexOf("visibleCores.map((core) => {"), route.indexOf("</CardGrid>", route.indexOf("visibleCores.map((core) => {")));
-  assert.match(coreTiles, /<strong>\{core\.type\}<\/strong>/);
-  assert.match(coreTiles, /stats\.map\(\(stat\) => <span key=\{stat\}>\{stat\}<\/span>\)/);
-  assert.match(coreTiles, /coreSetLabel/);
-  assert.doesNotMatch(coreTiles, /core\.name|coreAlternate|coreCollector|coreStats|cardBadges|Alternate/);
-  assert.doesNotMatch(inspector, /<StatusChip[^>]*>Alternate printing<\/StatusChip>/);
-  assert.doesNotMatch(route, /function CoreInspector/);
-  assert.doesNotMatch(route, /Refine archive/);
-  assert.doesNotMatch(route, /Refine BakuCores/);
-  assert.doesNotMatch(route, /reprintOf/);
-  assert.doesNotMatch(css, /\.coreEffects span/);
-  assert.match(route, /value=\{searchQuery\}/);
-  assert.match(route, /onChange=\{\(event\) => handleSearchChange\(event\.target\.value\)\}/);
-  assert.match(route, /localSearchEditRef\.current/);
-  assert.doesNotMatch(route, /onChange=\{\(event\) => navigate\(\{ q: event\.target\.value \}/);
-  for (const tab of ["Overview", "Rules", "Rulings", "Related"]) assert.match(inspector, new RegExp(tab));
+  assert.match(toolbar, /CompendiumNavigation/);
+  assert.match(toolbarCss, /position:sticky/);
+  assert.match(toolbar, /Filters/);
+  assert.match(toolbar, /Contents/);
+  // The button presents the target view, not the currently active view.
+  assert.match(toolbar, /sliders-horizontal/);
+  assert.match(toolbar, /LucideIcon name=\{density === "gallery" \? "layout-list" : "layout-grid"\}/);
+  assert.match(toolbar, /density === "gallery"/);
+  const icons = (await Promise.all(["basic","menu","features","utilities","extra"].map(name => read(`components/design-system/lucide/${name}.tsx`)))).join("\n");
+  assert.match(icons, /"layout-list":/);
+  assert.match(icons, /"layout-grid":/);
+  assert.doesNotMatch(toolbar, /grid-3x3/);
+  assert.match(sidebar, /className=\{styles\.header\}/);
+  assert.match(sidebar, /className=\{styles\.clearRow\}/);
+  assert.match(sidebarCss, /width: 44px/);
+  assert.match(sidebarCss, /height: 100dvh !important/);
+  assert.match(route, /setDesktopSidebarVisible\(false\)/);
+  assert.match(route, /withoutSidebar/);
+  for (const facet of ["coreType", "bPower", "damage", "faction", "set", "rarity", "cost", "keyword"]) {
+    assert.match(route, new RegExp(facet));
+  }
+  const filters = await read("components/routes/CatalogueFilters.tsx");
+  assert.match(filters, /characterOnly/);
+  assert.match(filters, /hasStats/);
+  assert.match(filters, /CompendiumFieldPicker/);
+  assert.match(route, /<FilterControls/);
+  assert.doesNotMatch(route, /filterSheetOpen|mobileFilterButton|CardFilterPanel|styles\.filterDivider/);
+  assert.match(picker, /createPortal/);
+  assert.match(picker, /className=\{styles\.chip\}/);
+  assert.match(picker, /aria-checked=\{checked\}/);
+  assert.match(picker, /role="tooltip"/);
+  assert.match(picker, /tooltipRef/);
+  assert.match(picker, /window\.innerWidth - 24/);
+  assert.match(picker, /styles\.headerLine/);
+  assert.match(picker, /visibleChipCount/);
+  assert.match(picker, /ResizeObserver/);
+  assert.match(picker, /selected\.slice\(0, visibleChipCount\)/);
+  assert.match(picker, /ref=\{measureRef\}/);
+  assert.match(pickerCss, /\.headerLine\{display:flex/);
+  assert.match(pickerCss, /\.headerLine\.hasInfo \.name\{margin-right:36px\}/);
+  assert.match(pickerCss, /\.summary\{display:flex;align-items:center;flex-wrap:nowrap;overflow:hidden/);
+  assert.match(pickerCss, /\.tooltip\{position:fixed;z-index:1900/);
+  assert.match(picker, /onClick=\{apply\}/);
+  assert.match(pickerCss, /width:min\(460px,100%\)/);
+  assert.match(pickerCss, /height:100dvh/);
+  assert.match(pickerCss, /min-height:66px/);
+  assert.match(pickerCss, /\.headerLine\{[^}]*min-height:26px/);
+  assert.match(pickerCss, /\.info\{[^}]*width:32px;height:32px/);
+  assert.match(pickerCss, /\.trigger\{min-height:81px;padding:6px 12px;gap:3px\}/);
+  assert.match(pickerCss, /\.info\{width:44px;height:44px;top:6px\}/);
   assert.match(inspector, /data-ui="card-inspector"/);
-  assert.match(inspector, /CoreOverview/);
-  assert.match(inspector, /CoreRelated/);
-  assert.match(inspector, /const isCore/);
-  assert.match(inspectorCss, /relatedCoreArt/);
-  assert.match(image, /<CardArt/);
-  assert.match(image, /presentation="readable"/);
-  assert.doesNotMatch(image, /srcSet=\{/);
-  assert.match(image, /cardArtSource\(card, "thumbnail"\)/);
-  assert.match(image, /cardArtSource\(card, "full"\)/);
-  assert.match(css, /\.toolbar\s*\{[^}]*position:\s*sticky/s);
-  assert.match(css, /\.filterRail\s*\{[^}]*position:\s*sticky/s);
-  assert.match(css, /\.filterSheet/);
-  assert.match(inspectorCss, /\.modal\s*\{[^}]*width:\s*min\(66rem/s);
-  assert.doesNotMatch(inspectorCss, /\.adaptive\s*\{/);
-  assert.match(inspector, /InspectorModal/);
-  assert.match(modalCss, /\.backdrop\s*\{[^}]*position:\s*fixed/s);
-  assert.match(modalCss, /@media \(max-width:\s*900px\)[\s\S]*\.panel\s*\{[\s\S]*width:\s*100vw/s);
-  assert.match(inspector, /data-ui="card-inspector"/);
-  assert.match(inspectorCss, /@media \(max-width:\s*900px\)[\s\S]*\.modal \.overview\s*\{[\s\S]*grid-template-columns:\s*1fr/s);
-  assert.match(inspectorCss, /@media \(max-width:\s*900px\)[\s\S]*\.modal \.artWell\s*\{[\s\S]*position:\s*static/s);
-  assert.doesNotMatch(css, /\.coreInspector\s*\{[^}]*position:\s*(?:sticky|relative)/s);
-  assert.match(inspectorCss, /height:\s*100dvh/);
+  assert.match(route, /CardInspector/);
 });
 
-test("Reference contents drawers share a mobile-only, touch-sized close control", async () => {
-  const [drawer, styles, rules, glossary, rulings] = await Promise.all([
-    read("components/routes/ReferenceContentsDrawer.tsx"),
-    read("components/routes/ReferenceContentsDrawer.module.css"),
-    read("components/routes/OfficialRulebook.tsx"),
-    read("components/routes/GlossaryScreen.tsx"),
-    read("components/routes/RulingsReference.tsx"),
-  ]);
-  for (const view of [rules, glossary, rulings]) {
-    assert.match(view, /<ReferenceContentsDrawer className=/);
-  }
-  assert.match(drawer, /<div className=\{styles\.closeControl\}>\s*<button[^>]+className=\{styles\.close\}/);
-  assert.match(styles, /\.tab,\.scrim,\.closeControl\{display:none\}/);
-  assert.match(styles, /@media\(max-width:900px\)\{[\s\S]*nav\.panel > \.closeControl\{[^}]*display:flex;/);
-  assert.match(styles, /nav\.panel > \.closeControl > button\.close\{[^}]*width:30px;[^}]*height:30px;/);
-  assert.match(styles, /nav\.panel > \.closeControl\{[^}]*top:calc\(var\(--space-4\) \+ env\(safe-area-inset-top\) - 6px\)/);
-  assert.doesNotMatch(styles, /nav\.panel > button\.close/);
+test("stat filters round-trip and filter only matching B Power and Damage values", () => {
+  const sample = [
+    card({catalogId: "char-a", displayName: "Alpha", type: "Character", bPower: 700, damage: 3}),
+    card({catalogId: "char-b", displayName: "Beta", type: "Character", bPower: 900, damage: 3}),
+    card({catalogId: "evo-c", displayName: "Gamma Evo", type: "Evo", bPower: 700, damage: 5}),
+    card({catalogId: "action-d", displayName: "Action", type: "Action"}),
+  ];
+  const state = parseCompendiumState("type=Character&type=Evo&bPower=700&damage=3");
+  assert.deepEqual(state.bPower, ["700"]);
+  assert.deepEqual(state.damage, ["3"]);
+  assert.deepEqual(parseCompendiumState(compendiumSearchParams(state)), state);
+  assert.deepEqual(filterAndSortCompendiumCards(sample, state).map(c => c.catalogId), ["char-a"]);
+  const options = createCardFilterOptionCatalogue(sample);
+  assert.deepEqual(options.bPower.map(o => o.value), ["700", "900"]);
+  assert.deepEqual(options.damage.map(o => o.value), ["3", "5"]);
+  const noStat = {...state, bPower: [], damage: []};
+  assert.equal(filterAndSortCompendiumCards(sample, noStat).length, 3);
 });
 
 test("Compendium Rulings leaves submission and heading to the global feedback menu", async () => {
-  const [compendium, rulings, shell] = await Promise.all([
+  const [compendium, rulings, menu] = await Promise.all([
     read("components/routes/CompendiumScreen.tsx"),
     read("components/routes/RulingsReference.tsx"),
-    read("components/application/AppShell.jsx"),
+    read("components/application/ProfileMenu.tsx"),
   ]);
-  assert.match(rulings, /<ReferenceContentsDrawer/);
+  assert.match(rulings, /<CompendiumSidebar/);
   assert.doesNotMatch(rulings, /<h2>Rulings<\/h2>|Submit a question|onSubmit/);
   // The ruling-submission UI lives in Feedback & Reports, not Compendium.
   // Referencing its removed setter caused a ReferenceError on every tab load.
   assert.doesNotMatch(compendium, /\b(?:setShowSubmission|showSubmission|submitRuling|rulingCardId)\b/);
-  assert.match(shell, /Feedback &amp; Reports/);
-  assert.match(shell, /<FeedbackReportsDialog/);
+  assert.match(menu, /Feedback & Reports/);
+  assert.match(menu, /import\("\.\/FeedbackReportsDialog"\)/);
 });
 
 
-test("Bakugan rolling probabilities appear in every card gallery and the inspector", async () => {
-  const [rolling, rollingStyles, compendium, collection, builder, administrator, detail, inspector] = await Promise.all([
+test("Bakugan rolling probabilities remain in other galleries and the inspector", async () => {
+  const [rolling, rollingStyles, collection, builder, administrator, detail, inspector] = await Promise.all([
     read("components/cards/BakuganRollingStats.tsx"),
     read("components/cards/BakuganRollingStats.module.css"),
-    read("components/routes/CompendiumScreen.tsx"),
     read("components/routes/CollectionScreen.tsx"),
     read("components/routes/DeckBuilderScreen.tsx"),
     read("components/routes/AdministratorCardManagement.tsx"),
@@ -461,12 +624,14 @@ test("Bakugan rolling probabilities appear in every card gallery and the inspect
   assert.match(rollingStyles, /\/assets\/symbols\/double-core\.svg/);
   assert.match(rollingStyles, /display: flex/);
   assert.match(rollingStyles, /\.plain\s*\{/);
-  for (const gallery of [compendium, collection, builder, administrator, detail]) {
-    assert.match(gallery, /<BakuganRollingOverlay card=/);
+  assert.doesNotMatch(collection, /<BakuganRollingOverlay card=/);
+  for (const gallery of [builder, administrator, detail]) {
+    assert.match(gallery, /<BakuganRollingStat kind="rollAccuracy"/);
+    assert.match(gallery, /<BakuganRollingStat kind="doubleCoreChance"/);
   }
   assert.match(inspector, /<dt>Roll Accuracy<\/dt>/);
   assert.match(inspector, /<dt>Double Core Chance<\/dt>/);
-  assert.match(inspector, /<BakuganRollingOverlay card=\{card\}/);
+  assert.doesNotMatch(inspector, /<BakuganRollingOverlay card=\{card\}/);
   assert.match(inspector, /kind="rollAccuracy" value=\{rolling\.rollAccuracy\} plain/);
   assert.match(inspector, /kind="doubleCoreChance" value=\{rolling\.doubleCoreChance\} plain/);
   assert.match(administrator, /<BakuganRollingStat kind="rollAccuracy"/);
@@ -501,4 +666,190 @@ test("Character-only sorting uses the live Bakugan rolling values", () => {
   assert.equal(filterAndSortCompendiumCards(cards, doubleCoreState, { rollingByCardId: overrides })[0]?.catalogId, second.character.catalogId);
   assert.ok(compareCompendiumCards(first.character, second.character, "roll-accuracy-desc", overrides) < 0);
   assert.ok(compareCompendiumCards(first.character, second.character, "double-core-chance-desc", overrides) > 0);
+});
+
+
+test("Compendium reference pages share compact continuous Contents navigation", async () => {
+  const [navigation, navigationCss, glossary, rules, rulings, glossaryCss, rulesCss, rulingsChrome, layoutCss] = await Promise.all([
+    read("components/routes/ContentsNavigation.tsx"),
+    read("components/routes/ContentsNavigation.module.css"),
+    read("components/routes/GlossaryScreen.tsx"),
+    read("components/routes/OfficialRulebook.tsx"),
+    read("components/routes/RulingsReference.tsx"),
+    read("components/routes/GlossaryScreen.module.css"),
+    read("components/routes/OfficialRulebook.module.css"),
+    read("components/routes/ReferenceChrome.module.css"),
+    read("components/routes/CompendiumScreen.module.css"),
+  ]);
+  for (const page of [glossary, rules, rulings]) {
+    assert.match(page, /<ContentsNavigation\b/);
+    assert.match(page, /label="Contents"/);
+    assert.doesNotMatch(page, /<h2>Contents<\/h2>/);
+  }
+  assert.match(navigation, /scrollIntoView/);
+  assert.match(navigation, /history\.pushState/);
+  assert.match(navigation, /aria-current=/);
+  assert.match(navigation, /aria-expanded=/);
+  assert.match(navigationCss, /min-height:44px/);
+  assert.match(navigationCss, /border-left:2px solid transparent/);
+  assert.doesNotMatch(navigationCss, /checkmark|check-circle/);
+  assert.match(glossary, /id: "glossary-icons", label: "Printed Icons"/);
+  assert.doesNotMatch(glossary, /All terms|setCategory\(/);
+  assert.doesNotMatch(rulings, /All rulings|setCategory\(/);
+  assert.match(rulings, /id=\{sectionId\(name\)\}/);
+  assert.match(rules, /children: chapter\.sections\.map/);
+  assert.match(rules, /id: "rulebook-errata", label: "Errata"/);
+  for (const css of [glossaryCss, rulesCss, rulingsChrome]) {
+    assert.doesNotMatch(css, /\.contents\{position:sticky|\.rail\{position:sticky/);
+  }
+  assert.match(layoutCss, /\[id\^="rulings-category-"\]/);
+});
+
+test("Compendium pagination is a fixed, quiet first/previous/next/last toolbar", async () => {
+  const [route, css, pager, pagerCss] = await Promise.all([
+    read("components/routes/CompendiumScreen.tsx"),
+    read("components/routes/CompendiumScreen.module.css"),
+    read("components/routes/CompendiumPagination.tsx"),
+    read("components/routes/CompendiumPagination.module.css"),
+  ]);
+  assert.equal((route.match(/<CompendiumPagination /g) ?? []).length, 4);
+  assert.equal((route.match(/placement="bottom"/g) ?? []).length, 2);
+  assert.match(route, /\{pages > 1 && <div className=\{styles\.galleryFooter\}>/);
+  assert.match(route, /\{corePages > 1 && <div className=\{styles\.galleryFooter\}>/);
+  assert.match(css, /\.galleryFooter\{min-width:0;margin-top:20px\}/);
+  assert.equal((route.match(/placement="bottom"/g) ?? []).length, 2);
+  assert.match(pager, /placement = "top"/);
+  assert.match(pager, /placement === "top" && <span className={styles.range}>/);
+  assert.match(css, /\.galleryFooter\{min-width:0;margin-top:20px\}/);
+  assert.equal((route.match(/<main ref=\{resultsStartRef\}/g) ?? []).length, 2);
+  assert.match(route, /changeResultsPage\(next, "cards"\)/);
+  assert.match(route, /changeResultsPage\(next, "cores"\)/);
+  assert.match(route, /navigateCore\(\{ page: nextPage \}, \{ push: true \}\)/);
+  assert.match(route, /resultsStartRef\.current\?\.scrollIntoView/);
+  assert.doesNotMatch(route, /styles\.shareResults|styles\.resultsToolbar|styles\.pagination/);
+  assert.match(css, /margin: var\(--space-4\) auto 0/);
+  assert.match(css, /\.galleryHeader\{display:block/);
+  assert.doesNotMatch(css, /\.galleryHeader \.shareResults/);
+  for (const name of ["First page", "Previous page", "Next page", "Last page"]) {
+    assert.match(pager, new RegExp(`aria-label="${name}"`));
+  }
+  assert.match(pager, /onPageChange\(1\)/);
+  assert.match(pager, /onPageChange\(totalPages\)/);
+  assert.match(pager, /onPageChange\(page - 1\)/);
+  assert.match(pager, /onPageChange\(page \+ 1\)/);
+  assert.match(pager, /aria-live="polite"/);
+  assert.match(pager, /if \(totalPages <= 1\) return null/);
+  assert.match(pagerCss, /grid-template-columns:minmax\(0,1fr\) auto minmax\(0,1fr\)/);
+  assert.match(pagerCss, /\.pageIndicator\{[^}]*min-width:76px/);
+  assert.match(pagerCss, /white-space:nowrap/);
+  assert.match(pagerCss, /@container \(max-width:540px\)/);
+});
+
+test("Compendium sidebar communicates visibility and animates desktop collapse", async () => {
+  const [screen, layout, toolbar, toolbarCss, sidebar, sidebarCss] = await Promise.all([
+    read("components/routes/CompendiumScreen.tsx"),
+    read("components/routes/CompendiumScreen.module.css"),
+    read("components/routes/CompendiumToolbar.tsx"),
+    read("components/routes/CompendiumToolbar.module.css"),
+    read("components/routes/CompendiumSidebar.tsx"),
+    read("components/routes/CompendiumSidebar.module.css"),
+  ]);
+  assert.match(toolbar, /const expanded = mobile \? sidebarOpen : desktopSidebarVisible/);
+  assert.match(toolbar, /aria-expanded=\{expanded\}/);
+  assert.match(toolbar, /aria-controls=\{COMPENDIUM_SIDEBAR_ID\}/);
+  assert.match(toolbar, /expanded \? "Hide" : "Show"/);
+  assert.match(toolbarCss, /\.action\[aria-expanded="true"\]/);
+  assert.match(sidebar, /export const COMPENDIUM_SIDEBAR_ID = "compendium-sidebar"/);
+  assert.match(sidebar, /id=\{COMPENDIUM_SIDEBAR_ID\}/);
+  assert.match(sidebar, /Collapse \$\{label\} panel/);
+  assert.match(sidebar, /className=\{styles\.collapseIcon\}/);
+  assert.match(sidebar, /<LucideIcon name="chevron-left" className=\{styles\.collapseIcon\}/);
+  assert.match(sidebar, /className=\{styles\.closeIcon\}/);
+  assert.match(sidebar, /inert=\{!desktopVisible && !open \? true : undefined\}/);
+  assert.match(sidebarCss, /\.panel\[data-desktop-visible="false"\] \{/);
+  assert.match(sidebarCss, /transform: translateX\(-100%\)/);
+  assert.doesNotMatch(sidebarCss, /data-desktop-visible="false"\] \{ display: none/);
+  assert.match(sidebarCss, /\.closeIcon \{ display: none; \}/);
+  assert.match(sidebarCss, /\.closeIcon \{ display: block; \}/);
+  assert.match(layout, /grid-template-columns: 0px minmax\(0, 1fr\)/);
+  assert.match(layout, /column-gap: 0px/);
+  assert.match(layout, /transition: grid-template-columns 240ms/);
+  assert.match(layout, /prefers-reduced-motion: reduce/);
+  assert.match(sidebarCss, /prefers-reduced-motion: reduce/);
+  assert.match(screen, /sidebarTrigger\.current\?\.focus\(\)/);
+});
+
+test("Cards has frameless Detailed and Compact galleries with artwork-only compact tiles", async () => {
+  const [route, gallery, galleryCss, toolbar] = await Promise.all([
+    read("components/routes/CompendiumScreen.tsx"),
+    read("components/routes/CardsGallery.tsx"),
+    read("components/routes/CardsGallery.module.css"),
+    read("components/routes/CompendiumToolbar.tsx"),
+  ]);
+  assert.match(route, /<CardsGallery cards=\{visible\} density=\{state\.density\}/);
+  assert.match(route, /onSelect=\{\(card, trigger\) => selectCard\(card, trigger\)\}/);
+  assert.match(toolbar, /"Switch to detailed view"/);
+  assert.match(route, /"Detailed view enabled"/);
+  assert.match(gallery, /data-cards-view=\{compact \? "compact" : "detailed"\}/);
+  assert.match(gallery, /!compact && <span className=\{styles\.details\} data-card-details(?:\s|>)/);
+  assert.match(gallery, /<strong className=\{styles\.name\} data-card-name title=\{displayed\.displayName\}>/);
+  assert.match(gallery, /!collection && <span className=\{[^>]+data-card-meta>/);
+  assert.match(gallery, /<CardFactionTag key=\{faction\} faction=\{faction\}/);
+  assert.match(gallery, /CARD_SET_INFO\[set\]\.name/);
+  assert.match(gallery, /title=\{displayed\.type === "Character" \? "Character Card" : displayed\.type\}/);
+  assert.match(gallery, /onClick=\{event => onSelect\(displayed, event\.currentTarget\)\}/);
+  assert.match(gallery, /aria-pressed=\{selectedId === displayed\.catalogId\}/);
+  assert.match(galleryCss, /grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 13rem\), 1fr\)\)/);
+  assert.match(galleryCss, /grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 9rem\), 1fr\)\)/);
+  assert.match(galleryCss, /\.gallery \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(galleryCss, /\.gallery\.compact \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(galleryCss, /\.name \{[^}]*white-space: nowrap/);
+  assert.match(galleryCss, /\.metadata \{[^}]*flex-wrap: nowrap/);
+  assert.match(galleryCss, /\.artwork::after \{[^}]*linear-gradient\(135deg/);
+  assert.match(galleryCss, /\.tile:hover \.artwork::after/);
+  assert.match(galleryCss, /prefers-reduced-motion: reduce/);
+  assert.doesNotMatch(gallery, /BakuganRollingOverlay|FusionSymbol|StatusChip|card\.cost|card\.rarity/);
+  assert.doesNotMatch(route, /styles\.cardArtFrame|styles\.fusionBadge|styles\.cardBadges/);
+});
+
+
+test("Cards, BakuCores, and Builder Team share the tuned white artwork hover", async () => {
+  const [cardsCss, coresCss, builder] = await Promise.all([
+    read("components/routes/CardsGallery.module.css"),
+    read("components/routes/CoresGallery.module.css"),
+    read("components/routes/DeckBuilderScreen.tsx"),
+  ]);
+  const expected = "linear-gradient(135deg, rgba(255,255,255,.20), rgba(218,237,255,.10) 43%, rgba(255,255,255,0) 100%)";
+  for (const css of [cardsCss, coresCss]) {
+    assert.ok(css.includes(expected));
+    assert.match(css, /transition: opacity 160ms ease/);
+    assert.match(css, /\.tile:hover \.artwork::after/);
+  }
+  assert.match(builder, /className=\{cardTileStyles\.artwork\}/);
+  assert.match(builder, /className=\{coreTileStyles\.artwork\}/);
+});
+
+test("Card and BakuCore gallery hover effects follow the physical artwork silhouettes", async () => {
+  const [cards, cores, builder] = await Promise.all([
+    read("components/routes/CardsGallery.module.css"),
+    read("components/routes/CoresGallery.module.css"),
+    read("components/routes/DeckBuilderScreen.tsx"),
+  ]);
+  const roundedClip = "clip-path: inset(0.85% round 4.6% / 3.3%)";
+  const hexClip = "clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
+  assert.equal(cards.split(roundedClip).length - 1, 2,
+    "Both the active gallery image and its sheen must use the same clip");
+  assert.ok(cores.includes(hexClip));
+  assert.match(cards, /\.tile:focus-visible \.artwork::before/);
+  assert.match(cores, /\.tile:focus-visible \.artwork > span/);
+  assert.doesNotMatch(cards, /\.tile:focus-visible \.artwork\s*\{\s*outline:/);
+  assert.doesNotMatch(cores, /\.tile:focus-visible \.artwork\s*\{\s*outline:/);
+  assert.doesNotMatch(cores, /\.tile\[aria-pressed="true"\] \.artwork\s*\{\s*box-shadow:/);
+  assert.match(builder, /className=\{cardTileStyles\.artwork\}/);
+  assert.match(builder, /className=\{coreTileStyles\.artwork\}/);
+  const gradient = "linear-gradient(135deg, rgba(255,255,255,.20), rgba(218,237,255,.10) 43%, rgba(255,255,255,0) 100%)";
+  for (const gallery of [cards, cores]) {
+    assert.ok(gallery.includes(gradient));
+    assert.match(gallery, /transition: opacity 160ms ease/);
+  }
 });

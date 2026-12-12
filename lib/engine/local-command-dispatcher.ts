@@ -5,6 +5,7 @@ import {
 import { journalLocalEngineTransition } from "../replay-journal";
 import { apiActionToCommand, type ApiAction } from "./commands";
 import { reduceMatch } from "./reducer";
+import {projectEventsForPlayer,type PublicGameEvent} from "./projection";
 import type { CommandEnvelope, GameCommand } from "./types";
 
 function token() {
@@ -16,6 +17,7 @@ export function dispatchLocalGameCommand(
   actorId: string,
   command: GameCommand,
   ownerId = input.players.find((player) => player.id !== "training-bot")?.id ?? actorId,
+  onEvents?:(events:readonly PublicGameEvent[])=>void,
 ) {
   const issuedAt = Date.now();
   const envelope: CommandEnvelope = {
@@ -40,6 +42,7 @@ export function dispatchLocalGameCommand(
       result.events,
     );
     journalLocalEngineTransition(input, transition, ownerId);
+    onEvents?.(projectEventsForPlayer(result.events,ownerId));
   }
   return result.state;
 }
@@ -49,6 +52,7 @@ export function dispatchLocalGameAction(
   actorId: string,
   action: ApiAction,
   payload: Record<string, unknown> = {},
+  onEvents?:(events:readonly PublicGameEvent[])=>void,
 ) {
-  return dispatchLocalGameCommand(input, actorId, apiActionToCommand(action, payload));
+  return dispatchLocalGameCommand(input, actorId, apiActionToCommand(action, payload),undefined,onEvents);
 }

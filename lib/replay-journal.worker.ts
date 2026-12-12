@@ -1,14 +1,12 @@
 /// <reference lib="webworker" />
 
 import type { MatchState } from "./game";
-import type { CommandEnvelope } from "./engine/types";
-import { compactReplayCommand } from "./engine/replay-codec";
 import {
   appendLocalEngineHistoryTransition,
   createLocalEngineHistoryDraft,
   isLocalEngineHistoryDraft,
   type LocalEngineHistoryTransition,
-  type StoredLocalReplayJournal,
+  type LocalEngineHistoryDraft,
 } from "./local-replay-history";
 import {
   REPLAY_JOURNAL_STORE,
@@ -29,16 +27,17 @@ type WorkerRequest =
   | { type: "flush"; requestId?: number };
 
 const LOCAL_HISTORY_RETENTION = 10;
-const drafts = new Map<string, StoredLocalReplayJournal>();
-const loading = new Map<string, Promise<StoredLocalReplayJournal | null>>();
+const drafts = new Map<string, LocalEngineHistoryDraft>();
+const loading = new Map<string, Promise<LocalEngineHistoryDraft | null>>();
 let workQueue = Promise.resolve();
 
 async function storedDraft(replayId: string) {
   const database = await openReplayDatabase();
   try {
-    return await indexedDbRequest(
+    const value = await indexedDbRequest(
       database.transaction(REPLAY_JOURNAL_STORE).objectStore(REPLAY_JOURNAL_STORE).get(replayId),
-    ) as StoredLocalReplayJournal | undefined;
+    );
+    return isLocalEngineHistoryDraft(value) ? value : undefined;
   } finally {
     database.close();
   }
@@ -59,7 +58,7 @@ async function draftFor(replayId: string) {
   return request;
 }
 
-async function persistDraft(draft: StoredLocalReplayJournal) {
+async function persistDraft(draft: LocalEngineHistoryDraft) {
   const database = await openReplayDatabase();
   try {
     const transaction = database.transaction(REPLAY_JOURNAL_STORE, "readwrite");
@@ -75,7 +74,7 @@ async function pruneCompletedHistories(ownerId: string) {
   try {
     const values = await indexedDbRequest(
       database.transaction(REPLAY_JOURNAL_STORE).objectStore(REPLAY_JOURNAL_STORE).getAll(),
-    ) as StoredLocalReplayJournal[];
+    ) as LocalEngineHistoryDraft[];
     const excess = values
       .filter((draft) => draft.ownerId === ownerId && Boolean(draft.completedAt))
       .sort((left, right) => right.updatedAt - left.updatedAt)
@@ -96,7 +95,7 @@ async function flush() {
 
 async function handleMessage(message: WorkerRequest) {
   if (message.type === "start") {
-    let existing: StoredLocalReplayJournal | null = null;
+    let existing: LocalEngineHistoryDraft | null = null;
     try {
       existing = await draftFor(message.replayId);
     } catch {
@@ -113,21 +112,11 @@ async function handleMessage(message: WorkerRequest) {
   if (message.type === "append") {
     const draft = await draftFor(message.replayId);
     if (!draft) throw new Error("Local engine history was not initialized.");
-    if (isLocalEngineHistoryDraft(draft)) {
-      try {
-        appendLocalEngineHistoryTransition(draft, message.transition, message.state);
-      } catch (cause) {
-        // Persist any diagnostic/checkpoint changes made before a non-integrity
-        // storage/serialization failure is surfaced to the page.
-        await persistDraft(draft).catch(() => undefined);
-        throw cause;
-      }
-    } else {
-      // Compatibility for a Training match that was already in progress when
-      // the engine-history recorder replaced the old command-only journal.
-      const envelope: CommandEnvelope = message.transition.envelope;
-      draft.recording.commands.push(compactReplayCommand(envelope));
-      draft.updatedAt = Date.now();
+    try {
+      appendLocalEngineHistoryTransition(draft, message.transition, message.state);
+    } catch (cause) {
+      await persistDraft(draft).catch(() => undefined);
+      throw cause;
     }
     await persistDraft(draft);
     return;
@@ -141,7 +130,7 @@ async function handleMessage(message: WorkerRequest) {
     return;
   }
 
-  let draft: StoredLocalReplayJournal | null = null;
+  let draft: LocalEngineHistoryDraft | null = null;
   try {
     draft = await draftFor(message.replayId);
   } catch {

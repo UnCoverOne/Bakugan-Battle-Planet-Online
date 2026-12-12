@@ -162,9 +162,16 @@ test("Magnus can finish the search without taking a card and still resolves the 
 
 test("the full-deck search UI explains the optional no-card path", async () => {
   const layer = await import("node:fs/promises").then(({ readFile }) => readFile(
-    new URL("../components/game-screen-v2/DeckInspectionLayer.tsx", import.meta.url),
+    new URL("../components/gameplay/DeckInspectionLayer.tsx", import.meta.url),
     "utf8",
   ));
-  assert.match(layer, /finish the search without taking one/i);
-  assert.match(layer, /selectedId \? "Take selected card" : "Finish search"/);
+  const {deckSearchChoiceCopy}=await import("../components/gameplay/deckInspectionPresentation");
+  const field={id:"deckCardId" as const,kind:"deck-card" as const,label:"Choose a card from your deck.",chooserId:"player",visibility:"private" as const,timing:"resolve" as const,minimum:0,maximum:1,required:false,options:[]};
+  assert.match(deckSearchChoiceCopy(field,0)?.prompt??"",/finish the search without taking one/i);
+  assert.equal(deckSearchChoiceCopy(field,0)?.label,"Finish search");
+  assert.equal(deckSearchChoiceCopy(field,1)?.label,"Take selected card");
+  assert.equal(deckSearchChoiceCopy({...field,minimum:1,required:true},0),undefined);
+  assert.match(layer,/deckSearchChoiceCopy\(selectionField,selectedIds.length\)/);
+  assert.match(layer,/confirmLabel:label/);
+  assert.match(layer,/instruction:searchCopy\?\.prompt\?\?selectionField.label/);
 });

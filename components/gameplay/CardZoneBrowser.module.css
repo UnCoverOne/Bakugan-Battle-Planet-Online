@@ -1,0 +1,29 @@
+.backdrop{position:fixed;inset:0;z-index:20110;display:grid;place-items:center;padding:12px;box-sizing:border-box;background:var(--bb-nav-shadow-translucent)}
+.backdrop[data-observer=true]{place-items:start center;padding-top:clamp(64px,12vh,112px);pointer-events:none;background:transparent}
+.panel{display:flex;flex-direction:column;min-width:0;width:min(calc(100vw - 24px),calc(var(--zone-columns)*168px + 24px));max-height:calc(100dvh - 24px);overflow:hidden;background:var(--bb-nav);color:var(--bb-text);border:1px solid var(--bb-border);border-radius:0;box-sizing:border-box;pointer-events:auto;font-family:var(--bb-font-interface)}
+.backdrop[data-observer=true] .panel{max-height:55dvh}
+.header{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 8px;border-bottom:1px solid var(--bb-border);flex-wrap:wrap}
+.header h2{margin:0;font:700 1rem/1.2 var(--bb-font-interface)}
+.owner{width:3px;height:24px;background:var(--bb-link);flex:none}.panel[data-zone-owner=opponent] .owner{background:var(--bb-pyrus-border)}
+.count{font-size:.8rem;color:var(--bb-muted);font-variant-numeric:tabular-nums}.spacer{flex:1}
+.counter{display:flex;align-items:center;gap:5px;font-weight:600;font-variant-numeric:tabular-nums}
+.iconButton,.moves button,.owners button{border:1px solid var(--bb-border);border-radius:0;background:transparent;color:var(--bb-text);display:grid;place-items:center;min-height:32px;min-width:32px;padding:4px;cursor:pointer}
+.owners{display:flex;gap:4px}.owners button[aria-pressed=true]{border-color:var(--bb-link)}
+.grid{display:grid;grid-template-columns:repeat(var(--zone-columns),minmax(0,1fr));gap:8px;overflow:auto;overscroll-behavior:contain;padding:8px;min-height:0;align-items:start}
+.item{display:flex;flex-direction:column;gap:3px;min-width:0}
+.card{margin:0;position:relative;min-width:0;aspect-ratio:744/1039;border:1px solid var(--bb-border);box-sizing:border-box;background:var(--bb-panel)}
+.card img{width:100%;height:100%;object-fit:contain;display:block}
+.position{text-align:center;font-size:.75rem;color:var(--bb-muted);font-variant-numeric:tabular-nums}
+.moves{display:flex;justify-content:center;gap:4px}.moves button{min-width:40px}
+.footer{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;flex:none;padding:8px;border-top:1px solid var(--bb-border)}
+.footer p{color:var(--bb-pyrus-border);margin:0;flex-basis:100%;font-size:.85rem}
+.action{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:6px 12px;border:1px solid var(--bb-pyrus);border-radius:0;background:var(--bb-pyrus);color:var(--bb-white);font:600 .85rem/1.2 var(--bb-font-interface);cursor:pointer}
+.action[data-secondary=true]{background:transparent;color:var(--bb-text);border-color:var(--bb-border)}
+.panel button:disabled{opacity:.45;cursor:default}.panel :focus-visible{outline:2px solid var(--bb-focus);outline-offset:-2px}
+.empty{grid-column:1/-1;text-align:center;color:var(--bb-muted);padding:16px;margin:0}
+@media(max-width:650px){.backdrop:not([data-observer=true]){padding:0}.backdrop:not([data-observer=true]) .panel{width:100%;height:100dvh;max-height:none;border:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.grid{grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr));flex:1;align-content:start}.grid[data-ordered=true]{grid-template-columns:repeat(var(--zone-columns),minmax(105px,1fr));overflow-x:auto}.grid[data-ordered=true] .item{min-width:0}.footer .action{min-height:44px}}
+
+/* A rules-driven browser is a native decision surface; regular browsing keeps
+   its independent modal/close behaviour. The HUD stays reachable. */
+.backdrop[data-hud-controlled=true]{inset:var(--hud-top-space,0px) 0 calc(var(--hud-bottom-space,0px) + var(--hud-context-overflow,0px));pointer-events:none;background:transparent;padding:8px;place-items:center}
+.backdrop[data-hud-controlled=true] .panel{height:auto;max-height:100%;width:min(calc(100vw - 16px),calc(var(--zone-columns)*168px + 24px));border:1px solid var(--bb-border);padding:0;pointer-events:auto}

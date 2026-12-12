@@ -1,4 +1,4 @@
-import { normalizeAchievementProgress } from "./achievement-progress";
+import { normalizeAchievementProgress } from "./achievement-state";
 import { achievementsForProfile } from "./achievements";
 import { loadAchievementDefinitions } from "./achievement-configuration-server";
 import { loadAchievementRewardAssignments } from "./achievement-rewards-server";
@@ -16,6 +16,7 @@ import {
   normalizeProfileCover,
   normalizeProfileTitle,
   normalizeShowcaseIds,
+  normalizeDeckShowcaseIds,
 } from "./profile-customization";
 import {
   buildPublicBrawlerProfile,
@@ -59,7 +60,7 @@ function snapshotProfile(
     showcaseAchievementIds: normalizeShowcaseIds(
       profile.showcaseAchievementIds,
     ),
-    showcaseDeckIds: normalizeShowcaseIds(profile.showcaseDeckIds),
+    showcaseDeckIds: normalizeDeckShowcaseIds(profile.showcaseDeckIds),
     achievementCompletions: normalizeAchievementCompletions(
       profile.achievementCompletions,
     ),
@@ -111,11 +112,11 @@ export async function publicBrawlerProfile(
   const completedAchievementIds = new Set(
     achievements.filter((item) => item.unlocked).map((item) => item.id),
   );
-  const titleRequirement = assignments.titles[profile.titleId] ?? null;
+  const titleRequirement = profile.titleId ? assignments.titles[profile.titleId] ?? null : null;
   if (titleRequirement && !completedAchievementIds.has(titleRequirement)) {
     profile.titleId = PROFILE_TITLES[0].id;
   }
-  const coverRequirement = assignments.covers[profile.coverId] ?? null;
+  const coverRequirement = profile.coverId ? assignments.covers[profile.coverId] ?? null : null;
   if (coverRequirement && !completedAchievementIds.has(coverRequirement)) {
     profile.coverId = PROFILE_COVERS[0].id;
   }

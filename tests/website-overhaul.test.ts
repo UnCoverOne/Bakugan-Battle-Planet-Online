@@ -2,93 +2,39 @@ import { deckRouteSource } from "./route-source";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { PUBLIC_DECKS, STARTER_DECKS, deckLeadCard } from "../lib/data";
+import { STARTER_DECKS, deckLeadCard } from "../lib/data";
 import { achievementsFor } from "../lib/achievements";
 
 const source = (path: string) => readFileSync(path, "utf8");
 
-test("the primary shell uses the approved five-item top navigation and profile menu", () => {
-  const shell = source("components/application/AppShell.jsx");
-  for (const label of ["Home", "Play", "Decks", "Compendium", "Leaderboard"]) assert.match(shell, new RegExp(`label: "${label}"`));
-  assert.doesNotMatch(shell, /label: "History"/);
-  assert.match(shell, /mobile-bottom-nav/);
-  assert.match(shell, /profile-popover-stats/);
-  assert.match(shell, /PROFILE_TITLES/);
-  assert.match(shell, /FACTION_ICONS\[profile\.faction\]/);
-  assert.match(shell, /profile-popover-title/);
-  assert.match(shell, /profile-popover-stat-value/);
-  assert.match(shell, /profile-popover-row-icon/);
-  // Five top-level navigation items remain unchanged; the profile pop-up now
-  // has an additional Feedback & Reports action.
-  assert.equal(shell.match(/className="profile-popover-row-label"/g)?.length, 6);
-  assert.match(shell, /Feedback &amp; Reports/);
-  assert.match(shell, /profile-popover-chevron/);
-  assert.match(shell, /profile-popover-logout/);
-  assert.match(shell, /View Profile/);
-  assert.match(shell, /Achievements/);
-  assert.match(shell, /Settings/);
-  assert.match(shell, /Collection/);
-  assert.match(shell, /Log out/);
-  assert.doesNotMatch(shell, /function SyncGlyph/);
-  assert.doesNotMatch(shell, /sync-dot|sync-icon|syncIndicator|deriveSyncIndicator/);
-  assert.match(shell, /aria-label="Open profile menu"/);
-  assert.match(shell, /aria-controls="profile-menu"/);
-  assert.match(shell, /id="profile-menu"/);
-
-  const mobileNavigation = shell.slice(
-    shell.indexOf('<nav className="mobile-bottom-nav"'),
-    shell.indexOf("{toast &&"),
-  );
-  assert.match(mobileNavigation, /NAV\.map/);
-  assert.doesNotMatch(mobileNavigation, /href="\/profile"/);
-  assert.doesNotMatch(mobileNavigation, />Profile<\/span>/);
-  const shellCss = source("app/website-overhaul.css");
-  const homeLayoutCss = source("app/home-layout.css");
-  const homeFidelityCss = source("app/home-fidelity.css");
-  const mobileHeaderCss = shellCss.split("@media (max-width:820px){")[1]?.split("@media (max-width:390px){")[0] ?? "";
-  assert.match(mobileHeaderCss, /\.top-actions \.resume-chip\{[^}]*position:static;[^}]*display:inline-flex;[^}]*width:auto;[^}]*font-size:\.7rem/);
-  assert.doesNotMatch(mobileHeaderCss, /\.top-actions \.resume-chip\{[^}]*position:fixed/);
-  assert.match(mobileHeaderCss, /\.overhaul-topbar \.top-actions\{[^}]*gap:\.45rem/);
-  assert.match(
-    shellCss,
-    /\.mobile-bottom-nav\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/,
-  );
-  assert.match(
-    shellCss,
-    /@media \(max-width:820px\)\{[\s\S]*?\.profile-popover\{position:absolute;left:auto;right:0;top:calc\(100% \+ 8px\);bottom:auto;/,
-  );
-  assert.match(shellCss, /\.profile-popover\{[^}]*width:clamp\(320px,24vw,360px\)/);
-  assert.match(shellCss, /\.profile-popover-heading\{[^}]*min-height:88px/);
-  assert.match(shellCss, /\.profile-popover-avatar\{[^}]*flex:0 0 14%/);
-  assert.match(shellCss, /\.profile-popover-stats\{[^}]*grid-template-columns:1fr 1fr/);
-  assert.match(shellCss, /\.profile-popover-row\{[^}]*min-height:44px/);
-  assert.match(shellCss, /\.profile-popover>nav\{[^}]*width:100%;[^}]*padding:\.35rem 0/);
-  assert.match(shellCss, /\.profile-popover-row\{[^}]*justify-self:stretch;[^}]*width:100%/);
-  assert.match(shellCss, /\.profile-popover-row-label\{[^}]*justify-self:start;[^}]*text-align:left/);
-  assert.match(shellCss, /\.profile-popover-chevron\{[^}]*justify-self:end/);
-  assert.match(shellCss, /\.app-shell:not\(\.immersive-match\) \.overhaul-topbar\{[^}]*z-index:200/);
-  assert.doesNotMatch(shellCss, /\.sync-dot/);
-  assert.doesNotMatch(homeLayoutCss, /\.sync-dot|\.sync-icon/);
-  for (const css of [shellCss, homeLayoutCss, homeFidelityCss]) {
-    assert.doesNotMatch(css, /\.overhaul-topbar\s+nav(?:\s|\{|a)/);
-  }
-  assert.match(shellCss, /\.profile-popover-logout\{[^}]*min-height:54px/);
-  assert.doesNotMatch(
-    shellCss,
-    /@media \(max-width:820px\)\{[\s\S]*?\.profile-popover\{position:fixed;/,
-  );
+test("the primary shell uses the approved four destinations and profile menu", () => {
+  const shell=source("components/application/AppShell.tsx");
+  const nav=source("components/application/SiteNavigation.tsx");
+  const menu=source("components/application/ProfileMenu.tsx");
+  const destinations=nav.slice(nav.indexOf("export const PRIMARY_DESTINATIONS"),nav.indexOf("export function navigationDestination"));
+  assert.deepEqual([...destinations.matchAll(/label: "([A-Z]+)"/g)].map(match=>match[1]),["HOME","PLAY","DECKS","COMPENDIUM"]);
+  assert.match(nav, /<Destinations mobile/);
+  assert.match(nav, /aria-current=\{active === href \? "page" : undefined\}/);
+  assert.match(nav, /aria-label="Open profile menu"/);
+  assert.match(nav, /aria-controls="site-profile-menu"/);
+  assert.match(nav, /<ProfileMenu open=/);
+  for(const label of ["View Profile","Achievements","Match Records","Settings","Collection","Sign Out","Feedback & Reports"]) assert.ok(menu.includes(label));
+  assert.match(menu,/id="site-profile-menu"/);
+  assert.match(menu,/dialog\.showModal\(\)/);
+  assert.match(shell,/<SiteNavigation onLogout=/);
+  assert.doesNotMatch(shell+nav,/sync-dot|sync-icon|syncIndicator|deriveSyncIndicator/);
+  assert.match(source("components/profile/BrawlerProfileView.tsx"),/href="\/leaderboard"/);
 });
-
 
 test("history is routed through profile and public deck browsing has dedicated routes", () => {
   assert.equal(existsSync("app/(workspace)/profile/[[...segments]]/page.tsx"), true);
   assert.equal(existsSync("app/(workspace)/decks/public/page.tsx"), true);
   assert.equal(existsSync("app/(workspace)/decks/public/[id]/page.tsx"), true);
-  assert.match(source("app/(workspace)/history/[[...segments]]/page.tsx"), /profile\/records/);
+  assert.equal(existsSync("app/(workspace)/history/[[...segments]]/page.tsx"), false);
 });
 
-test("every starter and curated public deck resolves a lead card contained in the deck", () => {
-  for (const deck of [...STARTER_DECKS, ...PUBLIC_DECKS]) {
+test("every starter template resolves a lead card contained in the deck", () => {
+  for (const deck of STARTER_DECKS) {
     const lead = deckLeadCard(deck);
     assert.ok(lead, `${deck.name} should resolve a Lead card`);
     assert.ok(deck.cardIds.includes(lead!.catalogId), `${deck.name}'s Lead card should be in its Main Deck`);
@@ -105,55 +51,24 @@ test("raw Training history does not bypass per-achievement Training credit rules
   assert.ok(achievements.some((achievement) => achievement.id === "online" && achievement.unlocked));
 });
 
-test("Home uses the upgraded Pyrus hero, card fan, and intended desktop proportions", () => {
-  const dashboard = source("components/routes/DashboardScreen.tsx");
-  const layout = source("app/layout.tsx");
-  const css = source("app/home-layout.css");
-  const fidelity = source("app/home-fidelity.css");
-  assert.match(dashboard, /bakugan-home-hero/);
-  assert.match(dashboard, /home-feature-grid/);
-  assert.match(dashboard, /home-achievement-summary/);
-  assert.match(dashboard, /Achievement progress/);
-  assert.match(dashboard, /home-featured-deck-stack/);
-  assert.match(dashboard, /home-featured-deck-card/);
-  assert.match(dashboard, /featured\.bakuganIds\.map/);
-  assert.match(dashboard, /CARD_BY_ID/);
-  assert.match(dashboard, /hero-pyrus-960\.avif/);
-  assert.match(dashboard, /ChevronArrow/);
-  assert.match(dashboard, /HeroSpeedLines/);
-  assert.match(dashboard, /useHighResolutionHero/);
-  assert.doesNotMatch(dashboard, /data:image\/avif;base64|loadTextParts/);
-  assert.match(dashboard, /home-profile-strip/);
-  assert.match(dashboard, /AchievementGlyph/);
-  assert.match(dashboard, /\.filter\(\(achievement\) => achievement\.unlocked\)\.reverse\(\)/);
-  assert.doesNotMatch(dashboard, /home-featured-deck-art/);
-  assert.doesNotMatch(dashboard, /of \{achievements\.length\} unlocked/);
-  assert.doesNotMatch(dashboard, /PageHeader/);
-  assert.match(layout, /home-layout\.css/);
-  assert.match(layout, /home-fidelity\.css/);
-  assert.match(css, /--home-max: 1470px/);
-  assert.match(css, /min-height: max\(704px, calc\(100dvh - 76px\)\)/);
-  assert.match(css, /grid-template-rows:\s*minmax\(max-content, 1\.08fr\)\s*minmax\(max-content, \.92fr\)\s*minmax\(84px, max-content\)/);
-  assert.match(css, /\.home-featured-deck-layout\s*\{[\s\S]*?flex: 1 0 auto;\s*min-height: max-content/);
-  assert.match(css, /\.home-feature-grid > \.panel \{ height: auto; \}/);
-  assert.match(fidelity, /grid-template-rows:\s*minmax\(max-content, 1\.08fr\)\s*minmax\(max-content, \.94fr\)/);
-  assert.match(css, /grid-template-columns: minmax\(390px, \.59fr\) minmax\(720px, 1fr\)/);
-  assert.match(css, /\.home-featured-deck-card:nth-child\(4\)/);
-  assert.match(css, /\.bakugan-home-hero-art img[\s\S]*height: 174%/);
-  assert.match(fidelity, /Titillium Web/);
-  assert.match(fidelity, /Lato/);
-  assert.match(fidelity, /rotate\(-17deg\)/);
-  assert.match(fidelity, /clip-path: polygon\(0 50%, 100% 0, 100% 100%\)/);
-  assert.match(fidelity, /font-size: clamp\(5rem/);
-  assert.match(fidelity, /\.button-arrow/);
-  for (let part = 1; part <= 8; part += 1) {
-    assert.equal(
-      existsSync(`public/assets/home/hero-pyrus/part-${String(part).padStart(2, "0")}.txt`),
-      true,
-    );
-  }
-  assert.doesNotMatch(css, /height: calc\(100dvh - 88px\)/);
-  assert.doesNotMatch(css, /main-stage:has\(\.bakugan-home\)[^{]*\{[^}]*overflow: hidden/);
+test("Home uses the current Dragonoid hero and shared dashboard", () => {
+  const dashboard=source("components/routes/HomeScreen.tsx");
+  const css=source("components/routes/HomeScreen.module.css");
+  assert.match(dashboard,/aria-labelledby="battle-planet-title"/);
+  assert.match(dashboard,/Dragonoid%20Hero%20Art\.webp/);
+  assert.match(dashboard,/Start a New Game/);
+  assert.match(dashboard,/Build and Manage Decks/);
+  assert.match(dashboard,/id="home-achievements-title"/);
+  assert.match(dashboard,/id="home-featured-title"/);
+  assert.match(dashboard,/<DeckGalleryBody/);
+  assert.match(dashboard,/<BattleActivityPanel/);
+  assert.match(dashboard,/<AchievementCategoryIcon/);
+  assert.match(dashboard,/achievementsForProfile\(decks, history, lifetimeStats, profile\)/);
+  assert.match(css,/grid-template-columns:minmax\(0,42fr\) minmax\(0,58fr\)/);
+  assert.match(css,/@media\(max-width:980px\)\{\.dashboard\{grid-template-columns:minmax\(0,1fr\)\}/);
+  assert.match(css,/prefers-reduced-motion:reduce/);
+  assert.equal(existsSync("public/assets/home/Dragonoid Hero Art.webp"),true);
+  assert.doesNotMatch(dashboard,/data:image\/avif;base64|loadTextParts|HeroSpeedLines/);
 });
 
 test("secondary routes use shared primitives and route-owned CSS Modules", () => {
@@ -162,24 +77,26 @@ test("secondary routes use shared primitives and route-owned CSS Modules", () =>
   for (const primitive of ["Surface", "RouteHero", "ActionButton", "StatusChip", "Tabs", "Field", "CardGrid"]) {
     assert.match(primitives, new RegExp(`export function ${primitive}`));
   }
-  for (const route of ["DeckRoutes", "PlayRoutes", "CompendiumScreen"]) {
+  for (const route of ["DeckRoutes", "MatchCreationScreen", "CompendiumScreen"]) {
     assert.equal(existsSync(`components/routes/${route}.module.css`), true);
     assert.match(route === "DeckRoutes" ? deckRouteSource() : source(`components/routes/${route}.tsx`), new RegExp(`import styles from ["']\\.\\/${route}\\.module\\.css["']`));
   }
-  assert.doesNotMatch(layout, /design-system\.css/);
-  assert.match(source("app/globals.css"), /--content-wide:/);
-  assert.match(source("app/globals.css"), /--type-meta:\.75rem/);
-  assert.match(source("app/globals.css"), /--chamfer-panel:/);
+  assert.match(layout, /import "\.\/design-system\.css"/);
+  assert.match(source("app/design-system.css"), /--bb-font-display:/);
+  assert.match(source("app/design-system.css"), /--bb-font-content:/);
+  assert.match(source("app/design-system.css"), /--bb-radius: 0px/);
 });
 
 test("large secondary-route card scans use lossless full assets", () => {
-  const play = source("components/routes/PlayRoutes.tsx");
-  const compendium = source("components/routes/CompendiumScreen.tsx");
+  const play = source("components/routes/LobbyDeckPicker.tsx");
+  const compendium = source("components/routes/CardsGallery.tsx");
   const responsiveCardImage = source("components/cards/ResponsiveCardImage.tsx");
-  const gameplayCardImage = source("components/game-screen-v2/ResponsiveCardImage.tsx");
+  const gameplayCardImage = source("components/gameplay/ResponsiveCardImage.tsx");
   const originalImage = source("components/media/OriginalImage.tsx");
-  const decks = deckRouteSource();
-  assert.doesNotMatch(play, /cardArtSource\([^)]*,\s*"thumbnail"\)/);
+  assert.match(play, /<DeckPreview deck=\{artwork\}/);
+  const preview=source("components/routes/DeckGalleryCard.tsx");
+  assert.match(preview, /cardArtSource\(featured, "full"\)/);
+  assert.match(preview, /cardArtSource\(preferredCardPrinting\(character\.character, deck\.printingPreferences\), "full"\)/);
   assert.match(compendium, /ResponsiveCardImage/);
   assert.match(responsiveCardImage, /const full = cardArtSource\(card,\s*"full"\)/);
   assert.match(responsiveCardImage, /<CardArt/);
@@ -191,8 +108,9 @@ test("large secondary-route card scans use lossless full assets", () => {
   assert.doesNotMatch(gameplayCardImage, /optimizedCardSource|responsiveCardSourceSet/);
   assert.match(originalImage, /<Image[\s\S]*unoptimized/);
   assert.match(originalImage, /lossless fallback/);
-  assert.match(decks, /function CharacterFan[\s\S]*cardArtSource\(character\.character,\s*"full"\)/);
-  assert.match(decks, /detailTeam[\s\S]*cardArtSource\(item!\.character,\s*"full"\)/);
+  const detail=source("components/routes/DeckDetailPresentation.tsx");
+  assert.match(detail, /<ResponsiveCardImage card=\{displayed\} presentation="tile"/);
+  assert.match(detail, /<ResponsiveCardImage card=\{card\} presentation="tile"/);
 });
 
 test("shared primitives expose stable visual-regression selectors", () => {
@@ -211,8 +129,8 @@ test("shared primitives expose stable visual-regression selectors", () => {
 });
 
 test("legacy global rules no longer neutralize migrated route primitives", () => {
-  const consistency = source("app/site-consistency.css");
-  const legacy = source("app/website-overhaul.css");
+  const consistency = source("app/design-system.css");
+  const legacy = source("app/design-system.css");
   assert.doesNotMatch(consistency, /\.main-stage \.panel/);
   for (const selector of [
     "play-setup-main",
@@ -252,12 +170,13 @@ test("legacy global rules no longer neutralize migrated route primitives", () =>
 });
 
 test("deck names, metadata, and visual coverage retain their stabilization contracts", () => {
-  const decks = source("components/routes/DeckRoutes.module.css");
+  const decks = source("components/routes/DeckGalleryCard.module.css");
   const visualConfig = source("playwright.visual.config.ts");
   const visualSuite = source("tests/visual/foundation.spec.ts");
-  assert.match(decks, /-webkit-line-clamp:\s*2/);
+  assert.match(decks, /\.name\{[^}]*text-overflow:ellipsis;white-space:nowrap/);
+  assert.match(decks, /-webkit-line-clamp:3/);
   assert.match(decks, /overflow-wrap:\s*anywhere/);
-  assert.match(source("app/globals.css"), /--type-meta:\.75rem/);
+  assert.match(source("app/design-system.css"), /--bb-font-content:/);
   for (const width of [390, 768, 1440, 1920]) {
     assert.match(visualConfig, new RegExp(`width: ${width}`));
   }
@@ -270,12 +189,13 @@ test("deck names, metadata, and visual coverage retain their stabilization contr
     "/compendium/rules",
     "/profile",
     "/profile/records",
-    "/settings",
   ]) {
     assert.match(visualSuite, new RegExp(route.replaceAll("/", "\\/")));
   }
   assert.match(visualSuite, /metadata must remain at least 12px/);
   assert.match(visualSuite, /full scans must not be enlarged beyond source width/);
-  assert.match(visualSuite, /visible route panels must retain the shared chamfer/);
-  assert.match(visualSuite, /the focused control must expose a visible indicator/);
+  assert.match(source("tests/visual/settings-menu.spec.ts"), /Settings/);
+  assert.match(visualSuite, /ready\[route.name\]/);
+  assert.match(visualSuite, /expect\(skip\).toBeFocused/);
+  assert.match(visualSuite, /toHaveCSS\("outline-style",\s*"solid"\)/);
 });

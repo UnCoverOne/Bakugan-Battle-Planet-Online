@@ -37,6 +37,9 @@ if [[ ! -x "${vinext}" ]]; then
   exit 69
 fi
 
+cd "${SITES_PROJECT_ROOT}"
+echo "Generating compact card illustrations..."
+node --import tsx scripts/generate-card-illustrations.mts
 echo "Running bounded vinext build..."
 # Keep cold Cloudflare builds bounded below the platform limit while allowing
 # enough time for dependency-cold compilation and packaging.

@@ -93,13 +93,15 @@ test("fresh artwork stays cached, while stale artwork revalidates without delayi
   assert.equal(await (await sw.request(path))!.text(), "offline artwork");
 });
 
-test("binary hero and font reproduce the exact original asset bytes", () => {
-  const fontParts = ["01", "02a", "02b", "02c", "02d", "02e", "02f", "02g", "03", "04"];
-  const heroParts = ["01", "02", "03", "04", "05", "06"];
-  for (const [folder, filename, parts] of [["hero-pyrus-960", "hero-pyrus-960.avif", heroParts], ["rbno31-bold-italic", "rbno31-bold-italic.woff2", fontParts]] as const) {
-    const original = Buffer.from(parts.map((part) => source(`public/assets/home/${folder}/part-${part}.txt`).trim()).join(""), "base64");
-    assert.deepEqual(readFileSync(`public/assets/home/${filename}`), original);
-  }
+test("Home hero and display font use valid binary assets", () => {
+  const hero = readFileSync("public/assets/home/Dragonoid Hero Art.webp");
+  assert.equal(hero.toString("ascii",0,4),"RIFF");
+  assert.equal(hero.toString("ascii",8,12),"WEBP");
+  assert.equal(hero.readUInt32LE(4)+8,hero.length);
+  const font = readFileSync("public/fonts/RBNo3.1-BoldItalic.woff2");
+  assert.equal(font.toString("ascii",0,4),"wOF2");
+  assert.equal(font.readUInt32BE(8),font.length);
+  assert.match(source("components/routes/HomeScreen.tsx"), /Dragonoid%20Hero%20Art\.webp/);
 });
 
 test("local compendium controls and section tabs avoid server navigation", () => {
@@ -121,8 +123,8 @@ test("Compendium pathname overrides stale server segments across direct links an
     assert.equal(new URLSearchParams(url.search).get("q"), "Fire & Ice / 水");
     assert.deepEqual([...url.searchParams.keys()], ["q"]);
   }
-  assert.deepEqual(compendiumLocation(null, ["cores"]), { section: "cores", legacyDetail: "" });
-  assert.equal(compendiumLocation("/compendium/cards/ice%20wall").legacyDetail, "ice wall");
+  assert.deepEqual(compendiumLocation(null, ["cores"]), { section: "cores" });
+  assert.equal(compendiumLocation("/compendium").section, "cards");
   assert.doesNotThrow(() => compendiumLocation("/compendium/cards/bad%escape"));
   assert.equal(compendiumSectionHref("cards", ""), "/compendium");
 });
@@ -142,50 +144,43 @@ test("local section transitions retain focus while genuine workspace navigation 
 });
 
 test("mobile scroll treatment avoids fixed background repaints and bottom-bar blurring", () => {
-  const css = source("app/navigation-motion.css");
-  assert.match(css, /background-attachment:\s*scroll/);
-  assert.match(css, /\.mobile-bottom-nav[\s\S]*backdrop-filter:\s*none/);
+  const css = source("app/foundation.css");
+  assert.doesNotMatch(css, /background-attachment:\s*fixed/);
+  const nav = source("components/application/SiteNavigation.module.css");
+  assert.match(nav, /\.mobileNav/);
+  assert.doesNotMatch(nav, /\.mobileNav\s*\{[^}]*backdrop-filter:\s*blur/);
 });
 
-test("builder artwork memo invalidates on catalogue updates and retains full scans", () => {
+test("builder catalogue search indexes invalidate on updates and gallery uses full scans", () => {
   const builder = source("components/routes/DeckBuilderScreen.tsx");
+  const gallery = source("components/routes/CardsGallery.tsx");
   const cardArt = source("components/cards/ResponsiveCardImage.tsx");
-  assert.match(builder, /const MemoizedBuilderGalleryArtwork = memo/);
-  assert.match(builder, /catalogueRevision=\{catalogueRevision\}/);
-  assert.match(builder, /<ResponsiveCardImage card=\{card\} presentation="tile"/);
+  assert.match(builder, /const searchIndex = useMemo\(/);
+  assert.match(builder, /\}, \[catalogueRevision\]\)/);
+  assert.match(builder, /const galleryPagination = useMemo\(\(\) => paginateBuilderGallery/);
+  assert.match(builder, /<CardsGallery cards=\{galleryPagination\.items/);
+  assert.match(gallery, /<ResponsiveCardImage card=\{displayed\} presentation="tile"/);
   assert.match(cardArt, /const full = cardArtSource\(card, "full"\)/);
   assert.match(cardArt, /: full;/);
 });
 
-test("Brawl Setup memoizes legality only when needed and refreshes after catalogue edits", () => {
-  const screen = source("components/routes/MatchCreationScreen.tsx");
-  assert.match(screen, /"authUser", "catalogueRevision"\]/);
-  assert.match(screen, /\[decks, catalogueRevision\]/);
-  assert.match(screen, /legalDecks\.includes\(current\)/);
-  assert.match(screen, /\(\) => mode === "ranked"\s*\?/);
-  assert.match(screen, /\[decks, rankedRulesReady, rankedDeckSize, rankedRestrictions, catalogueRevision\]/);
-  assert.match(screen, /rankedRulesReady = mode === "ranked" && !rankedRulesLoading && !rankedRulesError && rankedDeckSize !== null/);
-  assert.match(screen, /const competitiveDecks = useMemo\(/);
-  assert.match(screen, /const rankedDecks = useMemo\(/);
-  assert.match(screen, /competitiveDecks\.filter\(\(deck\) => rankedDeckIds\.includes\(deck\.id\)\)/);
-  assert.match(screen, /disabled=\{!checked && rankedDeckIds\.length >= 3\}/);
-  assert.match(screen, /rankedDecks\.length !== 3/);
+test("Lobby deck selection memoizes legality and refreshes after catalogue edits", () => {
+  const screen = source("components/routes/ManagedLobby.tsx");
+  const picker = source("components/routes/LobbyDeckPicker.tsx");
+  const rules = source("lib/lobby-preparation.ts");
+  assert.match(screen, /catalogueRevision=\{catalogueRevision\}/);
+  assert.match(picker, /const choices=useMemo\(/);
+  assert.match(picker, /deckProblem\(deck,configuration,ruleset\)/);
+  assert.match(picker, /rosterProblem\(candidate,mode,configuration,ruleset,false\)/);
+  assert.match(picker, /\[decks,draft,replacement,configuration,ruleset,mode,limit,sort,ruleUnavailable,catalogueRevision\]/);
+  assert.match(rules, /const validation=validateDeck\(/);
+  assert.match(rules, /mode === "ranked" \? 3 : 1/);
 });
 
-test("Brawl Setup avoids touchscreen hover filters and limits off-screen mobile paint", () => {
+test("Play mode hover effects require a fine pointer and hero avoids fixed backgrounds", () => {
   const css = source("components/routes/MatchCreationScreen.module.css");
-  const hoverStart = css.indexOf("@media (hover: hover) and (pointer: fine)");
-  const hoverEnd = css.indexOf(".modeGrid strong,", hoverStart);
-  assert.ok(hoverStart > 0 && hoverEnd > hoverStart);
-  const hoverRules = css.slice(hoverStart, hoverEnd);
-  assert.match(hoverRules, /\.modeGrid button:hover:not\(:disabled\)/);
-  assert.match(hoverRules, /filter: brightness\(1\.08\)/);
-  assert.doesNotMatch(css.slice(0, hoverStart), /\.modeGrid button:hover:not\(:disabled\)/);
-  assert.match(css, /@media \(max-width: 900px\)[\s\S]*background-attachment: scroll;[\s\S]*contain: layout;/);
-  assert.match(css, /content-visibility: auto;/);
-  for (const name of ["match-mode-heading", "structure-heading", "lobby-action-heading"]) {
-    assert.match(css, new RegExp('\\.section\\[aria-labelledby="' + name + '"\\]'));
-  }
-  assert.doesNotMatch(css, /\.section\[aria-labelledby="ranked-decks-heading"\][\s\S]*?content-visibility:/);
-  assert.match(css, /url\('\/assets\/burst\.jpg'\) center\/cover fixed;/);
+  assert.match(css, /@media\(hover:hover\) and \(pointer:fine\)\{/);
+  assert.match(css, /\.modeSelector \.modeButton:not\(:disabled\):not\(\[aria-pressed="true"\]\):hover/);
+  assert.doesNotMatch(css, /background-attachment:\s*fixed|center\/cover fixed|filter:\s*brightness/);
+  assert.match(css, /\.hero\{[^}]*center center \/ cover no-repeat/);
 });

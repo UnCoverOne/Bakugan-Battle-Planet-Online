@@ -94,6 +94,9 @@ test("Sophie changes both hand limits and enforces them at Reset", () => {
   assert.equal(maximumHandSizeForPlayer(state, "second"), 6);
   growHand(state, "first", 9);
   growHand(state, "second", 7);
+  // Isolate hand limits from random discard triggers in the shuffled starter decks.
+  const fodder = CARDS.find(card => card.catalogId === "bb-17")!;
+  for (const player of state.players) player.hand[0] = instance(fodder, player.id + "-discard");
 
   const discardFirst = nextTurn(state);
   assert.equal(discardFirst.phase, "handLimit");

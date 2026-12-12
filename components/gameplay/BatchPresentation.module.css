@@ -1,0 +1,47 @@
+.batchHud {
+  position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20030;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  max-width:min(66vw,calc(100vw - 20px));color:var(--bb-text);
+  pointer-events:none;transition:opacity 140ms ease;
+  --batch-size:clamp(58px,7vw,100px);
+}
+.batchRow{display:flex;align-items:center;gap:5px;width:max-content;max-width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;padding:19px 10px 12px;box-sizing:border-box;pointer-events:auto}
+.slot{flex:none;position:relative;width:var(--batch-size);display:flex;justify-content:center;align-items:center}
+.batchEffect {
+  position:relative;display:block;width:100%;margin:0;cursor:default;
+  pointer-events:auto;--batch-owner:var(--bb-link);
+}
+.batchEffect[data-owner=opponent]{--batch-owner:var(--bb-pyrus-border)}
+.tokenBody{position:relative;width:100%;isolation:isolate}
+.frame{box-sizing:border-box;width:100%;display:grid;place-items:center;padding:3px;background:var(--batch-owner)}
+.batchEffect[data-next=true] .frame{padding:4px;background:var(--batch-owner)}
+.art{width:100%;display:block}
+.hiddenArt{display:grid;place-items:center;width:100%;height:100%;background:var(--bb-panel);color:var(--bb-muted)}
+.arrow{flex:none;display:grid;place-items:center;color:var(--bb-muted);pointer-events:none}
+.next{position:absolute;left:50%;top:-19px;transform:translateX(-50%);color:var(--bb-text);pointer-events:none}
+.kind,.status,.count{position:absolute;display:flex;align-items:center;justify-content:center;background:var(--bb-nav);border:1px solid var(--batch-owner);color:var(--bb-text);pointer-events:none}
+.kind{right:-2px;bottom:-4px;gap:3px;padding:3px;min-width:20px;min-height:20px;border-radius:50%}
+.status{left:50%;top:50%;transform:translate(-50%,-50%);width:32px;height:32px;border-radius:50%}
+.batchEffect[data-status=resolving] .status svg{animation:batch-spin 900ms linear infinite}
+.batchEffect[data-status=negated] .status{color:var(--bb-pyrus-border);border-color:var(--bb-pyrus-border)}
+.batchEffect[data-batch-terminal=true]{pointer-events:none}
+.batchEffect[data-batch-terminal=true][data-status=resolved] .tokenBody{opacity:calc(1 - var(--batch-progress,0));transform:scale(calc(1 - .7 * var(--batch-progress,0)))}
+.batchEffect[data-batch-terminal=true][data-status=negated] .tokenBody{opacity:calc(1 - var(--batch-progress,0));filter:saturate(calc(1 - var(--batch-progress,0)));transform:scale(calc(1 - .15 * var(--batch-progress,0)))}
+.batchEffect[data-batch-terminal=true][data-status=negated] .tokenBody::after{content:"";position:absolute;left:8%;right:8%;height:3px;top:50%;background:var(--bb-pyrus-border);transform:rotate(-30deg);pointer-events:none}
+.collapse{display:grid;place-items:center;width:44px;height:32px;min-height:32px;border:1px solid var(--bb-border);border-radius:0;background:var(--bb-nav);color:var(--bb-text);cursor:pointer;pointer-events:auto;padding:0}
+.collapse:hover:not(:disabled){background:var(--bb-panel)}
+.collapse:disabled{opacity:.5;cursor:default}
+.collapse:focus-visible,.batchEffect:focus-visible{outline:2px solid var(--bb-focus);outline-offset:3px}
+.batchHud[data-collapsed=true] .batchRow{padding-right:23px}
+.stack{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.stack span{position:absolute;inset:0;background:var(--bb-border);clip-path:var(--batch-hex);transform:translateX(10px)}
+.stack span:first-child{transform:translateX(18px);background:var(--bb-muted)}
+.count{right:-12px;bottom:-8px;min-width:25px;height:25px;padding-inline:3px;border-radius:50%;font:700 12px/1 var(--bb-font-interface);font-variant-numeric:tabular-nums}
+.batchHud[data-batch-pass-through=true]{opacity:.18}
+.batchHud[data-batch-pass-through=true],.batchHud[data-batch-pass-through=true] *{pointer-events:none!important}
+@keyframes batch-spin{to{transform:rotate(360deg)}}
+@media(max-width:760px){.batchHud{max-width:calc(100vw - 20px);--batch-size:clamp(54px,16vw,76px)}.collapse{height:44px}}
+@media(prefers-reduced-motion:reduce){.batchHud{transition:none}.batchEffect .tokenBody,.batchEffect .status svg{animation:none!important}}
+
+
+.batchHud[data-reduced-motion=true] .status svg{animation:none}

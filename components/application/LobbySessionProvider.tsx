@@ -1,0 +1,249 @@
+"use client";
+import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
+import {usePathname,useRouter} from "next/navigation";
+import {shouldEnterStartedSeries} from "../../lib/lobby-client-routing";
+import {isCompletedSeriesResult,canRetainCompletedBattlefield} from "../../lib/match-result-navigation";
+import {useAppFields} from "./AppProvider";
+import {registerIdentityPreflight,readControllerCache,writeControllerCache,removeControllerCache} from "../../lib/identity-transition";
+import {readMatchStore} from "../gameplay/matchStore";
+
+/** @type {import("react").Context<any>} */
+import type {MatchState} from "../../lib/game";
+import type {SeriesResult} from "../../lib/series-result-model";
+type ServerRecovery=Awaited<ReturnType<typeof import("../../lib/lobby-session-commands").lobbyRecovery>>;
+type Member=Extract<ServerRecovery,{status:"member"}>;
+type Recovery=(ServerRecovery | {status:"checking"|"unavailable"}) & Partial<Omit<Member,"status">>;
+type SessionResponse=Recovery & {
+  error?:string;
+  claim?:{state:MatchState;playerId:string;capability:string;controllerId:string};
+  training?:{state:MatchState;revision:number};
+  result?:SeriesResult;
+};
+type Checkpoint={membershipId:string;seriesId:string;version:number;revision:number;blocked:boolean;pending?:Promise<void>|null};
+type Requester=(body:Record<string,unknown>|null,headers?:HeadersInit)=>ReturnType<typeof requestSession>;
+const Context=createContext<ReturnType<typeof useSessionState>|null>(null);
+const initial={status:"checking"} as const;
+const memberOf=(value:Recovery)=>value?.status==="member"?value:null;
+const seriesOf=(value:Recovery)=>value?.status==="member"?{lobbyId:value.lobby.id,seriesId:value.lobby.currentSeriesId}:null;
+const HEARTBEAT_MS=12000;
+async function requestSession(body:Record<string,unknown>|null,headers:HeadersInit={},signal:AbortSignal|undefined,identity:string){
+  const timeout=AbortSignal.timeout(10000);
+  const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
+  const response=await fetch("/api/lobby/session",{
+    method:body?"POST":"GET",cache:"no-store",credentials:"same-origin",signal:requestSignal,
+    headers:{"content-type":"application/json",...headers,"x-lobby-identity":identity},...(body?{body:JSON.stringify(body)}:{}),
+  });
+  const result=await response.json().catch(()=>null) as SessionResponse|null;
+  if(!response.ok||!result){
+    const error=new Error(result?.error||"Lobby session unavailable.");
+    throw Object.assign(error,{status:response.status});
+  }
+  if(!["member","none","identity-required"].includes(result.status))throw new Error("Invalid lobby recovery response.");
+  if(result.status==="member"&&(!result.lobby?.id||!result.membership?.id||result.membership.lobbyId!==result.lobby.id))throw new Error("Incomplete lobby recovery response.");
+  return result;
+}
+/** @returns {any} Session contract is supplied by the enabled provider. */
+export function useLobbySession(){const session=useContext(Context);if(!session)throw Error("Missing lobby session");return session;}
+function useSessionState(){
+  const app=useAppFields(["ready","authChecking","authUser","accountDataReady","match","matchCapability","matchControllerId","playerId","installManagedMatch","clearManagedMatch","notify","invalidateAccountSession"]);
+  const router=useRouter(),pathname=usePathname();
+  const appRef=useRef(app),pathRef=useRef(pathname);
+  appRef.current=app;pathRef.current=pathname;
+  const [recovery,setRecovery]=useState<Recovery>(initial),[error,setError]=useState(""),[unavailable,setUnavailable]=useState(false),[busy,setBusy]=useState(false);
+  const [claimedSeries,setClaimedSeries]=useState<string|null>(null),[checkpointError,setCheckpointError]=useState("");
+  const recoveryRef=useRef<Recovery>(initial),epoch=useRef(0),queue=useRef<Promise<unknown>>(Promise.resolve()),abort=useRef<AbortController|null>(null),refreshing=useRef<Promise<unknown>|null>(null),availability=useRef(false);
+  const checkpoint=useRef<Checkpoint|null>(null);
+  const identity=app.authChecking?"checking":app.authUser?"account:"+app.authUser.id:"guest";
+  const identityRef=useRef(identity);
+  const authenticatedReady=app.ready&&!app.authChecking&&(!app.authUser||app.accountDataReady);
+  const accept=useCallback((result:Awaited<ReturnType<typeof requestSession>>,generation:number)=>{
+    if(generation!==epoch.current)throw new Error("Account changed during lobby recovery.");
+    const expectedAccount=appRef.current.authUser?.id??null;
+    if((result.accountId??null)!==expectedAccount){appRef.current.invalidateAccountSession();throw new Error("Account session changed.");}
+    const old=recoveryRef.current,prior=memberOf(old),next=memberOf(result);
+    // Keep controller secrets in the existing session credential store, never in the lobby response cache.
+    const publicResult={...result};delete publicResult.claim;delete publicResult.training;delete publicResult.result;
+    recoveryRef.current=publicResult;setRecovery(publicResult);availability.current=false;setUnavailable(false);setError("");
+    if(prior&&(!next||prior.membership.id!==next.membership.id)){
+      const oldSeries=prior.lobby.currentSeriesId??prior.lobby.previousSeriesId;
+      if(oldSeries){removeControllerCache(identityRef.current,prior.membership.id,oldSeries);appRef.current.clearManagedMatch(oldSeries);}
+      checkpoint.current=null;setClaimedSeries(null);
+      if(!next&&result.status==="none")appRef.current.notify("Lobby membership ended.");
+    }
+    // Do not announce every heartbeat. Compare two verified observations of
+    // the same membership while the user is browsing elsewhere.
+    if(prior&&next&&prior.membership.id===next.membership.id&&!["/play/lobby","/play/match"].includes(pathRef.current)){
+      const before=prior.preparation?.seats?.find(s=>!s.own),after=next.preparation?.seats?.find(s=>!s.own);
+      const oldSeries=prior.lobby.currentSeriesId,newSeries=next.lobby.currentSeriesId;
+      const message=!oldSeries&&newSeries?"Game started. Return to your lobby to play."
+        :oldSeries&&!newSeries?"Series completed."
+        :after&&before?.membershipId!==after.membershipId?"Opponent joined your lobby."
+        :before&&!after?"Opponent left your lobby."
+        :before?.connected&&!after?.connected?"Opponent disconnected."
+        :!before?.ready&&after?.ready?"Opponent is ready.":"";
+      if(message)appRef.current.notify(message);
+    }
+    const installed=appRef.current.match?.id;
+    if(installed&&installed!==next?.lobby.currentSeriesId&&installed!==next?.lobby.previousSeriesId)appRef.current.clearManagedMatch(installed);
+    const ended=prior?.lobby.currentSeriesId;
+    const retainFinal=pathRef.current==="/play/match"&&prior?.membership.id===next?.membership.id&&!next?.lobby.currentSeriesId&&(canRetainCompletedBattlefield(appRef.current.match,next?.lobby.previousSeriesId)||Boolean(appRef.current.match?.id===ended&&canRetainCompletedBattlefield(readMatchStore().match,next?.lobby.previousSeriesId)));
+    // Do not navigate away from an observed final battlefield. If recovery
+    // has no matching final snapshot, the durable result route remains the fallback.
+    if(!retainFinal&&ended && (result.status==="none" || next?.lobby.previousSeriesId===ended && !next.lobby.currentSeriesId) && ["/play/match","/play/lobby"].includes(pathRef.current))router.replace("/play/result?seriesId="+encodeURIComponent(ended)+"&fresh=1");
+    else if(shouldEnterStartedSeries(pathRef.current,seriesOf(old),seriesOf(result)))router.push("/play/match");
+    return result;
+  },[router]);
+  const enqueue=useCallback(<T,>(operation:(generation:number,signal:AbortSignal|undefined,request:Requester)=>Promise<T>)=>{
+    const generation=epoch.current,signal=abort.current?.signal,expectedIdentity=identityRef.current;
+    const run=async()=>{
+      if(generation!==epoch.current||signal?.aborted)throw new Error("Lobby identity changed.");
+      const result=await operation(generation,signal,(body,headers={})=>requestSession(body,headers,signal,expectedIdentity));
+      if(generation!==epoch.current)throw new Error("Lobby identity changed.");
+      return result;
+    };
+    const next=queue.current.catch(()=>{}).then(run);
+    queue.current=next.catch(()=>{});
+    return next;
+  },[]);
+  const refresh=useCallback(()=>{
+    if(refreshing.current)return refreshing.current;
+    const generation=epoch.current;
+    const pending=enqueue(async(g,signal,request)=>{
+      const current=memberOf(recoveryRef.current);let result;
+      if(current){
+        try{result=await request({action:"heartbeat",membershipId:current.membership.id});}
+        catch(cause){if(!(cause instanceof Error && "status" in cause)||cause.status!==409&&cause.status!==403&&cause.status!==401)throw cause;result=await request(null);}
+      }else {
+        result=await request(null);
+        if(result.status==="member"&&(result.accountId??null)===(appRef.current.authUser?.id??null))result=await request({action:"heartbeat",membershipId:result.membership.id});
+      }
+      return accept(result,g);
+    }).catch(cause=>{
+      if(generation===epoch.current){if(cause.status===409&&cause.message==="Lobby identity changed. Refresh and retry.")appRef.current.invalidateAccountSession();availability.current=true;setUnavailable(true);setError(cause.message||"Lobby recovery failed.");}
+      return null;
+    }).finally(()=>{if(generation===epoch.current)refreshing.current=null;});
+    refreshing.current=pending;return pending;
+  },[accept,enqueue]);
+  useLayoutEffect(()=>{
+    epoch.current+=1;abort.current?.abort();abort.current=new AbortController();queue.current=Promise.resolve();refreshing.current=null;availability.current=false;
+    const old=memberOf(recoveryRef.current);
+    if(identityRef.current!==identity){
+      const series=appRef.current.match?.id??old?.lobby.currentSeriesId??old?.lobby.previousSeriesId;
+      if(series)appRef.current.clearManagedMatch(series);
+      identityRef.current=identity;
+    }
+    recoveryRef.current=initial;setRecovery(initial);setError("");setUnavailable(false);setBusy(false);checkpoint.current=null;setClaimedSeries(null);setCheckpointError("");
+    if(!authenticatedReady)return ()=>abort.current?.abort();
+    void refresh();
+    const timer=window.setInterval(()=>void refresh(),HEARTBEAT_MS);
+    const wake=()=>void refresh();
+    window.addEventListener("online",wake);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);
+    return ()=>{epoch.current+=1;abort.current?.abort();clearInterval(timer);window.removeEventListener("online",wake);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
+  },[identity,authenticatedReady,refresh]);
+  const command=useCallback((body:Record<string,unknown>,headers:HeadersInit={})=>{
+    const generation=epoch.current;setBusy(true);
+    return enqueue(async(g,signal,request)=>{
+      let current=recoveryRef.current;
+      if(["create","join"].includes(String(body.action))){
+        if(availability.current)throw new Error("Verify membership before creating or joining a lobby.");
+        if(current.status==="identity-required"){
+          await request({action:"bootstrap"});
+          current=accept(await request(null),g);
+        }
+        if(current.status!=="none")throw new Error("You already belong to a lobby, or membership has not been verified.");
+      }
+      const result=await request(body,headers);
+      return accept(result,g);
+    }).catch(cause=>{if(generation===epoch.current){
+      if(!cause.status||cause.status>=500){availability.current=true;setUnavailable(true);}
+      setError(cause.message||"Lobby command failed.");
+    }throw cause;})
+      .finally(()=>{if(generation===epoch.current)setBusy(false);});
+  },[accept,enqueue]);
+  const claimGame=useCallback(async(takeover=false)=>{
+    const generation=epoch.current;
+    const current=memberOf(recoveryRef.current),seriesId=current?.lobby.currentSeriesId;
+    if(!seriesId)throw new Error("No active series.");
+    const isTraining=current.lobby.mode==="training";
+    const appNow=appRef.current;
+    let result;
+    if(isTraining){
+      result=await command({action:"recover-training",membershipId:current.membership.id,seriesId});
+      if(generation!==epoch.current)throw new Error("Identity changed during recovery.");
+      const saved=result.training;
+      if(!saved?.state||saved.state.id!==seriesId)throw new Error("Invalid Training checkpoint.");
+      checkpoint.current={seriesId,membershipId:current.membership.id,revision:saved.revision,version:saved.state.version,blocked:false};
+      setCheckpointError("");
+      result={state:saved.state,playerId:current.membership.id,capability:"",controllerId:"",checkpointRevision:saved.revision};
+    }else{
+      const offer=current.controller;
+      if(!offer||offer.seriesId!==seriesId)throw new Error("Controller recovery unavailable. Refresh the lobby.");
+      const headers=appNow.match?.id===seriesId&&appNow.matchCapability&&appNow.matchControllerId?{"x-match-capability":appNow.matchCapability,"x-match-controller":appNow.matchControllerId}:readControllerCache(identityRef.current,current.membership.id,seriesId);
+      const response=await command({action:"claim-controller",membershipId:current.membership.id,seriesId,expectedCapabilityVersion:offer.capabilityVersion,takeover},headers);
+      result=response.claim;
+      if(!result?.capability||!result?.controllerId||result.state?.id!==seriesId)throw new Error("Incomplete controller recovery.");
+    }
+    if(generation!==epoch.current||memberOf(recoveryRef.current)?.lobby.currentSeriesId!==seriesId)throw new Error("Series changed during recovery.");
+    const isCurrent=()=>generation===epoch.current&&memberOf(recoveryRef.current)?.lobby.currentSeriesId===seriesId;
+    if(!await appRef.current.installManagedMatch({...result,online:!isTraining,isCurrent})||!isCurrent())throw new Error("Series changed during recovery.");
+    if(!isTraining)writeControllerCache(identityRef.current,current.membership.id,seriesId,result.capability,result.controllerId);
+    setClaimedSeries(seriesId);
+    return result.state;
+  },[command]);
+  const flushTraining=useCallback(()=>{
+    const saved=checkpoint.current,current=memberOf(recoveryRef.current),state=readMatchStore().match??appRef.current.match;
+    if(!saved||saved.blocked||current?.lobby.currentSeriesId!==saved.seriesId||state?.id!==saved.seriesId||state.version<=saved.version)return Promise.resolve();
+    if(saved.pending)return saved.pending;
+    const action=isCompletedSeriesResult(state)?"complete-training":"checkpoint-training";
+    const pending=command({action,membershipId:saved.membershipId,seriesId:saved.seriesId,expectedRevision:saved.revision,state})
+      .then(result=>{if(checkpoint.current!==saved)return;if(!result.training)throw Error("Missing Training revision.");saved.version=state.version;saved.revision=result.training.revision;if(action==="complete-training")checkpoint.current=null;setCheckpointError("");})
+      .catch(cause=>{if(checkpoint.current!==saved)return;if(cause.status===409||cause.status===403){saved.blocked=true;setCheckpointError("Training checkpoint changed on another device. Return to the game and recover the saved state before continuing.");}else setCheckpointError("Training checkpoint not saved. Retrying while connected.");})
+      .finally(()=>{saved.pending=null;});
+    saved.pending=pending;return pending;
+  },[command]);
+  useLayoutEffect(()=>registerIdentityPreflight(async()=>{
+    const saved=checkpoint.current;if(!saved)return;
+    await flushTraining();
+    if(checkpoint.current===saved)await flushTraining();
+    const latest=readMatchStore().match??appRef.current.match;
+    if(checkpoint.current===saved&&(saved.blocked||latest?.id===saved.seriesId&&latest.version>saved.version))throw new Error("Training progress could not be saved. Retry before changing identity.");
+  }),[flushTraining]);
+  useEffect(()=>{
+    if(!authenticatedReady)return;
+    const timer=window.setInterval(()=>void flushTraining(),3000);
+    return ()=>clearInterval(timer);
+  },[authenticatedReady,flushTraining]);
+  useEffect(()=>{
+    if(!authenticatedReady||!claimedSeries)return;
+    const timer=window.setTimeout(()=>void flushTraining(),500);
+    return ()=>clearTimeout(timer);
+  },[app.match?.version,claimedSeries,authenticatedReady,flushTraining]);
+  useEffect(()=>{
+    const replaced=()=>{setClaimedSeries(null);void refresh();};
+    window.addEventListener("bbp-match-session-replaced",replaced);
+    return ()=>window.removeEventListener("bbp-match-session-replaced",replaced);
+  },[refresh]);
+  const finalizeTrainingResult=useCallback(async(seriesId:string)=>{
+    const generation=epoch.current;
+    await flushTraining();
+    if(checkpoint.current?.seriesId===seriesId)await flushTraining();
+    if(generation!==epoch.current)throw Error("Lobby identity changed.");
+    const saved=checkpoint.current;
+    if(saved?.seriesId===seriesId)throw Error("Could not save the training result. Please retry.");
+  },[flushTraining]);
+  const returnToLobby=useCallback(async()=>{const generation=epoch.current;await flushTraining();if(generation===epoch.current)router.push("/play/lobby");},[flushTraining,router]);
+  const returnToGame=useCallback(()=>router.push("/play/match"),[router]);
+  const recoverResult=useCallback(async()=>{
+    const current=memberOf(recoveryRef.current),seriesId=current?.lobby.previousSeriesId;
+    if(!seriesId)throw new Error("No previous series.");
+    const response=await command({action:"recover-result",membershipId:current.membership.id,seriesId});
+    return response.result;
+  },[command]);
+  const value=useMemo(()=>({recovery,error,unavailable,busy,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,finalizeTrainingResult,returnToLobby,returnToGame,recoverResult}),
+    [recovery,error,unavailable,busy,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,finalizeTrainingResult,returnToLobby,returnToGame,recoverResult]);
+  return value;
+}
+export function LobbySessionProvider({children}:React.PropsWithChildren){
+  const value=useSessionState();
+  return <Context.Provider value={value}>{children}</Context.Provider>;
+}

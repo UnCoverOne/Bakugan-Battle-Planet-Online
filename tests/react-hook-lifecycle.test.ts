@@ -7,8 +7,8 @@ import {
   reconcileChoiceAnswers,
   reconcileOrderedIds,
   retainLegalSelection,
-} from "../components/game-screen-v2/choiceSelectionContinuity";
-import { isLiveMatchTransition } from "../components/game-screen-v2/presentationContinuity";
+} from "../components/gameplay/choiceSelectionContinuity";
+import { presentationContinuity } from "../components/gameplay/presentationContinuity";
 
 function field(
   id: ChoiceField["id"],
@@ -56,16 +56,20 @@ test("updated order options keep legal user ordering and append new entries", ()
   assert.equal(retainLegalSelection("removed", ["card-a", "card-c"]), "");
 });
 
-test("presentation events only run for adjacent visible match snapshots", () => {
-  const previous = { id: "match-1", version: 8 };
-  assert.equal(isLiveMatchTransition(previous as never, { id: "match-1", version: 9 } as never), true);
-  assert.equal(isLiveMatchTransition(previous as never, { id: "match-1", version: 12 } as never), false);
-  assert.equal(isLiveMatchTransition(previous as never, { id: "match-2", version: 9 } as never), false);
-  assert.equal(isLiveMatchTransition(previous as never, { id: "match-1", version: 9 } as never, "hidden"), false);
+test("presentation events only run for adjacent same-game snapshots and hidden tabs settle runtime work", () => {
+  const previous = { id: "match-1", gameNumber: 1, version: 8 };
+  assert.equal(presentationContinuity(previous, { ...previous, version: 9 }), "adjacent");
+  assert.equal(presentationContinuity(previous, { ...previous, version: 12 }), "discontinuous");
+  assert.equal(presentationContinuity(previous, { ...previous, id: "match-2", version: 9 }), "discontinuous");
+  assert.equal(presentationContinuity(previous, { ...previous, gameNumber: 2, version: 9 }), "discontinuous");
+  const provider=readFileSync(new URL("../components/gameplay/animation/core/useMotionRuntime.tsx",import.meta.url),"utf8");
+  assert.match(provider,/observePresentationEnvironment\(reason=>runtime\.cancelAll\(reason\)\)/);
+  const environment=readFileSync(new URL("../components/gameplay/animation/core/viewportStability.ts",import.meta.url),"utf8");
+  assert.match(environment,/document\.hidden\)cancel\("Page hidden"\)/);
 });
 
 test("automatic action scheduling wakes on reconnect and visible-tab resume", () => {
-  const source = readFileSync(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../components/gameplay/GameplayClient.tsx", import.meta.url), "utf8");
   assert.match(source, /addEventListener\("online", resume\)/);
   assert.match(source, /addEventListener\("visibilitychange", resumeVisibleTab\)/);
   assert.match(source, /Math\.max\(0, match\.deadline - Date\.now\(\)\)/);

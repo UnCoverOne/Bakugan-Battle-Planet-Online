@@ -71,6 +71,7 @@ export function copyRuleObject(
     kind: "copy",
     status: "pending",
     negated: false,
+    previewTargets: undefined,
     cursor: { instructionIndex: 0, effectIndex: 0 },
     actionResults: {},
     resolvedChoices: independentChoices ? {} : structuredClone(source.resolvedChoices ?? {}),

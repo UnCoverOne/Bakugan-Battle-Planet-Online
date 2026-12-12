@@ -4,6 +4,7 @@ import {
   beginCorePlacement,
   cloneMatch,
   concedeMatch,
+  completeMatch,
   createMatch,
   discardToHandLimit,
   energizeCard,
@@ -13,6 +14,7 @@ import {
   type MatchState,
   type PlayerState,
 } from "../game";
+import { isCompletedSeriesResult } from "../match-result-navigation";
 import { captureCoreReturns, placeCoreOrReturnCore } from "../coreReturns";
 import { addChatMessage } from "../chat";
 import {
@@ -22,7 +24,7 @@ import {
   startLobbyMatch,
   updateLobbySettings,
 } from "../lobby";
-import { beginRankedIntermission, rankedSeries, selectRankedDeck, submitRankedBan } from "../ranked-lobby";
+import { beginRankedIntermission, rankedSeries, selectRankedDeck, submitRankedBan, submitRankedRoster } from "../ranked-lobby";
 import { confirmRoll, selectRollTarget } from "../rolling";
 import { drawTurnCard } from "../turnStart";
 import { drawPendingCard } from "../drawQueue";
@@ -79,7 +81,7 @@ function joinPlayer(input: MatchState, player: PlayerState, issuedAt: number) {
   if (state.players.length >= 2) throw new EngineCommandError("ROOM_FULL", "The room is full.");
   state.players.push(player);
   state.series[player.id] = 0;
-  captureOriginalDeckManifest(state, player);
+  if (!rankedSeries(state) && (player as PlayerState & {lobbyDeckFormat?:string}).lobbyDeckFormat!=="competitive") captureOriginalDeckManifest(state, player);
   state.version += 1;
   state.log.push({ id: `${issuedAt}-join-${state.version}`, at: issuedAt, kind: "connection", message: `${player.name} joined the room.` });
   return state;
@@ -92,9 +94,8 @@ function joinPlayer(input: MatchState, player: PlayerState, issuedAt: number) {
  */
 function acknowledgeGameResult(input: MatchState, actorId: string): MatchState {
   const state = cloneMatch(input);
-  const targetWins = state.format === "bo3" ? 2 : 1;
   if (state.phase !== "result" || state.format !== "bo3"
-    || Math.max(0, ...Object.values(state.series)) >= targetWins) {
+    || isCompletedSeriesResult(state)) {
     throw new EngineCommandError("SERIES_COMPLETE", "There is no unfinished series game to acknowledge.");
   }
   if ((state.resultAcknowledgedBy ?? []).includes(actorId)) {
@@ -127,9 +128,10 @@ function dispatchCommand(input: MatchState, actorId: string, command: GameComman
     case "UPDATE_LOBBY_DECK": {
       const state = replaceLobbyDeck(input, actorId, command.player) as EngineBackedMatchState;
       const player = state.players.find((candidate) => candidate.id === actorId);
-      if (player) captureOriginalDeckManifest(state, player);
+      if (player && !rankedSeries(state)) captureOriginalDeckManifest(state, player);
       return state;
     }
+    case "RANKED_SUBMIT_ROSTER": return submitRankedRoster(input, actorId, command.selections);
     case "RANKED_BAN_DECK": return submitRankedBan(input, actorId, command.deckId);
     case "RANKED_SELECT_DECK": return selectRankedDeck(input, actorId, command.deckId, command.restrictions);
     case "BEGIN_CORE_PLACEMENT": return beginCorePlacement(input, issuedAt);
@@ -148,6 +150,9 @@ function dispatchCommand(input: MatchState, actorId: string, command: GameComman
       const state = concedeMatch(input, actorId);
       if (command.reason === "disconnect") {
         state.resultReason = "Opponent disconnected";
+        if(state.seriesEnd)state.seriesEnd.reason="Player disconnected";
+        const last=state.completedGames?.at(-1);
+        if(last?.number===state.gameNumber)last.reason="Player disconnected";
         state.log.push({
           id: `${issuedAt}-disconnect-${state.version}`,
           at: issuedAt,
@@ -155,6 +160,40 @@ function dispatchCommand(input: MatchState, actorId: string, command: GameComman
           message: `${input.players.find((player) => player.id === actorId)?.name ?? "A player"} forfeited after the reconnect window expired.`,
         });
       }
+      return state;
+    }
+    case "FORFEIT_SERIES": {
+      if (actorId !== "system") throw new EngineCommandError("UNKNOWN_ACTOR", "Series forfeiture requires server authority.");
+      const winner = input.players.find(player => player.id !== command.playerId);
+      if (input.players.length !== 2 || !winner || !input.players.some(player => player.id === command.playerId)) {
+        throw new EngineCommandError("UNKNOWN_ACTOR", "The forfeiting player does not occupy a series seat.");
+      }
+      if (isCompletedSeriesResult(input)) {
+        throw new EngineCommandError("SERIES_COMPLETE", "The series has already ended.");
+      }
+      const state = cloneMatch(input);
+      const reason = command.reason === "expired" ? "Opponent lobby membership expired" : "Opponent left the lobby";
+      if (command.preserveScore) {
+        // Clear the same terminal gameplay fields as a normal result, without recording a game win.
+        const scores = {...state.series}, games = state.completedGames, log = [...state.log];
+        if (state.phase !== "result") completeMatch(state,winner.id,reason);
+        state.series = scores; if(games)state.completedGames=games;else delete state.completedGames; state.log = log;
+        state.seriesEnd = { outcome: "winner", winnerId: winner.id, reason, forfeitingPlayerId: command.playerId, forfeitureReason: command.reason };
+      } else {
+        // Historical journal commands retain their original semantics. New live departures always set preserveScore.
+        if (state.phase !== "result") completeMatch(state,winner.id,reason);
+        state.series[winner.id] = input.format === "bo3" ? 2 : 1;
+        delete state.seriesEnd; delete state.completedGames;
+      }
+      state.phase = "result";
+      state.winner = winner.id;
+      state.resultReason = reason;
+      state.stepLabel = "Series forfeited";
+      state.resultAcknowledgedBy = [];
+      const ranked = rankedSeries(state);
+      if (ranked) ranked.stage = "complete";
+      state.version = input.version + 1;
+      state.log.push({ id: `${issuedAt}-series-forfeit-${state.version}`, at: issuedAt, kind: "system", message: reason + ". Series forfeited." });
       return state;
     }
     case "NEXT_TURN": return nextTurn(input);
@@ -197,7 +236,7 @@ export function reduceMatch(input: MatchState, envelope: CommandEnvelope): Reduc
   }
   assertEnvelope(before, envelope);
   const currentMetadata = ensureEngineMetadata(before);
-  if (currentMetadata.fault?.suspended && !["CHAT", "CONCEDE"].includes(envelope.command.type)) throw new EngineCommandError("MATCH_SUSPENDED", `Match suspended for engine investigation: ${currentMetadata.fault.code}.`);
+  if (currentMetadata.fault?.suspended && !["CHAT", "CONCEDE", "FORFEIT_SERIES"].includes(envelope.command.type)) throw new EngineCommandError("MATCH_SUSPENDED", `Match suspended for engine investigation: ${currentMetadata.fault.code}.`);
   assertCommandAllowedInPhase(before, envelope.command);
   let next: EngineBackedMatchState;
   let runtimeBudget: NonNullable<ReturnType<typeof ensureEngineMetadata>["runtimeBudget"]>;
@@ -264,11 +303,14 @@ export function initializeMatch(
   players: PlayerState[],
   options: InitializeMatchOptions,
 ): ReduceResult {
-  const state = withDeterministicRuntime({ now: options.issuedAt, randomSeed: options.randomSeed }, () => createMatch(code, format, players)) as EngineBackedMatchState;
+  const state = withDeterministicRuntime({ now: options.issuedAt, randomSeed: options.randomSeed }, () => {
+    const initial=createMatch(code,format,players);
+    return options.configureInitialState ? options.configureInitialState(initial) : initial;
+  }) as EngineBackedMatchState;
   ensureRulesState(state);
   normalizeRuleObjects(state);
   ensureEngineMetadata(state);
-  ensureOriginalDeckManifests(state);
+  if (!rankedSeries(state) && !state.players.some(player => (player as PlayerState & {lobbyDeckFormat?:string}).lobbyDeckFormat==="competitive")) ensureOriginalDeckManifests(state);
   const envelope: CommandEnvelope = {
     commandId: options.commandId,
     gameId: state.id,

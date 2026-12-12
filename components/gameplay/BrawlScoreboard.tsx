@@ -1,0 +1,109 @@
+"use client";
+import {useEffect,useMemo,useRef,useState} from "react";
+import type {MatchState} from "../../lib/game";
+import {BAKUCORE_SYMBOLS} from "../../lib/reference";
+import {GameEffectText,GameSymbol} from "../cards/GameEffectText";
+import {CardToken} from "../cards/CardToken";
+import {LucideIcon} from "../design-system/LucideIcon";
+import {brawlCombatants,brawlStanding,brawlVictorStat,type BrawlCombatantView,type BrawlContribution,type BrawlSourceRow,type BrawlStanding} from "./brawlState";
+import styles from "./BrawlScoreboard.module.css";
+import {useBoardChoiceHud} from "./boardChoiceHud";
+
+const statTokens={power:"[B]",damage:"[Damage Rating]",frost:"[FrostStrike]",shadow:"[ShadowStrike]",double:"[DoubleStrike]"} as const;
+function Symbol({token}:{token:string}){return <GameSymbol token={token} className={styles.symbol}/>;}
+function EffectText({text}:{text:string}){return <GameEffectText text={text} symbolClassName={styles.symbol}/>;}
+function Contribution({value}:{value:BrawlContribution}){
+  if(value.kind==="ability")return <div className={styles.ability} data-scope={value.scope}>{value.scope==="controller"&&<small>Controller ability · </small>}{value.scope==="scheduled"&&<small>Scheduled · </small>}<EffectText text={value.text}/></div>;
+  if(value.kind==="note")return <span className={styles.note}><EffectText text={value.text}/></span>;
+  const boolean=value.stat==="shadow"||value.stat==="double";
+  const number=value.kind==="base"?String(value.amount):value.amount>0?"+"+value.amount:String(value.amount);
+  return <span className={styles.contribution} data-prevented={value.kind==="prevented"} data-negative={value.amount<0} title={value.kind==="prevented"?"Prevented by protection":value.kind==="base"?"Base value":undefined}>
+    {!boolean&&<span>{number}</span>}<Symbol token={statTokens[value.stat]}/>{value.kind==="prevented"&&<LucideIcon name="shield" size={14}/>}
+  </span>;
+}
+function SourceRow({row}:{row:BrawlSourceRow}){
+  const {source,contributions}=row;
+  return <li className={styles.sourceRow}>
+    {source.kind==="core"?<button className={styles.coreSource} type="button" data-core-cell={source.cell} data-brawl-core="true" aria-label={source.core.type+" BakuCore"} title={source.core.name}><Symbol token={BAKUCORE_SYMBOLS[source.core.type].token}/></button>:source.kind==="card"?<button className={styles.sourceName} type="button" data-zone-kind="brawl-source" data-card-id={source.card.id} title={source.card.displayName||source.card.name}>{source.card.displayName||source.card.name}</button>:<span className={styles.systemSource}>{source.label}</span>}
+    <div className={styles.contributions}>{contributions.map(c=><Contribution key={c.kind+":"+c.id} value={c}/>)}</div>
+  </li>;
+}
+function RollIndicator({view}:{view:BrawlCombatantView}){
+  const roll=view.roll;
+  return <span className={styles.roll} data-status={roll.status} title={roll.note}>
+    {roll.status==="closed"?<LucideIcon name="x" size={14}/>:roll.status==="pending"?<LucideIcon name="clock" size={14}/>:roll.coreCount===0?<LucideIcon name="check" size={14}/>:roll.coreTypes.length?roll.coreTypes.map((type,index)=><Symbol key={index} token={BAKUCORE_SYMBOLS[type].token}/>):roll.coreCount===2?<Symbol token="[DoubleCore]"/>:<LucideIcon name="hexagon" size={14}/>}
+    <span>{roll.label}</span>{roll.reroll&&<Symbol token="[Reroll]"/>}
+  </span>;
+}
+function Combatant({view,owner,compact,selected,onSelect,deciding,standing,disabled=false}:{view:BrawlCombatantView;owner:"player"|"opponent";compact:boolean;selected:boolean;onSelect:()=>void;disabled?:boolean;deciding:"power"|"damage";standing:BrawlStanding}){
+  const leading=standing.playerId===view.playerId;
+  return <article className={styles.combatant} data-owner={owner} data-participating={view.participating} data-leading={leading} data-victor={leading&&standing.kind==="victor"}>
+    <button className={styles.identity} type="button" aria-expanded={selected} aria-controls={selected?"brawl-breakdown":undefined} disabled={disabled} aria-label={`${owner}: ${view.bakuganName}, ${view.roll.label}. Show effects`} onClick={onSelect}>
+      {!compact&&<CardToken card={view.card} className={styles.portrait}/>}
+      <span className={styles.identityCopy}>
+        {!compact&&<span className={styles.name}>{view.factions.map(f=><Symbol key={f} token={"["+f+"]"}/>)}<strong>{view.bakuganName}</strong></span>}
+        <RollIndicator view={view}/>
+      </span>
+      {leading&&standing.kind==="victor"?<Symbol token="[Victor]"/>:<LucideIcon name={selected?"chevron-right":"chevron-left"} size={16}/>}
+    </button>
+    <div className={styles.stats}>
+      {(["power","damage"] as const).map(stat=><div key={stat} className={styles.stat} data-deciding={deciding===stat} aria-label={(stat==="power"?"B-Power":"Damage Rating")+": "+(view.statsAvailable?view[stat]:"Not participating")}>
+        <Symbol token={statTokens[stat]}/><strong>{view.statsAvailable?view[stat].toLocaleString():"—"}</strong>
+      </div>)}
+    </div>
+    {view.keywords.length>0&&<div className={styles.keywords}>{view.keywords.map(k=><span key={k.name}><Symbol token={"["+k.name+"]"}/>{k.amount??null}</span>)}</div>}
+  </article>;
+}
+export function BrawlScoreboard({match,playerId,rollPresentationPending,presentationMode="live",authoredCheckpoint=false}:{match:MatchState;playerId?:string;rollPresentationPending:boolean;presentationMode?:"live"|"replay";authoredCheckpoint?:boolean}){
+  const views=useMemo(()=>brawlCombatants(match,playerId,authoredCheckpoint),[match,playerId,authoredCheckpoint]);
+  const [compact,setCompact]=useState(false),[selected,setSelected]=useState<string|null>(null);
+  const root=useRef<HTMLDivElement>(null),detailClose=useRef<HTMLButtonElement>(null);
+  const returnFocus=useRef<HTMLElement|null>(null);
+  const active=!rollPresentationPending&&views.length===2;
+  const scope=match.id+":"+match.gameNumber+":"+match.turn+":"+views.map(v=>v.bakuganId).join("|");
+  const targetSession=useBoardChoiceHud();
+  const targeting=presentationMode==="live"&&Boolean(match.pendingReroll||targetSession?.matchId===match.id||match.pendingChoice?.schema.fields.some(f=>f.chooserId===(playerId??match.players[0]?.id)&&f.kind==="core"));
+  useEffect(()=>{
+    const query=window.matchMedia("(max-width: 760px), (max-height: 500px)");
+    const update=()=>{setCompact(query.matches);setSelected(null);};
+    update();query.addEventListener("change",update);return()=>query.removeEventListener("change",update);
+  },[]);
+  useEffect(()=>{setSelected(null);},[scope,active,targeting]);
+  const selectedView=active&&!targeting?views.find(v=>v.bakuganId===selected):undefined;
+  const closeDetails=()=>{setSelected(null);requestAnimationFrame(()=>{if(returnFocus.current?.isConnected)returnFocus.current.focus();});};
+  useEffect(()=>{
+    if(!selectedView)return;
+    const escape=(e:KeyboardEvent)=>{
+      if(e.key!=="Escape"||e.defaultPrevented||document.querySelector("dialog[open]:modal,[role=dialog][aria-modal=true]")||!root.current?.contains(document.activeElement))return;
+      e.preventDefault();e.stopPropagation();closeDetails();
+    };
+    document.addEventListener("keydown",escape);
+    return()=>document.removeEventListener("keydown",escape);
+  },[selectedView]);
+  if(!active)return null;
+  const [local,opponent]=views,standing=brawlStanding(match,views),deciding=brawlVictorStat(match);
+  const minimized=compact||targeting;
+  const select=(view:BrawlCombatantView)=>{
+    if(targeting)return;
+    if(selected===view.bakuganId){closeDetails();return;}
+    returnFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    setSelected(view.bakuganId);
+    requestAnimationFrame(()=>detailClose.current?.focus());
+  };
+  return <div ref={root} className={styles.dock} data-brawl-scoreboard="true" data-compact={minimized} data-targeting={targeting}>
+    {selectedView&&<aside id="brawl-breakdown" className={styles.breakdown} aria-label={selectedView.bakuganName+" effects and modifiers"}>
+      <header className={styles.header}><CardToken card={selectedView.card} className={styles.detailPortrait}/><strong>{selectedView.bakuganName}</strong><button ref={detailClose} type="button" className={styles.iconButton} aria-label="Close Brawl breakdown" onClick={closeDetails}><LucideIcon name="x"/></button></header>
+      <div className={styles.ledger}><div className={styles.rollDetail}><RollIndicator view={selectedView}/><small>{selectedView.roll.note}</small></div><ul>{selectedView.sources.map(row=><SourceRow key={row.source.kind+":"+row.source.id} row={row}/>)}</ul></div>
+    </aside>}
+    <aside className={styles.scoreboard} aria-label="Brawl Preview">
+      <header className={styles.header}><LucideIcon name="swords" size={18}/>{!minimized&&<strong>Brawl</strong>}<button type="button" className={styles.iconButton} aria-label={minimized?"Expand Brawl Preview":"Collapse Brawl Preview"} aria-expanded={!minimized} disabled={targeting} onClick={()=>{setCompact(c=>!c);setSelected(null);}}><LucideIcon name={minimized?"chevron-left":"chevron-right"}/></button></header>
+      <Combatant view={opponent} owner="opponent" compact={minimized} selected={selected===opponent.bakuganId} onSelect={()=>select(opponent)} deciding={deciding} standing={standing} disabled={targeting}/>
+      <div className={styles.standing} data-owner={standing.playerId===local.playerId?"player":standing.playerId===opponent.playerId?"opponent":"neutral"} role="status" aria-label={standing.kind==="unknown"?"Statistics unavailable":standing.kind==="tie"?"Tied":standing.kind==="victor"?"Victor: "+views.find(v=>v.playerId===standing.playerId)?.bakuganName:standing.kind==="automatic"?"Only one Bakugan opened":`Lead: ${standing.difference} ${deciding==="power"?"B-Power":"Damage Rating"}`}>
+        {standing.kind==="victor"?<Symbol token="[Victor]"/>:standing.kind==="unknown"?<span>—</span>:standing.kind==="tie"?<span>=</span>:<LucideIcon name={standing.playerId===local.playerId?"chevron-down":"chevron-up"} size={20}/>}
+        {standing.kind==="ahead"&&<strong>{standing.difference?.toLocaleString()}</strong>}
+        {standing.kind==="automatic"&&<LucideIcon name="check" size={16}/>}
+      </div>
+      <Combatant view={local} owner="player" compact={minimized} selected={selected===local.bakuganId} onSelect={()=>select(local)} deciding={deciding} standing={standing} disabled={targeting}/>
+    </aside>
+  </div>;
+}

@@ -24,7 +24,7 @@ export function normalizeBuilderSort(category: BuilderCategory, value: string): 
 export function sortBuilderItems(left: BuilderGalleryItem, right: BuilderGalleryItem, sort: BuilderSort, set = "All") {
   if (sort === "count-desc") return right.count - left.count || left.name.localeCompare(right.name);
   if (left.kind === "core" && right.kind === "core") {
-    return compareCompendiumCores(left.core, right.core, sort as CoreCompendiumSort, set);
+    return compareCompendiumCores(left.core, right.core, sort as CoreCompendiumSort, set === "All" ? [] : [set]);
   }
   if (left.kind !== "core" && right.kind !== "core") {
     return compareCompendiumCards(left.card, right.card, sort as CompendiumSort);

@@ -45,7 +45,7 @@ function resolveTriggeredSelfReturn(state: ReturnType<typeof createMatch>, cardI
   });
   const pending = state.batch.find((candidate) => candidate.card.id === cardId);
   assert.ok(pending, `${cardId} should trigger on ${eventName}`);
-  pending.resolvedChoices = { "0": { confirmed: "yes" } };
+  pending.resolvedChoices = { "0": { confirmed: true } };
   return resolveStructuredEffect(state, pending);
 }
 
@@ -129,7 +129,7 @@ test("the shared self-return path removes attached Evos and detached deck-reveal
   });
   const pending = state.batch.find((candidate) => candidate.card.id === flip.id);
   assert.ok(pending);
-  pending.resolvedChoices = { "0": { confirmed: "yes" } };
+  pending.resolvedChoices = { "0": { confirmed: true } };
   const after = resolveStructuredEffect(state, pending);
   assert.equal(after.players[0].hand.filter((candidate) => candidate.id === flip.id).length, 1);
   assert.equal(after.players[0].deckCards.some((candidate) => candidate.id === flip.id), false);

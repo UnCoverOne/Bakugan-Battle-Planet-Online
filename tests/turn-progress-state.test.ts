@@ -8,19 +8,18 @@ import {
   TURN_STEPS,
   describeTurnTransition,
   formatStepCountdown,
-  presentedTurnProgress,
   remainingStepSeconds,
   resolveTurnProgress,
   turnProgressSnapshot,
   turnStepsForPhase,
-} from "../components/game-screen-v2/turnProgressState";
+} from "../components/gameplay/turnProgressState";
 
 const transitionLayer = readFileSync(
-  new URL("../components/game-screen-v2/PhaseTransitionLayer.tsx", import.meta.url),
+  new URL("../components/gameplay/PhaseTransitionLayer.tsx", import.meta.url),
   "utf8",
 );
 const transitionStyles = readFileSync(
-  new URL("../components/game-screen-v2/PhaseTransitionLayer.module.css", import.meta.url),
+  new URL("../components/gameplay/PhaseTransitionLayer.module.css", import.meta.url),
   "utf8",
 );
 
@@ -97,7 +96,7 @@ test("turn progress follows live engine phases and step labels", () => {
     ["power", "Brawl Phase • Power Step", "brawl", "power"],
     ["victor", "Brawl Phase • Victor Step", "brawl", "victor"],
     ["damage", "Damage Step • 5 incoming", "brawl", "damage"],
-    ["postDamage", "Damage Step • Post-damage priority", "brawl", "retracting"],
+    ["postDamage", "Damage Step • Post-damage priority", "brawl", "damage"],
     ["endPlay", "End Phase • Play Step", "end", "play"],
     ["charge", "End Phase • Charge Step", "end", "charge"],
     ["handLimit", "End Phase • Discard to seven", "end", "reset"],
@@ -170,17 +169,17 @@ test("the Brawl callout follows authoritative Power even while the roll animatio
   match.stepLabel = "Brawl Phase • Power Step";
   const power = turnProgressSnapshot(match);
   assert.ok(power);
-  assert.equal(presentedTurnProgress(power, rolling, true)?.signature, power.signature);
-  assert.equal(presentedTurnProgress(power, rolling, false)?.signature, power.signature);
+  assert.notEqual(power.signature, rolling.signature);
   assert.equal(describeTurnTransition(rolling, power)?.scope, "phase");
 });
 
-test("phase transitions are non-blocking, accessible, and reduced-motion safe", () => {
-  assert.match(transitionLayer, /PHASE_TRANSITION_DURATION_MS = 4200/);
+test("phase transitions are non-blocking, accessible, and shared-runtime driven", () => {
   assert.match(transitionLayer, /role="status" aria-live="polite" aria-atomic="true"/);
   assert.match(transitionLayer, /rollPresentationPending/);
+  assert.match(transitionLayer, /useReducedMotion/);
+  assert.match(transitionLayer, /dispatchPresentation\(runtime,progressionDefinition/);
+  assert.doesNotMatch(transitionLayer, /setTimeout|requestAnimationFrame|data-turn-transition/);
   assert.match(transitionStyles, /pointer-events: none/);
-  assert.match(transitionStyles, /data-turn-transition-step="energize"/);
-  assert.match(transitionStyles, /prefers-reduced-motion: reduce/);
-  assert.match(transitionStyles, /\.callout \{[\s\S]*animation: none/);
+  assert.match(transitionStyles, /border-radius:0/);
+  assert.doesNotMatch(transitionStyles, /@keyframes/);
 });

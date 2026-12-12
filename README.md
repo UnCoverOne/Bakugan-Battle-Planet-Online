@@ -47,9 +47,11 @@ npm test
 npm run cf:dry-run
 ```
 
-The dry run requires replacing the placeholder D1 database ID in `wrangler.jsonc` with a real database ID.
+The checked-in configuration already names a D1 database. Verify the target before any remote command. Run the scripts from Bash or WSL 2 on Windows.
 
 ## Deploy
+
+Start with the [redesign release checklist](docs/redesign-release.md). Fresh installations need the lobby schema before the first publish. Existing installations require a rehearsed cutover.
 
 Read [SELF_HOSTING.md](SELF_HOSTING.md) for the complete local, GitHub, Cloudflare Workers, D1, CI/CD, custom-domain, backup, and troubleshooting procedure.
 
@@ -73,7 +75,7 @@ This is a full-stack application, not a static export. Room-code multiplayer cal
 
 - `app/` — UI, routes, and server API
 - `lib/engine/` — typed commands, deterministic reduction, phase validation, domain events, idempotency, persistence, and client projections
-- `lib/game.ts` — Battle Planet rules and legacy-compatible state transitions used behind the engine boundary
+- `lib/game.ts` — Battle Planet rules and state transitions used behind the engine boundary
 - `lib/content/generated/` — generated card records for all post-Battle Brawlers sets
 - `lib/content/card-set-extensions.ts` — set-row normalization, scan mapping, mechanics tags, and provenance
 - `docs/engine-architecture.md` — command, reducer, event-store, projection, and migration architecture
@@ -81,7 +83,7 @@ This is a full-stack application, not a static export. Room-code multiplayer cal
 - `lib/account-server.ts` — password hashing, session cookies, and account helpers
 - `lib/catalog.generated.json` — Battle Brawlers card catalogue
 - `public/assets/` — Battle Brawlers card, BakuCore, playmat, logo, symbol, and visual assets
-- `db/` and `drizzle/` — D1 schema and migration
+- `migrations/` — ordered D1 migrations used by Wrangler
 - `tests/` — engine and rendered-app checks
 - `worker/` — Cloudflare Worker entry
 - `wrangler.jsonc` — self-host deployment configuration

@@ -1,9 +1,14 @@
+import { availableDefaultDecks } from "../../../lib/administration-server";
+import { addDefaultDeckCopies } from "../../../lib/default-decks";
+import type { DeckRecord } from "../../../lib/data";
 import {
   clearSessionCookie, createPasswordRecord, createSession, getDatabase,
   getAccountBan, getAccountRoles, getSessionUser, getUserByEmail, normalizeEmail, passwordRecordNeedsUpgrade,
   publicUser, revokeSession, validateAccountInput, verifyPassword,
 } from "../../../lib/account-server";
-import { deleteAccountData } from "../../../lib/account-data-server";
+import { normalizeRecoveryCode } from "../../../lib/recovery-code";
+import type { UserSnapshot } from "../../../lib/persistence";
+import { initialAccountStatements, ensureAccountDataSchema } from "../../../lib/account-data-server";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
 import {
   AuthenticationError,
@@ -23,10 +28,6 @@ const json = (value: unknown, status = 200, cookie?: string) => Response.json(va
   status,
   headers: { "cache-control": "no-store", ...(cookie ? { "set-cookie": cookie } : {}) },
 });
-
-function normalizeRecoveryCode(value: unknown) {
-  return String(value ?? "").trim().toUpperCase();
-}
 
 function validateRecoveryCode(value: unknown) {
   const normalized = normalizeRecoveryCode(value);
@@ -140,15 +141,20 @@ export async function POST(request: Request) {
           error instanceof Error ? error.message : String(error),
         );
       }
+      const initial=body.initialData as Record<string,unknown>&{decks:DeckRecord[]};
+      const templates=(await availableDefaultDecks(db)).map(item=>item.deck);
+      const initialData={...initial,decks:addDefaultDeckCopies(initial.decks,templates)};
+      validateUserSnapshot(initialData);
+      if(encodedJsonBytes(initialData)>MAX_SYNC_BYTES)throw new ValidationError("Account data including Default Decks exceeds the account size limit.");
       const password = await createPasswordRecord(String(body.password));
       const recovery = recoveryCode ? await createPasswordRecord(recoveryCode) : null;
       const id = crypto.randomUUID();
       const now = Date.now();
+      await ensureAccountDataSchema(db);
       await db.batch([
         db.prepare("INSERT INTO users (id, email, password_hash, password_salt, password_iterations, recovery_code_hash, recovery_code_salt, recovery_code_iterations, display_name, faction, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
           .bind(id, email, password.hash, password.salt, password.iterations, recovery?.hash ?? null, recovery?.salt ?? null, recovery?.iterations ?? null, displayName, faction, now, now),
-        db.prepare("INSERT INTO user_data (user_id, revision, data_json, updated_at) VALUES (?, 1, ?, ?)")
-          .bind(id, JSON.stringify(body.initialData), now),
+        ...initialAccountStatements(db, id, initialData as unknown as UserSnapshot),
       ]);
       const user = { id, email, displayName, faction, createdAt: now };
       return json({ user: { ...user, roles: await getAccountRoles(db, user) }, revision: 1, correlationId }, 201, await createSession(request, id));
@@ -234,13 +240,21 @@ export async function POST(request: Request) {
       if (String(body.confirmation ?? "").trim().toUpperCase() !== "DELETE") {
         throw new ValidationError("Type DELETE to confirm account removal.");
       }
-      await deleteAccountData(db, user.id);
-      await db.batch([
+      await ensureAccountDataSchema(db);
+      // Account deletion and its membership trigger must be in the same
+      // transaction; never delete decks/history before a rejected deletion.
+      try { await db.batch([
+        db.prepare("DELETE FROM user_data_entities WHERE user_id = ?").bind(user.id),
+        db.prepare("DELETE FROM user_match_history WHERE user_id = ?").bind(user.id),
+        db.prepare("DELETE FROM user_data WHERE user_id = ?").bind(user.id),
         db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
         db.prepare("DELETE FROM account_roles WHERE user_id = ?").bind(user.id),
         db.prepare("DELETE FROM account_bans WHERE user_id = ?").bind(user.id),
         db.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
-      ]);
+      ]); } catch(error) {
+        if(error instanceof Error&&error.message.includes("LOBBY_ACCOUNT_ACTIVE"))throw new ConflictError("Leave your lobby before deleting your account.");
+        throw error;
+      }
       return json({ ok: true, correlationId }, 200, clearSessionCookie(request));
     }
     throw new ValidationError("Unknown account action.");

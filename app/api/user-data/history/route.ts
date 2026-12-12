@@ -1,3 +1,4 @@
+import {accountRequestIdentityMatches} from "../../../../lib/identity-transition";
 import { getDatabase, getSessionUser } from "../../../../lib/account-server";
 import {
   getAccountResetVersion,
@@ -53,6 +54,7 @@ export async function GET(request: Request) {
   try {
     const user = await getSessionUser(request);
     if (!user) throw new AuthenticationError();
+    if(!accountRequestIdentityMatches(request.headers.get("x-account-id"),user.id))return json({error:"Account session changed.",identityChanged:true,correlationId},409);
     const db = await getDatabase();
     const [history, resetVersion] = await Promise.all([
       loadAccountMatchHistory(db, user.id),
@@ -75,6 +77,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     const user = await getSessionUser(request);
     if (!user) throw new AuthenticationError();
+    if(!accountRequestIdentityMatches(request.headers.get("x-account-id"),user.id))return json({error:"Account session changed.",identityChanged:true,correlationId},409);
     const db = await getDatabase();
     await enforceD1RateLimit(
       db,

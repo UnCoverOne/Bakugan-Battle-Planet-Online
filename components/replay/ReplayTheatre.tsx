@@ -1,11 +1,15 @@
 "use client";
+import {LoadingStatus} from "../application/LoadingIndicator";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LucideIcon } from "../design-system/LucideIcon";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MatchResultRecord } from "../../lib/persistence";
 import type { ReplayBundle, ReplayTransportBundle } from "../../lib/engine/replay-types";
+import { prepareTestingHandoff } from "../../lib/testing/testing-handoff";
+import { assertReplayTestVersion, validateReplayTestReference } from "../../lib/testing/replay-checkpoint";
 import { accountIsAdministrator } from "../../lib/admin-ai-visibility";
 import { buildLocalReplayJournalDiagnostic } from "../../lib/replay-debug-diagnostic";
-import { firstGameplayReplayFrameIndex } from "../../lib/replay-view";
+import { firstGameplayReplayFrameIndex, replayParticipants } from "../../lib/replay-view";
 import { loadLocalReplayHistory, loadLocalReplayWhenReady } from "../../lib/replay-local-store";
 import { reconstructLocalReplay, reconstructServerReplay } from "../../lib/replay-playback-client";
 import { flushLocalReplayJournalAndWait } from "../../lib/replay-journal";
@@ -14,11 +18,8 @@ import { ReplayBattlefield } from "./ReplayBattlefield";
 import styles from "./ReplayTheatre.module.css";
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
-const POST_ROLL_RESUME_HOLD_MS = 2000;
+const POST_PRESENTATION_RESUME_HOLD_MS = 250;
 
-function legacyLabel(record: MatchResultRecord, index: number) {
-  return record.log?.[index]?.message ?? "Legacy match event";
-}
 
 function replayFrameHoldMs(bundle: ReplayBundle | null, index: number) {
   const frame = bundle?.frames[index];
@@ -84,32 +85,34 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [presentationEpoch, setPresentationEpoch] = useState(0);
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "legacy" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [debugDownloading, setDebugDownloading] = useState(false);
   const [debugDownloadError, setDebugDownloadError] = useState("");
-  const [rollResultBlocking, setRollResultBlocking] = useState(false);
-  const [postRollResume, setPostRollResume] = useState(false);
-  const playingRef = useRef(false);
-  const resumeAfterRollResultRef = useRef(false);
-
-  useEffect(() => {
-    playingRef.current = playing;
-  }, [playing]);
-
+  const [testError, setTestError] = useState("");
+  const [presentationBlocking,setPresentationBlocking]=useState(false);
+  const lastBlocking=useRef(false);
+  const [postPresentationResume, setPostPresentationResume] = useState(false);
+  const [logOpen,setLogOpen]=useState(false);
+  const logId=useId(),logTrigger=useRef<HTMLButtonElement>(null),logClose=useRef<HTMLButtonElement>(null),activeLogItem=useRef<HTMLButtonElement>(null),backButton=useRef<HTMLButtonElement>(null);
+  const closeLog=useCallback(()=>{setLogOpen(false);requestAnimationFrame(()=>logTrigger.current?.focus());},[]);
+  useEffect(()=>{backButton.current?.focus();},[]);
+  useEffect(()=>{if(logOpen)logClose.current?.focus();},[logOpen]);
+  useEffect(()=>{if(logOpen)activeLogItem.current?.scrollIntoView({block:"nearest"});},[logOpen,index]);
   useEffect(() => {
     let cancelled = false;
+    const controller=new AbortController();
     setBundle(null);
     setIndex(0);
     setPlaying(false);
-    playingRef.current = false;
-    resumeAfterRollResultRef.current = false;
-    setRollResultBlocking(false);
-    setPostRollResume(false);
+    lastBlocking.current=false;
+    setPresentationBlocking(false);
+    setPostPresentationResume(false);
     setPresentationEpoch(0);
     setError("");
     setStatus("loading");
+    setLogOpen(false);
     setDebugDownloading(false);
     setDebugDownloadError("");
     const load = async () => {
@@ -121,7 +124,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
         return reconstructLocalReplay(archive, playerId);
       }
       if (record.replayStorage === "server") {
-        const response = await fetch(`/api/replays?id=${encodeURIComponent(record.replayId ?? record.id)}`, { cache: "no-store" });
+        const response = await fetch(`/api/replays?id=${encodeURIComponent(record.replayId ?? record.id)}`, { cache: "no-store", signal:controller.signal });
         const data = await response.json() as { bundle?: ReplayTransportBundle; error?: string };
         if (!response.ok || !data.bundle) throw new Error(data.error ?? "Replay could not be loaded.");
         return reconstructServerReplay(data.bundle);
@@ -135,47 +138,54 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
         setBundle(next);
         setIndex(firstGameplayReplayFrameIndex(next.frames));
         setStatus("ready");
-      } else if (record.log?.length) {
-        setIndex(record.log.length - 1);
-        setStatus("legacy");
       } else {
         throw new Error("No playable replay data is attached to this record.");
       }
     }).catch((cause) => {
       if (cancelled) return;
       setError(cause instanceof Error ? cause.message : "Replay could not be loaded.");
-      setStatus(record.log?.length ? "legacy" : "error");
+      setStatus("error");
     });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [loadAttempt, record]);
 
-  const frameCount = bundle?.frames.length ?? record.log?.length ?? 0;
+  const frameCount = status==="ready" ? bundle?.frames.length??0 : 0;
   const frame = bundle?.frames[Math.min(index, Math.max(0, frameCount - 1))];
-  const currentLabel = frame?.label ?? legacyLabel(record, index);
-  const seek = useCallback((next: number, animateAdjacentForward = false) => {
-    const clamped = Math.max(0, Math.min(Math.max(0, frameCount - 1), next));
-    const animate = animateAdjacentForward && clamped === index + 1;
-    if (clamped !== index) setPostRollResume(false);
-    if (clamped !== index && !animate) setPresentationEpoch((value) => value + 1);
-    setIndex(clamped);
-  }, [frameCount, index]);
-
-  const handleRollResultOpen = useCallback(() => {
-    setRollResultBlocking(true);
-    resumeAfterRollResultRef.current = playingRef.current;
-    if (!playingRef.current) return;
-    playingRef.current = false;
+  const prepareReplayTest = () => {
+    if (!administrator || !authUser || !bundle || !frame) return;
     setPlaying(false);
-  }, []);
+    setTestError("");
+    try {
+      assertReplayTestVersion(bundle.archive.versions);
+      const next = bundle.frames[index + 1];
+      if (!next || frame.label.startsWith("Replay gap") || next.label.startsWith("Replay gap")) {
+        throw Error("Select the frame immediately before an available recorded command.");
+      }
+      const replay = validateReplayTestReference({
+        id: bundle.archive.replayId, storage: record.replayStorage,
+        before: frame.state.version, after: next.state.version, command: next.commandType,
+      });
+      window.location.assign(prepareTestingHandoff(sessionStorage,authUser.id,{ replay },crypto.randomUUID(),Date.now()));
+    } catch (cause) {
+      setTestError(cause instanceof Error ? cause.message : "Replay checkpoint unavailable.");
+    }
+  };
+  // Seeking settles presentation immediately. Only sequential autoplay animates.
+  const seek = useCallback((next: number) => {
+    if(!frameCount)return;
+    setTestError("");
+    const clamped=Math.max(0,Math.min(frameCount-1,next));
+    if(clamped===index&&!presentationBlocking)return;
+    setPostPresentationResume(false);
+    lastBlocking.current=false;
+    setPresentationBlocking(false);
+    setPresentationEpoch(value=>value+1);
+    setIndex(clamped);
+  },[frameCount,index,presentationBlocking]);
 
-  const handleRollResultDismiss = useCallback(() => {
-    setRollResultBlocking(false);
-    if (!resumeAfterRollResultRef.current) return;
-    resumeAfterRollResultRef.current = false;
-    setPostRollResume(true);
-    playingRef.current = true;
-    setPlaying(true);
-  }, []);
+  // Rolling and coin tosses block frame advancement, not the shared presentation clock.
+  // The user's play/pause intention remains independent of that barrier.
+  const handlePresentationBlocking=useCallback((blocking:boolean)=>{if(lastBlocking.current&&!blocking)setPostPresentationResume(true);lastBlocking.current=blocking;setPresentationBlocking(blocking);},[]);
 
   const downloadReplayDebugData = useCallback(async () => {
     if (!administrator || debugDownloading) return;
@@ -231,14 +241,15 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   }, [administrator, debugDownloading, record]);
 
   useEffect(() => {
-    if (!playing || rollResultBlocking || frameCount < 2) return;
+    if (!playing || presentationBlocking || frameCount < 2) return;
     if (index >= frameCount - 1) {
-      setPlaying(false);
-      return;
+      // Allow the final frame's ordinary movements to settle before stopping.
+      const timer=window.setTimeout(()=>setPlaying(false),Math.max(900,replayFrameHoldMs(bundle,index))/speed);
+      return ()=>window.clearTimeout(timer);
     }
-    const holdMs = postRollResume ? POST_ROLL_RESUME_HOLD_MS : replayFrameHoldMs(bundle, index);
+    const holdMs = postPresentationResume ? POST_PRESENTATION_RESUME_HOLD_MS : replayFrameHoldMs(bundle, index);
     const timer = window.setTimeout(() => {
-      setPostRollResume(false);
+      setPostPresentationResume(false);
       setIndex((current) => {
         if (current >= frameCount - 1) {
           setPlaying(false);
@@ -248,110 +259,125 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
       });
     }, holdMs / speed);
     return () => window.clearTimeout(timer);
-  }, [bundle, frameCount, index, playing, postRollResume, rollResultBlocking, speed]);
+  }, [bundle, frameCount, index, playing, postPresentationResume, presentationBlocking, speed]);
 
+  const togglePlayback=useCallback(()=>{
+    if(frameCount<2)return;
+    if(!playing&&index>=frameCount-1&&!presentationBlocking)seek(0);
+    setPlaying(value=>!value);
+  },[presentationBlocking,frameCount,playing,index,seek]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (rollResultBlocking) {
-        if (event.key === "Escape") onBack();
-        else event.preventDefault();
+      if(event.defaultPrevented)return;
+      if(event.key==="Escape"){
+        event.preventDefault();
+        if(logOpen)closeLog();else onBack();
         return;
       }
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
-      if (event.key === "Escape") onBack();
-      else if (event.key === " ") { event.preventDefault(); setPlaying((value) => !value); }
-      else if (event.key === "ArrowLeft") seek(index - 1);
-      else if (event.key === "ArrowRight") seek(index + 1, true);
-      else if (event.key === "Home") seek(0);
-      else if (event.key === "End") seek(frameCount - 1);
+      const target=event.target;
+      if(target instanceof HTMLElement&&target.closest("input,select,textarea,button,a,[contenteditable=true]"))return;
+      if(event.key===" "){event.preventDefault();togglePlayback();}
+      else if(event.key==="ArrowLeft"){event.preventDefault();seek(index-1);}
+      else if(event.key==="ArrowRight"){event.preventDefault();seek(index+1);}
+      else if(event.key==="Home"){event.preventDefault();seek(0);}
+      else if(event.key==="End"){event.preventDefault();seek(frameCount-1);}
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [frameCount, index, onBack, rollResultBlocking, seek]);
+  }, [frameCount,index,onBack,presentationBlocking,seek,togglePlayback,logOpen,closeLog]);
 
-  const nearbyFrames = useMemo(() => bundle?.frames.slice(Math.max(0, index - 4), index + 5) ?? [], [bundle, index]);
+  const participants=useMemo(()=>replayParticipants(bundle?.frames??[],bundle?.perspectivePlayerId),[bundle]);
+  const markers=useMemo(()=>{
+    // Group coincident major events; the full action log contains every frame.
+    const distinct=new Map<number,string>();
+    for(const marker of bundle?.markers??[]){
+      if(marker.type!=="game"&&marker.type!=="result"&&marker.type!=="start")continue;
+      if(marker.index<0||marker.index>=frameCount)continue;
+      distinct.set(marker.index,distinct.has(marker.index)?distinct.get(marker.index)+" · "+marker.label:marker.label);
+    }
+    return [...distinct].map(([index,label])=>({index,label}));
+  },[bundle,frameCount]);
   const debugDownloadAvailable = administrator
     && (record.replayStorage === "server" || record.replayStorage === "local");
 
+  const logEntries=useMemo(()=>!logOpen?[]:(bundle?.frames??[]).map(entry=>({index:entry.index,label:entry.label})),[logOpen,bundle]);
+  const first=participants.first,second=bundle?participants.second:{name:record.opponent||"Unknown Brawler",score:"—",winner:false};
+  const canSeek=frameCount>0;
+  const position=Math.min(index,Math.max(0,frameCount-1));
   return (
-    <section
-      ref={setPortalRoot}
-      className={styles.theatre}
-      aria-label={`Replay of ${record.result} against ${record.opponent}`}
-    >
-      <div className={styles.board} aria-busy={status === "loading"} aria-live="polite">
+    <section className={styles.theatre} data-replay-viewer aria-label="Replay viewer">
+      <div className={styles.board} ref={setPortalRoot} aria-busy={status==="loading"}>
         {frame ? (
           <ReplayBattlefield
             match={frame.state}
+            observedAt={frame.at}
             playerId={bundle?.perspectivePlayerId}
             playbackRate={speed}
+            paused={!playing}
             presentationEpoch={presentationEpoch}
             portalRoot={portalRoot}
-            onRollResultOpen={handleRollResultOpen}
-            onRollResultDismiss={handleRollResultDismiss}
+            onBlockingChange={handlePresentationBlocking}
           />
         ) : (
-          <div className={styles.stageStatus} data-status={status} role={status === "error" ? "alert" : "status"}>
-            <span aria-hidden="true">{status === "loading" ? "◌" : status === "legacy" ? "≡" : "!"}</span>
-            <strong>{status === "loading"
-              ? "Reconstructing battlefield"
-              : status === "legacy"
-                ? "Event log replay"
-                : "Replay could not be displayed"}</strong>
-            {status === "loading"
-              ? <p>Preparing the saved match states…</p>
-              : status === "legacy"
-                ? <p>This record contains its verified event log, but no reconstructable board states.</p>
-                : <><p>{error || "No displayable replay data is available."}</p><button type="button" onClick={() => setLoadAttempt((value) => value + 1)}>Retry replay</button></>}
+          <div className={styles.stageStatus} data-status={status} role={status==="error"?"alert":"status"}>
+            <LucideIcon name={status==="loading"?"history":"circle-alert"} size={32}/>
+            <strong>{status==="loading"?"Reconstructing battlefield":"Replay could not be displayed"}</strong>
+            {status==="loading"?<p>Preparing the saved match states…</p>:<><p>{error||"No displayable replay data is available."}</p><button className="bb-button" type="button" onClick={()=>setLoadAttempt(value=>value+1)}>Retry replay</button></>}
+            {status==="error"&&<button type="button" className="bb-button" onClick={onBack}>Return to Records</button>}
           </div>
         )}
       </div>
-
       <header className={styles.header}>
-        <button type="button" onClick={onBack}>← Records</button>
-        <div>
-          <span>{record.result} · {record.score}</span>
-          <strong>vs {record.opponent}</strong>
-        </div>
-        <span className={styles.mode}>{record.mode ?? "legacy"} · {(record.format ?? "bo1").toUpperCase()}</span>
+        <button ref={backButton} className={styles.iconButton} type="button" onClick={onBack} aria-label="Return to Match Records" title="Return to Match Records"><LucideIcon name="arrow-left" size={20}/></button>
+        <span className={styles.firstName} title={first.name}>{first.name}</span>
+        <span className={styles.score} aria-label={bundle?first.name+" "+first.score+", "+second.name+" "+second.score:"Recorded score "+(record.score||"unavailable")}>
+          {bundle?<><strong data-winner={first.winner}>{first.score}</strong><span>–</span><strong data-winner={second.winner}>{second.score}</strong></>:<strong>{record.score||"—"}</strong>}
+        </span>
+        <span className={styles.secondName} title={second.name}>{second.name}</span>
+        <button ref={logTrigger} className={styles.iconButton} type="button" aria-label="Event log" title="Event log" aria-expanded={logOpen} aria-controls={logOpen?logId:undefined} onClick={()=>logOpen?closeLog():setLogOpen(true)}><LucideIcon name="list" size={20}/></button>
       </header>
 
-      <aside className={styles.inspector}>
-        <span>FRAME {Math.min(index + 1, frameCount)} / {frameCount}</span>
-        <h2>{status === "loading" ? "Reconstructing match…" : currentLabel}</h2>
-        {frame ? <p>Game {frame.state.gameNumber} · Turn {frame.state.turn} · {frame.state.stepLabel}</p> : null}
-        {error ? <p className={styles.error}>{error}</p> : null}
-        {status === "legacy" ? <p>This older record predates state reconstruction. Its verified event log remains available.</p> : null}
-        {debugDownloadAvailable ? (
-          <button
-            className={styles.debugDownload}
-            type="button"
-            onClick={() => void downloadReplayDebugData()}
-            disabled={debugDownloading}
-          >
-            {debugDownloading ? "Preparing Replay Debug Data…" : "Download Replay Debug Data"}
-          </button>
-        ) : null}
-        {debugDownloadError ? <p className={styles.error}>{debugDownloadError}</p> : null}
-        {nearbyFrames.length ? <ol>
-          {nearbyFrames.map((item) => <li key={item.index} data-active={item.index === index}>
-            <button type="button" onClick={() => seek(item.index)}><span>{item.index + 1}</span>{item.label}</button>
-          </li>)}
-        </ol> : null}
-      </aside>
+      {logOpen&&<aside className={styles.logDrawer} id={logId} aria-label="Event log">
+        <header className={styles.logHeader}><h2>Event Log</h2><button ref={logClose} className={styles.iconButton} type="button" onClick={closeLog} aria-label="Close event log"><LucideIcon name="x" size={20}/></button></header>
+        <div className={styles.logBody}>
+          {frame&&<p className={styles.logContext}>Game {frame.state.gameNumber} · Turn {frame.state.turn} · {frame.state.stepLabel}</p>}
+          {status==="loading"?<LoadingStatus className={styles.logContext} label="Loading recorded actions…"/>:status==="error"?<p className={styles.logContext}>{error}</p>:null}
+          {logEntries.length>0&&<ol className={styles.events}>
+            {logEntries.map(entry=><li key={entry.index}><button ref={entry.index===position?activeLogItem:undefined} type="button" aria-current={entry.index===position?"step":undefined} disabled={!canSeek} onClick={()=>seek(entry.index)}>
+              <span>{entry.index+1}</span><span>{entry.label}</span>
+            </button></li>)}
+          </ol>}
+          {administrator&&status==="ready"&&<div className={styles.diagnostics}>
+            <button type="button" className="bb-button" onClick={prepareReplayTest}>Test from this position</button>
+            {testError&&<p role="alert">{testError}</p>}
+          </div>}
+          {debugDownloadAvailable&&<div className={styles.diagnostics}>
+            <button type="button" className="bb-button" onClick={()=>void downloadReplayDebugData()} disabled={debugDownloading}>{debugDownloading?"Preparing Replay Debug Data…":"Download Replay Debug Data"}</button>
+            {debugDownloadError&&<p role="alert">{debugDownloadError}</p>}
+          </div>}
+        </div>
+      </aside>}
 
       <footer className={styles.controls}>
-        <button type="button" onClick={() => seek(0)} disabled={!index}>|◀</button>
-        <button type="button" onClick={() => seek(index - 1)} disabled={!index}>◀</button>
-        <button className={styles.play} type="button" onClick={() => setPlaying((value) => !value)} disabled={frameCount < 2 || rollResultBlocking} aria-label={playing ? "Pause replay" : "Play replay"}>{playing ? "Ⅱ" : "▶"}</button>
-        <button type="button" onClick={() => seek(index + 1, true)} disabled={index >= frameCount - 1}>▶</button>
-        <input aria-label="Replay position" type="range" min={0} max={Math.max(0, frameCount - 1)} value={Math.min(index, Math.max(0, frameCount - 1))} onChange={(event) => seek(Number(event.target.value))} />
-        <div className={styles.markers} aria-label="Replay markers">
-          {bundle?.markers.map((marker) => <button type="button" key={`${marker.index}-${marker.type}`} style={{ left: `${frameCount > 1 ? marker.index / (frameCount - 1) * 100 : 0}%` }} onClick={() => seek(marker.index)} title={marker.label} aria-label={`Jump to ${marker.label}`} />)}
+        <div className={styles.timeline} style={{"--replay-position":(frameCount>1?position/(frameCount-1)*100:0)+"%"} as CSSProperties}>
+          <input aria-label="Replay position" type="range" min={0} max={Math.max(0,frameCount-1)} value={position} disabled={!canSeek||frameCount<2} onChange={event=>seek(Number(event.target.value))}/>
+          <div className={styles.markers} aria-label="Major replay events">
+            {markers.map(marker=><button type="button" key={marker.index} style={{left:(frameCount>1?marker.index/(frameCount-1)*100:0)+"%"}} disabled={!canSeek} onClick={()=>seek(marker.index)} title={marker.label} aria-label={"Jump to "+marker.label}/>)}
+          </div>
         </div>
-        <select aria-label="Playback speed" value={speed} onChange={(event) => setSpeed(Number(event.target.value) as typeof speed)}>
-          {SPEEDS.map((value) => <option value={value} key={value}>{value}×</option>)}
-        </select>
+        <div className={styles.controlRow}>
+          <div className={styles.transport}>
+            <button className={styles.iconButton} type="button" onClick={()=>seek(0)} disabled={!canSeek||!position} aria-label="First replay frame" title="First replay frame"><LucideIcon name="skip-back" size={18}/></button>
+            <button className={styles.iconButton} type="button" onClick={()=>seek(position-1)} disabled={!canSeek||!position} aria-label="Previous replay frame" title="Previous replay frame"><LucideIcon name="step-back" size={20}/></button>
+            <button className={styles.iconButton} type="button" onClick={togglePlayback} disabled={!canSeek||frameCount<2} aria-label={playing?"Pause replay":"Play replay"} title={playing?"Pause replay":"Play replay"}><LucideIcon name={playing?"pause":"play"} size={22}/></button>
+            <button className={styles.iconButton} type="button" onClick={()=>seek(position+1)} disabled={!canSeek||position>=frameCount-1} aria-label="Next replay frame" title="Next replay frame"><LucideIcon name="step-forward" size={20}/></button>
+            <button className={styles.iconButton} type="button" onClick={()=>seek(frameCount-1)} disabled={!canSeek||position>=frameCount-1} aria-label="Last replay frame" title="Last replay frame"><LucideIcon name="skip-forward" size={18}/></button>
+          </div>
+          <span className={styles.frameCount} aria-label="Current replay frame">{frameCount?position+1:0}/{frameCount}</span>
+          <select className={styles.speed} aria-label="Playback speed" value={speed} onChange={event=>setSpeed(Number(event.target.value) as typeof speed)} disabled={!canSeek||frameCount<2}>
+            {SPEEDS.map(value=><option value={value} key={value}>{value}×</option>)}
+          </select>
+        </div>
       </footer>
     </section>
   );

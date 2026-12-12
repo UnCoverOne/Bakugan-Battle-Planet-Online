@@ -2,6 +2,10 @@ export type AccountIntentReason =
   | "generic"
   | "achievements"
   | "profile"
+  | "records"
+  | "collection"
+  | "ranked"
+  | "social"
   | "publish-deck"
   | "favorite-deck"
   | "protect-progress"
@@ -17,6 +21,7 @@ export type AccountIntent = {
 
 const ACCOUNT_INTENT_KEY = "bbp-account-intent-v1";
 const MAX_INTENT_AGE_MS = 30 * 60 * 1000;
+let inMemoryIntent: AccountIntent | null = null;
 
 export function rememberAccountIntent(
   reason: AccountIntentReason,
@@ -29,6 +34,7 @@ export function rememberAccountIntent(
     returnTo: options.returnTo,
     createdAt: Date.now(),
   };
+  inMemoryIntent = intent;
   try {
     window.sessionStorage.setItem(ACCOUNT_INTENT_KEY, JSON.stringify(intent));
   } catch {
@@ -38,6 +44,8 @@ export function rememberAccountIntent(
 
 export function readAccountIntent(): AccountIntent | null {
   if (typeof window === "undefined") return null;
+  if (inMemoryIntent && Date.now() - inMemoryIntent.createdAt <= MAX_INTENT_AGE_MS) return inMemoryIntent;
+  inMemoryIntent = null;
   try {
     const raw = window.sessionStorage.getItem(ACCOUNT_INTENT_KEY);
     if (!raw) return null;
@@ -58,6 +66,7 @@ export function readAccountIntent(): AccountIntent | null {
 
 export function clearAccountIntent() {
   if (typeof window === "undefined") return;
+  inMemoryIntent = null;
   try {
     window.sessionStorage.removeItem(ACCOUNT_INTENT_KEY);
   } catch {
@@ -65,20 +74,35 @@ export function clearAccountIntent() {
   }
 }
 
+export const ACCOUNT_FEATURES = {
+  profile: { title: "Profile", copy: "Create an account or log in to access your Brawler profile.", icon: "user-round", href: "/profile" },
+  achievements: { title: "Achievements", copy: "Create an account or log in to unlock and track achievements.", icon: "trophy", href: "/profile/achievements" },
+  records: { title: "Match Records", copy: "Create an account or log in to access your match records.", icon: "history", href: "/profile/records" },
+  collection: { title: "Collection", copy: "Create an account or log in to manage your collection.", icon: "library-big", href: "/collection" },
+  ranked: { title: "Ranked", copy: "Create an account or log in to play Ranked.", icon: "trophy", href: "/play?mode=ranked" },
+  social: { title: "Connect with Brawlers", copy: "Create an account or log in to connect with other Brawlers.", icon: "users", href: "/" },
+} as const;
+export type AccountFeature = keyof typeof ACCOUNT_FEATURES;
+export function isAccountFeature(value: unknown): value is AccountFeature {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(ACCOUNT_FEATURES, value);
+}
+export function isAccountRequiredPage(pathname: string) {
+  return pathname === "/profile" || pathname.startsWith("/profile/") || pathname === "/collection" || pathname === "/collection/";
+}
+export function profileAccountFeature(segments: string[]): AccountFeature {
+  return segments[0] === "achievements" ? "achievements" : segments[0] === "records" ? "records" : "profile";
+}
+
+
 export function accountIntentCopy(reason: AccountIntentReason | undefined) {
   switch (reason) {
-    case "achievements":
-      return {
-        eyebrow: "Unlock your progress",
-        title: "Create your Brawler account",
-        copy: "Bring your local decks and eligible match records with you, then unlock the achievements you have earned.",
-      };
     case "profile":
-      return {
-        eyebrow: "Claim your identity",
-        title: "Create your Brawler profile",
-        copy: "Choose a permanent Brawler name, customise your profile, and showcase achievements and Public decks.",
-      };
+    case "achievements":
+    case "records":
+    case "collection":
+    case "ranked":
+    case "social":
+      return { eyebrow: "Brawler account", title: ACCOUNT_FEATURES[reason].title, copy: ACCOUNT_FEATURES[reason].copy };
     case "publish-deck":
       return {
         eyebrow: "Publish your strategy",

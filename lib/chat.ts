@@ -1,3 +1,5 @@
+import { CARD_BY_ID } from "./data";
+import { effectInteraction,interactionTargetLabel,mergeInteractionTargets,type GameplayInteraction } from "./gameplay-interactions";
 import {
   cloneMatch,
   uid,
@@ -6,7 +8,6 @@ import {
   type MatchLogEntry,
   type MatchState,
 } from "./game";
-import type { LobbySystemMessage } from "./social";
 
 export const CHAT_MESSAGE_LIMIT = 240;
 
@@ -31,15 +32,6 @@ export function chatEntries(match: MatchState | null | undefined): readonly Chat
   return (match?.log ?? [])
     .filter((entry) => String(entry.kind) === "chat")
     .map((entry) => entry as unknown as ChatLogEntry);
-}
-
-/** Merge persistent invitation system events into the visible lobby chat, without mutating match/replay state. */
-export function lobbyChatEntries(match: MatchState | null | undefined, events: readonly LobbySystemMessage[]): readonly ChatLogEntry[] {
-  const code = match?.code;
-  const systems: ChatLogEntry[] = events
-    .filter((event) => event.lobbyCode === code)
-    .map((event) => ({ id: event.id, at: event.at, kind: "chat", playerId: "system", author: "SYSTEM", message: event.message }));
-  return [...chatEntries(match), ...systems].sort((left, right) => left.at - right.at);
 }
 
 export function eventLogEntries(match: MatchState | null | undefined) {
@@ -94,22 +86,7 @@ function cardControllerId(match: MatchState, card: GameCard) {
   ].some((candidate) => candidate.id === card.id))?.id;
 }
 
-function legacyCardEvent(message: string, cardName: string): CardLogEvent | undefined {
-  if (message === `${cardName} finished resolving its typed rule program.`) return "effect";
-  if (
-    message.includes(` added ${cardName} to the batch for `)
-    || message.includes(` played ${cardName} from hand for free.`)
-    || message.includes(` played discarded ${cardName} for free.`)
-    || message.includes(` played the revealed ${cardName} for free.`)
-  ) return "played";
-  return undefined;
-}
-
-/**
- * Returns only card plays and resolving card effects in their authoritative log
- * order. Structured metadata handles new matches; message matching keeps saved
- * legacy matches useful without mutating their snapshots.
- */
+/** Only structured plays and effects participate in the card timeline. */
 export function cardEventLogEntries(
   match: MatchState | null | undefined,
 ): readonly CardEventLogEntry[] {
@@ -117,27 +94,17 @@ export function cardEventLogEntries(
   const matchCards = cardsInMatch(match);
   const byInstance = new Map(matchCards.map((card) => [card.id, card]));
   const byCatalogue = new Map(matchCards.map((card) => [card.catalogId, card]));
-  const legacyCandidates = [...matchCards].sort((left, right) => right.name.length - left.name.length);
 
   return eventLogEntries(match).flatMap((entry) => {
     if ((entry.cardEvent === "played" || entry.cardEvent === "effect") && (entry.cardInstanceId || entry.cardCatalogId)) {
-      const card = (entry.cardInstanceId ? byInstance.get(entry.cardInstanceId) : undefined)
-        ?? (entry.cardCatalogId ? byCatalogue.get(entry.cardCatalogId) : undefined);
-      return card ? [{
+      const card = entry.interaction?.source ?? (entry.cardInstanceId ? byInstance.get(entry.cardInstanceId) : undefined)
+        ?? (entry.cardCatalogId ? byCatalogue.get(entry.cardCatalogId) ?? CARD_BY_ID.get(entry.cardCatalogId) : undefined);
+      return card && card.catalogId !== "hidden" ? [{
         ...entry,
         card,
         cardEvent: entry.cardEvent,
         playerId: entry.playerId ?? cardControllerId(match, card),
       }] : [];
-    }
-    for (const card of legacyCandidates) {
-      const cardEvent = legacyCardEvent(entry.message, card.name);
-      if (cardEvent) return [{
-        ...entry,
-        card,
-        cardEvent,
-        playerId: entry.playerId ?? cardControllerId(match, card),
-      }];
     }
     return [];
   });
@@ -167,3 +134,33 @@ export function addChatMessage(
   state.version += 1;
   return state;
 }
+
+/** One token per declared effect. Resolution updates its historical interaction
+ * without inserting a duplicate token. Legacy entries keep their safe identity. */
+export function cardTimelineEntries(match:MatchState|null|undefined):CardEventLogEntry[]{
+  const result:CardEventLogEntry[]=[];
+  const byEffect=new Map<string,number>();
+  for(const e of cardEventLogEntries(match)){
+    const id=e.interaction?.effectId;
+    if(id&&byEffect.has(id)){
+      const i=byEffect.get(id)!;
+      const previous=result[i],latest=e.interaction!;
+      result[i]={...previous,interaction:{...latest,targets:mergeInteractionTargets(previous.interaction?.targets??[],latest.targets)}};
+      continue;
+    }
+    if(!id&&e.cardEvent==="effect"&&e.message.endsWith("finished resolving its typed rule program.")&&result.some(p=>p.card.id===e.card.id&&p.cardEvent==="played"))continue;
+    if(id)byEffect.set(id,result.length);
+    result.push(e);
+  }
+  if(match)for(const effect of match.batch){const i=byEffect.get(effect.id);if(i===undefined)continue;const live=effectInteraction(match,effect,"pending");if(live&&result[i].interaction?.status==="pending")result[i]={...result[i],interaction:{...live,targets:mergeInteractionTargets(result[i].interaction?.targets??[],live.targets)}};}
+  return result;
+}
+export function detailedEventText(entry:MatchLogEntry){
+  const base=entry.message.replace(/ finished resolving its typed rule program\.$/," resolved.").replace(/ added (.+) to the batch for /," played $1 for ");
+  if(!entry.interaction)return base;
+  const {targets,status}=entry.interaction;
+  if(!targets.length)return base;
+  const parts=targets.map(t=>interactionTargetLabel(t)+(status==="resolved"&&t.outcome?" ("+(t.detail??t.outcome)+")":""));
+  return base+" "+(status==="pending"?"Targets: ":"Affected/targeted: ")+parts.join(", ")+".";
+}
+export function timelineInteraction(entry:CardEventLogEntry):GameplayInteraction|undefined{return entry.interaction;}

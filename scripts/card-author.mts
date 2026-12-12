@@ -5,7 +5,7 @@ import {
   parseCardAuthoringBundle,
   serializeCardAuthoringBundle,
 } from "../lib/content/card-authoring";
-import { CONTROLLED_CATALOGUE } from "../lib/content/catalogue";
+import { CONTROLLED_CATALOGUE, CARD_SET_CODES, CARD_SET_INFO, type CardSetCode } from "../lib/content/catalogue";
 
 const [, , command, ...args] = process.argv;
 
@@ -14,7 +14,7 @@ function usage() {
 
 Usage:
   npm run card:author -- export <card-id> [output.json]
-  npm run card:author -- scaffold <collector-number> [output.json]
+  npm run card:author -- scaffold <collector-number|set-qualified-id> [output.json]
   npm run card:author -- validate <input.json>
   npm run card:author -- patch <input.json>
 
@@ -37,9 +37,11 @@ if (!command || command === "help" || command === "--help" || command === "-h") 
   await emit(serializeCardAuthoringBundle(createCardAuthoringBundle({ ...card }, card.id)), output);
 } else if (command === "scaffold") {
   const [numberValue, output] = args;
-  const number = Number(numberValue);
-  if (!Number.isInteger(number) || number < 1) throw new Error("Collector number must be a positive integer.");
-  await emit(serializeCardAuthoringBundle(createCardAuthoringBundle(emptyCardDraft(number))), output);
+  const input=numberValue??"";
+  const match=/^([a-z0-9]+)-(\d+)[ab]?(?:-[a-z0-9-]+)?$/i.exec(input);
+  const set=(match?match[1].toUpperCase():"BB") as CardSetCode,number=Number(match?match[2]:input);
+  if(!CARD_SET_CODES.includes(set)||!Number.isInteger(number)||number<1||number>CARD_SET_INFO[set].collectorTotal)throw new Error("Use a valid set-qualified collector identity.");
+  await emit(serializeCardAuthoringBundle(createCardAuthoringBundle(emptyCardDraft(number,set,match?input.toLowerCase():undefined))), output);
 } else if (command === "validate" || command === "patch") {
   const [input] = args;
   if (!input) throw new Error(`${command} requires an input JSON file.`);

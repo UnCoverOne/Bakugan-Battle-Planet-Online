@@ -9,13 +9,13 @@ import {
   rollTargetCanConfirm,
   selectRollTarget,
 } from "../lib/rolling";
-import { cardPreviewSideForZone } from "../components/game-screen-v2/cardPreviewState";
+import { cardPreviewSideForZone } from "../components/gameplay/cardPreviewState";
 import {
   activeBakuganId,
   characterSelectionCanConfirm,
   playerActionTooltip,
   selectableCharacterBakugan,
-} from "../components/game-screen-v2/selectionState";
+} from "../components/gameplay/selectionState";
 
 test("card previews use only hard zone and owner rules", () => {
   assert.equal(cardPreviewSideForZone("character-card", "player"), "right");

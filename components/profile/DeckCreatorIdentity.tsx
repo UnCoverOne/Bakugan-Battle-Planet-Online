@@ -1,5 +1,6 @@
 "use client";
 
+import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import { useEffect, useState } from "react";
 import {
   normalizePublicBrawlerProfile,
@@ -29,8 +30,8 @@ export function DeckCreatorIdentity({
       signal: controller.signal,
     })
       .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? "Profile unavailable.");
+        const result = jsonObject(await response.json());
+        if (!response.ok) throw new Error(jsonErrorMessage(result.error, "Profile unavailable."));
         return normalizePublicBrawlerProfile(result.profile);
       })
       .then((nextProfile) => {

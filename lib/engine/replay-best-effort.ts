@@ -49,7 +49,7 @@ function markerType(command: GameCommand, before: MatchState, after: MatchState)
   return "command";
 }
 
-function initialTimeline(state: MatchState, startedAt: number) {
+function initialTimeline(state: MatchState, startedAt: number): {frames:ReplayFrame[];markers:ReplayMarker[]} {
   const initialLabel = state.phase === "lobby" ? "Match created" : "Gameplay begins";
   return {
     frames: [{

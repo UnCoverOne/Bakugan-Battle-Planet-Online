@@ -1,3 +1,4 @@
+import { requireCurrentSession } from "../session-version";
 import { cloneMatch, type GameCard, type MatchState } from "../game";
 import { logEntryAddedEvent } from "./log-projection";
 import { structuredPhaseFor } from "./phase-machine";
@@ -106,13 +107,14 @@ function summarizeCommand(envelope: CommandEnvelope) {
 }
 
 export function ensureEngineMetadata(state: EngineBackedMatchState): EngineMetadata {
+  requireCurrentSession(state);
   const current = state[ENGINE_METADATA_KEY];
   if (current) {
     // Replay journals used to be embedded in MatchState. Strip legacy payloads
     // as soon as an active snapshot is normalized so every later state clone,
     // projection, persistence write, and WebSocket message stays constant-size.
     delete (current as EngineMetadata & { replay?: unknown }).replay;
-    current.schemaVersion = ENGINE_SCHEMA_VERSION;
+    if (current.schemaVersion !== ENGINE_SCHEMA_VERSION || current.engineVersion !== ENGINE_VERSION) throw new Error("Incompatible match engine version.");
     current.applicationVersion = current.applicationVersion || APPLICATION_VERSION;
     current.engineVersion = current.engineVersion || ENGINE_VERSION;
     current.rulesVersion = current.rulesVersion || RULES_VERSION;

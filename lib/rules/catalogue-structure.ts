@@ -1,4 +1,4 @@
-import { CARDS } from "../data";
+import { evoCharacterTargets } from "../evo-relationships";
 import type { CardChoices, CoreType, GameCard } from "../game";
 import type { AbilityDefinition, CardPlayDefinition, ChoiceSpec, CostEffect, RuleAction, RuleCondition, RuleInstruction, RulesCardId } from "./model";
 import { conditionFor, durationFor, parseAtomicEffects, ruleCardId } from "./catalogue-primitives";
@@ -78,16 +78,7 @@ function chooseOneBranches(text: string): BattleMasteryBranch[] | null {
 }
 
 function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
-  // The cost comparison is dependent on the preceding opening trigger.
-  // Preserve both sentences as one instruction rather than treating +500 [B]
-  // as a separate, unconditional spell on entering play.
-  const coupledSource = ruleCardId(card) === "av-75"
-    ? source.replace(
-      /(each Bakugan reveals the top card of\s+their deck)\.\s*(If yours costs more,\s*\+500 \[B\]\.)/i,
-      "$1; $2",
-    )
-    : source;
-  const normalized = coupledSource.replace(
+  const normalized = source.replace(
     // Some printed Actions omit a period between their combat modifier and
     // a distinct self-Energize trigger. Respect the source line break before
     // the generic whitespace normalizer flattens it.
@@ -317,7 +308,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
           : [clause];
       })
     : [""];
-  const instructions = clauses.map((clause, index) => {
+  const instructions = clauses.map<RuleInstruction>((clause, index) => {
     const condition = conditionFor(clause);
     const effectText = clause.replace(
       /^Trifecta:\s*If your Bakugan have three or more BakuCores? (?:attached|attaced) to them\s*[,;:]\s*/i,
@@ -820,7 +811,9 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
       "chosen-bakugan",
       "Choose a Bakugan",
     );
-    selected.owner = /^At the start of the game,\s+a Bakugan gets/i.test(text)
+    selected.owner = /^Choose a Bakugan\. Your opponent chooses if it gets/i.test(text)
+      ? "any"
+      : /^At the start of the game,\s+a Bakugan gets/i.test(text)
       ? "controller"
       : /attach (?:this|(?:an?|one) (?:opposing )?Baku-Gear) (?:to|on) [^.;]*\bone of your\s+Bakugan/i.test(text)
       ? "controller"
@@ -979,6 +972,9 @@ if (swapsBakucore) {
     selected.maximum = /any number/i.test(text) ? 99 : Math.max(1, amount);
     result.push(selected);
   }
+  const shuffleFromDiscard=text.match(/\bshuffle\s+(a|an|one|two|three|\d+)\s+cards?\s+from your discard pile into your deck/i);
+  if(shuffleFromDiscard){const amount=({a:1,an:1,one:1,two:2,three:3} as Record<string,number>)[shuffleFromDiscard[1].toLowerCase()]??Number(shuffleFromDiscard[1]);result.push({...choice("discardCardIds","resolve","discard-card","Choose cards to shuffle into deck",false,"controller","private"),owner:"controller",minimum:amount,maximum:amount});}
+  if(/return a Baku-Gear from (?:your |the )?discard pile to your hand/i.test(text)){result.push({...choice("discardCardIds","resolve","discard-card","Choose a Baku-Gear to return",false,"controller","private"),owner:"controller",cardType:"Baku-Gear"});}
   const energizeFromDiscard = text.match(/\benergize\s+(?:(a|an|one|two|three|\d+)\s+)?cards?\s+(?:in|from)\s+(?:your|their)\s+discard\s+pile\b/i);
   if (energizeFromDiscard) {
     const words: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 };
@@ -1123,13 +1119,15 @@ if (swapsBakucore) {
     selected.maximum = 1;
     result.push(selected);
   }
-  if (/Battle Mastery:.*Choose one|choose one of the following/i.test(text)) result.push(choice("mode", timing, "mode", "Choose a Battle Mastery mode"));
+  if (/your opponent chooses if it gets/i.test(text)) result.push(choice("mode", "resolve", "mode", "Choose a bonus", false, "opponent"));
+  else if (/Battle Mastery:.*Choose one|choose one of the following/i.test(text)) result.push(choice("mode", timing, "mode", "Choose a Battle Mastery mode"));
   else if (/\bChoose one\s*:/i.test(text)) result.push(choice("mode", targetTiming, "mode", "Choose one effect"));
   else if (/For each \[Energy\] used, give a Bakugan \+\d+ \[B\] or \+\d+ \[Damage Rating\]/i.test(text)) result.push(choice("mode", "resolve", "mode", "Choose a scaling bonus"));
   if (card.cost === "X" || /choose (?:a value for )?x/i.test(text)) result.push(choice("xValue", "pay", "number", "Choose X"));
   if ((/\bmay\b/i.test(text) || /\byou can play\b/i.test(text))
     && !/you may Empower the next card you play(?: this turn)? for free/i.test(text)
     && !persistentFreePermission
+    && !/for the rest of this turn, you may play Baku-Gear cards for free/i.test(text)
     // The ongoing extra Energize allowance is a static Hero permission, not an
     // optional enter-play effect requesting a yes/no confirmation.
     && !/\bmay Energize an additional card from your hand each turn\b/i.test(text)
@@ -1296,20 +1294,10 @@ function costModifiersFor(card: GameCard): CostEffect[] {
 }
 
 function evoIdentities(card: GameCard): RulesCardId[] {
-  if (card.type !== "Evo" || !card.evolvesFrom) return [];
-  const normalize = (value: string) => value
-    .replace(/\s*\(Battle Brawlers\)\s*$/i, "")
-    .replace(/^(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\s+/i, "")
-    .replace(/\bSerpeteze\b/gi, "Serpenteze")
-    .replace(/\s+/g, " ").trim().toLowerCase();
-  const inferred = normalize((card.displayName || card.name).replace(/^(Diamond|Hyper|Titan|Maximus)\s+/i, ""));
-  const declared = normalize(card.evolvesFrom ?? "");
-  const setPrefix = ruleCardId(card).split("-")[0];
-  const candidates = CARDS.filter((candidate) => candidate.type === "Character"
-    && [declared, inferred].includes(normalize(candidate.displayName || candidate.name))
-    && (card.factions?.length ? card.factions.includes(candidate.faction) : candidate.faction === card.faction));
-  const sameSet = candidates.filter((candidate) => ruleCardId(candidate).startsWith(`${setPrefix}-`));
-  return (sameSet.length ? sameSet : candidates).slice(0, 1).map((candidate) => ruleCardId(candidate));
+  if (card.type !== "Evo") return [];
+  // Explicit version-level relationships, including ordinary/Epic alternatives
+  // and fused Character faces. Cancelled Evos yield no legal target.
+  return [...evoCharacterTargets(ruleCardId(card))] as RulesCardId[];
 }
 
 export function playDefinitionForCard(card: GameCard): CardPlayDefinition {

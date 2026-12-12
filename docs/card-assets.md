@@ -70,3 +70,6 @@ npm run assets:clean -- --repo . --apply
 
 Run this only after the catalogue references have been regenerated. The tool
 never removes ZIP archives or files outside `public/assets/cards`.
+
+## Compact illustrations
+The build generates upright 240 × 209 WebP illustrations per printing under public/assets/cards/illustration/ using the common geometry in lib/content/card-illustration.ts. The flat-top hexagonal mask is applied at render time. The raw physical scans are unchanged. Flip and Flip Hero scans are rotated −90° once at the rendering or extraction boundary, never again on extracted art. Defaults (width, centre x, centre y) are Action/Hero 81%, 50%, 38.5%; Evo/Character 75%, 50%, 37%; Baku-Gear 70%, 50%, 38.5%; Flip/Flip Hero 35%, 50%, 40.5%. Administrators can override a printing from Card Inspector → Edit illustration; persisted normalized coordinates use the same geometry on compact scans at runtime. Reset restores the build-generated default. Migration 0027 adds revisioned crop settings, with administrator authorization and audit records. Run npm run assets:illustrations for development builds.

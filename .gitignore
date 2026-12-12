@@ -40,3 +40,11 @@ next-env.d.ts
 /.sites-runtime/
 /outputs/
 /work/
+
+# Reproducible card illustrations generated before build
+/public/assets/cards/illustration/
+
+# Local Playwright reports and diagnostics
+/test-results/
+/playwright-report/
+*.tsbuildinfo

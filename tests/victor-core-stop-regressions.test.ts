@@ -15,7 +15,7 @@ import { compileCardEffect } from "../lib/rules/effects";
 import { ruleConditionActive } from "../lib/rules/modifiers";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { createRuleObject } from "../lib/rules/objects";
-import { visibleMatchHudActions } from "../components/game-screen-v2/matchHudState";
+import { visibleMatchHudActions } from "../components/gameplay/matchHudState";
 
 function cardInstance(catalogId: string, suffix = "test") {
   const template = CARD_BY_ID.get(catalogId);
@@ -250,12 +250,16 @@ test("a core-conditioned Stop resolves after its required core is present", () =
 });
 
 test("faction-conditioned Stop Flips use the same play-legality gate", () => {
-  const { state, defender } = damageState();
+  const { state, attacker, defender } = damageState();
   const counterAquos = cardInstance("bb-140", "revealed");
   defender.discard = [counterAquos];
   state.revealedFlip = counterAquos;
   state.damageFaction = "Pyrus";
   assert.equal(revealedFlipCanBePlayed(state, defender.id, counterAquos), false);
+  const aquos = makePlayer(attacker.id, attacker.name, STARTER_DECKS[1]).bakugan.find(b => b.faction === "Aquos")!;
+  aquos.open = true;
+  attacker.bakugan[0] = aquos;
+  state.damageOrigin = state.selected[attacker.id] = aquos.id;
   state.damageFaction = "Aquos";
   assert.equal(revealedFlipCanBePlayed(state, defender.id, counterAquos), true);
 });

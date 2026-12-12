@@ -1,0 +1,25 @@
+/* Matrix geometry, selection, trace-only rolling and physical Core transfer. */
+.matrixLayer,.rollTraceLayer{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.matrixLayer{z-index:4}
+.matrixCore{pointer-events:none;cursor:default;transform-box:fill-box;transform-origin:center;filter:drop-shadow(0 2px 3px #0008)}
+.matrixCoreSelectable{pointer-events:all;cursor:pointer}
+.matrixCoreSelectable:hover,.matrixLayer g[role=button]:focus-visible .matrixCoreSelectable{transform:translateY(-5px) scale(1.04)}
+.matrixLayer g[role=button]:focus-visible{outline:2px solid var(--bb-focus);outline-offset:2px}
+.matrixCoreLanded{filter:drop-shadow(0 0 3px var(--roll-core-accent))}
+.rollTraceLayer{z-index:46}
+.rollTraceTarget,.rollTraceImpact{fill:none;stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.rollTraceTarget{stroke:var(--trace-color);stroke-dasharray:3 4;opacity:.85}
+.rollTraceImpact{stroke:var(--trace-end-color);transform-box:fill-box;transform-origin:center;opacity:calc(.55 + .45 * var(--roll-impact-progress,1));transform:scale(calc(1.13 - .13 * var(--roll-impact-progress,1)))}
+.rollTraceOutline,.rollTracePath{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.rollTraceOutline{stroke:var(--bb-black);stroke-width:5px;opacity:.8}
+.rollTracePath{stroke:var(--trace-stroke);stroke-width:2.5px}
+.rollTraceLayer[data-phase=trace] .rollTraceOutline,.rollTraceLayer[data-phase=trace] .rollTracePath{stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--roll-trace-progress,0))}
+.rollTraceEndpoint{fill:var(--trace-end-color);stroke:var(--bb-text);stroke-width:1px;vector-effect:non-scaling-stroke}
+.transferLayer{position:absolute;inset:0;z-index:48;overflow:hidden;pointer-events:none}
+.transferCore{position:absolute;left:0;top:0;display:block;aspect-ratio:1;object-fit:contain;transform-origin:center}
+.visuallyHidden{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+
+.placementCell{pointer-events:all;cursor:pointer;outline:none}
+.placementCell polygon{fill:color-mix(in srgb,var(--bb-text) 8%,transparent);stroke:var(--bb-text);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.placementCell:is(:hover,:focus-visible,[data-placement-hovered=true]) polygon{fill:color-mix(in srgb,var(--bb-aurelus) 22%,transparent);stroke:var(--bb-aurelus);stroke-width:2px}

@@ -1,3 +1,4 @@
+import { traceEngine } from "../engine/execution-trace";
 import type { CardChoices, GameCard, MatchState } from "../game";
 import { ruleDefinitionForCard } from "./catalogue";
 import { canonicalEvoTargetAllowed } from "./identity";
@@ -8,6 +9,7 @@ import { evaluateNumberValue, type NumberValue } from "./values";
 import { bakuganHasFaction, effectiveCardFactions } from "./derived-characteristics";
 import { hasActiveRulePermission } from "./permissions";
 import { cardHasMechanic } from "./baku-gear";
+import { isRuleObject } from "./state";
 
 /** A Flip Hero has both of its printed card types for rules that name Hero or Flip. */
 export function cardTypeMatches(actual: GameCard["type"], required: GameCard["type"]) {
@@ -43,6 +45,11 @@ export type ChoiceField = {
   maximum: number;
   required: boolean;
   options: ChoiceOption[];
+  deckScope?: ChoiceSpec["deckScope"];
+  deckInteraction?: ChoiceSpec["deckInteraction"];
+  deckDestination?:ChoiceSpec["deckDestination"];
+  orderRemainder?:boolean;
+  cardTypeLimits?:ChoiceSpec["cardTypeLimits"];
   /** Printed size of a top-deck inspection window before deck scarcity is applied. */
   requestedWindowSize?: number;
   /** This field exposes a hidden-zone viewer but does not select a card. */
@@ -138,7 +145,7 @@ function rangeFor(
 ) {
   const printedMinimum = Math.max(0, Math.floor(choiceNumber(match, controllerId, spec.minimum, priorChoices, chooserId, spec.optional ? 0 : 1)));
   const printedMaximum = Math.max(printedMinimum, Math.floor(choiceNumber(match, controllerId, spec.maximum, priorChoices, chooserId, 1)));
-  const scarcityBounded = spec.selector === "deck-card" && topDeckCount(match, controllerId, spec, priorChoices, chooserId) > 0;
+  const scarcityBounded = spec.selector === "discard-card" && !spec.playForFree && !spec.optional && /shuffle into deck/.test(spec.label) || spec.selector === "deck-card" && (topDeckCount(match, controllerId, spec, priorChoices, chooserId) > 0 || spec.deckScope?.kind==="all"&&available===0);
   const availableMaximum = Math.min(available, printedMaximum);
   const maximum = scarcityBounded
     ? availableMaximum
@@ -153,6 +160,7 @@ function topDeckCount(
   priorChoices: CardChoices,
   chooserId = controllerId,
 ) {
+  if(spec.deckScope)return spec.deckScope.kind==="top"?spec.deckScope.count:0;
   if (spec.id === "orderedCardIds" && spec.maximum != null) {
     return Math.max(0, Math.floor(choiceNumber(match, controllerId, spec.maximum, priorChoices, chooserId)));
   }
@@ -185,6 +193,7 @@ function cardMatchesSpecValue(
   if (types.length && !types.some((type) => cardTypeMatches(candidate.type, type))) return false;
   if (spec.excludedCardTypes?.some((type) => cardTypeMatches(candidate.type, type))) return false;
   if (spec.factions?.length && !effectiveCardFactions(candidate).some((faction) => spec.factions!.includes(faction))) return false;
+  if(spec.minimumFactions!=null&&new Set(effectiveCardFactions(candidate)).size<spec.minimumFactions)return false;
   if (spec.cardMechanic && !cardHasMechanic(candidate, spec.cardMechanic)) return false;
   if (spec.cardName) {
     const normalize = (value: string) => value
@@ -238,7 +247,7 @@ function optionsFor(
       }, chooserId, priorChoices).map((owner) => owner.id));
       return match.batch
         .filter((object) => owners.has(object.controllerId))
-        .filter((object) => !object.negated && object.status !== "negated" && object.status !== "resolved")
+        .filter((object) => !object.negated && (!isRuleObject(object) || (object.status !== "negated" && object.status !== "resolved")))
         .filter((object) => !spec.objectKinds?.length || spec.objectKinds.includes(object.kind))
         .filter((object) => cardMatchesSpec(object.card, spec))
         .map((object) => option(
@@ -266,7 +275,8 @@ function optionsFor(
     case "active-friendly":
     case "active-enemy":
     case "all-friendly":
-    case "all-enemy": {
+    case "all-enemy":
+    case "all-bakugan": {
       const evoSourceChoice = card.type === "Evo"
         && (spec.id === "sourceBakuganId" || spec.label === "Choose the matching Character");
       const owners = spec.selector === "active-enemy" || spec.selector === "all-enemy"
@@ -321,7 +331,7 @@ function optionsFor(
       ]);
     case "energy-card":
       return targetOwners(match, controllerId, spec, chooserId, priorChoices).flatMap((owner) => {
-        const uncharged = new Set(activeUnchargedEnergyIds(owner, match.turn));
+        const uncharged = new Set(activeUnchargedEnergyIds(owner));
         return owner.energyZone
           .filter((energy) => cardMatchesSpec(energy, spec))
           .filter((energy) => !spec.energyState
@@ -375,6 +385,8 @@ function optionsFor(
       return targetOwners(match, controllerId, ownerSpec, chooserId, priorChoices).flatMap((owner) => {
         const candidates = (count ? owner.deckCards.slice(0, count) : owner.deckCards)
           .filter((candidate) => cardMatchesSpec(candidate, spec));
+        // A search grants card identity, never the shuffled physical order.
+        if(spec.deckScope?.kind==="all")candidates.sort((a,b)=>(a.displayName||a.name).localeCompare(b.displayName||b.name)||a.id.localeCompare(b.id));
         const revealedId = (owner as { revealedDeckCardId?: string }).revealedDeckCardId;
         const revealedCandidates = spec.revealedOnly
           ? candidates.filter((candidate) => candidate.id === revealedId)
@@ -407,8 +419,8 @@ function optionsFor(
 
 function kindFor(spec: ChoiceSpec): ChoiceKind {
   if (spec.selector === "batch-object") return "batch-object";
-  if (spec.selector === "discarded-card-this-turn") return "card";
-  if (["chosen-bakugan", "active-friendly", "active-enemy", "all-friendly", "all-enemy"].includes(spec.selector)) return "bakugan";
+  if (spec.selector === "discarded-card-this-turn") return "discard-pile-cards";
+  if (["chosen-bakugan", "active-friendly", "active-enemy", "all-friendly", "all-enemy", "all-bakugan"].includes(spec.selector)) return "bakugan";
   if (spec.selector === "player" || spec.selector === "controller" || spec.selector === "opponent") return "player";
   if (spec.selector === "hero") return "hero";
   if (spec.selector === "evo") return "evo";
@@ -445,7 +457,13 @@ export function buildChoiceSchemaFromSpecs(
     const chooserIds = chooserIdsFor(match, spec.chooser, { controllerId, choices: priorChoices });
     return chooserIds.map((chooserId) => {
       const options = optionsFor(match, controllerId, card, spec, priorChoices, chooserId);
-      if (spec.onlyIfAvailableMoreThan != null && options.length <= spec.onlyIfAvailableMoreThan) return null;
+      if (spec.onlyIfAvailableMoreThan != null && options.length <= spec.onlyIfAvailableMoreThan) {
+        traceEngine(() => ({
+          kind: "target", label: spec.label, outcome: "skipped",
+          detail: { cardId: card.id, timing, chooserId, available: options.length, threshold: spec.onlyIfAvailableMoreThan },
+        }));
+        return null;
+      }
       const range = rangeFor(match, controllerId, spec, options.length, priorChoices, chooserId);
       const kind = kindFor(spec);
       const permissionMaximum = kind === "mode"
@@ -454,6 +472,13 @@ export function buildChoiceSchemaFromSpecs(
         ? 2
         : range.maximum;
       const maximum = Math.min(options.length, Math.max(range.maximum, permissionMaximum));
+      traceEngine(() => ({
+        kind: "target", label: spec.label, outcome: options.filter(option => !option.disabled).length < range.minimum ? "skipped" : "passed",
+        detail: {
+          cardId: card.id, timing, chooserId, minimum: range.minimum, maximum,
+          options: options.map(({ id, label, disabled, description }) => ({ id, label, disabled, description })),
+        },
+      }));
       return {
         id: spec.id,
         kind,
@@ -466,6 +491,11 @@ export function buildChoiceSchemaFromSpecs(
         required: range.minimum > 0,
         options,
         ...(spec.viewerOnly ? { viewerOnly: true } : {}),
+        ...(spec.deckScope ? {deckScope:spec.deckScope}:{}),
+        ...(spec.deckInteraction ? {deckInteraction:spec.deckInteraction}:{}),
+        ...(spec.deckDestination ? {deckDestination:spec.deckDestination}:{}),
+        ...(spec.orderRemainder ? {orderRemainder:true}:{}),
+        ...(spec.cardTypeLimits ? {cardTypeLimits:spec.cardTypeLimits}:{}),
         ...(spec.maxPerCardType != null ? { maxPerCardType: spec.maxPerCardType } : {}),
         ...(kind === "deck-order" && topDeckCount(match, controllerId, spec, priorChoices, chooserId) > 0
           ? { requestedWindowSize: topDeckCount(match, controllerId, spec, priorChoices, chooserId) }
@@ -544,8 +574,17 @@ export function validateChoices(schema: ChoiceSchema, chooserId: string, choices
     const values = selectedValues(choices, item.id);
     if (values.length < item.minimum || values.length > item.maximum) throw new Error(`${item.label} requires ${item.minimum === item.maximum ? item.minimum : `${item.minimum}–${item.maximum}`} selection${item.maximum === 1 ? "" : "s"}.`);
     const legal = new Set(item.options.filter((candidate) => !candidate.disabled).map((candidate) => candidate.id));
-    if (values.some((value) => !legal.has(value))) throw new Error(`${item.label} contains an illegal selection.`);
+    const invalid = values.some((value) => !legal.has(value));
+    traceEngine(() => ({
+      kind: "target", label: item.label, outcome: invalid ? "rejected" : "passed",
+      detail: { chooserId, selected: values, eligible: [...legal] },
+    }));
+    if (invalid) throw new Error(`${item.label} contains an illegal selection.`);
     if (new Set(values).size !== values.length) throw new Error(`${item.label} cannot contain duplicate selections.`);
+    for(const limit of item.cardTypeLimits??[]){
+      const count=item.options.filter(o=>values.includes(o.id)&&o.card&&limit.types.includes(o.card.type)).length;
+      if(count>limit.maximum)throw Error(item.label+" exceeds a card-type selection limit.");
+    }
     if (item.maxPerCardType != null) {
       const selectedOptions = item.options.filter((candidate) => values.includes(candidate.id));
       const counts = new Map<string, number>();

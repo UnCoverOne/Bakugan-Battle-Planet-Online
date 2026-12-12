@@ -1,0 +1,142 @@
+/* Redesign: preserve board geometry and input mechanics, remove decorative visual effects. */
+.handLayer {
+  --hand-card-width: 7.25rem;
+  --hand-fan-radius: 60rem;
+  --hand-hover-lift: clamp(2.25rem, 5dvh, 3.5rem);
+  --hand-anchor-offset: 0px;
+  position: fixed;
+  left: 50%;
+  z-index: 10030;
+  width: min(82vw, 1220px);
+  height: calc(var(--hand-card-width) + var(--hand-hover-lift) + 4rem);
+  transform: translateX(-50%);
+  overflow: visible;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.handLayer[data-safe-width] {
+  visibility: visible;
+}
+
+.playerHandLayer {
+  bottom: var(--hand-anchor-offset);
+}
+
+.opponentHandLayer {
+  top: var(--hand-anchor-offset);
+}
+
+.handCards {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  list-style: none;
+}
+
+.handCard {
+  position: absolute;
+  left: 50%;
+  width: var(--hand-card-width);
+  aspect-ratio: 5 / 7;
+}
+
+.playerHandLayer .handCard {
+  bottom: clamp(0.5rem, 0.7vw, 1rem);
+  transform: translateX(-50%) rotate(var(--hand-rotation));
+  transform-origin: 50% calc(100% + var(--hand-fan-radius));
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.playerHandLayer[data-action-mode] .handCard[data-actionable="false"] {
+  cursor: default;
+}
+
+.opponentHandLayer .handCard {
+  top: clamp(0.5rem, 0.7vw, 1rem);
+  transform: translateX(-50%) rotate(var(--hand-rotation));
+  transform-origin: 50% calc(0% - var(--hand-fan-radius));
+}
+
+.handCardSurface {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 50%;
+
+}
+
+.selectedHandCard {
+  z-index: 10001 !important;
+}
+
+.selectedHandCard .handCardSurface {
+  transform:
+    rotate(var(--hand-counter-rotation))
+    translateY(calc(0px - var(--hand-hover-lift)));
+
+}
+
+.playerHandLayer .handCard:hover,
+.playerHandLayer .handCard:focus-visible {
+  z-index: 10000 !important;
+}
+
+.playerHandLayer .handCard:hover .handCardSurface,
+.playerHandLayer .handCard:focus-visible .handCardSurface,
+.playerHandLayer[data-action-mode] .handCard[data-actionable="false"]:hover .handCardSurface {
+  transform:
+    rotate(var(--hand-counter-rotation))
+    translateY(calc(0px - var(--hand-hover-lift)));
+
+}
+
+.handCardImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+
+  object-fit: contain;
+  object-position: center;
+  user-select: none;
+}
+
+.opponentCardBack {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 760px) {
+  .handLayer {
+    --hand-card-width: 5rem;
+    --hand-fan-radius: 27rem;
+    --hand-hover-lift: clamp(1.65rem, 4.5dvh, 2.6rem);
+    width: 96vw;
+  }
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .handLayer {
+    left: 50% !important;
+    width: 96vw !important;
+  }
+
+}
+
+/* Replay retains its independent header and footer reservation. */
+:global([data-replay-viewer]) .opponentHandLayer,:global([data-testing-workspace]) .opponentHandLayer{top:var(--replay-header-height,44px)}
+:global([data-replay-viewer]) .playerHandLayer,:global([data-testing-workspace]) .playerHandLayer{bottom:var(--replay-footer-height,68px)}
+
+:global(html:has([data-persistent-gameplay-hud])) .opponentHandLayer{top:max(var(--hud-top-space),var(--hand-anchor-offset))}
+:global(html:has([data-persistent-gameplay-hud])) .playerHandLayer{bottom:max(calc(var(--hud-bottom-space) + var(--hud-context-overflow,0px)),var(--hand-anchor-offset))}
+
+/* Only legal, live hand sources opt out of native touch scrolling. The source
+   keeps its original fan slot throughout the gesture and return animation. */
+.playerHandLayer .handCard[data-hand-drag-source=true]{touch-action:none;cursor:grab;-webkit-touch-callout:none;user-select:none}
+.playerHandLayer .handCard[data-hand-dragging=true] .handCardSurface{opacity:.18}
+
+/* Keep the native Hand as the only discard-selection surface. */
+.playerHandLayer[data-action-mode=discard] .handCard[data-actionable=true] .handCardSurface{outline:1px solid var(--bb-focus);outline-offset:-1px}
+.playerHandLayer[data-action-mode=discard] .handCard[data-selected=true] .handCardSurface{outline:2px solid var(--bb-link);outline-offset:-2px}
+.playerHandLayer[data-action-mode=discard] .handCard[data-selected=true] .handCardSurface::after{content:"✓";position:absolute;top:3px;right:3px;display:grid;place-items:center;width:20px;height:20px;background:var(--bb-link);color:var(--bb-page);font:800 14px/1 var(--bb-font-interface);pointer-events:none}

@@ -1,3 +1,4 @@
+import { temporaryAmount } from "../lib/rules/temporary";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
@@ -208,7 +209,7 @@ test("all-closed first rolls reject mandatory Rerolls and silently skip optional
   );
   assert.equal(state.pendingChoice, undefined);
   assert.equal(state.pendingReroll, undefined);
-  assert.equal(state.powerBoost[state.players[0].bakugan[0].id], 200);
+  assert.equal(temporaryAmount(state, state.players[0].bakugan[0].id, "power"), 200);
 });
 
 test("effect draws finish before a later optional Reroll clause is offered", () => {
@@ -288,8 +289,8 @@ test("forced opponent Rerolls preserve the controller target for conditional fol
   next = confirmReroll(next, "b", randomSequence(99, 0, 99, 0));
   assert.equal(next.phase, "power");
   assert.equal(next.rolls.b.result, "miss-closed");
-  assert.equal(next.powerBoost[opponentBakugan.id], -500);
-  assert.notEqual(next.powerBoost[state.players[0].bakugan[0].id], -500);
+  assert.equal(temporaryAmount(next, opponentBakugan.id, "power"), -500);
+  assert.notEqual(temporaryAmount(next, state.players[0].bakugan[0].id, "power"), -500);
 });
 
 test("Mind Slip makes the chosen player discard before its optional Reroll decision", () => {
@@ -325,7 +326,7 @@ test("Reroll-open clauses do nothing when the Reroll misses", () => {
   state = chooseRerollTarget(state, "a");
   state = confirmReroll(state, "a", randomSequence(99, 0, 99, 0));
   assert.equal(state.rolls.a.result, "miss-closed");
-  assert.equal(state.powerBoost[active.id] ?? 0, 0);
+  assert.equal(temporaryAmount(state, active.id, "power"), 0);
   assert.equal(state.pendingChoice, undefined);
   assert.equal((state as MatchState & { pendingDrawQueue?: unknown[] }).pendingDrawQueue, undefined);
   assert.equal(state.players[0].hand.length, handBefore);
@@ -341,7 +342,7 @@ test("Reroll-open draws complete before the deferred open event is emitted", () 
   state = chooseRerollTarget(state, "a");
   state = confirmReroll(state, "a", randomSequence(0, 0, 99, 0));
   const active = state.players[0].bakugan[0];
-  assert.equal(state.powerBoost[active.id], 500);
+  assert.equal(temporaryAmount(state, active.id, "power"), 500);
   assert.equal(state.pendingChoice?.schema.fields.some((field) => field.id === "confirmed"), true);
   assert.equal(state.collectedEventKeys.some((key) => key.includes("reroll-open")), false);
   state = submitCardChoice(state, "a", { confirmed: true });
@@ -580,7 +581,7 @@ test("Shadow Dogs grants the rerolled Bakugan a Victor discard choice", () => {
   state = chooseRerollTarget(state, "a");
   state = confirmReroll(state, "a", randomSequence(0, 0, 99, 0));
   const active = state.players[0].bakugan[0];
-  assert.equal(state.powerBoost[active.id], 400);
+  assert.equal(temporaryAmount(state, active.id, "power"), 400);
   assert.equal(state.temporaryVictorDiscards[active.id]?.amount, 2);
 
   state = passPriority(state, state.priority);

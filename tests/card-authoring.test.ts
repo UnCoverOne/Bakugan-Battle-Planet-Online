@@ -6,6 +6,8 @@ import {
   emptyCardDraft,
   goldenTestTemplateForCard,
   normalizeCardDraft,
+  createCardAuthoringBundle,
+  parseCardAuthoringBundle,
   validateCardDraft,
 } from "../lib/content/card-authoring";
 import { CONTROLLED_CATALOGUE, cardSetCode } from "../lib/content/catalogue";
@@ -53,7 +55,7 @@ test("normalization repairs arrays and primary-faction shape without hiding bloc
   });
   assert.deepEqual(draft.factions, ["Aquos", "Pyrus"]);
   assert.deepEqual(draft.mechanics, ["Draw"]);
-  assert.deepEqual(draft.coreTypes, ["Fist"]);
+  assert.deepEqual(draft.coreTypes, ["Fist","Fist"]); // Two printed indicators may legitimately match.
   const codes = errorCodes(validateCardDraft(draft, { catalogue: battleBrawlers }).issues);
   assert.ok(codes.includes("CARD_ID_FORMAT"));
   assert.ok(codes.includes("CARD_ID_NUMBER_MISMATCH"));
@@ -100,4 +102,36 @@ test("replacement patches and scaffolds retain the existing Battle Brawlers work
   const template = goldenTestTemplateForCard(scaffold);
   assert.match(template, /card-golden:bb-374 Authoring Fixture/);
   assert.match(template, /ruleDefinitionForCard/);
+});
+
+
+test("expansion printings and duplicate BakuCore indicators retain identity",()=>{
+  for(const id of ["br-221-artulean-ultra","br-221-pyravian-ultra","aa-69","sv-100"]){
+    const card=CONTROLLED_CATALOGUE.find(c=>c.id===id)!;
+    const result=validateCardDraft(cardDraftFromCatalogue(card),{baseCardId:id});
+    assert.ok(!result.issues.some(i=>["CARD_ID_FORMAT","CARD_ID_NUMBER_MISMATCH","DUPLICATE_CARD_NUMBER"].includes(i.code)),id);
+  }
+  const card=cardDraftFromCatalogue(battleBrawlers[0]);
+  card.coreTypes=["Fist","Fist"];
+  assert.deepEqual(normalizeCardDraft(card).coreTypes,["Fist","Fist"]);
+});
+test("manual authored rules survive export/import as an unreviewed candidate",()=>{
+  const card=cardDraftFromCatalogue(battleBrawlers.find(c=>c.id==="bb-93")!);
+  const generated=validateCardDraft(card,{baseCardId:card.id}).generatedDefinition!;
+  const authored={play:structuredClone(generated.play),abilities:structuredClone(generated.abilities),provenance:{...generated.provenance,reviewed:true}};
+  authored.abilities[0].instructions[0].effects=[{kind:"draw",amount:{kind:"sum",terms:[1,2]},playerScope:"controller"}];
+  const bundle=createCardAuthoringBundle(card,card.id,authored);
+  const restored=parseCardAuthoringBundle(JSON.stringify(bundle));
+  assert.deepEqual(restored.authoredRules?.abilities[0].instructions[0].effects,authored.abilities[0].instructions[0].effects);
+  assert.deepEqual(restored.authoredRules?.abilities[0].instructions[0].actions,authored.abilities[0].instructions[0].effects);
+  assert.equal(restored.authoredDefinition?.implementationStatus,"draft");
+  assert.equal(restored.authoredDefinition?.provenance.reviewed,false);
+});
+
+test("invalid card properties remain blocked after exporting and reimporting a draft",()=>{
+ const card=cardDraftFromCatalogue(battleBrawlers[0]);
+ card.cost=-3;card.displayName="";
+ const imported=parseCardAuthoringBundle(JSON.stringify(createCardAuthoringBundle(card,card.id)));
+ assert.ok(errorCodes(imported.issues).includes("COST_INVALID"));
+ assert.ok(errorCodes(imported.issues).includes("DISPLAY_NAME_REQUIRED"));
 });

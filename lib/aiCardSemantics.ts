@@ -6,6 +6,8 @@ import {
   type RuleProgram,
 } from "./rules/effects";
 import { ruleConditionActive } from "./rules/modifiers";
+import { forecastNumberValue } from "./ai-rule-values";
+import type { NumberValue } from "./rules/values";
 
 export type AiCardActionEntry = {
   instruction: RuleInstruction;
@@ -67,7 +69,7 @@ export function aiConditionActive(
 export function isTemporaryCombatAction(action: RuleAction) {
   if (action.kind === "set-stat" || action.kind === "set-rule") return true;
   return (action.kind === "modify-stat" || action.kind === "grant-keyword" || action.kind === "ignore-armor-rating")
-    && action.duration !== "while-source-in-play"
+    && action.duration !== "while-source-active"
     && action.duration !== "next-card";
 }
 
@@ -170,26 +172,27 @@ export function activeCardActionEntries(
   return entries;
 }
 
-export function estimateRuleActionValue(action: RuleAction, match: MatchState) {
+export function estimateRuleActionValue(action: RuleAction, match: MatchState, controllerId?: string, card?: GameCard, choices: CardChoices = {}, observerId = controllerId): number {
+  const numeric = (value: NumberValue) => forecastNumberValue(match, value, controllerId, card, choices, observerId);
   switch (action.kind) {
     case "modify-stat":
-      return action.amount * (
+      return numeric(action.amount) * (
         action.stat === "power" ? 0.012 : action.stat === "damage" ? 0.9 : 0.65
       );
-    case "draw": return action.amount * 2.4;
-    case "discard": return -action.amount * 1.4;
-    case "energize": return action.amount * 2;
-    case "generate-energy": return action.amount * 1.6;
-    case "recharge-energy": return action.amount === "all" ? 4 : action.amount * 1.6;
+    case "draw": return numeric(action.amount) * 2.4;
+    case "discard": return -numeric(action.amount) * 1.4;
+    case "energize": return numeric(action.amount) * 2;
+    case "generate-energy": return numeric(action.amount) * 1.6;
+    case "recharge-energy": return action.amount === "all" ? 4 : numeric(action.amount) * 1.6;
     case "grant-keyword": return action.keyword === "DoubleStrike" ? 4 : 2.5;
     case "move": return ["destroy", "control", "remove"].includes(action.verb)
-      ? action.amount * 3
+      ? numeric(action.amount) * 3
       : 1.5;
     case "negate": return match.batch.length ? 5 : -3;
     case "search": return 3;
     case "copy": return 3.5;
-    case "cost": return action.operation === "increase" ? -action.amount : Math.max(1, action.amount);
-    case "set-stat": return action.stat === "power" ? action.value * 0.006 : action.value * 0.45;
+    case "cost": return action.operation === "increase" ? -numeric(action.amount) : Math.max(1, numeric(action.amount));
+    case "set-stat": return action.stat === "power" ? numeric(action.value) * 0.006 : numeric(action.value) * 0.45;
     case "set-rule": return 2;
     case "win-game": return 1_000;
     case "damage-to-hand": return 3;
@@ -198,42 +201,42 @@ export function estimateRuleActionValue(action: RuleAction, match: MatchState) {
     case "reveal": return 0.8;
     case "reorder-deck": return 1.5;
     case "play": return 3;
-    case "attack": return action.amount * 0.9;
+    case "attack": return numeric(action.amount) * 0.9;
     case "reroll": return 0;
-    case "continuous": return Math.abs(action.modifier.amount) * 0.01;
-    case "prevention": return action.amount ?? 2;
+    case "continuous": return Math.abs(numeric(action.modifier.amount)) * 0.01;
+    case "prevention": return action.amount == null ? 2 : numeric(action.amount);
     case "unsupported": return Number.NEGATIVE_INFINITY;
     default: return 0;
   }
 }
 
-function temporaryActionPotential(action: RuleAction): number {
+function temporaryActionPotential(action: RuleAction, numeric: (value: NumberValue) => number): number {
   if (action.kind === "conditional") {
     const whenTrue = action.whenTrue.reduce(
-      (sum, nested) => sum + temporaryActionPotential(nested),
+      (sum, nested) => sum + temporaryActionPotential(nested, numeric),
       0,
     );
     const whenFalse = (action.whenFalse ?? []).reduce(
-      (sum, nested) => sum + temporaryActionPotential(nested),
+      (sum, nested) => sum + temporaryActionPotential(nested, numeric),
       0,
     );
     return Math.max(whenTrue, whenFalse);
   }
   if (action.kind === "replacement") {
     return action.replaceWith.reduce(
-      (sum, nested) => sum + temporaryActionPotential(nested),
+      (sum, nested) => sum + temporaryActionPotential(nested, numeric),
       0,
     );
   }
   if (action.kind === "sequence") {
     return action.effects.reduce(
-      (sum, nested) => sum + temporaryActionPotential(nested),
+      (sum, nested) => sum + temporaryActionPotential(nested, numeric),
       0,
     );
   }
   if (!isTemporaryCombatAction(action)) return 0;
   if (action.kind === "modify-stat") {
-    return Math.abs(action.amount) * (
+    return Math.abs(numeric(action.amount)) * (
       action.stat === "power" ? 0.012 : action.stat === "damage" ? 0.9 : 0.65
     );
   }
@@ -244,11 +247,12 @@ function temporaryActionPotential(action: RuleAction): number {
   return 0;
 }
 
-export function temporaryCombatPotential(card: GameCard) {
+export function temporaryCombatPotential(card: GameCard, match?: MatchState, playerId?: string, choices: CardChoices = {}) {
+  const numeric = (value: NumberValue) => forecastNumberValue(match, value, playerId, card, choices);
   try {
     const total = compiledAiCardProgram(card).instructions.reduce((sum, instruction) => (
       sum + instruction.actions.reduce(
-        (instructionSum, action) => instructionSum + temporaryActionPotential(action),
+        (instructionSum, action) => instructionSum + temporaryActionPotential(action, numeric),
         0,
       )
     ), 0);

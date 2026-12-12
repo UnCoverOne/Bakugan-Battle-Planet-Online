@@ -1,3 +1,7 @@
+import {chooseChoicesFromSchema} from "../lib/opponentAiBase";
+import {buildChoiceSchemaFromSpecs} from "../lib/rules/choices";
+import type {ChoiceSpec} from "../lib/rules/model";
+import {draftCard} from "./fixtures/draft-rules";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,7 +19,7 @@ import {
 import { advanceOpponentAi, chooseCardChoices } from "../lib/opponentAi";
 
 const gameplayClient = readFileSync(
-  new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url),
+  new URL("../components/gameplay/GameplayClient.tsx", import.meta.url),
   "utf8",
 );
 
@@ -29,7 +33,7 @@ function card(
   extra: Partial<GameCard> = {},
 ): GameCard {
   serial += 1;
-  return {
+  return draftCard({
     id: extra.id ?? "card-" + serial,
     catalogId: extra.catalogId ?? "catalog-" + serial,
     number: serial,
@@ -48,7 +52,7 @@ function card(
     evolvesFrom: null,
     art: "",
     ...extra,
-  };
+  });
 }
 
 function bakugan(
@@ -178,6 +182,7 @@ test("resolution choices use their stored schema and locate the source in the ba
     cardId: source.id,
     schema: {
       id: "stored-schema",
+      timing: "resolve",
       sourceId: source.id,
       sourceName: source.name,
       controllerId: ai.id,
@@ -185,6 +190,7 @@ test("resolution choices use their stored schema and locate the source in the ba
       fields: [{
         id: "confirmed",
         kind: "confirm",
+        timing: "resolve",
         label: "Use this optional effect?",
         chooserId: ai.id,
         visibility: "public",
@@ -241,6 +247,13 @@ test("harmful effects target the strongest enemy Bakugan", () => {
   assert.equal(chooseCardChoices(match, ai.id, debuff).targetBakuganId, strong.id);
 });
 
+function resolveChoice(match: MatchState, controller: string, card: GameCard, field: Omit<ChoiceSpec,"label"|"timing">, chooser=controller) {
+  const schema = buildChoiceSchemaFromSpecs(match, controller, card, [
+    {...field,label:card.name,timing:"resolve"},
+  ], "resolve");
+  return chooseChoicesFromSchema(match,controller,card,schema,chooser);
+}
+
 test("an opponent-controlled harmful choice protects its own best Bakugan", () => {
   const ai = player("ai", [bakugan("ai-b", "Aquos", 500, 5)]);
   const weak = bakugan("weak", "Pyrus", 200, 2);
@@ -253,7 +266,7 @@ test("an opponent-controlled harmful choice protects its own best Bakugan", () =
   );
 
   assert.equal(
-    chooseCardChoices(match, ai.id, debuff, human.id).targetBakuganId,
+    resolveChoice(match,ai.id,debuff,{id:"targetBakuganId",selector:"all-enemy",chooser:"opponent"},human.id).targetBakuganId,
     weak.id,
   );
 });
@@ -268,19 +281,19 @@ test("free plays, searches, and top-deck ordering choose the most valuable cards
   ai.hand = [low, high];
 
   const freePlay = card("Free Play", "Play a card from your hand for free.");
-  assert.deepEqual(chooseCardChoices(match, ai.id, freePlay).handCardIds, [high.id]);
+  assert.deepEqual(resolveChoice(match,ai.id,freePlay,{id:"handCardIds",selector:"hand-card",chooser:"controller",playForFree:true}).handCardIds, [high.id]);
 
   ai.deckCards = [low, high, middle];
   ai.deck = 3;
   const search = card("Search", "Search your deck for an Action card.");
-  assert.equal(chooseCardChoices(match, ai.id, search).deckCardId, high.id);
+  assert.equal(resolveChoice(match,ai.id,search,{id:"deckCardId",selector:"deck-card",chooser:"controller",cardType:"Action"}).deckCardId, high.id);
 
   const order = card(
     "Order",
     "Look at the top three cards of your deck. Put them on top of your deck in any order.",
   );
   assert.deepEqual(
-    chooseCardChoices(match, ai.id, order).orderedCardIds,
+    resolveChoice(match,ai.id,order,{id:"orderedCardIds",selector:"deck-card",chooser:"controller",minimum:3,maximum:3}).orderedCardIds,
     [high.id, middle.id, low.id],
   );
 });
@@ -453,5 +466,5 @@ test("Bakugan selection includes reachable Core and faction synergy", () => {
 test("training AI waits until the roll presentation is completely clear", () => {
   assert.match(gameplayClient, /const \{ rollPresentationPending \} = useBakuCorePresentation\(\)/);
   assert.match(gameplayClient, /storedState\.online[\s\S]{0,120}\|\| rollPresentationPending/);
-  assert.match(gameplayClient, /storedState\.match\?\.version,[\s\S]{0,120}rollPresentationPending/);
+  assert.match(gameplayClient, /storedState\.match\?\.version,[^\n]*\n(?:    storedState\.match[^\n]*\n)*    rollPresentationPending/);
 });

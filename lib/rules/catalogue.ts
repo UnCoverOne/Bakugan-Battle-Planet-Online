@@ -1,4 +1,5 @@
-import { textFingerprint } from "../content/catalogue";
+import { isolatedDefinitionForCard } from "./isolated-definitions";
+import { CONTROLLED_CATALOGUE, textFingerprint } from "../content/catalogue";
 import { CARD_CATALOGUE_VERSION, RULES_PROFILE_VERSION } from "../content/versions";
 import { CARDS, CARD_BY_ID } from "../data";
 import type { GameCard } from "../game";
@@ -275,6 +276,14 @@ function definitionForCard(card: GameCard, useReviewedNormalizations = true): Ru
         : ability
     ));
   }
+  // Mc Q, Fusion Brawler explicitly grants each friendly Bakugan the
+  // following conditional Victor ability. Record that scope in the reviewed
+  // rule definition so consumers never infer it from a generic Hero trigger.
+  if(useReviewedNormalizations&&ruleCardId(card)==="sv-100"){
+    normalized.abilities=normalized.abilities.map(ability=>ability.trigger?.event==="VICTOR_DECLARED"?{
+      ...ability,presentationGrant:{subject:"controller-bakugan" as const,text:"[Victor]: If this attacks for 10 [Damage Rating] or more, you may [DrawCard] 1."}
+    }:ability);
+  }
   return {
     cardId: ruleCardId(card),
     printingId: ruleCardId(card),
@@ -292,6 +301,13 @@ function definitionForCard(card: GameCard, useReviewedNormalizations = true): Ru
     provenance: provenanceForDefinition(card, normalized.abilities),
     goldenTestIds: [`card-golden:${ruleCardId(card)}`],
   };
+}
+
+/** Authoring reference is compiled from the locked printing, not mutable database overrides. */
+export function reviewedRuleDefinitionForAuthoring(catalogId:string):RuleDefinition {
+  const record=CONTROLLED_CATALOGUE.find(card=>card.id===catalogId);
+  if(!record)throw new Error("Unknown canonical printing: "+catalogId);
+  return definitionForCard({...structuredClone(record),catalogId,id:catalogId});
 }
 
 export function authorRuleDefinitionForCard(
@@ -331,6 +347,9 @@ export function allRuleDefinitions(): readonly RuleDefinition[] {
 }
 
 export function ruleDefinitionForCard(card: GameCard): RuleDefinition {
+  const isolated = isolatedDefinitionForCard(card);
+  if (isolated) return isolated;
+  if (card.testingDraft) throw new UnsupportedCardTextError("UNKNOWN_CARD_DEFINITION", "The draft printing is outside its testing session.");
   const cardId = ruleCardId(card);
   const canonical = CARD_BY_ID.get(cardId);
   if (!canonical) throw new UnsupportedCardTextError("UNKNOWN_CARD_DEFINITION", `No typed rule definition exists for ${card.catalogId || card.name}.`);

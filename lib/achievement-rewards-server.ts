@@ -56,15 +56,14 @@ export async function loadAchievementRewardAssignments(
   );
 }
 
-export async function saveAchievementRewardAssignments(
+export function prepareAchievementRewardAssignments(
   db: AccountDatabase,
   value: unknown,
   administratorId: string,
   allowedAchievementIds?: ReadonlySet<string>,
-): Promise<AchievementRewardAssignments> {
-  await ensureAdministrationSchema(db);
+) {
   const assignments = normalizeAchievementRewardAssignments(value, allowedAchievementIds);
-  await db.prepare(
+  const statement=db.prepare(
     "INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json = excluded.data_json, enabled = 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
   ).bind(
     RESOURCE_TYPE,
@@ -72,6 +71,12 @@ export async function saveAchievementRewardAssignments(
     JSON.stringify({ version: ACHIEVEMENT_REWARD_CATALOGUE_VERSION, assignments }),
     administratorId,
     Date.now(),
-  ).run();
-  return assignments;
+  );
+  return {assignments,statement};
+}
+
+export async function saveAchievementRewardAssignments(db:AccountDatabase,value:unknown,administratorId:string,allowedAchievementIds?:ReadonlySet<string>):Promise<AchievementRewardAssignments> {
+  await ensureAdministrationSchema(db);
+  const {assignments,statement}=prepareAchievementRewardAssignments(db,value,administratorId,allowedAchievementIds);
+  await statement.run();return assignments;
 }

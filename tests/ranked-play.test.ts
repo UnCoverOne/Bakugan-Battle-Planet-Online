@@ -25,7 +25,7 @@ const cards = new Map(Array.from({ length: 20 }, (_, index) => [`p${index}`, { c
 const catalogue: DeckValidationCatalogue = { cards, characters, cores };
 
 function competitiveDeck(): ValidatableDeck {
-  return { name: "Competitive", format: "competitive", bakuganIds: ["c1", "c2", "c3"], coreIds: [...cores.keys()], cardIds: Array.from({ length: 50 }, (_, index) => `p${index % 20}`) };
+  return { name: "Competitive", format: "competitive", bakuganIds: ["c1", "c2", "c3"], coreIds: [...cores.keys()], cardIds: Array.from({ length: 40 }, (_, index) => `p${index % 20}`) };
 }
 
 test("Competitive uses the configured deck size and applies construction-identity restrictions", () => {
@@ -87,6 +87,7 @@ test("Ranked accepts decks by Competitive legality rather than saved format labe
     submitted,
     5,
     [],
+    50,
   );
   const ranked = rankedSeries(match);
   assert.ok(ranked);
@@ -97,9 +98,9 @@ test("Ranked accepts decks by Competitive legality rather than saved format labe
 test("Ranked Conquest hides simultaneous choices and retires only winning decks", () => {
   const ownerSelections = selections("owner", STARTER_DECKS[0]);
   const guestSelections = selections("guest", STARTER_DECKS[1]);
-  const owner = makePlayer("owner", "Owner", ownerSelections[0].deck as DeckRecord);
-  const guest = makePlayer("guest", "Guest", guestSelections[0].deck as DeckRecord);
-  let match = initializeRankedLobby(createMatch("RANK01", "bo3", [owner, guest]), "owner", "account-owner", "Owner", ownerSelections, 4, []);
+  const owner = makePlayer("owner", "Owner", STARTER_DECKS[0]);
+  const guest = makePlayer("guest", "Guest", STARTER_DECKS[1]);
+  let match = initializeRankedLobby(createMatch("RANK01", "bo3", [owner, guest]), "owner", "account-owner", "Owner", ownerSelections, 4, [], 50);
   match = joinRankedLobby(match, "guest", "account-guest", "Guest", guestSelections, []);
 
   match = submitRankedBan(match, "owner", "guest-c");

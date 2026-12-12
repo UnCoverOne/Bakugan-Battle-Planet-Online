@@ -35,7 +35,7 @@ test("public deck UI supports optimistic Favorite state, ranking and personal fi
   assert.match(route, /catalogue\.status === "online"/);
   assert.match(route, /rememberAccountIntent\("favorite-deck"/);
   assert.match(route, /action: nextFavorited \? "favorite" : "unfavorite"/);
-  assert.ok(route.includes('setState({ status: "offline", decks, favorites: {} })'));
+  assert.ok(route.includes('setState({ status: "offline", decks: [], favorites: {}'));
 });
 
 test("favorite intent resumes after sign-in and permanent deck deletion cleans social rows", async () => {
@@ -51,7 +51,7 @@ test("favorite intent resumes after sign-in and permanent deck deletion cleans s
   assert.match(guest, /intent\.reason === "favorite-deck"/);
   assert.match(guest, /action: "favorite"/);
   assert.match(guest, /bbp-public-deck-favorites-updated/);
-  assert.match(administration, /DELETE FROM public_deck_favorites WHERE deck_id = \?/);
+  assert.match(administration, /DELETE FROM public_deck_favorites WHERE deck_id\s*=\s*\?/);
   assert.match(sync, /deletedDeckIds/);
-  assert.match(sync, /DELETE FROM public_deck_favorites WHERE deck_id = \?/);
+  assert.match(sync, /DELETE FROM public_deck_favorites WHERE deck_id\s*=\s*\?/);
 });

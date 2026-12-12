@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
-import { createMatch, passPriority, playCard, submitCardChoice, type GameCard, type MatchState } from "../lib/game";
+import { createMatch, effectPlayCardIsLegal, prepareCardPlay, passPriority, playCard, submitCardChoice, type GameCard, type MatchState } from "../lib/game";
 import { hasPendingDraws, drawPendingCard } from "../lib/drawQueue";
 import { isDualWieldGear } from "../lib/rules/baku-gear";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
@@ -116,17 +116,15 @@ test("Greenshields can optionally play the selected Dual Wield Gear", () => {
   let state = gearState();
   const owner = state.players[0];
   owner.hand = [greenshields, dual, normal];
-  state = playCard(state, owner.id, greenshields.id);
+  state = playCard(state, owner.id, greenshields.id, {targetBakuganId:owner.bakugan[0].id});
   state = passPriority(state, state.priority);
   state = passPriority(state, state.priority);
-  assert.equal(state.pendingChoice?.cardId, greenshields.id);
-  assert.deepEqual(
-    state.pendingChoice?.schema.fields.find((field) => field.id === "handCardIds")?.options.map((option) => option.id),
-    [dual.id],
-  );
-  state = submitCardChoice(state, owner.id, { confirmed: true, handCardIds: [dual.id] });
+  assert.equal(state.pendingEffectPlay?.optional, true);
+  assert.equal(effectPlayCardIsLegal(state,owner.id,dual), true);
+  assert.equal(effectPlayCardIsLegal(state,owner.id,normal), false);
+  state = prepareCardPlay(state,owner.id,dual.id);
   state = submitCardChoice(state, owner.id, { targetBakuganId: owner.bakugan[0].id });
   state = resolveBatch(state);
   assert.equal(state.pendingChoice, undefined);
-  assert.deepEqual(state.players[0].bakugan[0].bakuGear?.map((candidate) => candidate.id), [dual.id]);
+  assert.deepEqual(state.players[0].bakugan[0].bakuGear?.map((candidate) => candidate.id), [dual.id, greenshields.id]);
 });

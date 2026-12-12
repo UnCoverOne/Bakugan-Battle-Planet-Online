@@ -1,3 +1,4 @@
+import { traceEngine } from "../engine/execution-trace";
 import type { Bakugan, GameCard, MatchState, PlayerState } from "../game";
 import { ruleDefinitionForCard } from "./catalogue";
 import type { ContinuousModifier, RuleAction, RuleCondition, RulesCardId } from "./model";
@@ -13,6 +14,9 @@ export type AppliedModifier = {
   layer: ContinuousModifier["layer"];
   sourceCategory: NonNullable<ContinuousModifier["sourceCategory"]>;
   sourceId: string;
+  source: ContinuousModifier["source"];
+  duration: ContinuousModifier["duration"];
+  controllerId: string;
 };
 
 export type EvaluatedBakuganCharacteristics = {
@@ -321,11 +325,13 @@ export function evaluateBakuganCharacteristics(
   owner: PlayerState,
 ): EvaluatedBakuganCharacteristics {
   const top = bakugan.evoStack.at(-1) ?? (bakugan.fused ? bakugan.fusionCharacter : undefined) ?? bakugan.character;
-  let power = top.bPower ?? bakugan.bPower;
-  let damage = top.damage ?? bakugan.damage;
+  const basePower = top.bPower ?? bakugan.bPower;
+  const baseDamage = top.damage ?? bakugan.damage;
+  let power = basePower;
+  let damage = baseDamage;
   let frostStrike = 0;
-  let shadowStrike = Boolean(state.shadowStrike[bakugan.id]);
-  let doubleStrike = Boolean(state.doubleStrike[bakugan.id]);
+  let shadowStrike = false;
+  let doubleStrike = false;
   const applied: AppliedModifier[] = [];
   const prevented: AppliedModifier[] = [];
 
@@ -353,12 +359,10 @@ export function evaluateBakuganCharacteristics(
     return result;
   });
 
-  const storedModifiers = ensureRulesState(state).modifiers.filter((modifier) => !(
-    modifier.duration === "while-source-active" && modifier.source.kind === "card"
-  ));
-  const mirrored = storedModifiers.filter((modifier) => (
-    modifier.id.includes(":legacy-mirror:") && modifier.targetBakuganId === bakugan.id
-  ));
+  const storedModifiers = ensureRulesState(state).modifiers.filter((modifier) => {
+    if(modifier.duration==="while-source-active"&&modifier.source.kind==="card")return false;
+    return true;
+  });
   const liveModifierAmount = (modifier: ContinuousModifier) => evaluateNumberValue(state, modifier.amount, {
     controllerId: modifier.controllerId,
     chosenPlayerId: owner.id,
@@ -368,21 +372,7 @@ export function evaluateBakuganCharacteristics(
     moment: "continuous",
     capturedValues: modifier.valueSnapshots,
   });
-  const mirroredPower = mirrored.reduce((sum, modifier) => (
-    sum + (modifier.stat === "power" ? liveModifierAmount(modifier) : 0)
-  ), 0);
-  const mirroredDamage = mirrored.reduce((sum, modifier) => (
-    sum + (modifier.stat === "damage" ? liveModifierAmount(modifier) : 0)
-  ), 0);
-  const mirroredFrost = mirrored.reduce((sum, modifier) => (
-    sum + (modifier.keyword === "FrostStrike" ? liveModifierAmount(modifier) : 0)
-  ), 0);
-  const temporary: ContinuousModifier[] = [
-    { id: `${bakugan.id}:legacy-power`, source: { kind: "system", id: "temporary-power" }, controllerId: owner.id, target: "chosen-bakugan", targetBakuganId: bakugan.id, stat: "power", amount: (state.powerBoost[bakugan.id] ?? 0) - mirroredPower, layer: "temporary", duration: "turn", createdTurn: state.turn, sourceCategory: "temporary" },
-    { id: `${bakugan.id}:legacy-damage`, source: { kind: "system", id: "temporary-damage" }, controllerId: owner.id, target: "chosen-bakugan", targetBakuganId: bakugan.id, stat: "damage", amount: (state.damageBoost[bakugan.id] ?? 0) - mirroredDamage, layer: "temporary", duration: "turn", createdTurn: state.turn, sourceCategory: "temporary" },
-    { id: `${bakugan.id}:legacy-frost`, source: { kind: "system", id: "temporary-frost" }, controllerId: owner.id, target: "chosen-bakugan", targetBakuganId: bakugan.id, keyword: "FrostStrike", amount: (state.frostStrike[bakugan.id] ?? 0) - mirroredFrost, layer: "temporary", duration: "turn", createdTurn: state.turn, sourceCategory: "temporary" },
-  ];
-  const modifiers = [...coreModifiers, ...gearModifiers, ...activePrintedModifiers(state, owner, bakugan), ...storedModifiers, ...temporary]
+  const modifiers = [...coreModifiers, ...gearModifiers, ...activePrintedModifiers(state, owner, bakugan), ...storedModifiers]
     .filter((modifier) => targetMatches(state, modifier, bakugan, owner) && ruleConditionActive(state, owner, modifier.condition, bakugan))
     .map((modifier) => ({ ...modifier, amount: liveModifierAmount(modifier) }))
     .sort((left, right) => LAYER_ORDER[left.layer] - LAYER_ORDER[right.layer] || left.id.localeCompare(right.id));
@@ -401,6 +391,9 @@ export function evaluateBakuganCharacteristics(
       layer: modifier.layer,
       sourceCategory: category,
       sourceId: sourceId(modifier),
+      source: modifier.source,
+      duration: modifier.duration,
+      controllerId: modifier.controllerId,
     };
     if (shadowStrike && modifier.amount < 0 && (modifier.stat === "power" || modifier.stat === "damage")
       && ["card", "bakucore", "temporary", "continuous"].includes(category)) {
@@ -415,7 +408,7 @@ export function evaluateBakuganCharacteristics(
     applied.push(record);
   }
 
-  return {
+  const result = {
     power: Math.max(0, power),
     damage: Math.max(0, damage),
     frostStrike: Math.max(0, frostStrike),
@@ -424,6 +417,11 @@ export function evaluateBakuganCharacteristics(
     applied,
     prevented,
   };
+  traceEngine(() => ({
+    kind: "modifier", label: bakugan.name,
+    detail: { bakuganId: bakugan.id, controllerId: owner.id, basePower, baseDamage, ...result },
+  }));
+  return result;
 }
 
 /** Effective damage the active Bakugan is about to attack for, including Team Attack and DoubleStrike. */

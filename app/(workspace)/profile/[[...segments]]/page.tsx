@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { ProfileRewardRuntimeProvider } from "../../../../components/routes/ProfileRewardRuntimeProvider";
+import { notFound } from "next/navigation";
 import { ProfileScreen } from "../../../../components/routes/ProfileScreen";
 
-export const metadata: Metadata = { title: "Brawler Profile" };
+export async function generateMetadata({params}:{params:Promise<{segments?:string[]}>}):Promise<Metadata>{
+  const {segments=[]}=await params;
+  return {title:segments[0]==="achievements"?"Achievements":segments[0]==="records"?segments[2]==="replay"?"Replay":"Match Records":"Brawler Profile"};
+}
 export default async function ProfilePage({ params }: { params: Promise<{ segments?: string[] }> }) {
   const { segments = [] } = await params;
-  return (
-    <ProfileRewardRuntimeProvider>
-      <ProfileScreen segments={segments} />
-    </ProfileRewardRuntimeProvider>
-  );
+  if (segments[0] === "achievements" && segments.length > 1) notFound();
+  return <ProfileScreen segments={segments} />;
 }

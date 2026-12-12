@@ -1,3 +1,4 @@
+import { setTurnAdjustment } from "../lib/rules/temporary";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -12,7 +13,7 @@ import {
 import {
   compactMatchHudSlots,
   visibleMatchHudActions,
-} from "../components/game-screen-v2/matchHudState";
+} from "../components/gameplay/matchHudState";
 
 function passWindow(state: MatchState) {
   state = passPriority(state, state.priority);
@@ -31,7 +32,7 @@ test("a zero-Damage Victor skips damage cards and enters post-damage priority", 
   state.priority = winner.id;
   state.brawlWinner = winner.id;
   state.selected[winner.id] = attacking.id;
-  state.damageBoost[attacking.id] = -(attacking.character.damage ?? attacking.damage);
+  setTurnAdjustment(state, attacking.id, "damage", -(attacking.character.damage ?? attacking.damage));
   const loserDeckSize = loser.deckCards.length;
 
   state = passWindow(state);
@@ -65,7 +66,7 @@ test("completed games freeze engine decisions and expose only Exit in the Action
   assert.equal(state.pendingChoice, undefined);
   assert.equal(state.undoWindow, undefined);
   assert.deepEqual(Object.entries(actions).filter(([, visible]) => visible).map(([action]) => action), ["exit"]);
-  assert.deepEqual(compactMatchHudSlots(actions), ["exit"]);
+  assert.deepEqual(compactMatchHudSlots(actions), [null, "exit"]);
 });
 
 test("practice records are excluded from competition statistics", () => {
@@ -76,40 +77,29 @@ test("practice records are excluded from competition statistics", () => {
   assert.deepEqual(accountStatMatches(history).map((record) => record.id), ["online"]);
 });
 
-test("completion remains on the gameplay route until the player presses Exit", () => {
-  const provider = readFileSync(new URL("../components/application/AppProvider.jsx", import.meta.url), "utf8");
-  const gameplay = readFileSync(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
-  const hud = readFileSync(new URL("../components/game-screen-v2/MatchHudLayer.tsx", import.meta.url), "utf8");
-  const menu = readFileSync(new URL("../components/game-screen-v2/GameMenuHud.tsx", import.meta.url), "utf8");
-  const shell = readFileSync(new URL("../components/application/AppShell.jsx", import.meta.url), "utf8");
-  const profile = readFileSync(new URL("../components/routes/ProfileScreen.tsx", import.meta.url), "utf8");
-
-  assert.doesNotMatch(provider, /shouldOpenMatchResult|router\.replace\("\/play\/result"\)/);
-  assert.doesNotMatch(gameplay, /match\?\.phase !== "result"[\s\S]{0,180}writeGameRoute\("result"\)/);
-  assert.match(gameplay, /const exitCompletedMatch = \(\) => \{[\s\S]*router\.replace\("\/play\/result"\)/);
-  assert.match(hud, /exit:\s*\{[\s\S]*label: "Exit"/);
-  assert.match(menu, /!completed[\s\S]*Undo Latest Card/);
-  assert.match(menu, /!completed[\s\S]*Concede/);
-  assert.match(shell, /accountStatMatches\(history\)/);
-  assert.match(profile, /const completedGames = accountStatMatches\(history\)/);
+test("completed battlefield stays mounted; result navigation requires explicit acknowledgement",()=>{
+  const read=(name:string)=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
+  const provider=read("components/application/AppProvider.tsx"),gameplay=read("components/gameplay/GameplayClient.tsx"),
+    coordinator=read("components/gameplay/MatchStateCoordinator.tsx"),hud=read("components/gameplay/MatchHudLayer.tsx"),
+    menu=read("components/gameplay/GameMenuHud.tsx"),route=read("components/routes/PersistentPlayRoutes.tsx");
+  assert.doesNotMatch(provider,/shouldOpenMatchResult|router\.replace\("\/play\/result"\)/);
+  assert.match(gameplay,/onExit=\{matchEnd\.reopen\}/);
+  assert.match(hud,/label: "View Result"/);
+  assert.match(coordinator,/const proceed=async\(\)=>/);
+  assert.match(coordinator,/if\(!key\|\|!canShow\|\|inFlight\.current\)return/);
+  assert.match(coordinator,/finalizeCompletedMatchExit\(\)[\s\S]*router\.replace\("\/play\/result\?seriesId="/);
+  assert.match(menu,/disabled=\{completed\|\|busy\|\|!undoAvailable\}/);
+  assert.match(menu,/!completed&&<button ref=\{concedeButton\}/);
+  assert.match(route,/const retainFinal=completed&&!seriesId/);
 });
 
-
-test("match result dismissal is consistent across completed games and series intermissions", () => {
-  const coordinator = readFileSync(
-    new URL("../components/game-screen-v2/MatchStateCoordinator.tsx", import.meta.url),
-    "utf8",
-  );
-  const dialog = coordinator.slice(
-    coordinator.indexOf("function MatchResultDialog("),
-    coordinator.indexOf("export function writeCoordinatedMatch("),
-  );
-
-  assert.match(dialog, /aria-label="Close match result"/);
-  assert.match(dialog, /className=\{styles\.closeAction\}[\s\S]*?onClick=\{onDismiss\}/);
-  assert.doesNotMatch(dialog, /\{complete \? \(\s*<button[\s\S]*?className=\{styles\.closeAction\}/);
-  assert.match(dialog, /if \(event\.key !== "Escape"\) return;[\s\S]*?onDismiss\(\)/);
-  assert.match(dialog, /addEventListener\("keydown", dismissOnEscape, true\)/);
-  assert.doesNotMatch(dialog, /if \(!acknowledged\) onContinue\(\)/);
-  assert.match(dialog, /onClick=\{onContinue\}/);
+test("result dismissal is presentation-only across completed games and intermissions",()=>{
+  const coordinator=readFileSync(new URL("../components/gameplay/MatchStateCoordinator.tsx",import.meta.url),"utf8");
+  const dialog=readFileSync(new URL("../components/gameplay/MatchEndWindow.tsx",import.meta.url),"utf8");
+  assert.match(dialog,/aria-label="Close result window"/);
+  assert.match(dialog,/onCancel=\{event=>\{event\.preventDefault\(\);if\(!busy\)onClose\(\);\}\}/);
+  assert.match(dialog,/onClick=\{onContinue\}/);
+  assert.match(coordinator,/onClose=\{\(\)=>\{if\(!inFlight\.current\)setDismissed\(key\);\}\}/);
+  assert.match(coordinator,/onContinue=\{\(\)=>void proceed\(\)\}/);
+  assert.match(coordinator,/view&&canShow&&dismissed!==key/);
 });

@@ -16,8 +16,8 @@ import {
 } from "../lib/game";
 import { advanceOpponentAi } from "../lib/opponentAi";
 import { buildChoiceSchemaFromSpecs } from "../lib/rules/choices";
-import { activeTappedEnergyIds, rechargeEnergyCards } from "../lib/rules/costs";
-import { ruleDefinitionForCard } from "../lib/rules";
+import { activeUnchargedEnergyIds, rechargeEnergyCards } from "../lib/rules/costs";
+import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 
 let serial = 0;
 
@@ -105,14 +105,13 @@ function brawl(ai: PlayerState, human: PlayerState): MatchState {
   return match;
 }
 
-function setEnergy(owner: PlayerState, amount: number, tapped: number, turn: number) {
+function setEnergy(owner: PlayerState, amount: number, tapped: number) {
   owner.energyZone = Array.from({ length: amount }, (_, index) => ({
     ...card("br-53"),
     id: `${owner.id}-energy-${index}`,
   }));
   Object.assign(owner, {
-    energyTapTurn: turn,
-    tappedEnergyIds: owner.energyZone.slice(0, tapped).map((energy) => energy.id),
+    unchargedEnergyIds: owner.energyZone.slice(0, tapped).map((energy) => energy.id),
   });
 }
 
@@ -140,7 +139,7 @@ test("up-to Recharge choices expose only the controller's uncharged Energy", () 
   const ai = player("ai", bakugan("serpenteze", "Ventus", 700, hyper));
   const human = player("human", bakugan("human", "Pyrus", 500));
   const match = brawl(ai, human);
-  setEnergy(match.players[0], 4, 3, match.turn);
+  setEnergy(match.players[0], 4, 3);
   const definition = ruleDefinitionForCard(hyper);
   const instruction = definition.abilities
     .flatMap((ability) => ability.instructions)
@@ -168,13 +167,13 @@ test("Recharge charges Energy without creating spendable Energy pool", () => {
   const ai = player("ai", bakugan("serpenteze", "Ventus", 700));
   const human = player("human", bakugan("human", "Pyrus", 500));
   const match = brawl(ai, human);
-  setEnergy(match.players[0], 4, 3, match.turn);
-  const ids = activeTappedEnergyIds(match.players[0], match.turn);
+  setEnergy(match.players[0], 4, 3);
+  const ids = activeUnchargedEnergyIds(match.players[0]);
   assert.equal(rechargeEnergyCards(match, ai.id, [ids[1]]), 1);
-  assert.deepEqual(activeTappedEnergyIds(match.players[0], match.turn), [ids[0], ids[2]]);
+  assert.deepEqual(activeUnchargedEnergyIds(match.players[0]), [ids[0], ids[2]]);
   assert.equal(match.players[0].energy, 0);
   assert.equal(rechargeEnergyCards(match, ai.id), 2);
-  assert.deepEqual(activeTappedEnergyIds(match.players[0], match.turn), []);
+  assert.deepEqual(activeUnchargedEnergyIds(match.players[0]), []);
   assert.equal(match.players[0].energy, 0);
 });
 
@@ -183,7 +182,7 @@ test("Titan Serpenteze Ultra open trigger resolves Recharge all through the engi
   const ai = player("ai", bakugan("titan-serpenteze", "Ventus", 1000, titan));
   const human = player("human", bakugan("human", "Pyrus", 500));
   let match = brawl(ai, human);
-  setEnergy(match.players[0], 5, 4, match.turn);
+  setEnergy(match.players[0], 5, 4);
   emitGameEvent(match, {
     id: "titan-open",
     type: "open",
@@ -196,7 +195,7 @@ test("Titan Serpenteze Ultra open trigger resolves Recharge all through the engi
   assert.ok(match.pendingChoice, "optional Recharge should ask on resolution");
   assert.equal(match.pendingChoice?.controllerId, ai.id);
   match = submitCardChoice(match, ai.id, { confirmed: true });
-  assert.deepEqual(activeTappedEnergyIds(match.players[0], match.turn), []);
+  assert.deepEqual(activeUnchargedEnergyIds(match.players[0]), []);
 });
 
 test("AI keeps Dark Waters when +200 B is redundant", () => {
@@ -204,7 +203,7 @@ test("AI keeps Dark Waters when +200 B is redundant", () => {
   const ai = player("ai", bakugan("ai-b", "Aquos", 900), [darkWaters]);
   const human = player("human", bakugan("human-b", "Pyrus", 700));
   const match = brawl(ai, human);
-  setEnergy(match.players[0], 1, 0, match.turn);
+  setEnergy(match.players[0], 1, 0);
   const next = advanceOpponentAi(match, ai.id);
   assert.ok(next);
   assert.equal(next.batch.length, 0);
@@ -216,7 +215,7 @@ test("AI still uses Dark Waters when +200 B changes the Brawl result", () => {
   const ai = player("ai", bakugan("ai-b", "Aquos", 600), [darkWaters]);
   const human = player("human", bakugan("human-b", "Pyrus", 700));
   const match = brawl(ai, human);
-  setEnergy(match.players[0], 1, 0, match.turn);
+  setEnergy(match.players[0], 1, 0);
   const next = advanceOpponentAi(match, ai.id);
   assert.ok(next);
   assert.equal(next.players[0].hand.some((candidate) => candidate.id === darkWaters.id), false);

@@ -148,10 +148,10 @@ function opusTags() {
   return packet;
 }
 
-function descriptionBytes(description: ArrayBuffer | ArrayBufferView | undefined) {
+function descriptionBytes(description: AllowSharedBufferSource | undefined) {
   if (!description) return null;
-  if (description instanceof ArrayBuffer) return new Uint8Array(description);
-  return new Uint8Array(description.buffer, description.byteOffset, description.byteLength);
+  if (ArrayBuffer.isView(description)) return Uint8Array.from(new Uint8Array(description.buffer, description.byteOffset, description.byteLength));
+  return Uint8Array.from(new Uint8Array(description));
 }
 
 function opusPreSkip(description: Uint8Array | null) {
@@ -201,7 +201,7 @@ export function muxOggOpus(
     ));
     sequence += 1;
   }
-  return new Blob(pages, { type: "audio/ogg" });
+  return new Blob(pages.map(page=>Uint8Array.from(page).buffer), { type: "audio/ogg" });
 }
 
 async function decodeFile(file: File) {

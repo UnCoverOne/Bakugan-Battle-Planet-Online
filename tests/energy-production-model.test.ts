@@ -46,7 +46,7 @@ test("ordinary Energize adds a charged card without producing Energy", () => {
   const updated = next.players[0];
   assert.equal(updated.energy, 0);
   assert.equal(updated.energyZone.length, 1);
-  assert.deepEqual(activeUnchargedEnergyIds(updated, next.turn), []);
+  assert.deepEqual(activeUnchargedEnergyIds(updated), []);
 });
 
 test("Energy production can overproduce and leave the remainder in the Energy indicator pool", () => {
@@ -66,7 +66,7 @@ test("Energy production can overproduce and leave the remainder in the Energy in
   beginCardPayment(match, player.id, card);
   prepareDeclaredEnergyPayment(match, player.id, 3);
   assert.equal(player.energy, 4);
-  assert.equal(activeUnchargedEnergyIds(player, match.turn).length, 2);
+  assert.equal(activeUnchargedEnergyIds(player).length, 2);
   commitCardPayment(match, player.id);
   assert.equal(player.energy, 1);
 });
@@ -82,15 +82,15 @@ test("forced uncharge does not produce Energy and Charge-Step locks affect only 
   });
   assert.equal(result.count, 3);
   assert.equal(opponent.energy, 0);
-  assert.deepEqual(activeUnchargedEnergyIds(opponent, match.turn), ids);
+  assert.deepEqual(activeUnchargedEnergyIds(opponent), ids);
   assert.equal(rechargeEnergyCards(match, opponent.id, undefined, { respectChargeStepLocks: true }), 0);
   assert.equal(rechargeEnergyCards(match, opponent.id, [ids[0]]), 1, "explicit Recharge can charge a locked card");
-  assert.deepEqual(activeUnchargedEnergyIds(opponent, match.turn), ids.slice(1));
+  assert.deepEqual(activeUnchargedEnergyIds(opponent), ids.slice(1));
 
   match.turn += 1;
   normalizeEnergyCardState(opponent, match.turn);
   assert.equal(rechargeEnergyCards(match, opponent.id, undefined, { respectChargeStepLocks: true }), 2);
-  assert.deepEqual(activeUnchargedEnergyIds(opponent, match.turn), []);
+  assert.deepEqual(activeUnchargedEnergyIds(opponent), []);
 });
 
 test("Energize-uncharged state does not itself generate Energy and the zone view reports charged/total", () => {
@@ -99,7 +99,7 @@ test("Energize-uncharged state does not itself generate Energy and the zone view
   normalizeEnergyCardState(player, match.turn);
   setEnergyCardChargeState(match, player.id, [player.energyZone[0].id], "uncharged");
   assert.equal(player.energy, 0);
-  const view = energyZoneView(player, match.turn);
+  const view = energyZoneView(player);
   assert.equal(view.chargedEnergyCount, 2);
   assert.equal(view.cards.length, 3);
   assert.equal(view.availableEnergy, 0);

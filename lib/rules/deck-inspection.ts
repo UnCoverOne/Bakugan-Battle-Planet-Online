@@ -30,6 +30,7 @@ type DeckWindow = {
 
 type DeckSearch = {
   cardType?: GameCard["type"];
+  minimumFactions?:number;
 };
 
 type InstructionEntry = {
@@ -67,6 +68,7 @@ function deckSearchFor(text: string): DeckSearch | null {
   if (!match) return null;
   return {
     cardType: match[1] as GameCard["type"] | undefined,
+    minimumFactions:/for a dual\s+Faction card/i.test(text)?2:undefined,
   };
 }
 
@@ -78,7 +80,7 @@ function sourcePosition(card: GameCard, sourceText: string) {
 }
 
 function dependsOnInspectedCards(text: string) {
-  return /^(?:put\s+(?:them|those cards|the rest)|if\s+(?:it(?:['’]?s)?|they|the revealed card|(?:one|any) of (?:them|those cards))|(?:then\s+)?(?:choose|select|play|put)\s+(?:one|it|them|those cards|the chosen card))/i.test(
+  return /^(?:(?:then\s+|and\s+|you may\s+)*(?:put\s+(?:them|those cards|the rest|up to one|(?:one|a card) of (?:them|those cards)|the chosen card)|play\s+(?:a non-\s*Flip|a Baku-Gear|one|it|any non-\s*Flip)|choose\s+one|select\s+one)|if\s+(?:it(?:['’]?s)?|they|the revealed card|(?:one|any) of (?:them|those cards)))/i.test(
     normalizeText(text),
   );
 }
@@ -145,6 +147,8 @@ function topDeckChoice(
     owner: window.owner,
     targetOwner: window.owner,
     viewerOnly: !allowReorder,
+    deckScope:{kind:"top",count:window.count},
+    deckInteraction:allowReorder?"reorder":window.mode,
   };
 }
 
@@ -166,6 +170,7 @@ function selectionChoice(window: DeckWindow, cardType?: GameCard["type"]): Choic
     maximum: 1,
     cardType: dualType ? undefined : cardType,
     cardTypes: dualType,
+    deckScope:{kind:"top",count:window.count},
     owner: window.owner,
     targetOwner: window.owner,
   };
@@ -176,7 +181,8 @@ function fullDeckViewChoice(): ChoiceSpec {
     id: "orderedCardIds",
     timing: "resolve",
     selector: "deck-card",
-    label: "Search all cards in your deck (top 0 cards)",
+    label: "Search all cards in your deck",
+    deckScope:{kind:"all"},deckInteraction:"search",
     chooser: "controller",
     visibility: "private",
     minimum: 0,
@@ -203,6 +209,8 @@ function fullDeckSelectionChoice(search: DeckSearch, optional: boolean): ChoiceS
     maximum: 1,
     optional,
     cardType: search.cardType,
+    minimumFactions:search.minimumFactions,
+    deckScope:{kind:"all"},
   };
 }
 
@@ -210,8 +218,9 @@ function normalizeSearchAction(action: RuleAction, search: DeckSearch): RuleActi
   if (action.kind === "search") {
     return {
       ...action,
-      amount: Math.max(1, action.amount),
+      amount: typeof action.amount === "number" ? Math.max(1, action.amount) : { kind: "maximum", values: [1, action.amount] },
       cardType: search.cardType ?? action.cardType,
+      minimumFactions:search.minimumFactions,
     };
   }
   if (action.kind === "conditional") {
@@ -280,7 +289,26 @@ function choicesForGroup(
   return choices;
 }
 
+/** Compound inspection effects use the same schema and generic deck movement. */
+function compoundInspection(group:readonly InstructionEntry[],window:DeckWindow):RuleInstruction|null{
+  const sourceText=group.map(e=>normalizeText(e.instruction.sourceText)).join(" ");
+  const multi=/put up to one\s+Action,\s*Baku-Gear,\s*Evo,\s*and Hero/i.test(sourceText);
+  const opponentPlay=window.owner==="opponent"&&/play a non-\s*Flip card from among them/i.test(sourceText)&&/bottom of their deck in random order/i.test(sourceText);
+  const gearPlay=/play a Baku-Gear from among them/i.test(sourceText)&&/rest of the cards back in any order/i.test(sourceText);
+  if(!multi&&!opponentPlay&&!gearPlay)return null;
+  const destination=multi||opponentPlay?"bottom" as const:"top" as const;
+  const random=opponentPlay;
+  const viewer:ChoiceSpec={...topDeckChoice(window,!random),deckDestination:destination,orderRemainder:!random};
+  const select:ChoiceSpec={...selectionChoice(window),id:multi?"deckCardIds":"deckCardId",minimum:0,maximum:multi?4:1,optional:true,
+    ...(multi?{cardTypes:["Action","Baku-Gear","Evo","Hero","Flip Hero"],cardTypeLimits:[{types:["Action"],maximum:1},{types:["Baku-Gear"],maximum:1},{types:["Evo"],maximum:1},{types:["Hero","Flip Hero"],maximum:1}]}:gearPlay?{cardType:"Baku-Gear",playForFree:true}:{excludedCardTypes:["Flip","Flip Hero","Character"],playForFree:true})};
+  const effects:RuleAction[]=[...(window.mode==="reveal"?[{kind:"reveal" as const,object:"deck-top" as const,amount:window.count,sourceOwner:window.owner}]:[]),
+    {kind:"reorder-deck",amount:window.count,sourceOwner:window.owner,destination,order:random?"random":"chosen",selectedDisposition:multi?"hand":"retain-for-play"}];
+  if(!multi)effects.push({kind:"play",source:"revealed-deck",sourceOwner:window.owner,free:true,requiresDeckSelection:true,...(gearPlay?{cardType:"Baku-Gear" as const}:{excludedCardTypes:["Flip","Flip Hero","Character"]})});
+  return {...group[0].instruction,sourceText,choices:[viewer,select],effects,actions:effects};
+}
+
 function mergedInstruction(group: readonly InstructionEntry[], window: DeckWindow): RuleInstruction {
+  const compound=compoundInspection(group,window);if(compound)return compound;
   const sourceText = group.map((entry) => normalizeText(entry.instruction.sourceText)).join(" ");
   const allowReorder = /\bput\s+(?:them|those cards)\s+(?:back\s+)?on top of (?:your|the) deck\s+in any order\b/i.test(sourceText);
   const selectionToHand = /\bput\s+(?:(?:one|a card)\s+of\s+(?:them|those cards)|the chosen card)\s+into your hand\b/i.test(sourceText);
@@ -324,7 +352,7 @@ export function enhanceDeckInspectionAbilities(
       instruction,
       position: sourcePosition(card, instruction.sourceText),
     }),
-  )).sort((left, right) => left.position - right.position
+   )).filter(entry => !entry.instruction.id.endsWith(":enter-play")).sort((left, right) => left.position - right.position
     || left.abilityIndex - right.abilityIndex
     || left.instructionIndex - right.instructionIndex);
 
@@ -345,13 +373,28 @@ export function enhanceDeckInspectionAbilities(
     for (const dependent of group.slice(1)) consumed.add(dependent.instruction);
   }
 
-  return abilities.map((ability) => ({
+  const enhanced = abilities.map((ability) => ({
     ...ability,
     instructions: ability.instructions.flatMap((instruction) => {
+      if (instruction.id.endsWith(":enter-play")) return [instruction];
       if (consumed.has(instruction)) return [];
       return [enhanceSearchInstruction(replacements.get(instruction) ?? instruction, card.effect)];
     }),
   })).filter((ability) => ability.instructions.length > 0);
+  // A dependent clause may have been classified as a spell before being
+  // merged into its owning trigger. Keep a distinct, inert card-entry
+  // instruction for permanents so playing the card cannot execute the trigger.
+  if (["Hero", "Evo", "Baku-Gear"].includes(card.type)
+    && enhanced.length > 0 && enhanced.every(ability => ability.kind === "triggered")) {
+    const trigger = enhanced[0].instructions[0];
+    const sourceText = trigger.sourceText.split(/[,;:]/, 1)[0]?.trim() || trigger.sourceText;
+    const effects: RuleAction[] = [{ kind: "sequence", effects: [] }];
+    enhanced.unshift({
+      id: `${card.catalogId}:spell`, kind: "spell",
+      instructions: [{ id: `${card.catalogId}:enter-play`, condition: { kind: "always" }, effects, actions: effects, choices: [], sourceText }],
+    });
+  }
+  return enhanced;
 }
 
 /** Deck inspection is a resolution-time operation, never an announce-time play choice. */
@@ -363,7 +406,7 @@ export function enhanceDeckInspectionPlayDefinition(
   return {
     ...play,
     choices: play.choices.filter((choice) => (
-      choice.id !== "orderedCardIds" && choice.id !== "deckCardId"
+      choice.id !== "orderedCardIds" && choice.id !== "deckCardId" && choice.id !== "deckCardIds"
     )),
   };
 }

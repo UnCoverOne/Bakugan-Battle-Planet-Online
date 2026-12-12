@@ -17,7 +17,6 @@ import {
 } from "../manualTieBreak";
 import type { GameCommand } from "../engine/types";
 import { normalizeRuleObjects } from "./state";
-import { emitRuleEvent } from "./triggers";
 
 export type RulesCommand = Extract<GameCommand,
   | { type: "PREPARE_CARD_PLAY" }
@@ -38,29 +37,6 @@ export function isRulesCommand(command: GameCommand): command is RulesCommand {
     "ORDER_TRIGGERS", "REVEAL_DAMAGE_FLIP", "PLAY_DAMAGE_FLIP", "TAP_ENERGY_CARD",
     "PASS_PRIORITY", "COMPLETE_COIN_FLIP",
   ].includes(command.type);
-}
-
-function replaceLegacyTriggeredObjects(before: MatchState, next: MatchState, actorId: string, command: RulesCommand) {
-  if (command.type !== "PLAY_CARD") return next;
-  const existing = new Set(before.batch.map((object) => object.id));
-  const played = before.players.find((player) => player.id === actorId)?.hand.find((card) => card.id === command.cardId);
-  if (!played) return next;
-  next.batch = next.batch.filter((object) => existing.has(object.id) || object.kind !== "trigger");
-  const targetBakuganId = played.type === "Evo"
-    ? (command.choices.sourceBakuganId ?? command.choices.targetBakuganId)
-    : next.selected[actorId];
-  emitRuleEvent(next, {
-    id: `${next.turn}:typed-card-play:${played.id}`,
-    name: "CARD_PLAYED",
-    actorId,
-    controllerId: actorId,
-    card: played,
-    cardType: played.type,
-    targetBakuganId,
-    choices: command.choices,
-    createdAt: Date.now(),
-  });
-  return next;
 }
 
 export function dispatchRulesCommand(input: MatchState, actorId: string, command: RulesCommand): MatchState {
@@ -91,6 +67,5 @@ export function dispatchRulesCommand(input: MatchState, actorId: string, command
       : resumeDamageAfterFlipWindow(passPriorityWithTieBreak(input, actorId)); break;
     case "COMPLETE_COIN_FLIP": next = resumeDamageAfterFlipWindow(completeCoinFlip(input, actorId)); break;
   }
-  replaceLegacyTriggeredObjects(input, next, actorId, command);
   return normalizeRuleObjects(next);
 }

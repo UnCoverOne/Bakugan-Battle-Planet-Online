@@ -1,6 +1,8 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
 
-import Link from "next/link";
+import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
@@ -9,7 +11,6 @@ import {
 } from "../../lib/public-profile";
 import { useAppFields } from "../application/AppProvider";
 import { BrawlerProfileView } from "../profile/BrawlerProfileView";
-import styles from "./ProfileScreen.module.css";
 
 export function PublicProfileScreen({ userId }: { userId: string }) {
   const router = useRouter();
@@ -33,8 +34,8 @@ export function PublicProfileScreen({ userId }: { userId: string }) {
       signal: controller.signal,
     })
       .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? "Profile unavailable.");
+        const result = jsonObject(await response.json());
+        if (!response.ok) throw new Error(jsonErrorMessage(result.error, "Profile unavailable."));
         const normalized = normalizePublicBrawlerProfile(result.profile);
         if (!normalized) throw new Error("Profile data is invalid.");
         setProfile(normalized);
@@ -47,24 +48,13 @@ export function PublicProfileScreen({ userId }: { userId: string }) {
   }, [ownProfile, userId]);
 
   if (ownProfile) {
-    return <div className={styles.saveAnnouncement}>Opening your Profile…</div>;
+    return <LoadingScreen label="Opening profile…"/>;
   }
   if (!profile) {
-    return (
-      <div className={styles.section} role={error ? "alert" : "status"}>
-        {error || "Loading Brawler Profile…"}
-      </div>
-    );
+    return error?<SystemState tone="error" title="Profile unavailable" description={error} actions={<button className="bb-button bb-button--primary" onClick={()=>window.location.reload()}>Retry</button>}/>:<LoadingScreen label="Loading profile…"/>;
   }
 
   return (
-    <div className={styles.route}>
-      <BrawlerProfileView profile={profile} />
-      <div className={styles.section}>
-        <Link className={styles.textAction} href="/leaderboard">
-          ← Return to leaderboard
-        </Link>
-      </div>
-    </div>
+    <BrawlerProfileView profile={profile} />
   );
 }

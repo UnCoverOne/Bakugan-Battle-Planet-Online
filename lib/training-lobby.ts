@@ -19,11 +19,6 @@ import { DEFAULT_META, metaAllowsCatalogId, type LobbyMeta } from "./meta-format
 import { replaceLobbyDeck, seriesMatchOptionsLocked, setLobbyReady } from "./lobby";
 import type { GameCommand } from "./engine/types";
 
-type TrainingMatchState = MatchState & {
-  trainingAiDeck?: DeckRecord;
-  trainingAiDeckPool?: DeckRecord[];
-};
-
 function cloneDeck(deck: DeckRecord): DeckRecord {
   return {
     ...deck,
@@ -81,11 +76,11 @@ export function trainingOpponentDeck(
 }
 
 function availableTrainingAiDecks(input: MatchState) {
-  const configured = input as TrainingMatchState;
+  const configured = input;
   const pool = configured.trainingAiDeckPool?.length
     ? configured.trainingAiDeckPool
-    : configured.trainingAiDeck
-      ? [configured.trainingAiDeck]
+    : configured.trainingAiDeckRecord
+      ? [configured.trainingAiDeckRecord]
       : [STARTER_DECKS[1]];
   return pool.map(cloneDeck);
 }
@@ -93,7 +88,7 @@ function availableTrainingAiDecks(input: MatchState) {
 function chooseTrainingAiDeck(input: MatchState) {
   const meta = lobbyConfig(input).meta;
   return selectAiDeckForMeta(availableTrainingAiDecks(input), meta)
-    ?? (input as TrainingMatchState).trainingAiDeck
+    ?? (input).trainingAiDeckRecord
     ?? STARTER_DECKS[1];
 }
 
@@ -109,14 +104,15 @@ export function createTrainingLobbyState(
   // Training uses Standard construction even when a saved deck is marked Competitive.
   const normalizedDeck = { ...playerDeck, format: "standard" as const };
   const initialRulesFormat = "standard";
-  const human = tagLobbyPlayerDeck(makePlayer(playerId, playerName, normalizedDeck), normalizedDeck);
+  // An engine-valid temporary deck occupies the seat; the player must explicitly choose a deck in the lobby.
+  const human = tagLobbyPlayerDeck(makePlayer(playerId, playerName, normalizedDeck), normalizedDeck, false);
   const trainingAiDeck = cloneDeck(selectedAiDeck);
   const aiDeck = trainingOpponentDeck(initialRulesFormat, trainingAiDeck, DEFAULT_META);
   const bot = tagLobbyPlayerDeck(makePlayer("training-bot", "Mira Nova • Training AI", aiDeck), aiDeck);
   bot.ready = true;
   const state = createMatch(code, structure, [human, bot]);
-  const trainingState = state as TrainingMatchState;
-  trainingState.trainingAiDeck = trainingAiDeck;
+  const trainingState = state;
+  trainingState.trainingAiDeckRecord = trainingAiDeck;
   trainingState.trainingAiDeckPool = availableAiDecks.map(cloneDeck);
   applyLobbyConfig(state, {
     mode: "training",
@@ -139,8 +135,8 @@ export function syncTrainingBotForLobby(input: MatchState) {
   const deck = trainingOpponentDeck(deckFormat, selectedAiDeck, config.meta);
   const replacement = tagLobbyPlayerDeck(makePlayer(bot.id, bot.name, deck), deck);
   let state = replaceLobbyDeck(input, bot.id, replacement);
-  const configured = state as TrainingMatchState;
-  configured.trainingAiDeck = cloneDeck(selectedAiDeck);
+  const configured = state;
+  configured.trainingAiDeckRecord = cloneDeck(selectedAiDeck);
   configured.trainingAiDeckPool = availableTrainingAiDecks(input);
   state = setLobbyReady(state, bot.id, true);
   return state;
@@ -156,7 +152,7 @@ export function trainingBotLobbyCommands(input: MatchState): GameCommand[] {
     return bot.ready ? [] : [{ type: "SET_LOBBY_READY", ready: true }];
   }
   const selectedAiDeck = chooseTrainingAiDeck(input);
-  (input as TrainingMatchState).trainingAiDeck = cloneDeck(selectedAiDeck);
+  (input).trainingAiDeckRecord = cloneDeck(selectedAiDeck);
   const deck = trainingOpponentDeck(requiredDeckFormat(config.rulesFormat), selectedAiDeck, config.meta);
   const replacement = tagLobbyPlayerDeck(makePlayer(bot.id, bot.name, deck), deck);
   return [

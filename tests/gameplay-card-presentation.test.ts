@@ -1,49 +1,44 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isInspectedDeckPlayCardPlayable } from "../components/game-screen-v2/deckInspectionPresentation";
+import { gearOffsets } from "../components/gameplay/boardZoneGeometry";
+import { isInspectedDeckPlayCardPlayable } from "../components/gameplay/deckInspectionPresentation";
 
 const css = readFileSync(
-  new URL("../app/gameplay-card-presentation.css", import.meta.url),
+  new URL("../app/gameplay-presentation.css", import.meta.url),
   "utf8",
 );
 
 const handCss = readFileSync(
-  new URL("../components/game-screen-v2/CardHandLayer.module.css", import.meta.url),
+  new URL("../components/gameplay/CardHandLayer.module.css", import.meta.url),
   "utf8",
 );
 
-const layer = readFileSync(
-  new URL("../components/game-screen-v2/GameplayCardPresentationLayer.tsx", import.meta.url),
-  "utf8",
-);
-const layerCss = readFileSync(
-  new URL("../components/game-screen-v2/GameplayCardPresentationLayer.module.css", import.meta.url),
-  "utf8",
-);
+const hand=readFileSync(new URL("../components/gameplay/CardHandLayer.tsx",import.meta.url),"utf8");
+const layerCss=readFileSync(new URL("../components/gameplay/CharacterCardPresentation.module.css",import.meta.url),"utf8");
 const gameScreen = readFileSync(
-  new URL("../components/game-screen-v2/GameScreen.tsx", import.meta.url),
+  new URL("../components/gameplay/GameScreen.tsx", import.meta.url),
   "utf8",
 );
 const gameScreenCss = readFileSync(
-  new URL("../components/game-screen-v2/GameScreen.module.css", import.meta.url),
+  new URL("../components/gameplay/GameScreen.module.css", import.meta.url),
   "utf8",
 );
 const bakuGearCss = gameScreenCss.match(/\.bakuGearCard\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
 const heldCoreCss = readFileSync(
-  new URL("../components/game-screen-v2/HeldBakuCoreZone.module.css", import.meta.url),
+  new URL("../components/gameplay/HeldBakuCoreZone.module.css", import.meta.url),
   "utf8",
 );
 const discardOrientationCss = readFileSync(
-  new URL("../app/discard-flip-orientation.css", import.meta.url),
+  new URL("../app/gameplay-presentation.css", import.meta.url),
   "utf8",
 );
-const discardPileCss = readFileSync(
-  new URL("../components/game-screen-v2/DiscardPileLayer.module.css", import.meta.url),
+const browserCss = readFileSync(
+  new URL("../components/gameplay/CardZoneBrowser.module.css", import.meta.url),
   "utf8",
 );
 const previewController = readFileSync(
-  new URL("../components/game-screen-v2/cardPreviewController.ts", import.meta.url),
+  new URL("../components/gameplay/cardPreviewController.ts", import.meta.url),
   "utf8",
 );
 const cardArt = readFileSync(
@@ -62,34 +57,25 @@ test("deck inspection permits a legal Flip Hero play while ordinary Flips remain
   assert.equal(isInspectedDeckPlayCardPlayable("Hero", true), true);
 });
 
-test("discard browser is approximately twenty percent narrower at desktop and mobile scales", () => {
-  assert.match(css, /width:\s*min\(54\.4rem,\s*calc\(80vw\s*-\s*1\.6rem\)\)\s*!important/);
-  assert.match(css, /@media\s*\(max-width:\s*760px\)[\s\S]*width:\s*calc\(80vw\s*-\s*0\.8rem\)\s*!important/);
+test("the shared discard browser is viewport bounded and adapts on mobile",()=>{
+  assert.match(browserCss,/width:min\(calc\(100vw - 24px\),calc\(var\(--zone-columns\)\*168px \+ 24px\)\)/);
+  assert.match(browserCss,/@media\(max-width:650px\)[\s\S]*\.panel\{width:100%;height:100dvh/);
 });
-
-test("discard browser keeps card rows at content height so large piles scroll", () => {
-  const gridRule = discardPileCss.match(
-    /\.discardModalGrid\s*\{([\s\S]*?)\n\}/,
-  )?.[1] ?? "";
-  const imageRule = discardPileCss.match(
-    /\.discardModalCard img\s*\{([\s\S]*?)\n\}/,
-  )?.[1] ?? "";
-
-  assert.match(gridRule, /grid-auto-rows:\s*max-content/);
-  assert.match(gridRule, /align-content:\s*start/);
-  assert.match(gridRule, /overflow:\s*auto/);
-  assert.match(imageRule, /height:\s*auto/);
-  assert.match(imageRule, /aspect-ratio:\s*5\s*\/\s*7/);
+test("the card browser keeps rows aligned and large piles scroll",()=>{
+  const grid=browserCss.match(/\.grid\{([^}]+)\}/)?.[1]??"";
+  assert.match(grid,/overflow:auto/);assert.match(grid,/align-items:start/);
+  assert.match(browserCss,/\.card\{[^}]*aspect-ratio:744\/1039/);
+  assert.match(browserCss,/\.card img\{[^}]*object-fit:contain/);
 });
-
-test("Flip cards fill the same vertical hand silhouette as regular cards", () => {
+test("Flip art rotates once within the existing hand slot", () => {
   assert.match(cardArt, /presentation\s*=\s*"physical"/);
   assert.match(cardArt, /data-card-art-presentation=\{presentation\}/);
   assert.match(cardArtCss, /data-card-art-presentation="readable"/);
-  assert.match(cardArtCss, /rotate:\s*-90deg/);
+  assert.ok(cardArt.includes("cardArtworkRotation(cardType)"));
+  assert.doesNotMatch(cardArtCss, /rotate:\s*-90deg/);
   assert.match(cardArtCss, /scale:\s*0\.7142857143/);
   assert.doesNotMatch(css, /data-art-orientation/);
-  assert.match(layer, /element\.dataset\.cardType\s*=\s*card\.type/);
+  assert.match(hand, /data-card-type=\{card\.type\}/);
 });
 
 test("cards that cannot be played remain at full visual opacity", () => {
@@ -101,8 +87,8 @@ test("cards that cannot be played remain at full visual opacity", () => {
 });
 
 test("the active Character halo is drawn on the unclipped slot", () => {
-  assert.match(layer, /slot\.dataset\.characterActive\s*=\s*active\s*\?\s*"true"\s*:\s*"false"/);
-  assert.match(layer, /slot\.dataset\.faction\s*=\s*bakugan\.faction/);
+  assert.match(gameScreen, /data-character-active=\{active\?"true":"false"\}/);
+  assert.match(gameScreen, /data-faction=\{bakugan\?\.faction\}/);
   assert.match(css, /\[data-character-slot\]::after[\s\S]*aspect-ratio:\s*5\s*\/\s*7/);
   assert.match(css, /data-character-slot\]\[data-character-active="true"\]::after[\s\S]*box-shadow/);
   assert.doesNotMatch(css, /data-zone-kind="character-card"\]\[data-character-active="true"\][\s\S]*box-shadow/);
@@ -119,13 +105,15 @@ test("Haos uses a light-blue active Character glow", () => {
   assert.match(haosRule, /rgba\(92,\s*188,\s*255/);
 });
 
-test("Evo presentation hides the base Character and owns the top layer", () => {
-  assert.match(layer, /bakugan\.evoStack\.at\(-1\)\s*\?\?[\s\S]*bakugan\.fusionCharacter[\s\S]*\?\?\s*bakugan\.character/);
-  assert.match(layer, /zone\.dataset\.cardId\s*=\s*topCard\.id/);
-  assert.match(layer, /zone\.dataset\.evoCount\s*=\s*String\(bakugan\.evoStack\.length\)/);
-  assert.match(layer, /bakugan\.evoStack\.map/);
-  assert.match(css, /data-evo-count\]:not\(\[data-evo-count="0"\]\)\s*>\s*img[\s\S]*visibility:\s*hidden\s*!important/);
-  assert.match(layerCss, /\.evoStack[\s\S]*z-index:\s*var\(--character-evo-layer,\s*120\)/);
+test("Evo deployment renders each physical card once in the permanent Character stack",()=>{
+  assert.match(gameScreen,/const baseCard=fusionCard\?\?characterCard/);
+  assert.match(gameScreen,/const card=evoCard\?\?baseCard/);
+  assert.match(gameScreen,/data-card-id=\{card\?\.id\}/);
+  assert.match(gameScreen,/bakugan\.evoStack\.map/);
+  assert.match(gameScreen,/dataCardId=\{baseCard\.id\}/);
+  assert.match(gameScreen,/dataCardId=\{evo\.id\}/);
+  assert.doesNotMatch(css,/data-evo-count[^\n]*> img/);
+  assert.match(layerCss,/\.evoStack[\s\S]*z-index:var\(--character-evo-layer,120\)/);
 });
 
 test("attached Baku-Gear is rendered beneath its Character slot and remains previewable", () => {
@@ -135,16 +123,21 @@ test("attached Baku-Gear is rendered beneath its Character slot and remains prev
   assert.match(gameScreen, /gear\.map\(\(card, index\)/);
   assert.match(previewController, /\.\.\.\(bakugan\.bakuGear \?\? \[\]\)/);
   assert.match(previewController, /case "baku-gear"/);
-  assert.match(gameScreenCss, /\.characterCardLayer\s*\{[\s\S]*?--card-art-inset:\s*5%;[\s\S]*?--card-art-size:\s*90%;[\s\S]*?--character-zone-border-width:\s*2px;[\s\S]*?--gear-base-offset:\s*28%;/);
-  assert.match(gameScreenCss, /\.characterCardImage,[\s\S]*?width:\s*var\(--card-art-size,\s*90%\);[\s\S]*?height:\s*var\(--card-art-size,\s*90%\);/);
-  assert.match(gameScreenCss, /\.bakuGearZone\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?inset:\s*var\(--character-zone-border-width,\s*2px\);[\s\S]*?z-index:\s*1;/);
-  assert.match(gameScreenCss, /\.bakuGearCard\s*\{[\s\S]*?top:\s*calc\(var\(--gear-base-offset,\s*28%\)\s*\+\s*var\(--gear-stagger/);
-  assert.match(gameScreenCss, /\.bakuGearCard\s*\{[\s\S]*?left:\s*var\(--card-art-inset,\s*5%\);[\s\S]*?width:\s*var\(--card-art-size,\s*90%\);/);
-  assert.doesNotMatch(bakuGearCss, /clip-path/);
-  assert.match(gameScreenCss, /\.characterCardZone\s*\{[\s\S]*?overflow:\s*visible;/);
-  assert.match(gameScreenCss, /\.characterCardZone\s*\{[\s\S]*?z-index:\s*2;/);
-  assert.match(gameScreen, /"--gear-stagger":\s*`\$\{index \* 15\}%`/);
-  assert.match(heldCoreCss, /\.characterCardSlot\s*\{[\s\S]*?grid-template-rows:\s*clamp\(1\.3rem,\s*2\.35vw,\s*2\.5rem\)\s+auto;/);
+  assert.match(gameScreenCss,/\.characterCardLayer \{ position:relative; width:var\(--board-card-width\); height:var\(--board-card-height\)/);
+  assert.match(gameScreenCss,/\.characterCardImage,[\s\S]*?width:var\(--board-art-width\); height:var\(--board-art-height\)/);
+  assert.match(gameScreenCss,/\.bakuGearZone \{ position:absolute; inset:0; z-index:1/);
+  assert.match(gameScreenCss,/\.bakuGearCard \{[^}]*var\(--gear-stagger\)[^}]*pointer-events:auto/);
+  assert.doesNotMatch(bakuGearCss,/clip-path/);
+  assert.match(gameScreenCss,/\.characterCardZone \{ z-index:2/);
+  assert.match(gameScreen, /const offsets = gearOffsets\(gear.length\)/);
+  assert.match(gameScreen, /"--gear-stagger":\s*`calc\(var\(--board-card-width\) \* \$\{offsets\[index\]\}\)`/);
+  for(const count of [1,2,3,8,20]){
+    const offsets=gearOffsets(count);
+    assert.equal(offsets.length,count);
+    assert.equal(offsets[0],.18);
+    assert.ok(offsets.every((offset,i)=>offset<=.420000001&&(i===0||offset>offsets[i-1])));
+  }
+  assert.match(heldCoreCss, /\.characterCardSlot\s*\{[^}]*grid-template-rows:\s*var\(--board-core-height\) var\(--board-card-height\) var\(--board-gear-reserve\)/);
 });
 
 test("Baku-Gear is a sibling layer inside the existing Character row", () => {
@@ -158,25 +151,8 @@ test("Baku-Gear is a sibling layer inside the existing Character row", () => {
   );
 });
 
-test("discard counter keeps its shared placement while its zone paints above adjacent zones", () => {
-  assert.match(
-    gameScreenCss,
-    /\.cardStackZone\[data-zone-kind="discard-pile"\]\s*\{[\s\S]*?z-index:\s*3;/,
-  );
-  assert.doesNotMatch(
-    gameScreenCss,
-    /\.cardStackZone\[data-zone-kind="discard-pile"\]\s+\.zoneCount\s*\{/,
-  );
-  assert.match(gameScreenCss, /\.zoneCount\s*\{[\s\S]*?transform:\s*translate\(50%,\s*50%\);/);
-});
-
-test("discard animation styling does not clip the counter outside its zone", () => {
-  assert.doesNotMatch(
-    discardOrientationCss,
-    /\[data-zone-kind="discard-pile"\]\s*\{[\s\S]*?overflow:\s*hidden\s*!important;/,
-  );
-  assert.match(
-    gameScreenCss,
-    /\.cardStackZone\s*\{[\s\S]*?overflow:\s*visible;/,
-  );
+test("the discard counter uses the shared in-zone position and remains visible above artwork",()=>{
+  assert.match(gameScreenCss,/\.zoneCount \{ right:2px; bottom:2px;/);
+  assert.match(gameScreenCss,/\.cardStackZone\[data-zone-kind=discard-pile\] \.zoneCount\{z-index:30\}/);
+  assert.doesNotMatch(discardOrientationCss,/\[data-zone-kind="discard-pile"\]\s*\{[^}]*overflow:\s*hidden/);
 });

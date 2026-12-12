@@ -1,3 +1,4 @@
+import {auditStatement,ensureAuditSchema} from "./admin-audit-server";
 import type { AccountDatabase } from "./account-server";
 import {
   DEFAULT_MUSIC_LEAD_IN_FADE_MS,
@@ -191,10 +192,12 @@ export async function updateMusicSettings(
   if (!Number.isFinite(leadInFadeMs) || leadInFadeMs < 0 || leadInFadeMs > MAX_MUSIC_LEAD_IN_FADE_MS) {
     throw new ValidationError(`Music lead-in fade must be between 0 and ${MAX_MUSIC_LEAD_IN_FADE_MS / 1_000} seconds.`);
   }
+  const previous=await getMusicSettings(db);
+  await ensureAuditSchema(db);
   const now = Date.now();
-  await db.prepare(
+  await db.batch([db.prepare(
     "INSERT INTO music_settings (id, lead_in_fade_ms, revision, updated_at, updated_by) VALUES (1, ?, 1, ?, ?) ON CONFLICT(id) DO UPDATE SET lead_in_fade_ms = excluded.lead_in_fade_ms, revision = music_settings.revision + 1, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
-  ).bind(leadInFadeMs, now, administratorId).run();
+  ).bind(leadInFadeMs, now, administratorId),auditStatement(db,{actorId:administratorId,category:"Music",action:"Updated playback settings",resourceId:"settings",resourceName:"Playback settings",before:{leadInFadeMs:previous.leadInFadeMs},after:{leadInFadeMs}})]);
   return getMusicSettings(db);
 }
 
@@ -224,7 +227,14 @@ function safeSourceName(value: string) {
   return name || "imported-track.opus";
 }
 
+async function cleanupPendingMusicObjects(db:AccountDatabase,bucket:R2Bucket){
+  await db.prepare("CREATE TABLE IF NOT EXISTS music_pending_object_deletions (object_key TEXT PRIMARY KEY NOT NULL)").run();
+  const pending=await db.prepare("SELECT object_key FROM music_pending_object_deletions LIMIT 25").all<{object_key:string}>();
+  for(const item of pending.results??[]){try{await bucket.delete(item.object_key);await db.prepare("DELETE FROM music_pending_object_deletions WHERE object_key=?").bind(item.object_key).run();}catch(error){console.warn("Music object cleanup pending",error);}}
+}
+
 async function cleanupStaleMusicUploads(db: AccountDatabase, bucket: R2Bucket) {
+  await cleanupPendingMusicObjects(db,bucket);
   const cutoff = Date.now() - MUSIC_UPLOAD_TTL_MS;
   const stale = await db.prepare("SELECT id FROM music_uploads WHERE created_at < ?").bind(cutoff).all<{ id: string }>();
   const ids = (stale.results ?? []).map((row) => row.id);
@@ -264,11 +274,12 @@ async function musicUploadById(db: AccountDatabase, uploadId: string, administra
 }
 
 export async function storeMusicUploadObject(
-  db: AccountDatabase, bucket: R2Bucket, uploadId: string, data: ReadableStream,
+  db: AccountDatabase, bucket: R2Bucket, uploadId: string, data: ReadableStream | ArrayBuffer,
   byteLength: number, administratorId: string,
 ) {
   const upload = await musicUploadById(db, uploadId, administratorId);
   if (!Number.isSafeInteger(byteLength) || byteLength !== upload.byte_length) throw new ValidationError("Music upload size is invalid.");
+  if (data instanceof ArrayBuffer && data.byteLength !== byteLength) throw new ValidationError("Music upload size is invalid.");
   await bucket.put(trackObjectKey(upload.id), data, {
     httpMetadata: { contentType: "audio/ogg" }, customMetadata: { sourceName: upload.source_name },
   });
@@ -283,12 +294,14 @@ export async function finalizeMusicUpload(db: AccountDatabase, bucket: R2Bucket,
   let metadata: MusicTrackMetadata;
   try { metadata = normalizeMetadata(JSON.parse(upload.metadata_json) as Partial<MusicTrackMetadata>); }
   catch { throw new ValidationError("The music upload metadata is invalid."); }
+  await ensureAuditSchema(db);
   const now = Date.now();
   await db.batch([
     db.prepare(
       "INSERT INTO music_tracks (id, name, artist, source_name, mime_type, byte_length, duration_ms, bitrate_bps, intense_lead_in_ms, enabled, categories_json, weight, loop, gain_db, revision, created_at, updated_at, updated_by, object_key) VALUES (?, ?, ?, ?, 'audio/ogg', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)",
     ).bind(upload.id, metadata.name, metadata.artist, upload.source_name, upload.byte_length, metadata.durationMs, metadata.bitrate, metadata.intenseLeadInMs, metadata.enabled ? 1 : 0, JSON.stringify(metadata.categories), metadata.weight, metadata.loop ? 1 : 0, metadata.gainDb, now, now, administratorId, objectKey),
     db.prepare("DELETE FROM music_uploads WHERE id = ?").bind(upload.id),
+    auditStatement(db,{actorId:administratorId,category:"Music",action:"Imported track",resourceId:upload.id,resourceName:metadata.name,before:null,after:{...metadata}}),
   ]);
   return (await listMusicTracks(db)).find((track) => track.id === upload.id)!;
 }
@@ -305,18 +318,26 @@ export async function updateMusicTrack(db: AccountDatabase, id: string, metadata
   const current = (await listMusicTracks(db)).find((track) => track.id === id);
   if (!current) throw new ValidationError("The selected music track no longer exists.");
   const normalized = normalizeMetadata({ ...current, ...metadata, durationMs: current.durationMs });
-  const result = await db.prepare(
+  await ensureAuditSchema(db);
+  const before=normalizeMetadata(current);
+  const [result] = await db.batch([db.prepare(
     "UPDATE music_tracks SET name = ?, artist = ?, intense_lead_in_ms = ?, enabled = ?, categories_json = ?, weight = ?, loop = ?, gain_db = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?",
-  ).bind(normalized.name, normalized.artist, normalized.intenseLeadInMs, normalized.enabled ? 1 : 0, JSON.stringify(normalized.categories), normalized.weight, normalized.loop ? 1 : 0, normalized.gainDb, Date.now(), administratorId, id).run();
+  ).bind(normalized.name, normalized.artist, normalized.intenseLeadInMs, normalized.enabled ? 1 : 0, JSON.stringify(normalized.categories), normalized.weight, normalized.loop ? 1 : 0, normalized.gainDb, Date.now(), administratorId, id),auditStatement(db,{actorId:administratorId,category:"Music",action:"Updated track",resourceId:id,resourceName:normalized.name,before:{...before},after:{...normalized}},true)]);
   if (!result.meta?.changes) throw new ValidationError("The selected music track no longer exists.");
   return (await listMusicTracks(db)).find((track) => track.id === id)!;
 }
 
-export async function deleteMusicTrack(db: AccountDatabase, bucket: R2Bucket, id: string) {
+export async function deleteMusicTrack(db: AccountDatabase, bucket: R2Bucket, id: string,administratorId?:string) {
   await ensureMusicStorageSchema(db);
   const row = await db.prepare("SELECT object_key FROM music_tracks WHERE id = ?").bind(id).first<{ object_key: string }>();
-  if (row?.object_key) await bucket.delete(row.object_key);
-  await db.prepare("DELETE FROM music_tracks WHERE id = ?").bind(id).run();
+  const current=(await listMusicTracks(db)).find(track=>track.id===id);
+  if( administratorId && current)await ensureAuditSchema(db);
+  const statement=db.prepare("DELETE FROM music_tracks WHERE id = ?").bind(id);
+  // Commit metadata and audit together before deleting the external object. If R2 is unavailable the object is no longer served and the cleanup remains recorded.
+  await db.prepare("CREATE TABLE IF NOT EXISTS music_pending_object_deletions (object_key TEXT PRIMARY KEY NOT NULL)").run();
+  const queue=row?.object_key?[db.prepare("INSERT OR IGNORE INTO music_pending_object_deletions (object_key) VALUES (?)").bind(row.object_key)]:[];
+  await db.batch([statement,...(administratorId&&current?[auditStatement(db,{actorId:administratorId,category:"Music",action:"Deleted track",resourceId:id,resourceName:current.name,before:{...normalizeMetadata(current)},after:null},true)]:[]),...queue]);
+  await cleanupPendingMusicObjects(db,bucket);
 }
 
 function parseRange(range: string | null, length: number) {
@@ -336,12 +357,12 @@ function parseRange(range: string | null, length: number) {
   return { start, end: Math.min(length - 1, end), partial: true };
 }
 
-export async function musicTrackResponse(db: AccountDatabase, bucket: R2Bucket, id: string, request: Request) {
+export async function musicTrackResponse(db: AccountDatabase, bucket: R2Bucket, id: string, request: Request,administratorPreview=false) {
   await ensureMusicStorageSchema(db);
   const row = await db.prepare(
     "SELECT id, enabled, byte_length, revision, object_key FROM music_tracks WHERE id = ?",
   ).bind(id).first<Pick<MusicTrackRow, "id" | "enabled" | "byte_length" | "revision" | "object_key">>();
-  if (!row || !row.enabled || !row.object_key) return new Response("Track not found.", { status: 404 });
+  if (!row || (!row.enabled&&!administratorPreview) || !row.object_key) return new Response("Track not found.", { status: 404 });
   const etag = `"${row.id}-${row.revision}"`;
   if (request.headers.get("if-none-match") === etag && !request.headers.get("range")) return new Response(null, { status: 304, headers: { etag } });
   const range = parseRange(request.headers.get("range"), row.byte_length);
@@ -351,7 +372,7 @@ export async function musicTrackResponse(db: AccountDatabase, bucket: R2Bucket, 
   if (!object?.body) throw new ServiceUnavailableError("Music is temporarily unavailable.", `R2 object ${row.object_key} is missing.`);
   const headers = new Headers({
     "content-type": "audio/ogg", "content-length": String(requestedLength), "accept-ranges": "bytes",
-    "cache-control": "public, max-age=31536000, immutable", etag,
+    "cache-control": administratorPreview?"private, no-store":"public, max-age=31536000, immutable", etag,
   });
   if (range.partial) headers.set("content-range", `bytes ${range.start}-${range.end}/${row.byte_length}`);
   return new Response(object.body, { status: range.partial ? 206 : 200, headers });

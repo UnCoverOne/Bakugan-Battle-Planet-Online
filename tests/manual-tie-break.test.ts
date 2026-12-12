@@ -98,17 +98,19 @@ test("X has zero Energy during a tie-break", () => {
   assert.equal(tieBreakCardCost({ cost: 7 }), 7);
 });
 
-test("the gameplay client mounts the two-slot tie popup and reuses the deck flip action", () => {
-  const gameplay = readFileSync(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
-  const layer = readFileSync(new URL("../components/game-screen-v2/TieBreakLayerImpl.tsx", import.meta.url), "utf8");
+test("live and replay share the native Tie Break presentation and guarded flip command", () => {
+  const gameplay = readFileSync(new URL("../components/gameplay/GameplayClient.tsx", import.meta.url), "utf8");
+  const board = readFileSync(new URL("../components/gameplay/GameScreen.tsx", import.meta.url), "utf8");
+  const layer = readFileSync(new URL("../components/gameplay/TieBreakLayer.tsx", import.meta.url), "utf8");
+  const replay = readFileSync(new URL("../components/replay/ReplayBattlefield.tsx", import.meta.url), "utf8");
   const runtime = readFileSync(new URL("../lib/rules/runtime.ts", import.meta.url), "utf8");
-
-  assert.match(gameplay, /<TieBreakLayer[\s\S]*onFlipTieBreakCard=\{flipTieBreak\}/);
-  assert.match(gameplay, /const flipTieBreak = \(\) => submitMatchAction\(\s*"flip-damage"/);
-  assert.match(gameplay, /dispatchLocalGameAction\(match, actorId, action, payload\)/);
-  assert.match(layer, /match\.players\.map/);
-  assert.match(layer, /HIGHER COST/);
-  assert.match(layer, /EQUAL COST/);
-  assert.match(layer, /finishAction/);
+  assert.match(gameplay, /<TieBreakLayer/);
+  assert.match(gameplay, /tieBreakCanFlip\(match,current.playerId\)/);
+  assert.match(gameplay, /tieBreakCompletion\(match,current.playerId\)/);
+  assert.match(board, /data-tie-break-flip-available/);
+  assert.match(layer, /dispatchPresentation\(runtime,tieBreakDefinition/);
+  assert.match(layer, /sceneResources\.current\?\.focus\("subtle"\)/);
+  assert.match(replay, /<TieBreakLayer[^>]*mode="replay"/);
+  assert.doesNotMatch(layer, /aria-modal|deckPrompt|window\.setTimeout|ROUND \{/);
   assert.match(runtime, /manualTieBreakState[\s\S]*flipTieBreakCard/);
 });

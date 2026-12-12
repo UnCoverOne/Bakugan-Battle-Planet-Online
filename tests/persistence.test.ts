@@ -9,7 +9,7 @@ const base = (updatedAt: number): UserSnapshot => ({
   profile: { name: "DanBrawler", faction: "Pyrus", signedIn: true },
   decks: [STARTER_DECKS[0]],
   history: [],
-  settings: { reducedMotion: false, highContrast: false, sound: true, cardScale: 100, challenges: "Everyone" },
+  settings: { reducedMotion: false, highContrast: false, gameSoundsEnabled: true, cardScale: 100, challenges: "Everyone" },
   route: "dashboard",
   selectedDeckId: STARTER_DECKS[0].id,
   builderDeck: null,
@@ -23,8 +23,6 @@ const base = (updatedAt: number): UserSnapshot => ({
   online: false,
   selectedCore: "",
   logFilter: "all",
-  replay: null,
-  replayIndex: 0,
   playerId: "player-a",
 });
 

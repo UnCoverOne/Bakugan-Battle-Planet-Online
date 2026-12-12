@@ -5,6 +5,11 @@ import handler from "vinext/server/app-router-entry";
 import { runWithExecutionContext } from "vinext/shims/request-context";
 import { normalizeMatchState, type MatchState } from "../lib/game";
 import { normalizeEngineState, persistTransition, projectMatchForPlayer, reduceMatch, type CommandEnvelope, type EngineBackedMatchState, type GameCommand } from "../lib/engine";
+import { claimManagedController, publicControllerClaim } from "../lib/lobby-controller-server";
+import { managedSeriesForCode, hydrateManagedPresence, managedIdentityOwnsSeat } from "../lib/lobby-series-access";
+import { finalizeManagedSeries, managedSeriesMaintenanceCodes, reconcileManagedSeries, requestManagedDeparture } from "../lib/lobby-series-bridge";
+import { resolveLobbyIdentities } from "../lib/lobby-identity-server";
+import { createLobbySessionService } from "../lib/lobby-session-server";
 import { nextMatchAlarmAt } from "../lib/deadlines";
 import { markInternalMatchRequest, stripInternalMatchHeaders } from "../lib/internal-request";
 import { isCompletedSeriesResult } from "../lib/match-result-navigation";
@@ -14,22 +19,18 @@ import {
   SESSION_REPLACED_CLOSE_CODE,
   SESSION_REPLACED_REASON,
   authenticateMatchSeat,
-  digestMatchCapability,
   loadMatchSeatCredential,
-  newMatchControllerId,
-  secureMatchCapability,
   validMatchControllerId,
 } from "../lib/match-seat-auth";
 import { MATCH_RECONNECT_GRACE_MS } from "../lib/match-constants";
-import { archiveCompletedMatch, associateMatchSeatAccount } from "../lib/replay-archive-server";
+import { archiveCompletedMatch } from "../lib/replay-archive-server";
 import { getSessionUserFromDatabase } from "../lib/account-server";
 import { MAX_MUSIC_TRACK_BYTES, storeMusicUploadObject } from "../lib/music-server";
 import { assertSameOrigin } from "../lib/request-security";
 import { AuthorizationError, ValidationError, serverErrorResponse } from "../lib/server-errors";
-import { ensureSocialSchema, expireLobbyInvitations, loadSocialAccount } from "../lib/social-server";
-import { notifySocialUsers } from "../lib/social-presence-server";
+import { ensureSocialSchema, loadSocialAccount } from "../lib/social-server";
 import { ensureMatchSessionSchema } from "../lib/match-session-schema";
-import { socialPresenceShard, type SocialAccountSummary } from "../lib/social";
+import { SOCIAL_AWAY_MS, socialIsAway, resolveSocialPresence, socialPresenceShard, type SocialAccountSummary } from "../lib/social";
 
 interface Env {
   ASSETS: Fetcher;
@@ -61,7 +62,8 @@ type HibernatingState = {
 type SocialSocketAttachment = {
   userId: string;
   account: SocialAccountSummary;
-  activity?: "online" | "lobby" | "game";
+  lastActiveAt?: number;
+  lastActivityReportAt?: number;
 };
 
 function socialSocketSend(socket: WebSocket, payload: unknown) {
@@ -80,17 +82,16 @@ function socialSocketSend(socket: WebSocket, payload: unknown) {
 export class SocialPresence {
   constructor(private state: HibernatingState, private env: Env) {}
 
-  private accounts() {
+  private accounts(userId?: string) {
     const accounts = new Map<string, SocialAccountSummary>();
-    for (const socket of this.state.getWebSockets()) {
+    const now = Date.now();
+    for (const socket of this.state.getWebSockets(userId)) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
       const attachment = socket.deserializeAttachment?.() as SocialSocketAttachment | undefined;
       if (attachment?.userId && attachment.account) {
-        const activity = attachment.activity ?? "online";
         const previous = accounts.get(attachment.userId);
-        const priority = { online: 0, lobby: 1, game: 2 };
-        if (!previous || priority[activity] >= priority[previous.activity === "game" || previous.activity === "lobby" ? previous.activity : "online"]) {
-          accounts.set(attachment.userId, { ...attachment.account, online: true, activity, relationship: "none" });
-        }
+        const away = socialIsAway(attachment.lastActiveAt ?? now, now) && (!previous || previous.presence?.kind === "away");
+        accounts.set(attachment.userId, { ...attachment.account, online: true, presence: resolveSocialPresence(true, away), relationship: "none" });
       }
     }
     return [...accounts.values()];
@@ -125,14 +126,14 @@ export class SocialPresence {
     if (!userId || account?.userId !== userId) return new Response("Forbidden", { status: 403 });
     const protocols = (request.headers.get("sec-websocket-protocol") ?? "").split(",").map((value) => value.trim());
     if (!protocols.includes("bbp-social-v1")) return new Response("Social protocol required", { status: 400 });
-    const wasOnline = this.state.getWebSockets(userId).length > 0;
+    const wasOnline = this.state.getWebSockets(userId).some(socket => socket.readyState === WebSocket.OPEN);
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    server.serializeAttachment?.({ userId, account, activity: "online" } satisfies SocialSocketAttachment);
+    server.serializeAttachment?.({ userId, account, lastActiveAt: Date.now() } satisfies SocialSocketAttachment);
     this.state.acceptWebSocket(server, [userId]);
-    socialSocketSend(server, { type: "presence.snapshot", accounts: this.accounts() });
-    if (!wasOnline) this.broadcast({ type: "presence.changed", account: { ...account, online: true, relationship: "none" } }, server);
+    socialSocketSend(server, { type: "presence.snapshot" });
+    if (!wasOnline) this.broadcast({ type: "presence.changed" }, server);
     return new Response(null, {
       status: 101,
       webSocket: client,
@@ -141,27 +142,25 @@ export class SocialPresence {
   }
 
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
-    if (typeof message !== "string") return;
     if (message === "ping") { socialSocketSend(socket, { type: "pong" }); return; }
-    let event: { type?: string; activity?: string } = {};
-    try { event = JSON.parse(message) as { type?: string; activity?: string }; } catch { return; }
-    if (event.type !== "presence.activity" || !["online", "lobby", "game"].includes(event.activity ?? "")) return;
+    // A client reports elapsed time since its own last interaction, never a game mode or another account.
+    if (typeof message !== "string" || !/^activity:[0-9]{1,6}$/.test(message)) return;
+    const age = Math.min(SOCIAL_AWAY_MS, Number(message.slice(9)));
     const attachment = socket.deserializeAttachment?.() as SocialSocketAttachment | undefined;
-    if (!attachment?.userId || !attachment.account) return;
-    const activity = event.activity as "online" | "lobby" | "game";
-    if (attachment.activity === activity) return;
-    socket.serializeAttachment?.({ ...attachment, activity } satisfies SocialSocketAttachment);
-    this.broadcast({ type: "presence.changed", userId: attachment.userId }, socket);
+    if (!attachment?.userId) return;
+    const now = Date.now();
+    if (attachment.lastActivityReportAt && now - attachment.lastActivityReportAt < 1000) return;
+    const before = this.accounts(attachment.userId)[0]?.presence?.kind;
+    socket.serializeAttachment?.({ ...attachment, lastActiveAt: now - age, lastActivityReportAt: now } satisfies SocialSocketAttachment);
+    const after = this.accounts(attachment.userId)[0]?.presence?.kind;
+    if (before !== after) this.broadcast({ type: "presence.changed" });
   }
 
   webSocketClose(socket: WebSocket) {
     const attachment = socket.deserializeAttachment?.() as SocialSocketAttachment | undefined;
     if (!attachment?.userId) return;
-    const stillOnline = this.state.getWebSockets(attachment.userId).some((candidate) => candidate !== socket);
-    if (!stillOnline) this.broadcast({
-      type: "presence.changed",
-      account: { ...attachment.account, online: false, relationship: "none" },
-    }, socket);
+    // A closing active tab can leave only inactive tabs behind.
+    this.broadcast({ type: "presence.changed" }, socket);
   }
 
   webSocketError(socket: WebSocket) { this.webSocketClose(socket); }
@@ -187,11 +186,7 @@ type MatchSocketAttachment = {
   connectionId: string;
 };
 
-type ResumeSeatRequest = {
-  userId?: unknown;
-  expectedCapabilityVersion?: unknown;
-  takeover?: unknown;
-};
+
 
 function matchRoomJson(payload: unknown, status = 200) {
   return Response.json(payload, {
@@ -220,9 +215,17 @@ export class MatchRoom {
   private async publish(match: MatchState) {
     await this.state.storage.put("snapshot", match);
     await this.state.storage.setAlarm(nextMatchAlarmAt(match));
+    const managed = await managedSeriesForCode(this.env.DB, match.code);
     for (const socket of this.state.getWebSockets()) {
       try {
-        const attachment = socket.deserializeAttachment?.() as { playerId?: string } | undefined;
+        const attachment = socket.deserializeAttachment?.() as MatchSocketAttachment | undefined;
+        if (managed && attachment?.playerId) {
+          const seat = await loadMatchSeatCredential(this.env.DB, match.code, attachment.playerId);
+          if (!seat || seat.capability_version !== attachment.capabilityVersion || seat.controller_id !== attachment.controllerId) {
+            socket.close(4003, "Series seat ended");
+            continue;
+          }
+        }
         if (attachment?.playerId) {
           socket.send(JSON.stringify({
             type: "state",
@@ -237,6 +240,9 @@ export class MatchRoom {
         }));
         try { socket.close(1011, "Transport failure"); } catch {}
       }
+    }
+    if (managed?.status === "active" && isCompletedSeriesResult(match)) {
+      await finalizeManagedSeries(this.env.DB, match.code);
     }
   }
 
@@ -277,130 +283,66 @@ export class MatchRoom {
       });
     }
 
-    if (request.method === "POST" && url.pathname === "/resume") {
+    // These private paths are only reachable through the MATCHES binding;
+    // the public Worker never forwards arbitrary paths to this object.
+    if (request.method === "POST" && url.pathname === "/lobby-claim") {
       return this.withSessionMutation(async () => {
-      const code = String(url.searchParams.get("code") ?? "").toUpperCase();
-      if (!/^[A-Z2-9]{6}$/.test(code)) return matchRoomJson({ error: "Room code is invalid.", code: "VALIDATION_ERROR" }, 400);
-      const body = await request.json().catch(() => null) as ResumeSeatRequest | null;
-      const userId = typeof body?.userId === "string" ? body.userId : "";
-      const expectedCapabilityVersion = Number(body?.expectedCapabilityVersion);
-      const takeover = body?.takeover === true;
-      if (!userId || !Number.isSafeInteger(expectedCapabilityVersion) || expectedCapabilityVersion < 1) {
-        return matchRoomJson({ error: "Resume request is invalid.", code: "VALIDATION_ERROR" }, 400);
-      }
-
-      const seats = await this.env.DB.prepare(`SELECT
-          match_seat_accounts.player_id,
-          match_seats.capability_version,
-          matches.state_json
-        FROM match_seat_accounts
-        JOIN match_seats
-          ON match_seats.code = match_seat_accounts.code
-          AND match_seats.player_id = match_seat_accounts.player_id
-        JOIN matches ON matches.code = match_seat_accounts.code
-        WHERE match_seat_accounts.code = ? AND match_seat_accounts.user_id = ?
-        LIMIT 2`)
-        .bind(code, userId)
-        .all<{ player_id: string; capability_version: number; state_json: string }>();
-      const rows = seats.results ?? [];
-      if (!rows.length) return matchRoomJson({ error: "That match seat is not associated with your account.", code: "AUTHORIZATION_ERROR" }, 403);
-      if (rows.length !== 1) return matchRoomJson({ error: "Your account has an ambiguous seat assignment in this room.", code: "CONFLICT_ERROR" }, 409);
-
-      const row = rows[0];
-      let snapshot: MatchState;
-      try {
-        snapshot = normalizeMatchState(JSON.parse(row.state_json) as MatchState);
-      } catch {
-        return matchRoomJson({ error: "The saved match could not be restored.", code: "SERVICE_UNAVAILABLE" }, 503);
-      }
-      if (!snapshot.players.some((player) => player.id === row.player_id)) {
-        return matchRoomJson({ error: "That account seat no longer exists in the match.", code: "AUTHORIZATION_ERROR" }, 403);
-      }
-      if (isCompletedSeriesResult(snapshot)) {
-        return matchRoomJson({ error: "This match series is already complete.", code: "CONFLICT_ERROR" }, 409);
-      }
-      if (Number(row.capability_version) !== expectedCapabilityVersion) {
-        return matchRoomJson({
-          error: "The match controller changed. Refresh the active-match list and try again.",
-          code: "LEASE_CONFLICT",
-          capabilityVersion: Number(row.capability_version),
-        }, 409);
-      }
-
-      const activeSockets = this.state.getWebSockets(row.player_id).filter((socket) => {
-        const attachment = socket.deserializeAttachment?.() as MatchSocketAttachment | undefined;
-        return !attachment || attachment.capabilityVersion == null
-          || attachment.capabilityVersion === Number(row.capability_version);
+        try {
+          const code=String(url.searchParams.get("code")??"").toUpperCase();
+          if(!/^[A-Z2-9]{6}$/.test(code)) throw new ValidationError("Invalid series code.");
+          const identities=await resolveLobbyIdentities(this.env.DB,request);
+          if(!identities.primary)throw new AuthorizationError("Verified membership required.");
+          const body=await request.json() as Record<string,unknown>;
+          const claim=await claimManagedController(this.env.DB,request,identities.primary,body,code,(playerId,version)=>
+            this.state.getWebSockets(playerId).some(socket=>{
+              const a=socket.deserializeAttachment?.() as MatchSocketAttachment|undefined;
+              return !a || a.capabilityVersion===version;
+            }));
+          if(claim.rotated)for(const socket of this.state.getWebSockets(claim.playerId)){
+            const a=socket.deserializeAttachment?.() as MatchSocketAttachment|undefined;
+            if(!a||a.capabilityVersion<claim.capabilityVersion)try{socket.close(SESSION_REPLACED_CLOSE_CODE,SESSION_REPLACED_REASON);}catch{}
+          }
+          await this.state.storage.put("snapshot",claim.state);
+          await this.state.storage.setAlarm(nextMatchAlarmAt(claim.state));
+          return matchRoomJson(publicControllerClaim(claim));
+        }catch(error){return serverErrorResponse(error,crypto.randomUUID(),"Controller recovery failed.",{route:"/lobby-claim",method:"POST"});}
       });
-      if (activeSockets.length && !takeover) {
-        return matchRoomJson({
-          error: "This match seat is active in another session.",
-          code: "SESSION_ACTIVE",
-          capabilityVersion: Number(row.capability_version),
-        }, 409);
-      }
-
-      const capability = secureMatchCapability();
-      const controllerId = newMatchControllerId();
-      const claimedAt = Date.now();
-      const nextCapabilityVersion = expectedCapabilityVersion + 1;
-      const updated = await this.env.DB.prepare(`UPDATE match_seats
-        SET capability_hash = ?, capability_version = ?, controller_id = ?, claimed_at = ?
-        WHERE code = ? AND player_id = ? AND capability_version = ?`)
-        .bind(
-          await digestMatchCapability(capability),
-          nextCapabilityVersion,
-          controllerId,
-          claimedAt,
-          code,
-          row.player_id,
-          expectedCapabilityVersion,
-        ).run();
-      if (Number(updated.meta?.changes ?? 0) !== 1) {
-        const latest = await loadMatchSeatCredential(this.env.DB, code, row.player_id);
-        return matchRoomJson({
-          error: "Another session claimed this match first. Refresh and try again.",
-          code: "LEASE_CONFLICT",
-          capabilityVersion: Number(latest?.capability_version ?? expectedCapabilityVersion),
-        }, 409);
-      }
-
-      const latest = await loadMatchSeatCredential(this.env.DB, code, row.player_id);
-      if (!latest || latest.capability_version !== nextCapabilityVersion || latest.controller_id !== controllerId) {
-        return matchRoomJson({
-          error: "Another session claimed this match first. Refresh and try again.",
-          code: "LEASE_CONFLICT",
-          capabilityVersion: Number(latest?.capability_version ?? nextCapabilityVersion),
-        }, 409);
-      }
-
-      await this.env.DB.prepare(`INSERT INTO match_presence (code, player_id, last_seen, connected)
-        VALUES (?, ?, ?, 0)
-        ON CONFLICT(code, player_id) DO UPDATE SET last_seen = excluded.last_seen, connected = 0`)
-        .bind(code, row.player_id, claimedAt).run();
-      for (const socket of this.state.getWebSockets(row.player_id)) {
-        const attachment = socket.deserializeAttachment?.() as MatchSocketAttachment | undefined;
-        if (attachment && attachment.capabilityVersion >= nextCapabilityVersion) continue;
-        try { socket.close(SESSION_REPLACED_CLOSE_CODE, SESSION_REPLACED_REASON); } catch {}
-      }
-      await this.state.storage.put("snapshot", snapshot);
-      await this.state.storage.setAlarm(Math.min(nextMatchAlarmAt(snapshot), claimedAt + MATCH_RECONNECT_GRACE_MS));
-      console.info(JSON.stringify({
-        event: "match_session_claimed",
-        code,
-        playerId: row.player_id,
-        capabilityVersion: nextCapabilityVersion,
-        takeover: activeSockets.length > 0,
-      }));
-      return matchRoomJson({
-        accepted: true,
-        code,
-        playerId: row.player_id,
-        capability,
-        capabilityVersion: nextCapabilityVersion,
-        controllerId,
-        state: projectMatchForPlayer(snapshot, row.player_id),
+    }
+    if (request.method === "POST" && url.pathname === "/lobby-activate") {
+      return this.withSessionMutation(async()=>{
+        const code=String(url.searchParams.get("code")??"").toUpperCase();
+        const binding=await managedSeriesForCode(this.env.DB,code);
+        if(binding?.status!=="active")return matchRoomJson({error:"Series not active."},409);
+        const row=await this.env.DB.prepare("SELECT state_json FROM matches WHERE code=?").bind(code).first<{state_json:string}>();
+        if(!row)return matchRoomJson({error:"Series unavailable."},409);
+        await this.publish(normalizeMatchState(JSON.parse(row.state_json) as MatchState));
+        return matchRoomJson({accepted:true});
       });
+    }
+    if (request.method === "POST" && url.pathname === "/lobby-maintenance") {
+      return this.withSessionMutation(async () => {
+        const code = String(url.searchParams.get("code") ?? "").toUpperCase();
+        if (!/^[A-Z2-9]{6}$/.test(code)) return matchRoomJson({ error: "Invalid series code." }, 400);
+        const result = await reconcileManagedSeries(this.env.DB, code);
+        if (result) await this.publish(result);
+        return matchRoomJson({ accepted: true });
+      });
+    }
+    if (request.method === "POST" && url.pathname === "/lobby-departure") {
+      return this.withSessionMutation(async () => {
+        const code = String(url.searchParams.get("code") ?? "").toUpperCase();
+        const body = await request.json().catch(() => null) as { membershipId?: string; scope?: string } | null;
+        const identities = await resolveLobbyIdentities(this.env.DB, request);
+        const identity = identities.primary;
+        if(body?.scope!==undefined)return matchRoomJson({error:"Lobby identity is determined by authentication."},400);
+        if (!identity || typeof body?.membershipId !== "string" || !/^[A-Z2-9]{6}$/.test(code)) return matchRoomJson({ error: "Verified membership required." }, 403);
+        const membership = await createLobbySessionService(this.env.DB).activeMembership(identity);
+        if (membership?.id !== body.membershipId) return matchRoomJson({ error: "Membership changed." }, 409);
+        const accepted = await requestManagedDeparture(this.env.DB, { code, membershipId: membership.id, reason: "left", identity });
+        if (!accepted) return matchRoomJson({ error: "Departure pending or series changed." }, 409);
+        const result = await reconcileManagedSeries(this.env.DB, code);
+        if (result) await this.publish(result);
+        return matchRoomJson({ accepted: true });
       });
     }
 
@@ -422,8 +364,10 @@ export class MatchRoom {
       playerId,
     );
     if (!seat) return new Response("Forbidden", { status: 403 });
-    const account = await getSessionUserFromDatabase(request, this.env.DB);
-    await associateMatchSeatAccount(this.env.DB, code, playerId, account?.id, Date.now());
+    const identity = (await resolveLobbyIdentities(this.env.DB, request)).primary;
+    if (!identity || !await managedIdentityOwnsSeat(this.env.DB,code,playerId,identity)) {
+      return new Response("Forbidden", { status: 403 });
+    }
 
     for (const existing of this.state.getWebSockets(playerId)) {
       const attachment = existing.deserializeAttachment?.() as MatchSocketAttachment | undefined;
@@ -499,10 +443,17 @@ export class MatchRoom {
   async webSocketError(socket: WebSocket) { await this.webSocketClose(socket); }
 
   async alarm() {
+    return this.withSessionMutation(async () => {
     const stored = await this.state.storage.get<MatchState>("snapshot");
     if (!stored) return;
     const now = Date.now();
-    const snapshot = normalizeEngineState(normalizeMatchState(stored));
+    const managed = await managedSeriesForCode(this.env.DB, stored.code);
+    if (!managed || managed.status === "completed") return;
+    const managedResult = await reconcileManagedSeries(this.env.DB, stored.code, now);
+    if (managedResult) { await this.publish(managedResult); return; }
+    const row = await this.env.DB.prepare("SELECT state_json FROM matches WHERE code = ?").bind(stored.code).first<{ state_json: string }>();
+    const snapshot = normalizeEngineState(normalizeMatchState(row ? JSON.parse(row.state_json) as MatchState : stored));
+    await hydrateManagedPresence(this.env.DB, snapshot, now);
     if (["lobby", "result"].includes(snapshot.phase)) {
       if (!this.state.getWebSockets().length) await this.state.storage.deleteAll();
       else await this.state.storage.setAlarm(nextMatchAlarmAt(snapshot, now));
@@ -526,9 +477,11 @@ export class MatchRoom {
 
     let transition = await runCommand(snapshot, "system", { type: "RESOLVE_DEADLINE" }, "deadline");
     if (!transition.changed) {
-      const presence = await this.env.DB.prepare(
-        "SELECT player_id, last_seen FROM match_presence WHERE code = ? AND connected = 0 ORDER BY last_seen ASC LIMIT 1",
-      ).bind(snapshot.code).first<{ player_id: string; last_seen: number }>();
+      const disconnected = managed ? snapshot.players.filter(player => !player.connected).sort((a,b) => a.lastSeen - b.lastSeen)[0] : undefined;
+      const presence = managed ? (disconnected ? { player_id: disconnected.id, last_seen: disconnected.lastSeen } : null)
+        : await this.env.DB.prepare(
+          "SELECT player_id, last_seen FROM match_presence WHERE code = ? AND connected = 0 ORDER BY last_seen ASC LIMIT 1",
+        ).bind(snapshot.code).first<{ player_id: string; last_seen: number }>();
       if (presence && now - Number(presence.last_seen) >= MATCH_RECONNECT_GRACE_MS) {
         transition = await runCommand(snapshot, presence.player_id, { type: "CONCEDE", reason: "disconnect" }, `disconnect:${presence.player_id}`);
       }
@@ -563,6 +516,7 @@ export class MatchRoom {
     }
 
     await this.state.storage.setAlarm(Math.max(now + 30_000, nextMatchAlarmAt(snapshot, now)));
+    });
   }
 }
 
@@ -718,30 +672,40 @@ const worker = {
     return withSecurityHeaders(response);
   },
   async scheduled(controller: ScheduledController, env: Env) {
+    if (controller.cron === "* * * * *") {
+      const schema = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'lobby_series_bindings'").first();
+      if (!schema) return;
+      await createLobbySessionService(env.DB).expire();
+      for (const code of await managedSeriesMaintenanceCodes(env.DB)) {
+        try {
+          const response = await env.MATCHES.getByName(code).fetch(`https://match.internal/lobby-maintenance?code=${code}`, { method: "POST" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        } catch (error) { console.error("Managed series maintenance failed", code, String(error)); }
+      }
+      return;
+    }
     await runScheduled(controller, env);
   },
 };
 
-async function runScheduled(controller: ScheduledController, env: Env) {
+async function runScheduled(_controller: ScheduledController, env: Env) {
   const cutoff = Date.now();
+  const managedSchema = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'lobby_series_bindings'").first();
+  const preserveManaged = managedSchema ? " AND code NOT IN (SELECT match_code FROM lobby_series_bindings WHERE status = 'active')" : "";
+  const preserveReplay = " AND code NOT IN (SELECT match_code FROM match_replays WHERE json_extract(archive_json, '$.kind') = 'pending-engine-history')";
+  const preserveUnfinished = " AND code NOT IN (SELECT code FROM lobby_legacy_room_inventory WHERE status<>'completed')";
   await ensureSocialSchema(env.DB);
-  const expired = await expireLobbyInvitations(env.DB, cutoff);
-  await Promise.all(expired.map((invite) => notifySocialUsers(
-    [invite.inviter_user_id, invite.recipient_user_id],
-    { type: "lobby.invite-expired", inviteId: invite.id, lobbyCode: invite.lobby_code },
-  ).catch((error) => console.error("Lobby expiry notification failed", error))));
-  if (controller.cron === "* * * * *") return;
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS rum_events (id TEXT PRIMARY KEY, route TEXT NOT NULL, metric TEXT NOT NULL, value REAL NOT NULL, device TEXT NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(cutoff),
     env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(cutoff - 86_400_000),
     env.DB.prepare("DELETE FROM rum_events WHERE created_at < ?").bind(cutoff - 7_776_000_000),
-    env.DB.prepare("DELETE FROM match_snapshots WHERE created_at < ?").bind(cutoff - 2_592_000_000),
-    env.DB.prepare("DELETE FROM match_presence WHERE code IN (SELECT code FROM matches WHERE updated_at < ?)").bind(cutoff - 2_592_000_000),
-    env.DB.prepare("DELETE FROM matches WHERE updated_at < ?").bind(cutoff - 2_592_000_000),
+    env.DB.prepare("DELETE FROM match_snapshots WHERE created_at < ?" + preserveManaged + preserveUnfinished + preserveReplay).bind(cutoff - 2_592_000_000),
+    env.DB.prepare("DELETE FROM match_presence WHERE code IN (SELECT code FROM matches WHERE updated_at < ?" + preserveManaged + preserveUnfinished + preserveReplay + ")").bind(cutoff - 2_592_000_000),
+    env.DB.prepare("DELETE FROM matches WHERE updated_at < ?" + preserveManaged + preserveUnfinished + preserveReplay).bind(cutoff - 2_592_000_000),
     env.DB.prepare("DELETE FROM match_replays WHERE NOT EXISTS (SELECT 1 FROM match_replay_participants WHERE match_replay_participants.replay_id = match_replays.replay_id)"),
+    env.DB.prepare("UPDATE lobby_invitations SET status = 'expired', responded_at = ? WHERE status = 'pending' AND expires_at <= ?").bind(cutoff, cutoff),
     env.DB.prepare("DELETE FROM lobby_invitations WHERE status <> 'pending' AND COALESCE(responded_at, expires_at) < ?").bind(cutoff - 2_592_000_000),
-    env.DB.prepare("DELETE FROM social_lobby_events WHERE created_at < ?").bind(cutoff - 2_592_000_000),
   ]);
 }
 

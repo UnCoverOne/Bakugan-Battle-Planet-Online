@@ -1,3 +1,4 @@
+import { resolveGuestIdentity } from "../../../lib/lobby-identity-server";
 import { getDatabase, getSessionUser } from "../../../lib/account-server";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
 import { AuthenticationError, ValidationError, serverErrorResponse } from "../../../lib/server-errors";
@@ -9,7 +10,6 @@ import {
   createLobbyInvitation,
   declineFriend,
   declineLobbyInvitation,
-  getPendingLobbyInvitations,
   loadSocialAccount,
   removeFriend,
   requestFriend,
@@ -74,9 +74,6 @@ export async function GET(request: Request) {
     const user = await requireUser(request);
     const db = await getDatabase();
     await enforceD1RateLimit(db, `social:get:${user.id}:${requestClientKey(request)}`, 120, 60_000);
-    if (action === "invitations") {
-      return json({ invitations: await getPendingLobbyInvitations(db, user.id), correlationId });
-    }
     if (action === "snapshot") {
       const snapshot = await buildSocialSnapshot(db, user.id, await onlineSocialAccounts());
       return json({ snapshot, correlationId });
@@ -144,41 +141,20 @@ export async function POST(request: Request) {
         text(targetId, "Brawler", 100),
         text(body.lobbyCode, "Lobby code", 6).toUpperCase(),
       );
-      // Send an actionable, complete invitation. Receiving the notification must
-      // not depend on reloading the entire social snapshot or presence directory.
-      const inviter = await loadSocialAccount(db, user.id).catch(() => null);
-      const inviteSummary = {
-        id: invite.id,
-        lobbyCode: invite.lobby_code,
-        inviter: inviter ?? {
-          userId: user.id, displayName: "Brawler", faction: "", avatar: "",
-          titleId: "battle-planet-brawler", rank: "", bp: 0,
-          wins: 0, losses: 0, winRate: 0, online: true, relationship: "none" as const,
-        },
-        format: invite.format,
-        rulesFormat: invite.rulesFormat,
-        available: true,
-        createdAt: invite.created_at,
-        expiresAt: invite.expires_at,
-      };
-      await notifySafely([targetId], {
-        type: "lobby.invited", actorId: user.id, inviteId: invite.id,
-        lobbyCode: invite.lobby_code, invite: inviteSummary,
-      }, correlationId);
+      await notifySafely([targetId], { type: "lobby.invited", actorId: user.id, inviteId: invite.id }, correlationId);
       return json({ inviteId: invite.id, expiresAt: invite.expires_at, correlationId }, 201);
     }
     if (action === "accept-invite") {
       const inviteId = text(body.inviteId, "Invitation", 100);
-      const accepted = await acceptLobbyInvitation(db, user.id, inviteId);
-      const account = await loadSocialAccount(db, user.id).catch(() => null);
-      await notifySafely([user.id, accepted.inviterId], { type: "lobby.invite-responded", actorId: user.id, actorName: account?.displayName, inviteId, status: "accepted", lobbyCode: accepted.lobby.code }, correlationId);
-      return json({ lobby: accepted.lobby, correlationId });
+      const guest=await resolveGuestIdentity(db,request);
+      const lobby = await acceptLobbyInvitation(db, user.id, inviteId,guest?.id);
+      await notifySafely([user.id], { type: "lobby.invite-responded", actorId: user.id, inviteId }, correlationId);
+      return json({ lobby, correlationId });
     }
     if (action === "decline-invite") {
       const inviteId = text(body.inviteId, "Invitation", 100);
-      const declined = await declineLobbyInvitation(db, user.id, inviteId);
-      const account = await loadSocialAccount(db, user.id).catch(() => null);
-      await notifySafely([user.id, declined.inviterId], { type: "lobby.invite-responded", actorId: user.id, actorName: account?.displayName, inviteId, status: "declined", lobbyCode: declined.lobbyCode }, correlationId);
+      await declineLobbyInvitation(db, user.id, inviteId);
+      await notifySafely([user.id], { type: "lobby.invite-responded", actorId: user.id, inviteId }, correlationId);
       return json({ ok: true, correlationId });
     }
     throw new ValidationError("Unknown social action.");

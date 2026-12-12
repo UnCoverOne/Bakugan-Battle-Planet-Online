@@ -1,4 +1,7 @@
+import { currentSession } from "./session-version";
 import type { DeckRecord } from "./data";
+import { DEFAULT_APP_SETTINGS, normalizeAppSettings } from "./settings-preferences";
+export { DEFAULT_APP_SETTINGS } from "./settings-preferences";
 import type { MatchState } from "./game";
 import { isCompletedSeriesResult } from "./match-result-navigation";
 import {
@@ -6,16 +9,17 @@ import {
   mergeAchievementProgress,
   normalizeAchievementProgress,
   type AchievementProgress,
-} from "./achievement-progress";
+} from "./achievement-state";
 import {
   normalizeProfileAvatar,
   normalizeProfileCover,
   normalizeProfileTitle,
   normalizeShowcaseIds,
+  normalizeDeckShowcaseIds,
 } from "./profile-customization";
 import { normalizeCollection, type Collection } from "./collection";
 
-export type AppRoute = "entry" | "dashboard" | "decks" | "deck-detail" | "builder" | "compendium" | "collection" | "play" | "lobby" | "placement" | "match" | "result" | "history" | "profile" | "settings";
+export type AppRoute = "admin" | "entry" | "dashboard" | "decks" | "deck-detail" | "builder" | "compendium" | "collection" | "play" | "lobby" | "placement" | "match" | "result" | "history" | "profile" | "settings";
 export type BrawlerProfile = {
   name: string;
   faction: string;
@@ -32,11 +36,10 @@ export type BrawlerProfile = {
 export type AppSettings = {
   reducedMotion: boolean;
   highContrast: boolean;
-  sound: boolean;
   cardScale: number;
   textScale?: number;
   challenges: string;
-  gameSoundsEnabled?: boolean;
+  gameSoundsEnabled: boolean;
   gameSoundVolume?: number;
   uiSoundsEnabled?: boolean;
   uiSoundVolume?: number;
@@ -45,9 +48,7 @@ export type AppSettings = {
   masterVolume?: number;
   automaticDraw?: boolean;
   automaticPass?: boolean;
-  /** Legacy aliases retained for older local/account snapshots. */
-  soundEnabled?: boolean;
-  soundVolume?: number;
+  logDetail?: string;
   replayLinks?: boolean;
 };
 export const MAX_MATCH_RECORDS = 10;
@@ -74,6 +75,11 @@ export type MatchResultRecord = {
   result: string;
   opponent: string;
   opponentUserId?: string;
+  accountUserId?:string;
+  rankedRulesetVersion?:number;
+  bpBefore?:number;
+  bpAfter?:number;
+  bpChange?:number;
   score: string;
   reason: string;
   at: string;
@@ -82,7 +88,7 @@ export type MatchResultRecord = {
   mode?: "training" | "online" | "casual" | "ranked";
   schemaVersion?: 1 | 2 | 3;
   replayId?: string;
-  replayStorage?: "local" | "server" | "legacy";
+  replayStorage?: "local" | "server" | "unavailable";
   replayAvailable?: boolean;
   log?: MatchState["log"];
 };
@@ -106,7 +112,7 @@ export type UserSnapshot = {
   builderDeck: DeckRecord | null;
   deckQuery: string;
   compendiumQuery: string;
-  compendiumTab: "cards" | "cores" | "rules" | "rulings";
+  compendiumTab: "cards" | "cores" | "glossary" | "rules" | "rulings";
   format: "bo1" | "bo3";
   matchMode: "solo" | "online" | "join";
   joinCode: string;
@@ -114,8 +120,6 @@ export type UserSnapshot = {
   online: boolean;
   selectedCore: string;
   logFilter: string;
-  replay: MatchResultRecord | null;
-  replayIndex: number;
   playerId: string;
   /** Completed Training match IDs act as cross-device tombstones. */
   completedTrainingMatchIds?: string[];
@@ -140,22 +144,7 @@ export const DEFAULT_BRAWLER_PROFILE: BrawlerProfile = {
   achievementResetAt: null,
 };
 
-export const DEFAULT_APP_SETTINGS: AppSettings = {
-  reducedMotion: false,
-  highContrast: false,
-  sound: true,
-  cardScale: 100,
-  textScale: 100,
-  challenges: "Everyone",
-  gameSoundsEnabled: true,
-  gameSoundVolume: 55,
-  uiSoundsEnabled: true,
-  uiSoundVolume: 70,
-  musicEnabled: true,
-  musicVolume: 55,
-  masterVolume: 100,
-  replayLinks: true,
-};
+
 
 export function normalizeLifetimeMatchStats(value: unknown): LifetimeMatchStats {
   const candidate = value && typeof value === "object" ? value as Partial<LifetimeMatchStats> : {};
@@ -200,7 +189,7 @@ export function mergeAchievementCompletions(
   return merged;
 }
 
-const validRoutes = new Set<AppRoute>(["entry", "dashboard", "decks", "deck-detail", "builder", "compendium", "collection", "play", "lobby", "placement", "match", "result", "history", "profile", "settings"]);
+const validRoutes = new Set<AppRoute>(["admin", "entry", "dashboard", "decks", "deck-detail", "builder", "compendium", "collection", "play", "lobby", "placement", "match", "result", "history", "profile", "settings"]);
 const validFactions = new Set(["Pyrus", "Aquos", "Darkus", "Haos", "Ventus", "Aurelus"]);
 
 function normalizeDeck(value: unknown): DeckRecord | null {
@@ -218,6 +207,11 @@ function normalizeDeck(value: unknown): DeckRecord | null {
     bakuganIds: deck.bakuganIds.filter((id): id is string => typeof id === "string").slice(0, 3),
     coreIds: deck.coreIds.filter((id): id is string => typeof id === "string").slice(0, 6),
     cardIds: deck.cardIds.filter((id): id is string => typeof id === "string").slice(0, cardLimit),
+    printingPreferences: deck.printingPreferences && typeof deck.printingPreferences === "object" && !Array.isArray(deck.printingPreferences)
+      ? Object.fromEntries(Object.entries(deck.printingPreferences).slice(0, 120)
+        .filter(([key, value]) => (key.startsWith("card:") || key.startsWith("core:"))
+          && key.length <= 300 && typeof value === "string" && value.length <= 160))
+      : undefined,
     updatedAt,
     visibility: deck.visibility === "Public" ? "Public" : deck.visibility === "Draft" ? "Draft" : "Private",
     format,
@@ -341,7 +335,7 @@ export function normalizeSnapshot(value: unknown, fallback: UserSnapshot): UserS
       titleId: normalizeProfileTitle(candidate.profile?.titleId),
       coverId: normalizeProfileCover(candidate.profile?.coverId),
       showcaseAchievementIds: normalizeShowcaseIds(candidate.profile?.showcaseAchievementIds),
-      showcaseDeckIds: normalizeShowcaseIds(candidate.profile?.showcaseDeckIds),
+      showcaseDeckIds: normalizeDeckShowcaseIds(candidate.profile?.showcaseDeckIds),
       achievementCompletions: normalizeAchievementCompletions(
         candidate.profile?.achievementCompletions ?? fallback.profile.achievementCompletions,
       ),
@@ -357,13 +351,13 @@ export function normalizeSnapshot(value: unknown, fallback: UserSnapshot): UserS
     deletedDecks: deckState.deletedDecks,
     history: Array.isArray(candidate.history) ? candidate.history.slice(0, MAX_MATCH_RECORDS) : fallback.history,
     lifetimeStats: normalizeLifetimeMatchStats(candidate.lifetimeStats ?? fallback.lifetimeStats),
-    settings: { ...fallback.settings, ...(candidate.settings ?? {}) },
+    settings: normalizeAppSettings(candidate.settings ?? fallback.settings),
     route: validRoutes.has(candidate.route as AppRoute) ? candidate.route as AppRoute : fallback.route,
     selectedDeckId: typeof candidate.selectedDeckId === "string" ? candidate.selectedDeckId : fallback.selectedDeckId,
     builderDeck: normalizeDeck(candidate.builderDeck),
     deckQuery: typeof candidate.deckQuery === "string" ? candidate.deckQuery : "",
     compendiumQuery: typeof candidate.compendiumQuery === "string" ? candidate.compendiumQuery : "",
-    compendiumTab: ["cards", "cores", "rules", "rulings"].includes(candidate.compendiumTab ?? "") ? candidate.compendiumTab! : fallback.compendiumTab,
+    compendiumTab: ["cards", "cores", "glossary", "rules", "rulings"].includes(candidate.compendiumTab ?? "") ? candidate.compendiumTab! : fallback.compendiumTab,
     format: candidate.format === "bo3" ? "bo3" : "bo1",
     matchMode: ["solo", "online", "join"].includes(candidate.matchMode ?? "") ? candidate.matchMode! : "solo",
     joinCode: typeof candidate.joinCode === "string" ? candidate.joinCode.slice(0, 6) : "",
@@ -371,8 +365,6 @@ export function normalizeSnapshot(value: unknown, fallback: UserSnapshot): UserS
     online: Boolean(candidate.online),
     selectedCore: typeof candidate.selectedCore === "string" ? candidate.selectedCore : "",
     logFilter: typeof candidate.logFilter === "string" ? candidate.logFilter : "all",
-    replay: candidate.replay && typeof candidate.replay === "object" ? candidate.replay : null,
-    replayIndex: Number.isFinite(candidate.replayIndex) ? Math.max(0, Number(candidate.replayIndex)) : 0,
     playerId: typeof candidate.playerId === "string" && candidate.playerId ? candidate.playerId : fallback.playerId,
     completedTrainingMatchIds: normalizeCompletedTrainingMatchIds(
       candidate.completedTrainingMatchIds ?? fallback.completedTrainingMatchIds,
@@ -431,8 +423,6 @@ function retainDeviceState(snapshot: UserSnapshot, device: UserSnapshot): UserSn
     online: deviceTrainingCompletedElsewhere ? false : session.online,
     selectedCore: device.selectedCore,
     logFilter: device.logFilter,
-    replay: device.replay,
-    replayIndex: device.replayIndex,
     playerId: deviceTrainingCompletedElsewhere
       ? cloudTrainingMatch ? snapshot.playerId : ""
       : session.playerId,
@@ -441,6 +431,7 @@ function retainDeviceState(snapshot: UserSnapshot, device: UserSnapshot): UserSn
 }
 
 export function recoverableTrainingMatch(match: MatchState | null, online: boolean): MatchState | null {
+  if (!currentSession(match)) return null;
   if (
     !match
     || online
@@ -473,8 +464,6 @@ export function toCloudSnapshot(snapshot: UserSnapshot): UserSnapshot {
     online: false,
     selectedCore: "",
     logFilter: "all",
-    replay: null,
-    replayIndex: 0,
     playerId: trainingMatch ? snapshot.playerId : "",
     completedTrainingMatchIds,
   };

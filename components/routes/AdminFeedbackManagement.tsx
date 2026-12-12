@@ -1,18 +1,22 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
 
+import { LucideIcon } from "../design-system/LucideIcon";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   SUBMISSION_KIND_LABELS, SUBMISSION_STATUS_LABELS, SUBMISSION_KINDS, SUBMISSION_STATUSES,
   type SubmissionKind, type SubmissionStatus,
 } from "../../lib/submission-moderation";
 import { Surface } from "../design-system/primitives";
 import styles from "./AdminFeedbackManagement.module.css";
+import {CompendiumPagination} from "./CompendiumPagination";
 
 type Submission = {
   kind: SubmissionKind;
   id: string;
-  user_id: string;
+  user_id: string | null;
   player_name: string;
   player_email: string;
   card_id: string | null;
@@ -25,12 +29,13 @@ type Submission = {
   reviewed_at: number | null;
 };
 type SubmissionList = { submissions: Submission[]; total: number; error?: string };
-type Editor = { key: string; status: SubmissionStatus };
 const dateLabel = (stamp: number) => new Date(stamp).toLocaleString();
 
 export function AdminFeedbackManagement() {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [total, setTotal] = useState(0);
+  const [page,setPage]=useState(1);
+  const pageSize=40;
   const [loading, setLoading] = useState(true);
   const [loadingError, setLoadingError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -38,10 +43,11 @@ export function AdminFeedbackManagement() {
   const [type, setType] = useState<SubmissionKind | "all">("all");
   const [statusFilter, setStatusFilter] = useState<SubmissionStatus | "all">("all");
   const [search, setSearch] = useState("");
-  const [player, setPlayer] = useState("");
+  const [mobileDetail,setMobileDetail] = useState(false);
+  const [sort,setSort] = useState("Newest");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [editor, setEditor] = useState<Editor>({ key: "", status: "pending" });
+  const savingLock=useRef(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -50,11 +56,16 @@ export function AdminFeedbackManagement() {
     const controller = new AbortController();
     setLoading(true);
     setLoadingError("");
-    fetch("/api/admin/submissions", { cache: "no-store", signal: controller.signal })
+    const params=new URLSearchParams({q:search,kind:type,status:statusFilter,sort,page:String(page)});
+    if(fromDate)params.set("from",String(new Date(`${fromDate}T00:00:00`).getTime()));
+    if(toDate)params.set("to",String(new Date(`${toDate}T23:59:59.999`).getTime()));
+    fetch("/api/admin/submissions?"+params, { cache: "no-store", signal: controller.signal })
       .then(async (res) => {
         const result = await res.json() as SubmissionList;
         if (!res.ok) throw new Error(result.error || "Could not load submissions.");
+        if(controller.signal.aborted)return;
         setSubmissions(result.submissions);
+        if(page>Math.max(1,Math.ceil(result.total/pageSize)))setPage(Math.max(1,Math.ceil(result.total/pageSize)));
         setTotal(result.total);
       })
       .catch((error: unknown) => {
@@ -62,125 +73,69 @@ export function AdminFeedbackManagement() {
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [refresh]);
+  }, [refresh,page,search,type,statusFilter,sort,fromDate,toDate]);
 
-  const filtered = useMemo(() => {
-    const searchTerm = search.trim().toLowerCase();
-    const playerTerm = player.trim().toLowerCase();
-    const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : -Infinity;
-    const to = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : Infinity;
-    return submissions.filter((entry) => (
-      (type === "all" || entry.kind === type)
-      && (statusFilter === "all" || entry.status === statusFilter)
-      && entry.submitted_at >= from && entry.submitted_at <= to
-      && (!playerTerm || [entry.player_name, entry.player_email, entry.user_id].some((s) => s.toLowerCase().includes(playerTerm)))
-      && (!searchTerm || [entry.message, entry.card_id ?? "", entry.id].some((s) => s.toLowerCase().includes(searchTerm)))
-    ));
-  }, [submissions, type, statusFilter, fromDate, toDate, search, player]);
-
+  const filtered=submissions;
   const selected = filtered.find((entry) => `${entry.kind}:${entry.id}` === selectedKey)
     ?? filtered[0] ?? null;
   const selectedId = selected ? `${selected.kind}:${selected.id}` : "";
-  useEffect(() => {
-    setEditor({ key: selectedId, status: selected?.status ?? "pending" });
-    setSaveError("");
-    setSaveMessage("");
-  }, [selectedId, selected?.status]);
-
-  const counts = useMemo(() => ({
-    total: submissions.length,
-    pending: submissions.filter((entry) => entry.status === "pending").length,
-    inReview: submissions.filter((entry) => entry.status === "in_review").length,
-    resolved: submissions.filter((entry) => entry.status === "resolved").length,
-  }), [submissions]);
-  const unsaved = selected !== null && editor.key === selectedId
-    && editor.status !== selected.status;
-  const save = async () => {
-    if (!selected || saving || !unsaved) return;
-    setSaving(true);
-    setSaveMessage("");
-    setSaveError("");
+  const save = async (status:SubmissionStatus) => {
+    if (!selected || loading || savingLock.current || status===selected.status) return;
+    savingLock.current=true;setSaving(true);setSaveMessage("");setSaveError("");
     try {
-      const response = await fetch("/api/admin/submissions", {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          kind: selected.kind, id: selected.id, status: editor.status,
-        }),
-      });
-      const result = await response.json() as { error?: string; status?: SubmissionStatus; reviewedAt?: number };
-      if (!response.ok) throw new Error(result.error || "Could not save changes.");
-      const updated = {
-        ...selected, status: result.status ?? editor.status,
-        reviewed_at: result.reviewedAt ?? Date.now(),
-      };
-      setSubmissions((items) => items.map((item) => item.id === selected.id && item.kind === selected.kind ? updated : item));
+      const response=await fetch("/api/admin/submissions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({kind:selected.kind,id:selected.id,status,expectedStatus:selected.status})});
+      const result=await response.json() as {error?:string;status?:SubmissionStatus;reviewedAt?:number};
+      if(!response.ok)throw Error(result.error||"Could not update review status.");
+      const updated={...selected,status:result.status??status,reviewed_at:result.reviewedAt??selected.reviewed_at};
+      setSubmissions(items=>items.map(item=>item.id===selected.id&&item.kind===selected.kind?updated:item));
       setSaveMessage("Review status saved.");
-    } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Could not save changes.");
-    } finally {
-      setSaving(false);
-    }
+      setRefresh(n=>n+1);
+    }catch(error){setSaveError(error instanceof Error?error.message:"Could not update review status.");setRefresh(n=>n+1);}
+    finally{savingLock.current=false;setSaving(false);}
   };
 
   return <section className={styles.section} aria-label="Feedback and Reports administration">
-    <header className={styles.heading}>
-      <div>
-        <span>PLAYER SUBMISSIONS</span>
-        <h2>Feedback &amp; Reports</h2>
-        <p>Review issues and feature requests, including previously submitted rules questions, suggestions and bug reports.</p>
-      </div>
-      <button type="button" className={styles.refresh} onClick={() => setRefresh((n) => n + 1)}
-        disabled={loading || saving}>Refresh inbox</button>
-    </header>
-
-    <div className={styles.metrics} aria-label="Submission summary">
-      <div><strong>{counts.total}</strong><span>Loaded</span></div>
-      <div><strong>{counts.pending}</strong><span>Pending</span></div>
-      <div><strong>{counts.inReview}</strong><span>Under review</span></div>
-      <div><strong>{counts.resolved}</strong><span>Resolved</span></div>
-    </div>
-    {total > submissions.length && <p className={styles.note}>Showing the {submissions.length} most recent of {total} submissions. Older entries are not included in these filters or counts.</p>}
-    {loading && <Surface className={styles.notice} role="status">Loading player submissions…</Surface>}
-    {loadingError && <Surface className={styles.notice} role="alert">{loadingError} <button type="button" onClick={() => setRefresh((n) => n + 1)}>Retry</button></Surface>}
+    
+    {loading && <LoadingScreen variant="section" label="Loading player submissions…"/>}
+    {loadingError && <SystemState variant="section" tone="error" title="Submissions unavailable" description={loadingError} actions={<button className="bb-button bb-button--primary" type="button" onClick={()=>setRefresh(n=>n+1)}>Retry</button>}/>}
 
     <Surface className={styles.filters}>
       <label>Submission type
-        <select value={type} onChange={(e) => setType(e.target.value as SubmissionKind | "all")}>
+        <select value={type} onChange={(e) => {setType(e.target.value as SubmissionKind | "all");setPage(1);setMobileDetail(false)}}>
           <option value="all">All types</option>
           {SUBMISSION_KINDS.map((kind) => <option key={kind} value={kind}>{SUBMISSION_KIND_LABELS[kind]}</option>)}
         </select>
       </label>
       <label>Status
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as SubmissionStatus | "all")}>
+        <select value={statusFilter} onChange={(e) => {setStatusFilter(e.target.value as SubmissionStatus | "all");setPage(1);setMobileDetail(false)}}>
           <option value="all">All statuses</option>
           {SUBMISSION_STATUSES.map((status) => <option key={status} value={status}>{SUBMISSION_STATUS_LABELS[status]}</option>)}
         </select>
       </label>
-      <label>Search messages / cards
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Text or card ID…" />
+      <label>Search submissions
+        <input type="search" value={search} onChange={(e) => {setSearch(e.target.value);setPage(1);setMobileDetail(false)}} placeholder="Message, Brawler or card ID…" />
       </label>
-      <label>Player
-        <input type="search" value={player} onChange={(e) => setPlayer(e.target.value)} placeholder="Name, email or user ID…" />
-      </label>
+      <label>Sort<select value={sort} onChange={e=>{setSort(e.target.value);setPage(1);setMobileDetail(false)}}><option>Newest</option><option>Oldest</option></select></label>
       <label>From date
-        <input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} />
+        <input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => {setFromDate(e.target.value);setPage(1);setMobileDetail(false)}} />
       </label>
       <label>To date
-        <input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} />
+        <input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => {setToDate(e.target.value);setPage(1);setMobileDetail(false)}} />
       </label>
       <button type="button" className={styles.clear} onClick={() => {
-        setType("all"); setStatusFilter("all"); setSearch(""); setPlayer(""); setFromDate(""); setToDate("");
+        setPage(1);setMobileDetail(false);setType("all"); setStatusFilter("all"); setSearch(""); setFromDate(""); setToDate("");
       }}>Clear filters</button>
     </Surface>
 
-    <div className={styles.workspace}>
+    <div className={styles.workspace} data-mobile-detail={mobileDetail}>
       <Surface className={styles.inbox}>
-        <header><h3>Inbox</h3><span>{filtered.length} of {submissions.length}</span></header>
+        <header><h3>Inbox</h3><span>{total} submissions</span></header>
+        <CompendiumPagination page={page} totalPages={Math.max(1,Math.ceil(total/pageSize))} totalResults={total} pageSize={pageSize} noun="submissions" onPageChange={p=>{setPage(p);setMobileDetail(false)}}/>
         <div className={styles.entries} aria-label="Submissions list">
           {filtered.map((entry) => {
             const key = `${entry.kind}:${entry.id}`;
             return <button key={key} type="button" aria-pressed={selectedId === key}
-              className={styles.entry} onClick={() => { setSelectedKey(key); setSaveError(""); setSaveMessage(""); }}>
+              className={styles.entry} disabled={saving||loading} onClick={() => { setSelectedKey(key); setMobileDetail(true); setSaveError(""); setSaveMessage(""); }}>
               <span className={styles.entryTop}><strong>{SUBMISSION_KIND_LABELS[entry.kind]}</strong><small>{dateLabel(entry.submitted_at)}</small></span>
               <span className={styles.entryBody}>{entry.message}</span>
               <span className={styles.entryMeta}>{entry.player_name} · {SUBMISSION_STATUS_LABELS[entry.status]}{entry.card_id ? ` · ${entry.card_id}` : ""}</span>
@@ -190,6 +145,7 @@ export function AdminFeedbackManagement() {
         </div>
       </Surface>
       <Surface className={styles.detail}>
+        <button type="button" className={styles.mobileBack} onClick={()=>setMobileDetail(false)}>Back to submissions</button>
         {selected ? <>
           <div className={styles.detailHeading}>
             <div><span className={styles.typeLabel}>{SUBMISSION_KIND_LABELS[selected.kind]}</span>
@@ -197,30 +153,24 @@ export function AdminFeedbackManagement() {
             <span className={styles.currentStatus}>{SUBMISSION_STATUS_LABELS[selected.status]}</span>
           </div>
           <dl className={styles.metadata}>
-            <div><dt>Player</dt><dd><Link href={`/brawlers/${encodeURIComponent(selected.user_id)}`}>{selected.player_name}</Link> <small>{selected.player_email}</small></dd></div>
+            <div><dt>Player</dt><dd>{selected.user_id ? <><Link href={`/brawlers/${encodeURIComponent(selected.user_id)}`}>{selected.player_name}</Link></> : "Guest"}</dd></div>
             <div><dt>Submitted</dt><dd>{dateLabel(selected.submitted_at)}</dd></div>
-            <div><dt>Related card</dt><dd>{selected.card_id
-              ? <Link href={`/compendium?card=${encodeURIComponent(selected.card_id)}`}>{selected.card_id} ↗</Link>
-              : "None"}</dd></div>
+            {selected.card_id&&<div><dt>Related card</dt><dd><Link href={`/compendium?card=${encodeURIComponent(selected.card_id)}`}>{selected.card_id} <LucideIcon name="arrow-up-right" size={16}/></Link></dd></div>}
             <div><dt>Request ID</dt><dd className={styles.mono}>{selected.id}</dd></div>
             {selected.reviewed_at && <div><dt>Last reviewed</dt><dd>{dateLabel(selected.reviewed_at)}</dd></div>}
-            {selected.source_url && <div><dt>Page</dt><dd className={styles.source}>{selected.source_url}</dd></div>}
+            {selected.source_url && <div><dt>Page (historical)</dt><dd className={styles.source}>{selected.source_url}</dd></div>}
           </dl>
           <h4>Player message</h4>
           <p className={styles.message}>{selected.message}</p>
           <label className={styles.editorField}>Review status
-            <select value={editor.key === selectedId ? editor.status : selected.status}
-              disabled={saving} onChange={(e) => setEditor((v) => ({ ...v, status: e.target.value as SubmissionStatus }))}>
+            <select value={selected.status}
+              disabled={saving||loading} onChange={(e) => void save(e.target.value as SubmissionStatus)}>
               {SUBMISSION_STATUSES.map((status) => <option key={status} value={status}>{SUBMISSION_STATUS_LABELS[status]}</option>)}
             </select>
           </label>
           {saveError && <p className={styles.error} role="alert">{saveError}</p>}
           {saveMessage && <p className={styles.saved} role="status">{saveMessage}</p>}
-          <div className={styles.actions}>
-            <button type="button" disabled={!unsaved || saving}
-              onClick={() => void save()}>{saving ? "Saving…" : "Save review"}</button>
-            <button type="button" disabled={!unsaved || saving} onClick={() => setEditor({ key: selectedId, status: selected.status })}>Discard edits</button>
-          </div>
+          {saving&&<p role="status">Saving review status…</p>}
         </> : <div className={styles.emptyDetail}>Select a submission to review its details and status.</div>}
       </Surface>
     </div>

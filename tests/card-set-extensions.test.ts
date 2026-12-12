@@ -105,3 +105,16 @@ test("Evo identities prefer the matching card set and faction", () => {
   assert.equal(fallback?.faction, crossSetEvo.faction);
   assert.equal(fallback?.displayName, "Lupitheon Ultra");
 });
+
+test("pending scans use the existing placeholder for both display sizes", () => {
+  for (const id of ["av-233", "sv-209a", "sv-209b"]) {
+    const card = CARDS.find(candidate => candidate.catalogId === id);
+    assert.ok(card);
+    assert.equal(card.hasProvidedScan, false);
+    assert.match(card.source ?? "", /scan pending/);
+    for (const size of ["full", "thumbnail"] as const) {
+      assert.equal(cardArtSource(card, size), "/assets/cards/card-missing.svg");
+      assert.ok(repositoryAssetExists(cardArtSource(card, size)));
+    }
+  }
+});

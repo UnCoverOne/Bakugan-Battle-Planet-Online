@@ -1,11 +1,7 @@
 import { normalizeMatchState, type MatchState } from "../../../lib/game";
 import { getRequestExecutionContext } from "vinext/shims/request-context";
-import { canonicalSelectionForFormat, makeCanonicalPlayer, makeCanonicalPlayerWithRestrictions, type CanonicalPlayerSelection } from "../../../lib/data";
-import { lobbyConfig, requiredDeckFormat, tagLobbyPlayerDeck } from "../../../lib/lobby-config";
-import { getSessionUser } from "../../../lib/account-server";
-import { initializeRankedLobby, joinRankedLobby, rankedSeries, rankedSeriesScore } from "../../../lib/ranked-lobby";
-import { getActiveRankedRuleset, settleRankedSeries } from "../../../lib/ranked-server";
-import { applyDatabaseCardOverrides } from "../../../lib/administration-server";
+import { rankedSeries } from "../../../lib/ranked-lobby";
+import { settleCompletedRankedState, persistRankedSettlementSnapshot } from "../../../lib/ranked-match-settlement";
 import {
   apiActionToCommand,
   canonicalJson,
@@ -13,10 +9,8 @@ import {
   engineDiagnosticContext,
   ensureEngineEventStore,
   findCommandReceipt,
-  initializeMatch,
   loadPersistedCommand,
   normalizeEngineState,
-  persistInitialMatch,
   persistTransition,
   projectEventStreamsForPlayer,
   projectEventsForPlayer,
@@ -29,15 +23,15 @@ import {
   type CommandEnvelope,
   type EngineBackedMatchState,
 } from "../../../lib/engine";
+import { resolveLobbyIdentities } from "../../../lib/lobby-identity-server";
+import { managedIdentityOwnsSeat } from "../../../lib/lobby-series-access";
+import { managedSeriesForCode, hydrateManagedPresence } from "../../../lib/lobby-series-access";
 import { isInternalMatchRequest } from "../../../lib/internal-request";
 import { ensureMatchSessionSchema } from "../../../lib/match-session-schema";
 import {
   authenticateMatchSeat,
-  digestMatchCapability,
-  newMatchControllerId,
-  secureMatchCapability,
 } from "../../../lib/match-seat-auth";
-import { archiveCompletedMatch, associateMatchSeatAccount } from "../../../lib/replay-archive-server";
+import { archiveCompletedMatch } from "../../../lib/replay-archive-server";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
 import {
   AuthorizationError,
@@ -56,9 +50,6 @@ type Body = {
   code?: string;
   playerId?: string;
   expectedVersion?: number;
-  format?: "bo1" | "bo3";
-  selection?: CanonicalPlayerSelection;
-  rankedDecks?: CanonicalPlayerSelection[];
   payload?: Record<string, unknown>;
 };
 
@@ -173,18 +164,18 @@ async function publishMatchState(state: MatchState) {
 const encoder = new TextEncoder();
 const COMMAND_ID_HEADER = "x-command-id";
 const ACTIONS = new Set([
-  "create", "join", "get", "ready", "lobby-ready", "start-match", "lobby-settings", "lobby-deck",
+  "get", "ready", "lobby-ready", "start-match",
   "ranked-ban", "ranked-select",
   "begin-placement", "place", "draw", "energize", "tap-energy", "select", "target", "roll", "reroll",
   "prepare-play", "play", "choice", "cancel-choice", "order-triggers", "pass", "complete-coin-flip", "flip-damage", "damage",
-  "hand-limit", "chat", "concede", "next-turn", "ack-game-result", "undo",
+  "hand-limit", "concede", "next-turn", "ack-game-result", "undo",
 ]);
 
 function parseBody(value: unknown): Body {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ValidationError("A JSON object is required.");
   const body = value as Record<string, unknown>;
   if (typeof body.action !== "string" || !ACTIONS.has(body.action)) throw new ValidationError("A valid action is required.");
-  if (body.action !== "create" && body.code != null && (typeof body.code !== "string" || !/^[A-Z2-9]{6}$/i.test(body.code))) {
+  if (body.code != null && (typeof body.code !== "string" || !/^[A-Z2-9]{6}$/i.test(body.code))) {
     throw new ValidationError("Room code is invalid.");
   }
   if (body.playerId != null && typeof body.playerId !== "string") throw new ValidationError("Player ID is invalid.");
@@ -197,40 +188,9 @@ function parseBody(value: unknown): Body {
   if (body.payload != null && (typeof body.payload !== "object" || Array.isArray(body.payload))) {
     throw new ValidationError("Action payload is invalid.");
   }
-  if (body.rankedDecks != null && (!Array.isArray(body.rankedDecks) || body.rankedDecks.length !== 3)) {
-    throw new ValidationError("Ranked requires exactly three deck submissions.");
-  }
   return body as Body;
 }
 
-async function settleCompletedRankedState(database: D1Database, state: EngineBackedMatchState) {
-  const ranked = rankedSeries(state);
-  if (!ranked || ranked.settlement || state.phase !== "result" || Math.max(...Object.values(state.series)) < 2) return false;
-  const winnerId = state.winner;
-  const winner = winnerId ? ranked.players[winnerId] : undefined;
-  const loserEntry = Object.entries(ranked.players).find(([playerId]) => playerId !== winnerId);
-  if (!winner || !loserEntry) throw new ServiceUnavailableError("Ranked BP could not be settled.");
-  ranked.stage = "complete";
-  ranked.settlement = await settleRankedSeries(database, {
-    seriesId: state.id,
-    rulesetVersion: ranked.rulesetVersion,
-    playerOneUserId: Object.values(ranked.players)[0].userId,
-    playerTwoUserId: Object.values(ranked.players)[1].userId,
-    winnerUserId: winner.userId,
-    loserUserId: loserEntry[1].userId,
-    score: rankedSeriesScore(state),
-  });
-  return true;
-}
-
-async function persistRankedSettlementSnapshot(database: D1Database, state: EngineBackedMatchState) {
-  const result = await database.prepare(`UPDATE matches SET state_json = ?, updated_at = ?
-    WHERE code = ? AND CAST(json_extract(state_json, '$.version') AS INTEGER) = ?`)
-    .bind(JSON.stringify(state), Date.now(), state.code, state.version).run();
-  if (Number(result.meta?.changes ?? 0) !== 1) {
-    throw new ConflictError("The completed Ranked result changed while BP was being settled.");
-  }
-}
 
 function secureToken(bytes = 24) {
   const data = new Uint8Array(bytes);
@@ -243,21 +203,12 @@ async function digest(value: string) {
   return Array.from(new Uint8Array(bytes), (item) => item.toString(16).padStart(2, "0")).join("");
 }
 
-function roomCode() {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = new Uint8Array(6);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (value) => alphabet[value % alphabet.length]).join("");
-}
-
 async function commandIdentity(request: Request, body: Body, code: string, playerId: string, expectedVersion: number) {
   const requestHash = await digest(canonicalJson({
     code,
     playerId,
     expectedVersion,
     action: body.action,
-    format: body.format,
-    selection: body.selection,
     payload: body.payload ?? {},
   }));
   const supplied = body.commandId ?? request.headers.get(COMMAND_ID_HEADER);
@@ -268,7 +219,11 @@ async function commandIdentity(request: Request, body: Body, code: string, playe
 
 async function authenticateSeat(request: Request, code: string, playerId: string) {
   const database = await getDatabase();
-  return Boolean(await authenticateMatchSeat(database, request, code, playerId));
+  const seat=await authenticateMatchSeat(database,request,code,playerId);
+  if (!seat) return false;
+  const identities = await resolveLobbyIdentities(database, request);
+  return Boolean(identities.primary && await managedIdentityOwnsSeat(database,code,playerId,identities.primary));
+
 }
 
 async function load(code: string): Promise<MatchRecord | null> {
@@ -291,6 +246,7 @@ async function touchPresence(code: string, playerId: string, now = Date.now()) {
 
 async function hydratePresence(state: MatchState) {
   const database = await getDatabase();
+  if (await hydrateManagedPresence(database, state)) return state;
   await database.batch(state.players.map((player) => database.prepare(
     "INSERT OR IGNORE INTO match_presence (code, player_id, last_seen, connected) VALUES (?, ?, ?, ?)",
   ).bind(state.code, player.id, player.lastSeen, player.connected ? 1 : 0)));
@@ -414,107 +370,19 @@ export async function POST(request: Request) {
     }
     const body = parseBody(parsed);
     action = body.action;
-    const clientKey = requestClientKey(request);
-    await enforceD1RateLimit(await getDatabase(), `${clientKey}:${body.action === "chat" ? "chat" : "game"}`, body.action === "chat" ? 30 : 180, 60_000);
-    if (body.action === "create" || body.action === "join" || body.action === "lobby-deck") await applyDatabaseCardOverrides(await getDatabase());
-
-    if (body.action === "create") {
-      if (!body.selection || !body.format) throw new ValidationError("Missing canonical match setup.");
-      const database = await getDatabase();
-      const requestedRanked = body.payload?.lobbyMode === "ranked";
-      const account = await getSessionUser(request);
-      if (requestedRanked && !account) throw new AuthorizationError("Sign in to create a Ranked lobby.");
-      if (requestedRanked && body.format !== "bo3") throw new ValidationError("Ranked is locked to Best of Three.");
-      if (requestedRanked && body.rankedDecks?.[0]?.deck.id !== body.selection.deck.id) throw new ValidationError("The active Ranked deck must be one of the submitted decks.");
-      const ruleset = requestedRanked ? await getActiveRankedRuleset(database) : null;
-      const submittedSelection = requestedRanked ? { ...body.selection, name: account!.displayName } : body.selection;
-      const effectiveSelection = canonicalSelectionForFormat(submittedSelection, requestedRanked ? "competitive" : "standard");
-      const player = tagLobbyPlayerDeck(
-        requestedRanked
-          ? makeCanonicalPlayerWithRestrictions(effectiveSelection, ruleset!.restrictions, ruleset!.deckSize)
-          : makeCanonicalPlayer(effectiveSelection),
-        effectiveSelection.deck,
-      );
-      const issuedAt = Date.now();
-      const identity = await commandIdentity(request, body, "NEW", player.id, 0);
-      const baseSeed = secureToken(32);
-      const capability = secureMatchCapability();
-      const capabilityHash = await digestMatchCapability(capability);
-      const controllerId = newMatchControllerId();
-      let code = "";
-      let result: ReturnType<typeof initializeMatch> | null = null;
-      for (let attempt = 0; attempt < 12; attempt += 1) {
-        code = roomCode();
-        result = initializeMatch(code, body.format, [player], {
-          commandId: identity.commandId,
-          actorId: player.id,
-          issuedAt,
-          randomSeed: `${baseSeed}:${code}`,
-          requestHash: identity.requestHash,
-        });
-        if (requestedRanked) {
-          const rankedLobby = initializeRankedLobby(
-            result.state,
-            player.id,
-            account!.id,
-            account!.displayName,
-            body.rankedDecks ?? [],
-            ruleset!.version,
-            ruleset!.restrictions,
-            ruleset!.deckSize,
-          ) as EngineBackedMatchState;
-          result.state = rankedLobby;
-        }
-        if (!result.receipt) throw new ServiceUnavailableError("The match could not be created.", "Match initialization did not produce a command receipt.");
-        if (await persistInitialMatch(database, result.state, result.events, result.receipt, {
-          playerId: player.id,
-          capabilityHash,
-          controllerId,
-          createdAt: issuedAt,
-        })) break;
-        result = null;
-      }
-      if (!result) throw new ServiceUnavailableError("A unique room code could not be allocated.");
-      await associateMatchSeatAccount(database, code, player.id, account?.id, issuedAt);
-      await touchPresence(code, player.id, issuedAt);
-      if (!coordinated) await publishMatchState(result.state);
-      console.info(JSON.stringify({ event: "match_created", correlationId, commandId: identity.commandId, code, playerId: player.id, version: result.state.version }));
-      await recordObservationSafely(transitionObservation(result.state, result.state, {
-        commandId: identity.commandId,
-        gameId: result.state.id,
-        actorId: player.id,
-        expectedVersion: 0,
-        issuedAt,
-        randomSeed: `${baseSeed}:${code}`,
-        requestHash: identity.requestHash,
-        command: { type: "CHAT", message: "" },
-      }, result.events, 0, correlationId));
-      return json({
-        ...eventResponse(null, result.state, result.events, player.id),
-        commandId: identity.commandId,
-        duplicate: false,
-        previousVersion: 0,
-        capability,
-        capabilityVersion: 1,
-        controllerId,
-        correlationId,
-      });
-    }
-
+    await enforceD1RateLimit(await getDatabase(), `${requestClientKey(request)}:game`, 180, 60_000);
     if (!body.code) throw new ValidationError("Room code required.");
     const code = body.code.toUpperCase();
+    const managed = await managedSeriesForCode(await getDatabase(), code);
+    if (!managed) throw new ConflictError("Open Play to recover your lobby.");
     let record = await load(code);
     if (!record) return json({ error: "Match room not found.", code: "VALIDATION_ERROR", correlationId }, 404);
 
-    if (body.action !== "join") {
-      if (!body.playerId || !record.state.players.some((player) => player.id === body.playerId)) {
-        throw new AuthorizationError("Unknown player.");
-      }
-      if (!await authenticateSeat(request, code, body.playerId)) throw new AuthorizationError("Invalid match seat capability.");
-      const account = await getSessionUser(request);
-      await associateMatchSeatAccount(await getDatabase(), code, body.playerId, account?.id, Date.now());
-      await touchPresence(code, body.playerId);
+    if (!body.playerId || !record.state.players.some((player) => player.id === body.playerId)) {
+      throw new AuthorizationError("Unknown player.");
     }
+    if (!await authenticateSeat(request, code, body.playerId)) throw new AuthorizationError("Invalid match seat capability.");
+    await touchPresence(code, body.playerId);
     await hydratePresence(record.state);
 
     const deadlineResult = await applyExpiredDeadline(record.state, record.previous, coordinated);
@@ -541,112 +409,6 @@ export async function POST(request: Request) {
       });
     }
 
-    if (body.action === "join") {
-      if (!body.selection) throw new ValidationError("Canonical player selection required.");
-      if (body.format && body.format !== state.format) {
-        throw new ValidationError(`This lobby uses ${state.format === "bo3" ? "Best of Three" : "Best of One"}. Select the matching structure before joining.`);
-      }
-      const ranked = rankedSeries(state);
-      const account = await getSessionUser(request);
-      if (ranked && !account) throw new AuthorizationError("Sign in to join a Ranked lobby.");
-      if (ranked && body.format !== "bo3") throw new ValidationError("Ranked is locked to Best of Three.");
-      if (ranked && body.rankedDecks?.[0]?.deck.id !== body.selection.deck.id) throw new ValidationError("The active Ranked deck must be one of the submitted decks.");
-      if (!ranked && body.rankedDecks) throw new ValidationError("This is not a Ranked lobby.");
-      const submittedSelection = ranked ? { ...body.selection, name: account!.displayName } : body.selection;
-      const requiredFormat = requiredDeckFormat(lobbyConfig(state).rulesFormat);
-      const effectiveSelection = canonicalSelectionForFormat(submittedSelection, requiredFormat);
-      const player = tagLobbyPlayerDeck(
-        ranked ? makeCanonicalPlayerWithRestrictions(effectiveSelection, ranked.restrictions, ranked.deckSize ?? 50) : makeCanonicalPlayer(effectiveSelection),
-        effectiveSelection.deck,
-      );
-      if (account) {
-        const occupied = await (await getDatabase()).prepare(
-          "SELECT player_id FROM match_seat_accounts WHERE code = ? AND user_id = ? LIMIT 1",
-        ).bind(code, account.id).first<{ player_id: string }>();
-        if (occupied && occupied.player_id !== player.id) {
-          throw new ConflictError("Your account already occupies a seat in this room. Resume that seat instead.");
-        }
-      }
-      if (state.players.some((candidate) => candidate.id === player.id)) {
-        if (!await authenticateSeat(request, code, player.id)) {
-          throw new AuthorizationError("A valid seat capability is required to reconnect.");
-        }
-        await associateMatchSeatAccount(await getDatabase(), code, player.id, account?.id, Date.now());
-        return json({
-          accepted: true,
-          snapshot: true,
-          reconnect: true,
-          newVersion: state.version,
-          versions: versionProfile(state),
-          state: projectMatchForPlayer(state, player.id),
-          publicEvents: [],
-          privateEvents: [],
-          statePatch: [],
-          correlationId,
-        });
-      }
-      if (state.players.length >= 2) throw new ConflictError("Room is full.");
-
-      const expectedVersion = body.expectedVersion ?? state.version;
-      const identity = await commandIdentity(request, body, code, player.id, expectedVersion);
-      const database = await getDatabase();
-      const duplicate = await duplicateCommandResponse(database, state, player.id, identity.commandId, identity.requestHash, correlationId);
-      if (duplicate) return duplicate;
-      if (expectedVersion !== state.version) return latestConflict(code, player.id, correlationId);
-
-      const envelope: CommandEnvelope = {
-        commandId: identity.commandId,
-        gameId: state.id,
-        actorId: player.id,
-        expectedVersion,
-        issuedAt: Date.now(),
-        randomSeed: secureToken(32),
-        requestHash: identity.requestHash,
-        command: { type: "JOIN_PLAYER", player },
-      };
-      diagnosticEnvelope = envelope;
-      const result = reduceMatch(state, envelope);
-      if (!result.receipt) throw new ServiceUnavailableError("The player could not join the room.", "Join did not produce a command receipt.");
-      if (ranked) {
-        const rankedLobby = joinRankedLobby(
-          result.state,
-          player.id,
-          account!.id,
-          account!.displayName,
-          body.rankedDecks ?? [],
-          ranked.restrictions,
-        ) as EngineBackedMatchState;
-        result.state = rankedLobby;
-      }
-      const capability = secureMatchCapability();
-      const controllerId = newMatchControllerId();
-      const saved = await persistTransition(database, {
-        code,
-        next: result.state,
-        previous: state,
-        expectedVersion,
-        events: result.events,
-        receipt: result.receipt,
-        seat: { playerId: player.id, capabilityHash: await digestMatchCapability(capability), controllerId, createdAt: envelope.issuedAt },
-      });
-      if (!saved) return latestConflict(code, player.id, correlationId);
-      await associateMatchSeatAccount(database, code, player.id, account?.id, envelope.issuedAt);
-      await touchPresence(code, player.id, envelope.issuedAt);
-      if (!coordinated) await publishMatchState(result.state);
-      await recordObservationSafely(transitionObservation(state, result.state, envelope, result.events, 0, correlationId));
-      return json({
-        ...eventResponse(state, result.state, result.events, player.id),
-        commandId: identity.commandId,
-        duplicate: false,
-        previousVersion: expectedVersion,
-        capability,
-        capabilityVersion: 1,
-        controllerId,
-        correlationId,
-      });
-    }
-
-    if (!body.playerId) throw new AuthorizationError("Unknown player.");
     const expectedVersion = body.expectedVersion ?? state.version;
     const identity = await commandIdentity(request, body, code, body.playerId, expectedVersion);
     const database = await getDatabase();
@@ -655,15 +417,6 @@ export async function POST(request: Request) {
     if (expectedVersion !== state.version) return latestConflict(code, body.playerId, correlationId);
 
     let payload = body.payload ?? {};
-    if (body.action === "lobby-deck") {
-      if (rankedSeries(state)) throw new ValidationError("Ranked deck changes use the locked series selection.");
-      if (!body.selection) throw new ValidationError("Canonical player selection required.");
-      const requiredFormat = requiredDeckFormat(lobbyConfig(state).rulesFormat);
-      const effectiveSelection = canonicalSelectionForFormat(body.selection, requiredFormat);
-      const replacement = tagLobbyPlayerDeck(makeCanonicalPlayer(effectiveSelection), effectiveSelection.deck);
-      if (replacement.id !== body.playerId) throw new AuthorizationError("A player can only change their own lobby deck.");
-      payload = { ...payload, player: replacement };
-    }
     if ((body.action === "ranked-ban" || body.action === "ranked-select") && !rankedSeries(state)) {
       throw new ValidationError("This action is only available in Ranked lobbies.");
     }
@@ -688,7 +441,7 @@ export async function POST(request: Request) {
     if (!result.changed || !result.receipt) {
       throw new ServiceUnavailableError("The match command could not be completed.", "The command did not produce a persistent transition.");
     }
-    const previous = body.action === "chat" ? record.previous : before;
+    const previous = before;
     if (!await persistTransition(database, {
       code,
       next: result.state,

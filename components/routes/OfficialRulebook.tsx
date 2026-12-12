@@ -1,130 +1,257 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { OFFICIAL_RULEBOOK, type OfficialRuleNode } from "../../lib/official-rulebook";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { GLOSSARY_TERMS } from "../../lib/glossary";
+import {
+  RULEBOOK_IDS, ruleAnchor, ruleLinkUrl, selectRulebook, type VisibleRule,
+} from "../../lib/rulebook-reader";
+import { copyText } from "../application/ui";
 import styles from "./OfficialRulebook.module.css";
-import { ReferenceContentsDrawer } from "./ReferenceContentsDrawer";
+import { CompendiumSidebar } from "./CompendiumSidebar";
+import { ContentsNavigation } from "./ContentsNavigation";
 
-type IndexedRule = { id: string; label: string; text: string; chapter: number; depth: number };
-const indexed: IndexedRule[] = [];
-const walk = (nodes: OfficialRuleNode[], prefix = "", chapter = 0) => {
-  nodes.forEach((node, i) => {
-    const id = prefix ? `${prefix}.${i + 1}` : String(i + 1);
-    indexed.push({ id, label: node.text, text: node.text, chapter: chapter || i + 1, depth: id.split(".").length });
-    walk(node.children, id, chapter || i + 1);
-  });
-};
-walk(OFFICIAL_RULEBOOK);
-const byId = new Map(indexed.map((rule) => [rule.id, rule]));
-const termRules = indexed
-  .filter((rule) => rule.depth === 2 && rule.label !== "General" && rule.label.length >= 4)
-  .sort((a, b) => b.label.length - a.label.length);
-const excludedTerms = new Set(["name", "art", "text", "cards", "general", "type line", "legal text", "collection number", "set indicator", "hero id", "evo id", "card types", "numbers"]);
-const terms = [...new Map(termRules.filter((rule) => !excludedTerms.has(rule.label.toLowerCase())).map((rule) => [rule.label.toLowerCase(), rule])).values()];
-const aliases = new Map([["faction", "1.6"], ["bakucore", "1.12"], ["bakugan", "1.11"], ["priority", "1.14"], ["energy", "1.7"], ["damage", "1.16"], ["reroll", "1.18"]]);
-const termPattern = new RegExp("\\b(" + [...aliases.keys(), ...terms.map((term) => term.label.replace(/[^a-z0-9 -]/gi, ""))].join("|") + ")\\b", "gi");
-function linkedText(text: string, currentId: string, onTerm: (rule: IndexedRule) => void) {
-  const references = /\b(?:see )?(?:rule|section)\s+(\d+(?:\.\d+)*)(?:\.)?/gi;
-  const chunks: React.ReactNode[] = [];
-  let pos = 0, match: RegExpExecArray | null;
-  const linkTerms = (fragment: string, key: string) => {
-    const pattern = new RegExp(termPattern.source, "gi");
-    let start = 0, found: RegExpExecArray | null;
-    while ((found = pattern.exec(fragment))) {
-      if (found.index > start) chunks.push(fragment.slice(start, found.index));
-      const term = byId.get(aliases.get(found[0].toLowerCase()) ?? "") || terms.find((candidate) => candidate.label.toLowerCase() === found![0].toLowerCase());
-      if (term && term.id !== currentId) chunks.push(<button type="button" key={key + found.index} className={styles.term} onClick={() => onTerm(term)} title={`Explain ${term.label}`}>{found[0]}</button>);
-      else chunks.push(found[0]);
+// Link only unambiguous reference vocabulary, not ordinary words such as "text".
+// Keep official wording intact and link just the first use of a term in each rule.
+const ordinaryWords = new Set(["art", "text", "name", "cards", "numbers", "symbols", "open", "stop"]);
+const glossaryTargets = new Map(
+  GLOSSARY_TERMS.filter(term => !ordinaryWords.has(term.title.toLowerCase()))
+    .map(term => [term.title.toLowerCase(), term] as const),
+);
+for (const [alias, title] of [
+  ["BPower", "B-Power"],
+  ["BakuCores", "BakuCore"],
+  ["Factions", "Faction"],
+  ["Character Cards", "Character Card"],
+  ["Evo Cards", "Evo"],
+  ["Hero Cards", "Hero"],
+  ["Flip Cards", "Flip"],
+  ["Action Card", "Action Cards"],
+] as const) {
+  const term = GLOSSARY_TERMS.find(entry => entry.title === title);
+  if (term) glossaryTargets.set(alias.toLowerCase(), term);
+}
+const escapePattern = (word: string) => word.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
+const termsPattern = new RegExp(
+  "\\b(?:" + [...glossaryTargets.keys()].sort((a, b) => b.length - a.length)
+    .map(escapePattern).join("|") + ")\\b", "gi",
+);
+const referencePattern = /\b(?:see\s+)?(?:rule|section)\s+(\d+(?:\.\d+)*)/gi;
+
+function highlightText(text: string, search: string, key: string): ReactNode {
+  const needle = search.trim().toLowerCase();
+  if (!needle || !text.toLowerCase().includes(needle)) return text;
+  const parts: ReactNode[] = [];
+  const lowered = text.toLowerCase();
+  let start = 0;
+  let index: number;
+  while ((index = lowered.indexOf(needle, start)) !== -1) {
+    if (index > start) parts.push(text.slice(start, index));
+    parts.push(<mark className={styles.highlight} key={key + "-" + index}>
+      {text.slice(index, index + needle.length)}
+    </mark>);
+    start = index + needle.length;
+  }
+  if (start < text.length) parts.push(text.slice(start));
+  return parts;
+}
+
+function inlineReferences(text: string, search: string): ReactNode[] {
+  const chunks: ReactNode[] = [];
+  const linkedTerms = new Set<string>();
+
+  const addTerms = (fragment: string, prefix: string) => {
+    let start = 0;
+    const pattern = new RegExp(termsPattern.source, "gi");
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(fragment))) {
+      if (match.index > start) chunks.push(highlightText(fragment.slice(start, match.index), search, prefix + "-plain-" + start));
+      const term = glossaryTargets.get(match[0].toLowerCase());
+      if (term && !linkedTerms.has(term.key)) {
+        linkedTerms.add(term.key);
+        chunks.push(<a key={prefix + "-term-" + match.index}
+          className={styles.termLink} href={"/compendium/glossary#glossary-" + term.key}
+          title={"Glossary: " + term.title}>
+          {highlightText(match[0], search, prefix + "-term-" + match.index)}
+        </a>);
+      } else {
+        chunks.push(highlightText(match[0], search, prefix + "-word-" + match.index));
+      }
       start = pattern.lastIndex;
     }
-    chunks.push(fragment.slice(start));
+    if (start < fragment.length) chunks.push(highlightText(fragment.slice(start), search, prefix + "-tail-" + start));
   };
+
+  let start = 0;
+  const references = new RegExp(referencePattern.source, "gi");
+  let match: RegExpExecArray | null;
   while ((match = references.exec(text))) {
-    linkTerms(text.slice(pos, match.index), String(pos));
-    const target = byId.get(match[1]);
-    if (target) chunks.push(<a key={match.index} href={target.depth === 1 ? `#chapter-${target.id}` : target.depth === 2 ? `#section-${target.id}` : `#rule-${target.id}`} className={styles.crossref}>{match[0]}</a>);
-    else chunks.push(match[0]);
-    pos = references.lastIndex;
+    addTerms(text.slice(start, match.index), "pre-" + start);
+    if (RULEBOOK_IDS.has(match[1])) {
+      chunks.push(<a key={"reference-" + match.index} className={styles.crossref}
+        href={ruleAnchor(match[1])}>
+        {highlightText(match[0], search, "reference-" + match.index)}
+      </a>);
+    } else {
+      chunks.push(highlightText(match[0], search, "missing-" + match.index));
+    }
+    start = references.lastIndex;
   }
-  linkTerms(text.slice(pos), String(pos));
+  addTerms(text.slice(start), "end-" + start);
   return chunks;
 }
-function RuleParagraph({ node, id, depth, onTerm, filter }: { node: OfficialRuleNode; id: string; depth: number; onTerm: (rule: IndexedRule) => void; filter: string }) {
-  const hit = !filter || node.text.toLowerCase().includes(filter) || node.children.some((child) => matches(child, filter));
-  if (!hit) return null;
-  const content = <><span className={styles.number}>{id}</span><span>{linkedText(node.text, id, onTerm)}</span></>;
-  return <li id={`rule-${id}`} className={styles.rule} data-depth={depth}>
-    {node.children.length ? <details open={Boolean(filter) || depth < 4} className={styles.nested}><summary>{content}</summary><ol>{node.children.map((child, i) => <RuleParagraph key={i} node={child} id={`${id}.${i + 1}`} depth={depth + 1} onTerm={onTerm} filter={filter} />)}</ol></details> : <div className={styles.ruleCopy}>{content}</div>}
+
+type CopyLinkKind = "rule" | "section" | "chapter";
+type CopyLinkHandler = (id: string, kind: CopyLinkKind) => void;
+
+// A number copies its permalink; references inside rule text still navigate.
+function CopyAnchor({ id, kind, className, onCopy, children }: {
+  id: string;
+  kind: CopyLinkKind;
+  className: string;
+  onCopy: CopyLinkHandler;
+  children: ReactNode;
+}) {
+  return <button type="button" className={className}
+    onClick={() => onCopy(id, kind)}
+    aria-label={`Copy link to ${kind} ${id}`} title={`Copy link to ${kind} ${id}`}>
+    {children}
+  </button>;
+}
+
+function RuleParagraph({ rule, query, onCopy }: {
+  rule: VisibleRule;
+  query: string;
+  onCopy: CopyLinkHandler;
+}) {
+  const depth = rule.id.split(".").length;
+  return <li className={styles.rule} id={"rule-" + rule.id} data-depth={depth}>
+    <div className={styles.ruleLine}>
+      <CopyAnchor className={styles.number} id={rule.id} kind="rule" onCopy={onCopy}>
+        {rule.id}
+      </CopyAnchor>
+      <div className={styles.ruleText}>{inlineReferences(rule.text, query)}</div>
+    </div>
+    {rule.children.length > 0 && <ol className={styles.subrules}>
+      {rule.children.map(child => <RuleParagraph key={child.id} rule={child} query={query} onCopy={onCopy} />)}
+    </ol>}
   </li>;
 }
-function matches(node: OfficialRuleNode, query: string): boolean {
-  return node.text.toLowerCase().includes(query) || node.children.some((child) => matches(child, query));
-}
-export function OfficialRulebook({ query = "" }: { query?: string }) {
-  const [term, setTerm] = useState<IndexedRule | null>(null);
-  useEffect(() => {
-    const reveal = () => {
-      const match = window.location.hash.match(/^#rule-(\d+(?:\.\d+)*)$/);
-      if (!match) return;
-      const id = match[1];
-      document.querySelectorAll(`[id^="rule-"] details`).forEach((element) => {
-        const owner = element.closest("[id]");
-        if (owner && id.startsWith(owner.id.replace("rule-", "") + ".")) (element as HTMLDetailsElement).open = true;
-      });
-    };
-    reveal();
-    window.addEventListener("hashchange", reveal);
-    return () => window.removeEventListener("hashchange", reveal);
+
+export function OfficialRulebook({ query = "", sidebarOpen, desktopSidebarVisible, onSidebarClose }: {
+  query?: string;
+  sidebarOpen: boolean;
+  desktopSidebarVisible: boolean;
+  onSidebarClose: () => void;
+}) {
+  const [anchor, setAnchor] = useState("");
+  const [copyMessage, setCopyMessage] = useState("");
+  const copyMessageTimeout = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (copyMessageTimeout.current !== null) window.clearTimeout(copyMessageTimeout.current);
   }, []);
-  const filter = query.trim().toLowerCase();
-  const hits = useMemo(() => indexed.filter((rule) => rule.depth >= 3 && rule.text.toLowerCase().includes(filter)).length, [filter]);
-  useEffect(() => {
-    if (!term) return;
-    const dismiss = (event: KeyboardEvent) => { if (event.key === "Escape") setTerm(null); };
-    window.addEventListener("keydown", dismiss);
-    return () => window.removeEventListener("keydown", dismiss);
-  }, [term]);
-  const jumpTo = (id: string) => {
-    setTerm(null);
-    // Nested rules may be collapsed; reveal ancestors before scrolling.
-    document.querySelectorAll(`[id^="rule-"] details`).forEach((element) => {
-      const owner = element.closest("[id]");
-      if (owner && id.startsWith(owner.id.replace("rule-", "") + ".")) (element as HTMLDetailsElement).open = true;
-    });
-    window.location.hash = id.split(".").length === 2 ? `section-${id}` : `rule-${id}`;
+
+  const showCopyMessage = (message: string) => {
+    if (copyMessageTimeout.current !== null) window.clearTimeout(copyMessageTimeout.current);
+    setCopyMessage(message);
+    copyMessageTimeout.current = window.setTimeout(() => {
+      setCopyMessage("");
+      copyMessageTimeout.current = null;
+    }, 2200);
   };
-  return <div className={styles.reader} data-rulebook-reader>
-    <ReferenceContentsDrawer className={styles.contents} label="Rulebook contents">
-      <h2>Contents</h2>
-      {OFFICIAL_RULEBOOK.map((chapter, i) => <details key={i} open={i === 0 || Boolean(filter)}><summary><a href={`#chapter-${i + 1}`}>{i + 1}. {chapter.text}</a></summary><div className={styles.sectionLinks}>{chapter.children.map((section, j) => <a key={j} href={`#section-${i + 1}.${j + 1}`}>{i + 1}.{j + 1} {section.text}</a>)}</div></details>)}
-      <a href="#rulebook-errata">Errata</a>
-    </ReferenceContentsDrawer>
+
+  const handleCopy: CopyLinkHandler = async (id, kind) => {
+    try {
+      await copyText(ruleLinkUrl(window.location.href, id));
+      showCopyMessage(kind[0].toUpperCase() + kind.slice(1) + " link copied");
+    } catch {
+      showCopyMessage("Unable to copy link");
+    }
+  };
+
+  useEffect(() => {
+    const readHash = () => setAnchor(window.location.hash.slice(1));
+    readHash();
+    window.addEventListener("hashchange", readHash);
+    window.addEventListener("popstate", readHash);
+    return () => {
+      window.removeEventListener("hashchange", readHash);
+      window.removeEventListener("popstate", readHash);
+    };
+  }, []);
+  const selection = useMemo(() => selectRulebook(query, anchor), [query, anchor]);
+  const contents = useMemo(() => [
+    ...selection.chapters.map(chapter => ({
+      id: "chapter-" + chapter.id,
+      label: chapter.id + ". " + chapter.text,
+      children: chapter.sections.map(section => ({
+        id: "section-" + section.id, label: section.id + " " + section.text,
+      })),
+    })),
+    ...(selection.errata.length ? [{ id: "rulebook-errata", label: "Errata" }] : []),
+  ], [selection]);
+
+  // After a direct link reveals a section hidden by search, scroll to its
+  // stable source anchor. The target stays highlighted via :target.
+  useEffect(() => {
+    if (!anchor) return;
+    const target = document.getElementById(anchor);
+    if (!target) return;
+    const frame = requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: "auto" }));
+    return () => cancelAnimationFrame(frame);
+  }, [anchor]);
+
+  return <div className={styles.reader} data-rulebook-reader data-compendium-reference-layout>
+    <CompendiumSidebar as="nav" label="Contents" open={sidebarOpen}
+      desktopVisible={desktopSidebarVisible} onClose={onSidebarClose}>
+      <ContentsNavigation onNavigate={sidebarOpen ? onSidebarClose : undefined} items={contents} />
+    </CompendiumSidebar>
+
     <main className={styles.main}>
-      {OFFICIAL_RULEBOOK.map((chapter, i) => (!filter || matches(chapter, filter)) && <section className={styles.chapter} id={`chapter-${i + 1}`} key={i}>
-        <h2>{i + 1}. {chapter.text}</h2>
-        {chapter.children.map((section, j) => (!filter || matches(section, filter)) && <section id={`section-${i + 1}.${j + 1}`} className={styles.section} key={j}>
-          <h3>{i + 1}.{j + 1}. {section.text} <button type="button" className={styles.share} onClick={() => void navigator.clipboard?.writeText(`${location.origin}/compendium/rules#section-${i + 1}.${j + 1}`)}>Copy link</button></h3>
-          <ol className={styles.paragraphs}>{section.children.map((node, k) => <RuleParagraph key={k} node={node} id={`${i + 1}.${j + 1}.${k + 1}`} depth={3} onTerm={setTerm} filter={filter} />)}</ol>
+      {selection.chapters.map(chapter => <section className={styles.chapter}
+        id={"chapter-" + chapter.id} aria-labelledby={"chapter-title-" + chapter.id} key={chapter.id}>
+        <header className={styles.chapterHeader}>
+          <CopyAnchor className={styles.chapterLabel} id={chapter.id} kind="chapter" onCopy={handleCopy}>
+            CHAPTER {chapter.id}
+          </CopyAnchor>
+          <h2 id={"chapter-title-" + chapter.id}>{highlightText(chapter.text, query, "chapter-" + chapter.id)}</h2>
+        </header>
+        {chapter.sections.map(section => <section className={styles.section}
+          key={section.id} id={"section-" + section.id}
+          aria-labelledby={"section-title-" + section.id}>
+          <div className={styles.sectionHeader}>
+            <h3 id={"section-title-" + section.id}>
+              <CopyAnchor className={styles.sectionNumber} id={section.id} kind="section" onCopy={handleCopy}>
+                {section.id}
+              </CopyAnchor>
+              {" "}{highlightText(section.text, query, "section-" + section.id)}
+            </h3>
+          </div>
+          <ol className={styles.paragraphs}>
+            {section.rules.map(rule => <RuleParagraph key={rule.id} rule={rule} query={query} onCopy={handleCopy} />)}
+          </ol>
         </section>)}
       </section>)}
 
-      <section className={styles.appendix} id="rulebook-errata"><h2>Errata</h2>
-        <details className={styles.errata}><summary>Card errata from the official rulebook</summary><ul>
-          <li>All Flow text is changed from “Flow: If you played another card this turn,” to “Flow: If this is not the first card you played this turn,”</li>
-          <li>Diamond Fangzor, despite the toy paint, is intended to be played with the Pyrus Fangzor Character card.</li>
-          <li>Hyper Gortion Ultra’s name is intended to be “Hyper Gorthion Ultra” and played with the Darkus Gorthion Ultra Character card.</li>
-          <li>Titan Nillious text is changed from “Titan Haos Fangzor.” to “this.”</li>
-          <li>Titan Nillious Ultra in some cases is missing a “3” before the Energy icon in its text. In all cases, the text should read “this costs 3 (Energy icon) less to play.”</li>
-          <li>Maximus Dragonoid – “If you control Dan Kouzo, Wynton Styles, and Lia Venegas, you win the game.”</li>
-        </ul></details>
-      </section>
+      {selection.errata.length > 0 && <section className={styles.appendix}
+        id="rulebook-errata" aria-labelledby="rulebook-errata-title">
+        <header className={styles.chapterHeader}>
+          <span className={styles.appendixLabel}>APPENDIX</span>
+          <h2 id="rulebook-errata-title">{highlightText("Errata", query, "errata-heading")}</h2>
+        </header>
+        <ul className={styles.errataList} aria-label="Card errata from the official rulebook">
+          {selection.errata.map(correction =>
+            <li key={correction}>{inlineReferences(correction, query)}</li>)}
+        </ul>
+      </section>}
 
+      {!selection.hasResults && <section className={styles.noResults} role="status">
+        <h2>No matching rules</h2>
+        <p>Try another search term to find a section or numbered rule.</p>
+      </section>}
+      <div className={styles.copyToast} role="status" aria-live="polite" aria-atomic="true">
+        {copyMessage}
+      </div>
     </main>
-    {term && <div className={styles.overlay} onMouseDown={(event) => { if (event.target === event.currentTarget) setTerm(null); }} role="presentation"><section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="rule-term-heading">
-      <button type="button" className={styles.close} onClick={() => setTerm(null)} aria-label="Close explanation">×</button>
-      <small>RULE {term.id}</small><h2 id="rule-term-heading">{term.label}</h2>
-      <p>{byId.get(term.id + ".1")?.text || term.label}</p>
-      <button type="button" onClick={() => jumpTo(term.id)}>Go to full rule →</button>
-    </section></div>}
   </div>;
 }

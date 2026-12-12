@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { makePlayer, STARTER_DECKS } from "../lib/data";
+import { playerHasChosenLobbyDeck, tagLobbyPlayerDeck } from "../lib/lobby-config";
 import {
   archiveReplayRecording,
   captureReplayGenesis,
   compactReplayCommand,
+  compactReplayPlayer,
+  expandReplayPlayer,
+  expandReplayCommand,
   createReplayRecording,
   expandReplayGenesis,
-  legacyReplayStateHash,
   replayStateHash,
 } from "../lib/engine/replay-codec";
 import { buildProjectedReplayBundle, buildReplayFrames, decodeReplayTransport, encodeReplayTransport } from "../lib/engine/replay-playback";
@@ -174,7 +177,7 @@ test("legacy deltas retain their exact position between reducer commands", () =>
   assert.equal(playback.frames.at(-1)?.state.stepLabel, "Joined and configured");
 });
 
-test("archives created with the pre-settlement hash remain playable", () => {
+test("replay integrity requires the current state hash", () => {
   const first = makePlayer("legacy-hash-a", "Alpha", STARTER_DECKS[0]);
   const second = makePlayer("legacy-hash-b", "Beta", STARTER_DECKS[1]);
   const state = initializeMatch("HASH01", "bo3", [first, second], {
@@ -188,6 +191,27 @@ test("archives created with the pre-settlement hash remain playable", () => {
   };
   state.ranked = { stage: "complete", settlement: { transfer: 12 } };
   const archive = archiveReplayRecording(createReplayRecording(state), state, 1_900_000_001_000);
-  archive.finalStateHash = legacyReplayStateHash(state);
   assert.equal(buildReplayFrames(archive).frames.length, 1);
+  archive.finalStateHash = "invalid";
+  assert.throws(() => buildReplayFrames(archive), /integrity check failed/);
+});
+
+
+test("compact replay players preserve explicit chosen and unchosen lobby decks without changing legacy defaults", () => {
+  for (const chosen of [false, true]) {
+    const player = tagLobbyPlayerDeck(makePlayer("deck-choice", "Player", STARTER_DECKS[0]), {...STARTER_DECKS[0],name:""}, chosen);
+    const compact = compactReplayPlayer(player);
+    assert.equal(compact.lc, chosen ? 1 : 0);
+    assert.equal(compact.ln, "");
+    const restored = expandReplayPlayer(compact);
+    assert.equal(playerHasChosenLobbyDeck(restored), chosen);
+    assert.equal((restored as typeof restored & {lobbyDeckChosen?:boolean}).lobbyDeckChosen, chosen);
+    const command:CommandEnvelope={commandId:"deck-choice",gameId:"lobby",actorId:player.id,expectedVersion:1,issuedAt:1900000000000,randomSeed:"deck-choice",requestHash:"deck-choice",command:{type:"UPDATE_LOBBY_DECK",player}};
+    const expanded=expandReplayCommand("lobby",compactReplayCommand(command),0,1).command;
+    assert.equal(expanded.type,"UPDATE_LOBBY_DECK");
+    if(expanded.type==="UPDATE_LOBBY_DECK")assert.equal(playerHasChosenLobbyDeck(expanded.player),chosen);
+    const legacy={...compact};delete legacy.lc;
+    assert.equal(playerHasChosenLobbyDeck(expandReplayPlayer(legacy)),true);
+    assert.equal(Object.hasOwn(expandReplayPlayer(legacy),"lobbyDeckChosen"),false);
+  }
 });

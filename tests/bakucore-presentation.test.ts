@@ -5,14 +5,18 @@ import { createMatch } from "../lib/game";
 import {
   buildHeldCoreZoneState,
   heldCoreFanLayout,
-} from "../components/game-screen-v2/gameScreenState";
+} from "../components/gameplay/gameScreenState";
 import {
-  CORE_TRANSFER_DELAY_MS,
+  ROLL_TARGET_MS,
+  ROLL_TRACE_MS,
+  ROLL_RESULTS_MS,
+  ROLL_TOTAL_MS,
+  restoreRollPresentationRecord,
   CORE_TRANSFER_DURATION_MS,
   coreTransferDestination,
   rollPresentationIsPending,
   rollPresentationStage,
-} from "../components/game-screen-v2/bakuCorePresentationState";
+} from "../components/gameplay/bakuCorePresentationState";
 
 test("all six permanent BakuCore zones exist before any Core is collected", () => {
   const player = makePlayer("player-a", "Dan", STARTER_DECKS[0]);
@@ -73,46 +77,30 @@ test("BakuCore fan spacing compresses while every Core remains in the zone", () 
   assert.ok(twelve.stepPercent < six.stepPercent);
 });
 
-test("roll presentation reconstructs open, waiting, transferring, and settled stages", () => {
-  const signature = "game:1:roll";
-  const cells = ["h3-3", "h3-4"];
-  const opened = rollPresentationStage(signature, cells, null, 10_000);
-  assert.equal(opened.open, true);
-  assert.deepEqual(opened.deferredCoreCells, cells);
-  assert.equal(rollPresentationIsPending(signature, null, opened), true);
-
-  const dismissedAt = 20_000;
-  const waiting = rollPresentationStage(
-    signature,
-    cells,
-    { signature, dismissedAt },
-    dismissedAt + 400,
-  );
-  assert.equal(waiting.open, false);
-  assert.deepEqual(waiting.deferredCoreCells, cells);
-  assert.equal(waiting.transferDelayMs, CORE_TRANSFER_DELAY_MS - 400);
-
-  const transferring = rollPresentationStage(
-    signature,
-    cells,
-    { signature, dismissedAt },
-    dismissedAt + CORE_TRANSFER_DELAY_MS + 300,
-  );
-  assert.deepEqual(transferring.deferredCoreCells, []);
-  assert.deepEqual(transferring.transferringCoreCells, cells);
-  assert.equal(transferring.transferEndMs, CORE_TRANSFER_DURATION_MS - 300);
-
-  const settled = rollPresentationStage(
-    signature,
-    cells,
-    { signature, dismissedAt },
-    dismissedAt + CORE_TRANSFER_DELAY_MS + CORE_TRANSFER_DURATION_MS + 1,
-  );
-  assert.equal(settled.open, false);
-  assert.deepEqual(settled.deferredCoreCells, []);
-  assert.deepEqual(settled.transferringCoreCells, []);
-  assert.equal(
-    rollPresentationIsPending(signature, { signature, dismissedAt }, settled),
-    false,
-  );
+test("one roll timeline reveals results before transferring only collected Cores", () => {
+  const signature="game:1:roll",cells=["h3-3","h3-4"],startedAt=10_000,record={signature,startedAt};
+  const stage=(elapsed:number)=>rollPresentationStage(signature,cells,record,startedAt+elapsed);
+  assert.equal(stage(0).phase,"target");
+  assert.equal(stage(ROLL_TARGET_MS).phase,"trace");
+  const result=stage(ROLL_TARGET_MS+ROLL_TRACE_MS);
+  assert.equal(result.phase,"results");
+  assert.deepEqual(result.deferredCoreCells,cells);
+  const transfer=stage(ROLL_TARGET_MS+ROLL_TRACE_MS+ROLL_RESULTS_MS);
+  assert.equal(transfer.phase,"transfer");
+  assert.deepEqual(transfer.transferringCoreCells,cells);
+  assert.equal(transfer.nextMs,CORE_TRANSFER_DURATION_MS);
+  assert.equal(rollPresentationIsPending(stage(ROLL_TOTAL_MS)),false);
+  assert.deepEqual(stage(ROLL_TOTAL_MS).transferringCoreCells,[]);
+});
+test("no-Core and reduced-motion rolls omit unnecessary transfer and movement",()=>{
+  const record={signature:"roll",startedAt:0};
+  assert.equal(rollPresentationStage("roll",[],record,ROLL_TOTAL_MS-CORE_TRANSFER_DURATION_MS).phase,"settled");
+  assert.equal(rollPresentationStage("roll",["a"],record,0,true).phase,"results");
+  assert.equal(rollPresentationStage("roll",["a"],record,ROLL_RESULTS_MS,true).phase,"settled");
+});
+test("refresh reconstructs elapsed stages and validates timestamps",()=>{
+  const now=10000,signature="roll";
+  assert.equal(restoreRollPresentationRecord({signature,startedAt:now-300},signature,now).startedAt,now-300);
+  assert.equal(restoreRollPresentationRecord({signature,startedAt:now+100},signature,now).startedAt,now);
+  assert.equal(restoreRollPresentationRecord({signature:"old",startedAt:1},signature,now).startedAt,now);
 });

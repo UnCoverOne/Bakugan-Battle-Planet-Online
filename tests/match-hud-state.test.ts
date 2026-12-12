@@ -9,8 +9,8 @@ import {
   playerCanDrawTurnCard,
   type TurnStartMatchState,
 } from "../lib/turnStart";
-import { AUTOMATIC_PASS_DELAY_MS } from "../components/game-screen-v2/GameplayClient";
 import {
+  AUTOMATIC_PASS_DELAY_MS,
   cardRequiresSelection,
   compactMatchHudSlots,
   defaultCardChoices,
@@ -24,14 +24,16 @@ import {
   shouldAutomaticallyPass,
   visibleMatchHudActions,
   type MatchHudActions,
-} from "../components/game-screen-v2/matchHudState";
+} from "../components/gameplay/matchHudState";
 
 function actionState(overrides: Partial<MatchHudActions> = {}): MatchHudActions {
   return {
     exit: false,
     "draw-card": false,
+    "flip-damage": false,
     "flip-tie-break": false,
     "activate-reroll": false,
+    fuse: false,
     discard: false,
     "play-card": false,
     "energize-card": false,
@@ -230,36 +232,36 @@ test("Automatic Pass waits for engine decisions and passes only with no legal pr
   assert.equal(shouldAutomaticallyPass(match, player.id), false);
 });
 
-test("the compact Action HUD keeps Pass in its permanent second slot", () => {
+test("the Action HUD keeps Pass in the left slot and primary actions on the right", () => {
   assert.deepEqual(compactMatchHudSlots(actionState({
     "play-card": true,
     "pass-turn": true,
-  })), ["play-card", "pass-turn"]);
+  })), ["pass-turn", "play-card"]);
 
   assert.deepEqual(compactMatchHudSlots(actionState({
     "play-card": true,
     "activate-reroll": true,
     "pass-turn": true,
-  })), ["play-card", "activate-reroll", "pass-turn"]);
+  })), ["pass-turn", "play-card"]);
 
   assert.deepEqual(compactMatchHudSlots(actionState({
     "play-card": true,
     "pass-turn": true,
     select: true,
-  })), ["select", "pass-turn"]);
+  })), ["pass-turn", "select"]);
 
   assert.deepEqual(compactMatchHudSlots(actionState({
     "draw-card": true,
-  })), ["draw-card", null]);
+  })), [null, "draw-card"]);
 
   assert.deepEqual(compactMatchHudSlots(actionState({
     "energize-card": true,
     "skip-energize": true,
-  })), ["energize-card", "skip-energize"]);
+  })), ["skip-energize", "energize-card"]);
 
   assert.deepEqual(compactMatchHudSlots(actionState({
     "pass-turn": true,
-  })), [null, "pass-turn"]);
+  })), ["pass-turn", null]);
 
   assert.deepEqual(compactMatchHudSlots(actionState()), [null, null]);
 });
@@ -267,14 +269,17 @@ test("the compact Action HUD keeps Pass in its permanent second slot", () => {
 test("a revealed Flip replaces the Action HUD with Play and Skip", () => {
   const player = makePlayer("player-a", "Dan", STARTER_DECKS[0]);
   const opponent = makePlayer("player-b", "Magnus", STARTER_DECKS[1]);
-  const flip = CARDS.find((card) => card.type === "Flip");
+  const flip = CARDS.find((card) => card.type === "Flip" && !card.effect.includes("[Stop]"));
   assert.ok(flip);
   const match = createMatch("HUDFLP", "bo1", [player, opponent]);
   match.turn = 1;
   match.phase = "damage";
   match.pendingLoser = player.id;
   match.pendingDamage = 2;
-  match.revealedFlip = { ...flip, id: "revealed-flip" };
+  // Use a payable, condition-independent Flip fixture rather than relying
+  // on the catalogue's first printing and an empty Energy Zone.
+  match.revealedFlip = { ...flip, id: "revealed-flip", cost:0 };
+  match.players[0].energy=40;
 
   const actions = visibleMatchHudActions({
     match,
@@ -285,7 +290,7 @@ test("a revealed Flip replaces the Action HUD with Play and Skip", () => {
   });
   assert.equal(actions["play-flip"], true);
   assert.equal(actions["skip-flip"], true);
-  assert.deepEqual(compactMatchHudSlots(actions), ["play-flip", "skip-flip"]);
+  assert.deepEqual(compactMatchHudSlots(actions), ["skip-flip", "play-flip"]);
 });
 
 test("the Draw Step is created explicitly before mutation, waits three seconds, and requires each player to draw", () => {

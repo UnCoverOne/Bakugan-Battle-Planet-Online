@@ -1,0 +1,1193 @@
+"use client";
+
+import type {UserSnapshot,MatchResultRecord} from "../../lib/persistence";
+import type {AccountUser} from "../../lib/account-server";
+import type {MatchState} from "../../lib/game";
+type DeckRecord=import("../../lib/data").DeckRecord;
+import {useStoredState,reportStorage,STORAGE_EVENT,type StorageDetail} from "./useStoredState";
+import type {Collection} from "../../lib/collection";
+import type {RankedMatchState} from "../../lib/ranked-lobby";
+import type {AccountDataSyncResult} from "../../lib/account-data-server";
+import type {AccountAccessMode,GuestAccountPrompt} from "./AccountAccessModal";
+type PromptReason=React.ComponentProps<typeof GuestAccountPrompt>["reason"];
+type AuthBody={retryAfter?:number;user?:AccountUser;error?:string};
+type AuthResponse = {response:Response;result:AuthBody}|{error:unknown;result?:never};
+type CloudBody=Partial<AccountDataSyncResult> & {error?:string;identityChanged?:boolean;retryAfter?:number;conflict?:boolean};
+type Catalogue=typeof import("../../lib/data");
+type Overrides={overrides:Parameters<Catalogue["applyCardOverrides"]>[0];rollingOverrides:Parameters<Catalogue["applyBakuganRollingOverrides"]>[0]};
+type ManagedClaim = {state:MatchState;online:boolean;playerId:string;capability?:string;controllerId?:string;checkpointRevision?:number;isCurrent:()=>boolean};
+import { addDefaultDeckCopies } from "../../lib/default-decks";
+
+import { cachedResponse, invalidateResponse } from "../../lib/response-cache";
+
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { applyPendingGuestReset } from "../../lib/guest-reset";
+import {
+  createEmptyAccountSnapshot,
+  createRegistrationSnapshot,
+  DEFAULT_APP_SETTINGS,
+  DEFAULT_BRAWLER_PROFILE,
+  EMPTY_LIFETIME_MATCH_STATS,
+  MAX_MATCH_RECORDS,
+  mergeSnapshots,
+  normalizeLifetimeMatchStats,
+  normalizeSnapshot,
+  selectSnapshot,
+  toCloudSnapshot,
+} from "../../lib/persistence";
+import { createAppStateStore, selectAppFields } from "../../lib/app-state-store";
+import { normalizeCollection } from "../../lib/collection";
+import {
+  buildChangedAccountSyncRequests,
+  changedAccountEntityKeys,
+  clearAccountResetReload,
+  isAccountCacheDirty,
+  isAccountCacheStaleAfterReset,
+  readAccountCache,
+  readAccountResetReloadScope,
+  reconcileRemoteAccountState,
+  recoverCachedCollectionWithoutServerEntity,
+  removeAccountCache,
+  resolveEntityConflicts,
+  retryDelayMs,
+  writeAccountCache,
+} from "../../lib/account-sync";
+import { summarizeGuestData } from "../../lib/guest-data";
+import { clearAccountIntent } from "../../lib/account-intent";
+import { safeAccountReturn } from "../../lib/account-access";
+import { rememberPendingRecoveryCode } from "../../lib/pending-recovery-code";
+import { readJsonResponse } from "../../lib/json-response";
+import { completedMatchKey, hasRecordableMatchDetails, isFreshCompletedMatchResult } from "../../lib/match-result-navigation";
+import { MATCH_SESSION_REPLACED_EVENT } from "../../lib/match-state-events";
+import {resetMatchRuntime,readMatchStore,useMatchSelector,primeMatchStore,publishMatch,prepareMatchStore} from "../gameplay/matchStore";
+import {flushBeforeIdentityChange,announceIdentityChange,IDENTITY_CHANGED_KEY} from "../../lib/identity-transition";
+import {
+
+  normalizeStoredBuilderDeck,
+  normalizeStoredCompendiumTab,
+  normalizeStoredDecks,
+  normalizeStoredDeletedDecks,
+  normalizeStoredFormat,
+  normalizeStoredHistory,
+  normalizeStoredMatchMode,
+  normalizeStoredNumber,
+  normalizeStoredProfile,
+  normalizeStoredSettings,
+  normalizeStoredText,
+} from "../../lib/local-storage-normalization";
+
+const AUTO_SYNC_DELAY_MS = 500;
+const DURABLE_DIRTY_DELAY_MS = 100;
+const MATCH_CAPABILITY_STORAGE_KEY = "bbp-match-capability-v2";
+const MATCH_CONTROLLER_STORAGE_KEY = "bbp-match-controller-v1";
+const defaults = {
+  profile: DEFAULT_BRAWLER_PROFILE,
+  settings: DEFAULT_APP_SETTINGS,
+};
+
+function clearBrowserMatchCredentials() {
+  try {
+    sessionStorage.removeItem(MATCH_CAPABILITY_STORAGE_KEY);
+    sessionStorage.removeItem(MATCH_CONTROLLER_STORAGE_KEY);
+  } catch {}
+}
+
+export function routeForPath(pathname:string) {
+  const [first, second] = pathname.split("/").filter(Boolean);
+  if (!first) return "dashboard";
+  if (first === "decks") return second ? "deck-detail" : "decks";
+  if (first === "builder") return "builder";
+  if (first === "compendium") return "compendium";
+  if (first === "collection") return "collection";
+  if (first === "admin") return "admin";
+  if (first === "profile") return "profile";
+  if (first === "play") return second === "lobby" ? "lobby" : second === "match" ? "match" : second === "result" ? "result" : "play";
+  return "dashboard";
+}
+
+let appliedOverrideSignature = "[]";
+
+type AppState = ReturnType<typeof useApplicationState>;
+type AppStore = ReturnType<typeof createAppStateStore<AppState>>;
+const Context = createContext<AppStore | null>(null);
+export function useAppFields<K extends keyof AppState = keyof AppState>(fields?: readonly K[]): Pick<AppState,K> {
+  const store = useContext(Context);
+  if (!store) throw new Error("useAppFields must be used inside AppProvider.");
+  const fieldKey = fields?.join("|") ?? "*";
+  const getSelection = useMemo(() => {
+    const keys = fieldKey === "*" ? null : fieldKey.split("|") as K[];
+    return keys ? selectAppFields(store.getSnapshot, keys) : store.getSnapshot;
+  }, [fieldKey, store]);
+  return useSyncExternalStore(store.subscribe, getSelection, getSelection);
+}
+
+export function useApp() {
+  return useAppFields();
+}
+
+function useApplicationState() {
+  // Run before passive restore effects read device-local guest data.
+  const newGuestDefaults=useRef(false);
+  useLayoutEffect(() => {
+    applyPendingGuestReset();
+    try {newGuestDefaults.current=localStorage.getItem("bbp-default-decks-initialized-v1")===null&&localStorage.getItem("bbp-decks-complete-set-v4")===null;}
+    catch {}
+  }, []);
+  const pathname = usePathname();
+  const router = useRouter();
+  const route = routeForPath(pathname);
+  const [authUser, setAuthUser] = useState<AccountUser|null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [identityReloadRequired,setIdentityReloadRequired]=useState(false);
+  const accountSessionEpoch=useRef(0);
+  const sessionInvalidated=useRef(false);
+  const [initialAuth, setInitialAuth] = useState<AuthResponse|null>(null);
+  const [historyRequested, setHistoryRequested] = useState(false);
+  const [persistenceScope, setPersistenceScope] = useState("checking");
+  const [accountDataReady, setAccountDataReady] = useState(false);
+  const writeLocal = persistenceScope === "local";
+  const [profile, setProfile, profileReady] = useStoredState("bbp-profile", defaults.profile, { normalize: normalizeStoredProfile, writeEnabled: writeLocal });
+  const [decks, setStoredDecks, decksReady] = useStoredState("bbp-decks-complete-set-v4", [], { debounceMs: 750, normalize: normalizeStoredDecks, writeEnabled: writeLocal });
+  const [deletedDecks, setDeletedDecks, deletedDecksReady] = useStoredState("bbp-deleted-decks-v1", [], { debounceMs: 750, normalize: normalizeStoredDeletedDecks, report: false, writeEnabled: writeLocal });
+  const [lifetimeStats, setLifetimeStats, lifetimeStatsReady] = useStoredState("bbp-lifetime-match-stats-v1", EMPTY_LIFETIME_MATCH_STATS, { debounceMs: 500, normalize: normalizeLifetimeMatchStats, writeEnabled: writeLocal });
+  const [settings, setSettings, settingsReady] = useStoredState("bbp-settings", defaults.settings, { normalize: normalizeStoredSettings, writeEnabled: writeLocal });
+  const [builderDeck, setBuilderDeck, builderReady] = useStoredState("bbp-builder-draft-v1", null, { debounceMs: 750, normalize: normalizeStoredBuilderDeck, writeEnabled: writeLocal });
+  const [deckQuery, setDeckQuery, deckQueryReady] = useStoredState("bbp-deck-query-v1", "", { storage: "session", debounceMs: 500, normalize: normalizeStoredText, report: false, migrateFromLocal: true, writeEnabled: writeLocal });
+  const [compendiumQuery, setCompendiumQuery, compendiumQueryReady] = useStoredState("bbp-compendium-query-v1", "", { storage: "session", debounceMs: 500, normalize: normalizeStoredText, report: false, migrateFromLocal: true, writeEnabled: writeLocal });
+  const [compendiumTab, setCompendiumTab, compendiumTabReady] = useStoredState("bbp-compendium-tab-v1", "cards", { storage: "session", debounceMs: 300, normalize: normalizeStoredCompendiumTab, report: false, migrateFromLocal: true, writeEnabled: writeLocal });
+  const [format, setFormat, formatReady] = useStoredState("bbp-match-format-v1", "bo1", { debounceMs: 300, normalize: normalizeStoredFormat, writeEnabled: writeLocal });
+  const [matchMode, setMatchMode, matchModeReady] = useStoredState("bbp-match-mode-v1", "solo", { debounceMs: 300, normalize: normalizeStoredMatchMode, writeEnabled: writeLocal });
+  const match:RankedMatchState|null = useMatchSelector(state=>state.match,Object.is);
+  const online=useMatchSelector(state=>state.online);
+  const matchCapability=useMatchSelector(state=>state.capability??"");
+  const matchControllerId=useMatchSelector(state=>state.controllerId??"");
+  const managedPlayerId=useMatchSelector(state=>state.playerId);
+  const restoreHistory = historyRequested || Boolean(initialAuth?.result?.user) || Boolean(match) || ["dashboard", "history", "profile", "play", "lobby", "match", "result"].includes(route);
+  const [history, setHistory, historyReady] = useStoredState("bbp-history", [], { debounceMs: 750, normalize: normalizeStoredHistory, restoreEnabled: restoreHistory, writeEnabled: writeLocal });
+  const [devicePlayerId, setPlayerId] = useState("player");
+  const playerId=managedPlayerId??devicePlayerId;
+  const [collection, setCollectionState] = useState<Collection>({});
+  const [completedTrainingMatchIds, setCompletedTrainingMatchIds] = useState<string[]>([]);
+  const setCollection = useCallback((update: React.SetStateAction<Collection>) => {
+    setCollectionState((current) => normalizeCollection(typeof update === "function" ? update(current) : update));
+  }, []);
+  const [modifiedAt, setModifiedAt, modifiedReady] = useStoredState("bbp-local-modified-at-v1", 0, { debounceMs: 500, normalize: normalizeStoredNumber, report: false, writeEnabled: writeLocal });
+  const decksRef = useRef(decks);
+  useEffect(() => { decksRef.current = decks; }, [decks]);
+  const setDecks = useCallback((update: React.SetStateAction<DeckRecord[]>) => {
+    const current = decksRef.current;
+    const next = typeof update === "function" ? update(current) : update;
+    const nextIds = new Set(next.map((deck) => deck.id));
+    const removed = current.filter((deck) => !nextIds.has(deck.id));
+    decksRef.current = next;
+    if (removed.length || next.length) {
+      const deletedAt = new Date().toISOString();
+      setDeletedDecks((items) => {
+        const tombstones = new Map(items.map((item) => [item.id, item]));
+        for (const deck of removed) tombstones.set(deck.id, { id: deck.id, deletedAt });
+        for (const deck of next) tombstones.delete(deck.id);
+        return [...tombstones.values()]
+          .sort((left, right) => Date.parse(right.deletedAt) - Date.parse(left.deletedAt))
+          .slice(0, 200);
+      });
+    }
+    setStoredDecks(next);
+  }, [setDeletedDecks, setStoredDecks]);
+  const [authBusy, setAuthBusy] = useState(false);
+  const matchIdentityEpoch=useRef(0);
+  const [authError, setAuthError] = useState("");
+  const [syncStatus, setSyncStatus] = useState("checking");
+  const [storageHealth, setStorageHealth] = useState<StorageDetail>({ status: "checking", message: "Checking whether this browser can save data…", savedAt: null });
+  const [toast, setToast] = useState("");
+  const [accountPrompt, setAccountPrompt] = useState<PromptReason|null>(null);
+  const [accountAccessMode, setAccountAccessMode] = useState<AccountAccessMode|null>(null);
+  const [catalogueRevision, setCatalogueRevision] = useState(0);
+  const snapshotRef = useRef<(UserSnapshot)|null>(null);
+  const booted = useRef(false);
+  const initialAuthRequest = useRef<(Promise<AuthResponse>)|null>(null);
+  const mounted = useRef(false);
+  const applying = useRef(false);
+  const cloudLoaded = useRef(false);
+  const accountRevisions = useRef<Record<string,number>>({});
+  const accountResetVersion = useRef(0);
+  const guestSnapshot = useRef<(UserSnapshot)|null>(null);
+  const syncing = useRef(false);
+  const syncRequested = useRef(false);
+  const syncRunner = useRef<(()=>Promise<unknown>)|null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout>|null>(null);
+  const retryAttempt = useRef(0);
+  const localVersion = useRef(0);
+  const acknowledgedVersion = useRef(0);
+  const acknowledgedSnapshot = useRef<(UserSnapshot)|null>(null);
+  const pendingEntityKeys = useRef<(string[])|null>(null);
+  const acknowledgedHistoryIds = useRef<(string[])|null>(null);
+  const activeAccountId = useRef("");
+  const accountRefreshInFlight = useRef<(Promise<unknown>)|null>(null);
+  const durableFingerprint = useRef<object|null>(null);
+  const promptedAccountMoments = useRef(new Set());
+  const lastObservedResultMatch = useRef<(MatchState)|null>(null);
+  // Decks are chosen in lobbies; stale global preferences are no longer used.
+  useEffect(() => { try { localStorage.removeItem("bbp-selected-deck-v1"); } catch {} }, []);
+  const ready = [profileReady, decksReady, deletedDecksReady, (!restoreHistory || historyReady), lifetimeStatsReady, settingsReady, builderReady, deckQueryReady, compendiumQueryReady, compendiumTabReady, formatReady, matchModeReady, modifiedReady].every(Boolean);
+  useEffect(()=>{
+    if(!ready||authChecking||authUser||persistenceScope!=="local"||!newGuestDefaults.current)return;
+    const controller=new AbortController();
+    const seed=async()=>{
+      try{
+        const response=await fetch("/api/default-decks",{cache:"no-store",signal:controller.signal});
+        const data=await response.json() as {decks:DeckRecord[]};
+        if(!response.ok||!Array.isArray(data.decks)||controller.signal.aborted)return;
+        // Never overwrite a deck the guest created while the request was in flight.
+        if(decksRef.current.length||localStorage.getItem("bbp-default-decks-initialized-v1")){newGuestDefaults.current=false;return;}
+        const copies=addDefaultDeckCopies([],data.decks);
+        if(!copies.length)return;
+        localStorage.setItem("bbp-decks-complete-set-v4",JSON.stringify(copies));
+        localStorage.setItem("bbp-default-decks-initialized-v1","1");
+        newGuestDefaults.current=false;
+        setDecks(copies);
+      }catch{}
+    };
+    void seed();
+    window.addEventListener("online",seed);
+    return ()=>{controller.abort();window.removeEventListener("online",seed);};
+  },[ready,authChecking,authUser,persistenceScope,setDecks]);
+  const notify = useCallback((message:string) => setToast(message), []);
+  const promptAccount = useCallback((reason:PromptReason) => {
+    if (!authUser) setAccountPrompt(reason);
+  }, [authUser]);
+  const dismissAccountPrompt = useCallback(() => { setAccountPrompt(null); clearAccountIntent(); }, []);
+  const requestAccountAccess = useCallback((mode:AccountAccessMode, preserveIntent = false) => {
+    if (!preserveIntent) clearAccountIntent();
+    setAuthError("");
+    setHistoryRequested(true);
+    setAccountPrompt(null);
+    setAccountAccessMode(mode);
+  }, []);
+  const closeAccountAccess = useCallback(() => { clearAccountIntent(); setAccountAccessMode(null); setAuthError(""); }, []);
+
+  const snapshot = useMemo<UserSnapshot>(() => ({ schemaVersion: 1, updatedAt: modifiedAt, profile, decks, deletedDecks, history: history.slice(0, MAX_MATCH_RECORDS), lifetimeStats, settings, route, selectedDeckId: "", builderDeck, deckQuery, compendiumQuery, compendiumTab, format, matchMode, joinCode: "", match, online, selectedCore: "", logFilter: "all", playerId, completedTrainingMatchIds, collection }), [builderDeck, collection, completedTrainingMatchIds, compendiumQuery, compendiumTab, deckQuery, decks, deletedDecks, format, history, lifetimeStats, match, matchMode, modifiedAt, online, playerId, profile, route, settings]);
+  useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
+  const guestData = useMemo(
+    () => summarizeGuestData({ profile, decks, history, settings, builderDeck, match, collection }),
+    [builderDeck, collection, decks, history, match, profile, settings],
+  );
+
+  const durableStateFingerprint = useMemo(() => ({
+    profile,
+    decks,
+    deletedDecks,
+    settings,
+    builderDeck,
+    format,
+    matchMode,
+    completedTrainingMatchIds,
+    collection,
+  }), [builderDeck, collection, completedTrainingMatchIds, decks, deletedDecks, format, matchMode, profile, settings]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const eligibleDeckIds = new Set(
+      decks
+        .filter((deck) => deck.visibility === "Public")
+        .map((deck) => deck.id),
+    );
+    setProfile((current) => {
+      const selected = Array.isArray(current.showcaseDeckIds)
+        ? current.showcaseDeckIds
+        : [];
+      const eligible = selected.filter((id) => eligibleDeckIds.has(id)).slice(0, 1);
+      if (
+        selected.length === eligible.length &&
+        selected.every((id, index) => id === eligible[index])
+      ) {
+        return current;
+      }
+      return { ...current, showcaseDeckIds: eligible };
+    });
+  }, [decks, ready, setProfile]);
+
+  useEffect(() => {
+    const listener = (event:Event) => setStorageHealth((event as CustomEvent<StorageDetail>).detail);
+    addEventListener(STORAGE_EVENT, listener);
+    return () => removeEventListener(STORAGE_EVENT, listener);
+  }, []);
+  useEffect(() => {
+    if (ready && writeLocal && storageHealth.status === "checking") setStorageHealth({ status: "ready", message: "Local storage is ready. Changes are saved after a short pause.", savedAt: null });
+  }, [ready, storageHealth.status, writeLocal]);
+  useEffect(() => {
+    if (ready && playerId === "player") setPlayerId(crypto.randomUUID?.() ?? `player-${Date.now().toString(36)}`);
+  }, [playerId, ready, setPlayerId]);
+  useEffect(() => {
+    if (!ready || !writeLocal) return;
+    try {
+      const serialized = JSON.stringify(route);
+      if (localStorage.getItem("bbp-route-v1") !== serialized) localStorage.setItem("bbp-route-v1", serialized);
+    } catch {}
+  }, [ready, route, writeLocal]);
+  useEffect(() => {
+    const listener = () => {
+      clearBrowserMatchCredentials();
+      resetMatchRuntime();
+      matchIdentityEpoch.current++;lastObservedResultMatch.current=null;
+      notify("Game controller moved to another device. Lobby membership retained.");
+      router.push("/play/lobby");
+    };
+    addEventListener(MATCH_SESSION_REPLACED_EVENT, listener);
+    return () => removeEventListener(MATCH_SESSION_REPLACED_EVENT, listener);
+  }, [notify, router]);
+  useEffect(() => {
+    document.documentElement.dataset.contrast = settings.highContrast ? "high" : "normal";
+    document.documentElement.dataset.motion = settings.reducedMotion ? "reduced" : "full";
+    const textScale = Math.min(140, Math.max(80, Number(settings.textScale) || 100));
+    const previewScale = Math.min(140, Math.max(80, Number(settings.cardScale) || 100));
+    document.documentElement.style.fontSize = `${textScale}%`;
+    document.documentElement.style.setProperty("--preview-scale", String(previewScale / 100));
+  }, [
+    settings.cardScale,
+    settings.highContrast,
+    settings.reducedMotion,
+    settings.textScale,
+  ]);
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(""), 2800);
+    return () => clearTimeout(id);
+  }, [toast]);
+  useEffect(() => {
+    if (!ready || !["dashboard", "decks", "deck-detail", "builder", "compendium", "collection", "play", "lobby", "match", "result", "admin"].includes(route)) return;
+    let active = true;
+    const refreshCatalogue = async () => {
+      try {
+        const result = await cachedResponse<Overrides>("card-overrides", "/api/card-overrides");
+        if (!active || !Array.isArray(result.overrides)) return;
+        const rollingOverrides = Array.isArray(result.rollingOverrides) ? result.rollingOverrides : [];
+        const signature = JSON.stringify([result.overrides, rollingOverrides]);
+        if (signature === appliedOverrideSignature) return;
+        const data = await import("../../lib/data");
+        if (!active) return;
+        data.applyCardOverrides(result.overrides);
+        data.applyBakuganRollingOverrides(rollingOverrides);
+        appliedOverrideSignature = signature;
+        if (active) setCatalogueRevision((value) => value + 1);
+      } catch {}
+    };
+    void refreshCatalogue();
+    const listener = () => { invalidateResponse("card-overrides"); void refreshCatalogue(); };
+    addEventListener("bbp-card-overrides-updated", listener);
+    return () => {
+      active = false;
+      removeEventListener("bbp-card-overrides-updated", listener);
+    };
+  }, [ready, route]);
+
+  const applySnapshot = useCallback((incoming:UserSnapshot, signedIn = false) => {
+    const fallback = snapshotRef.current;
+    if (!fallback) return;
+    const next = {
+      ...normalizeSnapshot(incoming, fallback),
+      match: readMatchStore().match,
+      online: readMatchStore().online,
+      playerId: readMatchStore().playerId ?? "player",
+    };
+    snapshotRef.current = next;
+    applying.current = true;
+    setProfile({ ...next.profile, signedIn: signedIn || next.profile.signedIn });
+    decksRef.current = next.decks;
+    setStoredDecks(next.decks); setDeletedDecks(next.deletedDecks ?? []); setHistory(next.history); setLifetimeStats(normalizeLifetimeMatchStats(next.lifetimeStats)); setSettings(normalizeStoredSettings(next.settings));
+    setBuilderDeck(next.builderDeck); setDeckQuery(next.deckQuery); setCompendiumQuery(next.compendiumQuery); setCompendiumTab(next.compendiumTab);
+    setFormat(next.format); setMatchMode(next.matchMode);
+    setPlayerId(next.playerId); setModifiedAt(next.updatedAt);
+    setCompletedTrainingMatchIds(next.completedTrainingMatchIds ?? []);
+    setCollection(next.collection ?? {});
+    setTimeout(() => { applying.current = false; }, 120);
+  }, [setBuilderDeck, setCollection, setCompendiumQuery, setCompendiumTab, setCompletedTrainingMatchIds, setDeckQuery, setDeletedDecks, setStoredDecks, setFormat, setHistory, setLifetimeStats, setMatchMode, setModifiedAt, setPlayerId, setProfile, setSettings]);
+
+  const persistAccountRecovery = useCallback((userId:string, data = snapshotRef.current) => {
+    if (!userId || !data) return false;
+    try {
+      if (readAccountResetReloadScope(localStorage, userId)) return false;
+      writeAccountCache(localStorage, {
+        userId,
+        snapshot: toCloudSnapshot(data),
+        pendingEntityKeys: changedAccountEntityKeys(
+          data,
+          acknowledgedSnapshot.current,
+        ),
+        acknowledgedHistoryIds: (acknowledgedSnapshot.current?.history ?? []).map(
+          (record) => record.id,
+        ),
+        revisions: accountRevisions.current,
+        resetVersion: accountResetVersion.current,
+        version: localVersion.current,
+        acknowledgedVersion: acknowledgedVersion.current,
+      });
+      return true;
+    } catch {
+      reportStorage({
+        status: "error",
+        message: "Account recovery data could not be saved in this browser.",
+        savedAt: null,
+      });
+      return false;
+    }
+  }, []);
+
+  const resetIdentityRuntime=useCallback(()=>{
+    matchIdentityEpoch.current++;lastObservedResultMatch.current=null;
+    resetMatchRuntime();clearBrowserMatchCredentials();
+    setPlayerId("player");
+    if(snapshotRef.current)snapshotRef.current={...snapshotRef.current,match:null,online:false,playerId:"player"};
+  },[]);
+  const invalidateAccountSession=useCallback(()=>{
+    if(sessionInvalidated.current)return;
+    sessionInvalidated.current=true;accountSessionEpoch.current++;
+    persistAccountRecovery(activeAccountId.current);
+    activeAccountId.current="";cloudLoaded.current=false;syncRequested.current=false;
+    if(retryTimer.current)clearTimeout(retryTimer.current);retryTimer.current=null;
+    resetIdentityRuntime();setAccountDataReady(false);setAuthChecking(true);setPersistenceScope("checking");setIdentityReloadRequired(true);
+  },[persistAccountRecovery,resetIdentityRuntime]);
+  useEffect(()=>{
+    const changed=(event:StorageEvent)=>{if(event.key===IDENTITY_CHANGED_KEY)invalidateAccountSession();};
+    window.addEventListener("storage",changed);return()=>window.removeEventListener("storage",changed);
+  },[invalidateAccountSession]);
+  const leaveAccountLocally = useCallback((message:string = "", retainSession = false) => {
+    accountSessionEpoch.current++;
+    const userId = activeAccountId.current || authUser?.id || "";
+    persistAccountRecovery(userId);
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    if (retainSession && userId) {
+      try { localStorage.setItem("bbp-skipped-account-session-v1", userId); } catch {}
+    }
+    resetIdentityRuntime();
+    activeAccountId.current = "";
+    cloudLoaded.current = false;
+    setAccountDataReady(false);
+    setPersistenceScope("local");
+    setAuthUser(null);
+    if (guestSnapshot.current) applySnapshot(guestSnapshot.current, false);
+    setSyncStatus("local");
+    setAuthError("");
+    if (message) notify(message);
+    router.push("/");
+  }, [applySnapshot, authUser?.id, notify, persistAccountRecovery, router, resetIdentityRuntime]);
+
+  const putCloud = useCallback(async (data:UserSnapshot, baseline:UserSnapshot|null, userId:string, generation:number) => {
+    let latest:CloudBody = { revisions: accountRevisions.current, data: null, errors: [] };
+    const batches = buildChangedAccountSyncRequests(
+      data,
+      baseline,
+      accountRevisions.current,
+      750_000,
+      pendingEntityKeys.current,
+    );
+    for (const batch of batches) {
+      if(sessionInvalidated.current||generation!==accountSessionEpoch.current)throw Object.assign(new Error("Account session changed."),{code:"STALE_ACCOUNT"});
+      const response = await fetch("/api/user-data", {
+        method: "PUT",
+        headers: { "content-type": "application/json", "x-account-id":userId },
+        body: JSON.stringify({ ...batch, resetVersion: accountResetVersion.current }),
+      });
+      const result = await readJsonResponse(response, "Cloud save returned an invalid response.") as CloudBody;
+      if(generation!==accountSessionEpoch.current)throw Object.assign(new Error("Account session changed."),{code:"STALE_ACCOUNT"});
+      if(response.status===409&&result.identityChanged){invalidateAccountSession();throw Object.assign(new Error("Account session changed."),{code:"STALE_ACCOUNT"});}
+      if (response.status === 401) {
+        const error:Error & {code?:string} = new Error("Your account session expired. Unsynced changes remain saved in this browser.");
+        error.code = "SESSION_EXPIRED";
+        throw error;
+      }
+      if (response.status === 409 && result.resetMismatch) {
+        return { ...result, resetMismatch: true };
+      }
+      if (response.status === 409 && result.data) {
+        return { ...result, conflict: true };
+      }
+      if (!response.ok) {
+        const error:Error & {retryAfter?:number} = new Error(result.error ?? "Could not save cloud data.");
+        error.retryAfter = Number(result.retryAfter) || 0;
+        throw error;
+      }
+      latest = {
+        ...result,
+        errors: [...(latest.errors ?? []), ...(Array.isArray(result.errors) ? result.errors : [])],
+      };
+      accountRevisions.current = {
+        ...accountRevisions.current,
+        ...(result.revisions ?? {}),
+      };
+    }
+    return { ...latest, conflict: false };
+  }, [invalidateAccountSession]);
+
+  const loadCloud = useCallback(async (strategy = "cloud", user?:AccountUser) => {
+    if (!user||sessionInvalidated.current) throw new Error("Refresh your account session.");
+    const generation=accountSessionEpoch.current;
+    activeAccountId.current = user.id;
+    cloudLoaded.current = false;
+    setSyncStatus("loading");
+    const device = snapshotRef.current;
+    if (!device) throw new Error("Browser data is still loading.");
+    const resetScope = readAccountResetReloadScope(localStorage, user.id);
+    // Match history resets preserve unfinished sessions, but do not restore
+    // a finished Training result from device-local storage.
+    const deviceForLoad = resetScope === "all"
+      ? { ...device, match: null, online: false }
+      : resetScope === "history"
+        ? { ...device, match: completedMatchKey(device.match) ? null : device.match }
+        : device;
+    const cached = resetScope ? null : readAccountCache(localStorage, user.id, deviceForLoad);
+    if (cached) {
+      accountRevisions.current = cached.revisions;
+      localVersion.current = cached.version;
+      acknowledgedVersion.current = cached.acknowledgedVersion;
+      const cachedCopy = {
+        ...selectSnapshot(device, cached.snapshot, "cloud"),
+        profile: { ...cached.snapshot.profile, signedIn: true },
+      };
+      applySnapshot(cachedCopy, true);
+      cloudLoaded.current = true;
+      // Cache is a preview while the server loads; editing it before the GET
+      // completes allows the response to overwrite newly-entered quantities.
+    }
+    let result = null;
+    let loadError = null;
+    try {
+      const response = await fetch("/api/user-data", {
+        headers:{"x-account-id":user.id},
+        cache: "no-store",
+        signal: AbortSignal.timeout(12_000),
+      });
+      result = await readJsonResponse(response, "Cloud data returned an invalid response.") as AccountDataSyncResult & CloudBody;
+      if(generation!==accountSessionEpoch.current)return null;
+      if(response.status===409&&result.identityChanged){invalidateAccountSession();return null;}
+      if (response.status === 401) {
+        const error:Error & {code?:string} = new Error("Your account session expired. Unsynced changes remain saved in this browser.");
+        error.code = "SESSION_EXPIRED";
+        throw error;
+      }
+      if (!response.ok) throw new Error(result.error ?? "Could not load cloud data.");
+    } catch (error) {
+      if(generation!==accountSessionEpoch.current)return null;
+      if (error instanceof Error && "code" in error && error.code === "SESSION_EXPIRED") {
+        leaveAccountLocally(error.message);
+        return null;
+      }
+      loadError = error;
+    }
+    if(generation!==accountSessionEpoch.current)return null;
+    // A data reset invalidates even a dirty local account cache. Its data
+    // must never be used to recreate deleted server entities.
+    const validCache = result && isAccountCacheStaleAfterReset(cached, Number(result.resetVersion ?? 0))
+      ? null
+      : cached;
+    accountResetVersion.current = Number(result?.resetVersion ?? validCache?.resetVersion ?? 0);
+    const emptyAccount = createEmptyAccountSnapshot(deviceForLoad, user, result?.updatedAt || Date.now());
+    const remote = result?.data ? normalizeSnapshot(result.data, emptyAccount) : null;
+    const recoveredCollection = recoverCachedCollectionWithoutServerEntity(validCache, result);
+    const cachedDirty = isAccountCacheDirty(validCache);
+    accountRevisions.current = cachedDirty
+      ? validCache?.revisions ?? {}
+      : result?.revisions ?? validCache?.revisions ?? {};
+    localVersion.current = validCache?.version ?? 0;
+    acknowledgedVersion.current = validCache?.acknowledgedVersion ?? 0;
+    const durableAccount = validCache && cachedDirty
+      ? validCache.snapshot
+      : remote ?? validCache?.snapshot ?? emptyAccount;
+    acknowledgedSnapshot.current = remote
+      ?? (!cachedDirty ? validCache?.snapshot ?? null : null);
+    pendingEntityKeys.current = cachedDirty
+      ? validCache?.pendingEntityKeys ?? null
+      : null;
+    acknowledgedHistoryIds.current = cachedDirty
+      ? validCache?.acknowledgedHistoryIds ?? null
+      : null;
+    const restored = strategy === "merge" && remote
+      ? selectSnapshot(deviceForLoad, mergeSnapshots(durableAccount, remote), "cloud")
+      : selectSnapshot(deviceForLoad, durableAccount, "cloud");
+    const accountCopy = {
+      ...restored,
+      ...(recoveredCollection ? { collection: recoveredCollection } : {}),
+      profile: { ...restored.profile, signedIn: true },
+    };
+    if (recoveredCollection) {
+      // A missing server entity is not proof that a previously saved collection
+      // was cleared. Re-send the validCache value under this account's revision.
+      localVersion.current = Math.max(localVersion.current, acknowledgedVersion.current) + 1;
+      if (pendingEntityKeys.current) {
+        pendingEntityKeys.current = [...new Set([...pendingEntityKeys.current, "collection:main"])];
+      }
+    }
+    applySnapshot(accountCopy, true);
+    if (resetScope && result) clearAccountResetReload(localStorage, user.id);
+    if (!remote && !validCache) {
+      localVersion.current = 1;
+      acknowledgedVersion.current = 0;
+    }
+    cloudLoaded.current = true;
+    setAccountDataReady(true);
+    persistAccountRecovery(user.id, accountCopy);
+    if (loadError) {
+      setAuthError(loadError instanceof Error ? loadError.message : "Cloud data could not be loaded.");
+      setSyncStatus(navigator.onLine ? "error" : "offline");
+    } else if (localVersion.current > acknowledgedVersion.current || !remote) {
+      setSyncStatus(navigator.onLine ? "saving" : "offline");
+      syncRequested.current = true;
+      queueMicrotask(() => { void syncRunner.current?.(); });
+    } else {
+      setAuthError("");
+      setSyncStatus("synced");
+    }
+    return accountCopy;
+  }, [applySnapshot, leaveAccountLocally, persistAccountRecovery,invalidateAccountSession]);
+
+  const syncToCloud = useCallback(async (force = false) => {
+    if (!authUser || !accountDataReady || !ready || applying.current || !cloudLoaded.current || sessionInvalidated.current) return false;
+    const generation=accountSessionEpoch.current;
+    if (!force && retryTimer.current) return false;
+    if (force && retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
+    if (force) syncRequested.current = true;
+    if (syncing.current) {
+      syncRequested.current = true;
+      return false;
+    }
+    if (!force && localVersion.current <= acknowledgedVersion.current) return true;
+    if (!navigator.onLine) {
+      setSyncStatus("offline");
+      return false;
+    }
+    syncing.current = true;
+    try {
+      do {
+        syncRequested.current = false;
+        const current = snapshotRef.current;
+        if (!current) return false;
+        const targetVersion = localVersion.current;
+        const publicDecksChanged = changedAccountEntityKeys(current, acknowledgedSnapshot.current).some(key => key.startsWith("deck:"));
+        persistAccountRecovery(authUser.id, current);
+        setSyncStatus("saving");
+        const saved = await putCloud(current, acknowledgedSnapshot.current,authUser.id,generation);
+        if(generation!==accountSessionEpoch.current)return false;
+        if (saved.resetMismatch) {
+          // Do not let a stale tab's conflict-resolution logic undo the reset.
+          const empty = createEmptyAccountSnapshot(current, authUser, saved.updatedAt || Date.now());
+          const remote = saved.data ? normalizeSnapshot(saved.data, empty) : empty;
+          const latest = {
+            ...selectSnapshot(current, remote, "cloud"),
+            profile: { ...remote.profile, signedIn: true },
+          };
+          accountResetVersion.current = Number(saved.resetVersion ?? 0);
+          accountRevisions.current = saved.revisions ?? {};
+          acknowledgedSnapshot.current = toCloudSnapshot(latest);
+          pendingEntityKeys.current = null;
+          acknowledgedHistoryIds.current = null;
+          syncRequested.current = false;
+          localVersion.current = targetVersion;
+          acknowledgedVersion.current = targetVersion;
+          applySnapshot(latest, true);
+          persistAccountRecovery(authUser.id, latest);
+          setAuthError("");
+          setSyncStatus("synced");
+          return true;
+        }
+        accountRevisions.current = {
+          ...accountRevisions.current,
+          ...(saved.revisions ?? {}),
+        };
+        if (saved.conflict && saved.data) {
+          const remote = {
+            ...normalizeSnapshot(saved.data, current),
+            updatedAt: Number(saved.updatedAt) || saved.data.updatedAt || 0,
+          };
+          const latestLocal = snapshotRef.current ?? current;
+          const localWins = [
+            ...(Array.isArray(saved.conflicts) ? saved.conflicts : []),
+            ...(pendingEntityKeys.current ?? []),
+            ...changedAccountEntityKeys(latestLocal, current),
+          ];
+          const baseline = acknowledgedSnapshot.current;
+          acknowledgedSnapshot.current = remote;
+          pendingEntityKeys.current = null;
+          acknowledgedHistoryIds.current = null;
+          const reconciled = resolveEntityConflicts(
+            latestLocal,
+            remote,
+            [...new Set(localWins)],
+            baseline,
+          );
+          const resolved = {
+            ...reconciled,
+            profile: { ...reconciled.profile, signedIn: true },
+          };
+          applySnapshot(resolved, true);
+          syncRequested.current = true;
+          persistAccountRecovery(authUser.id, resolved);
+          continue;
+        }
+        if (Array.isArray(saved.errors) && saved.errors.length) {
+          throw new Error(saved.errors.map((item) => item.error).join(" "));
+        }
+        if (publicDecksChanged) invalidateResponse("public-decks:");
+        if (saved.data) {
+          const remote = {
+            ...normalizeSnapshot(saved.data, current),
+            updatedAt: Number(saved.updatedAt) || saved.data.updatedAt || 0,
+          };
+          const latestLocal = snapshotRef.current ?? current;
+          const localWins = changedAccountEntityKeys(latestLocal, current);
+          acknowledgedSnapshot.current = remote;
+          pendingEntityKeys.current = null;
+          acknowledgedHistoryIds.current = null;
+          // Adopt fresh server state for every entity that was not edited while
+          // this request was in flight. Otherwise an already-open stale tab can
+          // later re-upload an old collection using a newly learned revision.
+          const reconciled = reconcileRemoteAccountState(
+            latestLocal,
+            remote,
+            localWins,
+          );
+          const resolved = {
+            ...reconciled,
+            profile: { ...reconciled.profile, signedIn: true },
+          };
+          applySnapshot(resolved, true);
+          if (localWins.length || localVersion.current > targetVersion) {
+            syncRequested.current = true;
+          }
+        } else {
+          acknowledgedSnapshot.current = toCloudSnapshot(current);
+        }
+        acknowledgedVersion.current = Math.max(acknowledgedVersion.current, targetVersion);
+        retryAttempt.current = 0;
+        setAuthError("");
+        persistAccountRecovery(authUser.id, snapshotRef.current ?? current);
+      } while (
+        syncRequested.current ||
+        localVersion.current > acknowledgedVersion.current
+      );
+      setSyncStatus("synced");
+      return true;
+    } catch (error) {
+      if(generation!==accountSessionEpoch.current||error instanceof Error && "code" in error && error.code==="STALE_ACCOUNT")return false;
+      if (error instanceof Error && "code" in error && error.code === "SESSION_EXPIRED") {
+        leaveAccountLocally(error.message);
+        return false;
+      }
+      const message = error instanceof Error ? error.message : "Could not save cloud data.";
+      setAuthError(message);
+      setSyncStatus(navigator.onLine ? "error" : "offline");
+      const delay = retryDelayMs(retryAttempt.current++, Number(error instanceof Error && "retryAfter" in error && error.retryAfter) || 0);
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+      retryTimer.current = setTimeout(() => {
+        retryTimer.current = null;
+        void syncRunner.current?.();
+      }, delay);
+      return false;
+    } finally {
+      syncing.current = false;
+      if (syncRequested.current && navigator.onLine && !retryTimer.current) {
+        queueMicrotask(() => { void syncRunner.current?.(); });
+      }
+    }
+  }, [accountDataReady, applySnapshot, authUser, leaveAccountLocally, persistAccountRecovery, putCloud, ready]);
+  useEffect(() => {
+    syncRunner.current = syncToCloud;
+  }, [syncToCloud]);
+
+  const refreshAccountState = useCallback(async () => {
+    if (!authUser) return null;
+    if (accountRefreshInFlight.current) return accountRefreshInFlight.current;
+    const refresh = (async () => {
+      if (localVersion.current > acknowledgedVersion.current) {
+        await syncRunner.current?.();
+      }
+      return loadCloud("cloud", authUser);
+    })().finally(() => {
+      accountRefreshInFlight.current = null;
+    });
+    accountRefreshInFlight.current = refresh;
+    return refresh;
+  }, [authUser, loadCloud]);
+
+  useEffect(() => {
+    if (!initialAuthRequest.current) {
+      initialAuthRequest.current = fetch("/api/auth", { cache: "no-store", signal: AbortSignal.timeout(12_000) })
+        .then(async response => ({ response, result: await readJsonResponse(response, "Account session returned an invalid response.") }))
+        .catch(error => ({ error }))
+        .then(auth => { if (mounted.current) setInitialAuth(auth); return auth; });
+    }
+  }, []);
+  useEffect(() => {
+    if (!ready || !initialAuth || booted.current) return;
+    booted.current = true;
+    resetIdentityRuntime();
+    (async () => {
+      try {
+        const auth = initialAuth;
+        if ("error" in auth) throw auth.error;
+        const { response, result } = auth;
+        if (mounted.current && response.ok && result.user) {
+          let skippedSession = "";
+          try { skippedSession = localStorage.getItem("bbp-skipped-account-session-v1") || ""; } catch {}
+          if (skippedSession === result.user.id) {
+            try {
+              const logoutResponse = await fetch("/api/auth", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ action: "logout" }),
+              });
+              if (logoutResponse.ok) localStorage.removeItem("bbp-skipped-account-session-v1");
+            } catch {}
+            setProfile((current) => ({ ...current, signedIn: false }));
+            setPersistenceScope("local");
+            setSyncStatus("local");
+            return;
+          }
+          guestSnapshot.current = snapshotRef.current
+            ? { ...snapshotRef.current, profile: { ...snapshotRef.current.profile, signedIn: false } }
+            : null;
+          setPersistenceScope("cloud");
+          setAuthUser(result.user);
+          await loadCloud("cloud", result.user);
+        } else if (mounted.current) {
+          setProfile((current) => ({ ...current, signedIn: false }));
+          setPersistenceScope("local");
+          setSyncStatus("local");
+        }
+      } catch {
+        if (mounted.current) {
+          setProfile((current) => ({ ...current, signedIn: false }));
+          setPersistenceScope("local");
+          setSyncStatus("local");
+        }
+      }
+      finally { if (mounted.current&&!sessionInvalidated.current) setAuthChecking(false); }
+    })();
+  }, [initialAuth, loadCloud, ready, setProfile, resetIdentityRuntime]);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (durableFingerprint.current === null || applying.current) {
+      durableFingerprint.current = durableStateFingerprint;
+      return;
+    }
+    if (durableFingerprint.current === durableStateFingerprint) return;
+    durableFingerprint.current = durableStateFingerprint;
+    const id = setTimeout(() => setModifiedAt(Date.now()), DURABLE_DIRTY_DELAY_MS);
+    return () => clearTimeout(id);
+  }, [durableStateFingerprint, ready, setModifiedAt]);
+  useEffect(() => {
+    if (!authUser || !accountDataReady || !ready || !cloudLoaded.current || applying.current) return;
+    const current = snapshotRef.current;
+    if (!current) return;
+    const dirtySnapshot = { ...current, updatedAt: Date.now() };
+    snapshotRef.current = dirtySnapshot;
+    setModifiedAt(dirtySnapshot.updatedAt);
+    localVersion.current += 1;
+    syncRequested.current = true;
+    persistAccountRecovery(authUser.id, dirtySnapshot);
+    const id = setTimeout(() => { void syncToCloud(false); }, AUTO_SYNC_DELAY_MS);
+    return () => clearTimeout(id);
+  }, [accountDataReady, authUser, durableStateFingerprint, persistAccountRecovery, ready, setModifiedAt, syncToCloud]);
+
+  useEffect(() => {
+    if (!authUser) return;
+    const resume = () => {
+      if (navigator.onLine && (document.visibilityState === "visible" || document.visibilityState === undefined)) {
+        void refreshAccountState();
+      }
+    };
+    const preserve = () => { persistAccountRecovery(authUser.id); };
+    addEventListener("online", resume);
+    addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", resume);
+    addEventListener("pagehide", preserve);
+    return () => {
+      removeEventListener("online", resume);
+      removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
+      removeEventListener("pagehide", preserve);
+    };
+  }, [authUser, persistAccountRecovery, refreshAccountState]);
+
+  const authenticate = useCallback(async (action:string, payload:{email:string;password:string;returnTo:string;displayName?:string;faction?:string;importLocalData?:boolean;recoveryCode?:string}) => {
+    setAuthBusy(true);
+    setAuthError("");
+    let sessionEstablished = false;
+    let retryAfter = 0;
+    try {
+      await flushBeforeIdentityChange();
+      const identity = {
+        displayName: payload.displayName?.trim().replace(/\s+/g, " ") || defaults.profile.name,
+        faction: payload.faction || defaults.profile.faction,
+      };
+      const registrationData = action === "signup" && snapshotRef.current
+        ? createRegistrationSnapshot(snapshotRef.current, identity, Boolean(payload.importLocalData))
+        : null;
+      const response = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action,
+          ...payload,
+          syncStrategy: undefined,
+          importLocalData: undefined,
+          ...(registrationData ? { initialData: registrationData } : {}),
+        }),
+      });
+      const result = await readJsonResponse(response, "Account request returned an invalid response.") as AuthBody;
+      if (!response.ok || !result.user) {
+        if (response.status === 429) retryAfter = Number(response.headers.get("retry-after") ?? result.retryAfter ?? 60) || 60;
+        throw new Error(result.error ?? "Account request failed.");
+      }
+      sessionEstablished = true;
+      accountSessionEpoch.current++;announceIdentityChange();
+      if (action === "signup" && payload.recoveryCode) rememberPendingRecoveryCode(result.user.id, payload.recoveryCode);
+      guestSnapshot.current = snapshotRef.current
+        ? { ...snapshotRef.current, profile: { ...snapshotRef.current.profile, signedIn: false } }
+        : null;
+      resetIdentityRuntime();
+      setPersistenceScope("cloud");
+      setAuthUser(result.user);
+      await loadCloud("cloud", result.user);
+      const returnTo = safeAccountReturn(payload.returnTo, pathname || "/");
+      setAccountPrompt(null);
+      setAccountAccessMode(null);
+      router.replace(returnTo);
+      return { ok: true, user: result.user };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Account request failed.";
+      setAuthError(message);
+      setSyncStatus(sessionEstablished ? (navigator.onLine ? "error" : "offline") : "local");
+      return { ok: false, error: message, sessionEstablished, retryAfter };
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [loadCloud, pathname, router,resetIdentityRuntime]);
+  const continueAsGuest = useCallback(() => {
+    setProfile((current) => ({ ...current, signedIn: false }));
+    setSyncStatus("local");
+    router.push("/");
+  }, [router, setProfile]);
+  const signOutAccount = useCallback(async ({ retainUnsynced = false } = {}) => {
+    try{await flushBeforeIdentityChange();}catch(cause){if(!retainUnsynced){notify((cause instanceof Error && cause.message)||"Training checkpoint could not be saved.");return false;}}
+    const dirty = localVersion.current > acknowledgedVersion.current;
+    if (dirty && !retainUnsynced) {
+      await syncToCloud(true);
+      if (localVersion.current > acknowledgedVersion.current) {
+        persistAccountRecovery(authUser?.id || activeAccountId.current);
+        notify("Unsynced account changes are safe in this browser. Confirm recovery logout to continue.");
+        return false;
+      }
+    }
+    let serverEnded = false;
+    try {
+      const response = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "logout" }),
+      });
+      serverEnded = response.ok || response.status === 401;
+      if (!serverEnded) throw new Error("Could not end the account session.");
+    } catch {
+      if (!retainUnsynced) {
+        notify("The server could not end the session. Confirm recovery logout to leave this device safely.");
+        return false;
+      }
+    }
+    if (serverEnded) {
+      announceIdentityChange();
+      try { localStorage.removeItem("bbp-skipped-account-session-v1"); } catch {}
+    }
+    leaveAccountLocally(
+      retainUnsynced && dirty
+        ? "Logged out. Unsynced account recovery data remains on this device."
+        : "",
+      retainUnsynced && !serverEnded,
+    );
+    return true;
+  }, [authUser?.id, leaveAccountLocally, notify, persistAccountRecovery, syncToCloud]);
+  const saveAccountProfile = useCallback(async (updates:Partial<AccountUser> = {}) => {
+    const displayName = String(updates.displayName ?? profile.name)
+      .trim()
+      .replace(/\s+/g, " ");
+    const faction = updates.faction ?? profile.faction;
+    if (!displayName || displayName.length > 20) {
+      throw new Error("Brawler Name must be between 1 and 20 characters.");
+    }
+    if (!authUser) {
+      setProfile((current) => ({
+        ...current,
+        name: displayName,
+        faction,
+        signedIn: false,
+      }));
+      notify("Brawler Name updated on this device.");
+      return { displayName, faction };
+    }
+    const response = await fetch("/api/auth", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "update-profile",
+        displayName,
+        faction,
+      }),
+    });
+    const result = await readJsonResponse(
+      response,
+      "Account profile returned an invalid response.",
+    ) as AuthBody;
+    if (!response.ok || !result.user) {
+      throw new Error(result.error ?? "Could not update the Brawler Name.");
+    }
+    setAuthUser(result.user);
+    setProfile((current) => ({
+      ...current,
+      name: result.user!.displayName,
+      faction: result.user!.faction,
+      signedIn: true,
+    }));
+    setModifiedAt(Date.now());
+    notify("Brawler Name updated.");
+    return result.user;
+  }, [authUser, notify, profile.faction, profile.name, setModifiedAt, setProfile]);
+  const changePassword = useCallback(async (currentPassword:string, newPassword:string) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "change-password", currentPassword, newPassword }) }); const result = await response.json() as AuthBody; if (!response.ok) throw new Error(result.error ?? "Could not change password."); notify("Password changed. Other sessions were signed out."); }, [notify]);
+  const deleteAccount = useCallback(async (confirmation:string) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "delete-account", confirmation }) }); const result = await response.json() as AuthBody; if (!response.ok) throw new Error(result.error ?? "Could not delete account."); if (authUser?.id) { try { removeAccountCache(localStorage, authUser.id); } catch {} } accountSessionEpoch.current++;announceIdentityChange();resetIdentityRuntime(); activeAccountId.current = ""; cloudLoaded.current = false; setAccountDataReady(false); setPersistenceScope("local"); setAuthUser(null); if (guestSnapshot.current) applySnapshot(guestSnapshot.current, false); setSyncStatus("local"); router.push("/"); }, [applySnapshot, authUser, router,resetIdentityRuntime]);
+
+  useEffect(() => {
+    // A deleted archive is not proof that a restored result just finished.
+    // Observe the unfinished game first; never recreate records on mount,
+    // hydration, account switching, or a history-reset reload.
+    if (!ready || authChecking || (authUser && !accountDataReady)) return;
+    const previous = lastObservedResultMatch.current;
+    lastObservedResultMatch.current = match;
+    const id = completedMatchKey(match);
+    if (!match || !id || !isFreshCompletedMatchResult(previous, match) || !hasRecordableMatchDetails(match)) return;
+    if (!history.some((item) => item.id === id)) {
+      const opponentPlayer = match.players.find((player) => player.id !== playerId);
+      const rankedPlayer = match.ranked?.players?.[playerId];
+      const rankedOpponent = opponentPlayer ? match.ranked?.players?.[opponentPlayer.id] : null;
+      const settlement = match.ranked?.settlement;
+      const won = match.winner === playerId;
+      const mode = match.ranked ? "ranked" : online ? "casual" : "training";
+      if (!online) {
+        void import("../../lib/replay-journal").then(({ finalizeLocalReplayJournal }) => (
+          finalizeLocalReplayJournal(match, authUser?.id ?? playerId)
+        )).catch(() => {
+          setHistory((items) => items.map((item) => item.id === id ? {
+            ...item,
+            replayStorage: "unavailable",
+            replayAvailable: false,
+          } : item));
+        });
+      }
+      const record: MatchResultRecord = { id, replayId: match.id, result: match.seriesEnd?.outcome==="draw"?"Draw":won ? "Victor" : "Defeat", opponent: opponentPlayer?.name ?? "Opponent", opponentUserId: rankedOpponent?.userId, score: `${Number(match.series[playerId] ?? 0)}–${Number(opponentPlayer ? match.series[opponentPlayer.id] ?? 0 : 0)}`, reason: match.resultReason, at: new Date().toISOString(), startedAt: new Date(match.log[0]?.at ?? Date.now()).toISOString(), format: match.format, mode, rankedRulesetVersion: match.ranked?.rulesetVersion, bpBefore: settlement ? (won ? settlement.winnerBefore : settlement.loserBefore) : undefined, bpChange: settlement ? (won ? settlement.transfer : -settlement.transfer) : undefined, bpAfter: settlement ? (won ? settlement.winnerAfter : settlement.loserAfter) : undefined, accountUserId: rankedPlayer?.userId, schemaVersion: 3, replayStorage: online ? "server" : "local", replayAvailable: true };
+      setHistory((items) => [record, ...items].slice(0, MAX_MATCH_RECORDS));
+      if (!authUser) {
+        setLifetimeStats((current) => ({
+          ...current,
+          matchesPlayed: current.matchesPlayed + 1,
+          wins: current.wins + (won ? 1 : 0),
+          losses: current.losses + (won ? 0 : 1),
+          trainingMatches: current.trainingMatches + (mode === "training" ? 1 : 0),
+          casualMatches: current.casualMatches + (mode === "casual" ? 1 : 0),
+          rankedMatches: current.rankedMatches + (mode === "ranked" ? 1 : 0),
+        }));
+      }
+    }
+    const promptKey = `match:${match.id}:${match.gameNumber}`;
+    if (!authUser && !promptedAccountMoments.current.has(promptKey)) {
+      promptedAccountMoments.current.add(promptKey);
+      setAccountPrompt("match-complete");
+    }
+  }, [accountDataReady, authChecking, authUser, history, match, online, playerId, ready, setHistory, setLifetimeStats]);
+
+  const api = useCallback(async (action:string) => {
+    const generation=matchIdentityEpoch.current;
+    const response = await fetch("/api/game", { method: "POST", headers: { "content-type": "application/json", ...(matchCapability ? { "x-match-capability": matchCapability } : {}), ...(matchControllerId ? { "x-match-controller": matchControllerId } : {}) }, body: JSON.stringify({ action, code: match?.code, playerId, expectedVersion: match?.version }) });
+    const result = await response.json() as {state:MatchState;error?:string;capability?:string;controllerId?:string};
+    if(generation!==matchIdentityEpoch.current||snapshotRef.current?.match?.id!==match?.id)throw new Error("Game identity changed.");
+    if (response.status === 403 && /match seat capability/i.test(result.error ?? "")) {
+      window.dispatchEvent(new CustomEvent(MATCH_SESSION_REPLACED_EVENT, { detail: { reason: result.error } }));
+    }
+    if (!response.ok) { if (result.state) publishMatch(result.state); throw new Error(result.error ?? "Match request failed."); }
+    primeMatchStore({match:result.state,capability:result.capability,controllerId:result.controllerId});
+    return result.state;
+  }, [match, matchCapability, matchControllerId, playerId]);
+  const nextSeriesGame = useCallback(async () => {
+    if (!match) return;
+    const generation=matchIdentityEpoch.current;
+    try {
+      let state;
+      if (online) {
+        state = await api("ack-game-result");
+      } else {
+        const [{ dispatchLocalGameCommand }, { trainingBotLobbyCommands }] = await Promise.all([
+          import("../../lib/engine/local-command-dispatcher"),
+          import("../../lib/training-lobby"),
+        ]);
+        if(generation!==matchIdentityEpoch.current||snapshotRef.current?.match?.id!==match.id)return;
+        state = dispatchLocalGameCommand(match, playerId, { type: "ACK_GAME_RESULT" }, authUser?.id ?? playerId);
+        if (state.phase === "lobby") {
+          for (const command of trainingBotLobbyCommands(state)) {
+            state = dispatchLocalGameCommand(state, "training-bot", command, authUser?.id ?? playerId);
+          }
+        }
+        publishMatch(state);
+      }
+      return generation===matchIdentityEpoch.current?state:undefined;
+    } catch (error) {
+      if(generation===matchIdentityEpoch.current)notify(error instanceof Error ? error.message : "Could not return to the series lobby.");
+    }
+  }, [api, authUser, match, notify, online, playerId]);
+  const syncNow = useCallback(() => syncToCloud(true), [syncToCloud]);
+  const retryCloudLoad = useCallback(async () => {
+    if (!authUser) return false;
+    setAuthError("");
+    try {
+      await loadCloud("cloud", authUser);
+      return true;
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Could not load cloud data.");
+      setSyncStatus(navigator.onLine ? "error" : "offline");
+      return false;
+    }
+  }, [authUser, loadCloud]);
+
+  const installManagedMatch = useCallback(async (claim:ManagedClaim) => {
+    await prepareMatchStore();
+    if(!claim.isCurrent())return false;
+    if(!claim.online){
+      const {initializeLocalReplayJournal}=await import("../../lib/replay-journal");
+      // A fresh server genesis can begin a local replay. A recovered later
+      // checkpoint must not replace the earlier local journal.
+      if(!claim.isCurrent())return false;
+      if(claim.checkpointRevision===1&&claim.state.gameNumber===1&&claim.state.phase==="startingPlayer")initializeLocalReplayJournal(claim.state,authUser?.id??claim.playerId);
+      const existing=readMatchStore().match;
+      if(existing?.id===claim.state.id&&existing.version>claim.state.version)primeMatchStore({match:null});
+    }
+    if(!claim.isCurrent())return false;
+    setFormat(claim.state.format);setMatchMode(claim.online?"online":"solo");
+    primeMatchStore({route:"match",match:claim.state,online:claim.online,playerId:claim.playerId,capability:claim.capability||"",controllerId:claim.controllerId||"",settings});
+    return true;
+  },[authUser?.id,settings,setFormat,setMatchMode]);
+  const clearManagedMatch = useCallback((seriesId?:string) => {
+    if(snapshotRef.current?.match?.id!==seriesId&&readMatchStore().match?.id!==seriesId)return;
+    resetIdentityRuntime();
+  },[resetIdentityRuntime]);
+  const value = useMemo(() => ({ installManagedMatch, clearManagedMatch, ready, route, profile, setProfile, decks, setDecks, history, setHistory, lifetimeStats, setLifetimeStats, settings, setSettings, collection, setCollection, builderDeck, setBuilderDeck, deckQuery, setDeckQuery, compendiumQuery, setCompendiumQuery, compendiumTab, setCompendiumTab, format, setFormat, matchMode, setMatchMode, match, online, playerId, matchCapability, matchControllerId, toast, notify, authUser, authChecking, identityReloadRequired, invalidateAccountSession, accountDataReady, authBusy, authError, syncStatus, storageHealth, guestData, accountPrompt, promptAccount, dismissAccountPrompt, accountAccessMode, requestAccountAccess, closeAccountAccess, authenticate, continueAsGuest, signOutAccount, saveAccountProfile, changePassword, deleteAccount, syncNow, retryCloudLoad, nextSeriesGame, catalogueRevision }), [installManagedMatch, clearManagedMatch, accountAccessMode, accountDataReady, accountPrompt, authBusy, authChecking, authError, authUser, identityReloadRequired, invalidateAccountSession, authenticate, builderDeck, catalogueRevision, changePassword, collection, compendiumQuery, closeAccountAccess, compendiumTab, continueAsGuest, dismissAccountPrompt, deckQuery, decks, deleteAccount, format, history, guestData, lifetimeStats, match, matchControllerId, matchMode, nextSeriesGame, notify, online, promptAccount, playerId, matchCapability, requestAccountAccess, profile, ready, retryCloudLoad, route, saveAccountProfile, setBuilderDeck, setCollection, setCompendiumQuery, setCompendiumTab, setDeckQuery, setDecks, setFormat, setHistory, setLifetimeStats, setMatchMode, setProfile, setSettings, settings, signOutAccount, storageHealth, syncNow, syncStatus, toast]);
+  return value;
+}
+export function AppProvider({children}: React.PropsWithChildren) {
+  const value = useApplicationState();
+  const [store] = useState(() => createAppStateStore(value));
+  useLayoutEffect(() => { store.publish(value); }, [store, value]);
+  return <Context.Provider value={store}>{children}</Context.Provider>;
+}

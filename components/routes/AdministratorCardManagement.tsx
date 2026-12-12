@@ -1,388 +1,258 @@
 "use client";
-
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import type { GameCard } from "../../lib/game";
-import { cardSetCode } from "../../lib/content/catalogue";
-import { createCardFilterOptionCatalogue, createEmptyCardFilters, activeCardFilterCount, type CardFilterState } from "../../lib/card-filters";
-import { COMPENDIUM_PAGE_SIZE, DEFAULT_COMPENDIUM_STATE, filterAndSortCompendiumCards, type CompendiumSort } from "../../lib/compendium";
-import { SORT_LABELS, CHARACTER_SORTS, NON_CHARACTER_SORTS } from "../../lib/catalogue-sorting";
-import { CardFilterPanel } from "../filters/CardFilterPanel";
-import { FilterPicker } from "../filters/FilterPicker";
-import { InspectorModal } from "../cards/InspectorModal";
-import { ResponsiveCardImage } from "../cards/ResponsiveCardImage";
-import { BakuganRollingOverlay, BakuganRollingStat } from "../cards/BakuganRollingStats";
-import { ActionButton, CardGrid, Field, StatusChip, Surface } from "../design-system/primitives";
-import { useAppFields } from "../application/AppProvider";
+import {useCallback,useDeferredValue,useEffect,useId,useMemo,useRef,useState,type KeyboardEvent} from "react";
+import type {GameCard} from "../../lib/game";
+import type {RuleDefinition} from "../../lib/rules/model";
+import type {ControlledCardRecord} from "../../lib/content/catalogue";
+import {cardSetCode,textFingerprint} from "../../lib/content/catalogue";
+import {CARD_EDITOR_VERSION,cardDraftFromCatalogue,createCardAuthoringBundle,parseCardAuthoringBundle,serializeCardAuthoringBundle,validateCardDraft,type CardDraft} from "../../lib/content/card-authoring";
+import {authoredRulesFromDefinition,isRuleObject,ruleSchema,synchronizeRuleAliases,type AuthoredRules} from "../../lib/content/rule-authoring-schema";
+import {LIVE_CARD_FIELDS,liveCardPatchErrors,safeLiveCardPatch,type LiveCardPatch} from "../../lib/content/card-editor-live";
+import {testDraftFromBundle} from "../../lib/testing/draft-input";
+import {prepareTestingHandoff} from "../../lib/testing/testing-handoff";
+import {useConfirmation} from "../application/ConfirmationProvider";
+import {useAppFields} from "../application/AppProvider";
+import {ResponsiveCardImage} from "../cards/ResponsiveCardImage";
+import {BakuganRollingStat} from "../cards/BakuganRollingStats";
+import {ActionButton,Field,StatusChip} from "../design-system/primitives";
+import {AdminModal} from "./AdminModal";
+import {CardPropertiesEditor} from "../card-editor/CardPropertiesEditor";
+import {PrintedTextEditor} from "../card-editor/PrintedTextEditor";
+import {RuleField} from "../card-editor/RuleFields";
 import styles from "./AdministratorCardManagement.module.css";
 
-type Restriction = { catalogId?: string; constructionIdentity: string; limit: 0 | 1 | 2; reason?: string };
-type RankedData = { active: { version: number; restrictions: Restriction[] }; draft: { deckSize: number; restrictions: Restriction[] } };
-type RollingSettings = {
-  catalogId: string;
-  rollAccuracy: number;
-  doubleCoreChance: number;
-  defaultRollAccuracy: number;
-  defaultDoubleCoreChance: number;
-};
-async function request(section: string) {
-  const response = await fetch(`/api/admin?section=${section}`, { cache: "no-store" });
-  const json = await response.json();
-  if (!response.ok) throw new Error(json.error ?? "Administrator data could not be loaded.");
-  return json;
+type RollingSettings={catalogId:string;rollAccuracy:number;doubleCoreChance:number;defaultRollAccuracy:number;defaultDoubleCoreChance:number};
+type EditorRecord={canonical:ControlledCardRecord;card:GameCard;reviewed:RuleDefinition;rolling?:RollingSettings;metadataFingerprint:string};
+type Tab="properties"|"printed"|"rules"|"rolling";
+type LocalDraft={version:string;baseFingerprint:string;draft:CardDraft;rules:AuthoredRules;updatedAt:number};
+const storageKey=(accountId:string,cardId:string)=>"bbp-card-editor-draft-v2:"+encodeURIComponent(accountId)+":"+encodeURIComponent(cardId);
+const draftFingerprint=(data:EditorRecord)=>textFingerprint(JSON.stringify({canonical:data.canonical,reviewed:data.reviewed}));
+const draftFor=(data:EditorRecord):CardDraft=>({...cardDraftFromCatalogue(data.canonical),...safeLiveCardPatch(data.card)});
+const ruleFor=(data:EditorRecord)=>authoredRulesFromDefinition(data.reviewed);
+const serialize=(draft:CardDraft,rules:AuthoredRules)=>JSON.stringify({draft,rules});
+const safeRules=(value:unknown):value is AuthoredRules=>isRuleObject(value)&&isRuleObject(value.play)&&Array.isArray(value.abilities)&&isRuleObject(value.provenance)&&Array.isArray(value.provenance.citations)&&Array.isArray(value.provenance.authorityOrder);
+const percent=(value:string)=>/^(?:100|[1-9]?\d)$/.test(value);
+function restoreLocal(data:EditorRecord,key:string){
+  const pristine={draft:draftFor(data),rules:ruleFor(data)};
+  try{
+    const raw=localStorage.getItem(key);
+    if(raw){
+      const stored=JSON.parse(raw) as LocalDraft;
+      if(stored.draft?.id!==data.canonical.id||!safeRules(stored.rules))throw Error("Invalid saved draft.");
+      if(stored.baseFingerprint!==draftFingerprint(data))return {...pristine,stale:stored,message:"The catalogue changed since this draft was saved. Review or discard the previous draft."};
+      return {draft:stored.draft,rules:stored.rules,stale:undefined,message:"Restored local draft."};
+    }
+    return {...pristine,stale:undefined,message:"Draft changes are kept on this device."};
+  }catch{return {...pristine,stale:undefined,message:"Local draft could not be restored. Import a review bundle if available."};}
 }
-async function mutate(body: Record<string, unknown>) {
-  const response = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const json = await response.json();
-  if (!response.ok) throw new Error(json.error ?? "Administrator change failed.");
-  return json;
+async function request(catalogId:string,signal?:AbortSignal):Promise<EditorRecord>{
+  const response=await fetch("/api/admin?section=card-editor&id="+encodeURIComponent(catalogId),{cache:"no-store",credentials:"same-origin",signal});
+  const result=await response.json() as EditorRecord&{error?:string};
+  if(!response.ok)throw Error(result.error??"Card data could not be loaded.");
+  if(result.canonical?.id!==catalogId||result.card?.catalogId!==catalogId||!result.reviewed)throw Error("The server returned a different printing.");
+  return result;
 }
-
-function MobileCardFilterSheet({ children, onClose, returnFocusRef }: {
-  children: ReactNode;
-  onClose: () => void;
-  returnFocusRef: { current: HTMLButtonElement | null };
-}) {
-  const [mounted, setMounted] = useState(false);
-  const panelRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => setMounted(true), []);
-  useEffect(() => {
-    if (!mounted) return;
-    const panel = panelRef.current;
-    const previousOverflow = document.body.style.overflow;
-    const previousFocus = document.activeElement;
-    const returnFocus = returnFocusRef.current ?? (previousFocus instanceof HTMLElement ? previousFocus : null);
-    document.body.style.overflow = "hidden";
-
-    const focusable = () => Array.from(panel?.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-    ) ?? []).filter((element) => element.getClientRects().length > 0);
-    const frame = window.requestAnimationFrame(() => (focusable()[0] ?? panel)?.focus());
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const items = focusable();
-      if (!items.length) {
-        event.preventDefault();
-        panel?.focus();
-        return;
-      }
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("keydown", onKeyDown, true);
-      document.body.style.overflow = previousOverflow;
-      if (returnFocus?.isConnected) window.requestAnimationFrame(() => returnFocus.focus());
-    };
-  }, [mounted, onClose, returnFocusRef]);
-
-  if (!mounted) return null;
-  return createPortal(
-    <div data-ui="admin-card-filter-backdrop" className={styles.filterBackdrop} role="presentation"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <aside data-ui="admin-card-filter-sheet" data-motion-surface="filter-sheet" ref={panelRef}
-        className={styles.filterSheet} role="dialog" aria-modal="true"
-        aria-label="Card management filters and sort" tabIndex={-1}>
-        {children}
-      </aside>
-    </div>,
-    document.body,
-  );
+async function mutate(body:Record<string,unknown>){
+  const response=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},credentials:"same-origin",body:JSON.stringify(body)});
+  const result=await response.json() as {error?:string};
+  if(!response.ok)throw Error(result.error??"Administrator change failed.");
 }
-
-function AdministratorInspector({ card, restriction, activeRestriction, rolling, onClose, onSaved, onRankedSaved }: {
-  card: GameCard; restriction?: Restriction; activeRestriction?: Restriction; rolling?: RollingSettings;
-  onClose: () => void; onSaved: () => Promise<void>;
-  onRankedSaved: (card: GameCard, limit: number | null, reason: string) => Promise<void>;
-}) {
-  const { notify } = useAppFields(["notify"]);
-  const [editor, setEditor] = useState(() => JSON.stringify(card, null, 2));
-  const [limit, setLimit] = useState(String(restriction?.limit ?? "none"));
-  const [reason, setReason] = useState(restriction?.reason ?? "");
-  const [rollAccuracy, setRollAccuracy] = useState(String(rolling?.rollAccuracy ?? ""));
-  const [doubleCoreChance, setDoubleCoreChance] = useState(String(rolling?.doubleCoreChance ?? ""));
-  const [rollingSaving, setRollingSaving] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [rankedSaving, setRankedSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<"properties" | "rolling" | "ranked">("properties");
-  useEffect(() => { setEditor(JSON.stringify(card, null, 2)); }, [card]);
-  useEffect(() => { setLimit(String(restriction?.limit ?? "none")); setReason(restriction?.reason ?? ""); }, [card.catalogId, restriction?.limit, restriction?.reason]);
-  useEffect(() => {
-    setRollAccuracy(String(rolling?.rollAccuracy ?? ""));
-    setDoubleCoreChance(String(rolling?.doubleCoreChance ?? ""));
-  }, [card.catalogId, rolling?.rollAccuracy, rolling?.doubleCoreChance]);
-  const changed = editor !== JSON.stringify(card, null, 2);
-  const rankedChanged = limit !== String(restriction?.limit ?? "none") || reason !== (restriction?.reason ?? "");
-  const rollingChanged = Boolean(rolling) && (rollAccuracy !== String(rolling?.rollAccuracy) || doubleCoreChance !== String(rolling?.doubleCoreChance));
-  const validPercentage = (value: string) => /^(?:100|[1-9]?\d)$/.test(value);
-  const rollingValid = validPercentage(rollAccuracy) && validPercentage(doubleCoreChance);
-  const close = () => {
-    if ((changed || rankedChanged || rollingChanged) && !window.confirm("Discard unsaved administrator changes?")) return;
+function download(filename:string,value:string){
+  const url=URL.createObjectURL(new Blob([value],{type:"application/json"})),anchor=document.createElement("a");
+  anchor.href=url;anchor.download=filename;anchor.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function liveChanges(draft:CardDraft,current:GameCard):LiveCardPatch{
+  return Object.fromEntries(LIVE_CARD_FIELDS.filter(field=>draft[field]!==current[field]&&draft[field]!==undefined).map(field=>[field,draft[field]]));
+}
+function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRecord;accountId:string;onClose:()=>void;onSaved:()=>Promise<EditorRecord>}){
+  const {notify}=useAppFields(["notify"]);
+  const confirmAction=useConfirmation(),key=storageKey(accountId,data.canonical.id),id=useId();
+  const [initial]=useState(()=>restoreLocal(data,key));
+  const [draft,setDraft]=useState(initial.draft),[rules,setRules]=useState(initial.rules);
+  const [stale,setStale]=useState(initial.stale),[status,setStatus]=useState(initial.message),[saved,setSaved]=useState(initial.message.startsWith("Recovered the previous")?serialize(draftFor(data),ruleFor(data)):serialize(initial.draft,initial.rules));
+  const [tab,setTab]=useState<Tab>("properties"),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [accuracy,setAccuracy]=useState(String(data.rolling?.rollAccuracy??"")),[doubleCore,setDoubleCore]=useState(String(data.rolling?.doubleCoreChance??""));
+  const file=useRef<HTMLInputElement>(null);
+  const transferringDraft=useRef(false);
+  const canonical=data.canonical,card=data.card,rolling=data.rolling;
+  const tabs:{id:Tab;label:string}[]=[{id:"properties",label:"Properties"},{id:"printed",label:"Printed Text"},{id:"rules",label:"Rules"},...(card.type==="Character"&&rolling?[{id:"rolling" as const,label:"Rolling"}]:[])];
+  const signature=useMemo(()=>serialize(draft,rules),[draft,rules]);
+  const pristine=useMemo(()=>serialize(draftFor(data),ruleFor(data)),[data]);
+  const changed=signature!==pristine;
+  const deferredDraft=useDeferredValue(draft),deferredRules=useDeferredValue(rules);
+  const validation=useMemo(()=>validateCardDraft(deferredDraft,{baseCardId:canonical.id,authoredRules:deferredRules}),[canonical.id,deferredDraft,deferredRules]);
+  const suggested=useMemo(()=>validation.generatedDefinition?authoredRulesFromDefinition(validation.generatedDefinition):undefined,[validation.generatedDefinition]);
+  const errors=validation.issues.filter(issue=>issue.severity==="error");
+  const warnings=validation.issues.filter(issue=>issue.severity==="warning");
+  const metadata=liveChanges(draft,card),metadataChanged=Object.keys(metadata).length>0;
+  const metadataValid=metadataChanged&&!liveCardPatchErrors(metadata).length&&!(draft.hasProvidedScan&&draft.art.endsWith("card-missing.svg"));
+  const rollingChanged=Boolean(rolling)&&(accuracy!==String(rolling?.rollAccuracy)||doubleCore!==String(rolling?.doubleCoreChance));
+  const rollingValid=percent(accuracy)&&percent(doubleCore);
+  const patch=(changes:Partial<CardDraft>)=>setDraft(current=>({...current,...changes}));
+  const updateRules=(changes:Partial<AuthoredRules>)=>setRules(current=>synchronizeRuleAliases({...current,...changes,provenance:{...(changes.provenance??current.provenance),reviewed:false}}));
+  const persist=useCallback(()=>{
+    if(stale)return false;
+    try{
+      if(signature===pristine)localStorage.removeItem(key);
+      else localStorage.setItem(key,JSON.stringify({version:CARD_EDITOR_VERSION,baseFingerprint:draftFingerprint(data),draft,rules,updatedAt:Date.now()} satisfies LocalDraft));
+      setSaved(signature);setStatus(signature===pristine?"No unsaved development changes.":"Development draft saved on this device.");return true;
+    }catch{setStatus("Browser storage is unavailable. Export the draft before closing.");return false;}
+  },[data,draft,key,pristine,rules,signature,stale]);
+  useEffect(()=>{
+    if(stale||signature===saved)return;
+    const timeout=window.setTimeout(()=>{persist();},450);
+    return()=>window.clearTimeout(timeout);
+  },[persist,saved,signature,stale]);
+  useEffect(()=>{
+    if(signature===saved&&!rollingChanged)return;
+    const warn=(event:BeforeUnloadEvent)=>{if(!transferringDraft.current){event.preventDefault();event.returnValue="";}};
+    window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);
+  },[signature,saved,rollingChanged]);
+  useEffect(()=>{
+    const resetTransfer=()=>{transferringDraft.current=false;};
+    window.addEventListener("pageshow",resetTransfer);
+    return()=>window.removeEventListener("pageshow",resetTransfer);
+  },[]);
+  const close=async()=>{
+    if(busy)return;
+    if(rollingChanged&&!await confirmAction({title:"Discard unsaved rolling changes?",consequence:"The current live rolling probabilities will be retained.",confirmLabel:"Discard"}))return;
+    if(!stale&&signature!==saved&&!persist()&&!await confirmAction({title:"Close without saving draft?",consequence:"Local draft storage is unavailable. Export first to keep the changes.",confirmLabel:"Discard"}))return;
     onClose();
   };
-  const saveCard = async () => {
-    setSaving(true);
-    try {
-      const parsed = JSON.parse(editor);
-      if (parsed.catalogId !== card.catalogId || parsed.id !== card.id) throw new Error("Card IDs cannot be changed.");
-      await mutate({ action: "card-save", card: parsed });
-      window.dispatchEvent(new Event("bbp-card-overrides-updated"));
-      notify(`${card.displayName} updated.`);
-      await onSaved();
-    } catch (error) { notify(error instanceof Error ? error.message : "Card save failed."); }
-    finally { setSaving(false); }
+  const resetDraft=async()=>{
+    if(!await confirmAction({title:"Discard development draft?",objectName:card.displayName,consequence:"Restore the reviewed properties and rules. Live metadata and rolling overrides are not changed.",confirmLabel:"Discard draft"}))return;
+    const next=draftFor(data),nextRules=ruleFor(data);
+    try{localStorage.removeItem(key);}catch{/* explicit in-memory reset */}
+    setDraft(next);setRules(nextRules);setSaved(serialize(next,nextRules));setStale(undefined);setStatus("Restored reviewed definition.");
   };
-  const restore = async () => {
-    if (!window.confirm(`Restore ${card.displayName} to repository values?`)) return;
-    setSaving(true);
-    try {
-      await mutate({ action: "card-reset", catalogId: card.catalogId });
-      window.dispatchEvent(new Event("bbp-card-overrides-updated"));
-      notify(`${card.displayName} restored.`);
-      await onSaved();
-    } catch (error) { notify(error instanceof Error ? error.message : "Restore failed."); }
-    finally { setSaving(false); }
+  const loadStaleDraft=async()=>{
+    if(!stale)return;
+    if(!await confirmAction({title:"Load previous draft for review?",consequence:"The catalogue has changed. Check all differences before preparing a review bundle.",confirmLabel:"Load draft"}))return;
+    setDraft(stale.draft);setRules(stale.rules);setStale(undefined);setStatus("Previous draft loaded for manual review.");
   };
-  const saveRolling = async () => {
-    if (!rolling || !rollingValid) return;
-    setRollingSaving(true);
-    try {
-      await mutate({ action: "bakugan-roll-save", rolling: {
-        catalogId: card.catalogId,
-        rollAccuracy: Number(rollAccuracy),
-        doubleCoreChance: Number(doubleCoreChance),
-      } });
-      window.dispatchEvent(new Event("bbp-card-overrides-updated"));
-      notify(`${card.displayName} rolling properties updated.`);
-      await onSaved();
-    } catch (error) { notify(error instanceof Error ? error.message : "Rolling properties could not be saved."); }
-    finally { setRollingSaving(false); }
+  const regenerate=async()=>{
+    const result=validateCardDraft(draft,{baseCardId:canonical.id}).generatedDefinition;
+    if(!result){setError("Rule suggestion unavailable until card validation errors are resolved.");return;}
+    if(!await confirmAction({title:"Replace draft rules with compiler suggestion?",consequence:"This replaces the current authored rules, including manual corrections. The published definition is unchanged.",confirmLabel:"Regenerate rules"}))return;
+    setRules(authoredRulesFromDefinition(result));setTab("rules");setStatus("Compiler suggestion loaded as an unreviewed draft.");
   };
-  const restoreRolling = async () => {
-    if (!rolling || !window.confirm(`Restore ${card.displayName}'s original rolling probabilities?`)) return;
-    setRollingSaving(true);
-    try {
-      await mutate({ action: "bakugan-roll-reset", catalogId: card.catalogId });
-      window.dispatchEvent(new Event("bbp-card-overrides-updated"));
-      notify(`${card.displayName} rolling properties restored to defaults.`);
-      await onSaved();
-    } catch (error) { notify(error instanceof Error ? error.message : "Rolling properties could not be reset."); }
-    finally { setRollingSaving(false); }
+  const restoreRules=async()=>{
+    if(!await confirmAction({title:"Restore reviewed rules?",consequence:"Discard only the authored ability and play-definition changes. Printed text and properties remain in the draft.",confirmLabel:"Restore rules"}))return;
+    setRules(ruleFor(data));setStatus("Reviewed rules copied into the development draft.");
   };
-  return <InspectorModal dataUi="administrator-card-inspector" titleId="administrator-card-inspector-title" onClose={close}>
-    <div className={styles.inspector}>
-      <header className={styles.inspectorHeader}>
-        <div><small>ADMINISTRATOR INSPECTOR · {card.catalogId}</small><h2 id="administrator-card-inspector-title">{card.displayName}</h2></div>
-        <button type="button" onClick={close} aria-label="Close administrator inspector">✕</button>
-      </header>
+  const bundle=()=>createCardAuthoringBundle(draft,canonical.id,rules);
+  const exportDraft=()=>{
+    try{const review=bundle();download(canonical.id+"-authoring.json",serializeCardAuthoringBundle(review));setStatus(review.issues.some(issue=>issue.severity==="error")?"Draft exported with unresolved validation errors.":"Unreviewed source-control bundle exported.");}catch(cause){setError(cause instanceof Error?cause.message:"Export failed.");}
+  };
+  const importDraft=async(selected:File)=>{
+    try{
+      if(selected.size>2_000_000)throw Error("The review bundle is too large.");
+      const imported=parseCardAuthoringBundle(await selected.text());
+      if(imported.issues.some(issue=>issue.severity==="error"&&issue.field!=="rules"&&issue.field!=="provenance"))throw Error("The imported card has invalid properties. Correct the source bundle before importing.");
+      if(imported.card.id!==canonical.id||imported.baseCardId!==canonical.id)throw Error("This bundle belongs to another printing. Open that printing in the Compendium.");
+      if(imported.authoredRules&&!safeRules(imported.authoredRules))throw Error("The imported authored rules are malformed.");
+      if(!await confirmAction({title:"Import development draft?",consequence:"Replace this local draft with the imported data. Imported rules are unreviewed and revalidated against the current catalogue.",confirmLabel:"Import"}))return;
+      setDraft(imported.card);setRules(imported.authoredRules??(imported.generatedDefinition?authoredRulesFromDefinition(imported.generatedDefinition):ruleFor(data)));setStale(undefined);setStatus("Imported draft; review the validation and rules before export.");
+    }catch(cause){setError(cause instanceof Error?cause.message:"Import failed.");}finally{if(file.current)file.current.value="";}
+  };
+  const changeLive=async(action:string,payload:Record<string,unknown>,message:string,metadataOnly=false)=>{
+    setBusy(true);setError("");
+    try{
+      await mutate({action,...payload});
+      const fresh=await onSaved();
+      if(metadataOnly)setDraft(current=>({...current,art:fresh.card.art,source:fresh.card.source,hasProvidedScan:fresh.card.hasProvidedScan}));
+      else{setAccuracy(String(fresh.rolling?.rollAccuracy??""));setDoubleCore(String(fresh.rolling?.doubleCoreChance??""));}
+      window.dispatchEvent(new Event("bbp-card-overrides-updated"));notify(message);setStatus(message);
+    }catch(cause){setError(cause instanceof Error?cause.message:"Administrator change failed.");}finally{setBusy(false);}
+  };
+  const saveMetadata=async()=>{
+    if(!metadataValid||busy)return;
+    if(!await confirmAction({title:"Save live card metadata?",objectName:card.displayName,consequence:"Only artwork and reference metadata will be applied to the deployed catalogue. Gameplay characteristics and rules remain local drafts.",confirmLabel:"Save metadata"}))return;
+    await changeLive("card-save",{card:{catalogId:canonical.id,expectedFingerprint:data.metadataFingerprint,...metadata}},"Card metadata saved.",true);
+  };
+  const resetMetadata=async()=>{
+    if(!await confirmAction({title:"Restore original metadata?",objectName:card.displayName,consequence:"Restore repository artwork and reference fields.",confirmLabel:"Restore"}))return;
+    await changeLive("card-reset",{catalogId:canonical.id},"Original card metadata restored.",true);
+  };
+  const saveRolling=async()=>{
+    if(!rolling||!rollingValid||!rollingChanged)return;
+    if(!await confirmAction({title:"Save rolling properties?",objectName:card.displayName,consequence:"These probabilities apply to newly created matches. Existing matches and replays retain their recorded values.",confirmLabel:"Save rolling"}))return;
+    await changeLive("bakugan-roll-save",{rolling:{catalogId:rolling.catalogId,rollAccuracy:Number(accuracy),doubleCoreChance:Number(doubleCore)}},"Rolling properties saved.");
+  };
+  const resetRolling=async()=>{
+    if(!rolling||!await confirmAction({title:"Restore rolling defaults?",consequence:"Restore the original probabilities for new matches.",confirmLabel:"Restore"}))return;
+    await changeLive("bakugan-roll-reset",{catalogId:rolling.catalogId},"Rolling defaults restored.");
+  };
+  const testCard=()=>{
+    try{
+      if(rolling&&!rollingValid)throw Error("Enter valid rolling probabilities before testing.");
+      if(!persist())throw Error("Save or export the local draft before leaving the editor.");
+      const unpublished=testDraftFromBundle(bundle(),rolling?{accuracy:Number(accuracy),doubleCore:Number(doubleCore)}:undefined);
+      // The rolling edits travel with the unpublished preview without a live save.
+      const destination=prepareTestingHandoff(sessionStorage,accountId,{draft:unpublished},crypto.randomUUID(),Date.now());
+      transferringDraft.current=true;
+      window.location.assign(destination);
+    }catch(cause){transferringDraft.current=false;setError(cause instanceof Error?cause.message:"Test handoff failed.");}
+  };
+  const tabKeys=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
+    const next=event.key==="ArrowRight"?(index+1)%tabs.length:event.key==="ArrowLeft"?(index+tabs.length-1)%tabs.length:event.key==="Home"?0:event.key==="End"?tabs.length-1:-1;
+    if(next<0)return;event.preventDefault();setTab(tabs[next].id);document.getElementById(id+"-"+tabs[next].id)?.focus();
+  };
+  const original:GameCard={...canonical,catalogId:canonical.id,id:canonical.id};
+  return <AdminModal title={"Edit Card — "+card.displayName} wide onClose={()=>void close()} busy={busy}>
+    <div className={styles.inspector} data-card-editor={canonical.id}>
       <div className={styles.inspectorBody}>
-        <div className={styles.preview}>
-          <ResponsiveCardImage card={card} presentation="inspector" />
-          {rolling && <div className={styles.rollingSummary} aria-label="Bakugan rolling stats">
-            <BakuganRollingStat kind="rollAccuracy" value={rolling.rollAccuracy} plain />
-            <BakuganRollingStat kind="doubleCoreChance" value={rolling.doubleCoreChance} plain />
-          </div>}
-          <div className={styles.badges}><StatusChip tone="info">{card.faction}</StatusChip><StatusChip>{cardSetCode(card)}</StatusChip><StatusChip>{card.type}</StatusChip></div>
-          <p>{card.effect || "No printed effect."}</p>
-        </div>
+        <aside className={styles.preview} aria-label="Original card reference">
+          <ResponsiveCardImage card={original} presentation="inspector" alt={"Original scan of "+canonical.displayName}/>
+          <div className={styles.badges}><StatusChip>{cardSetCode(canonical)}</StatusChip><StatusChip>{canonical.faction}</StatusChip><StatusChip>{canonical.type}</StatusChip></div>
+          {rolling&&<div className={styles.rollingSummary} aria-label="Current rolling properties"><BakuganRollingStat kind="rollAccuracy" value={rolling.rollAccuracy} plain/><BakuganRollingStat kind="doubleCoreChance" value={rolling.doubleCoreChance} plain/></div>}
+          <p className={styles.hint}>{canonical.id} · Original repository scan</p>
+          <div className={styles.validation}><StatusChip tone={errors.length?"danger":warnings.length?"warning":"success"}>{errors.length?errors.length+" blocking issue"+(errors.length===1?"":"s"):"Structural checks passed"}</StatusChip><span>{warnings.length} warning{warnings.length===1?"":"s"}</span><p className={styles.hint}>Rules drafts always require source review and behavioural tests.</p></div>
+        </aside>
         <div className={styles.controls}>
-          <div className={styles.inspectorTabs} role="tablist" aria-label="Administrator inspector sections">
-            <button type="button" role="tab" id="administrator-tab-properties" aria-controls="administrator-panel-properties" aria-selected={activeTab === "properties"} onClick={() => setActiveTab("properties")}>Card Properties{changed ? " •" : ""}</button>
-            {card.type === "Character" && rolling && <button type="button" role="tab" id="administrator-tab-rolling" aria-controls="administrator-panel-rolling" aria-selected={activeTab === "rolling"} onClick={() => setActiveTab("rolling")}>Rolling Properties{rollingChanged ? " •" : ""}</button>}
-            <button type="button" role="tab" id="administrator-tab-ranked" aria-controls="administrator-panel-ranked" aria-selected={activeTab === "ranked"} onClick={() => setActiveTab("ranked")}>Ranked Restrictions{rankedChanged ? " •" : ""}</button>
+          <div className={styles.inspectorTabs} role="tablist" aria-label="Card editor sections">{tabs.map((item,index)=><button key={item.id} id={id+"-"+item.id} type="button" role="tab" aria-controls={id+"-panel-"+item.id} aria-selected={tab===item.id} tabIndex={tab===item.id?0:-1} onKeyDown={event=>tabKeys(event,index)} onClick={()=>setTab(item.id)}>{item.label}</button>)}</div>
+          {stale&&<div className={styles.notice} role="alert"><p>A previous draft was created against a different reviewed definition.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" onClick={()=>void loadStaleDraft()}>Load for review</ActionButton><ActionButton type="button" tone="quiet" onClick={()=>void resetDraft()}>Discard previous draft</ActionButton></div></div>}
+          <div role="tabpanel" id={id+"-panel-"+tab} aria-labelledby={id+"-"+tab} className={styles.editorSection}>
+            {tab==="properties"&&<CardPropertiesEditor draft={draft} onChange={patch} disabled={busy||Boolean(stale)}/>}
+            {tab==="printed"&&<PrintedTextEditor draft={draft} rules={rules} suggested={suggested} reviewedText={data.reviewed.sourceText} onChange={patch} onRegenerate={()=>void regenerate()} disabled={busy||Boolean(stale)}/>}
+            {tab==="rules"&&<section className={styles.editorSection}>
+              <h3>Structured rules</h3><p className={styles.hint}>Edit existing typed engine primitives. Changes are not executed in live matches. Rule suggestions and reviewed implementations can differ intentionally.</p>
+              <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!suggested} onClick={()=>void regenerate()}>Regenerate suggested rules</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void restoreRules()}>Restore reviewed rules</ActionButton></div>
+              <details className={styles.ruleSection}><summary>Card play, costs and announcement choices</summary><RuleField schema={ruleSchema("CardPlayDefinition")} value={rules.play} label="Card play" onChange={value=>updateRules({play:value as AuthoredRules["play"]})} disabled={busy||!!stale}/></details>
+              <RuleField schema={{kind:"array",item:ruleSchema("AbilityDefinition")}} value={rules.abilities} label="Abilities" onChange={value=>updateRules({abilities:value as AuthoredRules["abilities"]})} disabled={busy||!!stale}/>
+              <details className={styles.ruleSection}><summary>Rules sources and provenance</summary><RuleField schema={ruleSchema("RuleProvenance")} value={rules.provenance} label="Provenance (unreviewed)" onChange={value=>updateRules({provenance:value as AuthoredRules["provenance"]})} disabled={busy||!!stale}/></details>
+            </section>}
+            {tab==="rolling"&&card.type === "Character" && rolling&&<section className={styles.editorSection}><h3>Rolling properties</h3><p>Changes apply only to newly created matches.</p><Field label="Roll Accuracy (%)" hint={"Default: "+rolling.defaultRollAccuracy+"%"}><input type="number" min={0} max={100} step={1} value={accuracy} disabled={busy} onChange={e=>setAccuracy(e.target.value)}/></Field><Field label="Double Core Chance (%)" hint={"Default: "+rolling.defaultDoubleCoreChance+"%"}><input type="number" min={0} max={100} step={1} value={doubleCore} disabled={busy} onChange={e=>setDoubleCore(e.target.value)}/></Field>{!rollingValid&&<p role="alert">Enter whole-number percentages from 0 to 100.</p>}<div className={styles.actions}><ActionButton type="button" disabled={busy||!rollingValid||!rollingChanged} onClick={()=>void saveRolling()}>Save rolling properties</ActionButton><ActionButton type="button" tone="secondary" disabled={busy||!rollingChanged} onClick={()=>{setAccuracy(String(rolling.rollAccuracy));setDoubleCore(String(rolling.doubleCoreChance));}}>Discard rolling edits</ActionButton><ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void resetRolling()}>Restore rolling defaults</ActionButton></div></section>}
           </div>
-          {activeTab === "properties" && <section role="tabpanel" id="administrator-panel-properties" aria-labelledby="administrator-tab-properties" className={styles.editorSection}>
-            <h3>Card properties</h3>
-            <p>Edit the complete card record. Card IDs are immutable and validated before saving.</p>
-            <Field label="Card record (JSON)">
-              <textarea spellCheck={false} value={editor} onChange={(event) => setEditor(event.target.value)} />
-            </Field>
-            <div className={styles.actions}>
-              <ActionButton disabled={saving || !changed} onClick={() => void saveCard()}>{saving ? "Saving…" : "Save card"}</ActionButton>
-              <button type="button" disabled={saving || !changed} onClick={() => setEditor(JSON.stringify(card, null, 2))}>Discard edits</button>
-              <button type="button" disabled={saving} className={styles.danger} onClick={() => void restore()}>Restore original</button>
-            </div>
-          </section>}
-          {activeTab === "rolling" && card.type === "Character" && rolling && <section role="tabpanel" id="administrator-panel-rolling" aria-labelledby="administrator-tab-rolling" className={styles.editorSection}>
-            <h3>Rolling properties</h3>
-            <p>Adjust this Bakugan&apos;s probability checks for newly created matches. Existing match snapshots and replays are unchanged.</p>
-            <Field label="Roll accuracy (%)">
-              <input type="number" min={0} max={100} step={1} value={rollAccuracy} onChange={(event) => setRollAccuracy(event.target.value)} />
-            </Field>
-            <p>Default: {rolling.defaultRollAccuracy}%. The chance of passing the initial accuracy check; the simulation may still affect which BakuCore is collected.</p>
-            <Field label="Double Core chance (%)">
-              <input type="number" min={0} max={100} step={1} value={doubleCoreChance} onChange={(event) => setDoubleCoreChance(event.target.value)} />
-            </Field>
-            <p>Default: {rolling.defaultDoubleCoreChance}%. Chance of attempting a second Core pickup when an eligible second Core is present.</p>
-            {!rollingValid && <p role="alert">Enter whole-number percentages between 0 and 100 for both properties.</p>}
-            <div className={styles.actions}>
-              <ActionButton disabled={rollingSaving || !rollingChanged || !rollingValid} onClick={() => void saveRolling()}>{rollingSaving ? "Saving…" : "Save rolling properties"}</ActionButton>
-              <button type="button" disabled={rollingSaving || !rollingChanged} onClick={() => { setRollAccuracy(String(rolling.rollAccuracy)); setDoubleCoreChance(String(rolling.doubleCoreChance)); }}>Discard edits</button>
-              <button type="button" disabled={rollingSaving || (rolling.rollAccuracy === rolling.defaultRollAccuracy && rolling.doubleCoreChance === rolling.defaultDoubleCoreChance)} className={styles.danger} onClick={() => void restoreRolling()}>Restore defaults</button>
-            </div>
-          </section>}
-          {activeTab === "ranked" && <section role="tabpanel" id="administrator-panel-ranked" aria-labelledby="administrator-tab-ranked" className={styles.editorSection}>
-            <h3>Ranked restrictions</h3>
-            <p>Restrictions apply to all printings with this card&apos;s construction identity. Save to the Ranked draft; publishing the draft activates the changes.</p>
-            <p>Active: <strong>{activeRestriction ? activeRestriction.limit === 0 ? "Banned" : `Limited to ${activeRestriction.limit}` : "Normal · 3 copies"}</strong></p>
-            <Field label="Draft copy limit">
-              <select value={limit} onChange={(event) => setLimit(event.target.value)}>
-                <option value="none">Normal · 3 copies</option>
-                <option value="2">Limited · 2 copies</option>
-                <option value="1">Limited · 1 copy</option>
-                <option value="0">Banned · 0 copies</option>
-              </select>
-            </Field>
-            <Field label="Public reason (optional)">
-              <input value={reason} disabled={limit === "none"} onChange={(event) => setReason(event.target.value)} placeholder="Explain this Ranked restriction…" />
-            </Field>
-            <div className={styles.actions}>
-              <ActionButton disabled={rankedSaving || !rankedChanged} onClick={async () => {
-                setRankedSaving(true);
-                try { await onRankedSaved(card, limit === "none" ? null : Number(limit), limit === "none" ? "" : reason); }
-                finally { setRankedSaving(false); }
-              }}>{rankedSaving ? "Saving…" : "Save Ranked draft"}</ActionButton>
-            </div>
-          </section>}
+          <details className={styles.validationDetails} open={errors.length>0||undefined}><summary>Validation · {errors.length} errors · {warnings.length} warnings</summary>{validation.issues.map((issue,index)=><p key={issue.code+"-"+index} data-severity={issue.severity}><strong>{issue.severity==="error"?"Error":issue.severity==="warning"?"Warning":"Review"} · {issue.field}</strong>{issue.message}</p>)}</details>
         </div>
       </div>
+      {error&&<p className={styles.notice} role="alert">{error}</p>}
+      <footer className={styles.footer}>
+        <p role="status">{status}</p>
+        <div className={styles.actions}>
+          <ActionButton type="button" tone="quiet" disabled={busy||!changed} onClick={()=>void resetDraft()}>Discard draft</ActionButton>
+          <ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void resetMetadata()}>Restore original metadata</ActionButton>
+          <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>file.current?.click()}>Import bundle</ActionButton>
+          <input ref={file} type="file" accept=".json,application/json" hidden onChange={event=>{const selected=event.target.files?.[0];if(selected)void importDraft(selected);}}/>
+          <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={exportDraft}>Export review bundle</ActionButton>
+          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={testCard}>Test Card</ActionButton>
+          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!metadataValid} onClick={()=>void saveMetadata()}>Save live metadata</ActionButton>
+          <ActionButton type="button" disabled={busy||!!stale||!changed} onClick={()=>persist()}>Save draft</ActionButton>
+        </div>
+      </footer>
     </div>
-  </InspectorModal>;
+  </AdminModal>;
 }
-
-export function AdministratorCardManagement() {
-  const { notify } = useAppFields(["notify"]);
-  const [cards, setCards] = useState<GameCard[]>([]);
-  const [rollingSettings, setRollingSettings] = useState<RollingSettings[]>([]);
-  const [ranked, setRanked] = useState<RankedData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [filters, setFilters] = useState<CardFilterState>(() => createEmptyCardFilters());
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<CompendiumSort>("collector");
-  const [density, setDensity] = useState<"gallery" | "compact">("gallery");
-  const [page, setPage] = useState(1);
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const managementRef = useRef<HTMLElement | null>(null);
-  const filterButtonRef = useRef<HTMLButtonElement | null>(null);
-  const closeFilters = useCallback(() => setFilterSheetOpen(false), []);
-  const [selectedId, setSelectedId] = useState("");
-  const triggerRef = useRef<HTMLElement | null>(null);
-  const reload = async () => {
-    const [cardData, rankedData] = await Promise.all([request("cards"), request("ranked")]);
-    setCards(cardData.cards);
-    setRollingSettings(cardData.rollingSettings ?? []);
-    setRanked(rankedData);
-  };
-  useEffect(() => {
-    let active = true;
-    Promise.all([request("cards"), request("ranked")]).then(([cardData, rankedData]) => {
-      if (active) { setCards(cardData.cards); setRollingSettings(cardData.rollingSettings ?? []); setRanked(rankedData); setLoading(false); }
-    }).catch((e) => { if (active) { setError(e instanceof Error ? e.message : "Could not load cards."); setLoading(false); } });
-    return () => { active = false; };
-  }, []);
-  useEffect(() => {
-    if (!filterSheetOpen) return;
-    const container = managementRef.current;
-    if (!container) return;
-    // Match the CSS container query, not the viewport: zoom and narrow split
-    // windows can give Card Management less room than window.innerWidth.
-    const closeIfWide = () => { if (container.clientWidth > 850) closeFilters(); };
-    const observer = new ResizeObserver(closeIfWide);
-    observer.observe(container);
-    closeIfWide();
-    return () => observer.disconnect();
-  }, [filterSheetOpen, closeFilters]);
-  const options = useMemo(() => createCardFilterOptionCatalogue(cards), [cards]);
-  const isCharacterOnly = filters.type.length === 1 && filters.type[0] === "Character";
-  const availableSorts = isCharacterOnly ? CHARACTER_SORTS : NON_CHARACTER_SORTS;
-  const sortOptions = Object.entries(SORT_LABELS)
-    .filter(([value]) => availableSorts.has(value as CompendiumSort))
-    .map(([value, label]) => ({ value, label }));
-  const rollingByCardId = useMemo(() => new Map<string, RollingSettings>(rollingSettings.map((item) => [item.catalogId, item])), [rollingSettings]);
-  const filtered = useMemo(
-    () => filterAndSortCompendiumCards(cards, { ...DEFAULT_COMPENDIUM_STATE, ...filters, q: query, sort, density }, { includeFusionBack: true, rollingByCardId }),
-    [cards, filters, query, sort, density, rollingByCardId],
-  );
-  const pages = Math.max(1, Math.ceil(filtered.length / COMPENDIUM_PAGE_SIZE));
-  const visible = filtered.slice((Math.min(page, pages) - 1) * COMPENDIUM_PAGE_SIZE, Math.min(page, pages) * COMPENDIUM_PAGE_SIZE);
-  const selected = cards.find((card) => card.catalogId === selectedId);
-  const restriction = selected && ranked?.draft.restrictions.find((entry) => entry.constructionIdentity === selected.constructionIdentity);
-  const activeRestriction = selected && ranked?.active.restrictions.find((entry) => entry.constructionIdentity === selected.constructionIdentity);
-  const saveRanked = async (card: GameCard, limit: number | null, reason: string) => {
-    if (!ranked) return;
-    const restrictions = ranked.draft.restrictions.filter((entry) => entry.constructionIdentity !== card.constructionIdentity);
-    if (limit !== null) restrictions.push({ catalogId: card.catalogId, constructionIdentity: card.constructionIdentity, limit: limit as 0 | 1 | 2, reason });
-    try {
-      await mutate({ action: "ranked-save-draft", restrictions, deckSize: ranked.draft.deckSize });
-      setRanked((current) => current && ({ ...current, draft: { ...current.draft, restrictions } }));
-      notify("Ranked restriction saved to draft. Publish it from Ranked Play to activate.");
-    } catch (error) { notify(error instanceof Error ? error.message : "Ranked draft save failed."); }
-  };
-  const updateFilters = (next: CardFilterState) => {
-    const nextSorts = next.type.length === 1 && next.type[0] === "Character" ? CHARACTER_SORTS : NON_CHARACTER_SORTS;
-    if (!nextSorts.has(sort)) setSort("collector");
-    setFilters(next);
-    setPage(1);
-  };
-  const clearFilters = () => { updateFilters(createEmptyCardFilters()); setSort("collector"); };
-  const activeFilters = activeCardFilterCount(filters);
-  const filterControls = <>
-    <div className={styles.filterHeading}><strong>Filters &amp; sort</strong><button type="button" onClick={clearFilters}>Clear</button></div>
-    <CardFilterPanel filters={filters} facets={["type"]} options={options} onChange={updateFilters} />
-    <FilterPicker label="Sort" values={[sort]} options={sortOptions} mode="single" clearable={false} onChange={(values) => { if (values[0]) { setSort(values[0] as CompendiumSort); setPage(1); } }} />
-    <CardFilterPanel filters={filters} facets={["set", "faction", "cost", "rarity", "coreType", "keyword"]} options={options} onChange={updateFilters} />
-  </>;
-  return <section ref={managementRef} className={styles.management}>
-    <div className={styles.heading}><div><small>CATALOGUE</small><h2>Card Management</h2><p>Browse the shared card catalogue, edit a card in the Administrator Inspector, and manage Ranked restrictions.</p></div><StatusChip tone="info">{cards.length} CARDS</StatusChip></div>
-    {loading ? <Surface className={styles.message} role="status">Loading card browser…</Surface> : error ? <Surface className={styles.message} role="alert">{error}</Surface> : <>
-      <Surface className={styles.toolbar}>
-        <Field label="Search cards"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Name, ID, effect, mechanics…" /></Field>
-        <div className={styles.density}><button type="button" aria-pressed={density === "gallery"} onClick={() => setDensity("gallery")}>Gallery</button><button type="button" aria-pressed={density === "compact"} onClick={() => setDensity("compact")}>Compact</button></div>
-        <button type="button" ref={filterButtonRef} className={styles.mobileFilterButton}
-          aria-haspopup="dialog" aria-expanded={filterSheetOpen} onClick={() => setFilterSheetOpen(true)}>
-          Filters &amp; sort{activeFilters ? ` · ${activeFilters}` : ""}
-        </button>
-      </Surface>
-      <div className={styles.workspace}>
-        <Surface className={styles.filterRail}>{filterControls}</Surface>
-        <div className={styles.results}>
-          <div className={styles.count}><strong>{filtered.length} cards</strong><span>Page {Math.min(page, pages)} of {pages} · {activeCardFilterCount(filters)} active filters</span></div>
-          <CardGrid className={density === "compact" ? styles.compact : styles.grid} minCardWidth={density === "compact" ? "9.25rem" : "11.5rem"}>
-            {visible.map((card) => <button type="button" className={styles.tile} key={card.catalogId} onClick={(event) => { triggerRef.current = event.currentTarget; setSelectedId(card.catalogId); }}>
-              <span className={styles.art}><ResponsiveCardImage card={card} presentation="tile" /><BakuganRollingOverlay card={card} values={rollingSettings.find((item) => item.catalogId === card.catalogId)} /></span>
-              <span className={styles.cardDetails}><span><StatusChip tone="info">{card.faction}</StatusChip><StatusChip>{cardSetCode(card)}</StatusChip></span><strong>{card.displayName}</strong><small>{card.type} · {card.cost} Energy · {card.rarity}</small></span>
-            </button>)}
-          </CardGrid>
-          {!filtered.length && <Surface className={styles.message}>No matching cards. Clear filters or change your search.</Surface>}
-          <nav className={styles.pagination} aria-label="Card browser pages"><button type="button" disabled={page <= 1} onClick={() => setPage((n) => n - 1)}>← Previous</button><span>{Math.min(page, pages)} / {pages}</span><button type="button" disabled={page >= pages} onClick={() => setPage((n) => n + 1)}>Next →</button></nav>
-        </div>
-      </div>
-      {filterSheetOpen && <MobileCardFilterSheet onClose={closeFilters} returnFocusRef={filterButtonRef}>
-        <div className={styles.filterSheetHeading}>
-          <h3>Filter cards</h3>
-          <button type="button" aria-label="Close card filters" onClick={closeFilters}>✕</button>
-        </div>
-        {filterControls}
-        <ActionButton className={styles.showResultsButton} onClick={closeFilters}>Show {filtered.length} cards</ActionButton>
-      </MobileCardFilterSheet>}
-      {selected && <AdministratorInspector key={selected.catalogId} card={selected} restriction={restriction} activeRestriction={activeRestriction} rolling={rollingSettings.find((item) => item.catalogId === selected.catalogId)} onClose={() => setSelectedId("")} onSaved={reload} onRankedSaved={saveRanked} />}
-    </>}
-  </section>;
+export function AdminCardEditor({card,onClose}:{card:GameCard;onClose:()=>void}){
+  const {authUser}=useAppFields(["authUser"]);
+  const [data,setData]=useState<EditorRecord|null>(null),[error,setError]=useState(""),[attempt,setAttempt]=useState(0);
+  const reload=useCallback(async()=>{const result=await request(card.catalogId);setData(result);return result;},[card.catalogId]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    request(card.catalogId,controller.signal).then(result=>{if(!controller.signal.aborted){setData(result);setError("");}}).catch(cause=>{if(!controller.signal.aborted)setError(cause instanceof Error?cause.message:"Unable to load card.");});
+    return()=>controller.abort();
+  },[card.catalogId,attempt]);
+  if(!authUser?.roles?.includes("administrator"))return <AdminModal title="Card editor" onClose={onClose}><p role="alert">Administrator access is required.</p></AdminModal>;
+  if(!data)return <AdminModal title={"Edit Card — "+card.displayName} onClose={onClose}>{error?<p role="alert">{error}</p>:<p role="status">Loading card properties…</p>}{error&&<ActionButton type="button" onClick={()=>setAttempt(value=>value+1)}>Retry</ActionButton>}</AdminModal>;
+  return <AdministratorInspector key={data.canonical.id+":"+authUser.id} data={data} accountId={authUser.id} onClose={onClose} onSaved={reload}/>;
 }

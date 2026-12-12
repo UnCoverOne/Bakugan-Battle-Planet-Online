@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
+import { CARDS, CORES, STARTER_DECKS, makePlayer } from "../lib/data";
 import { playCardWithAutoEnergy } from "../lib/cardPayment";
 import {
   createMatch,
@@ -27,7 +27,8 @@ test("Maximus Nillious compiles its conditional global end-turn return", () => {
   const returnAction = endTurn.instructions
     .flatMap((instruction) => instruction.effects)
     .find((effect) => effect.kind === "move" && effect.verb === "return" && effect.object === "card");
-  assert.deepEqual(returnAction && {
+  assert.ok(returnAction?.kind === "move");
+  assert.deepEqual({
     subject: returnAction.subject,
     destination: returnAction.destination,
   }, {
@@ -155,6 +156,7 @@ test("Titan Haos Nillious only triggers its extra core attachment while holding 
 
   assert.equal(open("nillious-no-core").length, 0, "a contested open-no-core must not grant an attachment");
 
+  state.placements = ["Flaming Fist", "Magic Shield"].map((type, order) => ({ playerId: owner.id, core: CORES.find(core => core.type === type)!, cell: `${order},0`, order }));
   const placement = state.placements.find((item) => item.core?.type === "Flaming Fist");
   assert.ok(placement, "fixture should contain a Flaming Fist");
   source.heldCoreCells = [placement.cell];

@@ -1,3 +1,4 @@
+import { temporaryAmount, setTurnAdjustment } from "../lib/rules/temporary";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BAKUGAN, CARDS, CORES, STARTER_DECKS, deckErrors, makePlayer } from "../lib/data";
@@ -76,8 +77,8 @@ test("the complete supplied Battle Planet catalogue is normalized and playable",
   assert.ok(STARTER_DECKS.every((deck) => deckErrors(deck).length === 0));
 });
 
-test("the Hide Matrix is a radius-three axial hex and placement remains connected", () => {
-  assert.equal(HEX_CELLS.length, 61); assert.ok(HEX_CELLS.some((cell) => cell.id === CENTER_CELL && cell.q === 0 && cell.r === 0));
+test("the Hide Matrix is a radius-five axial hex and placement remains connected", () => {
+  assert.equal(HEX_CELLS.length, 91); assert.ok(HEX_CELLS.some((cell) => cell.id === CENTER_CELL && cell.q === 0 && cell.r === 0));
   const state = buildPlacedMatch(); assert.equal(state.placements[0].cell, CENTER_CELL); assert.equal(state.placements.length, 12); assert.equal(state.phase, "draw");
   for (let index = 1; index < state.placements.length; index += 1) {
     const current = HEX_CELLS.find((cell) => cell.id === state.placements[index].cell)!;
@@ -128,10 +129,7 @@ test("separate copies of the same BakuCore catalogue entry can both be placed", 
   const normalizedModern = normalizeMatchState(modern);
   assert.equal(normalizedModern.placements[0].core.id, copies[1].id);
 
-  const legacy = createMatch("LEGACY", "bo1", [player, opponent]);
-  legacy.players[0].cores = copies.map((core) => ({ ...core, id: core.catalogId!, catalogId: undefined }));
-  const upgraded = normalizeMatchState(legacy);
-  assert.equal(new Set(upgraded.players[0].cores.map((core) => core.id)).size, 2);
+  assert.equal(normalizedModern.placements[0].core, normalizedModern.players[0].cores.find(core => core.id === copies[1].id));
 });
 
 test("the full turn enters Draw/Energize, Selection, pre-roll priority, target and Power", () => {
@@ -150,7 +148,7 @@ test("priority is retained, the batch is LIFO, and an Action resolves only after
   const target = state.players.find((candidate) => candidate.id === actor)!.bakugan.find((bakugan) => bakugan.id === state.selected[actor])!;
   state = playCard(state, actor, fireball.id); assert.equal(state.priority, actor); assert.equal(state.batch.length, 1); assert.equal(state.players.find((candidate) => candidate.id === actor)!.cardsPlayedThisTurn, 1);
   state = passPriority(state, actor); assert.notEqual(state.priority, actor); state = passPriority(state, state.priority);
-  assert.equal(state.batch.length, 0); assert.equal(state.phase, "power"); assert.ok((state.damageBoost[target.id] ?? 0) >= 3); assert.ok(state.players.find((candidate) => candidate.id === actor)!.discard.some((card) => card.name === "Fireball"));
+  assert.equal(state.batch.length, 0); assert.equal(state.phase, "power"); assert.ok((temporaryAmount(state, target.id, "damage")) >= 3); assert.ok(state.players.find((candidate) => candidate.id === actor)!.discard.some((card) => card.name === "Fireball"));
 });
 
 test("Baku-Gear resolves onto its chosen Bakugan and contributes printed stats", () => {
@@ -207,6 +205,8 @@ test("Baku-Gear count scaling and full-name BakuCore attachments are typed", () 
   const player = state.players.find((candidate) => candidate.id === actor)!;
   const target = player.bakugan.find((candidate) => candidate.id === state.selected[actor])!;
   target.open = true;
+  // Gear scaling requires a successful roll. A closed miss always scores zero.
+  state.rolls[actor].result = "intended-core";
   target.bakuGear = [
     { ...CARDS.find((card) => card.catalogId === "av-87")!, id: "gear-one" },
     { ...CARDS.find((card) => card.catalogId === "av-88")!, id: "gear-two" },
@@ -268,7 +268,7 @@ test("Sync reveals only a qualifying hand card and replaces or gates its effect"
   assert.ok(syncField.options.some((option) => option.id === qualifying.id));
   assert.ok(!syncField.options.some((option) => option.id === tooCheap.id));
   const revealStartedAt = Date.now();
-  state = submitCardChoice(state, actor, { syncCardId: [qualifying.id] });
+  state = submitCardChoice(state, actor, { syncCardId: qualifying.id });
   assert.equal(totalPower(state, actor), before + 500, "the Sync branch replaces the base +200 B effect");
   const revealed = state.players.find((candidate) => candidate.id === actor)!.hand.find((card) => card.id === qualifying.id);
   assert.ok(revealed?.revealedToOpponentsUntil);
@@ -310,7 +310,7 @@ test("optional Sync can be declined without applying its bonus", () => {
   state = playCard(state, actor, syncCard.id);
   state = passWindow(state);
   assert.equal(state.pendingChoice?.schema.fields.find((field) => field.id === "syncCardId")?.minimum, 0);
-  state = submitCardChoice(state, actor, { syncCardId: [] });
+  state = submitCardChoice(state, actor, {});
   assert.equal(totalPower(state, actor), before + 200);
 });
 
@@ -383,13 +383,13 @@ test("B-Power ties use Energy-cost flips and the Victor Step precedes sequential
   let state = reachPower(); const a = state.players[0]; const b = state.players[1];
   const aBakugan = a.bakugan.find((bakugan) => bakugan.id === state.selected[a.id])!; const bBakugan = b.bakugan.find((bakugan) => bakugan.id === state.selected[b.id])!;
   aBakugan.open = true; bBakugan.open = true; state.rolls[a.id].result = "open-no-core"; state.rolls[b.id].result = "open-no-core";
-  state.powerBoost[aBakugan.id] = totalPower(state,b.id)-totalPower(state,a.id); a.deckCards.unshift({ ...CARDS.find((card) => card.cost === 6)!, id:"tie-a" }); b.deckCards.unshift({ ...CARDS.find((card) => card.cost === 1)!, id:"tie-b" });
+  setTurnAdjustment(state, aBakugan.id, "power", totalPower(state,b.id)-totalPower(state,a.id)); a.deckCards.unshift({ ...CARDS.find((card) => card.cost === 6)!, id:"tie-a" }); b.deckCards.unshift({ ...CARDS.find((card) => card.cost === 1)!, id:"tie-b" });
   state = passWindow(state); assert.equal(state.phase,"victor"); assert.equal(state.brawlWinner,"a"); assert.ok(state.log.some((entry) => entry.message.includes("tie-break")));
 });
 
 test("damage Flips enter the batch, open a response window, and Stop ends damage only on resolution", () => {
   let state = reachPower(); const wantedWinner = state.players[0]; const attacking = wantedWinner.bakugan.find((bakugan) => bakugan.id === state.selected[wantedWinner.id])!;
-  attacking.open = true; state.rolls[wantedWinner.id].result = "open-no-core"; state.powerBoost[attacking.id] = 9999; state = passWindow(state); assert.equal(state.phase,"victor");
+  attacking.open = true; state.rolls[wantedWinner.id].result = "open-no-core"; setTurnAdjustment(state, attacking.id, "power", 9999); state = passWindow(state); assert.equal(state.phase,"victor");
   const loser = state.players[1]; const stop = { ...CARDS.find((card) => card.name === `Halt ${attacking.faction}` || card.name === `Counter ${attacking.faction}` || card.name === `Block ${attacking.faction}` || card.name === `Repel ${attacking.faction}`)!, id:"stop-flip" };
   loser.deckCards = [stop, ...loser.deckCards]; loser.deck = loser.deckCards.length; loser.energy = 10; state = passWindow(state);
   assert.equal(state.phase,"damage"); assert.equal(state.revealedFlip, undefined); state = flipDamageCard(state, loser.id);
@@ -402,7 +402,7 @@ test("damage Flips enter the batch, open a response window, and Stop ends damage
 });
 
 test("a Team Attack combines open Bakugan, then all attackers retract", () => {
-  let state = reachPower(); const winner = state.players[0]; winner.bakugan.forEach((bakugan) => { bakugan.open = true; }); const attacking = winner.bakugan.find((bakugan) => bakugan.id === state.selected[winner.id])!; state.rolls[winner.id].result = "open-no-core"; state.powerBoost[attacking.id] = 9999;
+  let state = reachPower(); const winner = state.players[0]; winner.bakugan.forEach((bakugan) => { bakugan.open = true; }); const attacking = winner.bakugan.find((bakugan) => bakugan.id === state.selected[winner.id])!; state.rolls[winner.id].result = "open-no-core"; setTurnAdjustment(state, attacking.id, "power", 9999);
   state = passWindow(state);
   const loserId = state.players[1].id;
   const loserBeforeDamage = state.players.find((player) => player.id === loserId)!;
@@ -432,7 +432,7 @@ test("a Team Attack consumes its retraction list once after a played Flip", () =
   winner.bakugan.forEach((bakugan) => { bakugan.open = true; });
   const attacking = winner.bakugan.find((bakugan) => bakugan.id === state.selected[winnerId])!;
   state.rolls[winnerId].result = "open-no-core";
-  state.powerBoost[attacking.id] = 9999;
+  setTurnAdjustment(state, attacking.id, "power", 9999);
   state = passWindow(state);
   const loserId = state.players.find((player) => player.id !== winnerId)!.id;
   for (let guard = 0; state.phase === "victor" && guard < 10; guard += 1) {
@@ -463,24 +463,22 @@ test("a Team Attack consumes its retraction list once after a played Flip", () =
 });
 
 test("the End Phase exposes Play, Charge, and Reset before hand limits and the next Start Phase", () => {
-  let state = reachPower(); const winner = state.players[0]; const attacking = winner.bakugan.find((bakugan) => bakugan.id === state.selected[winner.id])!; attacking.open = true; state.rolls[winner.id].result = "open-no-core"; state.powerBoost[attacking.id] = 9999; state = passWindow(state);
+  let state = reachPower(); const winner = state.players[0]; const attacking = winner.bakugan.find((bakugan) => bakugan.id === state.selected[winner.id])!; attacking.open = true; state.rolls[winner.id].result = "open-no-core"; setTurnAdjustment(state, attacking.id, "power", 9999); state = passWindow(state);
   const loser = state.players[1]; loser.deckCards = loser.deckCards.filter((card) => card.type !== "Flip"); loser.deck = loser.deckCards.length; state = settleDamage(passWindow(state));
   if (state.phase === "postDamage") state = passWindow(state); assert.equal(state.phase,"endPlay"); const currentWinner=state.players.find((player)=>player.id===winner.id)!; currentWinner.hand.push(...currentWinner.deckCards.splice(0, Math.max(0, 9-currentWinner.hand.length))); currentWinner.deck=currentWinner.deckCards.length;
   for (const player of state.players) {
-    const tracked = player as typeof player & { tappedEnergyIds?: string[]; energyTapTurn?: number };
-    tracked.energyTapTurn = state.turn;
-    tracked.tappedEnergyIds = player.energyZone.map((card) => card.id);
+    const tracked = player as typeof player & { unchargedEnergyIds?: string[]; energyTapTurn?: number };
+    tracked.unchargedEnergyIds = player.energyZone.map((card) => card.id);
     player.energy = 0;
   }
   state = passWindow(state);
   assert.equal(state.phase, "charge");
-  assert.equal(state.powerBoost[attacking.id], 9999, "Charge must not perform Reset cleanup.");
+  assert.equal(temporaryAmount(state, attacking.id, "power"), 9999, "Charge must not perform Reset cleanup.");
   assert.ok(state.players.every((player) => player.energy === 0));
-  assert.ok(state.players.every((player) => ((player as typeof player & { tappedEnergyIds?: string[] }).tappedEnergyIds ?? []).length === 0));
+  assert.ok(state.players.every((player) => ((player as typeof player & { unchargedEnergyIds?: string[] }).unchargedEnergyIds ?? []).length === 0));
   state = nextTurn(state);
   assert.equal(state.phase, "reset");
-  assert.deepEqual(state.powerBoost, {});
-  assert.deepEqual(state.damageBoost, {});
+  assert.equal(state.rules?.modifiers.some(modifier => modifier.duration === "turn"), false);
   state = nextTurn(state);
   assert.equal(state.phase,"handLimit"); const actor=state.players.find((player) => player.id===state.priority)!; state=discardToHandLimit(state,actor.id,actor.hand.slice(0,actor.hand.length-7).map((card)=>card.id));
   const nextOver=state.players.find((player)=>state.phase==="handLimit"&&player.id===state.priority); if(nextOver) state=discardToHandLimit(state,nextOver.id,nextOver.hand.slice(0,nextOver.hand.length-7).map((card)=>card.id));
@@ -503,7 +501,7 @@ test("the End Phase exposes Play, Charge, and Reset before hand limits and the n
 });
 
 test("best-of-three creates a fully reset second game", () => {
-  let state = reachPower(); const winner = state.players[0]; const attacking = winner.bakugan.find((bakugan) => bakugan.id === state.selected[winner.id])!; attacking.open = true; state.rolls[winner.id].result = "open-no-core"; state.powerBoost[attacking.id] = 9999; state = passWindow(state);
+  let state = reachPower(); const winner = state.players[0]; const attacking = winner.bakugan.find((bakugan) => bakugan.id === state.selected[winner.id])!; attacking.open = true; state.rolls[winner.id].result = "open-no-core"; setTurnAdjustment(state, attacking.id, "power", 9999); state = passWindow(state);
   const loser = state.players[1]; loser.discard.push(...loser.deckCards); loser.deckCards = []; loser.deck = 0; state = settleDamage(passWindow(state)); assert.equal(state.phase,"result"); assert.equal(state.series[winner.id],1);
   state = startNextSeriesGame(state); assert.equal(state.gameNumber,2); assert.equal(state.phase,"startingPlayer"); assert.equal(state.placements.length,0); assert.ok(state.players.every((player)=>player.deckCards.length===35&&player.hand.length===5));
 });

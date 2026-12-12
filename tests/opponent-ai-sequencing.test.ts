@@ -388,7 +388,7 @@ test("Training AI passes when Sinkhole cannot target the Terran Vitalizer Batch"
       cardOwnerId: ai.id,
       card: shun,
       kind: "trigger",
-      status: "pending",
+      choices: {},
     },
     {
       id: "terran-gear-play",
@@ -396,7 +396,7 @@ test("Training AI passes when Sinkhole cannot target the Terran Vitalizer Batch"
       cardOwnerId: human.id,
       card: terran,
       kind: "card",
-      status: "pending",
+      choices: {},
     },
     {
       id: "terran-draw-energize-trigger",
@@ -404,9 +404,9 @@ test("Training AI passes when Sinkhole cannot target the Terran Vitalizer Batch"
       cardOwnerId: human.id,
       card: terran,
       kind: "trigger",
-      status: "pending",
+      choices: {},
     },
-  ] as (typeof match)["batch"];
+  ];
 
   const schema = buildChoiceSchema(match, ai.id, sinkhole);
   const target = schema.fields.find((field) => field.kind === "batch-object");
@@ -429,8 +429,8 @@ test("Sinkhole remains a playable AI response when an opposing Action is in the 
     cardOwnerId: human.id,
     card: action,
     kind: "card",
-    status: "pending",
-  }] as (typeof match)["batch"];
+    choices: {},
+  }];
 
   const schema = buildChoiceSchema(match, ai.id, sinkhole);
   const target = schema.fields.find((field) => field.kind === "batch-object");
@@ -449,7 +449,6 @@ test("emergency priority recovery passes a pending batch instead of stranding re
     card: namedCard("Fire Launcher", "pending-fire-launcher-card"),
     choices: { targetBakuganId: human.bakugan[0].id },
     kind: "card",
-    status: "pending",
   } as (typeof match)["batch"][number]];
 
   const command = recoverOpponentAiCommand(match, ai.id);

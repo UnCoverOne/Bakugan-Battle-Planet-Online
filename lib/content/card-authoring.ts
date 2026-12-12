@@ -1,5 +1,9 @@
 import type { GameCard } from "../game";
 import { authorRuleDefinitionForCard } from "../rules/catalogue";
+import { ruleCardId } from "../rules/catalogue-primitives";
+import { RULES_SOURCE_BY_ID } from "../rules/provenance";
+import { authoredRulesFromDefinition, synchronizeRuleAliases, validateAuthoredRules, type AuthoredRules } from "./rule-authoring-schema";
+import { isRepositoryCardArt } from "./card-editor-live";
 import type { RuleAction, RuleDefinition } from "../rules/model";
 import {
   CARD_CATALOGUE_VERSION,
@@ -8,12 +12,15 @@ import {
 } from "./versions";
 import {
   CONTROLLED_CATALOGUE,
+  CARD_SET_INFO,
+  type CardSetCode,
+  cardSetCode,
   textFingerprint,
   type ControlledCardRecord,
 } from "./catalogue";
 import { constructionIdentityForCard } from "./construction-identity";
 
-export const CARD_EDITOR_VERSION = "card-editor-v1" as const;
+export const CARD_EDITOR_VERSION = "card-editor-v2" as const;
 
 export type CardDraft = Omit<ControlledCardRecord, "id"> & { id: string };
 export type CardAuthoringSeverity = "error" | "warning" | "info";
@@ -33,6 +40,7 @@ export type CardAuthoringPatch = {
   cardId: string;
   baseFingerprint?: string;
   changedFields: Partial<CardDraft>;
+  removedFields?: Array<keyof CardDraft>;
 };
 
 export type CardAuthoringBundle = {
@@ -43,8 +51,12 @@ export type CardAuthoringBundle = {
   exportedAt: string;
   baseCardId?: string;
   card: CardDraft;
+  /** Preserve incomplete input for revalidation, never use it as an executable patch. */
+  rawDraft?: CardDraft;
   patch: CardAuthoringPatch;
   generatedDefinition?: DraftRuleDefinition;
+  authoredRules?: AuthoredRules;
+  authoredDefinition?: DraftRuleDefinition;
   issues: CardAuthoringIssue[];
   goldenTestTemplate: string;
   fingerprint: string;
@@ -52,7 +64,7 @@ export type CardAuthoringBundle = {
 
 const FACTIONS = ["Aquos", "Pyrus", "Darkus", "Haos", "Ventus", "Aurelus"] as const;
 const CARD_TYPES = ["Action", "Flip", "Flip Hero", "Hero", "Baku-Gear", "Evo", "Character"] as const;
-const CORE_TYPES = ["Fist", "Flaming Fist", "Shield", "Magic Shield", "Helix"] as const;
+import { CORE_TYPES } from "../core-types";
 
 const clone = <T>(value: T): T => structuredClone(value);
 const slugify = (value: string) => value
@@ -74,12 +86,12 @@ export function cardDraftFromCatalogue(card: ControlledCardRecord): CardDraft {
   return clone(card) as CardDraft;
 }
 
-export function emptyCardDraft(number = 1): CardDraft {
+export function emptyCardDraft(number = 1,set:CardSetCode="BB",printingId?:string): CardDraft {
   const safeNumber = Number.isInteger(number) && number > 0 ? number : 1;
   const displayName = "Untitled Card";
   const effect = "";
   return {
-    id: `bb-${safeNumber}`,
+    id: printingId??set.toLowerCase()+"-"+safeNumber,
     number: safeNumber,
     name: displayName,
     displayName,
@@ -96,9 +108,9 @@ export function emptyCardDraft(number = 1): CardDraft {
     coreTypes: [],
     evolvesFrom: null,
     art: "/assets/cards/card-missing.svg",
-    source: "Card editor draft",
+    source: "Card authoring draft",
     hasProvidedScan: false,
-    slug: `untitled-card-${safeNumber}`,
+    slug: set.toLowerCase()+"-untitled-card-"+safeNumber,
   };
 }
 
@@ -124,14 +136,14 @@ export function normalizeCardDraft(value: unknown): CardDraft {
     : "Action";
   const cost = candidate.cost === "X" ? "X" : Number.isInteger(candidate.cost) ? Math.max(0, Number(candidate.cost)) : 0;
   const coreTypes = Array.isArray(candidate.coreTypes)
-    ? [...new Set(candidate.coreTypes.filter((item): item is typeof CORE_TYPES[number] => CORE_TYPES.includes(item as typeof CORE_TYPES[number])))]
+    ? candidate.coreTypes.filter((item): item is typeof CORE_TYPES[number] => CORE_TYPES.includes(item as typeof CORE_TYPES[number]))
     : [];
   return {
     id: typeof candidate.id === "string" && candidate.id.trim() ? candidate.id.trim() : `bb-${number}`,
     number,
     name,
     displayName,
-    constructionIdentity: constructionIdentityForCard({ displayName, effect }),
+    constructionIdentity: constructionIdentityForCard({ name, displayName, effect }),
     faction,
     factions,
     type,
@@ -150,7 +162,7 @@ export function normalizeCardDraft(value: unknown): CardDraft {
     hasProvidedScan: Boolean(candidate.hasProvidedScan),
     slug: typeof candidate.slug === "string" && candidate.slug.trim() ? candidate.slug.trim() : slugify(displayName),
     ...(typeof candidate.collectorNumber === "string" && candidate.collectorNumber ? { collectorNumber: candidate.collectorNumber } : {}),
-    ...(Number.isFinite(candidate.armorRating) ? { armorRating: Number(candidate.armorRating) } : {}),
+    ...(typeof candidate.armorRating==="number" ? { armorRating: candidate.armorRating } : {}),
     ...(typeof candidate.fusionPairId === "string" && candidate.fusionPairId ? { fusionPairId: candidate.fusionPairId } : {}),
     ...(candidate.fusionFace === "a" || candidate.fusionFace === "b" ? { fusionFace: candidate.fusionFace } : {}),
   };
@@ -163,7 +175,7 @@ function flattenActions(actions: readonly RuleAction[], target: RuleAction[] = [
       flattenActions(action.whenTrue, target);
       flattenActions(action.whenFalse ?? [], target);
     } else if (action.kind === "replacement") flattenActions(action.replaceWith, target);
-    else if (action.kind === "sequence") flattenActions(action.effects, target);
+    else if (action.kind === "sequence" || action.kind === "schedule") flattenActions(action.effects, target);
   }
   return target;
 }
@@ -182,32 +194,38 @@ export function compileCardDraft(draft: CardDraft): DraftRuleDefinition {
 
 export function validateCardDraft(
   draftInput: CardDraft,
-  options: { baseCardId?: string; catalogue?: readonly ControlledCardRecord[] } = {},
+  options: { baseCardId?: string; catalogue?: readonly ControlledCardRecord[]; authoredRules?: AuthoredRules } = {},
 ) {
   const draft = normalizeCardDraft(draftInput);
   const catalogue = options.catalogue ?? CONTROLLED_CATALOGUE;
   const issues: CardAuthoringIssue[] = [];
-  if (!/^bb-[1-9]\d*$/.test(draft.id)) issues.push(issue("error", "CARD_ID_FORMAT", "id", "Use a canonical ID such as bb-93."));
-  if (!Number.isInteger(draft.number) || draft.number < 1 || draft.number > 374) {
-    issues.push(issue("error", "CARD_NUMBER_RANGE", "number", "Battle Brawlers collector numbers must be integers from 1 through 374."));
-  }
-  if (draft.id !== `bb-${draft.number}`) issues.push(issue("error", "CARD_ID_NUMBER_MISMATCH", "id", `The ID must be bb-${draft.number}.`));
+  const set=cardSetCode(draft);
+  const base=options.baseCardId?catalogue.find(card=>card.id===options.baseCardId):undefined;
+  const identity=/^(?:bb|br|aa|ex|av|ff|di|ps1|sv|cp)-\d+[ab]?(?:-[a-z0-9-]+)?$/;
+  if (!identity.test(draft.id)) issues.push(issue("error", "CARD_ID_FORMAT", "id", "Use a set-qualified canonical ID such as bb-93 or br-221-artulean-ultra."));
+  if (!Number.isInteger(draft.number) || draft.number < 1 || draft.number > CARD_SET_INFO[set].collectorTotal)
+    issues.push(issue("error", "CARD_NUMBER_RANGE", "number", "Collector number is outside the selected set."));
+  if ((set==="BB" && draft.id!=="bb-"+draft.number)||(base&&(draft.id!==base.id||draft.number!==base.number||draft.collectorNumber!==base.collectorNumber)))
+    issues.push(issue("error","CARD_ID_NUMBER_MISMATCH","id","Existing printing identities and collector numbers cannot be changed in the editor."));
+  if(options.baseCardId&&!base)issues.push(issue("error","UNKNOWN_BASE","catalogue","The original printing is no longer available; review the draft in source control."));
+  if(base&&draft.name===base.name&&draft.displayName===base.displayName&&draft.effect===base.effect)draft.constructionIdentity=base.constructionIdentity;
+  if (typeof draftInput.cost!=="number"&&draftInput.cost!=="X"||typeof draftInput.cost==="number"&&(!Number.isInteger(draftInput.cost)||draftInput.cost<0))issues.push(issue("error","COST_INVALID","cost","Energy cost must be a non-negative whole number or X."));
   if (!draft.name.trim()) issues.push(issue("error", "NAME_REQUIRED", "name", "Internal name is required."));
-  if (!draft.displayName.trim()) issues.push(issue("error", "DISPLAY_NAME_REQUIRED", "displayName", "Display name is required."));
+  if (typeof draftInput.displayName!=="string"||!draftInput.displayName.trim()) issues.push(issue("error", "DISPLAY_NAME_REQUIRED", "displayName", "Display name is required."));
   if (!draft.constructionIdentity.trim()) issues.push(issue("error", "CONSTRUCTION_IDENTITY_REQUIRED", "constructionIdentity", "Construction identity is required."));
   if (!FACTIONS.includes(draft.faction)) issues.push(issue("error", "FACTION_INVALID", "faction", "Choose a supported Battle Planet faction."));
   if (!draft.factions.length || !draft.factions.includes(draft.faction)) issues.push(issue("error", "PRIMARY_FACTION_MISSING", "factions", "The faction list must include the primary faction."));
   if (!CARD_TYPES.includes(draft.type)) issues.push(issue("error", "CARD_TYPE_INVALID", "type", "Choose a supported card type."));
-  if (draft.cost !== "X" && (!Number.isInteger(draft.cost) || draft.cost < 0)) issues.push(issue("error", "COST_INVALID", "cost", "Energy cost must be a non-negative integer or X."));
   if (!draft.rarity.trim()) issues.push(issue("error", "RARITY_REQUIRED", "rarity", "Rarity is required."));
   if (!Array.isArray(draft.mechanics)) issues.push(issue("error", "MECHANICS_INVALID", "mechanics", "Mechanics must be an array."));
   if (!Array.isArray(draft.coreTypes) || draft.coreTypes.some((core) => !CORE_TYPES.includes(core))) issues.push(issue("error", "CORE_TYPE_INVALID", "coreTypes", "Use only official BakuCore types."));
-  if (!draft.art.startsWith("/assets/")) issues.push(issue("error", "ART_PATH_INVALID", "art", "Artwork must use a repository /assets/ path."));
+  if (!isRepositoryCardArt(draft.art)) issues.push(issue("error", "ART_PATH_INVALID", "art", "Artwork must use a repository /assets/ path."));
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draft.slug ?? "")) issues.push(issue("error", "SLUG_INVALID", "slug", "Slug must contain lowercase letters, numbers, and single hyphens."));
 
   const otherCards = catalogue.filter((card) => card.id !== options.baseCardId);
   if (otherCards.some((card) => card.id === draft.id)) issues.push(issue("error", "DUPLICATE_CARD_ID", "id", `${draft.id} already belongs to another catalogue record.`));
-  if (otherCards.some((card) => card.number === draft.number)) issues.push(issue("error", "DUPLICATE_CARD_NUMBER", "number", `Collector number ${draft.number} already belongs to another catalogue record.`));
+  // Existing expansion variants intentionally share collector numbers; identity remains unique.
+  if (!base && otherCards.some(card=>cardSetCode(card)===set&&card.number===draft.number) && !["AV","FF","SV"].includes(set) && !(set==="BR"&&draft.number===221)) issues.push(issue("error", "DUPLICATE_CARD_NUMBER", "number", "Collector number already belongs to another printing in this set."));
   if (otherCards.some((card) => card.slug === draft.slug)) issues.push(issue("error", "DUPLICATE_CARD_SLUG", "slug", `${draft.slug} is already used by another card.`));
 
   if (["Character", "Evo"].includes(draft.type)) {
@@ -217,6 +235,7 @@ export function validateCardDraft(
     issues.push(issue("warning", "UNUSED_COMBAT_STATS", "bPower", `${draft.type} cards normally leave B-Power and Damage Rating empty.`));
   }
   if (draft.type === "Character" && draft.coreTypes.length !== 2) issues.push(issue("warning", "CHARACTER_CORE_COUNT", "coreTypes", "Character printings normally show exactly two BakuCore indicators."));
+  if (draft.armorRating != null && (!Number.isInteger(draft.armorRating)||draft.armorRating<0)) issues.push(issue("error","ARMOR_INVALID","armorRating","Armor Rating must be a non-negative whole number."));
   if (draft.type === "Evo" && !draft.evolvesFrom) issues.push(issue("error", "EVO_IDENTITY_REQUIRED", "evolvesFrom", "Evo cards require the canonical Character name they evolve from."));
   if (draft.type !== "Evo" && draft.evolvesFrom) issues.push(issue("warning", "UNUSED_EVO_IDENTITY", "evolvesFrom", "Only Evo cards use evolvesFrom."));
 
@@ -225,21 +244,37 @@ export function validateCardDraft(
     try {
       generatedDefinition = compileCardDraft(draft);
       const actions = generatedDefinition.abilities.flatMap((ability) => ability.instructions.flatMap((instruction) => flattenActions(instruction.effects)));
-      if (actions.some((action) => action.kind === "unsupported")) issues.push(issue("error", "UNSUPPORTED_RULE_NODE", "rules", "The compiler produced an unsupported rule node."));
+      if (actions.some((action) => action.kind === "unsupported")) issues.push(issue(options.authoredRules?"warning":"error", "UNSUPPORTED_RULE_NODE", "rules", "The compiler produced an unsupported rule node."));
       const meaningful = actions.some((action) => action.kind !== "sequence" || action.effects.length > 0);
       if (draft.effect.trim() && !meaningful) issues.push(issue("warning", "NO_EXECUTABLE_RULE_ACTION", "rules", "The printed effect did not compile into an executable typed action. Add a bespoke implementation before review."));
       if (!generatedDefinition.provenance.citations.length) issues.push(issue("error", "PROVENANCE_MISSING", "provenance", "The generated definition has no source citation."));
       else issues.push(issue("info", "HUMAN_REVIEW_REQUIRED", "provenance", "Generated provenance is intentionally unreviewed until the exported change is approved in source control."));
     } catch (error) {
-      issues.push(issue("error", "RULE_COMPILER_FAILED", "rules", error instanceof Error ? error.message : String(error)));
+      issues.push(issue(options.authoredRules?"warning":"error", "RULE_COMPILER_FAILED", "rules", error instanceof Error ? error.message : String(error)));
     }
   }
-  return { draft, issues, generatedDefinition };
+  let authoredDefinition:DraftRuleDefinition|undefined;
+  if(options.authoredRules){
+    const rules=synchronizeRuleAliases(options.authoredRules);
+    const errors=validateAuthoredRules(rules);
+    if(!errors.length){
+      for(const citation of rules.provenance.citations)if(!RULES_SOURCE_BY_ID.has(citation.sourceId)||!citation.locator.trim())errors.push("Invalid rules citation: "+citation.sourceId);
+      if(!rules.provenance.citations.some(citation=>citation.sourceId==="bp-card-printing"))errors.push("A printed-card source citation is required.");
+    }
+    for(const message of errors)issues.push(issue("error","AUTHORED_RULE_INVALID","rules",message));
+    if(!errors.length&&!issues.some(item=>item.severity==="error")){
+      const id=ruleCardId(asGameCard(draft));
+      authoredDefinition={cardId:id,printingId:id,sourceText:draft.effect,sourceTextFingerprint:textFingerprint(draft.effect),
+        cardName:draft.displayName,cardType:draft.type,faction:draft.faction,factions:[...draft.factions],
+        rulesVersion:RULES_PROFILE_VERSION,contentVersion:CARD_CATALOGUE_VERSION,implementationStatus:"draft",
+        play:rules.play,abilities:rules.abilities,provenance:{...rules.provenance,reviewed:false},goldenTestIds:[]};
+    }
+  }
+  return { draft, issues, generatedDefinition, authoredDefinition };
 }
 
 function comparableCard(card: CardDraft | ControlledCardRecord) {
   const copy = clone(card) as Record<string, unknown>;
-  delete copy.hasProvidedScan;
   return copy;
 }
 
@@ -257,6 +292,7 @@ export function createCardAuthoringPatch(draft: CardDraft, baseCardId?: string):
     cardId: draft.id,
     baseFingerprint: textFingerprint(JSON.stringify(left)),
     changedFields,
+    ...((Object.keys(left) as Array<keyof CardDraft>).some(key=>!(key in right))?{removedFields:(Object.keys(left) as Array<keyof CardDraft>).filter(key=>!(key in right))}:{}),
   };
 }
 
@@ -264,8 +300,9 @@ export function goldenTestTemplateForCard(draft: CardDraft) {
   return `test("card-golden:${draft.id} ${draft.displayName}", () => {\n  const card = CARDS.find((candidate) => candidate.catalogId === "${draft.id}");\n  assert.ok(card, "${draft.id} must exist in the controlled catalogue");\n  const definition = ruleDefinitionForCard(card);\n  assert.equal(definition.sourceText, card.effect);\n  // Arrange one ordinary resolution and one edge case before marking this card reviewed.\n  assert.ok(definition.abilities.length > 0);\n});`;
 }
 
-export function createCardAuthoringBundle(draftInput: CardDraft, baseCardId?: string): CardAuthoringBundle {
-  const validation = validateCardDraft(draftInput, { baseCardId });
+export function createCardAuthoringBundle(draftInput: CardDraft, baseCardId?: string, authoredRules?:AuthoredRules): CardAuthoringBundle {
+  const normalizedRules=authoredRules?synchronizeRuleAliases(authoredRules):undefined;
+  const validation = validateCardDraft(draftInput, { baseCardId, authoredRules:normalizedRules });
   const payload = {
     editorVersion: CARD_EDITOR_VERSION,
     schemaVersion: CONTENT_SCHEMA_VERSION,
@@ -273,8 +310,10 @@ export function createCardAuthoringBundle(draftInput: CardDraft, baseCardId?: st
     rulesVersion: RULES_PROFILE_VERSION,
     baseCardId,
     card: validation.draft,
+    ...(validation.issues.some(issue=>issue.severity==="error"&&issue.field!=="rules"&&issue.field!=="provenance")?{rawDraft:clone(draftInput)}:{}),
     patch: createCardAuthoringPatch(validation.draft, baseCardId),
     generatedDefinition: validation.generatedDefinition,
+    ...(normalizedRules?{authoredRules:normalizedRules,authoredDefinition:validation.authoredDefinition}:{}),
     issues: validation.issues,
     goldenTestTemplate: goldenTestTemplateForCard(validation.draft),
   };
@@ -293,12 +332,14 @@ export function parseCardAuthoringBundle(value: string | unknown) {
   const parsed = typeof value === "string" ? JSON.parse(value) as unknown : value;
   if (!parsed || typeof parsed !== "object") throw new Error("Card authoring input must be a JSON object.");
   const candidate = parsed as Partial<CardAuthoringBundle> & Partial<CardDraft>;
-  const card = "card" in candidate ? candidate.card : candidate;
+  const card = candidate.rawDraft??("card" in candidate ? candidate.card : candidate);
+  if(!card||typeof card!=="object"||Array.isArray(card))throw Error("Invalid card draft.");
   const draft = normalizeCardDraft(card);
   const baseCardId = typeof candidate.baseCardId === "string"
     ? candidate.baseCardId
     : CONTROLLED_CATALOGUE.some((item) => item.id === draft.id)
       ? draft.id
       : undefined;
-  return createCardAuthoringBundle(draft, baseCardId);
+  const authored=candidate.authoredRules??(candidate.authoredDefinition?authoredRulesFromDefinition(candidate.authoredDefinition):undefined);
+  return createCardAuthoringBundle(card as CardDraft, baseCardId,authored);
 }

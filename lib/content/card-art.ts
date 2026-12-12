@@ -2,7 +2,7 @@ import type { GameCard } from "../game";
 
 export const CARD_ART_PLACEHOLDER = "/assets/cards/card-missing.svg";
 export type CardArtVariant = "full" | "thumbnail";
-export type CardArtPresentation = "physical" | "readable";
+export type CardArtPresentation = "physical" | "readable" | "crop" | "landscape";
 
 /** Flip cards share one physical format, including the persistent Hero form. */
 export function isFlipCardType(type: string | null | undefined): boolean {
@@ -30,4 +30,9 @@ export function cardArtSource(
     return source.replace("/full/", "/thumb/");
   }
   return source;
+}
+
+/** Canonical readable artwork rotation. Never add orientation in consumer CSS. */
+export function cardArtworkRotation(type: string | null | undefined): 0 | -90 {
+  return isFlipCardType(type) ? -90 : 0;
 }

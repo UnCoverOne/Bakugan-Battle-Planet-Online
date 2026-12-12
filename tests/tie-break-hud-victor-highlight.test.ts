@@ -7,8 +7,8 @@ import { passPriorityWithTieBreak } from "../lib/manualTieBreak";
 import {
   compactMatchHudSlots,
   visibleMatchHudActions,
-} from "../components/game-screen-v2/matchHudState";
-import { brawlVictorStat } from "../components/game-screen-v2/brawlState";
+} from "../components/gameplay/matchHudState";
+import { brawlVictorStat } from "../components/gameplay/brawlState";
 
 function tiedPowerState() {
   const first = makePlayer("first", "First", STARTER_DECKS[0]);
@@ -42,7 +42,7 @@ test("the Action HUD offers the local tie-break flip in its primary slot", () =>
   });
 
   assert.equal(actions["flip-tie-break"], true);
-  assert.deepEqual(compactMatchHudSlots(actions), ["flip-tie-break", null]);
+  assert.deepEqual(compactMatchHudSlots(actions), [null, "flip-tie-break"]);
 });
 
 test("the Brawl Preview highlights the stat that currently decides Victor", () => {
@@ -52,20 +52,19 @@ test("the Brawl Preview highlights the stat that currently decides Victor", () =
   assert.equal(brawlVictorStat(state), "damage");
 
   const layer = readFileSync(
-    new URL("../components/game-screen-v2/BrawlExperienceLayer.tsx", import.meta.url),
+    new URL("../components/gameplay/BrawlScoreboard.tsx", import.meta.url),
     "utf8",
   );
   const css = readFileSync(
-    new URL("../components/game-screen-v2/BrawlExperienceLayer.module.css", import.meta.url),
+    new URL("../components/gameplay/BrawlScoreboard.module.css", import.meta.url),
     "utf8",
   );
   const gameplay = readFileSync(
-    new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url),
+    new URL("../components/gameplay/GameplayClient.tsx", import.meta.url),
     "utf8",
   );
 
-  assert.match(layer, /data-deciding=\{decidingStat === "power"/);
-  assert.match(layer, /data-deciding=\{decidingStat === "damage"/);
-  assert.match(css, /\.stat\[data-deciding="true"\]/);
+  assert.match(layer, /data-deciding=\{deciding===stat\}/);
+  assert.match(css, /\.stat\[data-deciding=true\]/);
   assert.match(gameplay, /onFlipTieBreakCard=\{flipTieBreak\}/);
 });

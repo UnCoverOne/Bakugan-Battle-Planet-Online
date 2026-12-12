@@ -1,4 +1,5 @@
 import type { UserSnapshot } from "./persistence";
+import {hasCustomPreferences} from "./settings-preferences";
 
 export type GuestDataSummary = {
   hasMeaningfulData: boolean;
@@ -14,19 +15,11 @@ export type GuestDataSummary = {
 type GuestSnapshot = Pick<
   UserSnapshot,
   "profile" | "decks" | "history" | "settings" | "builderDeck" | "match"
->;
+> & Partial<Pick<UserSnapshot, "collection">>;
 
 const DEFAULT_PROFILE_NAMES = new Set(["Guest Brawler", "DanBrawler"]);
 const DEFAULT_PROFILE_FACTION = "Pyrus";
-const DEFAULT_SETTINGS = {
-  reducedMotion: false,
-  highContrast: false,
-  sound: true,
-  cardScale: 100,
-  logDetail: "All events",
-  challenges: "Everyone",
-  replayLinks: true,
-};
+
 
 export function summarizeGuestData(snapshot: GuestSnapshot): GuestDataSummary {
   const profileCustomized =
@@ -39,26 +32,17 @@ export function summarizeGuestData(snapshot: GuestSnapshot): GuestDataSummary {
       snapshot.profile.coverId !== "battle-planet") ||
     Boolean(snapshot.profile.showcaseAchievementIds?.length) ||
     Boolean(snapshot.profile.showcaseDeckIds?.length);
-  const settingsCustomized =
-    snapshot.settings.reducedMotion !== DEFAULT_SETTINGS.reducedMotion ||
-    snapshot.settings.highContrast !== DEFAULT_SETTINGS.highContrast ||
-    snapshot.settings.sound !== DEFAULT_SETTINGS.sound ||
-    snapshot.settings.cardScale !== DEFAULT_SETTINGS.cardScale ||
-    snapshot.settings.logDetail !== DEFAULT_SETTINGS.logDetail ||
-    snapshot.settings.challenges !== DEFAULT_SETTINGS.challenges ||
-    snapshot.settings.replayLinks === false ||
-    snapshot.settings.automaticDraw !== undefined ||
-    snapshot.settings.automaticPass !== undefined ||
-    snapshot.settings.soundEnabled !== undefined ||
-    snapshot.settings.soundVolume !== undefined;
+  const settingsCustomized = hasCustomPreferences(snapshot.settings);
   const deckCount = snapshot.decks.length;
   const matchCount = snapshot.history.length;
   const hasDraft = Boolean(snapshot.builderDeck);
   const hasActiveMatch = Boolean(snapshot.match && snapshot.match.phase !== "result");
+  const hasCollection = Object.values(snapshot.collection ?? {}).some(entry => Object.values(entry).some(count => count > 0));
   const labels = [
     deckCount ? `${deckCount} saved deck${deckCount === 1 ? "" : "s"}` : "",
     matchCount ? `${matchCount} match record${matchCount === 1 ? "" : "s"}` : "",
     hasDraft ? "1 deck draft" : "",
+    hasCollection ? "saved collection" : "",
     hasActiveMatch ? "1 active match" : "",
     profileCustomized ? "custom Brawler profile" : "",
     settingsCustomized ? "custom settings" : "",

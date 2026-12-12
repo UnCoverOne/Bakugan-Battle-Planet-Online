@@ -61,7 +61,7 @@ test("temporary Energy faces remain private to their owner", () => {
 
 test("engine and game screen wire the reveal only to deck entries and the local Energy zone", () => {
   const game = read("lib/game.ts");
-  const screen = read("components/game-screen-v2/GameScreen.tsx");
+  const screen = read("components/gameplay/GameScreen.tsx");
   assert.match(game, /applyEnergyEntryVisibility\(energized, "deck"\);/);
   assert.match(game, /applyEnergyEntryVisibility\(energized, "hand"\);/);
   assert.match(screen, /temporaryEnergyFaceCardIds/);

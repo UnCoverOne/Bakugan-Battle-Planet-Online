@@ -46,7 +46,7 @@ test("public preview exposes the complete sharing and export surface", async () 
     Promise.resolve(deckRouteSource()),
     readFile(new URL("../lib/deck-image-export.ts", import.meta.url), "utf8"),
   ]);
-  for (const label of ["Copy to My Decks", "Copy Link", "Copy Code", "As a Text List", "As an Image", "Energy curve"]) {
+  for (const label of ["Copy to My Decks", "Copy Deck Link", "Copy Deck Code", "Export Text List", "Export Image", "Energy Curve"]) {
     assert.match(route, new RegExp(label));
   }
   assert.match(exporter, /Created by/);
@@ -68,10 +68,8 @@ test("public preview exposes the complete sharing and export surface", async () 
   assert.match(exporter, /const coreX = characterX \+ teamCharacterWidth \+ teamImageGap;/);
   assert.match(exporter, /const coreY = y \+ coreIndex \* \(teamCoreSize \+ teamCoreGap\);/);
   assert.match(exporter, /drawContainedImage\(context, image, x, y, size, size, false, false\);/);
-  assert.match(exporter, /core\.set !== "Armored Alliance" \|\| core\.hasProvidedScan === true/);
-  assert.match(exporter, /const CORE_OVERLAY_ICONS =/);
-  assert.match(exporter, /bakuGear: "\/assets\/symbols\/baku-gear\.svg"/);
-  assert.match(exporter, /drawCoreFallbackOverlay\(context, core, icons, x, y, size\);/);
+  assert.doesNotMatch(exporter, /hasProvidedScan|drawCoreFallbackOverlay|CORE_OVERLAY_ICONS/);
+  assert.match(exporter, /preferredCorePrinting\(core, deck\.printingPreferences\)\.art/);
   assert.match(exporter, /const FACTION_SYMBOLS: Record<string, string> =/);
   assert.match(exporter, /Aquos: "\/assets\/symbols\/factions\/aquos\.png"/);
   assert.match(exporter, /const factionIconSize = 34;/);

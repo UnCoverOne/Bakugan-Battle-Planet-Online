@@ -7,13 +7,7 @@ import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import type { RuleObject } from "../lib/rules/model";
 import { createRuleObject } from "../lib/rules/objects";
 import { normalizeRuleObjects } from "../lib/rules/state";
-import {
-  DRAGONOID_MAXIMUS_ANIMATION_MS,
-  DRAGONOID_MAXIMUS_PRESENTATION_MS,
-  DRAGONOID_MAXIMUS_REDUCED_MOTION_PRESENTATION_MS,
-  DRAGONOID_MAXIMUS_REDUCED_MOTION_RESULT_DELAY_MS,
-  DRAGONOID_MAXIMUS_RESULT_DELAY_MS,
-} from "../components/game-screen-v2/alternateWinPresentation";
+import { alternateWinDefinitions } from "../components/gameplay/alternateWinPresentation";
 
 test("the result route does not remount the gameplay runtime", () => {
   const source = readFileSync(
@@ -22,7 +16,7 @@ test("the result route does not remount the gameplay runtime", () => {
   );
 
   assert.doesNotMatch(source, /MatchRuntime/);
-  assert.match(source, /<ResultScreen\s*\/>/);
+  assert.match(source, /<ManagedSeriesResult\s*\/>/);
 });
 
 test("Haos Gorthion Ultra has 600 B and 2 base Damage", () => {
@@ -35,7 +29,7 @@ test("Haos Gorthion Ultra has 600 B and 2 base Damage", () => {
   assert.equal(bakugan?.damage, 2);
 });
 
-test("stale Haos Gorthion Ultra snapshots migrate from 7 to 2 Damage", () => {
+test("normalizing rule objects does not alter match-specific card values", () => {
   const first = makePlayer("first", "First", STARTER_DECKS[1]);
   const second = makePlayer("second", "Second", STARTER_DECKS[0]);
   const state = createMatch("GOR330", "bo1", [first, second]);
@@ -49,8 +43,8 @@ test("stale Haos Gorthion Ultra snapshots migrate from 7 to 2 Damage", () => {
 
   normalizeRuleObjects(state);
 
-  assert.equal(state.players[0].bakugan[0].damage, 2);
-  assert.equal(state.players[0].bakugan[0].character.damage, 2);
+  assert.equal(state.players[0].bakugan[0].damage, 7);
+  assert.equal(state.players[0].bakugan[0].character.damage, 7);
 });
 
 test("Dan Kouzo played by Lia after opening does not trigger retroactively", () => {
@@ -154,34 +148,17 @@ test("Dragonoid Maximus stages an unrespondable alternate-win effect before the 
   assert.match(next.resultReason, /Dragonoid Maximus/i);
 });
 
-test("Dragonoid Maximus uses a red ultimate-effect treatment and ordered presentation timing", () => {
-  const runtime = readFileSync(
-    new URL("../components/game-screen-v2/GameplayRuntime.tsx", import.meta.url),
-    "utf8",
-  );
-  const experience = readFileSync(
-    new URL("../components/game-screen-v2/BrawlExperienceLayer.tsx", import.meta.url),
-    "utf8",
-  );
-  const experienceCss = readFileSync(
-    new URL("../components/game-screen-v2/BrawlExperienceLayer.module.css", import.meta.url),
-    "utf8",
-  );
-  const presentation = readFileSync(
-    new URL("../components/game-screen-v2/AlternateWinPresentationLayer.tsx", import.meta.url),
-    "utf8",
-  );
-  assert.match(runtime, /<AlternateWinPresentationLayer\s*\/>/);
-  assert.match(experience, /data-alternate-win/);
-  assert.match(experience, /NO CARDS MAY BE PLAYED/);
-  assert.match(experienceCss, /border:\s*2px solid #ff3128/);
-  assert.match(experienceCss, /alternate-win-batch-pulse/);
-  assert.match(presentation, /Dragonoid Maximus/);
-  assert.match(presentation, /assets\/cards\/sets\/ex\/full\/ex-2\.webp/);
-  assert.ok(DRAGONOID_MAXIMUS_ANIMATION_MS < DRAGONOID_MAXIMUS_RESULT_DELAY_MS);
-  assert.ok(DRAGONOID_MAXIMUS_RESULT_DELAY_MS < DRAGONOID_MAXIMUS_PRESENTATION_MS);
-  assert.ok(DRAGONOID_MAXIMUS_REDUCED_MOTION_RESULT_DELAY_MS < DRAGONOID_MAXIMUS_RESULT_DELAY_MS);
-  assert.ok(DRAGONOID_MAXIMUS_REDUCED_MOTION_PRESENTATION_MS < DRAGONOID_MAXIMUS_PRESENTATION_MS);
+test("Dragonoid Maximus uses the shared alternate victory definition and runtime settlement", () => {
+  const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
+  const definition=alternateWinDefinitions.find(item=>item.id==="dragonoid-maximus")!;
+  assert.ok(definition);assert.equal(definition.accent,"#eb1d25");
+  assert.equal(definition.duration,4000);assert.equal(definition.reducedDuration,900);
+  assert.ok(definition.cues.every(cue=>cue.at>=0&&cue.at<definition.duration));
+  assert.match(read("GameplayRuntime.tsx"),/<AlternateWinPresentationLayer match=\{match\} playerId=\{playerId\}/);
+  assert.match(read("AlternateWinPresentationLayer.tsx"),/dispatchPresentation\(runtime,alternateWinDefinition/);
+  assert.match(read("MatchStateCoordinator.tsx"),/dispatchPresentation\(runtime,resultRecoveryDefinition/);
+  assert.match(read("alternateWinPresentation.ts"),/assets\/cards\/sets\/ex\/full\/ex-2\.webp/);
+  assert.doesNotMatch(read("AlternateWinPresentationLayer.tsx"),/setTimeout|aria-modal/);
 });
 
 

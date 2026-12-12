@@ -1,0 +1,41 @@
+name: Responsive browser regressions
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [mobile, tablet, laptop, ultrawide]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Prepare isolated local database
+        run: |
+          # Match pinned workerd in this disposable checkout only.
+          sed -i 's/"compatibility_date": "2026-08-13"/"compatibility_date": "2026-05-22"/' wrangler.jsonc
+          npx wrangler d1 migrations apply DB --local
+          node scripts/control-center-fixture.mjs /tmp/control-center-fixture.sql
+          npx wrangler d1 execute DB --local --file /tmp/control-center-fixture.sql
+      - name: Run all browser specifications
+        run: npm run test:visual -- --project=${{ matrix.project }} --workers=2 --retries=0
+      - name: Retain browser diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-regression-${{ matrix.project }}
+          path: |
+            test-results/visual
+            playwright-report/visual
+          if-no-files-found: ignore

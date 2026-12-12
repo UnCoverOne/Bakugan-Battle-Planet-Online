@@ -1,3 +1,4 @@
+import {currentEnergyCapacity} from "./rules/costs";
 import { maximumHandSizeForPlayer } from "./rules/hand-limit";
 import { playsFreeWhenRevealedFromHand } from "./aiHandReveal";
 import {
@@ -35,12 +36,13 @@ import {
 } from "./game";
 import { cardEnergyPaymentState as rawCardEnergyPaymentState, playCardWithAutoEnergy } from "./cardPayment";
 import {
-  activeTappedEnergyIds,
+  activeUnchargedEnergyIds,
   cardPaymentModes,
   maximumPayableEnergy,
   type CardPaymentMode,
 } from "./rules/costs";
-import { evaluateNumberValue } from "./rules/values";
+import { evaluateNumberValue, type NumberValue } from "./rules/values";
+import { forecastNumberValue } from "./ai-rule-values";
 import { flipDamageCard, resolveManualDamage } from "./manualDamage";
 import {
   availableRollTargets,
@@ -296,7 +298,7 @@ function evoInstructionOccursOnPlay(instruction: Parameters<typeof allInstructio
   ));
 }
 
-function ongoingCardAbilityValue(match: MatchState, card: GameCard) {
+function ongoingCardAbilityValue(match: MatchState, playerId: string, card: GameCard) {
   let definition;
   try {
     definition = ruleDefinitionForCard(card);
@@ -324,7 +326,7 @@ function ongoingCardAbilityValue(match: MatchState, card: GameCard) {
         sum + allInstructionLeafActions(instruction)
           .filter((action) => action.kind !== "trigger")
           .reduce((instructionSum, action) => (
-            instructionSum + estimateRuleActionValue(action, match)
+            instructionSum + estimateRuleActionValue(action, match, playerId, card)
           ), 0)
       ), 0);
       const conditionalWeight = ability.instructions.some(
@@ -345,7 +347,7 @@ function ongoingCardAbilityValue(match: MatchState, card: GameCard) {
           && action.kind !== "continuous"
         ))
         .reduce((instructionSum, action) => (
-          instructionSum + estimateRuleActionValue(action, match)
+          instructionSum + estimateRuleActionValue(action, match, playerId, card)
         ), 0)
     ), 0);
     return total + clamp(ongoing, -8, 12);
@@ -397,8 +399,8 @@ export function evoMarginalValue(
     + (after.frostStrike - before.frostStrike) * 0.55
     + (Number(after.shadowStrike) - Number(before.shadowStrike)) * 1.2
     + (Number(after.doubleStrike) - Number(before.doubleStrike)) * 4
-    + ongoingCardAbilityValue(match, afterTop)
-    - ongoingCardAbilityValue(match, beforeTop);
+    + ongoingCardAbilityValue(match, playerId, afterTop)
+    - ongoingCardAbilityValue(match, playerId, beforeTop);
   // A real upgrade remains relevant in future Brawls, not only this priority
   // window. The modest upgrade bonus keeps a useful low-stat evolution from
   // being rejected solely because its printed Energy cost is paid up front.
@@ -431,12 +433,12 @@ function evoImmediatePlayValue(
       .filter(({ action }) => !isPersistentEvoAction(action))
       .reduce((sum, { action }) => {
         if (action.kind === "draw") {
-          return sum + Math.min(action.amount, player.deckCards.length) * 2.4;
+          return sum + Math.min(forecastNumberValue(match, action.amount, playerId, card, choices), player.deckCards.length) * 2.4;
         }
         if ((action.kind === "search" || action.kind === "reveal") && !player.deckCards.length) {
           return sum;
         }
-        return sum + estimateRuleActionValue(action, match);
+        return sum + estimateRuleActionValue(action, match, playerId, card, choices);
       }, 0);
   } catch {
     return 0;
@@ -823,7 +825,7 @@ export function estimateFutureRerollValue(
   return total / Math.max(1, initial.samples.length);
 }
 
-function prospectiveNegateValue(program: RuleProgram, match: MatchState) {
+function prospectiveNegateValue(program: RuleProgram, match: MatchState, playerId: string, card: GameCard) {
   return program.instructions
     .flatMap(allInstructionLeafActions)
     .filter((action): action is Extract<RuleAction, { kind: "negate" }> => (
@@ -833,7 +835,7 @@ function prospectiveNegateValue(program: RuleProgram, match: MatchState) {
       const futureTargetValue = action.cardType === "any" ? 3.2 : 2.6;
       // Replace today's empty-batch penalty with the value of preserving a
       // response for a plausible future priority window.
-      return sum + futureTargetValue - estimateRuleActionValue(action, match);
+      return sum + futureTargetValue - estimateRuleActionValue(action, match, playerId, card);
     }, 0);
 }
 
@@ -853,7 +855,7 @@ function evaluatedFutureCardValue(
       ? withoutRerollSuccessInstructions(program)
       : program;
     let value = estimateProgramValue(evaluatedProgram, match, playerId) - printedCost * 0.4;
-    value += prospectiveNegateValue(evaluatedProgram, match);
+    value += prospectiveNegateValue(evaluatedProgram, match, playerId, card);
     if (card.type === "Hero") value += 2.2;
     if ((card.type === "Flip" || card.type === "Flip Hero") && includeDeckFlipValue) value += 3.2;
     return value;
@@ -887,9 +889,9 @@ function deckCardFutureValue(match: MatchState, playerId: string, card: GameCard
   return evaluatedFutureCardValue(match, playerId, card, true);
 }
 
-function actionBaseValue(action: RuleAction) {
+function actionBaseValue(action: RuleAction, match: MatchState, playerId: string, card: GameCard, choices: CardChoices = {}, observerId = playerId) {
   if (action.kind === "modify-stat") {
-    return action.amount * (
+    return forecastNumberValue(match, action.amount, playerId, card, choices, observerId) * (
       action.stat === "power" ? 0.012 : action.stat === "damage" ? 0.9 : 0.65
     );
   }
@@ -950,16 +952,16 @@ function shadowStrikeBlocksReduction(
   action: RuleAction,
   sourceText: string,
 ) {
-  if (action.kind !== "modify-stat" || action.amount >= 0
+  if (action.kind !== "modify-stat" || forecastNumberValue(match, action.amount, playerId, undefined, choices) >= 0
     || (action.stat !== "power" && action.stat !== "damage")) return false;
   const targetId = implicitActionTargetId(match, playerId, choices, action, sourceText);
   return Boolean(targetId && bakuganHasShadowStrike(match, targetId));
 }
 
-function cardHasReduciveStatEffect(card: GameCard) {
+function cardHasReduciveStatEffect(match: MatchState, controllerId: string, card: GameCard, choices: CardChoices = {}, observerId = controllerId) {
   return cardLeafActions(card).some((action) => (
     action.kind === "modify-stat"
-    && action.amount < 0
+    && forecastNumberValue(match, action.amount, controllerId, card, choices, observerId) < 0
     && (action.stat === "power" || action.stat === "damage")
   ));
 }
@@ -971,7 +973,7 @@ function combatRelevance(
   targetsEnemy: boolean,
 ) {
   if (action.kind !== "modify-stat" && action.kind !== "grant-keyword") return 1;
-  if (action.duration === "while-source-in-play" || action.duration === "next-card") return 1;
+  if (action.duration === "while-source-active" || action.duration === "next-card") return 1;
   const stat = action.kind === "modify-stat" ? action.stat : (
     action.keyword === "DoubleStrike" || action.keyword === "FrostStrike" ? "damage" : "power"
   );
@@ -1112,6 +1114,7 @@ function negateValue(match: MatchState, playerId: string, program: RuleProgram) 
     match,
     target.controllerId,
     target.choices,
+    playerId,
   );
   const cost = target.card.cost === "X" ? target.choices.xValue ?? 0 : target.card.cost;
   return 4.5 + Math.max(0, targetValue) * 0.55 + cost * 0.35;
@@ -1138,6 +1141,7 @@ function winningBrawlResourceConservationPenalty(
   card: GameCard,
   entries: ReturnType<typeof activeCardActionEntries>,
   printedCost: number,
+  choices: CardChoices,
 ) {
   if (match.phase !== "power" || card.type !== "Action" || !brawlCurrentlyWon(match, playerId)) {
     return 0;
@@ -1148,13 +1152,13 @@ function winningBrawlResourceConservationPenalty(
     }
     if (action.kind === "modify-stat" && action.stat === "damage") {
       return !actionTargetsEnemy(match, playerId, {}, action, sourceText)
-        && action.amount > 0;
+        && forecastNumberValue(match, action.amount, playerId, card, choices) > 0;
     }
     if (action.kind === "grant-keyword") {
       return !actionTargetsEnemy(match, playerId, {}, action, sourceText)
         && (action.keyword === "DoubleStrike" || action.keyword === "FrostStrike");
     }
-    if (action.kind === "attack") return action.amount > 0;
+    if (action.kind === "attack") return forecastNumberValue(match, action.amount, playerId, card, choices) > 0;
     return action.kind === "continuous";
   });
   if (hasDurableOrAttackPayoff) return 0;
@@ -1222,11 +1226,13 @@ function rechargeEnergyValue(
   match: MatchState,
   playerId: string,
   action: Extract<RuleAction, { kind: "recharge-energy" }>,
+  card: GameCard,
+  choices: CardChoices = {},
 ) {
   const player = playerById(match, playerId);
   if (!player) return 0;
-  const uncharged = activeTappedEnergyIds(player, match.turn).length;
-  const amount = action.amount === "all" ? uncharged : Math.min(uncharged, action.amount);
+  const uncharged = activeUnchargedEnergyIds(player).length;
+  const amount = action.amount === "all" ? uncharged : Math.min(uncharged, forecastNumberValue(match, action.amount, playerId, card, choices));
   return amount * 1.6;
 }
 
@@ -1274,7 +1280,7 @@ function cardValue(
   let value = entries.reduce((sum, entry) => {
     if (card.type === "Evo" && isPersistentEvoAction(entry.action)) return sum;
     if (card.type === "Evo" && entry.action.kind === "draw") {
-      return sum + Math.min(entry.action.amount, resolvingPlayer?.deckCards.length ?? 0) * 2.4;
+      return sum + Math.min(forecastNumberValue(resolving, entry.action.amount, playerId, card, choices), resolvingPlayer?.deckCards.length ?? 0) * 2.4;
     }
     if (
       card.type === "Evo"
@@ -1287,14 +1293,14 @@ function cardValue(
     ) return sum;
     if (isTemporaryPowerAction(entry.action) && !powerChangesVictor) return sum;
     if (entry.action.kind === "recharge-energy") {
-      return sum + rechargeEnergyValue(resolving, playerId, entry.action);
+      return sum + rechargeEnergyValue(resolving, playerId, entry.action, card, choices);
     }
-    return sum + estimateRuleActionValue(entry.action, resolving);
+    return sum + estimateRuleActionValue(entry.action, resolving, playerId, card, choices);
   }, 0) - printedCost * 0.72;
   for (const { instruction, action } of entries) {
     if (card.type === "Evo" && isPersistentEvoAction(action)) continue;
     if (isTemporaryPowerAction(action) && !powerChangesVictor) continue;
-    const raw = actionBaseValue(action);
+    const raw = actionBaseValue(action, resolving, playerId, card, choices);
     if (raw) {
       const targetsEnemy = actionTargetsEnemy(
         match, playerId, choices, action, instruction.sourceText,
@@ -1329,7 +1335,7 @@ function cardValue(
     }
   }
   const immediateDrawAmount = entries.reduce((sum, entry) => (
-    sum + (entry.action.kind === "draw" ? entry.action.amount : 0)
+    sum + (entry.action.kind === "draw" ? forecastNumberValue(resolving, entry.action.amount, playerId, card, choices) : 0)
   ), 0);
   // Playing an Action already spends one card. Treat its first draw as
   // replacement/card selection instead of full card advantage.
@@ -1342,6 +1348,7 @@ function cardValue(
     card,
     entries,
     printedCost,
+    choices,
   );
   if (card.type === "Hero") value += 2.4 + Math.max(0, 4 - match.turn) * 0.35;
   if (card.type === "Evo") {
@@ -1366,10 +1373,10 @@ function setChoice(choices: CardChoices, field: ChoiceField, values: string[]) {
   else Object.assign(choices, { [field.id]: values[0] });
 }
 
-function effectPolarity(card: GameCard) {
+function effectPolarity(match: MatchState, controllerId: string, card: GameCard, choices: CardChoices = {}, observerId = controllerId) {
   let value = 0;
   for (const action of cardLeafActions(card)) {
-    if (action.kind === "modify-stat") value += action.amount;
+    if (action.kind === "modify-stat") value += forecastNumberValue(match, action.amount, controllerId, card, choices, observerId);
     else if (action.kind === "grant-keyword") value += 200;
     else if (action.kind === "move") {
       if (["destroy", "remove", "retract"].includes(action.verb)) value -= 300;
@@ -1393,10 +1400,25 @@ function objectUtilityForChooser(
   return ownedByChooser ? strength * 0.25 : -strength * 0.25;
 }
 
-function sacrificedCardBenefit(card: GameCard) {
+function dependsOnSacrifice(value: NumberValue): boolean {
+  if (typeof value === "number") return false;
+  switch (value.kind) {
+    case "choice-count": return value.choiceId === "discardCardIds";
+    case "sum": return value.terms.some(dependsOnSacrifice);
+    case "product": return value.factors.some(dependsOnSacrifice);
+    case "minimum": case "maximum": return value.values.some(dependsOnSacrifice);
+    case "subtract": return dependsOnSacrifice(value.left) || dependsOnSacrifice(value.right);
+    case "divide": return dependsOnSacrifice(value.numerator) || dependsOnSacrifice(value.denominator);
+    case "floor": case "ceil": case "absolute": case "negate": case "captured": return dependsOnSacrifice(value.value);
+    case "clamp": return dependsOnSacrifice(value.value) || (value.minimum != null && dependsOnSacrifice(value.minimum)) || (value.maximum != null && dependsOnSacrifice(value.maximum));
+    case "conditional": return dependsOnSacrifice(value.whenTrue) || dependsOnSacrifice(value.whenFalse);
+    default: return false;
+  }
+}
+function sacrificedCardBenefit(match: MatchState, controllerId: string, card: GameCard, selectedId: string, observerId: string) {
   return cardLeafActions(card)
-    .filter((action) => action.kind === "modify-stat" && action.scale === "sacrificed-card")
-    .reduce((sum, action) => sum + Math.abs(actionBaseValue(action)), 0);
+    .filter((action) => action.kind === "modify-stat" && dependsOnSacrifice(action.amount))
+    .reduce((sum, action) => sum + Math.abs(actionBaseValue(action, match, controllerId, card, { discardCardIds: [selectedId] }, observerId)), 0);
 }
 
 function optionalEffectValue(
@@ -1444,10 +1466,10 @@ function optionalEffectValue(
       continue;
     }
     if (action.kind === "recharge-energy") {
-      value += rechargeEnergyValue(match, playerId, action);
+      value += rechargeEnergyValue(match, playerId, action, card);
       continue;
     }
-    const raw = actionBaseValue(action);
+    const raw = actionBaseValue(action, match, playerId, card);
     if (raw) {
       const targetsEnemy = actionTargetsEnemy(
         match,
@@ -1467,7 +1489,7 @@ function optionalEffectValue(
         * combatRelevance(match, playerId, action, targetsEnemy);
       continue;
     }
-    value += estimateRuleActionValue(action, match);
+    value += estimateRuleActionValue(action, match, playerId, card);
   }
   return value;
 }
@@ -1485,7 +1507,8 @@ function optionScore(
   const chooser = playerById(match, chooserId)!;
   const opponent = opponentOf(match, chooserId)!;
   const option = field.options.find((candidate) => candidate.id === id);
-  const polarity = effectPolarity(card);
+  const selectedChoices: CardChoices = field.kind === "bakugan" ? { targetBakuganId: id } : {};
+  const polarity = effectPolarity(match, controllerId, card, selectedChoices, chooserId);
 
   if (field.kind === "bakugan") {
     const owner = match.players.find((player) => player.bakugan.some(
@@ -1500,7 +1523,7 @@ function optionScore(
       return evoMarginalValue(match, controllerId, card, bakugan.id);
     }
     if (owner?.id !== controllerId
-      && cardHasReduciveStatEffect(card)
+      && cardHasReduciveStatEffect(match, controllerId, card, selectedChoices, chooserId)
       && bakuganHasShadowStrike(match, bakugan.id)) return -100;
     const strength = printedBakuganValue(bakugan) + bakugan.heldCoreCells.length * 1.2;
     const utility = objectUtilityForChooser(owner?.id, chooserId, polarity, strength);
@@ -1511,7 +1534,7 @@ function optionScore(
       owner
       && match.phase === "power"
       && owner.id !== controllerId
-      && cardHasReduciveStatEffect(card)
+      && cardHasReduciveStatEffect(match, controllerId, card, selectedChoices, chooserId)
       && match.selected[owner.id] === bakugan.id,
     );
     return utility + (activeBrawlDebuff ? 100 : 0);
@@ -1521,7 +1544,7 @@ function optionScore(
     const hero = owner?.heroes.find((candidate) => candidate.id === id);
     const strength = hero
       ? (hero.cost === "X" ? 0 : hero.cost) + Math.max(0, estimateProgramValue(
-        compiledAiCardProgram(hero), match, owner?.id ?? controllerId,
+        compiledAiCardProgram(hero), match, owner?.id ?? controllerId, {}, chooserId,
       ))
       : 0;
     return objectUtilityForChooser(owner?.id ?? option?.ownerId, chooserId, polarity, strength);
@@ -1570,7 +1593,7 @@ function optionScore(
         && match.rolls[controllerId]?.result === "miss-closed"
         ? 6
         : 0;
-      return sacrificedCardBenefit(card) + rerollBenefit - future;
+      return sacrificedCardBenefit(match, controllerId, card, id, chooserId) + rerollBenefit - future;
     }
     if (/discard|shuffle .*from your hand/i.test(card.effect)) return -future;
     return future;
@@ -1620,7 +1643,7 @@ function optionScore(
   return 0;
 }
 
-function chooseChoicesFromSchema(
+export function chooseChoicesFromSchema(
   match: MatchState,
   controllerId: string,
   card: GameCard,
@@ -1772,16 +1795,6 @@ export type OpponentEnergizePlan = {
   }>;
 };
 
-function currentEnergyCapacity(match: MatchState, playerId: string) {
-  const player = playerById(match, playerId)! as typeof match.players[number] & {
-    tappedEnergyIds?: string[];
-    energyTapTurn?: number;
-  };
-  if (player.energyTapTurn !== match.turn) return player.energyZone.length;
-  const tapped = new Set(player.tappedEnergyIds ?? []);
-  const untapped = player.energyZone.filter((card) => !tapped.has(card.id)).length;
-  return Math.max(0, Math.floor(player.energy)) + untapped;
-}
 
 function futurePriorityProjection(match: MatchState, playerId: string) {
   const projected = cloneProjectedMatch(match);
@@ -1855,7 +1868,7 @@ function analyzeEnergyCard(
     playLikelihood: futurePlayLikelihood(planningMatch, playerId, card, choices, zone),
     affordableNow: cost <= capacity,
     tacticalReserveValue: zone === "hand"
-      ? temporaryCombatPotential(card) * 0.45
+      ? temporaryCombatPotential(card, planningMatch, playerId, choices) * 0.45
       : 0,
   };
 }
@@ -2427,7 +2440,7 @@ function preRollCombatForecast(match: MatchState, playerId: string): PreRollComb
   };
 }
 
-function repeatableOpenDrawAmount(card: GameCard) {
+function repeatableOpenDrawAmount(match: MatchState, playerId: string, card: GameCard, choices: CardChoices = {}) {
   try {
     return compiledAiCardProgram(card).instructions.reduce((sum, instruction) => {
       const actions = allInstructionLeafActions(instruction);
@@ -2437,7 +2450,7 @@ function repeatableOpenDrawAmount(card: GameCard) {
       ));
       if (!opens) return sum;
       return sum + actions.reduce((amount, action) => (
-        amount + (action.kind === "draw" ? action.amount : 0)
+        amount + (action.kind === "draw" ? forecastNumberValue(match, action.amount, playerId, card, choices) : 0)
       ), 0);
     }, 0);
   } catch {
@@ -2493,21 +2506,21 @@ function temporaryResponseProfile(
     const direction = targetsEnemy ? -1 : 1;
     if (action.kind === "modify-stat") {
       if (action.stat === "power") {
-        powerSwing += Math.max(0, action.amount * direction);
+        powerSwing += Math.max(0, forecastNumberValue(match, action.amount, playerId, card, choices) * direction);
       } else {
-        secondaryValue += Math.max(0, actionBaseValue(action) * direction) * 0.35;
+        secondaryValue += Math.max(0, actionBaseValue(action, match, playerId, card, choices) * direction) * 0.35;
       }
     } else if (action.kind === "set-stat") {
       const current = action.stat === "power"
         ? (targetsEnemy ? power.enemy : power.own)
         : (targetsEnemy ? damage.enemy : damage.own);
-      const beneficialDelta = (action.value - current) * direction;
+      const beneficialDelta = (forecastNumberValue(match, action.value, playerId, card, choices) - current) * direction;
       if (action.stat === "power") powerSwing += Math.max(0, beneficialDelta);
       else secondaryValue += Math.max(0, beneficialDelta * 0.9) * 0.35;
     } else if (action.kind === "set-rule") {
       secondaryValue += action.value === "damage" ? 1.25 : 0.5;
     } else if (action.kind === "grant-keyword") {
-      secondaryValue += Math.max(0, actionBaseValue(action) * direction) * 0.25;
+      secondaryValue += Math.max(0, actionBaseValue(action, match, playerId, card, choices) * direction) * 0.25;
     }
   }
   if (powerSwing <= 0 && secondaryValue <= 0) return undefined;
@@ -2768,7 +2781,7 @@ function createPreRollDecisionContext(match: MatchState, playerId: string): PreR
     passContinuation: 0,
     openChance: forecast.own?.openProbability ?? expectedOpenChance(match, playerId),
     existingOpenDraws: player.heroes.reduce((sum, hero) => (
-      sum + repeatableOpenDrawAmount(hero)
+      sum + repeatableOpenDrawAmount(match, playerId, hero)
     ), 0),
     averageDeckCardValue: averageDeckCardValue(match, playerId),
     drawCache: new Map(),
@@ -2871,7 +2884,7 @@ function deferrablePreRollCombatValue(
     { execution: "play" },
   )) {
     if (!isTemporaryCombatAction(action) || hasNonDeferrablePreRollTiming(sourceText)) continue;
-    const raw = actionBaseValue(action);
+    const raw = actionBaseValue(action, resolving, playerId, card, choices);
     if (raw) {
       const targetsEnemy = actionTargetsEnemy(
         match,
@@ -2886,7 +2899,7 @@ function deferrablePreRollCombatValue(
         strategic * combatRelevance(match, playerId, action, targetsEnemy),
       );
     } else {
-      value += Math.max(0, estimateRuleActionValue(action, match))
+      value += Math.max(0, estimateRuleActionValue(action, resolving, playerId, card, choices))
         * expectedOpenChance(match, playerId);
     }
   }
@@ -2930,7 +2943,7 @@ function preRollCandidateScore(
     - deferredCombat
     + continuationDelta
     - commitmentPenalty;
-  const drawAmount = repeatableOpenDrawAmount(card);
+  const drawAmount = repeatableOpenDrawAmount(match, playerId, card, choices);
   if (drawAmount > 0) {
     const saturation = 1 / (1 + context.existingOpenDraws * 0.55);
     const currentRound = context.openChance

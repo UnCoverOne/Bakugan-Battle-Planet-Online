@@ -21,7 +21,7 @@ import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { cardCostBreakdown } from "../lib/rules/costs";
 import { conditionFor } from "../lib/rules/catalogue-primitives";
 import { evaluateBakuganCharacteristics } from "../lib/rules/modifiers";
-import { additionalTurnDrawCount, turnDrawCount } from "../lib/turnStart";
+import { extraTurnDrawsForPlayer, turnDrawCountForPlayer } from "../lib/rules/turn-draw";
 import { apiActionToCommand } from "../lib/engine/commands";
 import { dispatchRulesCommand } from "../lib/rules/runtime";
 
@@ -453,16 +453,16 @@ test("Bakugan Resurgence Strata does not inherit Battle Brawlers Strata's draw e
   const battleBrawlersStrata = catalogueCard("bb-192", "battle-brawlers-strata");
 
   match.players[0].heroes = [resurgenceStrata];
-  assert.equal(additionalTurnDrawCount(match), 0);
-  assert.equal(turnDrawCount(match), 1);
+  assert.equal(extraTurnDrawsForPlayer(match,match.players[0].id), 0);
+  assert.equal(turnDrawCountForPlayer(match,match.players[0].id), 1);
 
   match.players[0].heroes = [battleBrawlersStrata];
-  assert.equal(additionalTurnDrawCount(match), 1);
-  assert.equal(turnDrawCount(match), 2);
+  assert.equal(extraTurnDrawsForPlayer(match,match.players[0].id), 1);
+  assert.equal(turnDrawCountForPlayer(match,match.players[0].id), 2);
 
   match.players[0].heroes = [resurgenceStrata, battleBrawlersStrata];
-  assert.equal(additionalTurnDrawCount(match), 1);
-  assert.equal(turnDrawCount(match), 2);
+  assert.equal(extraTurnDrawsForPlayer(match,match.players[0].id), 1);
+  assert.equal(turnDrawCountForPlayer(match,match.players[0].id), 2);
 
   const resurgenceTurn = matchWith(
     player("resurgence", [bakugan("resurgence-b", "Aquos")]),

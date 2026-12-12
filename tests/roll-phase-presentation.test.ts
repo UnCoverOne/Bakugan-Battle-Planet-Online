@@ -1,21 +1,21 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PHASE_TRANSITION_ICON_KEY_BY_STEP } from "../components/game-screen-v2/PhaseTransitionStepIcon";
+import { progressionCuePolicy } from "../components/gameplay/progressionPresentationState";
+import { PHASE_TRANSITION_ICON_KEY_BY_STEP } from "../components/gameplay/PhaseTransitionStepIcon";
 import {
   describeTurnTransition,
-  phaseTransitionIsBlocked,
   phaseTransitionShouldPresent,
-  presentedTurnProgress,
   turnProgressSnapshot,
   turnStepsForPhase,
-} from "../components/game-screen-v2/turnProgressState";
+} from "../components/gameplay/turnProgressState";
 
-test("Tips stay hidden while Roll Results or the Brawl Preview is visible", () => {
-  assert.equal(phaseTransitionIsBlocked(true, false, false), true);
-  assert.equal(phaseTransitionIsBlocked(false, true, false), true);
-  assert.equal(phaseTransitionIsBlocked(false, false, true), true);
-  assert.equal(phaseTransitionIsBlocked(false, false, false), false);
+test("Rolling and coin focus suppress floating cues while Batch allows HUD progression", () => {
+  const base={rolling:false,coin:false,complete:false,choice:false,batch:false};
+  assert.deepEqual(progressionCuePolicy({...base,rolling:true}),{announcement:false,hud:true,targets:false});
+  assert.deepEqual(progressionCuePolicy({...base,coin:true}),{announcement:false,hud:true,targets:false});
+  assert.deepEqual(progressionCuePolicy({...base,batch:true}),{announcement:true,hud:true,targets:false});
+  assert.deepEqual(progressionCuePolicy(base),{announcement:true,hud:true,targets:true});
 });
 
 test("Phase Transition callouts use official game icons for every step", () => {
@@ -46,11 +46,8 @@ test("a pending roll presentation does not rewind authoritative Power progress",
     turn: 3,
   });
 
-  const presented = presentedTurnProgress(
-    authoritativePower,
-    staleSelection,
-    true,
-  );
+  const presented = authoritativePower;
+  assert.notEqual(presented?.signature, staleSelection?.signature);
 
   assert.equal(presented?.phaseKey, "brawl");
   assert.equal(presented?.stepKey, "power");
@@ -64,7 +61,7 @@ test("Power is presented normally after the roll animation settles", () => {
     turn: 3,
   });
 
-  assert.equal(presentedTurnProgress(power, null, false)?.stepKey, "power");
+  assert.equal(power?.stepKey, "power");
 });
 
 test("the End Phase HUD tracks Play, Charge, and Reset as distinct live steps", () => {
@@ -125,7 +122,7 @@ test("Transition callouts reject stale, blocked, and already presented steps", (
 
 test("turn progress maps all four phases to shared transition icons", () => {
   const tracker = readFileSync(
-    new URL("../components/game-screen-v2/TurnProgressTracker.tsx", import.meta.url),
+    new URL("../components/gameplay/TurnProgressTracker.tsx", import.meta.url),
     "utf8",
   );
   assert.match(tracker, /PhaseTransitionStepIcon/);

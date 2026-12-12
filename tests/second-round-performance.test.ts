@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import ts from "typescript";
 import vm from "node:vm";
 import { cachedResponse, invalidateResponse, peekResponse, publicDeckResponseKey } from "../lib/response-cache";
 import { collectionIdentityIndex, frequencyMap } from "../lib/catalogue-index";
@@ -93,8 +94,8 @@ test("worker activation preserves art while replacing the old application shell"
 });
 
 function storedStateHarness(initialSaved: string | null = null) {
-  const source = readFileSync("components/application/AppProvider.jsx", "utf8");
-  const functionSource = source.slice(source.indexOf("function useStoredState("), source.indexOf('let appliedOverrideSignature'));
+  const source = readFileSync("components/application/useStoredState.ts", "utf8");
+  const functionSource = ts.transpile(source.slice(source.indexOf("function useStoredState<")), {target:ts.ScriptTarget.ES2022});
   type Effect = { deps: unknown[]; callback: () => (() => void) | void; cleanup?: () => void };
   const slots: unknown[] = [];
   const effects = new Map<number, Effect>();

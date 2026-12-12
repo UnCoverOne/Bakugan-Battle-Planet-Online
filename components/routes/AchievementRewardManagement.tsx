@@ -1,5 +1,9 @@
 "use client";
+import {SystemState} from "../application/SystemState";
+import {LoadingScreen} from "../application/LoadingScreen";
+import {useConfirmation} from "../application/ConfirmationProvider";
 
+import { LucideIcon } from "../design-system/LucideIcon";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ACHIEVEMENT_CATEGORIES,
@@ -139,6 +143,7 @@ function clearAchievementReward(
 }
 
 export function AchievementRewardManagement() {
+  const confirmAction=useConfirmation();
   const { notify } = useAppFields(["notify"]);
   const [assignments, setAssignments] = useState<AchievementRewardAssignments>(
     () => normalizeAchievementRewardAssignments(DEFAULT_ACHIEVEMENT_REWARD_ASSIGNMENTS),
@@ -163,7 +168,7 @@ export function AchievementRewardManagement() {
       signal: controller.signal,
     })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await response.json() as {error?:string;achievements:unknown;assignments:unknown};
         if (!response.ok) throw new Error(result.error ?? "Achievements could not be loaded.");
         const nextAchievements = normalizeAchievementDefinitions(result.achievements);
         return {
@@ -249,7 +254,7 @@ export function AchievementRewardManagement() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ assignments: nextAssignments, achievements: nextAchievements }),
       });
-      const result = await response.json();
+      const result = await response.json() as {error?:string;achievements:unknown;assignments:unknown};
       if (!response.ok) throw new Error(result.error ?? "Achievements could not be saved.");
       const normalizedAchievements = normalizeAchievementDefinitions(result.achievements);
       const activeIds = new Set(normalizedAchievements.map((item) => item.id));
@@ -274,7 +279,7 @@ export function AchievementRewardManagement() {
   };
 
   const deleteAchievement = async (achievement: AchievementDefinition) => {
-    if (!confirm(`Delete ${achievement.name}? Player progress for this achievement will no longer be shown.`)) return;
+    if (!await confirmAction({title:"Delete achievement",objectName:achievement.name,consequence:"Player progress for this achievement will no longer be shown.",confirmLabel:"Delete Achievement"})) return;
     const nextAchievements = achievements.filter((item) => item.id !== achievement.id);
     const nextAssignments = clearAchievementReward(assignments, achievement.id);
     if (await persist(nextAssignments, nextAchievements, `${achievement.name} deleted.`)) setModal(null);
@@ -370,8 +375,8 @@ export function AchievementRewardManagement() {
         </Field>
       </Surface>
 
-      {loading ? <Surface className={styles.state} role="status">Loading achievements…</Surface> : null}
-      {error ? <Surface className={styles.state} role="alert">{error}</Surface> : null}
+      {loading ? <LoadingScreen variant="section" label="Loading achievements…"/> : null}
+      {error ? <SystemState variant="section" tone="error" title="Achievements unavailable" description={error}/> : null}
 
       {!loading && (
         <Surface className={styles.catalogue}>
@@ -393,7 +398,7 @@ export function AchievementRewardManagement() {
                   >
                     <span className={styles.achievementIdentity}>
                       <StatusChip tone="neutral">
-                        <span aria-hidden="true" style={{ color: categoryDetails.color }}>{categoryDetails.glyph}</span>{" "}
+                        <span aria-hidden="true" style={{ color: categoryDetails.color }}><LucideIcon name="trophy" size={16}/></span>{" "}
                         {achievement.category}
                       </StatusChip>
                       <strong>{achievement.name}</strong>
@@ -414,13 +419,13 @@ export function AchievementRewardManagement() {
                       <>
                         <small>{reward.groupLabel}</small>
                         <strong>{reward.label}</strong>
-                        <span>Change reward →</span>
+                        <span>Change reward <LucideIcon name="arrow-right" size={16}/></span>
                       </>
                     ) : (
                       <>
                         <small>Reward</small>
                         <strong>No reward</strong>
-                        <span>Select reward →</span>
+                        <span>Select reward <LucideIcon name="arrow-right" size={16}/></span>
                       </>
                     )}
                   </button>
@@ -497,7 +502,7 @@ function AchievementEditorModal({
     >
       <div className={styles.editorFields}>
         <StatusChip tone="neutral">
-          <span aria-hidden="true" style={{ color: categoryDetails.color }}>{categoryDetails.glyph}</span>{" "}
+          <span aria-hidden="true" style={{ color: categoryDetails.color }}><LucideIcon name="trophy" size={16}/></span>{" "}
           {draft.category} · {categoryDetails.description}
         </StatusChip>
         <Field label="Name">
@@ -642,7 +647,7 @@ function RewardPickerModal({
               ) : permanent ? (
                 <StatusChip tone="success">DEFAULT</StatusChip>
               ) : (
-                <span aria-hidden="true">→</span>
+                <LucideIcon name="arrow-right" size={16}/>
               )}
             </button>
           );
@@ -768,7 +773,7 @@ function AdminModal({
             <h2 id="achievement-admin-dialog-title">{title}</h2>
             <p>{description}</p>
           </div>
-          <button type="button" aria-label="Close" onClick={onClose}>×</button>
+          <button type="button" aria-label="Close" onClick={onClose}><LucideIcon name="x" size={20}/></button>
         </header>
         <div className={styles.dialogBody}>{children}</div>
       </Surface>

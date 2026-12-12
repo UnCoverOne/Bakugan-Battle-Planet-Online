@@ -1,3 +1,4 @@
+import { temporaryAmount } from "../lib/rules/temporary";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
@@ -114,7 +115,7 @@ test("Sairus privately targets any Bakugan on its controller's team and lasts th
   const target = choice.schema.fields[0].options[2].id;
   state = submitCardChoice(state, "a", { targetBakuganId: target });
   assert.equal(state.batch.length, 0);
-  assert.equal(state.damageBoost[target], 3);
+  assert.equal(temporaryAmount(state, target, "damage"), 3);
   assert.equal(ensureRulesState(state).modifiers.find((modifier) => modifier.targetBakuganId === target)?.duration, "turn");
 });
 

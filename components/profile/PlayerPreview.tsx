@@ -1,5 +1,6 @@
 "use client";
 
+import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PROFILE_TITLES } from "../../lib/profile-customization";
@@ -16,10 +17,12 @@ export function PlayerPreview({
   userId,
   displayName,
   children,
+  rankedStats = false,
 }: {
   userId: string;
   displayName: string;
   children?: ReactNode;
+  rankedStats?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState<PlayerSummary | null>(null);
@@ -31,8 +34,8 @@ export function PlayerPreview({
       cache: "no-store",
     })
       .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? "Profile unavailable.");
+        const result = jsonObject(await response.json());
+        if (!response.ok) throw new Error(jsonErrorMessage(result.error, "Profile unavailable."));
         const normalized = normalizePublicBrawlerProfile(result.profile);
         if (!normalized) throw new Error("Profile data is invalid.");
         setSummary(normalized);
@@ -47,7 +50,9 @@ export function PlayerPreview({
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
     addEventListener("pointerdown", close);
-    return () => removeEventListener("pointerdown", close);
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); root.current?.querySelector("button")?.focus(); } };
+    addEventListener("keydown", escape);
+    return () => { removeEventListener("pointerdown", close); removeEventListener("keydown", escape); };
   }, [open]);
   if (!userId) return <>{children ?? displayName}</>;
   const title = summary
@@ -88,7 +93,11 @@ export function PlayerPreview({
                 <strong>{summary.ranked?.rank ?? "Unranked"}</strong>
                 <b>{summary.ranked ? `${summary.ranked.bp} BP` : "No Ranked record"}</b>
               </span>
-              <span className={styles.stats}>
+              {rankedStats && summary.ranked ? <span className={styles.stats}>
+                <span><b>{summary.ranked.wins}</b> Ranked wins</span>
+                <span><b>{summary.ranked.losses}</b> Ranked losses</span>
+                <span><b>{summary.ranked.winRate}%</b> win rate</span>
+              </span> : <span className={styles.stats}>
                 <span>
                   <b>{summary.stats.gamesWon}</b> wins
                 </span>
@@ -98,7 +107,7 @@ export function PlayerPreview({
                 <span>
                   <b>{summary.stats.winRate}%</b> win rate
                 </span>
-              </span>
+              </span>}
               <Link href={`/brawlers/${encodeURIComponent(summary.userId)}`}>
                 VIEW PROFILE
               </Link>

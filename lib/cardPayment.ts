@@ -10,7 +10,7 @@ import { hasPendingDraws } from "./drawQueue";
 import { legalEvoTargets } from "./evo";
 import { activeUnchargedEnergyIds, availableEnergy, cardCostBreakdown, energyPaymentPlan, prepareDeclaredEnergyPayment } from "./rules/costs";
 
-type EnergyTrackedPlayer = PlayerState & { unchargedEnergyIds?: string[]; tappedEnergyIds?: string[]; energyTapTurn?: number };
+type EnergyTrackedPlayer = PlayerState & { unchargedEnergyIds?: string[] };
 export type CardEnergyPaymentKind = "ready" | "auto-tap" | "insufficient";
 export type CardEnergyPaymentState = {
   kind: CardEnergyPaymentKind;
@@ -46,7 +46,7 @@ export function cardEnergyPaymentState(
   if (!player) return null;
   const cost = effectiveCardEnergyCost(state, playerId, card, choices);
   const current = availableEnergy(player);
-  const uncharged = new Set(activeUnchargedEnergyIds(player, state.turn));
+  const uncharged = new Set(activeUnchargedEnergyIds(player));
   const charged = player.energyZone.filter((energyCard) => !uncharged.has(energyCard.id));
   const plan = energyPaymentPlan(state, playerId, cost);
   const shortfall = Math.max(0, cost - current);

@@ -12,7 +12,7 @@ import {
   type UserDataSyncRequest,
 } from "./user-data-entities";
 import { MAX_MATCH_RECORDS, type MatchResultRecord, type UserSnapshot } from "./persistence";
-import { EMPTY_ACHIEVEMENT_PROGRESS } from "./achievement-progress";
+import { EMPTY_ACHIEVEMENT_PROGRESS } from "./achievement-state";
 import { completedMatchKey, type MatchResultSnapshot } from "./match-result-navigation";
 import { mergeCompletedTrainingMatchIds } from "./persistence";
 import { ensureAdministrationSchema, type AccountDatabase } from "./account-server";
@@ -58,12 +58,6 @@ type PreparedEntity = {
   expectedRevision: number;
   dataJson: string | null;
   deletedAt: string | null;
-};
-
-type LegacyDataRow = {
-  user_id: string;
-  data_json: string;
-  updated_at: number;
 };
 
 const textBytes = (value: string | null | undefined) =>
@@ -150,22 +144,7 @@ async function readAccountSyncState(db: AccountDatabase, userId: string) {
   };
 }
 
-export async function migrateLegacyAccountSnapshot(db: AccountDatabase, userId: string) {
-  const count = await db.prepare(
-    "SELECT COUNT(*) AS count FROM user_data_entities WHERE user_id = ?",
-  ).bind(userId).first<{ count: number }>();
-  if (Number(count?.count) > 0) return;
-  const legacy = await db.prepare(
-    "SELECT data_json FROM user_data WHERE user_id = ?",
-  ).bind(userId).first<{ data_json: string }>();
-  if (!legacy?.data_json) return;
-
-  let snapshot: UserSnapshot;
-  try {
-    snapshot = JSON.parse(legacy.data_json) as UserSnapshot;
-  } catch {
-    return;
-  }
+export function initialAccountStatements(db: AccountDatabase, userId: string, snapshot: UserSnapshot) {
   const initial = snapshotToSyncRequest(snapshot, {});
   const now = Date.now();
   const statements = [
@@ -183,14 +162,13 @@ export async function migrateLegacyAccountSnapshot(db: AccountDatabase, userId: 
       "INSERT OR IGNORE INTO user_match_history (user_id, event_id, data_json, occurred_at, created_at) VALUES (?, ?, ?, ?, ?)",
     ).bind(userId, record.id, JSON.stringify(record), record.at, now)),
   ];
-  await runBatches(db, statements);
+  return statements;
 }
 
 export async function loadAccountDataPayload(
   db: AccountDatabase,
   userId: string,
 ): Promise<AccountDataPayload> {
-  await migrateLegacyAccountSnapshot(db, userId);
   const [{ rows, records }, resetVersion] = await Promise.all([
     readAccountDataRows(db, userId),
     getAccountResetVersion(db, userId),
@@ -541,9 +519,9 @@ export async function resetAccountData(
   userId: string,
   scope: "all" | "decks" | "history" | "settings" | "profile" | "achievements",
   profile?: { displayName: string; faction: string },
+  additionalStatements: D1PreparedStatement[] = [],
 ) {
   await ensureAccountDataSchema(db);
-  if (scope !== "all") await migrateLegacyAccountSnapshot(db, userId);
   const now = Date.now();
   const bumpResetVersion = db.prepare(
     "INSERT INTO account_data_reset_versions (user_id, version, updated_at) VALUES (?, 1, ?) ON CONFLICT(user_id) DO UPDATE SET version = version + 1, updated_at = excluded.updated_at",
@@ -557,6 +535,7 @@ export async function resetAccountData(
       db.prepare("DELETE FROM user_match_history WHERE user_id = ?").bind(userId),
       db.prepare("DELETE FROM user_data WHERE user_id = ?").bind(userId),
       bumpResetVersion,
+      ...additionalStatements,
     ]);
     return;
   }
@@ -575,6 +554,7 @@ export async function resetAccountData(
         "INSERT INTO user_data_entities (user_id, entity_type, entity_id, revision, data_json, deleted_at, updated_at) VALUES (?, 'preferences', 'main', 1, ?, NULL, ?) ON CONFLICT(user_id, entity_type, entity_id) DO UPDATE SET revision = revision + 1, data_json = excluded.data_json, deleted_at = NULL, updated_at = excluded.updated_at",
       ).bind(userId, preferences, now),
       bumpResetVersion,
+      ...additionalStatements,
     ]);
     return;
   }
@@ -588,6 +568,7 @@ export async function resetAccountData(
         ).bind(userId, JSON.stringify(historyReset!.updatedPreferences), now),
       ] : []),
       bumpResetVersion,
+      ...additionalStatements,
     ]);
     return;
   }
@@ -624,6 +605,7 @@ export async function resetAccountData(
         "INSERT INTO user_data_entities (user_id, entity_type, entity_id, revision, data_json, deleted_at, updated_at) VALUES (?, 'profile', 'main', 1, ?, NULL, ?) ON CONFLICT(user_id, entity_type, entity_id) DO UPDATE SET revision = revision + 1, data_json = excluded.data_json, deleted_at = NULL, updated_at = excluded.updated_at",
       ).bind(userId, JSON.stringify(updatedProfile), now),
       bumpResetVersion,
+      ...additionalStatements,
     ]);
     return;
   }
@@ -640,29 +622,28 @@ export async function resetAccountData(
       "INSERT INTO user_data_entities (user_id, entity_type, entity_id, revision, data_json, deleted_at, updated_at) VALUES (?, ?, 'main', 1, ?, NULL, ?) ON CONFLICT(user_id, entity_type, entity_id) DO UPDATE SET revision = revision + 1, data_json = excluded.data_json, deleted_at = NULL, updated_at = excluded.updated_at",
     ).bind(userId, type, data == null ? null : JSON.stringify(data), now),
     bumpResetVersion,
+    ...additionalStatements,
   ]);
 }
 
-export async function deleteAccountData(db: AccountDatabase, userId: string) {
+export async function deleteAccountData(db: AccountDatabase, userId: string, additionalStatements: D1PreparedStatement[] = []) {
   await ensureAccountDataSchema(db);
   await db.batch([
     db.prepare("DELETE FROM user_data_entities WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM user_match_history WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM user_data WHERE user_id = ?").bind(userId),
+    ...additionalStatements,
   ]);
 }
 
 export async function accountDataStatsByUser(db: AccountDatabase) {
   await ensureAccountDataSchema(db);
-  const [entities, history, legacy] = await db.batch([
+  const [entities, history] = await db.batch([
     db.prepare(
       "SELECT user_id, SUM(CASE WHEN entity_type = 'deck' AND deleted_at IS NULL THEN 1 ELSE 0 END) AS deck_count, MAX(updated_at) AS updated_at FROM user_data_entities GROUP BY user_id",
     ),
     db.prepare(
       "SELECT user_id, COUNT(*) AS match_count, MAX(created_at) AS updated_at FROM user_match_history GROUP BY user_id",
-    ),
-    db.prepare(
-      "SELECT user_id, data_json, updated_at FROM user_data WHERE NOT EXISTS (SELECT 1 FROM user_data_entities WHERE user_data_entities.user_id = user_data.user_id)",
     ),
   ]);
   const stats = new Map<string, AccountDataStats>();
@@ -690,22 +671,6 @@ export async function accountDataStatsByUser(db: AccountDatabase) {
     current.matchCount = Number(row.match_count) || 0;
     current.updatedAt = Math.max(current.updatedAt, Number(row.updated_at) || 0);
     stats.set(row.user_id, current);
-  }
-  for (const row of (legacy.results ?? []) as LegacyDataRow[]) {
-    try {
-      const snapshot = JSON.parse(row.data_json) as Partial<UserSnapshot>;
-      stats.set(row.user_id, {
-        deckCount: Array.isArray(snapshot.decks) ? snapshot.decks.length : 0,
-        matchCount: Array.isArray(snapshot.history) ? snapshot.history.length : 0,
-        updatedAt: Number(row.updated_at) || 0,
-      });
-    } catch {
-      stats.set(row.user_id, {
-        deckCount: 0,
-        matchCount: 0,
-        updatedAt: Number(row.updated_at) || 0,
-      });
-    }
   }
   return stats;
 }

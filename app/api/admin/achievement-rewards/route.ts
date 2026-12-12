@@ -1,3 +1,4 @@
+import {auditStatement,ensureAuditSchema} from "../../../../lib/admin-audit-server";
 import {
   ensureAdministrationSchema,
   getDatabase,
@@ -5,11 +6,11 @@ import {
 } from "../../../../lib/account-server";
 import {
   loadAchievementDefinitions,
-  saveAchievementDefinitions,
+  prepareAchievementDefinitions,
 } from "../../../../lib/achievement-configuration-server";
 import {
   loadAchievementRewardAssignments,
-  saveAchievementRewardAssignments,
+  prepareAchievementRewardAssignments,
 } from "../../../../lib/achievement-rewards-server";
 import {
   assertSameOrigin,
@@ -71,18 +72,19 @@ export async function POST(request: Request) {
     } catch {
       throw new ValidationError("Achievement administration request is not valid JSON.");
     }
-    const achievements = body.achievements === undefined
-      ? await loadAchievementDefinitions(db)
-      : await saveAchievementDefinitions(db, body.achievements, administrator.id);
-    const activeAchievementIds = new Set(achievements.map((item) => item.id));
-    const assignments = body.assignments === undefined
-      ? await loadAchievementRewardAssignments(db, activeAchievementIds)
-      : await saveAchievementRewardAssignments(
-          db,
-          body.assignments,
-          administrator.id,
-          activeAchievementIds,
-        );
+    const beforeDefinitions=await loadAchievementDefinitions(db);
+    const beforeAssignments=await loadAchievementRewardAssignments(db,new Set(beforeDefinitions.map(item=>item.id)));
+    await ensureAuditSchema(db);
+    const definitions=body.achievements===undefined?null:prepareAchievementDefinitions(db,body.achievements,administrator.id);
+    const achievements=definitions?.definitions??beforeDefinitions;
+    const activeAchievementIds=new Set(achievements.map(item=>item.id));
+    const rewards=body.assignments===undefined?null:prepareAchievementRewardAssignments(db,body.assignments,administrator.id,activeAchievementIds);
+    const assignments=rewards?.assignments??await loadAchievementRewardAssignments(db,activeAchievementIds);
+    if(definitions||rewards)await db.batch([
+      ...(definitions?[definitions.statement]:[]),
+      ...(rewards?[rewards.statement]:[]),
+      auditStatement(db,{actorId:administrator.id,category:"Achievements",action:"Updated achievements",resourceId:"configuration",resourceName:"Achievement definitions and rewards",before:{achievements:beforeDefinitions,assignments:beforeAssignments},after:{achievements,assignments}}),
+    ]);
     return json({ achievements, assignments, correlationId });
   } catch (error) {
     return serverErrorResponse(

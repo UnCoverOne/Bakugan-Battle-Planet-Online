@@ -12,11 +12,10 @@ import {
 import {
   orientMatrixPoint,
   playerUsesOppositeMatrixPerspective,
-} from "../components/game-screen-v2/matrixPerspectiveState";
+} from "../components/gameplay/matrixPerspectiveState";
 
-const rollLayer = readFileSync(new URL("../components/game-screen-v2/BakuCoreLayer.tsx", import.meta.url), "utf8");
-const rollStyles = readFileSync(new URL("../components/game-screen-v2/BakuCoreLayer.module.css", import.meta.url), "utf8");
-const placementLayer = readFileSync(new URL("../components/game-screen-v2/CorePlacementLayer.tsx", import.meta.url), "utf8");
+const rollLayer = readFileSync(new URL("../components/gameplay/BakuCoreLayer.tsx", import.meta.url), "utf8");
+
 
 function cell(q: number, r: number) {
   const found = HEX_CELLS.find((candidate) => candidate.q === q && candidate.r === r);
@@ -171,5 +170,5 @@ test("each local player sees and interacts with the Hide Matrix from their own s
   assert.deepEqual(orientMatrixPoint({ x: 240, y: 180 }, true, 1800, 1000), { x: 1560, y: 820 });
   assert.match(rollLayer, /playerUsesOppositeMatrixPerspective/);
   assert.match(rollLayer, /orientMatrixPath/);
-  assert.match(placementLayer, /oppositePerspective\s*\?\s*-cell\.q\s*:\s*cell\.q/);
+  assert.match(rollLayer, /cellPolygon\(cell,oppositePerspective\)/);
 });

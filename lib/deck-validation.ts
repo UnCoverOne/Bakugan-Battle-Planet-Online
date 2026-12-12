@@ -1,3 +1,4 @@
+import { RANKED_DEFAULT_DECK_SIZE } from "./ranked";
 export type DeckValidationSection = "identity" | "team" | "cores" | "mainDeck";
 
 export const deckConstructionIdentity = (card: ValidationCard) => card.constructionIdentity
@@ -51,7 +52,7 @@ export type ValidationCard = {
 export type ValidationCharacter = {
   id: string;
   faction: string;
-  character?: { coreTypes?: string[]; factions?: string[] };
+  character?: { coreTypes?: string[]; factions?: string[]; constructionIdentity?: string };
   coreTypes?: string[];
 };
 
@@ -137,7 +138,10 @@ export function validateDeckConstruction(
   if (deck.bakuganIds.length !== 3) {
     issues.push(issue("team.exactly_three", "team", "bakuganIds", "Bakugan Team must contain exactly three Character cards.", { expected: 3, actual: deck.bakuganIds.length }));
   }
-  if (new Set(deck.bakuganIds).size !== deck.bakuganIds.length) {
+  if (new Set(deck.bakuganIds.map(id => {
+    const character = catalogue.characters.get(id);
+    return character?.character?.constructionIdentity ?? id;
+  })).size !== deck.bakuganIds.length) {
     issues.push(issue("team.distinct", "team", "bakuganIds", "Each Character card in the Bakugan Team must be distinct."));
   }
   if (unknownCharacters.length) {
@@ -186,7 +190,7 @@ export function validateDeckConstruction(
   const unknownCards = deck.cardIds.filter((id) => !catalogue.cards.has(id));
   const configuredCompetitiveDeckSize = Number(options.competitiveDeckSize);
   const requiredCardCount = format === "competitive"
-    ? Number.isInteger(configuredCompetitiveDeckSize) && configuredCompetitiveDeckSize > 0 ? configuredCompetitiveDeckSize : 50
+    ? Number.isInteger(configuredCompetitiveDeckSize) && configuredCompetitiveDeckSize > 0 ? configuredCompetitiveDeckSize : RANKED_DEFAULT_DECK_SIZE
     : 40;
   if (deck.cardIds.length !== requiredCardCount) {
     issues.push(issue(

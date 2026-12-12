@@ -1,9 +1,10 @@
 import type { CardChoices, MatchState, PlayerState } from "../game";
 import type { DeckRestriction } from "../deck-validation";
+import type { CanonicalPlayerSelection } from "../data";
 import type { LobbyMeta } from "../meta-formats";
 import { APPLICATION_VERSION, CARD_CATALOGUE_VERSION, CONTENT_SCHEMA_VERSION, DIGITAL_ADAPTATION_VERSION, GAME_ENGINE_VERSION, RULES_PROFILE_VERSION, type GameVersionProfile } from "../content/versions";
 
-export const ENGINE_SCHEMA_VERSION = 2 as const;
+export const ENGINE_SCHEMA_VERSION = 3 as const;
 export const ENGINE_VERSION = GAME_ENGINE_VERSION;
 export const RULES_VERSION = RULES_PROFILE_VERSION;
 export { APPLICATION_VERSION, CARD_CATALOGUE_VERSION, CONTENT_SCHEMA_VERSION, DIGITAL_ADAPTATION_VERSION };
@@ -18,6 +19,7 @@ export type GameCommand =
   | { type: "START_MATCH" }
   | { type: "UPDATE_LOBBY_SETTINGS"; rulesFormat: "standard" | "singleton" | "competitive"; meta: LobbyMeta }
   | { type: "UPDATE_LOBBY_DECK"; player: PlayerState }
+  | { type: "RANKED_SUBMIT_ROSTER"; selections: CanonicalPlayerSelection[] }
   | { type: "RANKED_BAN_DECK"; deckId: string }
   | { type: "RANKED_SELECT_DECK"; deckId: string; restrictions: DeckRestriction[] }
   | { type: "BEGIN_CORE_PLACEMENT" }
@@ -43,6 +45,7 @@ export type GameCommand =
   | { type: "DISCARD_TO_HAND_LIMIT"; cardIds: string[] }
   | { type: "CHAT"; message: string }
   | { type: "CONCEDE"; reason?: "disconnect" }
+  | { type: "FORFEIT_SERIES"; playerId: string; reason: "left" | "expired"; preserveScore?: true }
   | { type: "NEXT_TURN" }
   | { type: "START_NEXT_SERIES_GAME" }
   | { type: "ACK_GAME_RESULT" }
@@ -61,12 +64,12 @@ export type CommandEnvelope = {
   command: GameCommand;
 };
 export type StructuredPhase =
-  | { area: "lobby"; step: "ready"; legacy: MatchState["phase"] }
-  | { area: "setup"; step: "starting-player" | "core-placement" | "draw" | "energize"; legacy: MatchState["phase"] }
-  | { area: "roll"; step: "selection" | "pre-roll-priority" | "targeting-and-rolling" | "reroll"; legacy: MatchState["phase"] }
-  | { area: "brawl"; step: "power" | "victor" | "damage" | "post-damage" | "retract"; legacy: MatchState["phase"] }
-  | { area: "end"; step: "play" | "charge" | "reset" | "hand-limit"; legacy: MatchState["phase"] }
-  | { area: "result"; step: "match-result"; legacy: MatchState["phase"] };
+  | { area: "lobby"; step: "ready"; phase: MatchState["phase"] }
+  | { area: "setup"; step: "starting-player" | "core-placement" | "draw" | "energize"; phase: MatchState["phase"] }
+  | { area: "roll"; step: "selection" | "pre-roll-priority" | "targeting-and-rolling" | "reroll"; phase: MatchState["phase"] }
+  | { area: "brawl"; step: "power" | "victor" | "damage" | "post-damage" | "retract"; phase: MatchState["phase"] }
+  | { area: "end"; step: "play" | "charge" | "reset" | "hand-limit"; phase: MatchState["phase"] }
+  | { area: "result"; step: "match-result"; phase: MatchState["phase"] };
 export type EventVisibility = "public" | "controller" | "server";
 export type GameEventType =
   | "COMMAND_ACCEPTED" | "COMMAND_COMPLETED" | "MATCH_CREATED" | "PLAYER_JOINED"
@@ -137,6 +140,8 @@ export type ReduceResult = {
   faulted?: boolean;
 };
 export type InitializeMatchOptions = {
+  /** Trusted server-only configuration before recording genesis. */
+  configureInitialState?: (state: MatchState) => MatchState;
   commandId: string;
   actorId: string;
   issuedAt: number;

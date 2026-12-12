@@ -13,9 +13,8 @@ import {
 } from "../lib/cardPayment";
 
 type EnergyTrackedPlayer = PlayerState & {
-  tappedEnergyIds?: string[];
-  energyTapTurn?: number;
-};
+  unchargedEnergyIds?: string[];
+  };
 
 function paymentMatch(cost: number, energyCards: number, generated: number) {
   const player = makePlayer("player-a", "Dan", STARTER_DECKS[0]) as EnergyTrackedPlayer;
@@ -29,8 +28,7 @@ function paymentMatch(cost: number, energyCards: number, generated: number) {
     id: `energy-card-${index}`,
   }));
   player.energy = generated;
-  player.energyTapTurn = 1;
-  player.tappedEnergyIds = player.energyZone.slice(0, generated).map((energyCard) => energyCard.id);
+  player.unchargedEnergyIds = player.energyZone.slice(0, generated).map((energyCard) => energyCard.id);
 
   const match = createMatch("PAY001", "bo1", [player, opponent]);
   match.turn = 1;
@@ -79,7 +77,7 @@ test("a card uses already generated Energy without tapping extra cards", () => {
   const played = playCardWithAutoEnergy(match, player.id, card.id, { confirmed: true });
   const updated = played.players[0] as EnergyTrackedPlayer;
   assert.equal(updated.energy, 1);
-  assert.equal(updated.tappedEnergyIds?.length, 3);
+  assert.equal(updated.unchargedEnergyIds?.length, 3);
   assert.equal(updated.hand.length, 0);
   assert.equal(played.batch.at(-1)?.card.id, card.id);
 });
@@ -94,7 +92,7 @@ test("a card automatically taps only the Energy cards needed for its shortfall",
   const played = playCardWithAutoEnergy(match, player.id, card.id, { confirmed: true });
   const updated = played.players[0] as EnergyTrackedPlayer;
   assert.equal(updated.energy, 0);
-  assert.deepEqual(updated.tappedEnergyIds, [
+  assert.deepEqual(updated.unchargedEnergyIds, [
     "energy-card-0",
     "energy-card-1",
     "energy-card-2",

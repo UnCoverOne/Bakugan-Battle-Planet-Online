@@ -1,3 +1,4 @@
+import { temporaryAmount } from "../lib/rules/temporary";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
@@ -77,7 +78,7 @@ for (const id of SELF_TRIGGERS) {
     assert.equal(next.phase, "selection", "the Energize Step must end once the pending paid Draw resolves");
     assert.ok(next.players[0].hand.some((entry) => entry.id === "drawn-card"));
     assert.equal(next.players[0].discard.some((entry) => entry.id === source.id), false);
-    assert.ok(activeUnchargedEnergyIds(next.players[0], next.turn).length >= 2);
+    assert.ok(activeUnchargedEnergyIds(next.players[0]).length >= 2);
   });
 }
 test("hand-Energize optional Draw may be declined with no payment", () => {
@@ -90,7 +91,7 @@ test("hand-Energize optional Draw may be declined with no payment", () => {
   assert.equal(next.pendingChoice, undefined);
   assert.equal(next.phase, "selection");
   assert.equal(next.players[0].hand.some((entry) => entry.id === "drawn-card"), false);
-  assert.equal(activeUnchargedEnergyIds(next.players[0], next.turn).length, 0);
+  assert.equal(activeUnchargedEnergyIds(next.players[0]).length, 0);
 });
 test("deck-origin Energize cannot trigger a hand-only self-Energize effect", () => {
   const { state, first } = fixture("BATCH3-ZONE");
@@ -164,7 +165,7 @@ test("Calloway triggers once after the second Energize this turn, for the contro
   next = resolveUntilChoiceOrEmpty(next);
   assert.ok(next.pendingChoice?.schema.fields.some((field) => field.id === "targetBakuganId"));
   next = submitCardChoice(next, first.id, { targetBakuganId: first.bakugan[0].id });
-  assert.equal(next.powerBoost[first.bakugan[0].id], 500);
+  assert.equal(temporaryAmount(next, first.bakugan[0].id, "power"), 500);
   const more = emitGameEvent(next, {
     id: "third-energy", type: "energize", playerId: first.id, amount: 3,
     sourceCards: [card("bb-3", "third-card")], energizeSourceZone: "hand",
@@ -193,7 +194,7 @@ test("Wynton routes a resolved Action into uncharged Energy, not discard", () =>
   const next = resolveUntilChoiceOrEmpty(playCard(state, first.id, action.id));
   assert.equal(next.batch.length, 0);
   assert.ok(next.players[0].energyZone.some((entry) => entry.id === action.id));
-  assert.ok(activeUnchargedEnergyIds(next.players[0], next.turn).includes(action.id));
+  assert.ok(activeUnchargedEnergyIds(next.players[0]).includes(action.id));
   assert.ok(!next.players[0].discard.some((entry) => entry.id === action.id));
   assert.equal(next.players[0].energizedCardCountThisTurn, 1);
 });

@@ -1,3 +1,4 @@
+import { setTurnAdjustment } from "../lib/rules/temporary";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CARDS } from "../lib/data";
@@ -149,7 +150,7 @@ test("ShadowStrike filters each negative card modifier without reducing positive
 
   // Gaining ShadowStrike after a reduction must immediately revert only the
   // reductions from cards/BakuCores while retaining unrelated positive buffs.
-  state.shadowStrike[protectedBakugan.id] = true;
+  setTurnAdjustment(state, protectedBakugan.id, "ShadowStrike", 1);
   assert.equal(totalPower(state, defender.id), 800);
   assert.equal(totalDamage(state, defender.id), 11);
   const evaluated = evaluateBakuganCharacteristics(state, state.players[0].bakugan[0], state.players[0]);

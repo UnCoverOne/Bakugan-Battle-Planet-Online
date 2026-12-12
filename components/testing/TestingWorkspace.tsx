@@ -1,0 +1,321 @@
+"use client";
+import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from "react";
+import {TestActionPanel} from "./TestActionPanel";
+import {DraftPresetPanel} from "./DraftPresetPanel";
+import {testDraftRuntime} from "../../lib/testing/draft-input";
+import {readTestingHandoff,retireTestingHandoff} from "../../lib/testing/testing-handoff";
+import {registerDisplayedTestRules} from "../../lib/rules/isolated-definitions";
+import {PresentationRecording} from "./PresentationRecording";
+import type {AnalyzeTest,PresentationOptions,SimulateTest} from "./TestAdvancedDiagnostics";
+import type {TestAssertion} from "../../lib/testing/assertions";
+import {regressionTestSource,validateTestRegression} from "../../lib/testing/regression-model";
+import {TestDiagnosticsPanel} from "./TestDiagnosticsPanel";
+import {hitTestBreakpoint,REJECTION_LIMIT,TestCommandRejected,type TestRejection} from "../../lib/testing/diagnostics";
+import type {TraceBoundary} from "../../lib/engine/execution-trace";
+import {TestTimelinePanel} from "./TestTimelinePanel";
+import {testActions} from "./testActions";
+import {historyChildren,type TestActor,type TestHistory} from "../../lib/testing/history";
+import type {TestIntent,TestRuntimeView} from "../../lib/testing/timeline";
+import type {GameCommand} from "../../lib/engine/types";
+import {useSearchParams} from "next/navigation";
+import {ScenarioEditor} from "./ScenarioEditor";
+import {scenarioFromOpening} from "../../lib/testing/scenario-model";
+import {validateScenarioConfig,type ScenarioConfig} from "../../lib/testing/scenario";
+import {loadSavedScenarios,persistSavedScenario} from "../../lib/testing/browser-library";
+import Link from "next/link";
+import {useAppFields} from "../application/AppProvider";
+import {useConfirmation} from "../application/ConfirmationProvider";
+import {LoadingScreen} from "../application/LoadingScreen";
+import {SystemState} from "../application/SystemState";
+import {LucideIcon} from "../design-system/LucideIcon";
+import {ReplayBattlefield} from "../replay/ReplayBattlefield";
+import {createTestRecipe,readTestSession,writeTestSession,removeTestSession,testRecipeTitle,type TestDraftPreset,type TestRecipe} from "../../lib/testing/session";
+import {openTestSession,simulateTestGames,type TestWorkerPort,type TestRuntimeHandle} from "../../lib/testing/transport";
+import type {TestOpening} from "../../lib/testing/opening";
+import styles from "./TestingWorkspace.module.css";
+
+type Launch={recipe:TestRecipe;expectedFingerprint?:string;history?:TestHistory;assertions?:TestAssertion[];attempt:number};
+const back="/admin?tab=testing";
+const makeTestWorker=()=>new Worker(new URL("../../lib/testing/session.worker.ts",import.meta.url),{type:"module"}) as unknown as TestWorkerPort;
+function freshRecipe(){return createTestRecipe(crypto.randomUUID(),crypto.randomUUID());}
+
+export function TestingWorkspace({accountId}:{accountId:string}){
+  const {authUser}=useAppFields(["authUser"]);
+  const search=useSearchParams(),scenarioId=search.get("scenario"),newToken=search.get("new"),openToken=search.get("open"),handoff=search.get("handoff");
+  const entryKey=handoff!==null?"handoff:"+handoff:scenarioId?"saved:"+scenarioId+":"+(openToken??"direct"):newToken?"new:"+newToken:null;
+  if(authUser?.id!==accountId||!authUser?.roles?.includes("administrator"))
+    return <SystemState tone="denied" variant="viewport" title="Administrator access required" actions={<Link className="bb-button" href="/">Return to Home</Link>}/>;
+  return <SessionWorkspace key={accountId+":"+(entryKey??"resume")} accountId={accountId} scenarioId={scenarioId} newScenario={Boolean(newToken)} entryKey={entryKey} handoff={handoff}/>;
+}
+function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{accountId:string;scenarioId:string|null;newScenario:boolean;entryKey:string|null;handoff:string|null}){
+  const confirmAction=useConfirmation();
+  const [launch,setLaunch]=useState<Launch|null>(null),[opening,setOpening]=useState<TestOpening|null>(null);
+  const [error,setError]=useState(""),[storageWarning,setStorageWarning]=useState(""),[busy,setBusy]=useState(true);
+  const [viewer,setViewer]=useState<"test-a"|"test-b">("test-a"),[portalRoot,setPortalRoot]=useState<HTMLElement|null>(null);
+  const backRef=useRef<HTMLAnchorElement>(null);
+  const [setup,setSetup]=useState(false),[draft,setDraft]=useState<ScenarioConfig|null>(null),[draftSeed,setDraftSeed]=useState(""),[setupError,setSetupError]=useState(""),[saveNotice,setSaveNotice]=useState("");
+  const savedRef=useRef<{id:string;revision:number}|null>(null);
+  const sourceRef=useRef<string|undefined>(entryKey??undefined);
+  const openNew=useRef(newScenario);
+  const pendingHandoff=useRef(handoff);
+  const applied=useRef<TestOpening|null>(null),runtime=useRef<TestRuntimeHandle|null>(null),currentView=useRef<TestRuntimeView|null>(null),inFlight=useRef(false);
+  const [view,setView]=useState<TestRuntimeView|null>(null),[operating,setOperating]=useState(false),[workerLost,setWorkerLost]=useState(false),[executionError,setExecutionError]=useState("");
+  const [panel,setPanel]=useState<"actions"|"timeline"|"diagnostics"|null>(null),[selectedCard,setSelectedCard]=useState(""),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[blocking,setBlocking]=useState(false),[epoch,setEpoch]=useState(0);
+  const [rejections,setRejections]=useState<TestRejection[]>([]);
+  const [breakpoints,setBreakpoints]=useState<TraceBoundary[]>([]);
+  const [stoppedAt,setStoppedAt]=useState<TraceBoundary>();
+  const diagnosticsButton=useRef<HTMLButtonElement>(null);
+  const activeBreakpoints=useRef<TraceBoundary[]>([]);
+  const [assertions,setAssertions]=useState<TestAssertion[]>([]);
+  const storedAssertions=useRef<TestAssertion[]>([]);
+  const [recording]=useState(()=>new PresentationRecording());
+  const [presentation,setPresentation]=useState<PresentationOptions>({width:0,reduced:false,paused:false});
+  const [cancelPresentation,setCancelPresentation]=useState(0);
+  const displayRules=useRef<()=>void>(undefined);
+  useEffect(()=>()=>{runtime.current?.close();runtime.current=null;displayRules.current?.();},[]);
+  const persist=useCallback((root:TestOpening,next:TestRuntimeView)=>{
+    let persisted=false;
+    try{persisted=writeTestSession(window.sessionStorage,accountId,{recipe:root.recipe,fingerprint:root.fingerprint,history:next.history,assertions:storedAssertions.current,entryKey:sourceRef.current,savedScenarioId:savedRef.current?.id,savedRevision:savedRef.current?.revision});}catch{/* memory-only session */}
+    if(persisted&&pendingHandoff.current!==null){
+      try{
+        retireTestingHandoff(window.sessionStorage,accountId,pendingHandoff.current);
+        pendingHandoff.current=null;
+      }catch{/* the recovered session takes precedence over the handoff */}
+    }
+    setStorageWarning(persisted?"":"Session storage is unavailable. This test will not be restored.");
+    return persisted;
+  },[accountId]);
+  useEffect(()=>{
+    backRef.current?.focus();
+    try{
+      if(entryKey&&(entryKey.length>200||!/^[a-zA-Z0-9:-]+$/.test(entryKey)))throw Error("Invalid scenario entry.");
+      const recovery=readTestSession(window.sessionStorage,accountId);
+      if(recovery.kind==="ready"&&(!entryKey||recovery.record.entryKey===entryKey)){
+        const record=recovery.record;sourceRef.current=record.entryKey;
+        savedRef.current=record.savedScenarioId&&record.savedRevision!==undefined?{id:record.savedScenarioId,revision:record.savedRevision}:null;
+        openNew.current=newScenario&&!record.recipe.scenario;
+        setLaunch({recipe:record.recipe,expectedFingerprint:record.fingerprint,history:record.history,assertions:record.assertions,attempt:0});return;
+      }
+      if(handoff!==null){
+        const source=readTestingHandoff(window.sessionStorage,accountId,handoff,Date.now());
+        const recipe=createTestRecipe(crypto.randomUUID(),crypto.randomUUID(),undefined,
+          "draft" in source?{drafts:{cards:[source.draft],focus:source.draft.card.id}}:{replay:source.replay});
+        setLaunch({recipe,attempt:0});return;
+      }
+      if(scenarioId){const record=loadSavedScenarios(accountId).find(r=>r.id===scenarioId);if(!record)throw Error("Saved scenario was not found.");savedRef.current={id:record.id,revision:record.updatedAt};setLaunch({recipe:createTestRecipe(crypto.randomUUID(),record.recipe.seed,record.recipe.scenario),attempt:0});return;}
+      if(newScenario){setLaunch({recipe:freshRecipe(),attempt:0});return;}
+      if(recovery.kind==="invalid"){setError(recovery.message);setBusy(false);return;}
+      if(recovery.kind==="unavailable")setStorageWarning(recovery.message);
+      setLaunch({recipe:freshRecipe(),attempt:0});
+    }catch(cause){
+      if(scenarioId||handoff!==null){setError(cause instanceof Error?cause.message:"Saved scenario unavailable.");setBusy(false);return;}
+      // Access to sessionStorage itself can throw in privacy-restricted browsers.
+      try{setStorageWarning("Session storage is unavailable. This test will not be restored.");setLaunch({recipe:freshRecipe(),attempt:0});}
+      catch{setError(cause instanceof Error?cause.message:"Unable to create a test session.");setBusy(false);}
+    }
+  },[accountId,scenarioId,newScenario,entryKey,handoff]);
+  useEffect(()=>{
+    if(!launch)return;
+    const controller=new AbortController();let installed=false;
+    setBusy(true);setError("");setSetupError("");setExecutionError("");setPlaying(false);
+    const open=async()=>{
+      const checkpoint=launch.recipe.replay?await (await import("../../lib/replay-testing-client")).readReplayTestingSource(launch.recipe.replay,accountId,controller.signal):undefined;
+      const verified=launch.recipe.drafts?testDraftRuntime(launch.recipe.sessionId,launch.recipe.drafts.cards):undefined;
+      const handle=await openTestSession(makeTestWorker,launch.recipe,controller.signal,undefined,{history:launch.history,expectedFingerprint:launch.expectedFingerprint,checkpoint});
+      return {handle,verified};
+    };
+    void open().then(({handle,verified})=>{
+      if(controller.signal.aborted){handle.close();return;}
+      installed=true;runtime.current?.close();runtime.current=handle;
+      displayRules.current?.();
+      displayRules.current=verified?registerDisplayedTestRules(handle.opening.recipe.sessionId,verified.definitions):undefined;
+      const result=handle.opening,next=handle.view;
+      applied.current=result;currentView.current=next;setOpening(result);setView(next);setWorkerLost(false);setBusy(false);setBlocking(false);setEpoch(e=>e+1);
+      setRejections([]);setStoppedAt(undefined);
+      storedAssertions.current=launch.assertions??[];setAssertions(storedAssertions.current);
+      recording.clear();
+      persist(result,next);
+      setDraft(result.recipe.drafts||result.recipe.replay?null:result.recipe.scenario?structuredClone(result.recipe.scenario):scenarioFromOpening(result.match));
+      setDraftSeed(result.recipe.seed);
+      if(openNew.current){setSetup(true);setPanel(null);openNew.current=false;}
+    }).catch(cause=>{if(!controller.signal.aborted){const message=cause instanceof Error?cause.message:"Test session failed.";if(applied.current){setSetupError(message);setExecutionError(message);setWorkerLost(Boolean(runtime.current?.isClosed()));setOpening(applied.current);if(!launch.history)setSetup(true);}else setError(message);setBusy(false);}});
+    return()=>{if(!installed)controller.abort();};
+  },[launch,persist,accountId,recording]);
+  const operate=useCallback(async(intent:TestIntent,playback=false)=>{
+    const handle=runtime.current,previous=currentView.current,root=applied.current;
+    if(inFlight.current||!handle||!previous||!root)return;
+    if(handle.isClosed()){setWorkerLost(true);setPlaying(false);return;}
+    inFlight.current=true;setOperating(true);setExecutionError("");
+    try{
+      const next=await handle.operate(intent,previous.revision);
+      if(runtime.current!==handle)return;
+      if(intent.type==="seek"&&next.history.cursor!==previous.history.cursor&&next.history.nodes[next.history.cursor-1]?.parent!==previous.history.cursor){setBlocking(false);setEpoch(e=>e+1);}
+      currentView.current=next;setView(next);persist(root,next);
+      if(intent.type==="command"||intent.type==="seek"){
+        const hit=playback?hitTestBreakpoint(next.diagnostics?.trace,activeBreakpoints.current):undefined;
+        setStoppedAt(hit);
+        if(hit)setPlaying(false);
+      }
+      if(intent.type==="command"||intent.type==="seek")setSelectedCard("");
+      if(next.frame.fault)setPlaying(false);
+    }catch(cause){
+      if(runtime.current===handle){
+        if(cause instanceof TestCommandRejected)setRejections(attempts=>[...attempts,cause.diagnostic].slice(-REJECTION_LIMIT));
+        setExecutionError(cause instanceof Error?cause.message:"Test operation failed.");setPlaying(false);setWorkerLost(handle.isClosed());
+      }
+    }finally{inFlight.current=false;if(runtime.current===handle)setOperating(false);}
+  },[persist]);
+  const analyze=useCallback<AnalyzeTest>(async query=>{
+    const handle=runtime.current,previous=currentView.current;
+    if(inFlight.current||!handle||!previous||handle.isClosed())throw Error("The test worker is busy or unavailable.");
+    inFlight.current=true;setOperating(true);setPlaying(false);
+    try{
+      const answer=await handle.analyze(query,previous.revision);
+      if(runtime.current!==handle)throw Error("The test session changed.");
+      return answer;
+    }finally{
+      inFlight.current=false;
+      if(runtime.current===handle){setOperating(false);setWorkerLost(handle.isClosed());}
+    }
+  },[]);
+  const simulate=useCallback<SimulateTest>((options,signal,report)=>{
+    const source=applied.current;
+    if(!source)throw Error("Open a test session before simulating.");
+    const checkpoint=source.recipe.replay?{match:source.match,clock:source.clock,fingerprint:source.fingerprint}:undefined;
+    return simulateTestGames(makeTestWorker,source.recipe,options,signal,report,checkpoint);
+  },[]);
+  const saveAssertions=(items:TestAssertion[])=>{
+    storedAssertions.current=items;setAssertions(items);
+    if(applied.current&&currentView.current)persist(applied.current,currentView.current);
+  };
+  const exportRegression=async(sourceCode:boolean,includeCheckpoint:boolean)=>{
+    const source=applied.current,snapshot=currentView.current;
+    if(!source||!snapshot)return;
+    const containsPrivateSource=Boolean(includeCheckpoint&&source.recipe.replay);
+    if(containsPrivateSource&&!await confirmAction({title:"Include private replay data?",consequence:"This file includes both players’ private cards, deck order and recorded identities.",confirmLabel:"Include checkpoint"}))return;
+    if(applied.current!==source||currentView.current!==snapshot)return;
+    try{
+      const regression=validateTestRegression({schema:1,recipe:source.recipe,fingerprint:source.fingerprint,history:snapshot.history,
+        assertions:storedAssertions.current,checkpoint:containsPrivateSource?{match:source.match,clock:source.clock,fingerprint:source.fingerprint}:undefined});
+      const contents=sourceCode?regressionTestSource(regression):JSON.stringify(regression,null,2);
+      const url=URL.createObjectURL(new Blob([contents],{type:sourceCode?"text/plain":"application/json"}));
+      const link=document.createElement("a");link.href=url;link.download=sourceCode?"gameplay-regression.test.ts":"gameplay-regression.json";link.click();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(cause){setExecutionError(cause instanceof Error?cause.message:"Regression export failed.");}
+  };
+  const retry=()=>{
+    if(!launch||busy||operating)return;
+    if(view&&!workerLost){setPlaying(false);void operate({type:"seek",node:0});return;}
+    setBusy(true);setLaunch({recipe:applied.current?.recipe??launch.recipe,expectedFingerprint:applied.current?.fingerprint??launch.expectedFingerprint,history:currentView.current?.history??launch.history,assertions:applied.current?storedAssertions.current:launch.assertions,attempt:launch.attempt+1});
+  };
+  useEffect(()=>{
+    if(!playing||!view||busy||operating||blocking||workerLost||setup||presentation.paused)return;
+    const children=historyChildren(view.history);
+    if(children.length!==1){setPlaying(false);if(children.length>1)setPanel("timeline");return;}
+    const timer=window.setTimeout(()=>void operate({type:"seek",node:children[0].id},true),Math.round(600/rate));
+    return()=>window.clearTimeout(timer);
+  },[playing,view,busy,operating,blocking,workerLost,setup,presentation.paused,rate,operate]);
+  const restart=async()=>{
+    if(!await confirmAction({title:"Start a new test?",consequence:"Replace the local test session and any unapplied setup. Live matches and Training are not affected.",confirmLabel:"New test"}))return;
+    try{
+      // Do not delete the previous recovery record until the replacement opens successfully.
+      setViewer("test-a");savedRef.current=null;setSaveNotice("");setSetup(false);setPanel(null);setPlaying(false);openNew.current=true;setLaunch({recipe:freshRecipe(),attempt:(launch?.attempt??0)+1});setError("");setBusy(true);
+    }catch(cause){setError(cause instanceof Error?cause.message:"New test could not be created.");}
+  };
+  const discard=async()=>{
+    if(!await confirmAction({title:"Discard local test?",consequence:"Remove this account’s test recovery from this browser tab.",confirmLabel:"Discard"}))return;
+    try{
+      if(pendingHandoff.current!==null)retireTestingHandoff(window.sessionStorage,accountId,pendingHandoff.current);
+      if(!removeTestSession(window.sessionStorage,accountId)){setStorageWarning("Could not remove local test recovery.");return;}
+    }
+    catch{setStorageWarning("Could not remove local test recovery.");return;}
+    window.location.assign(back);
+  };
+  const dirty=Boolean(opening&&draft&&(draftSeed!==opening.recipe.seed||JSON.stringify(draft)!==JSON.stringify(opening.recipe.scenario??scenarioFromOpening(opening.match))));
+  useEffect(()=>{if(!dirty)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[dirty]);
+  const revertSetup=()=>{if(!opening)return;setDraft(opening.recipe.scenario?structuredClone(opening.recipe.scenario):scenarioFromOpening(opening.match));setDraftSeed(opening.recipe.seed);setSetupError("");setSaveNotice("");};
+  const applySetup=async()=>{
+    if(!draft||busy||operating)return;
+    if(view?.history.nodes.length&&!await confirmAction({title:"Replace test opening?",consequence:"Applying setup replaces this session’s command history and checkpoints. Saved scenarios are retained.",confirmLabel:"Apply setup"}))return;
+    try{const config=validateScenarioConfig(draft),recipe=createTestRecipe(opening?.recipe.sessionId??crypto.randomUUID(),draftSeed,config);
+      setBusy(true);setSetupError("");setSaveNotice("");setLaunch({recipe,attempt:(launch?.attempt??0)+1});}
+    catch(cause){setSetupError(cause instanceof Error?cause.message:"Invalid scenario setup.");}
+  };
+  const applyDraftPreset=async(preset:TestDraftPreset)=>{
+    if(!opening?.recipe.drafts||busy||operating)return;
+    if(view?.history.nodes.length&&!await confirmAction({title:"Replace draft preset?",consequence:"Applying the preset starts a new command timeline.",confirmLabel:"Apply preset"}))return;
+    try{
+      const recipe=createTestRecipe(crypto.randomUUID(),opening.recipe.seed,undefined,{drafts:preset});
+      setBusy(true);setSetupError("");setLaunch({recipe,attempt:(launch?.attempt??0)+1});
+    }catch(cause){setSetupError(cause instanceof Error?cause.message:"Invalid draft preset.");}
+  };
+  const save=(now:number,copy=false)=>{
+    if(!opening?.recipe.scenario||busy||operating||dirty||!view)return;
+    try{
+      const previous=copy?null:savedRef.current,id=previous?.id??crypto.randomUUID(),updatedAt=Math.max(now,(previous?.revision??0)+1);
+      persistSavedScenario(accountId,{id,recipe:opening.recipe,updatedAt},previous?.revision);
+      savedRef.current={id,revision:updatedAt};
+      const recovered=persist(opening,view);
+      setStorageWarning(recovered?"":"Scenario saved, but current session recovery is unavailable.");
+      setSaveNotice("Scenario saved.");
+    }catch(cause){setSaveNotice(cause instanceof Error?cause.message:"Scenario could not be saved.");}
+  };
+  const closeSetup=()=>{setSetup(false);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-testing-workspace] button[aria-label="Scenario setup"], [data-testing-workspace] button[aria-label="Draft presets"]')?.focus());};
+  const locked=busy||operating||workerLost||Boolean(view?.frame.fault)||setup||dirty||playing||blocking;
+  const changeViewer=(id:"test-a"|"test-b")=>{setViewer(id);setSelectedCard("");setBlocking(false);};
+  const togglePanel=(next:"actions"|"timeline"|"diagnostics")=>{if(next!=="diagnostics")setPlaying(false);setSetup(false);setPanel(current=>current===next?null:next);};
+  const closeDiagnostics=()=>{setPanel(null);requestAnimationFrame(()=>diagnosticsButton.current?.focus());};
+  const toggleBreakpoint=(boundary:TraceBoundary)=>{
+    const current=activeBreakpoints.current;
+    const updated=current.includes(boundary)?current.filter(item=>item!==boundary):[...current,boundary];
+    activeBreakpoints.current=updated;setBreakpoints(updated);
+  };
+  const submit=(actor:TestActor,command:GameCommand)=>{if(!locked)void operate({type:"command",actor,command});};
+  const seek=(node:number)=>{setPlaying(false);if(!busy&&!operating&&!workerLost)void operate({type:"seek",node});};
+  const children=view?historyChildren(view.history):[],parent=view?.history.nodes[view.history.cursor-1]?.parent??0;
+  const visiblePlayer=view?.frame.match.players[viewer==="test-a"?0:1]?.id??viewer;
+  const isDraft=Boolean(opening?.recipe.drafts);
+  const actionList=useMemo(()=>view&&!locked?testActions(structuredClone(view.frame.match),viewer,view.frame.clock):[],[view,locked,viewer]);
+  const boardDraw=actionList.find(a=>a.command.type==="DRAW_TURN_CARD"),boardFlip=actionList.find(a=>a.command.type==="REVEAL_DAMAGE_FLIP");
+  const isTieFlip=boardFlip?.label==="Flip tie-break card";
+  const executeBoard=async(actor:TestActor,command:GameCommand)=>{if(!locked)await operate({type:"command",actor,command});};
+  const chooseHand=(id:string)=>{if(locked)return;setSelectedCard(id);setPanel("actions");};
+  return <section className={styles.workspace} data-setup-open={setup||undefined} data-execution-open={Boolean(panel)||undefined} data-diagnostics-open={panel==="diagnostics"||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
+    <header className={styles.header}>
+      <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing" onClick={async e=>{if(!dirty)return;e.preventDefault();if(await confirmAction({title:"Leave setup?",consequence:"Unapplied setup changes will be lost.",confirmLabel:"Leave"}))window.location.assign(back);}}><LucideIcon name="arrow-left"/></Link>
+      <h1>{testRecipeTitle(opening?.recipe)}</h1>
+      <button type="button" className={styles.iconButton} disabled={busy||operating||!opening||Boolean(opening.recipe.replay)} aria-label={isDraft?"Draft presets":"Scenario setup"} title={isDraft?"Draft presets":"Scenario setup"} aria-expanded={setup} onClick={()=>{setPlaying(false);setPanel(null);if(setup)closeSetup();else setSetup(true);}}><LucideIcon name="sliders-horizontal"/></button>
+      <button type="button" className={styles.iconButton} disabled={busy||operating||!opening?.recipe.scenario||dirty} aria-label="Save scenario" title="Save scenario" onClick={()=>save(Date.now())}><LucideIcon name="download"/></button>
+      <button type="button" className={styles.iconButton} disabled={busy||operating||!opening||dirty} aria-label="Reset test opening" title="Reset test opening" onClick={retry}><LucideIcon name="refresh-cw"/></button>
+      <button type="button" className={styles.iconButton} disabled={busy||operating||playing||!opening} aria-label="Switch player perspective" title={viewer==="test-a"?"Viewing Player A — switch to B":"Viewing Player B — switch to A"} aria-pressed={viewer==="test-b"} onClick={()=>changeViewer(viewer==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
+      <details className={styles.more}><summary className={styles.iconButton} aria-label="Test actions" title="Test actions"><LucideIcon name="ellipsis"/></summary><div><button type="button" disabled={busy||operating||!opening?.recipe.scenario||dirty} onClick={()=>save(Date.now(),true)}>Save a copy</button><button type="button" disabled={busy||operating||!opening} onClick={()=>void restart()}>New test</button><button type="button" disabled={locked||!view||["lobby","result"].includes(view.frame.match.phase)} onClick={async()=>{if(await confirmAction({title:"Resolve deadline?",consequence:"Advance the logical clock and apply the engine’s normal timeout behavior, including automatic decisions and timeout penalties.",confirmLabel:"Resolve deadline"}))submit("system",{type:"RESOLVE_DEADLINE"});}}>Resolve deadline</button><button type="button" disabled={busy||operating} onClick={()=>void discard()}>Discard test</button></div></details>
+    </header>
+    <div className={styles.board} ref={setPortalRoot} aria-busy={busy||operating} style={presentation.width?{"--test-board-width":presentation.width+"px"} as CSSProperties:undefined} data-test-session={opening?.recipe.sessionId} data-test-fingerprint={view?.frame.fingerprint} data-test-perspective={viewer} data-test-node={view?.history.cursor} data-test-phase={view?.frame.match.phase}>
+      {opening&&view&&portalRoot&&<ReplayBattlefield match={view.frame.match} playerId={visiblePlayer} playbackRate={rate} observedAt={view.frame.clock} paused={presentation.paused} presentationEpoch={epoch} portalRoot={portalRoot} snapshotLabel="Test" containerLayout authoredCheckpoint={Boolean(opening.recipe.scenario||opening.recipe.drafts)} onBlockingChange={setBlocking} diagnostics={{observe:recording.observe,cancelRequest:cancelPresentation,layoutWidth:presentation.width,reduced:presentation.reduced}} testInput={locked?undefined:{onDraw:boardDraw?()=>executeBoard(viewer,boardDraw.command):undefined,onFlipDamage:boardFlip&&!isTieFlip?()=>void executeBoard(viewer,boardFlip.command):undefined,onFlipTieBreak:boardFlip&&isTieFlip?()=>void executeBoard(viewer,boardFlip.command):undefined,onTapEnergy:actionList.some(a=>a.command.type==="TAP_ENERGY_CARD")?cardId=>executeBoard(viewer,{type:"TAP_ENERGY_CARD",cardId}):undefined,onHandSelect:chooseHand,selectedCardId:selectedCard}}/>}
+      {busy&&!opening&&<div className={styles.state}><LoadingScreen variant="section" label="Preparing test session…"/></div>}
+      {!busy&&error&&<div className={styles.state}><SystemState variant="section" tone="error" title="Test unavailable" description={error} actions={<>{launch&&<button type="button" className="bb-button" onClick={retry}>Retry</button>}<button type="button" className="bb-button bb-button--primary" onClick={()=>void restart()}>New test</button></>}/></div>}
+    </div>
+    {setup&&opening?.recipe.drafts&&<DraftPresetPanel key={opening.recipe.sessionId} value={opening.recipe.drafts} busy={busy} error={setupError} onApply={value=>void applyDraftPreset(value)} onClose={closeSetup}/>}
+    {setup&&draft&&<ScenarioEditor value={draft} seed={draftSeed} busy={busy} dirty={dirty} error={setupError} onChange={v=>{setDraft(v);setSetupError("");setSaveNotice("");}} onSeed={v=>{setDraftSeed(v);setSetupError("");setSaveNotice("");}} onApply={()=>void applySetup()} onRevert={revertSetup} onClose={closeSetup}/>}
+    {!setup&&view&&panel==="actions"&&<TestActionPanel key={epoch+":"+view.history.cursor+":"+viewer} match={view.frame.match} clock={view.frame.clock} actor={viewer} busy={locked} fault={view.frame.fault} selectedCard={selectedCard} onClose={()=>setPanel(null)} onSelectActor={changeViewer} onSubmit={submit} error={executionError}/>}
+    {!setup&&view&&panel==="timeline"&&<TestTimelinePanel history={view.history} busy={busy||operating||workerLost} onClose={()=>setPanel(null)} onOperate={intent=>{setPlaying(false);void operate(intent);}}/>}
+    {!setup&&view&&panel==="diagnostics"&&<TestDiagnosticsPanel view={view} rejections={rejections.filter(attempt=>attempt.cursor===view.history.cursor)} breakpoints={breakpoints} stoppedAt={stoppedAt} error={executionError} onToggleBreakpoint={toggleBreakpoint} onClose={closeDiagnostics} busy={busy||operating||workerLost} seed={opening?.recipe.seed??""} hasReplay={Boolean(opening?.recipe.replay)} analyze={analyze} simulate={simulate} assertions={assertions} onAssertions={saveAssertions} onExport={(source,checkpoint)=>void exportRegression(source,checkpoint)} recording={recording} presentation={presentation} onPresentation={setPresentation} onCancelPresentation={()=>setCancelPresentation(value=>value+1)}/>}
+    <footer className={styles.footer}>
+      <div className={styles.executionControls}>
+        <button type="button" className={styles.iconButton} aria-label="Previous test step" title="Previous step" disabled={busy||operating||workerLost||setup||dirty||!view?.history.cursor} onClick={()=>seek(parent)}><LucideIcon name="chevron-left"/></button>
+        <button type="button" className={styles.iconButton} aria-label={playing?"Pause playback":"Play timeline"} title={playing?"Pause":"Play timeline"} disabled={!playing&&(busy||operating||workerLost||!children.length||setup||dirty)} onClick={()=>{if(!playing)setStoppedAt(undefined);setPlaying(v=>!v);}}><LucideIcon name={playing?"pause":"play"}/></button>
+        <button type="button" className={styles.iconButton} aria-label="Next test step" title="Next step" disabled={busy||operating||workerLost||setup||dirty||!children.length} onClick={()=>children.length===1?seek(children[0].id):togglePanel("timeline")}><LucideIcon name="chevron-right"/></button>
+        <select aria-label="Playback speed" value={rate} onChange={e=>setRate(Number(e.target.value))}>{[.5,1,2,4].map(v=><option key={v} value={v}>{v}×</option>)}</select>
+        <button type="button" className={styles.iconButton} aria-label="Test timeline" title="Timeline" aria-expanded={panel==="timeline"} disabled={!view||busy||operating||dirty} onClick={()=>togglePanel("timeline")}><LucideIcon name="history"/></button>
+        <button type="button" className={styles.iconButton} aria-label="Gameplay actions" title="Actions" aria-expanded={panel==="actions"} disabled={!view||busy||operating||dirty} onClick={()=>togglePanel("actions")}><LucideIcon name="gamepad-2"/></button>
+        <button ref={diagnosticsButton} type="button" className={styles.iconButton} aria-label="Rules diagnostics" title="Diagnostics" aria-expanded={panel==="diagnostics"} disabled={!view||busy||operating||dirty} onClick={()=>togglePanel("diagnostics")}><LucideIcon name="search"/></button>
+      </div>
+      <span className={styles.executionStatus}>{dirty?"Unapplied setup":busy?"Applying setup…":workerLost?"Worker disconnected":view?.frame.fault?"Engine suspended":operating?"Executing…":stoppedAt?"Breakpoint · "+view?.history.cursor:view?"Step "+view.history.cursor+" / "+view.history.nodes.length+" · "+(viewer==="test-a"?"A":"B"):"Test"}</span>
+      {workerLost&&<button type="button" className="bb-button" onClick={retry}>Restore session</button>}
+      {opening&&<span className={styles.seed} title={opening.recipe.seed} aria-label={"Seed "+opening.recipe.seed}>Seed {opening.recipe.seed.slice(0,8)}</span>}
+    </footer>
+    {executionError&&panel!=="actions"&&panel!=="diagnostics"&&<p className={styles.warning} role="alert">{executionError}</p>}
+    {saveNotice&&<p className={styles.warning} role="status">{saveNotice}</p>}
+    {storageWarning&&<p className={styles.warning} role="status">{storageWarning}</p>}
+  </section>;
+}

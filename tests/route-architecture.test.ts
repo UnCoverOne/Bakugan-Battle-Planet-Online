@@ -9,7 +9,7 @@ import {
 } from "../lib/match-result-navigation";
 
 const routes = [
-  "app/(workspace)/dashboard/page.tsx",
+  "app/page.tsx",
   "app/(workspace)/decks/page.tsx",
   "app/(workspace)/decks/[id]/page.tsx",
   "app/(workspace)/decks/public/page.tsx",
@@ -20,9 +20,7 @@ const routes = [
   "app/(workspace)/play/lobby/page.tsx",
   "app/(workspace)/play/match/page.tsx",
   "app/(workspace)/play/result/page.tsx",
-  "app/(workspace)/history/[[...segments]]/page.tsx",
   "app/(workspace)/profile/[[...segments]]/page.tsx",
-  "app/(workspace)/settings/page.tsx",
 ];
 const source = (path: string) => readFileSync(path, "utf8");
 
@@ -41,7 +39,7 @@ test("the root layout owns shared persistence and account providers", () => {
 });
 
 test("the root graph has no static catalogue, reference, or gameplay imports", () => {
-  const root = `${source("app/page.tsx")}\n${source("components/application/AppProvider.jsx")}`;
+  const root = `${source("app/page.tsx")}\n${source("components/application/AppProvider.tsx")}`;
   assert.doesNotMatch(root, /from ["'][^"']*lib\/reference["']/);
   assert.doesNotMatch(root, /from ["'][^"']*lib\/data["']/);
   assert.doesNotMatch(root, /from ["'][^"']*GameplayRuntime["']/);
@@ -49,25 +47,27 @@ test("the root graph has no static catalogue, reference, or gameplay imports", (
 
 test("catalogue and reference data are route-local and gameplay is dynamically isolated", () => {
   assert.match(deckRouteSource(), /from ["']\.\.\/\.\.\/lib\/data["']/);
-  assert.match(source("components/routes/CompendiumScreen.tsx"), /from ["']\.\.\/\.\.\/lib\/reference["']/);
+  assert.match(source("components/routes/CompendiumScreen.tsx"), /import \{ OfficialRulebook \} from "\.\/OfficialRulebook"/);
+  assert.match(source("components/routes/OfficialRulebook.tsx"), /from ["']\.\.\/\.\.\/lib\/rulebook-reader["']/);
   const runtime = source("components/routes/MatchRuntime.tsx");
   assert.match(runtime, /dynamic\(/);
-  assert.match(runtime, /import\(["']\.\.\/game-screen-v2\/GameplayRuntime["']\)/);
+  assert.match(runtime, /import\(["']\.\.\/gameplay\/GameplayRuntime["']\)/);
   assert.match(runtime, /ssr:\s*false/);
 });
 
 test("the match route primes live provider state before gameplay mounts", () => {
   const runtime = source("components/routes/MatchRuntime.tsx");
-  const store = source("components/game-screen-v2/matchStore.ts");
+  const store = source("components/gameplay/matchStore.ts");
 
   assert.match(runtime, /useAppFields\(\["ready", "match"/);
   assert.match(runtime, /primeMatchStore\(\{/);
   assert.match(runtime, /bootstrappedMatchId !== match\.id/);
-  assert.match(runtime, /MATCH COULD NOT BE RESTORED/);
+  assert.match(runtime, /title="Game unavailable"/);
 
   assert.match(store, /export function primeMatchStore/);
   assert.match(store, /gameplayRouteForPathname\(window\.location\.pathname\)/);
-  assert.match(store, /readStorage\(sessionStorage, CAPABILITY_KEY\)/);
+  assert.doesNotMatch(store, /readStorage\(sessionStorage, CAPABILITY_KEY\)/);
+  assert.match(store, /resetMatchRuntime/);
   assert.match(store, /candidate\.version >= snapshot\.match\.version/);
 });
 
@@ -88,20 +88,29 @@ test("completed-series result guards distinguish intermissions and invalid snaps
   assert.equal(isCompletedSeriesResult({ ...result, phase: "power" }), false);
 });
 
-test("both completed-match exits share guarded persistence and result rendering fails safely", () => {
-  const coordinator = source("components/game-screen-v2/MatchStateCoordinator.tsx");
-  const gameplay = source("components/game-screen-v2/GameplayClient.tsx");
-  const store = source("components/game-screen-v2/matchStore.ts");
-  const provider = source("components/application/AppProvider.jsx");
-  const routes = source("components/routes/PlayRoutes.tsx");
+test("the match end window owns the guarded terminal route and result rendering fails safely", () => {
+  const coordinator = source("components/gameplay/MatchStateCoordinator.tsx");
+  const gameplay = source("components/gameplay/GameplayClient.tsx");
+  const store = source("components/gameplay/matchStore.ts");
+  const provider = source("components/application/AppProvider.tsx");
+  const routes = source("app/(workspace)/play/page.tsx");
 
   assert.match(coordinator, /finalizeCompletedMatchExit\(\)/);
-  assert.match(gameplay, /finalizeCompletedMatchExit\(\)/);
+  assert.doesNotMatch(gameplay, /finalizeCompletedMatchExit\(\)|nextSeriesGame\(/);
+  assert.match(gameplay, /onExit=\{matchEnd.reopen\}/);
   assert.match(store, /isCompletedSeriesResult\(snapshot\.match\)/);
-  assert.match(store, /persistCurrentMatch\(\)/);
+  assert.match(store, /matchRuntimeGeneration/);
   assert.match(store, /writeStorage\(localStorage, ROUTE_KEY, "result"\)/);
-  assert.match(provider, /addEventListener\(MATCH_UPDATE_EVENT, listener\)/);
-  assert.match(routes, /match\.phase !== "result"/);
-  assert.match(routes, /history\.find\(\(record: any\) => record\.id === recordId\)/);
-  assert.doesNotMatch(routes, /replay \?\? history|history\[0\]/);
+  assert.doesNotMatch(store + provider, /MATCH_UPDATE_EVENT|bbp-match-state-updated/);
+  assert.match(provider, /useMatchSelector\(state=>state\.match/);
+  assert.match(routes, /MatchCreationScreen/);
+  assert.doesNotMatch(routes, /\bPlayRoutes\b/);
+});
+
+test("match route uses the live runtime without importing deleted PlayRoutes", () => {
+  const page = source("app/(workspace)/play/match/page.tsx");
+  assert.match(page, /import \{ MatchRuntime \} from ["'][^"']*\/MatchRuntime["']/);
+  assert.match(page, /return <PersistentMatchRoute><MatchRuntime \/><\/PersistentMatchRoute>/);
+  assert.doesNotMatch(page, /\b(?:PlayRoutes|MatchHostScreen)\b/);
+  assert.equal(existsSync("components/routes/PlayRoutes.tsx"), false);
 });

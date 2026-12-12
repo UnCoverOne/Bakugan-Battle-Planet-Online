@@ -1,0 +1,193 @@
+/* Board geometry and input mechanics preserved; Midnight/Pyrus foundation below. */
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  perspective: 1200px;
+
+}
+
+
+.replayScreen {
+  position: absolute;
+  z-index: 1;
+}
+
+.playArea {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: min(90vw, 162dvh);
+  aspect-ratio: 1.8 / 1;
+  max-height: 90dvh;
+  overflow: hidden;
+  transform: rotateX(4deg);
+  transform-origin: center bottom;
+  backface-visibility: hidden;
+
+
+
+}
+
+
+
+
+
+/* Unified board geometry. Container units follow the actual playmat, not the viewport. */
+.playArea {
+  container-type: size;
+  --board-card-width: min(7.5cqw, 12cqh);
+  --board-card-height: calc(var(--board-card-width) * 1.4);
+  --board-gap: calc(var(--board-card-width) * .08);
+  --board-wide: calc(var(--board-card-width) * 2.08);
+  --board-art-width: calc(var(--board-card-width) * .9);
+  --board-art-height: calc(var(--board-card-width) * 1.26);
+  --board-core-height: calc(var(--board-card-width) * .3);
+  --board-gear-reserve: calc(var(--board-card-width) * .42);
+  --board-counter-size: calc(var(--board-card-width) * .24);
+  --board-edge-x: 2.8cqw;
+  --board-edge-y: 10cqh;
+}
+.screen { background:var(--bb-black); color:var(--bb-text); font-family:var(--bb-font-interface); }
+.characterCardArea,.cardStackArea { position:absolute; z-index:2; box-sizing:border-box; }
+.characterCardArea { width:calc(3 * var(--board-card-width) + 2 * var(--board-gap)); }
+.playerCharacterCardArea { left:var(--board-edge-x); bottom:var(--board-edge-y); }
+.opponentCharacterCardArea { right:var(--board-edge-x); top:var(--board-edge-y); }
+.characterCardZones,.cardStackZones { display:grid; gap:var(--board-gap); margin:0; padding:0; list-style:none; }
+.characterCardZones { grid-template-columns:repeat(3,var(--board-card-width)); }
+.cardStackZones { grid-template-columns:repeat(2,var(--board-card-width)); }
+.characterCardLayer { position:relative; width:var(--board-card-width); height:var(--board-card-height); min-width:0; }
+.characterCardZone,.heroZone,.energyZone,.cardStackZone {
+  position:relative; isolation:isolate; display:grid; align-content:center; justify-items:center;
+  box-sizing:border-box; min-width:0; width:var(--board-card-width); height:var(--board-card-height);
+  padding:0; border:0; border-radius:3px; background:color-mix(in srgb,var(--bb-nav) 76%,transparent);
+  box-shadow:inset 0 0 0 1.25px var(--bb-muted); color:var(--bb-muted);
+  font:700 clamp(6px,calc(var(--board-card-width)*.12),13px)/1.1 var(--bb-font-interface);
+  text-align:center; text-transform:uppercase;
+}
+.characterCardZone { z-index:2; }
+.heroZone,.energyZone { width:var(--board-wide); }
+.zoneLabel { position:relative; z-index:1; white-space:nowrap; pointer-events:none; }
+.characterCardImage,.discardCardImage,.deckBackCard,.heroCardImage,.energyCard,.bakuGearCard {
+  position:absolute; box-sizing:border-box; width:var(--board-art-width); height:var(--board-art-height);
+  object-fit:contain; object-position:center; border-radius:2px; user-select:none;
+}
+.characterCardImage,.discardCardImage,.deckBackCard { left:50%; top:50%; transform:translate(-50%,-50%); z-index:2; pointer-events:none; }
+.bakuGearZone { position:absolute; inset:0; z-index:1; pointer-events:none; }
+.bakuGearZoneLabel { display:none; }
+.bakuGearCards { position:absolute; inset:0; }
+.bakuGearCard { left:calc(var(--board-card-width)*.05); top:calc(var(--board-card-width)*.07 + var(--gear-stagger)); margin:0; z-index:calc(100 - var(--gear-order)); pointer-events:auto; background:var(--bb-nav); box-shadow:0 0 0 1px var(--bb-aurelus); }
+.bakuGearCard:hover { z-index:200; }
+.bakuGearImage { display:block; width:100%; height:100%; object-fit:contain; }
+.cardStackArea { width:calc(2 * var(--board-wide) + var(--board-gap)); display:grid; grid-template-columns:repeat(2,var(--board-wide)); gap:var(--board-gap); }
+.playerCardStackArea { right:var(--board-edge-x); bottom:var(--board-edge-y); align-items:end; }
+.opponentCardStackArea { left:var(--board-edge-x); top:var(--board-edge-y); align-items:start; }
+.cardStackMain { display:flex; flex-direction:column; gap:var(--board-gap); min-width:0; }
+.opponentCardStackArea .cardStackMain { grid-column:1; grid-row:1; flex-direction:column-reverse; }
+.opponentCardStackArea .energyZone { grid-column:2; grid-row:1; }
+.heroCardStack,.energyCardStack,.deckBackStack { position:absolute; inset:0; z-index:2; pointer-events:none; }
+.heroCardImage,.energyCard { top:50%; transform:translateY(-50%); pointer-events:auto; }
+.heroCardImage { left:var(--hero-left); z-index:calc(2 + var(--hero-order)); cursor:pointer; }
+.heroCardImage:hover { z-index:100; outline:1px solid var(--bb-focus); }
+.energyCard { left:var(--energy-left); z-index:calc(2 + var(--energy-order)); margin:0; padding:0; border:0; background:transparent; cursor:pointer; --energy-rotation:0deg; transform:translateY(-50%) rotate(var(--energy-rotation)); }
+.opponentCardStackArea .energyCard { --energy-rotation:180deg; }
+.energyCardTapped { --energy-rotation:90deg; }
+.opponentCardStackArea .energyCardTapped { --energy-rotation:270deg; }
+.energyCard:disabled { cursor:default; opacity:1; }
+.energyCard:not(:disabled):hover,.energyCard:focus-visible { z-index:100; outline:2px solid var(--bb-focus); }
+.energyCard img { display:block; width:100%; height:100%; object-fit:contain; pointer-events:none; }
+.deckBackCard { z-index:calc(2 + var(--deck-order)); transform:translate(calc(-50% + var(--deck-x)),calc(-50% + var(--deck-y))); }
+.zoneCount,.energyIndicator { position:absolute; z-index:120; display:flex; align-items:center; justify-content:center; gap:3px; box-sizing:border-box; height:var(--board-counter-size); min-height:12px; margin:0; padding:0; border:1px solid var(--bb-muted); background:var(--bb-nav); color:var(--bb-text); font:700 clamp(7px,calc(var(--board-card-width)*.14),16px)/1 var(--bb-font-interface); font-variant-numeric:tabular-nums; pointer-events:none; }
+.zoneCount { right:2px; bottom:2px; }
+.zoneCount[data-counter-shape="circle"] { width:var(--board-counter-size); min-width:12px; border-radius:50%; }
+.zoneCount[data-counter-shape="pill"],.energyIndicator { min-width:var(--board-counter-size); padding-inline:calc(var(--board-card-width)*.06); border-radius:999px; }
+.energyIndicator { top:2px; right:2px; border-color:var(--bb-aurelus); color:var(--bb-aurelus); }
+.energyIndicator img { width:calc(var(--board-counter-size)*.48); height:calc(var(--board-counter-size)*.65); object-fit:contain; }
+.characterCardZone:has(.characterCardImage),.cardStackZoneInteractive,.cardStackZoneDrawReady { cursor:pointer; }
+.characterCardZone:has(.characterCardImage):hover,.cardStackZoneInteractive:hover,.cardStackZoneDrawReady { box-shadow:inset 0 0 0 2px var(--bb-focus); }
+.cardStackZoneDrawReady:focus-visible,.cardStackZoneInteractive:focus-visible { outline:2px solid var(--bb-focus); outline-offset:1px; }
+.cardStackZoneDrawPending { cursor:wait; box-shadow:inset 0 0 0 2px var(--bb-muted); }
+.energyError { position:fixed; left:50%; bottom:1rem; z-index:10090; transform:translateX(-50%); max-width:calc(100vw - 2rem); padding:.7rem 1rem; background:var(--bb-nav); color:var(--bb-deck-warning-text); border:1px solid var(--bb-pyrus-border); }
+@media (min-width:701px) and (max-width:1100px) {
+  .playArea { width:96vw; max-height:92dvh; aspect-ratio:4/3; transform:rotateX(2deg); --board-card-width:min(7.5cqw,12cqh); --board-edge-x:2cqw; --board-edge-y:7cqh; }
+}
+@media (max-width:700px), (max-width:760px) and (orientation:portrait) {
+  .screen { place-items:stretch; perspective:none; }
+  .playArea { width:100vw; height:100dvh; max-height:none; aspect-ratio:auto; transform:none; --board-edge-x:2cqw; --board-edge-y:7cqh; }
+}
+@media (max-width:760px) and (orientation:portrait) {
+  .playArea { --board-card-width:min(13cqw,4.2cqh); --board-edge-y:14cqh; }
+  .cardStackArea { width:var(--board-wide); grid-template-columns:var(--board-wide); grid-template-rows:repeat(3,var(--board-card-height)); }
+  .cardStackMain,.opponentCardStackArea .cardStackMain { display:contents; }
+  .playerCardStackArea .heroZone { grid-column:1; grid-row:1; }
+  .playerCardStackArea .energyZone,.opponentCardStackArea .energyZone { grid-column:1; grid-row:2; }
+  .playerCardStackArea .cardStackZones { grid-column:1; grid-row:3; }
+  .opponentCardStackArea .cardStackZones { grid-column:1; grid-row:1; }
+  .opponentCardStackArea .heroZone { grid-column:1; grid-row:3; }
+  .playerCharacterCardArea { bottom:var(--board-edge-y); }
+  .opponentCharacterCardArea { top:var(--board-edge-y); }
+}
+/* Replay reserves edge space for the compact HUD without changing live play. */
+@media (min-width:761px), (orientation:landscape) {
+  .replayScreen{inset:calc(var(--replay-header-height,44px) + var(--replay-progression-height,0px)) 0 var(--replay-footer-height,68px);width:100%;height:auto}
+  .replayScreen .playArea{width:min(90vw,calc((100dvh - calc(var(--replay-header-height,44px) + var(--replay-progression-height,0px)) - var(--replay-footer-height,68px))*1.8));height:auto;max-height:100%}
+}
+@media (min-width:761px) and (max-width:1100px) {
+  .replayScreen .playArea{width:min(96vw,calc((100dvh - calc(var(--replay-header-height,44px) + var(--replay-progression-height,0px)) - var(--replay-footer-height,68px))*1.33333))}
+}
+@media (max-width:760px) and (orientation:landscape) {
+  .replayScreen .playArea{width:100%;height:100%;max-height:100%}
+}
+
+
+/* Live board reserves the shared persistent HUD bands; replay remains independent. */
+:global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen){top:var(--hud-top-space);bottom:var(--hud-bottom-space);height:auto;width:100%}
+:global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen) .playArea{width:min(90vw,calc((100dvh - var(--hud-top-space) - var(--hud-bottom-space))*1.8));max-height:100%}
+@media(min-width:761px) and (max-width:1100px){:global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen) .playArea{width:min(96vw,calc((100dvh - var(--hud-top-space) - var(--hud-bottom-space))*1.33333))}}
+@media(max-width:760px){:global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen) .playArea{width:100%;height:100%;max-height:100%;aspect-ratio:auto;transform:none}}
+
+.replayScreen{top:calc(var(--replay-header-height,44px) + var(--replay-progression-height,0px));bottom:var(--replay-footer-height,68px);width:100%;height:auto}
+
+@media (max-width:760px) and (orientation:portrait){.replayScreen .playArea{width:100%;height:100%;max-height:100%}}
+
+/* Placement is a layout mode of the permanent board, not a second screen. */
+.screen[data-core-placement-mode]{--placement-rail-height:clamp(54px,calc(7vw + 10px),78px)}
+@media(max-width:760px),(max-height:520px) and (orientation:landscape){
+  .screen[data-core-placement-mode] .playArea{width:100%;height:100%;max-height:100%;aspect-ratio:auto;transform:none}
+  .screen[data-core-placement-mode] :is([data-zone-group="character-cards"],[data-zone-group="play-area-cards"]){visibility:hidden;pointer-events:none}
+}
+@media(max-height:500px) and (orientation:landscape){.screen[data-core-placement-mode]{--placement-rail-height:54px}}
+/* Keep the expanded board inside the persistent HUD reservations. */
+@media(max-width:760px),(max-height:520px) and (orientation:landscape){
+  :global(html:has([data-persistent-gameplay-hud])) .screen[data-core-placement-mode]:not(.replayScreen) .playArea{width:100%;height:100%;max-height:100%;aspect-ratio:auto;transform:none}
+}
+
+/* Placement reserves an additional narrow scroll gutter only for unusually
+   large return inventories; the HUD itself never gains another row. */
+.screen[data-core-placement-mode]:has([data-core-placement-rail][data-overflow=true]){--placement-rail-height:clamp(62px,calc(7vw + 16px),84px)}
+@media(max-height:500px) and (orientation:landscape){.screen[data-core-placement-mode]:has([data-core-placement-rail][data-overflow=true]){--placement-rail-height:60px}}
+@media(max-width:760px),(max-height:520px) and (orientation:landscape){
+  :global(html:has([data-core-placement-mode])) :global([data-batch-presentation]),
+  :global(html:has([data-core-placement-mode])) :global([data-brawl-scoreboard]){visibility:hidden;pointer-events:none}
+}
+
+.cardStackZone[data-revealed-flip=true]{box-shadow:inset 0 0 0 2px var(--bb-aurelus)}
+.cardStackZone:has([data-damage-indicator]){z-index:4}
+.cardStackZone[data-zone-kind=discard-pile] .zoneCount{z-index:30}
+
+.discardFace{position:absolute;inset:0;pointer-events:none}
+
+/* Embedded snapshot hosts size the existing board against its actual container. */
+.screen[data-container-layout=true]{container:embedded-battlefield / size}
+.screen[data-container-layout=true] .playArea{width:min(100cqw,180cqh);height:auto;max-height:100%;aspect-ratio:1.8/1}
+@container embedded-battlefield (min-width:761px) and (max-width:1100px){
+  .screen[data-container-layout=true] .playArea{width:min(100cqw,133.333cqh);aspect-ratio:4/3}
+}
+@container embedded-battlefield (max-width:760px){
+  .screen[data-container-layout=true] .playArea{width:100%;height:100%;max-height:100%;aspect-ratio:auto;transform:none}
+}

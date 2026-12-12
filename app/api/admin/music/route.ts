@@ -6,6 +6,7 @@ import {
   finalizeMusicUpload,
   getMusicSettings,
   listMusicTracks,
+  musicTrackResponse,
   MAX_MUSIC_TRACK_BYTES,
   storeMusicUploadObject,
   SUPPORTED_MUSIC_CATEGORIES,
@@ -35,6 +36,8 @@ export async function GET(request: Request) {
   try {
     await requireAdministrator(request);
     const db = await getDatabase();
+    const preview=new URL(request.url).searchParams.get("track");
+    if(preview)return await musicTrackResponse(db,await getMusicBucket(),preview,request,true);
     return json({
       tracks: await listMusicTracks(db),
       settings: await getMusicSettings(db),
@@ -165,7 +168,7 @@ export async function DELETE(request: Request) {
     }
     const id = String(url.searchParams.get("id") ?? "");
     if (!id) throw new ValidationError("Music track ID is required.");
-    await deleteMusicTrack(db, bucket, id);
+    await deleteMusicTrack(db, bucket, id,administrator.id);
     return json({ ok: true, correlationId });
   } catch (error) {
     return serverErrorResponse(error, correlationId, "Music track could not be deleted.", {

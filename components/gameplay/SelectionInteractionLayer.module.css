@@ -1,0 +1,34 @@
+/* Redesign: preserve board geometry and input mechanics, remove decorative visual effects. */
+.selectionStyleAnchor {
+  display: none;
+}
+
+:global([data-zone-kind="character-card"]) {
+  overflow: visible;
+}
+
+
+
+:global([data-zone-kind="character-card"][data-zone-owner="player"][data-character-selectable="true"]) {
+  cursor: pointer;
+
+}
+
+:global([data-zone-kind="character-card"][data-zone-owner="player"][data-character-selectable="true"]:hover img),
+:global([data-zone-kind="character-card"][data-zone-owner="player"][data-character-selectable="true"]:focus-visible img) {
+  transform: translate(-50%, calc(-50% - 0.12rem));
+
+}
+
+:global([data-zone-kind="character-card"][data-zone-owner="player"][data-character-selected="true"] img) {
+  z-index: 8;
+  transform: translate(-50%, calc(-50% - 0.38rem));
+
+}
+
+:global([data-zone-kind="character-card"][data-character-active="true"] img) {
+  z-index: 9;
+  transform: translate(-50%, calc(-50% - 0.42rem));
+
+}
+

@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BUNDLED_OFFLINE_PUBLIC_DECKS, type DeckRecord } from "../../lib/data";
+import { type DeckRecord } from "../../lib/data";
 import { cachedResponse, invalidateResponse, peekResponse, publicDeckResponseKey } from "../../lib/response-cache";
-import { readOfflinePublicDeckCache, writeOfflinePublicDeckCache } from "../../lib/public-deck-cache";
-import { clone } from "./DeckRouteShared";
 
 export type PublicDeckFavoriteMetadata = {
   favoriteCount: number;
@@ -46,9 +44,7 @@ export function usePublicDeckCatalogue(online: boolean, viewerUserId?: string) {
   useEffect(() => {
     let active = true;
     if (!online) {
-      const cached = readOfflinePublicDeckCache(localStorage);
-      const decks = (cached ?? BUNDLED_OFFLINE_PUBLIC_DECKS).map(clone);
-      setState({ status: "offline", decks, favorites: {} });
+      setState({ status: "offline", decks: [], favorites: {}, error:"A server connection is required to browse Public Decks." });
       return () => { active = false; };
     }
     const sameViewer = previousViewer.current === viewerUserId;
@@ -58,16 +54,9 @@ export function usePublicDeckCatalogue(online: boolean, viewerUserId?: string) {
     setState(current => cached
       ? { status: "online", decks: cached.decks, favorites: publicFavoriteMetadata(cached.decks, cached.favorites) }
       : sameViewer && current.decks.length ? current : { status: "loading", decks: [], favorites: {} });
-    cachedResponse<{ decks: DeckRecord[]; favorites?: unknown; offlineFallbackDecks?: DeckRecord[]; offlineFallbackRevision?: number; error?: string }>(key, "/api/public-decks")
+    cachedResponse<{ decks: DeckRecord[]; favorites?: unknown; error?: string }>(key, "/api/public-decks")
       .then((result) => {
         if (!Array.isArray(result.decks)) throw new Error(result.error ?? "Public decks are unavailable.");
-        if (Array.isArray(result.offlineFallbackDecks)) {
-          writeOfflinePublicDeckCache(
-            localStorage,
-            result.offlineFallbackDecks,
-            Number(result.offlineFallbackRevision ?? Date.now()),
-          );
-        }
         if (active) setState({
           status: "online",
           decks: result.decks,

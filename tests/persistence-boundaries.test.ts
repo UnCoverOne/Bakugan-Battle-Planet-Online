@@ -1,3 +1,5 @@
+import { createMatch } from "../lib/game";
+import { makePlayer, STARTER_DECKS } from "../lib/data";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -53,27 +55,25 @@ const snapshot = (overrides: Partial<UserSnapshot> = {}): UserSnapshot => ({
   online: true,
   selectedCore: "core-1",
   logFilter: "gameplay",
-  replay: { id: "replay-1", result: "Victor", opponent: "Mira", score: "1–0", reason: "Cards", at: "2026-01-01T00:00:00.000Z", log: [] },
-  replayIndex: 12,
   playerId: "device-player",
   ...overrides,
 });
 
-test("legacy audio settings migrate into the split audio channels", () => {
+test("stored audio settings preserve the split audio channels", () => {
   const settings = normalizeStoredSettings({
     reducedMotion: true,
     highContrast: false,
     sound: true,
-    soundEnabled: false,
-    soundVolume: 0.42,
+    gameSoundsEnabled: false,
+    gameSoundVolume: 42,
     cardScale: 125,
     challenges: "Everyone",
   });
 
   assert.equal(settings.gameSoundsEnabled, false);
   assert.equal(settings.gameSoundVolume, 42);
-  assert.equal(settings.soundEnabled, false);
-  assert.equal(settings.soundVolume, 0.42);
+  assert.equal("soundEnabled" in settings, false);
+  assert.equal("soundVolume" in settings, false);
   assert.equal(settings.masterVolume, 100);
   assert.equal(settings.uiSoundsEnabled, true);
   assert.equal(settings.textScale, 100);
@@ -94,17 +94,18 @@ test("cloud snapshots contain durable account data but no device session state",
   assert.equal(cloud.joinCode, "");
   assert.equal(cloud.match, null);
   assert.equal(cloud.online, false);
-  assert.equal(cloud.replay, null);
-  assert.equal(cloud.replayIndex, 0);
+  assert.equal("replay" in cloud, false);
+  assert.equal("replayIndex" in cloud, false);
   assert.equal(cloud.playerId, "");
 });
 
 test("incomplete Training matches are durable account state and recover on a fresh device", () => {
   const trainingMatch = {
+    ...createMatch("TRAINING", "bo1", [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])]),
     id: "training-match",
     version: 7,
     phase: "draw",
-    players: [{ id: "device-player" }, { id: "training-bot" }],
+    players: [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])],
     trainingAiDeck: { resourceId: "training-default", configurationRevision: 3 },
   } as UserSnapshot["match"];
   const origin = snapshot({
@@ -135,6 +136,7 @@ test("incomplete Training matches are durable account state and recover on a fre
 
 test("completed Training matches leave a tombstone that invalidates stale cross-device resumes", () => {
   const activeTrainingMatch = {
+    ...createMatch("TRAINING", "bo1", [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])]),
     id: "training-series",
     version: 11,
     gameNumber: 1,
@@ -142,7 +144,7 @@ test("completed Training matches leave a tombstone that invalidates stale cross-
     winner: "",
     format: "bo1",
     series: { "device-player": 0, "training-bot": 0 },
-    players: [{ id: "device-player" }, { id: "training-bot" }],
+    players: [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])],
     trainingAiDeck: { resourceId: "training-default", configurationRevision: 4 },
   } as UserSnapshot["match"];
   const completedTrainingMatch = {
@@ -177,10 +179,11 @@ test("completed Training matches leave a tombstone that invalidates stale cross-
 
 test("a cloud snapshot with no Training tombstone does not erase legitimate offline progress", () => {
   const activeTrainingMatch = {
+    ...createMatch("TRAINING", "bo1", [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])]),
     id: "offline-training",
     version: 7,
     phase: "draw",
-    players: [{ id: "device-player" }, { id: "training-bot" }],
+    players: [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])],
     trainingAiDeck: { resourceId: "training-default", configurationRevision: 3 },
   } as UserSnapshot["match"];
   const local = snapshot({
@@ -201,25 +204,19 @@ test("a cloud snapshot with no Training tombstone does not erase legitimate offl
   assert.equal(restored.playerId, "device-player");
 });
 
-test("signed-in local Training resumes revalidate account state before navigation", () => {
-  const provider = source("components/application/AppProvider.jsx");
-  const dashboard = source("components/routes/DashboardScreen.tsx");
-  const shell = source("components/application/AppShell.jsx");
-  assert.match(provider, /const resumeCurrentMatch = useCallback/);
-  assert.match(provider, /await refreshAccountState\(\)/);
-  assert.match(provider, /loadCloud\("cloud", authUser\)/);
-  assert.match(provider, /addEventListener\("focus", resume\)/);
-  assert.match(dashboard, /onClick=\{\(\) => void resumeCurrentMatch\(\)\}/);
-  assert.match(shell, /onClick=\{\(\) => void resumeCurrentMatch\(\)\}/);
+test("Training recovery claims the active server checkpoint", () => {
+  const provider = source("components/application/LobbySessionProvider.tsx");
+  assert.match(provider, /action:"recover-training",membershipId:current.membership.id,seriesId/);
+  assert.match(provider, /installManagedMatch\(\{\.\.\.result,online:!isTraining,isCurrent\}\)/);
 });
-
 
 test("cloud Training recovery replaces a completed stale match on another device", () => {
   const trainingMatch = {
+    ...createMatch("TRAINING", "bo1", [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])]),
     id: "training-match",
     version: 9,
     phase: "draw",
-    players: [{ id: "device-player" }, { id: "training-bot" }],
+    players: [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])],
     trainingAiDeck: { resourceId: "training-default", configurationRevision: 3 },
   } as UserSnapshot["match"];
   const cloud = toCloudSnapshot(snapshot({
@@ -229,13 +226,14 @@ test("cloud Training recovery replaces a completed stale match on another device
     playerId: "device-player",
   }));
   const staleCompletedMatch = {
+    ...createMatch("ONLINE", "bo1", [makePlayer("old-player", "Old Player", STARTER_DECKS[0]), makePlayer("opponent", "Opponent", STARTER_DECKS[1])]),
     id: "old-online-match",
     version: 12,
     phase: "result",
     winner: "old-player",
     format: "bo1",
     series: { "old-player": 1, opponent: 0 },
-    players: [{ id: "old-player" }, { id: "opponent" }],
+    players: [makePlayer("old-player", "Old Player", STARTER_DECKS[0]), makePlayer("opponent", "Opponent", STARTER_DECKS[1])],
   } as UserSnapshot["match"];
   const otherDevice = snapshot({
     updatedAt: 300,
@@ -255,10 +253,11 @@ test("cloud Training recovery replaces a completed stale match on another device
 
 test("online sessions never enter account cloud state", () => {
   const trainingMatch = {
+    ...createMatch("TRAINING", "bo1", [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])]),
     id: "training-match",
     version: 8,
     phase: "draw",
-    players: [{ id: "device-player" }, { id: "training-bot" }],
+    players: [makePlayer("device-player", "Device Player", STARTER_DECKS[0]), makePlayer("training-bot", "Training Bot", STARTER_DECKS[1])],
     trainingAiDeck: { resourceId: "training-default", configurationRevision: 3 },
   } as UserSnapshot["match"];
   const online = toCloudSnapshot(snapshot({ match: trainingMatch, online: true }));
@@ -276,7 +275,7 @@ test("completed matches retain a stable history identity without forcing navigat
 });
 
 test("the provider records completed matches without redirecting away from gameplay", () => {
-  const provider = source("components/application/AppProvider.jsx");
+  const provider = source("components/application/AppProvider.tsx");
   assert.match(provider, /const id = completedMatchKey\(match\)/);
   assert.match(provider, /if \(!history\.some\(\(item\) => item\.id === id\)\)/);
   assert.doesNotMatch(provider, /shouldOpenMatchResult|router\.replace\("\/play\/result"\)/);
@@ -295,8 +294,6 @@ test("cloud restore updates durable data without replacing the current device se
     joinCode: "REMOTE",
     match: null,
     online: false,
-    replay: null,
-    replayIndex: 0,
     playerId: "remote-player",
   });
 
@@ -311,8 +308,8 @@ test("cloud restore updates durable data without replacing the current device se
   assert.equal(restored.joinCode, local.joinCode);
   assert.equal(restored.match, local.match);
   assert.equal(restored.online, local.online);
-  assert.equal(restored.replay, local.replay);
-  assert.equal(restored.replayIndex, local.replayIndex);
+  assert.equal("replay" in restored, false);
+  assert.equal("replayIndex" in restored, false);
   assert.equal(restored.playerId, local.playerId);
 });
 
@@ -435,10 +432,12 @@ test("registration is the only boundary that can import guest data", () => {
 });
 
 test("signed-in persistence never writes guest browser keys", () => {
-  const provider = source("components/application/AppProvider.jsx");
+  const provider = source("components/application/AppProvider.tsx");
   assert.match(provider, /const writeLocal = persistenceScope === "local"/);
-  assert.match(provider, /blocked\.current \|\| !writeEnabled/);
-  assert.ok((provider.match(/writeEnabled: writeLocal/g) ?? []).length >= 20);
+  assert.match(source("components/application/useStoredState.ts"), /blocked\.current \|\| !writeEnabled/);
+  const storedHooks = provider.split("\n").filter(line => / = useStoredState\("bbp-/.test(line));
+  assert.ok(storedHooks.length > 0);
+  for (const hook of storedHooks) assert.match(hook, /writeEnabled: writeLocal/, hook);
   assert.match(provider, /setPersistenceScope\("cloud"\)/);
   assert.match(provider, /guestSnapshot\.current/);
   assert.match(provider, /applySnapshot\(guestSnapshot\.current, false\)/);
@@ -451,7 +450,7 @@ test("registration creates its initial account snapshot atomically and shared sy
   const accountData = source("lib/account-data-server.ts");
   assert.match(authRoute, /validateUserSnapshot\(body\.initialData\)/);
   assert.match(authRoute, /db\.batch\(\[/);
-  assert.match(authRoute, /INSERT INTO user_data/);
+  assert.match(authRoute, /initialAccountStatements/);
   assert.match(authRoute, /revision: 1/);
   assert.match(userDataRoute, /syncAccountData\(db, user\.id, body\)/);
   assert.match(userDataRoute, /loadAccountDataPayload/);
@@ -465,19 +464,19 @@ test("registration creates its initial account snapshot atomically and shared sy
 
 
 test("signed-in bootstrap survives auth-triggered dependency rerenders", () => {
-  const provider = source("components/application/AppProvider.jsx");
-  assert.match(provider, /const loadCloud = useCallback\(async \(strategy = "cloud", user\) =>/);
+  const provider = source("components/application/AppProvider.tsx");
+  assert.match(provider, /const loadCloud = useCallback\(async \(strategy = "cloud", user\?:AccountUser\) =>/);
   assert.match(provider, /activeAccountId\.current = user\.id/);
   assert.doesNotMatch(provider, /user = authUser/);
   assert.match(provider, /AbortSignal\.timeout\(12_000\)/);
   assert.match(provider, /mounted\.current = true/);
-  assert.match(provider, /finally \{ if \(mounted\.current\) setAuthChecking\(false\); \}/);
+  assert.match(provider, /finally \{ if \(mounted\.current&&!sessionInvalidated\.current\) setAuthChecking\(false\); \}/);
   assert.doesNotMatch(provider, /return \(\) => \{ cancelled = true; \}/);
 });
 
 test("account sync uses a durable serialized outbox with lifecycle retries", () => {
-  const provider = source("components/application/AppProvider.jsx");
-  const shell = source("components/application/AppShell.jsx");
+  const provider = source("components/application/AppProvider.tsx");
+  const shell = source("components/application/AppShell.tsx");
   const accountSync = source("lib/account-sync.ts");
   assert.match(provider, /writeAccountCache\(localStorage/);
   assert.match(accountSync, /bbp-account-cache-v2/);
@@ -496,13 +495,13 @@ test("account sync uses a durable serialized outbox with lifecycle retries", () 
 });
 
 test("session expiry and recovery logout retain unsynced account data", () => {
-  const provider = source("components/application/AppProvider.jsx");
-  const shell = source("components/application/AppShell.jsx");
+  const provider = source("components/application/AppProvider.tsx");
+  const shell = source("components/application/AppShell.tsx");
   assert.match(provider, /error\.code = "SESSION_EXPIRED"/);
   assert.match(provider, /leaveAccountLocally\(error\.message\)/);
   assert.match(provider, /retainUnsynced/);
   assert.match(provider, /bbp-skipped-account-session-v1/);
-  assert.match(shell, /keep the unsynced account recovery copy/);
+  assert.match(shell, /Unsaved account data is retained for recovery where possible/);
 });
 
 

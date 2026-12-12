@@ -1,6 +1,6 @@
 export const DECK_ENERGY_FACE_REVEAL_MS = 5_000;
 
-export type EnergyEntrySource = "hand" | "deck" | "hero" | "self";
+export type EnergyEntrySource = "hand" | "deck" | "discard" | "hero" | "self";
 
 export type EnergyVisibilityCard = {
   id: string;

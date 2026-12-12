@@ -70,7 +70,7 @@ function slugify(value: string) {
   return value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 }
 
-function mechanicsFor(effect: string) {
+export function mechanicsFor(effect: string) {
   const mechanics = new Set<string>();
   const checks: Array<[RegExp, string]> = [
     [/[+-]\d+\s*\[B\]/i, "B-Power"],
@@ -112,6 +112,8 @@ function mechanicsFor(effect: string) {
   return [...mechanics];
 }
 
+const pendingScans = new Set(["av-233", "sv-209a", "sv-209b"]);
+
 function scanUrl(setCode: ExtensionSetCode, id: string, filename: string) {
   if (!filename) return "/assets/cards/card-missing.svg";
   const extension = filename.startsWith("@svg/") ? "svg" : "webp";
@@ -124,7 +126,8 @@ export function recordsFromRows(
 ): ControlledCardRecord[] {
   const setName = SET_NAMES[setCode];
   return rows.map((row) => {
-    const [id, number, rarityCode, displayName, faction, type, cost, printedEffect, bPower, damage, coreOne, coreTwo, evolvesFrom, scanFilename, factionTwo, armorRating, collectorNumber, fusionPairId, fusionFace] = row;
+    const [id, number, rarityCode, displayName, faction, type, cost, printedEffect, bPower, damage, coreOne, coreTwo, evolvesFrom, suppliedFilename, factionTwo, armorRating, collectorNumber, fusionPairId, fusionFace] = row;
+    const scanFilename = pendingScans.has(id) ? "" : suppliedFilename;
     const effect = CARD_TEXT_ERRATA[id] ?? printedEffect;
     const internalName = type === "Character" || type === "Evo"
       ? `${faction} ${displayName}`
@@ -159,7 +162,7 @@ export function recordsFromRows(
       ...(fusionFace ? { fusionFace } : {}),
       art: scanUrl(setCode, id, scanFilename),
       hasProvidedScan: Boolean(scanFilename),
-      source: `${setName} supplied workbook${scanFilename ? " and card scan" : ""}`,
+      source: `${setName} supplied workbook${scanFilename ? " and card scan" : pendingScans.has(id) ? " (scan pending)" : ""}`,
       slug: `${setCode.toLowerCase()}-${collectorNumber ?? number}-${slugify(displayName)}${id.startsWith(`${setCode.toLowerCase()}-${collectorNumber ?? number}`) && id !== `${setCode.toLowerCase()}-${collectorNumber ?? number}` ? `-${slugify(id.slice(`${setCode.toLowerCase()}-${collectorNumber ?? number}`.length))}` : ""}`,
     };
   });

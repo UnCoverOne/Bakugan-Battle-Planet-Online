@@ -2,17 +2,12 @@ import {
   SOCIAL_SHARD_COUNT,
   socialPresenceShard,
   type SocialAccountSummary,
-  type LobbyInviteSummary,
 } from "./social";
 
 type SocialPresenceEvent = {
-  type: "social.changed" | "lobby.invited" | "lobby.invite-responded" | "lobby.invite-expired";
+  type: "social.changed" | "message.changed" | "lobby.invited" | "lobby.invite-responded";
   actorId?: string;
-  actorName?: string;
-  status?: "accepted" | "declined";
-  lobbyCode?: string;
   inviteId?: string;
-  invite?: LobbyInviteSummary;
 };
 
 async function namespace() {
