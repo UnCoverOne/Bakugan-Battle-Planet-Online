@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HEX_CELLS, CENTER_CELL, HIDE_MATRIX_RADIUS, legalPlacementCells, type MatchState } from "../lib/game";
-import { cellPosition, MATRIX_EDGES, MATRIX_WIDTH, MATRIX_HEIGHT, MATRIX_VIEW_WIDTH, MATRIX_VIEW_HEIGHT, matrixFit, matrixDisplayPoint, GRID_CENTER_X, GRID_CENTER_Y } from "../components/game-screen-v2/hideMatrixGeometry";
+import { cellPosition, MATRIX_EDGES, MATRIX_WIDTH, MATRIX_HEIGHT, MATRIX_VIEW_WIDTH, MATRIX_VIEW_HEIGHT, matrixFit, matrixDisplayPoint, GRID_CENTER_X, GRID_CENTER_Y } from "../components/gameplay/hideMatrixGeometry";
 test("radius five extends stable axial IDs without changing the centre",()=>{
   assert.equal(HIDE_MATRIX_RADIUS,5);
   assert.equal(HEX_CELLS.length,91);

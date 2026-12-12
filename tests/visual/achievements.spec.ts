@@ -54,7 +54,7 @@ test("category tabs, filtered totals and single-row anchored toolbar",async({pag
 });
 test("details show current reward, allow atomic showcase replacement and restore focus",async({page})=>{
   await mock(page);
-  await page.goto("/profile/achievements/completed?category=Brawler+Network");
+  await page.goto("/profile/achievements?category=Brawler+Network&status=completed");
   const entry=page.getByRole("button",{name:"View achievement: Share the Strategy"});
   await expect(entry).toBeVisible({timeout:15000});
   await expect(page).toHaveURL(/\/profile\/achievements\?category=Brawler\+Network&status=completed/);
@@ -75,7 +75,7 @@ test("details show current reward, allow atomic showcase replacement and restore
 });
 test("guest achievement deep link preserves filters through the inline sign-in gate",async({page})=>{
   await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user:null}}));
-  await page.goto("/profile/achievements/in-progress?category=Arena");
+  await page.goto("/profile/achievements?category=Arena&status=in-progress");
   await expect(page).toHaveURL(/\/profile\/achievements\?category=Arena&status=in-progress$/);
   await page.locator('[data-account-required="achievements"]').getByRole("button",{name:"Log In"}).click();
   await expect(page.getByRole("dialog",{name:"Log In"})).toBeVisible();

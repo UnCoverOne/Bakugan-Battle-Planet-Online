@@ -8,7 +8,7 @@ import { apiActionToCommand } from "../../lib/engine/commands";
 import { dispatchLocalGameCommand } from "../../lib/engine/local-command-dispatcher";
 import {
   matchCommandHeaders, publishMatch, readMatchStore, matchRuntimeGeneration, useMatchSelector, useMatchTransport,
-} from "../game-screen-v2/matchStore";
+} from "../gameplay/matchStore";
 import { useAppFields } from "../application/AppProvider";
 import { useLobbySession } from "../application/LobbySessionProvider";
 import {useRouter} from "next/navigation";

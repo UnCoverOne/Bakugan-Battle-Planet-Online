@@ -5,7 +5,7 @@ import {shouldEnterStartedSeries} from "../../lib/lobby-client-routing";
 import {isCompletedSeriesResult,canRetainCompletedBattlefield} from "../../lib/match-result-navigation";
 import {useAppFields} from "./AppProvider";
 import {registerIdentityPreflight,readControllerCache,writeControllerCache,removeControllerCache} from "../../lib/identity-transition";
-import {readMatchStore} from "../game-screen-v2/matchStore";
+import {readMatchStore} from "../gameplay/matchStore";
 
 /** @type {import("react").Context<any>} */
 const Context=createContext(null);

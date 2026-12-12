@@ -47,3 +47,4 @@ next-env.d.ts
 # Local Playwright reports and diagnostics
 /test-results/
 /playwright-report/
+*.tsbuildinfo

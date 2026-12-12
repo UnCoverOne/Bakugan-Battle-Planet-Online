@@ -1,6 +1,6 @@
 # Gameplay Testing Environment
 
-The Control Center's Testing destination opens /admin/testing. The route checks the Administrator role server-side and the client verifies the same account before mounting the workspace. The former /game-screen-lab entry redirects; its active-match polling implementation is retired. The Card Editor and Replay Theatre also open authenticated testing sessions.
+The Control Center's Testing destination opens /admin/testing. The route checks the Administrator role server-side and the client verifies the same account before mounting the workspace. The Card Editor and Replay Theatre also open authenticated testing sessions.
 
 ## Isolated session foundation
 

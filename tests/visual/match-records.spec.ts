@@ -76,9 +76,9 @@ test("replay viewer has both recorded names and the same controls on every viewp
   await viewer.getByRole("button",{name:"Return to Match Records"}).click();
   await expect(page).toHaveURL(/\/profile\/records\?mode=casual$/);
 });
-test("legacy history links open playback rather than restoring the old history screen",async({page})=>{
+test("direct record links open playback",async({page})=>{
   const replay=await mock(page);
-  await page.goto("/history/"+encodeURIComponent(replay.id));
+  await page.goto("/profile/records/"+encodeURIComponent(replay.id)+"/replay");
   await expect(page).toHaveURL(/\/profile\/records\/[^/]+\/replay$/);
   await expect(page.getByRole("region",{name:"Replay viewer"})).toBeVisible({timeout:15000});
 });

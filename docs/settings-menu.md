@@ -1,6 +1,6 @@
 # Global Settings Menu
 
-Open Settings from the Profile Menu or the Match Menu. The single native dialog stays on the current route and does not pause, concede, restart or remount an active game. Desktop uses four horizontal tabs; mobile (850px and below) opens a category list with full-screen subviews and explicit back/close controls. The header and category-only Restore Defaults footer remain fixed while the content scrolls. The old /settings URL redirects Home and opens Settings once.
+Open Settings from the Profile Menu or the Match Menu. The single native dialog stays on the current route and does not pause, concede, restart or remount an active game. Desktop uses four horizontal tabs; mobile (850px and below) opens a category list with full-screen subviews and explicit back/close controls. The header and category-only Restore Defaults footer remain fixed while the content scrolls. The Home URL `/?settings=1` opens Settings once.
 
 Gameplay includes Automatic Draw, Automatic Pass and the default Event Log filter (Cards is the current default). Display combines preview/text scaling, reduced motion and high contrast. Audio has master gain and the three independently adjustable channels; UI Sounds provide a quiet interface cue. All channels route through the application AudioProvider and one shared master output; the music transport retains per-track trim and crossfade. The game menu retains Undo, administrator Download Log, and Concede. The settings switches and nested match dialog are removed.
 

@@ -8,7 +8,7 @@ import {
   type MatchState,
   type PendingEffect,
 } from "../lib/game";
-import { playCardAndPassPriority } from "../lib/priority";
+import { playCard } from "../lib/game";
 import { ensureRulesState } from "../lib/rules/state";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import {
@@ -20,7 +20,7 @@ import {
   brawlStanding,
   brawlTopCard,
   publicBrawlCards,
-} from "../components/game-screen-v2/brawlState";
+} from "../components/gameplay/brawlState";
 
 function engagedPowerMatch() {
   const player = makePlayer("player-a", "Dan", STARTER_DECKS[0]);
@@ -82,7 +82,7 @@ test("the Brawl HUD exposes both engaged active Bakugan and live modifiers", () 
   assert.equal(powerStepStatus(match).active, true);
 });
 
-test("a played Power Step card enters the batch and transfers priority", () => {
+test("a played Power Step card enters the batch and passes priority on explicit pass", () => {
   const match = engagedPowerMatch();
   const player = match.players[0];
   const opponent = match.players[1];
@@ -96,13 +96,14 @@ test("a played Power Step card enters the batch and transfers priority", () => {
   player.hand = [{ ...card, id: "power-action" }];
   player.energyZone = Array.from({ length: 3 }, (_, index) => ({ ...card, id: `power-energy-${index}` }));
   player.energy = 3;
-  Object.assign(player, { energyTapTurn: 1, tappedEnergyIds: player.energyZone.map((energy) => energy.id) });
+  Object.assign(player, { unchargedEnergyIds: player.energyZone.map((energy) => energy.id) });
 
-  const next = playCardAndPassPriority(match, player.id, "power-action", {});
+  const next = playCard(match, player.id, "power-action", {});
   assert.equal(next.batch.length, 1);
   assert.equal(next.batch[0].card.id, "power-action");
-  assert.equal(next.priority, opponent.id);
+  assert.equal(next.priority, player.id);
   assert.deepEqual(next.passes, []);
+  assert.equal(passPriority(next, player.id).priority, opponent.id);
 });
 
 test("two consecutive passes with an empty Power Step batch advance to Victor", () => {

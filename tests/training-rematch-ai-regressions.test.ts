@@ -111,8 +111,8 @@ test("the current Training lobby path starts a reconstructable replay when gamep
 });
 
 test("Training AI gateway journals Worker failures and falls straight back to deterministic recovery", async () => {
-  const client = await readFile(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
-  const worker = await readFile(new URL("../components/game-screen-v2/opponentAi.worker.ts", import.meta.url), "utf8");
+  const client = await readFile(new URL("../components/gameplay/GameplayClient.tsx", import.meta.url), "utf8");
+  const worker = await readFile(new URL("../components/gameplay/opponentAi.worker.ts", import.meta.url), "utf8");
   const protocol = await readFile(new URL("../lib/opponentAiWorkerProtocol.ts", import.meta.url), "utf8");
 
   assert.match(client, /withOpponentAiRecoveryDiagnostic/);
@@ -135,7 +135,7 @@ test("Training AI gateway journals Worker failures and falls straight back to de
 });
 
 test("Training AI falls back to a journaled legal command after the planner dispatch is rejected", async () => {
-  const client = await readFile(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
+  const client = await readFile(new URL("../components/gameplay/GameplayClient.tsx", import.meta.url), "utf8");
   const rejection = client.indexOf('reason: "rejected-planner-command"');
   assert.ok(rejection > 0, "Rejected planner commands should be diagnosed");
   const recovery = client.slice(rejection - 700, rejection + 900);
@@ -186,9 +186,9 @@ test("Training AI Worker construction failures reject instead of escaping startu
 });
 
 test("Training startup remains independent from Worker preflight and READY timeout", async () => {
-  const client = await readFile(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
+  const client = await readFile(new URL("../components/gameplay/GameplayClient.tsx", import.meta.url), "utf8");
 
-  const coinLayer = await readFile(new URL("../components/game-screen-v2/CoinFlipLayer.tsx", import.meta.url), "utf8");
+  const coinLayer = await readFile(new URL("../components/gameplay/CoinFlipLayer.tsx", import.meta.url), "utf8");
 
   const beginPlacement = client.slice(
     client.indexOf("const beginPlacement ="),

@@ -8,7 +8,7 @@ import {
   type GameCard,
   type MatchState,
 } from "../lib/game";
-import { activeTappedEnergyIds } from "../lib/rules/costs";
+import { activeUnchargedEnergyIds } from "../lib/rules/costs";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { createRuleObject } from "../lib/rules/objects";
 import { ensureRulesState } from "../lib/rules/state";
@@ -141,7 +141,7 @@ test("paying Pact of Darkness Sacrifice immediately plays it and still pays Fros
   assert.ok(state.batch.some((object) => object.card.id === setup.pact.id));
   assert.ok(payer.discard.some((candidate) => candidate.id === "sacrifice-card"));
   assert.equal(payer.discard.some((candidate) => candidate.id === setup.pact.id), false);
-  assert.equal(activeTappedEnergyIds(payer, state.turn).length, 1);
+  assert.equal(activeUnchargedEnergyIds(payer).length, 1);
   assert.equal((ensureRulesState(state) as ReturnType<typeof ensureRulesState> & { pactOfDarknessPayment?: unknown }).pactOfDarknessPayment, undefined);
 });
 

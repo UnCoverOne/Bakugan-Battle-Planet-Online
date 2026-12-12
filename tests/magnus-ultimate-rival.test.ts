@@ -162,10 +162,10 @@ test("Magnus can finish the search without taking a card and still resolves the 
 
 test("the full-deck search UI explains the optional no-card path", async () => {
   const layer = await import("node:fs/promises").then(({ readFile }) => readFile(
-    new URL("../components/game-screen-v2/DeckInspectionLayer.tsx", import.meta.url),
+    new URL("../components/gameplay/DeckInspectionLayer.tsx", import.meta.url),
     "utf8",
   ));
-  const {deckSearchChoiceCopy}=await import("../components/game-screen-v2/deckInspectionPresentation");
+  const {deckSearchChoiceCopy}=await import("../components/gameplay/deckInspectionPresentation");
   const field={id:"deckCardId" as const,kind:"deck-card" as const,label:"Choose a card from your deck.",chooserId:"player",visibility:"private" as const,timing:"resolve" as const,minimum:0,maximum:1,required:false,options:[]};
   assert.match(deckSearchChoiceCopy(field,0)?.prompt??"",/finish the search without taking one/i);
   assert.equal(deckSearchChoiceCopy(field,0)?.label,"Finish search");

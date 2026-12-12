@@ -30,7 +30,7 @@ test("history is routed through profile and public deck browsing has dedicated r
   assert.equal(existsSync("app/(workspace)/profile/[[...segments]]/page.tsx"), true);
   assert.equal(existsSync("app/(workspace)/decks/public/page.tsx"), true);
   assert.equal(existsSync("app/(workspace)/decks/public/[id]/page.tsx"), true);
-  assert.match(source("app/(workspace)/history/[[...segments]]/page.tsx"), /profile\/records/);
+  assert.equal(existsSync("app/(workspace)/history/[[...segments]]/page.tsx"), false);
 });
 
 test("every starter template resolves a lead card contained in the deck", () => {
@@ -52,8 +52,8 @@ test("raw Training history does not bypass per-achievement Training credit rules
 });
 
 test("Home uses the current Dragonoid hero and shared dashboard", () => {
-  const dashboard=source("components/routes/BlankDashboardScreen.tsx");
-  const css=source("components/routes/BlankDashboardScreen.module.css");
+  const dashboard=source("components/routes/HomeScreen.tsx");
+  const css=source("components/routes/HomeScreen.module.css");
   assert.match(dashboard,/aria-labelledby="battle-planet-title"/);
   assert.match(dashboard,/Dragonoid%20Hero%20Art\.webp/);
   assert.match(dashboard,/Start a New Game/);
@@ -82,16 +82,16 @@ test("secondary routes use shared primitives and route-owned CSS Modules", () =>
     assert.match(route === "DeckRoutes" ? deckRouteSource() : source(`components/routes/${route}.tsx`), new RegExp(`import styles from ["']\\.\\/${route}\\.module\\.css["']`));
   }
   assert.match(layout, /import "\.\/design-system\.css"/);
-  assert.match(source("app/globals.css"), /--content-wide:/);
-  assert.match(source("app/globals.css"), /--type-meta:\.75rem/);
-  assert.match(source("app/globals.css"), /--chamfer-panel:/);
+  assert.match(source("app/design-system.css"), /--bb-font-display:/);
+  assert.match(source("app/design-system.css"), /--bb-font-content:/);
+  assert.match(source("app/design-system.css"), /--bb-radius: 0px/);
 });
 
 test("large secondary-route card scans use lossless full assets", () => {
   const play = source("components/routes/LobbyDeckPicker.jsx");
   const compendium = source("components/routes/CardsGallery.tsx");
   const responsiveCardImage = source("components/cards/ResponsiveCardImage.tsx");
-  const gameplayCardImage = source("components/game-screen-v2/ResponsiveCardImage.tsx");
+  const gameplayCardImage = source("components/gameplay/ResponsiveCardImage.tsx");
   const originalImage = source("components/media/OriginalImage.tsx");
   assert.match(play, /<DeckPreview deck=\{artwork\}/);
   const preview=source("components/routes/DeckGalleryCard.tsx");
@@ -129,8 +129,8 @@ test("shared primitives expose stable visual-regression selectors", () => {
 });
 
 test("legacy global rules no longer neutralize migrated route primitives", () => {
-  const consistency = source("app/site-consistency.css");
-  const legacy = source("app/website-overhaul.css");
+  const consistency = source("app/design-system.css");
+  const legacy = source("app/design-system.css");
   assert.doesNotMatch(consistency, /\.main-stage \.panel/);
   for (const selector of [
     "play-setup-main",
@@ -176,7 +176,7 @@ test("deck names, metadata, and visual coverage retain their stabilization contr
   assert.match(decks, /\.name\{[^}]*text-overflow:ellipsis;white-space:nowrap/);
   assert.match(decks, /-webkit-line-clamp:3/);
   assert.match(decks, /overflow-wrap:\s*anywhere/);
-  assert.match(source("app/globals.css"), /--type-meta:\.75rem/);
+  assert.match(source("app/design-system.css"), /--bb-font-content:/);
   for (const width of [390, 768, 1440, 1920]) {
     assert.match(visualConfig, new RegExp(`width: ${width}`));
   }

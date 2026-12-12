@@ -55,27 +55,25 @@ const snapshot = (overrides: Partial<UserSnapshot> = {}): UserSnapshot => ({
   online: true,
   selectedCore: "core-1",
   logFilter: "gameplay",
-  replay: { id: "replay-1", result: "Victor", opponent: "Mira", score: "1–0", reason: "Cards", at: "2026-01-01T00:00:00.000Z", log: [] },
-  replayIndex: 12,
   playerId: "device-player",
   ...overrides,
 });
 
-test("legacy audio settings migrate into the split audio channels", () => {
+test("stored audio settings preserve the split audio channels", () => {
   const settings = normalizeStoredSettings({
     reducedMotion: true,
     highContrast: false,
     sound: true,
-    soundEnabled: false,
-    soundVolume: 0.42,
+    gameSoundsEnabled: false,
+    gameSoundVolume: 42,
     cardScale: 125,
     challenges: "Everyone",
   });
 
   assert.equal(settings.gameSoundsEnabled, false);
   assert.equal(settings.gameSoundVolume, 42);
-  assert.equal(settings.soundEnabled, false);
-  assert.equal(settings.soundVolume, 0.42);
+  assert.equal("soundEnabled" in settings, false);
+  assert.equal("soundVolume" in settings, false);
   assert.equal(settings.masterVolume, 100);
   assert.equal(settings.uiSoundsEnabled, true);
   assert.equal(settings.textScale, 100);
@@ -96,8 +94,8 @@ test("cloud snapshots contain durable account data but no device session state",
   assert.equal(cloud.joinCode, "");
   assert.equal(cloud.match, null);
   assert.equal(cloud.online, false);
-  assert.equal(cloud.replay, null);
-  assert.equal(cloud.replayIndex, 0);
+  assert.equal("replay" in cloud, false);
+  assert.equal("replayIndex" in cloud, false);
   assert.equal(cloud.playerId, "");
 });
 
@@ -296,8 +294,6 @@ test("cloud restore updates durable data without replacing the current device se
     joinCode: "REMOTE",
     match: null,
     online: false,
-    replay: null,
-    replayIndex: 0,
     playerId: "remote-player",
   });
 
@@ -312,8 +308,8 @@ test("cloud restore updates durable data without replacing the current device se
   assert.equal(restored.joinCode, local.joinCode);
   assert.equal(restored.match, local.match);
   assert.equal(restored.online, local.online);
-  assert.equal(restored.replay, local.replay);
-  assert.equal(restored.replayIndex, local.replayIndex);
+  assert.equal("replay" in restored, false);
+  assert.equal("replayIndex" in restored, false);
   assert.equal(restored.playerId, local.playerId);
 });
 
@@ -454,7 +450,7 @@ test("registration creates its initial account snapshot atomically and shared sy
   const accountData = source("lib/account-data-server.ts");
   assert.match(authRoute, /validateUserSnapshot\(body\.initialData\)/);
   assert.match(authRoute, /db\.batch\(\[/);
-  assert.match(authRoute, /INSERT INTO user_data/);
+  assert.match(authRoute, /initialAccountStatements/);
   assert.match(authRoute, /revision: 1/);
   assert.match(userDataRoute, /syncAccountData\(db, user\.id, body\)/);
   assert.match(userDataRoute, /loadAccountDataPayload/);

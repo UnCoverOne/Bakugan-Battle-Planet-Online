@@ -2,7 +2,7 @@ import type { MatchState } from "../game";
 import { projectMatchForPlayer } from "./projection";
 import { applyStatePatch, createStatePatch } from "./state-patch";
 import { reduceMatch } from "./reducer";
-import { expandReplayCommand, expandReplayGenesis, legacyReplayStateHash, replayStateHash } from "./replay-codec";
+import { expandReplayCommand, expandReplayGenesis, replayStateHash } from "./replay-codec";
 import type {
   FrozenReplayPlayback,
   ReplayArchive,
@@ -163,8 +163,7 @@ export function buildReplayFrames(archive: ReplayArchive): { frames: ReplayFrame
     applyLocalTransitions(commandIndex + 1);
   }
   const hash = replayStateHash(state);
-  const legacyHash = legacyReplayStateHash(state);
-  if ((hash !== archive.finalStateHash && legacyHash !== archive.finalStateHash) || state.version !== archive.finalVersion) {
+  if (hash !== archive.finalStateHash || state.version !== archive.finalVersion) {
     throw new Error(`Replay integrity check failed (expected v${archive.finalVersion}/${archive.finalStateHash}, received v${state.version}/${hash}).`);
   }
   return { frames, markers };

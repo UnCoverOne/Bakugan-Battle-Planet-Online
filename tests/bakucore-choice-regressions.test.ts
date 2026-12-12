@@ -4,10 +4,10 @@ import test from "node:test";
 import { CARDS, CORES, STARTER_DECKS, makePlayer } from "../lib/data";
 import { createMatch } from "../lib/game";
 import {
-  emitRuleEvent,
-  evaluateBakuganCharacteristics,
   ruleDefinitionForCard,
-} from "../lib/rules";
+} from "../lib/rules/catalogue";
+import { emitRuleEvent } from "../lib/rules/triggers";
+import { evaluateBakuganCharacteristics } from "../lib/rules/modifiers";
 import { buildChoiceSchemaFromSpecs } from "../lib/rules/choices";
 import type { ChoiceSpec } from "../lib/rules/model";
 
@@ -271,6 +271,6 @@ test("up-to-three Field-core effects resolve as three sequential optional legal 
 });
 
 test("highlighted SVG BakuCores retain a painted pointer hit target", async () => {
-  const css = await readFile(new URL("../components/game-screen-v2/TargetingLayer.module.css", import.meta.url), "utf8");
+  const css = await readFile(new URL("../components/gameplay/TargetingLayer.module.css", import.meta.url), "utf8");
   assert.ok(css.includes("[data-target-valid=true][data-core-cell]>image){pointer-events:all!important}"));
 });

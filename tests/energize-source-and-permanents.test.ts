@@ -10,7 +10,7 @@ import { flipDamageCard, resolveManualDamage } from "../lib/manualDamage";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { activeUnchargedEnergyIds } from "../lib/rules/costs";
 import { evoCanTarget } from "../lib/evo";
-import { discardTargetOwners } from "../components/game-screen-v2/targetingState";
+import { discardTargetOwners } from "../components/gameplay/targetingState";
 import type { ChoiceField } from "../lib/rules/choices";
 
 function card(id: string, physicalId = id): GameCard {
@@ -62,7 +62,7 @@ function energy(state: MatchState, playerId: string) {
 }
 function checkUncharged(state: MatchState, playerId: string, ids: string[]) {
   const owner = energy(state, playerId);
-  const uncharged = new Set(activeUnchargedEnergyIds(owner, state.turn));
+  const uncharged = new Set(activeUnchargedEnergyIds(owner));
   for (const id of ids) {
     assert.ok(owner.energyZone.some((entry) => entry.id === id), `${id} must be in the owner's Energy Zone`);
     assert.ok(uncharged.has(id), `${id} must enter uncharged`);
@@ -245,8 +245,8 @@ test("Prismatic Power-Up accepts a single opposing Hero without any Gear", () =>
 });
 
 test("Energize discard piles remain visible to their controller in the choice UI", () => {
-  const session = readFileSync(new URL("../components/game-screen-v2/DecisionSessionLayer.tsx", import.meta.url), "utf8");
-  const targeting = readFileSync(new URL("../components/game-screen-v2/targetingState.ts", import.meta.url), "utf8");
+  const session = readFileSync(new URL("../components/gameplay/DecisionSessionLayer.tsx", import.meta.url), "utf8");
+  const targeting = readFileSync(new URL("../components/gameplay/targetingState.ts", import.meta.url), "utf8");
   assert.match(session, /discardOwners:discardTargetOwners\(field,match,playerId\)/);
   assert.match(targeting, /field\.maxPerCardType/);
   const {match, owner, opponent} = matchFor("ps1-16");

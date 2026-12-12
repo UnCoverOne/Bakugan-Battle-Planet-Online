@@ -9,7 +9,7 @@ import {
 } from "../lib/match-result-navigation";
 
 const routes = [
-  "app/(workspace)/dashboard/page.tsx",
+  "app/page.tsx",
   "app/(workspace)/decks/page.tsx",
   "app/(workspace)/decks/[id]/page.tsx",
   "app/(workspace)/decks/public/page.tsx",
@@ -20,9 +20,7 @@ const routes = [
   "app/(workspace)/play/lobby/page.tsx",
   "app/(workspace)/play/match/page.tsx",
   "app/(workspace)/play/result/page.tsx",
-  "app/(workspace)/history/[[...segments]]/page.tsx",
   "app/(workspace)/profile/[[...segments]]/page.tsx",
-  "app/(workspace)/settings/page.tsx",
 ];
 const source = (path: string) => readFileSync(path, "utf8");
 
@@ -53,13 +51,13 @@ test("catalogue and reference data are route-local and gameplay is dynamically i
   assert.match(source("components/routes/OfficialRulebook.tsx"), /from ["']\.\.\/\.\.\/lib\/rulebook-reader["']/);
   const runtime = source("components/routes/MatchRuntime.tsx");
   assert.match(runtime, /dynamic\(/);
-  assert.match(runtime, /import\(["']\.\.\/game-screen-v2\/GameplayRuntime["']\)/);
+  assert.match(runtime, /import\(["']\.\.\/gameplay\/GameplayRuntime["']\)/);
   assert.match(runtime, /ssr:\s*false/);
 });
 
 test("the match route primes live provider state before gameplay mounts", () => {
   const runtime = source("components/routes/MatchRuntime.tsx");
-  const store = source("components/game-screen-v2/matchStore.ts");
+  const store = source("components/gameplay/matchStore.ts");
 
   assert.match(runtime, /useAppFields\(\["ready", "match"/);
   assert.match(runtime, /primeMatchStore\(\{/);
@@ -91,9 +89,9 @@ test("completed-series result guards distinguish intermissions and invalid snaps
 });
 
 test("the match end window owns the guarded terminal route and result rendering fails safely", () => {
-  const coordinator = source("components/game-screen-v2/MatchStateCoordinator.tsx");
-  const gameplay = source("components/game-screen-v2/GameplayClient.tsx");
-  const store = source("components/game-screen-v2/matchStore.ts");
+  const coordinator = source("components/gameplay/MatchStateCoordinator.tsx");
+  const gameplay = source("components/gameplay/GameplayClient.tsx");
+  const store = source("components/gameplay/matchStore.ts");
   const provider = source("components/application/AppProvider.jsx");
   const routes = source("app/(workspace)/play/page.tsx");
 

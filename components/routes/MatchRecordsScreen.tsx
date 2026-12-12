@@ -16,7 +16,7 @@ import styles from "./MatchRecordsScreen.module.css";
 
 const ReplayTheatre=dynamic(()=>import("../replay/ReplayTheatre").then(module=>module.ReplayTheatre),{ssr:false,loading:()=> <LoadingScreen variant="viewport" label="Loading replay…"/>});
 const modeIcons:Record<RecordMode,LucideIconName>={All:"list",Training:"bot",Casual:"swords",Ranked:"trophy"};
-const replayIcons:Record<ReplayAvailability,LucideIconName>={checking:"history",available:"play",log:"scroll-text",unavailable:"film",unknown:"circle-alert"};
+const replayIcons:Record<ReplayAvailability,LucideIconName>={checking:"history",available:"play",unavailable:"film",unknown:"circle-alert"};
 
 export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:string;playback?:boolean}){
   const router=useRouter(),params=useSearchParams();

@@ -221,22 +221,22 @@ test("legacy phases have a structured modern projection", () => {
   assert.deepEqual(structuredPhaseFor("target"), {
     area: "roll",
     step: "targeting-and-rolling",
-    legacy: "target",
+    phase: "target",
   });
   assert.deepEqual(structuredPhaseFor("charge"), {
     area: "end",
     step: "charge",
-    legacy: "charge",
+    phase: "charge",
   });
   assert.deepEqual(structuredPhaseFor("reset"), {
     area: "end",
     step: "reset",
-    legacy: "reset",
+    phase: "reset",
   });
   assert.deepEqual(structuredPhaseFor("handLimit"), {
     area: "end",
     step: "hand-limit",
-    legacy: "handLimit",
+    phase: "handLimit",
   });
 });
 

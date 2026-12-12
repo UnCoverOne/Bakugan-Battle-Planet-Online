@@ -7,18 +7,18 @@ import test from "node:test";
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("card motion has bounded resource ownership and independent completion",()=>{
-  const source=read("components/game-screen-v2/animation/GameplayAnimationProvider.tsx");
-  const driver=read("components/game-screen-v2/animation/core/motionRuntime.ts");
+  const source=read("components/gameplay/animation/GameplayAnimationProvider.tsx");
+  const driver=read("components/gameplay/animation/core/motionRuntime.ts");
   assert.match(driver,/scheduler\.advance/);
   assert.match(driver,/watchdog/);
   assert.match(source,/scope\.own/);
   assert.doesNotMatch(source,/onAnimationEnd/);
-  const continuity=read("components/game-screen-v2/presentationContinuity.ts");
+  const continuity=read("components/gameplay/presentationContinuity.ts");
   assert.match(continuity,/current\.version===previous\.version\+1/);
 });
 
 test("gameplay settings use the shared native dialog and application mixer",()=>{
-  const menu=read("components/game-screen-v2/GameMenuHud.tsx"),settings=read("components/application/SettingsMenu.tsx"),sound=read("components/application/audio/AudioMixer.ts");
+  const menu=read("components/gameplay/GameMenuHud.tsx"),settings=read("components/application/SettingsMenu.tsx"),sound=read("components/application/audio/AudioMixer.ts");
   assert.match(menu,/useSettingsMenu\(\)/);
   assert.match(menu,/setOpen\(false\);openSettings\(trigger\.current\)/);
   assert.match(settings,/dialog\.showModal\(\)/);
@@ -28,7 +28,7 @@ test("gameplay settings use the shared native dialog and application mixer",()=>
   assert.doesNotMatch(menu,/gameSoundVolume|musicVolume|uiSoundVolume/);
 });
 test("viewport stability and authoritative match publication remain selector-aware",()=>{
-  const viewport=read("components/game-screen-v2/animation/core/viewportStability.ts"),provider=read("components/game-screen-v2/animation/core/useMotionRuntime.tsx"),store=read("components/game-screen-v2/matchStore.ts");
+  const viewport=read("components/gameplay/animation/core/viewportStability.ts"),provider=read("components/gameplay/animation/core/useMotionRuntime.tsx"),store=read("components/gameplay/matchStore.ts");
   assert.doesNotMatch(viewport,/visualViewport\?\.addEventListener\("scroll"/);
   assert.match(viewport,/bbp-viewport-stable/);assert.match(provider,/observePresentationEnvironment/);
   assert.match(store,/shallowSelectorEqual/);
@@ -37,32 +37,32 @@ test("viewport stability and authoritative match publication remain selector-awa
   assert.match(store,/snapshot = \{ \.\.\.snapshot, match: normalized \};\s*notify\(\);/);
 });
 test("presentation systems discard stale phase callouts and avoid independent broad DOM observers",()=>{
-  const phase=read("components/game-screen-v2/PhaseTransitionLayer.tsx"),observation=read("components/game-screen-v2/animation/events/presentationObservation.ts");
+  const phase=read("components/gameplay/PhaseTransitionLayer.tsx"),observation=read("components/gameplay/animation/events/presentationObservation.ts");
   assert.match(phase,/usePresentationTransition/);assert.match(phase,/transition\.progressionReset/);
   assert.match(observation,/seen\.has\(event\.payload\.transition\.signature\)/);
   for(const file of ["PhaseTransitionLayer.tsx","BrawlExperienceLayer.tsx","GameScreen.tsx","BakuCoreLayer.tsx"]){
-    assert.doesNotMatch(read("components/game-screen-v2/"+file),/new MutationObserver|transitionQueue|resolutionQueue|effectBurst/);
+    assert.doesNotMatch(read("components/gameplay/"+file),/new MutationObserver|transitionQueue|resolutionQueue|effectBurst/);
   }
-  const cores=read("components/game-screen-v2/BakuCoreLayer.tsx");
+  const cores=read("components/gameplay/BakuCoreLayer.tsx");
   assert.match(cores,/preparedTransferCells/);assert.match(cores,/useRollVisualElapsed/);assert.match(cores,/showTrace/);
   assert.doesNotMatch(cores,/completedTraceSignature|rollTraceVeil|rollTraceGlow/);
 });
 test("Batch layout, roll results and retained Tie Break scenes share presentation ownership",()=>{
-  const batch=read("components/game-screen-v2/BatchPresentation.tsx"),roll=read("components/game-screen-v2/RollResultLayer.tsx"),tie=read("components/game-screen-v2/TieBreakLayer.tsx");
+  const batch=read("components/gameplay/BatchPresentation.tsx"),roll=read("components/gameplay/RollResultLayer.tsx"),tie=read("components/gameplay/TieBreakLayer.tsx");
   assert.match(batch,/animateElement\(runtime,frame/);assert.match(batch,/data-batch-layout-id/);
   assert.match(batch,/batchTerminalDefinition/);assert.match(roll,/data-roll-presentation=\{phase\}/);
   assert.doesNotMatch(roll,/aria-modal|onDismiss|role="dialog"/);
   assert.match(tie,/tieBreakSceneDefinition/);assert.match(tie,/resources\.own/);
 });
 test("board targeting makes the Batch pass through without a redundant reveal overlay",()=>{
-  const batch=read("components/game-screen-v2/BatchPresentation.tsx"),css=read("components/game-screen-v2/BatchPresentation.module.css");
+  const batch=read("components/gameplay/BatchPresentation.tsx"),css=read("components/gameplay/BatchPresentation.module.css");
   assert.match(batch,/const blocked=targeting==="board"\|\|decisionPanel/);
   assert.match(batch,/data-batch-pass-through=\{blocked\?"true":undefined\}/);
   assert.match(css,/data-batch-pass-through=true[^}]*opacity:\.18/);
   assert.match(css,/pointer-events:none!important/);
 });
 test("Training AI worker failures are bounded and recover across match steps", () => {
-  const client = read("components/game-screen-v2/GameplayClient.tsx");
+  const client = read("components/gameplay/GameplayClient.tsx");
   const readiness = read("lib/opponentAiCanAct.ts");
 
   assert.match(client, /OPPONENT_AI_DECISION_TIMEOUT_MS = 8_000/);
@@ -92,15 +92,15 @@ test("Training AI worker failures are bounded and recover across match steps", (
 });
 
 test("Energy count is authoritative and arrival uses the shared movement runtime",()=>{
-  const screen=read("components/game-screen-v2/GameScreen.tsx");
-  const definition=read("components/game-screen-v2/animation/definitions/presentationDefinitions.ts");
+  const screen=read("components/gameplay/GameScreen.tsx");
+  const definition=read("components/gameplay/animation/definitions/presentationDefinitions.ts");
   assert.match(screen,/\{safeCardCount\(energy\.cards\.length\)\}/);
   assert.match(definition,/to\.zone==="energy"\?CARD_MOVEMENT_MS\.energize/);
-  assert.doesNotMatch(read("components/game-screen-v2/GameScreen.module.css"),/data-energizing/);
+  assert.doesNotMatch(read("components/gameplay/GameScreen.module.css"),/data-energizing/);
 });
 
 test("board decisions share the action and context HUD with keyboard accessible targets",()=>{
-  const decisions=read("components/game-screen-v2/DecisionSessionLayer.tsx"),targets=read("components/game-screen-v2/TargetingLayer.tsx"),hud=read("components/game-screen-v2/MatchHudLayer.tsx");
+  const decisions=read("components/gameplay/DecisionSessionLayer.tsx"),targets=read("components/gameplay/TargetingLayer.tsx"),hud=read("components/gameplay/MatchHudLayer.tsx");
   assert.match(decisions,/publishBoardChoiceHud/);assert.match(decisions,/clearBoardChoiceHud\(hudId\)/);
   assert.match(targets,/setAttribute\("tabindex",valid&&!current\.busy\?"0":"-1"\)/);
   assert.match(targets,/setAttribute\("aria-pressed"/);

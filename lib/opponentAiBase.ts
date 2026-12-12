@@ -35,7 +35,7 @@ import {
 } from "./game";
 import { cardEnergyPaymentState as rawCardEnergyPaymentState, playCardWithAutoEnergy } from "./cardPayment";
 import {
-  activeTappedEnergyIds,
+  activeUnchargedEnergyIds,
   cardPaymentModes,
   maximumPayableEnergy,
   type CardPaymentMode,
@@ -1230,7 +1230,7 @@ function rechargeEnergyValue(
 ) {
   const player = playerById(match, playerId);
   if (!player) return 0;
-  const uncharged = activeTappedEnergyIds(player, match.turn).length;
+  const uncharged = activeUnchargedEnergyIds(player).length;
   const amount = action.amount === "all" ? uncharged : Math.min(uncharged, forecastNumberValue(match, action.amount, playerId, card, choices));
   return amount * 1.6;
 }
@@ -1795,12 +1795,9 @@ export type OpponentEnergizePlan = {
 };
 
 function currentEnergyCapacity(match: MatchState, playerId: string) {
-  const player = playerById(match, playerId)! as typeof match.players[number] & {
-    tappedEnergyIds?: string[];
-    energyTapTurn?: number;
-  };
-  if (player.energyTapTurn !== match.turn) return player.energyZone.length;
-  const tapped = new Set(player.tappedEnergyIds ?? []);
+  const player = playerById(match, playerId);
+  if (!player) return 0;
+  const tapped = new Set(activeUnchargedEnergyIds(player));
   const untapped = player.energyZone.filter((card) => !tapped.has(card.id)).length;
   return Math.max(0, Math.floor(player.energy)) + untapped;
 }

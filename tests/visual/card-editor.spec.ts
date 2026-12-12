@@ -50,7 +50,7 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  await expect(page.getByRole("dialog",{name:/Edit Card/}).getByRole("status")).toContainText("Restored local draft");
  const actual=await page.request.get("/api/admin?section=card-editor&id=bb-93",{headers:{"Accept-Encoding":"identity"}});expect(actual.ok()).toBe(true);
  expect((await actual.json()).card.effect).not.toBe("Fury: Draw 1. [B]");
- await page.goto("/tools/card-editor");await expect(page).toHaveURL(/\/compendium(?:\/)?$/);
+ await page.goto("/compendium");await expect(page.getByRole("main").first()).toBeVisible();
  await context.clearCookies();
  expect((await page.request.get("/api/admin?section=card-editor&id=bb-93")).ok()).toBe(false);
 });

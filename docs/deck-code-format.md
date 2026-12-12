@@ -1,7 +1,7 @@
 # Portable Deck Codes (BBP2)
 
 **Current export prefix:** `BBP2.`  
-**Accepted import prefixes:** `BBP2.` and legacy `BBP1.`
+**Accepted import prefixes:** `BBP2.`
 
 ## Purpose
 
@@ -70,14 +70,13 @@ Unused preferences are omitted; no long construction-identity strings are stored
 - CRC-32 detects accidental corruption. It is **not a signature** and does not
   authenticate the deck or its creator.
 
-BBP1 imports retain their older name, description and printings; their format
-is now preserved, including Competitive. New exports always use BBP2.
+Only BBP2 codes are accepted for import and export.
 
 ## Regression coverage
 
 `tests/deck-code-v2.test.ts` covers round-trip content and format preservation,
 deterministic/short codes, printing preferences, multiple catalogue sets,
-corruption/size rejection and BBP1 compatibility. The existing
+corruption/size rejection and rejection of BBP1 codes. The existing
 `tests/deck-printings.test.ts` covers card and core alternate-printing selections.
 
 Run locally with `node --import tsx --test tests/deck-code-v2.test.ts tests/deck-printings.test.ts`,

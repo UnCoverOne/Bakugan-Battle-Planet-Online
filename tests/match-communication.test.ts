@@ -15,11 +15,11 @@ import {
 import { createMatch } from "../lib/game";
 
 const layer = readFileSync(
-  new URL("../components/game-screen-v2/MatchCommunicationLayer.tsx", import.meta.url),
+  new URL("../components/gameplay/MatchCommunicationLayer.tsx", import.meta.url),
   "utf8",
 );
 const css = readFileSync(
-  new URL("../components/game-screen-v2/MatchCommunicationLayer.module.css", import.meta.url),
+  new URL("../components/gameplay/MatchCommunicationLayer.module.css", import.meta.url),
   "utf8",
 );
 const route = readFileSync(
@@ -77,7 +77,7 @@ test("communication uses independent anchored utility windows and the shared car
   assert.ok(panel.includes('aria-label="Chat message"'));
   assert.ok(panel.includes('maxLength={240}'));
   assert.doesNotMatch(panel, /System messages only/);
-  const window = readFileSync("components/game-screen-v2/GameplayUtilityWindow.tsx", "utf8");
+  const window = readFileSync("components/gameplay/GameplayUtilityWindow.tsx", "utf8");
   assert.ok(window.includes('setPointerCapture'));
   assert.ok(window.includes('localStorage'));
 });
@@ -94,10 +94,10 @@ test("Event Log timestamps use elapsed match time instead of local or server wal
 });
 
 test("discard choices stay on the hand and Action HUD instead of the modal queue", () => {
-  const hud = readFileSync(new URL("../components/game-screen-v2/MatchHudLayer.tsx", import.meta.url), "utf8");
-  const hand = readFileSync(new URL("../components/game-screen-v2/CardHandLayer.tsx", import.meta.url), "utf8");
-  const decisionState = readFileSync(new URL("../components/game-screen-v2/decisionSessionState.ts", import.meta.url), "utf8");
-  const runtime = readFileSync(new URL("../components/game-screen-v2/GameplayRuntime.tsx", import.meta.url), "utf8");
+  const hud = readFileSync(new URL("../components/gameplay/MatchHudLayer.tsx", import.meta.url), "utf8");
+  const hand = readFileSync(new URL("../components/gameplay/CardHandLayer.tsx", import.meta.url), "utf8");
+  const decisionState = readFileSync(new URL("../components/gameplay/decisionSessionState.ts", import.meta.url), "utf8");
+  const runtime = readFileSync(new URL("../components/gameplay/GameplayRuntime.tsx", import.meta.url), "utf8");
   assert.match(hud, /handChoiceActionLabel\(discardRequirement, selectedDiscardCardIds.length\)/);
   assert.match(hand, /actionMode === "discard"[\s\S]*onDiscardCardSelect/);
   assert.match(decisionState, /independentHandField/);
@@ -123,7 +123,7 @@ test("the card timeline keeps structured card plays and effects in chronological
   ]);
 });
 
-test("saved legacy matches derive card plays and resolutions without showing unrelated events", () => {
+test("unstructured text remains in the detailed log without inventing card events", () => {
   const player = makePlayer("player-a", "Dan", STARTER_DECKS[0]);
   const opponent = makePlayer("player-b", "Magnus", STARTER_DECKS[1]);
   const match = createMatch("CARD02", "bo1", [player, opponent]);
@@ -135,8 +135,8 @@ test("saved legacy matches derive card plays and resolutions without showing unr
   ];
 
   const entries = cardEventLogEntries(match);
-  assert.deepEqual(entries.map((entry) => entry.cardEvent), ["played", "effect"]);
-  assert.ok(entries.every((entry) => entry.playerId === player.id));
+  assert.deepEqual(entries, []);
+  assert.equal(eventLogEntries(match).length, 3);
 });
 
 test("paid, free, revealed, and Flip plays record structured card identities", () => {
@@ -148,13 +148,13 @@ test("paid, free, revealed, and Flip plays record structured card identities", (
 });
 
 test("match chat uses lobby history outside the game command stream", () => {
-  const communication = readFileSync("components/game-screen-v2/MatchCommunicationLayer.tsx", "utf8");
+  const communication = readFileSync("components/gameplay/MatchCommunicationLayer.tsx", "utf8");
   assert.ok(communication.includes('<LobbyChatPanel training={training}'));
   assert.doesNotMatch(communication, /"\/api\/game"/);
 });
 
 test("closed gameplay chat stays hidden until its drawer opens", () => {
-  const source = readFileSync("components/game-screen-v2/MatchCommunicationLayer.tsx", "utf8");
+  const source = readFileSync("components/gameplay/MatchCommunicationLayer.tsx", "utf8");
   assert.ok(source.includes("{chatOpen&&<GameplayUtilityWindow"));
   assert.ok(source.includes("{eventOpen&&<GameplayUtilityWindow"));
   assert.doesNotMatch(source, /chatHandle|eventToggle/);

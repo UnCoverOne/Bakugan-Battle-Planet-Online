@@ -1,22 +1,22 @@
 "use client";
 
 import {BattlefieldReducedMotion} from "../application/useReducedMotion";
-import type {PresentationObserver} from "../game-screen-v2/animation/core/observation";
+import type {PresentationObserver} from "../gameplay/animation/core/observation";
 import type { MatchState } from "../../lib/game";
-import { AlternateWinPresentationLayer } from "../game-screen-v2/AlternateWinPresentationLayer";
-import { BakuCoreLayer } from "../game-screen-v2/BakuCoreLayer";
-import { BakuCorePresentationProvider } from "../game-screen-v2/BakuCorePresentation";
-import { BrawlExperienceLayer } from "../game-screen-v2/BrawlExperienceLayer";
-import { CardHandLayer } from "../game-screen-v2/CardHandLayer";
-import { CoinFlipLayer } from "../game-screen-v2/CoinFlipLayer";
-import {TieBreakLayer} from "../game-screen-v2/TieBreakLayer";
-import { GameplayAnimationProvider } from "../game-screen-v2/animation/GameplayAnimationProvider";
-import {useDamagePresentation} from "../game-screen-v2/DamageIndicator";
-import { GameScreen } from "../game-screen-v2/GameScreen";
-import { PhaseTransitionLayer } from "../game-screen-v2/PhaseTransitionLayer";
-import { TurnProgressTracker } from "../game-screen-v2/TurnProgressTracker";
-import {useCorePlacement} from "../game-screen-v2/useCorePlacement";
-import {useBakuCorePresentation} from "../game-screen-v2/BakuCorePresentation";
+import { AlternateWinPresentationLayer } from "../gameplay/AlternateWinPresentationLayer";
+import { BakuCoreLayer } from "../gameplay/BakuCoreLayer";
+import { BakuCorePresentationProvider } from "../gameplay/BakuCorePresentation";
+import { BrawlExperienceLayer } from "../gameplay/BrawlExperienceLayer";
+import { CardHandLayer } from "../gameplay/CardHandLayer";
+import { CoinFlipLayer } from "../gameplay/CoinFlipLayer";
+import {TieBreakLayer} from "../gameplay/TieBreakLayer";
+import { GameplayAnimationProvider } from "../gameplay/animation/GameplayAnimationProvider";
+import {useDamagePresentation} from "../gameplay/DamageIndicator";
+import { GameScreen } from "../gameplay/GameScreen";
+import { PhaseTransitionLayer } from "../gameplay/PhaseTransitionLayer";
+import { TurnProgressTracker } from "../gameplay/TurnProgressTracker";
+import {useCorePlacement} from "../gameplay/useCorePlacement";
+import {useBakuCorePresentation} from "../gameplay/BakuCorePresentation";
 
 type TestSnapshotInput={onDraw?:()=>Promise<void>;onTapEnergy?:(id:string)=>Promise<void>;onFlipDamage?:()=>void;onFlipTieBreak?:()=>void;onHandSelect:(id:string)=>void;selectedCardId:string};
 type ReplayBattlefieldProps = {

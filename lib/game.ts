@@ -89,8 +89,6 @@ export type GameCard = {
   energyFaceRevealUntil?: number;
   /** Deadline for a temporary Sync reveal to remain public to opponents. */
   revealedToOpponentsUntil?: number;
-  /** @deprecated Legacy persistent Sync visibility marker; ignored by current presentation/redaction. */
-  revealedToOpponents?: boolean;
 };
 
 export type Bakugan = {
@@ -163,9 +161,6 @@ export type PlayerState = {
   unchargedEnergyIds?: string[];
   /** Automatic Charge Step recharge prevention keyed by card id and turn. */
   energyRechargeLocks?: Record<string, number>;
-  /** @deprecated Legacy orientation aliases retained for snapshot compatibility. */
-  tappedEnergyIds?: string[];
-  energyTapTurn?: number;
   ready: boolean;
   connected: boolean;
   lastSeen: number;
@@ -630,30 +625,11 @@ export const normalizeMatchState = (input: MatchState): MatchState => {
   state.pendingBrawlRetracts = Array.isArray(state.pendingBrawlRetracts) ? state.pendingBrawlRetracts : [];
   for (const player of state.players) {
     normalizeEnergyCardState(player, state.turn);
-    const legacyIds = new Map<string, Core[]>();
-    player.cores = player.cores.map((core, index) => {
-      const catalogId = core.catalogId ?? core.id;
-      const instance = core.catalogId
-        ? core
-        : { ...core, catalogId, id: `${catalogId}-${player.id}-core-${index}` };
-      const copies = legacyIds.get(catalogId) ?? [];
-      copies.push(instance);
-      legacyIds.set(catalogId, copies);
-      return instance;
-    });
-    const usedInstances = new Set<string>();
-    for (const placement of state.placements.filter((item) => item.playerId === player.id)) {
-      const catalogId = placement.core.catalogId ?? placement.core.id;
-      const copies = legacyIds.get(catalogId) ?? [];
-      // Current snapshots already name the physical copy that was actually placed.
-      // Only fall back to another copy of the same catalogue entry for legacy states.
-      const instance = copies.find((core) => (
-        core.id === placement.core.id && !usedInstances.has(core.id)
-      )) ?? copies.find((core) => !usedInstances.has(core.id));
-      if (instance) {
-        placement.core = instance;
-        usedInstances.add(instance.id);
-      }
+    const cores = new Map(player.cores.map(core => [core.id, core]));
+    for (const placement of state.placements) {
+      if (placement.playerId !== player.id) continue;
+      const instance = cores.get(placement.core.id);
+      if (instance) placement.core = instance;
     }
     const playedCards = [
       ...player.deckCards,
@@ -693,11 +669,6 @@ export const normalizeMatchState = (input: MatchState): MatchState => {
   state.nextCardEmpowerFree = state.nextCardEmpowerFree && typeof state.nextCardEmpowerFree === "object" ? state.nextCardEmpowerFree : {};
   state.temporaryVictorDiscards = state.temporaryVictorDiscards && typeof state.temporaryVictorDiscards === "object" ? state.temporaryVictorDiscards : {};
   for (const roll of Object.values(state.rolls)) {
-    const legacyResult = roll.result as RollOutcome["result"] | "miss" | "target-core" | "adjacent-core" | "double-core";
-    if (legacyResult === "miss") roll.result = "miss-closed";
-    else if (legacyResult === "target-core") roll.result = "intended-core";
-    else if (legacyResult === "adjacent-core") roll.result = "skew-left";
-    else if (legacyResult === "double-core") roll.result = "intended-core";
     roll.deviationRoll = Number.isFinite(roll.deviationRoll) ? roll.deviationRoll : roll.accuracyRoll * 100;
     roll.secondCoreRoll = Number.isFinite(roll.secondCoreRoll) ? roll.secondCoreRoll : roll.doubleRoll * 100;
     roll.doubleCore = typeof roll.doubleCore === "boolean" ? roll.doubleCore : roll.cores.length > 1;
@@ -717,7 +688,6 @@ export const clearSyncReveals = (state: MatchState) => {
   for (const player of state.players) {
     for (const card of player.hand) {
       delete card.revealedToOpponentsUntil;
-      delete card.revealedToOpponents;
     }
   }
 };
@@ -2171,7 +2141,6 @@ export const submitCardChoice = (input: MatchState, playerId: string, choices: C
     const revealed = playerById(state, pending.controllerId).hand.find((card) => card.id === submittedSyncCardId);
     if (revealed) {
       revealed.revealedToOpponentsUntil = Date.now() + SYNC_REVEAL_DURATION_MS;
-      delete revealed.revealedToOpponents;
       entry(state, "game", `${playerById(state, pending.controllerId).name} revealed ${revealed.name} from hand for Sync.`);
       revealTriggers = syncCauseCard ? emitHandRevealEvents(
         state,
@@ -2794,7 +2763,6 @@ function returnSelfCardToHand(state: MatchState, owner: PlayerState, card: GameC
   // fallback instead of manufacturing a duplicate.
   returned ??= card;
   delete returned.revealedToOpponentsUntil;
-  delete returned.revealedToOpponents;
   owner.hand.push(returned);
   entry(state, "game", `${returned.displayName || returned.name} returned to ${owner.name}'s hand.`, returned, "effect", owner.id);
   return true;
@@ -3305,7 +3273,7 @@ const executeRuleAction = (
       const recipientIds = playerIdsForScope(state, action.playerScope ?? "controller", { controllerId, choices, chosenPlayerId: choices.targetPlayerId });
       for (const recipientId of recipientIds) {
         const recipient = playerById(state, recipientId);
-        const uncharged = new Set(activeUnchargedEnergyIds(recipient, state.turn));
+        const uncharged = new Set(activeUnchargedEnergyIds(recipient));
         const charged = recipient.energyZone.filter((energyCard) => !uncharged.has(energyCard.id));
         const amount = action.amount === "all"
 ? charged.length
@@ -3359,7 +3327,7 @@ return;
       for (let index = 0; index < amount; index += 1) {
         const damageCard = player.deckCards.shift();
         if (!damageCard) break;
-            player.hand.push({ ...damageCard, revealedToOpponentsUntil: undefined, revealedToOpponents: undefined });
+            player.hand.push({ ...damageCard, revealedToOpponentsUntil: undefined });
       }
       syncDeck(player);
       state.pendingDamage = 0;
@@ -3571,7 +3539,7 @@ case "swap-bakucore": {
             const index = (bakugan.bakuGear ?? []).findIndex((gear) => gear.id === gearId);
             if (index < 0) continue;
             const [returned] = bakugan.bakuGear!.splice(index, 1);
-            owner.hand.push({ ...returned, revealedToOpponentsUntil: undefined, revealedToOpponents: undefined });
+            owner.hand.push({ ...returned, revealedToOpponentsUntil: undefined });
             break;
           }
         }
@@ -3615,7 +3583,7 @@ case "swap-bakucore": {
         } else if (!player.hand.some((candidate) => candidate.id === card.id)) {
           const owner = playerById(state, pending.cardOwnerId ?? controllerId);
           owner.discard = owner.discard.filter((candidate) => candidate.id !== card.id);
-          owner.hand.push({ ...card, revealedToOpponentsUntil: undefined, revealedToOpponents: undefined });
+          owner.hand.push({ ...card, revealedToOpponentsUntil: undefined });
         }
       } else if (action.verb === "shuffle" && action.object === "card") {
         const ids = choices.handCardIds ?? choices.discardCardIds ?? [];
@@ -3676,7 +3644,7 @@ case "swap-bakucore": {
         if(action.order==="random")shuffle(rest);
         owner.deckCards.splice(0,top.length);
         if(action.selectedDisposition==="hand"){
-          player.hand.push(...taken.map(c=>({...c,revealedToOpponentsUntil:undefined,revealedToOpponents:undefined})));
+          player.hand.push(...taken.map(c=>({...c,revealedToOpponentsUntil:undefined})));
           for(const c of taken)entry(state,"game",player.name+" took "+c.name+" into hand.");
         }else owner.deckCards.unshift(...taken);
         if(action.destination==="bottom")owner.deckCards.push(...rest);else owner.deckCards.splice(action.selectedDisposition==="retain-for-play"?taken.length:0,0,...rest);
@@ -3916,7 +3884,7 @@ case "swap-bakucore": {
       ));
       if (index >= 0) {
         const [found] = player.deckCards.splice(index, 1);
-        player.hand.push({ ...found, revealedToOpponentsUntil: undefined, revealedToOpponents: undefined });
+        player.hand.push({ ...found, revealedToOpponentsUntil: undefined });
         entry(state, "game", `${player.name} searched, revealed ${found.name}, put it into hand, then shuffled.`);
       }
       shuffle(player.deckCards);
@@ -5044,8 +5012,6 @@ export const prepareNextSeriesGameLobby = (input: MatchState) => {
     player.energy = 0;
     player.unchargedEnergyIds = [];
     player.energyRechargeLocks = {};
-    player.tappedEnergyIds = [];
-    player.energyTapTurn = state.turn;
     player.ready = false;
     player.energizedThisTurn = false;
     player.energizeStepActionsThisTurn = 0;
@@ -5097,8 +5063,6 @@ export const startNextSeriesGame = (input: MatchState) => {
     player.energy = 0;
     player.unchargedEnergyIds = [];
     player.energyRechargeLocks = {};
-    player.tappedEnergyIds = [];
-    player.energyTapTurn = state.turn;
     player.ready = true;
     player.energizedThisTurn = false;
     player.energizeStepActionsThisTurn = 0;

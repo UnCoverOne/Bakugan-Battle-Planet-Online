@@ -51,8 +51,8 @@ test("settings open without changing route and share responsive controls and per
   await expect(dialog(page).getByRole("switch",{name:"Automatic Draw"})).toHaveAttribute("aria-checked","true");
   await dialog(page).getByRole("button",{name:"Restore Defaults"}).click();
 });
-test("legacy URL opens the global menu on Home rather than a standalone settings page",async({page})=>{
-  await page.goto("/settings");await expect(dialog(page)).toBeVisible({timeout:15000});
+test("settings query opens the global menu on Home rather than a standalone settings page",async({page})=>{
+  await page.goto("/?settings=1");await expect(dialog(page)).toBeVisible({timeout:15000});
   await expect.poll(()=>new URL(page.url()).pathname).toBe("/");
   await page.keyboard.press("Escape");await expect(dialog(page)).toHaveCount(0);
 });

@@ -3,7 +3,7 @@ import test from "node:test";
 import {existsSync,readFileSync} from "node:fs";
 import {AudioMixer,audioMix,MAX_EFFECT_VOICES,type PresentationAudio} from "../components/application/audio/AudioMixer";
 import {SOUND_LIBRARY,type SoundName} from "../components/application/audio/soundLibrary";
-import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/animation/core/motionRuntime";
+import {MotionRuntime,type MotionDriver} from "../components/gameplay/animation/core/motionRuntime";
 
 function fakeContext(){
  let created=0,stopped=0,closed=0;
@@ -29,8 +29,8 @@ function runtimeFixture(){
 }
 test("shared mix uses normalized preferences and one master",()=>{
  assert.deepEqual(audioMix({masterVolume:40,uiSoundsEnabled:false,gameSoundVolume:25,musicEnabled:false}),{master:.4,interface:0,battlefield:.25,sequence:.25,alert:.25,music:0});
- assert.equal(audioMix({soundEnabled:false,soundVolume:.2}).battlefield,0);
- assert.equal(audioMix({soundVolume:.2}).sequence,.2);
+ assert.equal(audioMix({gameSoundsEnabled:false,gameSoundVolume:20}).battlefield,0);
+ assert.equal(audioMix({gameSoundVolume:20}).sequence,.2);
  assert.equal(audioMix({masterVolume:0}).master,0);
 });
 test("all effects and music route through one graph, voices are scoped and mute stops active effects",()=>{
@@ -87,12 +87,12 @@ test("sound library is bounded, valid and has a distinct cue for each important 
 test("legacy controllers are gone; both live and Replay share audio and music routing",()=>{
  const read=(name:string)=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
  assert.equal(existsSync("components/application/UISoundLayer.tsx"),false);
- assert.equal(existsSync("components/game-screen-v2/GameplaySoundLayer.tsx"),false);
+ assert.equal(existsSync("components/gameplay/GameplaySoundLayer.tsx"),false);
  assert.match(read("components/application/AppShell.jsx"),/<AudioProvider>[\s\S]*<MusicLayer/);
  assert.match(read("components/application/MusicLayer.tsx"),/gain\.connect\(graph\.buses\.music\)/);
- assert.match(read("components/game-screen-v2/animation/GameplayAnimationProvider.tsx"),/<PresentationAudioCues/);
+ assert.match(read("components/gameplay/animation/GameplayAnimationProvider.tsx"),/<PresentationAudioCues/);
  assert.match(read("components/replay/ReplayBattlefield.tsx"),/<GameplayAnimationProvider/);
- assert.doesNotMatch(read("components/game-screen-v2/animation/definitions/PresentationAudioCues.tsx"),/setTimeout|requestAnimationFrame|runtime\.schedule/);
+ assert.doesNotMatch(read("components/gameplay/animation/definitions/PresentationAudioCues.tsx"),/setTimeout|requestAnimationFrame|runtime\.schedule/);
 });
 
 test("mobile background suspension belongs to the mixer and visible resume cannot revive an effect",async()=>{

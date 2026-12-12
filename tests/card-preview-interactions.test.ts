@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const brawlCss = readFileSync(
-  new URL("../components/game-screen-v2/BatchPresentation.module.css", import.meta.url),
+  new URL("../components/gameplay/BatchPresentation.module.css", import.meta.url),
   "utf8",
 );
 const previewLayerSource = readFileSync(
-  new URL("../components/game-screen-v2/CardPreviewLayerImpl.tsx", import.meta.url),
+  new URL("../components/gameplay/CardPreviewLayerImpl.tsx", import.meta.url),
   "utf8",
 );
 
@@ -17,7 +17,7 @@ test("Batch effects restore pointer hit testing inside the non-interactive HUD",
 });
 
 test("BakuCore previews use 60% of the shared card width without global overrides",()=>{
-  const css=readFileSync(new URL("../components/game-screen-v2/CardPreviewLayer.module.css",import.meta.url),"utf8");
+  const css=readFileSync(new URL("../components/gameplay/CardPreviewLayer.module.css",import.meta.url),"utf8");
   assert.match(css,/calc\(var\(--preview-card-width\) \* \.6\)/);
 });
 

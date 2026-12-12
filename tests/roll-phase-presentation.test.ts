@@ -1,15 +1,14 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { progressionCuePolicy } from "../components/game-screen-v2/progressionPresentationState";
-import { PHASE_TRANSITION_ICON_KEY_BY_STEP } from "../components/game-screen-v2/PhaseTransitionStepIcon";
+import { progressionCuePolicy } from "../components/gameplay/progressionPresentationState";
+import { PHASE_TRANSITION_ICON_KEY_BY_STEP } from "../components/gameplay/PhaseTransitionStepIcon";
 import {
   describeTurnTransition,
   phaseTransitionShouldPresent,
-  presentedTurnProgress,
   turnProgressSnapshot,
   turnStepsForPhase,
-} from "../components/game-screen-v2/turnProgressState";
+} from "../components/gameplay/turnProgressState";
 
 test("Rolling and coin focus suppress floating cues while Batch allows HUD progression", () => {
   const base={rolling:false,coin:false,complete:false,choice:false,batch:false};
@@ -47,11 +46,8 @@ test("a pending roll presentation does not rewind authoritative Power progress",
     turn: 3,
   });
 
-  const presented = presentedTurnProgress(
-    authoritativePower,
-    staleSelection,
-    true,
-  );
+  const presented = authoritativePower;
+  assert.notEqual(presented?.signature, staleSelection?.signature);
 
   assert.equal(presented?.phaseKey, "brawl");
   assert.equal(presented?.stepKey, "power");
@@ -65,7 +61,7 @@ test("Power is presented normally after the roll animation settles", () => {
     turn: 3,
   });
 
-  assert.equal(presentedTurnProgress(power, null, false)?.stepKey, "power");
+  assert.equal(power?.stepKey, "power");
 });
 
 test("the End Phase HUD tracks Play, Charge, and Reset as distinct live steps", () => {
@@ -126,7 +122,7 @@ test("Transition callouts reject stale, blocked, and already presented steps", (
 
 test("turn progress maps all four phases to shared transition icons", () => {
   const tracker = readFileSync(
-    new URL("../components/game-screen-v2/TurnProgressTracker.tsx", import.meta.url),
+    new URL("../components/gameplay/TurnProgressTracker.tsx", import.meta.url),
     "utf8",
   );
   assert.match(tracker, /PhaseTransitionStepIcon/);

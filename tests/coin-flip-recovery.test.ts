@@ -69,8 +69,8 @@ function suspendLostAtSea() {
 
 test("online transport exposes the same coin-flip completion command as the gameplay client", () => {
   const route = readFileSync("app/api/game/route.ts", "utf8");
-  const gameplay = readFileSync("components/game-screen-v2/GameplayClient.tsx", "utf8");
-  const coinLayer = readFileSync("components/game-screen-v2/CoinFlipLayer.tsx", "utf8");
+  const gameplay = readFileSync("components/gameplay/GameplayClient.tsx", "utf8");
+  const coinLayer = readFileSync("components/gameplay/CoinFlipLayer.tsx", "utf8");
 
   assert.match(route, /ACTIONS[\s\S]*"complete-coin-flip"/);
   assert.match(gameplay, /submitMatchAction\(\s*"complete-coin-flip"/);

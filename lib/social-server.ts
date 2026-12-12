@@ -28,7 +28,6 @@ type ProfileRow = {
   display_name: string;
   faction: string;
   profile_json: string | null;
-  legacy_json: string | null;
   bp: number | null;
   wins: number | null;
   losses: number | null;
@@ -75,12 +74,7 @@ function parsedObject(value: string | null) {
 }
 
 function accountFromRow(row: ProfileRow): SocialAccountSummary {
-  const current = parsedObject(row.profile_json);
-  const legacy = parsedObject(row.legacy_json);
-  const legacyProfile = legacy.profile && typeof legacy.profile === "object"
-    ? legacy.profile as Record<string, unknown>
-    : {};
-  const profile = Object.keys(current).length ? current : legacyProfile;
+  const profile = parsedObject(row.profile_json);
   const bp = Number.isFinite(Number(row.bp)) ? Number(row.bp) : 1_000;
   const wins = Math.max(0, Number(row.wins ?? 0));
   const losses = Math.max(0, Number(row.losses ?? 0));
@@ -119,7 +113,7 @@ export async function loadSocialAccounts(db: AccountDatabase, userIds: string[])
     const ids = uniqueIds.slice(index, index + 80);
     const placeholders = ids.map(() => "?").join(", ");
     const result = await db.prepare(`SELECT users.id, users.display_name, users.faction,
-        current_profile.data_json AS profile_json, legacy.data_json AS legacy_json,
+        current_profile.data_json AS profile_json,
         COALESCE(ranked_ratings.bp, 1000) AS bp,
         COALESCE(account_match_stats.wins, 0) AS wins,
         COALESCE(account_match_stats.losses, 0) AS losses
@@ -127,7 +121,6 @@ export async function loadSocialAccounts(db: AccountDatabase, userIds: string[])
       LEFT JOIN user_data_entities current_profile
         ON current_profile.user_id = users.id AND current_profile.entity_type = 'profile'
         AND current_profile.entity_id = 'main' AND current_profile.deleted_at IS NULL
-      LEFT JOIN user_data legacy ON legacy.user_id = users.id
       LEFT JOIN ranked_ratings ON ranked_ratings.user_id = users.id
       LEFT JOIN account_match_stats ON account_match_stats.user_id = users.id
       LEFT JOIN account_bans ON account_bans.user_id = users.id

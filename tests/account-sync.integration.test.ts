@@ -65,8 +65,6 @@ const snapshot = (name = "Brawler"): UserSnapshot => ({
   online: false,
   selectedCore: "",
   logFilter: "all",
-  replay: null,
-  replayIndex: 0,
   playerId: "browser",
 });
 

@@ -78,13 +78,12 @@ function undoMatch() {
   match.phase = "power";
   match.startingPlayer = "a";
   match.priority = "a";
-  const player = match.players[0] as MatchState["players"][number] & { energyTapTurn?: number; tappedEnergyIds?: string[] };
+  const player = match.players[0] as MatchState["players"][number] & { unchargedEnergyIds?: string[] };
   const card = CARDS.find((candidate) => candidate.type === "Action" && candidate.cost !== "X" && candidate.cost <= 3 && !/may|choose|sacrifice|discard|\bX\b/i.test(candidate.effect))!;
   player.hand = [{ ...card, id: "undo-card" }];
   player.energyZone = Array.from({ length: 3 }, (_, index) => ({ ...card, id: `undo-energy-${index}` }));
   player.energy = 3;
-  player.energyTapTurn = 1;
-  player.tappedEnergyIds = player.energyZone.map((energy) => energy.id);
+  player.unchargedEnergyIds = player.energyZone.map((energy) => energy.id);
   return match;
 }
 

@@ -152,12 +152,12 @@ test("Save preserves preferred artwork without reinstating a preselected play de
   const [builder, deck, transfer, session, page] = await Promise.all([
     read("components/routes/DeckBuilderScreen.tsx"),
     read("lib/data.ts"),
-    read("lib/deck-transfer.ts"),
+    read("lib/deck-code-v2.ts"),
     read("lib/builder-session.ts"),
     read("app/(workspace)/builder/[id]/page.tsx"),
   ]);
   assert.match(deck, /printingPreferences\?: Record<string, string>/);
-  assert.match(transfer, /printingPreferences: cleanDeckPrintingPreferences/);
+  assert.match(transfer, /printingPreferences: preferences/);
   assert.match(await read("lib/deck-code-v2.ts"), /activePreferences\(deck\)/);
   assert.match(session, /printingPreferences: deck\.printingPreferences/);
   assert.match(builder, /printingPreferences: \{ \.\.\.deck\.printingPreferences/);

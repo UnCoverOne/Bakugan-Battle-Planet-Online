@@ -151,8 +151,8 @@ export function DeckLibraryScreen() {
             <summary className={library.importToggle}>Import deck code</summary>
             <div className={library.importPanel}>
               <h3>Import a deck</h3>
-              <p>Paste a BBP2 code (or an older BBP1 code) to import its cards and format as a private deck.</p>
-              <textarea aria-label="Deck import code" value={importCode} onChange={(event) => setImportCode(event.target.value)} placeholder="BBP2.… or BBP1.…"/>
+              <p>Paste a BBP2 code to import its cards and format as a private deck.</p>
+              <textarea aria-label="Deck import code" value={importCode} onChange={(event) => setImportCode(event.target.value)} placeholder="BBP2.…"/>
               {importError && <p className={library.importError} role="alert">{importError}</p>}
               <div className={library.importActions}><button type="button" disabled={!importCode.trim() || decks.length >= DECK_LIMIT} onClick={importDeck}>Validate & Import</button></div>
             </div>

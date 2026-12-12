@@ -7,7 +7,7 @@ import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import type { RuleObject } from "../lib/rules/model";
 import { createRuleObject } from "../lib/rules/objects";
 import { normalizeRuleObjects } from "../lib/rules/state";
-import { alternateWinDefinitions } from "../components/game-screen-v2/alternateWinPresentation";
+import { alternateWinDefinitions } from "../components/gameplay/alternateWinPresentation";
 
 test("the result route does not remount the gameplay runtime", () => {
   const source = readFileSync(
@@ -149,7 +149,7 @@ test("Dragonoid Maximus stages an unrespondable alternate-win effect before the 
 });
 
 test("Dragonoid Maximus uses the shared alternate victory definition and runtime settlement", () => {
-  const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
+  const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
   const definition=alternateWinDefinitions.find(item=>item.id==="dragonoid-maximus")!;
   assert.ok(definition);assert.equal(definition.accent,"#eb1d25");
   assert.equal(definition.duration,4000);assert.equal(definition.reducedDuration,900);

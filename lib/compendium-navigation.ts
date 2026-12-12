@@ -10,9 +10,7 @@ export function compendiumLocation(pathname: string | null, initialSegments: rea
     : initialSegments;
   const first = segments[0];
   const section: CompendiumSection = first === "cores" || first === "rules" || first === "glossary" || first === "rulings" ? first : "cards";
-  let legacyDetail = section === "cards" && first === "cards" ? segments[1] ?? "" : "";
-  try { legacyDetail = decodeURIComponent(legacyDetail); } catch { /* Malformed legacy links keep their literal identifier. */ }
-  return { section, legacyDetail };
+  return { section };
 }
 
 /** Transfer only the shared search; filters, paging and inspectors belong to their section. */

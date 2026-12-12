@@ -6,9 +6,9 @@ import {availableRollTargets,playerCanConfirmRoll,playerCanSelectRollTarget} fro
 import {manualTieBreakState,playerCanFlipTieBreak} from "../../lib/manualTieBreak";
 import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import {energyCardCanTap} from "../../lib/energy";
-import {damageView} from "../game-screen-v2/damagePresentationState";
-import {placementView} from "../game-screen-v2/corePlacementState";
-import {canSkipEnergizing,handDiscardRequirement,isPriorityWindow,playableDiscardCards,playableHandCards} from "../game-screen-v2/matchHudState";
+import {damageView} from "../gameplay/damagePresentationState";
+import {placementView} from "../gameplay/corePlacementState";
+import {canSkipEnergizing,handDiscardRequirement,isPriorityWindow,playableDiscardCards,playableHandCards} from "../gameplay/matchHudState";
 import type {TestActor} from "../../lib/testing/history";
 
 export type TestAction={label:string;actor:TestActor;command:GameCommand;cardId?:string;group?:string};

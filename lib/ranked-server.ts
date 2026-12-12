@@ -256,7 +256,7 @@ function publicProfileFromSnapshot(value: unknown) {
 
 export async function rankedProfile(db: AccountDatabase, userId: string) {
   await ensureRankedSchema(db);
-  const row = await db.prepare("SELECT users.id, users.display_name, users.faction, users.created_at, COALESCE(ranked_ratings.bp, 1000) AS bp, COALESCE(ranked_ratings.wins, 0) AS wins, COALESCE(ranked_ratings.losses, 0) AS losses, user_data.data_json FROM users LEFT JOIN ranked_ratings ON ranked_ratings.user_id = users.id LEFT JOIN user_data ON user_data.user_id = users.id LEFT JOIN account_bans ON account_bans.user_id = users.id WHERE users.id = ? AND account_bans.user_id IS NULL")
+  const row = await db.prepare("SELECT users.id, users.display_name, users.faction, users.created_at, COALESCE(ranked_ratings.bp, 1000) AS bp, COALESCE(ranked_ratings.wins, 0) AS wins, COALESCE(ranked_ratings.losses, 0) AS losses, json_object('profile',json(profile.data_json),'decks',(SELECT json_group_array(json(d.data_json)) FROM user_data_entities d WHERE d.user_id=users.id AND d.entity_type='deck' AND d.deleted_at IS NULL AND json_extract(d.data_json,'$.visibility')='Public')) AS data_json FROM users LEFT JOIN ranked_ratings ON ranked_ratings.user_id = users.id LEFT JOIN user_data_entities profile ON profile.user_id=users.id AND profile.entity_type='profile' AND profile.entity_id='main' AND profile.deleted_at IS NULL LEFT JOIN account_bans ON account_bans.user_id = users.id WHERE users.id = ? AND account_bans.user_id IS NULL")
     .bind(userId).first<Record<string, unknown>>();
   if (!row) return null;
   const bp = Number(row.bp);

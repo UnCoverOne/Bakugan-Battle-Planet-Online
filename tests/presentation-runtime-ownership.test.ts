@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
-import {meaningfulViewportChange} from "../components/game-screen-v2/animation/core/viewportStability";
-import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/animation/core/motionRuntime";
+import {meaningfulViewportChange} from "../components/gameplay/animation/core/viewportStability";
+import {MotionRuntime,type MotionDriver} from "../components/gameplay/animation/core/motionRuntime";
 function fixture(){
  let now=0,id=0,watchdogRequests=0;const frames=new Map<number,(time:number)=>void>();
  const timers=new Map<number,{at:number;callback:()=>void}>();
@@ -84,7 +84,7 @@ test("a presentation created while Replay is paused does not advance until resum
 });
 
 test("card geometry listeners have symmetric ownership and no second viewport observer",()=>{
- const provider=readFileSync(new URL("../components/game-screen-v2/animation/GameplayAnimationProvider.tsx",import.meta.url),"utf8");
+ const provider=readFileSync(new URL("../components/gameplay/animation/GameplayAnimationProvider.tsx",import.meta.url),"utf8");
  for(const [target,event,handler,options] of [["window","pointerdown","pointer",",true"],["window","bbp-viewport-stable","stable",""],["document","visibilitychange","visibility",""]]){
   assert.ok(provider.includes(target+'.addEventListener("'+event+'",'+handler+options+')'));
   assert.ok(provider.includes(target+'.removeEventListener("'+event+'",'+handler+options+')'));

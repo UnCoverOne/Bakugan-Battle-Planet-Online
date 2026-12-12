@@ -5,10 +5,10 @@ import {CARDS,STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch,redactForPlayer,type GameCard} from "../lib/game";
 import {flipDamageCard,resolveManualDamage} from "../lib/manualDamage";
 import {ensureRulesState} from "../lib/rules/state";
-import {armorOpacity,armorReduction,damageView,DAMAGE_PRESENTATION_TIMING} from "../components/game-screen-v2/damagePresentationState";
-import {eventsOf,resolvePresentationTransition} from "../components/game-screen-v2/animation/events/presentationEvents";
-import {armorDefinition} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
-import {resolveTurnProgress} from "../components/game-screen-v2/turnProgressState";
+import {armorOpacity,armorReduction,damageView,DAMAGE_PRESENTATION_TIMING} from "../components/gameplay/damagePresentationState";
+import {eventsOf,resolvePresentationTransition} from "../components/gameplay/animation/events/presentationEvents";
+import {armorDefinition} from "../components/gameplay/animation/definitions/presentationDefinitions";
+import {resolveTurnProgress} from "../components/gameplay/turnProgressState";
 
 function setup(pending=8){
   const a=makePlayer("a","Dan",STARTER_DECKS[0]),b=makePlayer("b","Magnus",STARTER_DECKS[1]);
@@ -57,10 +57,10 @@ test("post-damage priority stays Damage and an effect attack preserves interrupt
   assert.equal(resolveTurnProgress(match)?.phaseKey,"end");assert.equal(resolveTurnProgress(match)?.stepKey,"play");
 });
 test("board owns damage, shield feedback and shared artwork; legacy overlays are retired",()=>{
-  const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
-  assert.equal(existsSync(new URL("../components/game-screen-v2/DamageStepLayer.tsx",import.meta.url)),false);
-  assert.equal(existsSync(new URL("../components/game-screen-v2/DamageStepLayer.module.css",import.meta.url)),false);
-  assert.equal(existsSync(new URL("../components/game-screen-v2/CardChoiceEditor.tsx",import.meta.url)),false);
+  const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
+  assert.equal(existsSync(new URL("../components/gameplay/DamageStepLayer.tsx",import.meta.url)),false);
+  assert.equal(existsSync(new URL("../components/gameplay/DamageStepLayer.module.css",import.meta.url)),false);
+  assert.equal(existsSync(new URL("../components/gameplay/CardChoiceEditor.tsx",import.meta.url)),false);
   assert.match(read("DamageIndicator.tsx"),/<LucideIcon name="shield"/);
   assert.match(read("DamageIndicator.tsx"),/dispatchPresentation\(runtime,armorDefinition/);
   assert.match(read("GameScreen.tsx"),/data-damage-flip-available/);

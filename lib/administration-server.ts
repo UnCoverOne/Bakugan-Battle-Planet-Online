@@ -266,27 +266,10 @@ export async function listManagedPublicDecks(db: Database): Promise<ManagedDeck[
     data_json: string;
   };
 
-  let entityRows: UserDeckRow[] = [];
-  let entitySchemaAvailable = true;
-  try {
-    const result = await db.prepare(
+  const result = await db.prepare(
       "SELECT users.id, users.display_name, user_data_entities.data_json FROM user_data_entities JOIN users ON users.id = user_data_entities.user_id LEFT JOIN account_bans ON account_bans.user_id = users.id WHERE user_data_entities.entity_type = 'deck' AND user_data_entities.deleted_at IS NULL AND user_data_entities.data_json IS NOT NULL AND account_bans.user_id IS NULL",
     ).all() as { results?: UserDeckRow[] };
-    entityRows = result.results ?? [];
-  } catch (error) {
-    if (
-      !(error instanceof Error) ||
-      !/no such table:\s*user_data_entities/i.test(error.message)
-    ) {
-      throw error;
-    }
-    entitySchemaAvailable = false;
-  }
-
-  const legacyResult = await db.prepare(
-    `SELECT users.id, users.display_name, user_data.data_json FROM user_data JOIN users ON users.id = user_data.user_id LEFT JOIN account_bans ON account_bans.user_id = users.id WHERE account_bans.user_id IS NULL${entitySchemaAvailable ? " AND NOT EXISTS (SELECT 1 FROM user_data_entities WHERE user_data_entities.user_id = users.id)" : ""}`,
-  ).all() as { results?: UserDeckRow[] };
-
+  const entityRows = result.results ?? [];
   const managed: ManagedDeck[] = [];
   const addUserDeck = (row: UserDeckRow, deck: DeckRecord) => {
     if (deck.visibility !== "Public") return;
@@ -302,10 +285,6 @@ export async function listManagedPublicDecks(db: Database): Promise<ManagedDeck[
   for (const row of entityRows) {
     const deck = parseJson<DeckRecord | null>(row.data_json, null);
     if (deck) addUserDeck(row, deck);
-  }
-  for (const row of legacyResult.results ?? []) {
-    const snapshot = parseJson<{ decks?: DeckRecord[] }>(row.data_json, {});
-    for (const deck of snapshot.decks ?? []) addUserDeck(row, deck);
   }
   const overrides = await resourceRows(db, "public-deck");
   for (const row of overrides) {
@@ -334,12 +313,7 @@ export async function listPublicDecks(db: Database) {
 
 async function writeUserDeck(db:Database,userId:string,deckId:string,replacement:DeckRecord, event:AuditEventInput,removeListing=false) {
   type Entity={revision:number;data_json:string|null;deleted_at:string|null};
-  let entity:Entity|null=null;
-  try {
-    entity=await db.prepare("SELECT revision,data_json,deleted_at FROM user_data_entities WHERE user_id=? AND entity_type='deck' AND entity_id=?").bind(userId,deckId).first<Entity>();
-  } catch(error) {
-    if(!(error instanceof Error)||!/no such table:\s*user_data_entities/i.test(error.message))throw error;
-  }
+  const entity=await db.prepare("SELECT revision,data_json,deleted_at FROM user_data_entities WHERE user_id=? AND entity_type='deck' AND entity_id=?").bind(userId,deckId).first<Entity>();
   await ensureAuditSchema(db);
   let update:D1PreparedStatement;
   const now=Date.now();
@@ -348,17 +322,7 @@ async function writeUserDeck(db:Database,userId:string,deckId:string,replacement
     const prior=parseJson<DeckRecord|null>(entity.data_json,null);
     if(prior?.visibility!=="Public")throw new ValidationError("The deck is no longer public.");
     update=db.prepare("UPDATE user_data_entities SET revision = revision + 1, data_json = ?, deleted_at = NULL, updated_at = ? WHERE user_id = ? AND entity_type = 'deck' AND entity_id = ? AND revision = ?").bind(JSON.stringify({...replacement,revision:(prior.revision??0)+1}),now,userId,deckId,entity.revision);
-  }else{
-    const row=await db.prepare("SELECT revision,data_json FROM user_data WHERE user_id=?").bind(userId).first<{revision:number;data_json:string}>();
-    if(!row)throw new ValidationError("The deck owner's account no longer exists.");
-    const snapshot=parseJson<Record<string,unknown>>(row.data_json,{});
-    const decks=Array.isArray(snapshot.decks)?snapshot.decks as DeckRecord[]:[];
-    const prior=decks.find(d=>d.id===deckId&&d.visibility==="Public");
-    if(!prior)throw new ValidationError("The public deck no longer exists.");
-    snapshot.decks=decks.map(d=>d.id===deckId?{...replacement,revision:(prior.revision??0)+1}:d);
-    snapshot.updatedAt=now;
-    update=db.prepare("UPDATE user_data SET revision = revision + 1,data_json=?,updated_at=? WHERE user_id=? AND revision=?").bind(JSON.stringify(snapshot),now,userId,row.revision);
-  }
+  }else throw new ValidationError("The public deck no longer exists.");
   const [result]=await db.batch([update,auditStatement(db,event,true),...(removeListing?[db.prepare("DELETE FROM public_deck_favorites WHERE deck_id=? AND changes()>0").bind(deckId)]:[])]);
   if(!result.meta?.changes)throw new ValidationError("The public deck changed. Reload and try again.");
 }

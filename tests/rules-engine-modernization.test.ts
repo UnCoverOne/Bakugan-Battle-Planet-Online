@@ -18,14 +18,13 @@ import {
 import { captureCoreReturns, pendingCoreReturnsForPlayer } from "../lib/coreReturns";
 import {
   allRuleDefinitions,
-  cardCostBreakdown,
-  ensureRulesState,
-  evaluateBakuganCharacteristics,
   ruleDefinitionForCard,
-  ruleConditionActive,
   UnsupportedCardTextError,
   validateCardAgainstRules,
-} from "../lib/rules";
+} from "../lib/rules/catalogue";
+import { evaluateBakuganCharacteristics, ruleConditionActive } from "../lib/rules/modifiers";
+import { ensureRulesState } from "../lib/rules/state";
+import { cardCostBreakdown } from "../lib/rules/costs";
 import { buildChoiceSchema, buildChoiceSchemaFromSpecs } from "../lib/rules/choices";
 import { canonicalEvoTargetAllowed } from "../lib/rules/identity";
 import { createRuleObject } from "../lib/rules/objects";

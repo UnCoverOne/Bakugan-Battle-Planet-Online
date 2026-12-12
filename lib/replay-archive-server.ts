@@ -15,21 +15,22 @@ import type { ReplayArchive } from "./engine/replay-types";
 import { isCompletedSeriesResult } from "./match-result-navigation";
 import type { MatchResultRecord } from "./persistence";
 import {
+  MATCH_RECORD_RETENTION,
   associateMatchSeatAccount,
-  buildReplayArchiveFromEventStore as buildLegacyReplayArchiveFromEventStore,
+  buildReplayArchiveFromEventStore as recoverReplayFromEventStore,
   ensureReplayArchiveSchema,
   loadRecentReplaySummaries,
-} from "./replay-archive-server-legacy";
+} from "./replay-archive-recovery";
 import {
   buildSegmentedReplayArchiveFromRows,
   type SegmentedReplayCommandRow,
   type SegmentedReplaySnapshotRow,
 } from "./replay-segmented-archive";
 
-export * from "./replay-archive-server-legacy";
+export { buildReplayArchiveFromRows, type ReplayCommandRow } from "./replay-archive-recovery";
 export { associateMatchSeatAccount, ensureReplayArchiveSchema, loadRecentReplaySummaries };
 
-export const MATCH_RECORD_RETENTION = 10;
+export { MATCH_RECORD_RETENTION } from "./replay-archive-recovery";
 export const PENDING_REPLAY_ARCHIVE_KIND = "pending-engine-history" as const;
 
 type SeatAccountRow = { player_id: string; user_id: string };
@@ -279,17 +280,17 @@ export async function buildReplayArchiveFromEventStore(
   const snapshots = snapshotResponse.results ?? [];
   const genesisRow = snapshots[0];
   if (!genesisRow) {
-    return buildLegacyReplayArchiveFromEventStore(database, state, completedAt);
+    return recoverReplayFromEventStore(database, state, completedAt);
   }
 
   let genesis: MatchState;
   try {
     genesis = JSON.parse(genesisRow.state_json) as MatchState;
   } catch {
-    return buildLegacyReplayArchiveFromEventStore(database, state, completedAt);
+    return recoverReplayFromEventStore(database, state, completedAt);
   }
   if (genesis.id !== state.id || genesis.code !== state.code || genesis.version !== genesisRow.version) {
-    return buildLegacyReplayArchiveFromEventStore(database, state, completedAt);
+    return recoverReplayFromEventStore(database, state, completedAt);
   }
 
   const commandResponse = await database.prepare(`SELECT
@@ -320,14 +321,14 @@ export async function buildReplayArchiveFromEventStore(
       genesisRow.created_at,
     );
   } catch (error) {
-    console.error("Segmented replay reconstruction failed; using legacy recovery.", {
+    console.error("Segmented replay reconstruction failed; recovering from the event store.", {
       replayId: state.id,
       matchCode: state.code,
       finalVersion: state.version,
       errorName: error instanceof Error ? error.name : "UnknownError",
       errorMessage: error instanceof Error ? error.message : String(error),
     });
-    return buildLegacyReplayArchiveFromEventStore(database, state, completedAt);
+    return recoverReplayFromEventStore(database, state, completedAt);
   }
 }
 

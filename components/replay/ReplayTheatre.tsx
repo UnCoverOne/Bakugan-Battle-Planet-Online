@@ -20,9 +20,6 @@ import styles from "./ReplayTheatre.module.css";
 const SPEEDS = [0.5, 1, 2, 4] as const;
 const POST_PRESENTATION_RESUME_HOLD_MS = 250;
 
-function legacyLabel(record: MatchResultRecord, index: number) {
-  return record.log?.[index]?.message ?? "Legacy match event";
-}
 
 function replayFrameHoldMs(bundle: ReplayBundle | null, index: number) {
   const frame = bundle?.frames[index];
@@ -88,7 +85,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [presentationEpoch, setPresentationEpoch] = useState(0);
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "legacy" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [debugDownloading, setDebugDownloading] = useState(false);
@@ -141,23 +138,18 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
         setBundle(next);
         setIndex(firstGameplayReplayFrameIndex(next.frames));
         setStatus("ready");
-      } else if (record.log?.length) {
-        setIndex(0);
-        setLogOpen(true);
-        setStatus("legacy");
       } else {
         throw new Error("No playable replay data is attached to this record.");
       }
     }).catch((cause) => {
       if (cancelled) return;
       setError(cause instanceof Error ? cause.message : "Replay could not be loaded.");
-      if(record.log?.length)setLogOpen(true);
-      setStatus(record.log?.length ? "legacy" : "error");
+      setStatus("error");
     });
     return () => { cancelled = true; controller.abort(); };
   }, [loadAttempt, record]);
 
-  const frameCount = status==="ready" ? bundle?.frames.length??0 : status==="legacy" ? record.log?.length??0 : 0;
+  const frameCount = status==="ready" ? bundle?.frames.length??0 : 0;
   const frame = bundle?.frames[Math.min(index, Math.max(0, frameCount - 1))];
   const prepareReplayTest = () => {
     if (!administrator || !authUser || !bundle || !frame) return;
@@ -178,7 +170,6 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
       setTestError(cause instanceof Error ? cause.message : "Replay checkpoint unavailable.");
     }
   };
-  const currentLabel = frame?.label ?? legacyLabel(record, index);
   // Seeking settles presentation immediately. Only sequential autoplay animates.
   const seek = useCallback((next: number) => {
     if(!frameCount)return;
@@ -309,7 +300,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   const debugDownloadAvailable = administrator
     && (record.replayStorage === "server" || record.replayStorage === "local");
 
-  const logEntries=useMemo(()=>!logOpen?[]:status==="legacy"?(record.log??[]).map((entry,index)=>({index,label:entry.message})):(bundle?.frames??[]).map(entry=>({index:entry.index,label:entry.label})),[logOpen,status,record.log,bundle]);
+  const logEntries=useMemo(()=>!logOpen?[]:(bundle?.frames??[]).map(entry=>({index:entry.index,label:entry.label})),[logOpen,bundle]);
   const first=participants.first,second=bundle?participants.second:{name:record.opponent||"Unknown Brawler",score:"—",winner:false};
   const canSeek=frameCount>0;
   const position=Math.min(index,Math.max(0,frameCount-1));
@@ -329,9 +320,9 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
           />
         ) : (
           <div className={styles.stageStatus} data-status={status} role={status==="error"?"alert":"status"}>
-            <LucideIcon name={status==="loading"?"history":status==="legacy"?"scroll-text":"circle-alert"} size={32}/>
-            <strong>{status==="loading"?"Reconstructing battlefield":status==="legacy"?"Event log replay":"Replay could not be displayed"}</strong>
-            {status==="loading"?<p>Preparing the saved match states…</p>:status==="legacy"?<p>{currentLabel}</p>:<><p>{error||"No displayable replay data is available."}</p><button className="bb-button" type="button" onClick={()=>setLoadAttempt(value=>value+1)}>Retry replay</button></>}
+            <LucideIcon name={status==="loading"?"history":"circle-alert"} size={32}/>
+            <strong>{status==="loading"?"Reconstructing battlefield":"Replay could not be displayed"}</strong>
+            {status==="loading"?<p>Preparing the saved match states…</p>:<><p>{error||"No displayable replay data is available."}</p><button className="bb-button" type="button" onClick={()=>setLoadAttempt(value=>value+1)}>Retry replay</button></>}
             {status==="error"&&<button type="button" className="bb-button" onClick={onBack}>Return to Records</button>}
           </div>
         )}
@@ -351,7 +342,6 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
         <div className={styles.logBody}>
           {frame&&<p className={styles.logContext}>Game {frame.state.gameNumber} · Turn {frame.state.turn} · {frame.state.stepLabel}</p>}
           {status==="loading"?<LoadingStatus className={styles.logContext} label="Loading recorded actions…"/>:status==="error"?<p className={styles.logContext}>{error}</p>:null}
-          {status==="legacy"&&<p className={styles.logContext}>Only the historical event log is retained.</p>}
           {logEntries.length>0&&<ol className={styles.events}>
             {logEntries.map(entry=><li key={entry.index}><button ref={entry.index===position?activeLogItem:undefined} type="button" aria-current={entry.index===position?"step":undefined} disabled={!canSeek} onClick={()=>seek(entry.index)}>
               <span>{entry.index+1}</span><span>{entry.label}</span>

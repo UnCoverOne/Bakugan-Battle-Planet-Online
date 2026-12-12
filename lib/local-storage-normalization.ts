@@ -34,8 +34,6 @@ const FALLBACK: UserSnapshot = {
   online: false,
   selectedCore: "",
   logFilter: "all",
-  replay: null,
-  replayIndex: 0,
   playerId: "player",
   collection: {},
 };
@@ -106,10 +104,10 @@ export function normalizeStoredHistory(value: unknown): MatchResultRecord[] {
         : undefined,
       schemaVersion: item.schemaVersion === 3 ? 3 : item.schemaVersion === 2 ? 2 : 1,
       replayId: typeof item.replayId === "string" ? item.replayId.slice(0, 160) : undefined,
-      replayStorage: ["local", "server", "legacy"].includes(String(item.replayStorage))
+      replayStorage: ["local", "server", "unavailable"].includes(String(item.replayStorage))
         ? item.replayStorage as MatchResultRecord["replayStorage"]
-        : log.length ? "legacy" : undefined,
-      replayAvailable: item.replayAvailable === true || log.length > 0,
+        : log.length ? "unavailable" : undefined,
+      replayAvailable: item.replayAvailable === true && (item.replayStorage === "local" || item.replayStorage === "server"),
       ...(log.length ? { log } : {}),
     } as MatchResultRecord];
   }).slice(0, MAX_MATCH_RECORDS);
@@ -139,9 +137,6 @@ export function normalizeStoredMatch(value: unknown): MatchState | null {
   return value as unknown as MatchState;
 }
 
-export function normalizeStoredReplay(value: unknown): MatchResultRecord | null {
-  return normalizeStoredHistory(value == null ? [] : [value])[0] ?? null;
-}
 
 export { normalizeAppSettings as normalizeStoredSettings } from "./settings-preferences";
 

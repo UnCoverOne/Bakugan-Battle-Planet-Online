@@ -101,7 +101,7 @@ test("Home hero and display font use valid binary assets", () => {
   const font = readFileSync("public/fonts/RBNo3.1-BoldItalic.woff2");
   assert.equal(font.toString("ascii",0,4),"wOF2");
   assert.equal(font.readUInt32BE(8),font.length);
-  assert.match(source("components/routes/BlankDashboardScreen.tsx"), /Dragonoid%20Hero%20Art\.webp/);
+  assert.match(source("components/routes/HomeScreen.tsx"), /Dragonoid%20Hero%20Art\.webp/);
 });
 
 test("local compendium controls and section tabs avoid server navigation", () => {
@@ -123,8 +123,8 @@ test("Compendium pathname overrides stale server segments across direct links an
     assert.equal(new URLSearchParams(url.search).get("q"), "Fire & Ice / 水");
     assert.deepEqual([...url.searchParams.keys()], ["q"]);
   }
-  assert.deepEqual(compendiumLocation(null, ["cores"]), { section: "cores", legacyDetail: "" });
-  assert.equal(compendiumLocation("/compendium/cards/ice%20wall").legacyDetail, "ice wall");
+  assert.deepEqual(compendiumLocation(null, ["cores"]), { section: "cores" });
+  assert.equal(compendiumLocation("/compendium").section, "cards");
   assert.doesNotThrow(() => compendiumLocation("/compendium/cards/bad%escape"));
   assert.equal(compendiumSectionHref("cards", ""), "/compendium");
 });
@@ -144,9 +144,11 @@ test("local section transitions retain focus while genuine workspace navigation 
 });
 
 test("mobile scroll treatment avoids fixed background repaints and bottom-bar blurring", () => {
-  const css = source("app/navigation-motion.css");
-  assert.match(css, /background-attachment:\s*scroll/);
-  assert.match(css, /\.mobile-bottom-nav[\s\S]*backdrop-filter:\s*none/);
+  const css = source("app/foundation.css");
+  assert.doesNotMatch(css, /background-attachment:\s*fixed/);
+  const nav = source("components/application/SiteNavigation.module.css");
+  assert.match(nav, /\.mobileNav/);
+  assert.doesNotMatch(nav, /\.mobileNav\s*\{[^}]*backdrop-filter:\s*blur/);
 });
 
 test("builder catalogue search indexes invalidate on updates and gallery uses full scans", () => {

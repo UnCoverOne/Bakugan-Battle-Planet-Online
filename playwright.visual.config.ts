@@ -25,7 +25,7 @@ export default defineConfig({
     ? undefined
     : {
         command: "npm run dev -- --host 127.0.0.1 --port 3000",
-        url: `${baseURL}/dashboard`,
+        url: `${baseURL}/`,
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
       },

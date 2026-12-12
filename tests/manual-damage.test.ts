@@ -14,9 +14,8 @@ import {
 } from "../lib/manualDamage";
 
 type EnergyTrackedPlayer = PlayerState & {
-  tappedEnergyIds?: string[];
-  energyTapTurn?: number;
-};
+  unchargedEnergyIds?: string[];
+  };
 
 function damageCards() {
   const ordinary = CARDS.find((card) => card.type === "Action");
@@ -168,8 +167,7 @@ test("playing a revealed Flip automatically taps its Energy shortfall", () => {
     { ...ordinary, id: "damage-energy-2" },
   ];
   loser.energy = 0;
-  loser.energyTapTurn = 1;
-  loser.tappedEnergyIds = [];
+  loser.unchargedEnergyIds = [];
   const match = createMatch("DMG002", "bo1", [loser, winner]);
   match.turn = 1;
   match.phase = "damage";
@@ -184,7 +182,7 @@ test("playing a revealed Flip automatically taps its Energy shortfall", () => {
   const played = resolveManualDamage(revealed, loser.id, payableFlip.id);
   const updated = played.players[0] as EnergyTrackedPlayer;
   assert.equal(updated.energy, 0);
-  assert.deepEqual(updated.tappedEnergyIds, ["damage-energy-1", "damage-energy-2"]);
+  assert.deepEqual(updated.unchargedEnergyIds, ["damage-energy-1", "damage-energy-2"]);
   assert.equal(played.revealedFlip, undefined);
   assert.ok(played.phase === "damage" || played.phase === "postDamage");
 });

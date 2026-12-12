@@ -8,10 +8,10 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useAppFields } from "../application/AppProvider";
-import { primeMatchStore } from "../game-screen-v2/matchStore";
+import { primeMatchStore } from "../gameplay/matchStore";
 
 const GameplayRuntime = dynamic(
-  () => import("../game-screen-v2/GameplayRuntime").then((module) => module.GameplayRuntime),
+  () => import("../gameplay/GameplayRuntime").then((module) => module.GameplayRuntime),
   { ssr: false, loading: () => <LoadingScreen variant="viewport" label="Loading game…"/> },
 );
 

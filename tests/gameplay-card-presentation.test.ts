@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { gearOffsets } from "../components/game-screen-v2/boardZoneGeometry";
-import { isInspectedDeckPlayCardPlayable } from "../components/game-screen-v2/deckInspectionPresentation";
+import { gearOffsets } from "../components/gameplay/boardZoneGeometry";
+import { isInspectedDeckPlayCardPlayable } from "../components/gameplay/deckInspectionPresentation";
 
 const css = readFileSync(
   new URL("../app/gameplay-presentation.css", import.meta.url),
@@ -10,23 +10,23 @@ const css = readFileSync(
 );
 
 const handCss = readFileSync(
-  new URL("../components/game-screen-v2/CardHandLayer.module.css", import.meta.url),
+  new URL("../components/gameplay/CardHandLayer.module.css", import.meta.url),
   "utf8",
 );
 
-const hand=readFileSync(new URL("../components/game-screen-v2/CardHandLayer.tsx",import.meta.url),"utf8");
-const layerCss=readFileSync(new URL("../components/game-screen-v2/CharacterCardPresentation.module.css",import.meta.url),"utf8");
+const hand=readFileSync(new URL("../components/gameplay/CardHandLayer.tsx",import.meta.url),"utf8");
+const layerCss=readFileSync(new URL("../components/gameplay/CharacterCardPresentation.module.css",import.meta.url),"utf8");
 const gameScreen = readFileSync(
-  new URL("../components/game-screen-v2/GameScreen.tsx", import.meta.url),
+  new URL("../components/gameplay/GameScreen.tsx", import.meta.url),
   "utf8",
 );
 const gameScreenCss = readFileSync(
-  new URL("../components/game-screen-v2/GameScreen.module.css", import.meta.url),
+  new URL("../components/gameplay/GameScreen.module.css", import.meta.url),
   "utf8",
 );
 const bakuGearCss = gameScreenCss.match(/\.bakuGearCard\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
 const heldCoreCss = readFileSync(
-  new URL("../components/game-screen-v2/HeldBakuCoreZone.module.css", import.meta.url),
+  new URL("../components/gameplay/HeldBakuCoreZone.module.css", import.meta.url),
   "utf8",
 );
 const discardOrientationCss = readFileSync(
@@ -34,11 +34,11 @@ const discardOrientationCss = readFileSync(
   "utf8",
 );
 const browserCss = readFileSync(
-  new URL("../components/game-screen-v2/CardZoneBrowser.module.css", import.meta.url),
+  new URL("../components/gameplay/CardZoneBrowser.module.css", import.meta.url),
   "utf8",
 );
 const previewController = readFileSync(
-  new URL("../components/game-screen-v2/cardPreviewController.ts", import.meta.url),
+  new URL("../components/gameplay/cardPreviewController.ts", import.meta.url),
   "utf8",
 );
 const cardArt = readFileSync(

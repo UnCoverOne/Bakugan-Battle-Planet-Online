@@ -41,8 +41,6 @@ const snapshot = (updatedAt: number): UserSnapshot => ({
   online: false,
   selectedCore: "",
   logFilter: "all",
-  replay: null,
-  replayIndex: 0,
   playerId: "player",
 });
 

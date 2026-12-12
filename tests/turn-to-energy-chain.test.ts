@@ -10,7 +10,7 @@ import {
 import { reduceMatch } from "../lib/engine/reducer";
 import type { CommandEnvelope, GameCommand } from "../lib/engine/types";
 import { advanceOpponentAi, opponentAiCanAct } from "../lib/opponentAi";
-import { activeTappedEnergyIds } from "../lib/rules/costs";
+import { activeUnchargedEnergyIds } from "../lib/rules/costs";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { dispatchRulesCommand } from "../lib/rules/runtime";
 import { isRuleObject, normalizeRuleObjects } from "../lib/rules/state";
@@ -46,8 +46,7 @@ function turnToEnergyState(opponentId = "turn-energy-opponent") {
   live.hand = [source];
   live.energyZone = [firstEnergy, secondEnergy];
   live.energy = 0;
-  (live as typeof live & { energyTapTurn?: number; tappedEnergyIds?: string[] }).energyTapTurn = state.turn;
-  (live as typeof live & { energyTapTurn?: number; tappedEnergyIds?: string[] }).tappedEnergyIds = [];
+  (live as typeof live & { unchargedEnergyIds?: string[] }).unchargedEnergyIds = [];
   return { state, playerId: player.id, opponentId: opponent.id, source, firstEnergy, secondEnergy };
 }
 
@@ -65,7 +64,7 @@ function assertResolved(
   assert.equal(after.energyZone.some((card) => card.id === sourceId), true);
   assert.equal(after.energyZone.length, 3);
   assert.deepEqual(
-    new Set(activeTappedEnergyIds(after, resolved.turn)),
+    new Set(activeUnchargedEnergyIds(after)),
     new Set([...paymentIds, sourceId]),
   );
 }

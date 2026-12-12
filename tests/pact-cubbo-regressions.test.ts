@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { decisionFields } from "../components/game-screen-v2/decisionSessionState";
+import { decisionFields } from "../components/gameplay/decisionSessionState";
 import test from "node:test";
 import { CARD_BY_ID, STARTER_DECKS, makePlayer } from "../lib/data";
 import {
@@ -15,7 +15,7 @@ import { createRuleObject } from "../lib/rules/objects";
 import {
   compactMatchHudSlots,
   visibleMatchHudActions,
-} from "../components/game-screen-v2/matchHudState";
+} from "../components/gameplay/matchHudState";
 
 test("Pact of Darkness uses the generic Sacrifice payment route", () => {
   const first = makePlayer("first", "First", STARTER_DECKS[0]);

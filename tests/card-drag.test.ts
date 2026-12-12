@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch,type GameCard,type MatchState} from "../lib/game";
-import {dragThresholdReached,fitDropRect,handDragIdentity,handDragIdentityIsCurrent,handDropActions,handDropTargetAt,sameHandDropAction,type HandDropAction} from "../components/game-screen-v2/cardDragState";
+import {dragThresholdReached,fitDropRect,handDragIdentity,handDragIdentityIsCurrent,handDropActions,handDropTargetAt,sameHandDropAction,type HandDropAction} from "../components/gameplay/cardDragState";
 
 function fixture(){
   const match=createMatch("DRAG","bo1",[makePlayer("local","Dan",STARTER_DECKS[0]),makePlayer("remote","Magnus",STARTER_DECKS[1])]);
@@ -76,7 +76,7 @@ test("threshold distinguishes click, touch and drag; geometry uses actual fitted
   assert.equal(handDropTargetAt(targets,{x:-1,y:200},board),null);
 });
 test("drag is live-only and delegates to established handlers rather than a new engine command",()=>{
-  const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
+  const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
   const layer=read("CardDragInteractionLayer.tsx"),client=read("GameplayClient.tsx"),hand=read("CardHandLayer.tsx");
   assert.match(hand,/dragEnabled = false/);
   assert.match(client,/await playHandCard\(identity.cardId,\{\}\)/);

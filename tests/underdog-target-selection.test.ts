@@ -191,11 +191,11 @@ test("printed permanent-card restrictions are enforced before Batch entry", () =
 
 test("click targeting is wired to Batch, Hero, Evo, Energy, Bakugan, and BakuCore entities", async () => {
   const [state,layer,screen,batch,css] = await Promise.all([
-    read("components/game-screen-v2/targetingState.ts"),
-    read("components/game-screen-v2/TargetingLayer.tsx"),
-    read("components/game-screen-v2/GameScreen.tsx"),
-    read("components/game-screen-v2/BatchPresentation.tsx"),
-    read("components/game-screen-v2/TargetingLayer.module.css"),
+    read("components/gameplay/targetingState.ts"),
+    read("components/gameplay/TargetingLayer.tsx"),
+    read("components/gameplay/GameScreen.tsx"),
+    read("components/gameplay/BatchPresentation.tsx"),
+    read("components/gameplay/TargetingLayer.module.css"),
   ]);
   for(const kind of ["batch-object","hero","evo","energy","bakugan","core"])assert.ok(state.includes('"'+kind+'"'));
   assert.match(layer,/data-target-valid/);
@@ -328,8 +328,8 @@ test("target grammar covers faction Bakugan, Ventus Trap's two targets, and visi
 });
 
 test("target-click state updates are functional and generic card targets use visible entities", async () => {
-  const choice = await read("components/game-screen-v2/DecisionSessionLayer.tsx");
-  const state = await read("components/game-screen-v2/targetingState.ts");
+  const choice = await read("components/gameplay/DecisionSessionLayer.tsx");
+  const state = await read("components/gameplay/targetingState.ts");
   assert.match(choice, /setAnswers\(old=>toggleChoice\(old,field,id\)\)/);
   assert.match(state, /field\.kind==="card"/);
   assert.match(state, /data-evo-card-id/);

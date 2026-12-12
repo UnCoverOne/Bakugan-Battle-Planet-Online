@@ -140,7 +140,7 @@ test("Durable Object alarms resolve deadlines and abandonment without client hea
   assert.equal(nextMatchAlarmAt(match, 500), 1_500, "alarms keep Cloudflare's one-second minimum scheduling margin");
 
   const worker = rootFile("worker/index.ts");
-  const store = rootFile("components/game-screen-v2/matchStore.ts");
+  const store = rootFile("components/gameplay/matchStore.ts");
   assert.match(worker, /async alarm\(\)/);
   assert.match(worker, /runCommand\(snapshot, "system", \{ type: "RESOLVE_DEADLINE"/);
   assert.match(worker, /type: "CONCEDE", reason: "disconnect"/);

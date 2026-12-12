@@ -19,7 +19,7 @@ import { bestAiRerollOpportunity, bestAiRollTarget, type AiRollForecast } from "
 import { playCardWithAutoEnergy } from "./cardPayment";
 import { drawPendingCard, playerCanResolvePendingDraw } from "./drawQueue";
 import { evaluateBakuganCharacteristics } from "./rules/modifiers";
-import { activeTappedEnergyIds } from "./rules/costs";
+import { activeUnchargedEnergyIds } from "./rules/costs";
 import {
   advanceOpponentAi as advanceBaseOpponentAi,
   chooseOpponentAiCommand as chooseBaseOpponentAiCommand,
@@ -567,7 +567,7 @@ function independentActionValue(
   if (action.kind === "search") return player.deckCards.length ? 3 : 0;
   if (action.kind === "reveal") return player.deckCards.length ? 0.8 : 0;
   if (action.kind === "recharge-energy") {
-    const uncharged = activeTappedEnergyIds(player, match.turn).length;
+    const uncharged = activeUnchargedEnergyIds(player).length;
     const amount = action.amount === "all" ? uncharged : Math.min(uncharged, numeric(action.amount));
     return amount * 1.6;
   }
@@ -962,13 +962,9 @@ type TemporaryPowerCandidate = {
 };
 
 function currentEnergyCapacity(match: MatchState, playerId: string) {
-  const player = playerById(match, playerId) as (ReturnType<typeof playerById> & {
-    tappedEnergyIds?: string[];
-    energyTapTurn?: number;
-  });
+  const player = playerById(match, playerId);
   if (!player) return 0;
-  if (player.energyTapTurn !== match.turn) return player.energyZone.length;
-  const tapped = new Set(player.tappedEnergyIds ?? []);
+  const tapped = new Set(activeUnchargedEnergyIds(player));
   const untapped = player.energyZone.filter((card) => !tapped.has(card.id)).length;
   return Math.max(0, Math.floor(player.energy)) + untapped;
 }

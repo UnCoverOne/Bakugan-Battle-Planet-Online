@@ -10,7 +10,7 @@ function firstLayer(css: string, selector: string) {
 }
 
 test("Brawl Scoreboard is above the persistent HUD; rolling is confined to the board",()=>{
- const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
+ const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
  assert.ok(firstLayer(read("PersistentGameplayHud.module.css"),".layout")<firstLayer(read("BrawlScoreboard.module.css"),".dock"));
  assert.match(read("RollResultLayer.module.css"),/\.overlay\{position:absolute;inset:0;z-index:\d+;pointer-events:none/);
  assert.match(read("BakuCoreLayer.tsx"),/<RollResultLayer/);
@@ -18,7 +18,7 @@ test("Brawl Scoreboard is above the persistent HUD; rolling is confined to the b
 });
 
 test("mobile placement expands the actual matrix and constrains physical inventory tokens",()=>{
-  const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
+  const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
   const rail=read("CorePlacementRail.tsx"),css=read("CorePlacementRail.module.css"),board=read("GameScreen.module.css"),matrix=read("HideMatrix.module.css");
   assert.match(rail,/<BakuCoreArt/);
   assert.match(css,/\.slot\{width:clamp\(44px,7vw,68px\)/);

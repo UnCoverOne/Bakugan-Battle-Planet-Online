@@ -41,6 +41,6 @@ export function validateUserSnapshot(value: unknown) {
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) throw new Error(`History record ${index + 1} is invalid.`);
     const record = candidate as Record<string, unknown>;
     if (typeof record.id !== "string" || typeof record.at !== "string" || !Number.isFinite(Date.parse(record.at))) throw new Error(`History record ${index + 1} has an invalid ID or timestamp.`);
-    if (!Array.isArray(record.log) || record.log.length > 10_000) throw new Error(`History record ${index + 1} has an invalid event log.`);
+    if (record.log != null && (!Array.isArray(record.log) || record.log.length > 10_000)) throw new Error(`History record ${index + 1} has an invalid event log.`);
   }
 }

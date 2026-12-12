@@ -12,10 +12,10 @@ import {
 import {
   orientMatrixPoint,
   playerUsesOppositeMatrixPerspective,
-} from "../components/game-screen-v2/matrixPerspectiveState";
+} from "../components/gameplay/matrixPerspectiveState";
 
-const rollLayer = readFileSync(new URL("../components/game-screen-v2/BakuCoreLayer.tsx", import.meta.url), "utf8");
-const rollStyles = readFileSync(new URL("../components/game-screen-v2/BakuCoreLayer.module.css", import.meta.url), "utf8");
+const rollLayer = readFileSync(new URL("../components/gameplay/BakuCoreLayer.tsx", import.meta.url), "utf8");
+const rollStyles = readFileSync(new URL("../components/gameplay/BakuCoreLayer.module.css", import.meta.url), "utf8");
 
 function cell(q: number, r: number) {
   const found = HEX_CELLS.find((candidate) => candidate.q === q && candidate.r === r);

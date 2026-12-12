@@ -45,9 +45,8 @@ export function projectMatchForPlayer(state: MatchState, playerId: string, now =
   for(const player of projected.players){
     if(player.id===playerId)continue;
     const source=state.players.find(candidate=>candidate.id===player.id);if(!source)continue;
-    const uncharged=new Set(activeUnchargedEnergyIds(source,state.turn));
+    const uncharged=new Set(activeUnchargedEnergyIds(source));
     player.unchargedEnergyIds=player.energyZone.flatMap((card,index)=>source.energyZone[index]&&uncharged.has(source.energyZone[index].id)?[card.id]:[]);
-    if(player.tappedEnergyIds)player.tappedEnergyIds=[...player.unchargedEnergyIds];
     if(player.energyRechargeLocks)player.energyRechargeLocks=Object.fromEntries(player.energyZone.flatMap((card,index)=>{const original=source.energyZone[index],lock=original?source.energyRechargeLocks?.[original.id]:undefined;return lock===undefined?[]:[[card.id,lock]];}));
   }
   return projected;

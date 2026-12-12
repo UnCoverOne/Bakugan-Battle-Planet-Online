@@ -128,10 +128,7 @@ test("separate copies of the same BakuCore catalogue entry can both be placed", 
   const normalizedModern = normalizeMatchState(modern);
   assert.equal(normalizedModern.placements[0].core.id, copies[1].id);
 
-  const legacy = createMatch("LEGACY", "bo1", [player, opponent]);
-  legacy.players[0].cores = copies.map((core) => ({ ...core, id: core.catalogId!, catalogId: undefined }));
-  const upgraded = normalizeMatchState(legacy);
-  assert.equal(new Set(upgraded.players[0].cores.map((core) => core.id)).size, 2);
+  assert.equal(normalizedModern.placements[0].core, normalizedModern.players[0].cores.find(core => core.id === copies[1].id));
 });
 
 test("the full turn enters Draw/Energize, Selection, pre-roll priority, target and Power", () => {
@@ -207,6 +204,8 @@ test("Baku-Gear count scaling and full-name BakuCore attachments are typed", () 
   const player = state.players.find((candidate) => candidate.id === actor)!;
   const target = player.bakugan.find((candidate) => candidate.id === state.selected[actor])!;
   target.open = true;
+  // Gear scaling requires a successful roll. A closed miss always scores zero.
+  state.rolls[actor].result = "intended-core";
   target.bakuGear = [
     { ...CARDS.find((card) => card.catalogId === "av-87")!, id: "gear-one" },
     { ...CARDS.find((card) => card.catalogId === "av-88")!, id: "gear-two" },
@@ -467,16 +466,15 @@ test("the End Phase exposes Play, Charge, and Reset before hand limits and the n
   const loser = state.players[1]; loser.deckCards = loser.deckCards.filter((card) => card.type !== "Flip"); loser.deck = loser.deckCards.length; state = settleDamage(passWindow(state));
   if (state.phase === "postDamage") state = passWindow(state); assert.equal(state.phase,"endPlay"); const currentWinner=state.players.find((player)=>player.id===winner.id)!; currentWinner.hand.push(...currentWinner.deckCards.splice(0, Math.max(0, 9-currentWinner.hand.length))); currentWinner.deck=currentWinner.deckCards.length;
   for (const player of state.players) {
-    const tracked = player as typeof player & { tappedEnergyIds?: string[]; energyTapTurn?: number };
-    tracked.energyTapTurn = state.turn;
-    tracked.tappedEnergyIds = player.energyZone.map((card) => card.id);
+    const tracked = player as typeof player & { unchargedEnergyIds?: string[]; energyTapTurn?: number };
+    tracked.unchargedEnergyIds = player.energyZone.map((card) => card.id);
     player.energy = 0;
   }
   state = passWindow(state);
   assert.equal(state.phase, "charge");
   assert.equal(state.powerBoost[attacking.id], 9999, "Charge must not perform Reset cleanup.");
   assert.ok(state.players.every((player) => player.energy === 0));
-  assert.ok(state.players.every((player) => ((player as typeof player & { tappedEnergyIds?: string[] }).tappedEnergyIds ?? []).length === 0));
+  assert.ok(state.players.every((player) => ((player as typeof player & { unchargedEnergyIds?: string[] }).unchargedEnergyIds ?? []).length === 0));
   state = nextTurn(state);
   assert.equal(state.phase, "reset");
   assert.deepEqual(state.powerBoost, {});

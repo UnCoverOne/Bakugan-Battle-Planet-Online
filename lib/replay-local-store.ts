@@ -2,8 +2,9 @@ import type { MatchState } from "./game";
 import type { ReplayArchive } from "./engine/replay-types";
 import {
   compileLocalReplayHistory,
+  isLocalEngineHistoryDraft,
   createLocalEngineHistoryDraft,
-  type StoredLocalReplayJournal,
+  type LocalEngineHistoryDraft,
 } from "./local-replay-history";
 import { MAX_MATCH_RECORDS } from "./persistence";
 import {
@@ -51,12 +52,13 @@ export async function loadLocalReplay(replayId: string, ownerId?: string): Promi
   }
 }
 
-export async function loadLocalReplayHistory(replayId: string): Promise<StoredLocalReplayJournal | null> {
+export async function loadLocalReplayHistory(replayId: string): Promise<LocalEngineHistoryDraft | null> {
   const database = await openReplayDatabase();
   try {
-    return await indexedDbRequest(
+    const value = await indexedDbRequest(
       database.transaction(REPLAY_JOURNAL_STORE).objectStore(REPLAY_JOURNAL_STORE).get(replayId),
-    ) as StoredLocalReplayJournal | undefined ?? null;
+    );
+    return isLocalEngineHistoryDraft(value) ? value : null;
   } finally {
     database.close();
   }
@@ -67,7 +69,7 @@ async function pruneLocalReplayHistories(ownerId: string) {
   try {
     const values = await indexedDbRequest(
       database.transaction(REPLAY_JOURNAL_STORE).objectStore(REPLAY_JOURNAL_STORE).getAll(),
-    ) as StoredLocalReplayJournal[];
+    ) as LocalEngineHistoryDraft[];
     const excess = values
       .filter((draft) => draft.ownerId === ownerId && Boolean(draft.completedAt))
       .sort((left, right) => right.updatedAt - left.updatedAt)
@@ -93,8 +95,8 @@ export async function sealLocalReplayHistory(
   try {
     const current = await indexedDbRequest(
       database.transaction(REPLAY_JOURNAL_STORE).objectStore(REPLAY_JOURNAL_STORE).get(replayId),
-    ) as StoredLocalReplayJournal | undefined;
-    const draft = current ?? createLocalEngineHistoryDraft(state, ownerId, completedAt);
+    ) as LocalEngineHistoryDraft | undefined;
+    const draft = isLocalEngineHistoryDraft(current) ? current : createLocalEngineHistoryDraft(state, ownerId, completedAt);
     draft.ownerId = ownerId;
     draft.updatedAt = Date.now();
     draft.finalState = structuredClone(state);
@@ -177,8 +179,8 @@ export async function inspectLocalReplayRetention(replayIds:readonly string[]){
       try{
         const archiveKey=await indexedDbRequest(database.transaction(REPLAY_ARCHIVE_STORE).objectStore(REPLAY_ARCHIVE_STORE).getKey(id));
         if(archiveKey!==undefined)return [id,true] as const;
-        const history=await indexedDbRequest(database.transaction(REPLAY_JOURNAL_STORE).objectStore(REPLAY_JOURNAL_STORE).get(id)) as StoredLocalReplayJournal|undefined;
-        return [id,Boolean(history?.completedAt&&history.finalState)] as const;
+        const history=await indexedDbRequest(database.transaction(REPLAY_JOURNAL_STORE).objectStore(REPLAY_JOURNAL_STORE).get(id)) as LocalEngineHistoryDraft|undefined;
+        return [id,Boolean(isLocalEngineHistoryDraft(history)&&history.completedAt&&history.finalState)] as const;
       }catch{return [id,null] as const;}
     }));
     return new Map<string,boolean|null>(results);

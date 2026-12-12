@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BOARD_ZONE, boardStackPositions, gearOffsets, deckOffsets } from "../components/game-screen-v2/boardZoneGeometry";
+import { BOARD_ZONE, boardStackPositions, gearOffsets, deckOffsets } from "../components/gameplay/boardZoneGeometry";
 test("approved zone proportions",()=>{
  assert.equal(BOARD_ZONE.wide,2+BOARD_ZONE.gap);
  assert.equal(BOARD_ZONE.artworkWidth*1.4,BOARD_ZONE.artworkHeight);

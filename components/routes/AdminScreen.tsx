@@ -31,7 +31,6 @@ import { markAccountResetReload, removeAccountCache } from "../../lib/account-sy
 import { completedMatchKey } from "../../lib/match-result-navigation";
 
 type AdminTab = "inbox"|"decks"|"ranked"|"brawlers"|"music"|"testing"|"audit";
-const legacy:Record<string,AdminTab>={feedback:"inbox",ai:"decks",offline:"decks",users:"brawlers"};
 const destinations: {id:AdminTab;label:string;icon:LucideIconName}[]=[
   {id:"inbox",label:"Inbox",icon:"inbox"},{id:"decks",label:"Decks",icon:"layers"},{id:"ranked",label:"Ranked",icon:"trophy"},{id:"brawlers",label:"Brawlers",icon:"users"},{id:"music",label:"Music",icon:"play"},{id:"testing",label:"Testing",icon:"gamepad-2"},{id:"audit",label:"Audit",icon:"history"},
 ];
@@ -92,14 +91,10 @@ export function AdminScreen() {
   const router=useRouter();
   const {authUser,authChecking}=useAppFields(["authUser","authChecking"]);
   const requested=searchParams.get("tab");
-  const tab=destinations.some(item=>item.id===requested)?requested as AdminTab:legacy[requested??""]??"inbox";
+  const tab=destinations.some(item=>item.id===requested)?requested as AdminTab:"inbox";
   useEffect(()=>{
     if(authChecking||!authUser?.roles?.includes("administrator"))return;
     if(!requested){try{const last=sessionStorage.getItem("bbp-admin-tab-v1");if(destinations.some(d=>d.id===last))router.replace("/admin?tab="+last);}catch{}}
-    else if(requested==="cards"){router.replace("/compendium");}
-    else if(requested==="patches"){router.replace("/updates");}
-    else if(requested==="achievements"||requested==="rewards"){router.replace("/profile/achievements");}
-    else if(legacy[requested])router.replace("/admin?tab="+legacy[requested]+(requested==="ai"?"&kind=ai":""));
     else if(destinations.some(d=>d.id===requested)){try{sessionStorage.setItem("bbp-admin-tab-v1",requested);}catch{}}
   },[requested,router,authUser,authChecking]);
   if(authChecking)return <LoadingScreen label="Loading Control Center…"/>;
@@ -249,8 +244,6 @@ function UserManagement() {
             if (body.scope === "all" || completedMatchKey(savedMatch)) {
               localStorage.removeItem("bbp-active-match-v1");
             }
-            sessionStorage.removeItem("bbp-open-replay-v1");
-            localStorage.removeItem("bbp-open-replay-v1");
           }
         } catch {}
         window.location.reload();

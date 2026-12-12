@@ -14,7 +14,7 @@ import {
   heldCorePlacements,
   heroCardLayout,
   hideMatrixPlacements,
-} from "../components/game-screen-v2/gameScreenState";
+} from "../components/gameplay/gameScreenState";
 import {
   boundedHandFanGeometry,
   handCardLayout,
@@ -25,14 +25,14 @@ import {
   opponentHandCardIsRevealed,
   opponentHandCards,
   playerHandCards,
-} from "../components/game-screen-v2/cardHandState";
+} from "../components/gameplay/cardHandState";
 import {
   cardPreviewKind,
   cardPreviewZoneAllowed,
-} from "../components/game-screen-v2/cardPreviewState";
-import {cardMovements} from "../components/game-screen-v2/animation/events/cardMovement";
+} from "../components/gameplay/cardPreviewState";
+import {cardMovements} from "../components/gameplay/animation/events/cardMovement";
 import { beginCardPayment } from "../lib/rules/costs";
-import { cardPlayDispatchAction } from "../components/game-screen-v2/matchHudState";
+import { cardPlayDispatchAction } from "../components/gameplay/matchHudState";
 
 test("cards with staged play decisions use prepare-play even when earlier choices are already selected", () => {
   const player = makePlayer("player-a", "Dan", STARTER_DECKS[0]);
@@ -287,7 +287,7 @@ test("tapping a face-down Energy card generates exactly one available Energy", (
   const tapped = tapEnergyCard(match, player.id, energyCard.id);
   const after = energyZoneViews(tapped, player.id).player;
   assert.equal(after.availableEnergy, 1);
-  assert.deepEqual(after.tappedEnergyIds, [energyCard.id]);
+  assert.deepEqual(after.unchargedEnergyIds, [energyCard.id]);
   assert.equal(energyCardCanTap(tapped, player.id, energyCard.id), false);
   assert.match(tapped.log.at(-1)?.message ?? "", /uncharged an Energy card/);
   assert.throws(

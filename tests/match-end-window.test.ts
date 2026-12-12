@@ -33,24 +33,24 @@ test("only a matching verified completed series is retained after lobby settleme
 });
 const read=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("close changes presentation only; explicit proceed owns acknowledgement and navigation",()=>{
- const coordinator=read("components/game-screen-v2/MatchStateCoordinator.tsx");
+ const coordinator=read("components/gameplay/MatchStateCoordinator.tsx");
  assert.match(coordinator,/onClose=\{\(\)=>\{if\(!inFlight.current\)setDismissed\(key\)/);
  assert.match(coordinator,/const proceed=async/);
  assert.match(coordinator,/inFlight.current=key/);
  assert.match(coordinator,/await nextSeriesGame\(\)/);
  assert.match(coordinator,/finalizeTrainingResult/);
  assert.match(coordinator,/finalizeCompletedMatchExit\(\)/);
- const view=read("components/game-screen-v2/MatchEndWindow.tsx");
+ const view=read("components/gameplay/MatchEndWindow.tsx");
  assert.match(view,/showModal\(\)/);assert.match(view,/View Match Result/);
  assert.doesNotMatch(view,/ranked|progression|Match Record|Inspect Battlefield|Close this window/);
- assert.match(read("components/game-screen-v2/MatchHudLayer.tsx"),/label: "View Result"/);
+ assert.match(read("components/gameplay/MatchHudLayer.tsx"),/label: "View Result"/);
  assert.match(read("components/application/LobbySessionProvider.jsx"),/!retainFinal&&ended/);
  assert.match(read("components/routes/PersistentPlayRoutes.jsx"),/const retainFinal=completed&&!seriesId/);
  assert.match(read("components/routes/PersistentPlayRoutes.jsx"),/if\(!claimed&&!retainFinal\)/);
  assert.match(read("components/application/AppShell.jsx"),/pathname==="\/play\/match"&&accountPrompt==="match-complete"/);
 });
 test("match end integrations parse",()=>{
- for(const path of ["components/game-screen-v2/MatchEndWindow.tsx","components/game-screen-v2/MatchStateCoordinator.tsx","components/game-screen-v2/GameplayRuntime.tsx","components/game-screen-v2/GameplayClient.tsx","components/routes/PersistentPlayRoutes.jsx","components/application/LobbySessionProvider.jsx","components/game-screen-v2/MatchHudLayer.tsx"]){
+ for(const path of ["components/gameplay/MatchEndWindow.tsx","components/gameplay/MatchStateCoordinator.tsx","components/gameplay/GameplayRuntime.tsx","components/gameplay/GameplayClient.tsx","components/routes/PersistentPlayRoutes.jsx","components/application/LobbySessionProvider.jsx","components/gameplay/MatchHudLayer.tsx"]){
  const result=ts.transpileModule(read(path),{fileName:path,reportDiagnostics:true,compilerOptions:{jsx:ts.JsxEmit.Preserve,target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext,allowJs:true}});
  assert.deepEqual((result.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>ts.flattenDiagnosticMessageText(d.messageText,"\n")),[],path);
  }

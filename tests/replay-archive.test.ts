@@ -11,7 +11,6 @@ import {
   expandReplayCommand,
   createReplayRecording,
   expandReplayGenesis,
-  legacyReplayStateHash,
   replayStateHash,
 } from "../lib/engine/replay-codec";
 import { buildProjectedReplayBundle, buildReplayFrames, decodeReplayTransport, encodeReplayTransport } from "../lib/engine/replay-playback";
@@ -178,7 +177,7 @@ test("legacy deltas retain their exact position between reducer commands", () =>
   assert.equal(playback.frames.at(-1)?.state.stepLabel, "Joined and configured");
 });
 
-test("archives created with the pre-settlement hash remain playable", () => {
+test("replay integrity requires the current state hash", () => {
   const first = makePlayer("legacy-hash-a", "Alpha", STARTER_DECKS[0]);
   const second = makePlayer("legacy-hash-b", "Beta", STARTER_DECKS[1]);
   const state = initializeMatch("HASH01", "bo3", [first, second], {
@@ -192,8 +191,9 @@ test("archives created with the pre-settlement hash remain playable", () => {
   };
   state.ranked = { stage: "complete", settlement: { transfer: 12 } };
   const archive = archiveReplayRecording(createReplayRecording(state), state, 1_900_000_001_000);
-  archive.finalStateHash = legacyReplayStateHash(state);
   assert.equal(buildReplayFrames(archive).frames.length, 1);
+  archive.finalStateHash = "invalid";
+  assert.throws(() => buildReplayFrames(archive), /integrity check failed/);
 });
 
 

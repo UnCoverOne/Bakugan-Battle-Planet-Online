@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
-import {COIN_FACES, COIN_FLIP_ANIMATION_MS, coinFlipDuration, coinFlipPose, liveCoinElapsed, openingCoinAssignments} from "../components/game-screen-v2/coinFlipPresentationState";
-import {FOCUS_OPACITY, FOCUS_FADE_IN_MS, FOCUS_FADE_OUT_MS, GameplayFocusLeases} from "../components/game-screen-v2/gameplayFocusState";
-import {AnimationScheduler} from "../components/game-screen-v2/animation/core/scheduler";
+import {COIN_FACES, COIN_FLIP_ANIMATION_MS, coinFlipDuration, coinFlipPose, liveCoinElapsed, openingCoinAssignments} from "../components/gameplay/coinFlipPresentationState";
+import {FOCUS_OPACITY, FOCUS_FADE_IN_MS, FOCUS_FADE_OUT_MS, GameplayFocusLeases} from "../components/gameplay/gameplayFocusState";
+import {AnimationScheduler} from "../components/gameplay/animation/core/scheduler";
 
 test("one coin lands on the authoritative symbol, with a settled reduced-motion pose", () => {
   assert.equal(COIN_FACES.heads.symbol, "B-Power");
@@ -63,11 +63,11 @@ test("coin toss and hold use logical elapsed time across replay pause and rate c
   assert.equal(settled,1);
 });
 test("visual focus is scoped and pointer-through; replay never submits live acknowledgements", () => {
-  const focus=readFileSync("components/game-screen-v2/GameplayFocusLayer.tsx","utf8");
-  const css=readFileSync("components/game-screen-v2/GameplayFocusLayer.module.css","utf8");
-  const coin=readFileSync("components/game-screen-v2/CoinFlipLayer.tsx","utf8");
-  const coinCss=readFileSync("components/game-screen-v2/CoinFlipLayer.module.css","utf8");
-  const screen=readFileSync("components/game-screen-v2/GameScreen.tsx","utf8");
+  const focus=readFileSync("components/gameplay/GameplayFocusLayer.tsx","utf8");
+  const css=readFileSync("components/gameplay/GameplayFocusLayer.module.css","utf8");
+  const coin=readFileSync("components/gameplay/CoinFlipLayer.tsx","utf8");
+  const coinCss=readFileSync("components/gameplay/CoinFlipLayer.module.css","utf8");
+  const screen=readFileSync("components/gameplay/GameScreen.tsx","utf8");
   const replay=readFileSync("components/replay/ReplayBattlefield.tsx","utf8");
   const theatre=readFileSync("components/replay/ReplayTheatre.tsx","utf8");
   assert.doesNotMatch(focus,/showModal|aria-modal|<dialog/);

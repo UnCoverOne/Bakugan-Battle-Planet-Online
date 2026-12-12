@@ -5,9 +5,9 @@ import test from "node:test";
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("OPEN is a real Character status overlay above single and stacked Evos", () => {
-  const presentation = read("components/game-screen-v2/GameScreen.tsx");
-  const presentationCss = read("components/game-screen-v2/CharacterCardPresentation.module.css");
-  const selectionCss = read("components/game-screen-v2/SelectionInteractionLayer.module.css");
+  const presentation = read("components/gameplay/GameScreen.tsx");
+  const presentationCss = read("components/gameplay/CharacterCardPresentation.module.css");
+  const selectionCss = read("components/gameplay/SelectionInteractionLayer.module.css");
   const globalPresentationCss = read("app/gameplay-presentation.css");
   const gameplayUiCss = read("app/gameplay-presentation.css");
 

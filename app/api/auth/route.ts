@@ -7,7 +7,8 @@ import {
   publicUser, revokeSession, validateAccountInput, verifyPassword,
 } from "../../../lib/account-server";
 import { normalizeRecoveryCode } from "../../../lib/recovery-code";
-import { ensureAccountDataSchema } from "../../../lib/account-data-server";
+import type { UserSnapshot } from "../../../lib/persistence";
+import { initialAccountStatements, ensureAccountDataSchema } from "../../../lib/account-data-server";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
 import {
   AuthenticationError,
@@ -149,11 +150,11 @@ export async function POST(request: Request) {
       const recovery = recoveryCode ? await createPasswordRecord(recoveryCode) : null;
       const id = crypto.randomUUID();
       const now = Date.now();
+      await ensureAccountDataSchema(db);
       await db.batch([
         db.prepare("INSERT INTO users (id, email, password_hash, password_salt, password_iterations, recovery_code_hash, recovery_code_salt, recovery_code_iterations, display_name, faction, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
           .bind(id, email, password.hash, password.salt, password.iterations, recovery?.hash ?? null, recovery?.salt ?? null, recovery?.iterations ?? null, displayName, faction, now, now),
-        db.prepare("INSERT INTO user_data (user_id, revision, data_json, updated_at) VALUES (?, 1, ?, ?)")
-          .bind(id, JSON.stringify(initialData), now),
+        ...initialAccountStatements(db, id, initialData as unknown as UserSnapshot),
       ]);
       const user = { id, email, displayName, faction, createdAt: now };
       return json({ user: { ...user, roles: await getAccountRoles(db, user) }, revision: 1, correlationId }, 201, await createSession(request, id));

@@ -4,11 +4,11 @@ import {readFileSync,existsSync} from "node:fs";
 import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {CENTER_CELL,HEX_CELLS,beginCorePlacement,cloneMatch,createMatch,legalPlacementCells,placeCore,redactForPlayer,setReady,type MatchState} from "../lib/game";
 import {captureCoreReturns,legalCoreReturnCells,pendingCoreReturnsForPlayer,placeCoreOrReturnCore} from "../lib/coreReturns";
-import {placementView,placementSlots,placementRemaining,placementCanSubmit,placementPrompt,placementSnapshotIsAdjacent} from "../components/game-screen-v2/corePlacementState";
-import {CORE_PLACEMENT_CAMERA,placementCameraScale,placementCameraBounds,placementCellAtPoint} from "../components/game-screen-v2/corePlacementLayout";
-import {cellPosition,hexVertices,matrixDisplayPoint} from "../components/game-screen-v2/hideMatrixGeometry";
-import {CORE_BACK_ART,corePlacementMovements} from "../components/game-screen-v2/corePlacementMovements";
-import {AnimationScheduler} from "../components/game-screen-v2/animation/core/scheduler";
+import {placementView,placementSlots,placementRemaining,placementCanSubmit,placementPrompt,placementSnapshotIsAdjacent} from "../components/gameplay/corePlacementState";
+import {CORE_PLACEMENT_CAMERA,placementCameraScale,placementCameraBounds,placementCellAtPoint} from "../components/gameplay/corePlacementLayout";
+import {cellPosition,hexVertices,matrixDisplayPoint} from "../components/gameplay/hideMatrixGeometry";
+import {CORE_BACK_ART,corePlacementMovements} from "../components/gameplay/corePlacementMovements";
+import {AnimationScheduler} from "../components/gameplay/animation/core/scheduler";
 
 const setup=()=>{
   const a=makePlayer("a","Dan",STARTER_DECKS[0]),b=makePlayer("b","Magnus",STARTER_DECKS[1]);
@@ -153,9 +153,9 @@ test("placement movement resources coexist with other physical and progression a
 });
 
 test("one board owns placement interactions and obsolete full-screen files are retired",()=>{
-  const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
+  const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
   for(const path of ["CorePlacementLayer.tsx","CorePlacementLayer.module.css","CoreReturnPlacementLayer.tsx","CorePlacementMatrix.tsx","MatrixPlacementCell.tsx"]){
-    assert.equal(existsSync(new URL("../components/game-screen-v2/"+path,import.meta.url)),false,path);
+    assert.equal(existsSync(new URL("../components/gameplay/"+path,import.meta.url)),false,path);
   }
   const client=read("GameplayClient.tsx"),layer=read("BakuCoreLayer.tsx"),rail=read("CorePlacementRail.tsx"),controller=read("useCorePlacement.ts"),camera=read("CorePlacementCamera.tsx"),motion=read("CorePlacementMotion.tsx");
   assert.equal((client.match(/<GameScreen\b/g)??[]).length,1);

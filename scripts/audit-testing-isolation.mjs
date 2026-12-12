@@ -20,18 +20,7 @@ for (const file of workspace) {
   }
 }
 
-function verifyRedirect(file, destination) {
-  const [dependency, handler, ...extra] = parse(file).statements;
-  const [statement, ...rest] = handler?.body?.statements ?? [];
-  const call = statement?.expression;
-  if (dependency?.moduleSpecifier?.text !== "next/navigation" || extra.length || rest.length ||
-      !call || !ts.isCallExpression(call) || call.expression.getText() !== "redirect" ||
-      call.arguments.length !== 1 || call.arguments[0].text !== destination) {
-    errors.push(file + ": retired route must contain only its compatibility redirect.");
-  }
-}
-verifyRedirect("app/game-screen-lab/page.tsx", "/admin?tab=testing");
-verifyRedirect("app/game-screen-lab/card/page.tsx", "/admin/testing");
+if (existsSync("app/game-screen-lab")) errors.push("Retired lab route restored.");
 for (const file of workingTree("app", "components", "lib")) {
   if (/CardTestHandoff/.test(file) || /bbp-card-test-handoff-v1|["'`]\/game-screen-lab/.test(read(file))) {
     errors.push(file + ": retired lab or handoff reference.");
@@ -40,9 +29,9 @@ for (const file of workingTree("app", "components", "lib")) {
 
 const sharedPresentation = [
   "components/replay/ReplayBattlefield.tsx",
-  "components/game-screen-v2/animation/GameplayAnimationProvider.tsx",
+  "components/gameplay/animation/GameplayAnimationProvider.tsx",
   ...["BakuCorePresentation", "AlternateWinPresentationLayer", "BrawlExperienceLayer", "PhaseTransitionLayer"]
-    .map(name => "components/game-screen-v2/" + name + ".tsx"),
+    .map(name => "components/gameplay/" + name + ".tsx"),
 ];
 for (const file of sharedPresentation) {
   if (/\b(?:matchStore|useMatchSelector|readMatchStore|localStorage|sessionStorage|writeCoordinatedMatch)\b/.test(read(file))) {

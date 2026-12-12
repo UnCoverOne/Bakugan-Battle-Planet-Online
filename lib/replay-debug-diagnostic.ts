@@ -2,7 +2,7 @@ import { isReplayStatePatch } from "./engine/replay-transition";
 import {
   isLocalEngineHistoryDraft,
   type LocalEngineHistoryTransition,
-  type StoredLocalReplayJournal,
+  type LocalEngineHistoryDraft,
 } from "./local-replay-history";
 
 const TRANSITION_SAMPLE_SIZE = 3;
@@ -31,22 +31,9 @@ function summarizeTransition(transition: LocalEngineHistoryTransition, index: nu
  * administrator replay diagnostic while the complete raw journal remains
  * attached separately for deeper inspection.
  */
-export function buildLocalReplayJournalDiagnostic(journal: StoredLocalReplayJournal | null) {
+export function buildLocalReplayJournalDiagnostic(journal: LocalEngineHistoryDraft | null) {
   if (!journal) return null;
-  if (!isLocalEngineHistoryDraft(journal)) {
-    return {
-      kind: "legacy-command-journal" as const,
-      schemaVersion: journal.schemaVersion ?? 1,
-      transitionCount: journal.recording.commands.length,
-      integrityFault: null,
-      headStateHash: null,
-      genesisVersion: journal.recording.genesis.state.version,
-      finalVersion: journal.finalState?.version ?? null,
-      completedAt: journal.completedAt ?? null,
-      firstTransitions: [],
-      lastTransitions: [],
-    };
-  }
+  if (!isLocalEngineHistoryDraft(journal)) return null;
 
   const transitionCount = journal.transitions.length;
   const lastStart = Math.max(0, transitionCount - TRANSITION_SAMPLE_SIZE);

@@ -7,7 +7,7 @@ import {scenarioFromOpening,changeScenarioPhase,moveScenarioCard} from "../lib/t
 import {scenarioCardCount} from "../lib/testing/scenario";
 import {readScenarioLibrary,saveScenario,deleteScenario,exportScenario,importScenario,scenarioLibraryKey} from "../lib/testing/scenario-library";
 import {totalPower} from "../lib/game";
-import {brawlCombatants,brawlIsEngaged} from "../components/game-screen-v2/brawlState";
+import {brawlCombatants,brawlIsEngaged} from "../components/gameplay/brawlState";
 import {ruleDefinitionForCard} from "../lib/rules/catalogue";
 const id="12345678-1234-4234-8234-123456789abc",seed="scenario-stage-2";
 const standard=()=>createTestOpening(createTestRecipe(id,seed));

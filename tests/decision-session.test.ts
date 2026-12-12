@@ -4,11 +4,11 @@ import {readFileSync,existsSync} from "node:fs";
 import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch} from "../lib/game";
 import type {ChoiceField,PendingCardChoice} from "../lib/rules/choices";
-import {canCancelCardDecision,canSubmitDecision,decisionFields,decisionPresentation,decisionWaiting,independentHandField,legalNumberOptions,localChoiceFields,moveDecisionId,nextDecisionField,orderedTriggerIdsForSubmission} from "../components/game-screen-v2/decisionSessionState";
-import {assignChoice,choiceValues,toggleChoice} from "../components/game-screen-v2/targetingState";
-import {reconcileHandSelection,reconcileChoiceAnswers} from "../components/game-screen-v2/choiceSelectionContinuity";
-import {renderableDeckInspectionField} from "../components/game-screen-v2/deckInspectionPresentation";
-import {handDiscardRequirement,visibleMatchHudActions} from "../components/game-screen-v2/matchHudState";
+import {canCancelCardDecision,canSubmitDecision,decisionFields,decisionPresentation,decisionWaiting,independentHandField,legalNumberOptions,localChoiceFields,moveDecisionId,nextDecisionField,orderedTriggerIdsForSubmission} from "../components/gameplay/decisionSessionState";
+import {assignChoice,choiceValues,toggleChoice} from "../components/gameplay/targetingState";
+import {reconcileHandSelection,reconcileChoiceAnswers} from "../components/gameplay/choiceSelectionContinuity";
+import {renderableDeckInspectionField} from "../components/gameplay/deckInspectionPresentation";
+import {handDiscardRequirement,visibleMatchHudActions} from "../components/gameplay/matchHudState";
 const field=(patch:Partial<ChoiceField>={}):ChoiceField=>({id:"confirmed",kind:"confirm",label:"Activate?",chooserId:"p",visibility:"private",timing:"announce",minimum:1,maximum:1,required:true,options:[{id:"yes",label:"Yes"},{id:"no",label:"No"}],...patch});
 function fixture(){
   const match=createMatch("DECISION","bo1",[makePlayer("p","Dan",STARTER_DECKS[0]),makePlayer("o","Magnus",STARTER_DECKS[1])]);
@@ -74,8 +74,8 @@ test("deck browser does not take ownership of mixed choices or expose private de
   assert.equal(renderableDeckInspectionField([publicDeck],"o"),publicDeck);
 });
 test("only native decision surfaces remain and share guarded command ownership",()=>{
-  const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
-  for(const name of ["ChoiceQueueLayer.tsx","ChoiceQueueLayer.module.css","MatchDecisionLayer.tsx","MatchDecisionLayer.module.css"])assert.equal(existsSync(new URL("../components/game-screen-v2/"+name,import.meta.url)),false);
+  const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
+  for(const name of ["ChoiceQueueLayer.tsx","ChoiceQueueLayer.module.css","MatchDecisionLayer.tsx","MatchDecisionLayer.module.css"])assert.equal(existsSync(new URL("../components/gameplay/"+name,import.meta.url)),false);
   const client=read("GameplayClient.tsx");
   assert.match(client,/<DecisionSessionLayer submit=\{submitMatchAction\}/);
   assert.match(client,/<DeckInspectionLayer submit=\{submitMatchAction\}/);

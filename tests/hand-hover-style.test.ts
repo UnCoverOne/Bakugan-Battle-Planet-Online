@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const css = readFileSync(
-  new URL("../components/game-screen-v2/CardHandLayer.module.css", import.meta.url),
+  new URL("../components/gameplay/CardHandLayer.module.css", import.meta.url),
   "utf8",
 );
 

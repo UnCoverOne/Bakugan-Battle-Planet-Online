@@ -47,7 +47,7 @@ test("the visibility preference is stored and mutated only through the protected
 
 test("AI Management exposes the Administrator-only reveal switch", async () => {
   const [screen, hook] = await Promise.all([
-    read("components/game-screen-v2/GameMenuHud.tsx"),
+    read("components/gameplay/GameMenuHud.tsx"),
     read("components/application/useAdministratorAiVisibility.ts"),
   ]);
   assert.match(screen, /Reveal Training AI cards/);
@@ -61,8 +61,8 @@ test("AI Management exposes the Administrator-only reveal switch", async () => {
 
 test("Training AI hand and Energy faces render only through the protected visibility hook", async () => {
   const [hand, screen] = await Promise.all([
-    read("components/game-screen-v2/CardHandLayer.tsx"),
-    read("components/game-screen-v2/GameScreen.tsx"),
+    read("components/gameplay/CardHandLayer.tsx"),
+    read("components/gameplay/GameScreen.tsx"),
   ]);
   assert.match(hand, /useAdministratorAiVisibility\(match, playerId\)/);
   assert.match(hand, /src=\{faceUp \? card!\.art : CARD_BACK_ART\}/);
@@ -78,8 +78,8 @@ test("Training AI hand and Energy faces render only through the protected visibi
 
 test("match engine-history download is exposed only to Administrators and uses the protected server stream", async () => {
   const [menu, client, api, exporter] = await Promise.all([
-    read("components/game-screen-v2/GameMenuHud.tsx"),
-    read("components/game-screen-v2/GameplayClient.tsx"),
+    read("components/gameplay/GameMenuHud.tsx"),
+    read("components/gameplay/GameplayClient.tsx"),
     read("app/api/admin/route.ts"),
     read("lib/admin-engine-history-server.ts"),
   ]);
@@ -99,7 +99,7 @@ test("match engine-history download is exposed only to Administrators and uses t
 
 test("local Download Log waits for queued engine transitions before reading the journal", async () => {
   const [client, journal, worker] = await Promise.all([
-    read("components/game-screen-v2/GameplayClient.tsx"),
+    read("components/gameplay/GameplayClient.tsx"),
     read("lib/replay-journal.ts"),
     read("lib/replay-journal.worker.ts"),
   ]);

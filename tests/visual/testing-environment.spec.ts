@@ -44,8 +44,7 @@ test("administrator test opening is deterministic and independent on each viewpo
  await testInfo.attach("testing-"+testInfo.project.name,{body:await page.screenshot(),contentType:"image/png"});
  await workspace.getByRole("link",{name:"Return to Testing"}).click();
  await expect(page.getByRole("link",{name:"Resume",exact:true})).toBeVisible();
- await page.goto("/game-screen-lab");await expect(page).toHaveURL(/\/admin\?tab=testing$/);
- await page.goto("/game-screen-lab/card?handoff=retired");await expect(page).toHaveURL(/\/admin\/testing$/);
+ await page.getByRole("link",{name:"Resume",exact:true}).click();
  await expect(session).toHaveAttribute("data-test-session",id!,{timeout:45000});
 });
 test("direct testing route denies unauthenticated access",async({page})=>{

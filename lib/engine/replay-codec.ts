@@ -247,19 +247,6 @@ function canonicalStateForHash(state: MatchState) {
   return copy;
 }
 
-function legacyCanonicalStateForHash(state: MatchState) {
-  const copy = cloneMatch(state) as EngineBackedMatchState;
-  delete copy[ENGINE_METADATA_KEY];
-  // Terminal summaries are derived presentation metadata, not battlefield state.
-  delete copy.seriesEnd;
-  delete copy.completedGames;
-  for (const player of copy.players) {
-    player.connected = true;
-    player.lastSeen = 0;
-  }
-  return copy;
-}
-
 function stableJson(value: unknown): string {
   if (value == null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
@@ -270,19 +257,6 @@ function stableJson(value: unknown): string {
 /** Portable integrity digest; compatibility, not cryptographic authentication. */
 export function replayStateHash(state: MatchState): string {
   const input = stableJson(canonicalStateForHash(state));
-  let left = 0x811c9dc5;
-  let right = 0x9e3779b9;
-  for (let index = 0; index < input.length; index += 1) {
-    const code = input.charCodeAt(index);
-    left = Math.imul(left ^ code, 0x01000193) >>> 0;
-    right = Math.imul(right ^ code, 0x85ebca6b) >>> 0;
-  }
-  return `${left.toString(16).padStart(8, "0")}${right.toString(16).padStart(8, "0")}`;
-}
-
-/** Hash compatibility for archives produced before account settlement left gameplay playback. */
-export function legacyReplayStateHash(state: MatchState): string {
-  const input = stableJson(legacyCanonicalStateForHash(state));
   let left = 0x811c9dc5;
   let right = 0x9e3779b9;
   for (let index = 0; index < input.length; index += 1) {

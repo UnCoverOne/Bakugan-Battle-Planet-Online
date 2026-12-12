@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {PROGRESSION_TIMING as T,PROGRESSION_RESOURCES as R,announcementPlan,announcementPose,refreshAnnouncement,hudPose,bracketPose,bracketPath,progressionCuePolicy,progressionTargetWait} from "../components/game-screen-v2/progressionPresentationState";
-import {turnProgressSnapshot,describeTurnTransition} from "../components/game-screen-v2/turnProgressState";
+import {PROGRESSION_TIMING as T,PROGRESSION_RESOURCES as R,announcementPlan,announcementPose,refreshAnnouncement,hudPose,bracketPose,bracketPath,progressionCuePolicy,progressionTargetWait} from "../components/gameplay/progressionPresentationState";
+import {turnProgressSnapshot,describeTurnTransition} from "../components/gameplay/turnProgressState";
 import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch} from "../lib/game";
-import {eventsOf,resolvePresentationTransition} from "../components/game-screen-v2/animation/events/presentationEvents";
-import {progressionTargets} from "../components/game-screen-v2/progressionTargets";
-import {AnimationScheduler} from "../components/game-screen-v2/animation/core/scheduler";
+import {eventsOf,resolvePresentationTransition} from "../components/gameplay/animation/events/presentationEvents";
+import {progressionTargets} from "../components/gameplay/progressionTargets";
+import {AnimationScheduler} from "../components/gameplay/animation/core/scheduler";
 
 const snapshot=(phase:"draw"|"energize"|"selection"|"target"|"power"|"charge"|"reset",turn=1)=>turnProgressSnapshot({phase,turn,stepLabel:""})!;
 
@@ -76,12 +76,12 @@ test("supersession is resource-local, and a 100 ms automatic progression burst d
 });
 test("live and replay share the renderer, with no legacy global cues or replay wall-clock countdown",()=>{
   const source=(path:string)=>readFileSync(path,"utf8");
-  const layer=source("components/game-screen-v2/PhaseTransitionLayer.tsx"),css=source("components/game-screen-v2/PhaseTransitionLayer.module.css");
+  const layer=source("components/gameplay/PhaseTransitionLayer.tsx"),css=source("components/gameplay/PhaseTransitionLayer.module.css");
   assert.match(layer,/dispatchPresentation\(runtime,progressionDefinition/);assert.doesNotMatch(layer,/setTimeout|requestAnimationFrame|ResizeObserver/);
   assert.match(css,/border-radius:0/);assert.doesNotMatch(css,/@keyframes|::backdrop/);
-  assert.match(source("components/game-screen-v2/GameplayRuntime.tsx"),/<PhaseTransitionLayer match=\{match\} playerId=\{playerId\}/);
+  assert.match(source("components/gameplay/GameplayRuntime.tsx"),/<PhaseTransitionLayer match=\{match\} playerId=\{playerId\}/);
   assert.match(source("components/replay/ReplayBattlefield.tsx"),/<PhaseTransitionLayer[^>]*mode="replay"/);
-  assert.match(source("components/game-screen-v2/TurnProgressTracker.tsx"),/mode==="live"\?<StepCountdown/);
+  assert.match(source("components/gameplay/TurnProgressTracker.tsx"),/mode==="live"\?<StepCountdown/);
 });
 
 test("Draw focus waits for authoritative readiness only; other cues and replay consolidate normally",()=>{

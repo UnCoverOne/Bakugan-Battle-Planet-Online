@@ -6,7 +6,7 @@ import {useLobbySession} from "../application/LobbySessionProvider";
 import {useAppFields} from "../application/AppProvider";
 import {lobbyRouteDecision} from "../../lib/lobby-client-routing";
 import {canRetainCompletedBattlefield} from "../../lib/match-result-navigation";
-import {readMatchStore} from "../game-screen-v2/matchStore";
+import {readMatchStore} from "../gameplay/matchStore";
 const retainedFinal=(match,previousSeriesId)=>canRetainCompletedBattlefield(match,previousSeriesId)||Boolean(match?.id===previousSeriesId&&canRetainCompletedBattlefield(readMatchStore().match,previousSeriesId));
 import { SeriesPreparation } from "./SeriesPreparation";
 import styles from "./PersistentPlayRoutes.module.css";

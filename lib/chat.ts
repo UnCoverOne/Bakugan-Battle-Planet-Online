@@ -86,22 +86,7 @@ function cardControllerId(match: MatchState, card: GameCard) {
   ].some((candidate) => candidate.id === card.id))?.id;
 }
 
-function legacyCardEvent(message: string, cardName: string): CardLogEvent | undefined {
-  if (message === `${cardName} finished resolving its typed rule program.`) return "effect";
-  if (
-    message.includes(` added ${cardName} to the batch for `)
-    || message.includes(` played ${cardName} from hand for free.`)
-    || message.includes(` played discarded ${cardName} for free.`)
-    || message.includes(` played the revealed ${cardName} for free.`)
-  ) return "played";
-  return undefined;
-}
-
-/**
- * Returns only card plays and resolving card effects in their authoritative log
- * order. Structured metadata handles new matches; message matching keeps saved
- * legacy matches useful without mutating their snapshots.
- */
+/** Only structured plays and effects participate in the card timeline. */
 export function cardEventLogEntries(
   match: MatchState | null | undefined,
 ): readonly CardEventLogEntry[] {
@@ -109,7 +94,6 @@ export function cardEventLogEntries(
   const matchCards = cardsInMatch(match);
   const byInstance = new Map(matchCards.map((card) => [card.id, card]));
   const byCatalogue = new Map(matchCards.map((card) => [card.catalogId, card]));
-  const legacyCandidates = [...matchCards].sort((left, right) => right.name.length - left.name.length);
 
   return eventLogEntries(match).flatMap((entry) => {
     if ((entry.cardEvent === "played" || entry.cardEvent === "effect") && (entry.cardInstanceId || entry.cardCatalogId)) {
@@ -121,15 +105,6 @@ export function cardEventLogEntries(
         cardEvent: entry.cardEvent,
         playerId: entry.playerId ?? cardControllerId(match, card),
       }] : [];
-    }
-    for (const card of legacyCandidates) {
-      const cardEvent = legacyCardEvent(entry.message, card.name);
-      if (cardEvent) return [{
-        ...entry,
-        card,
-        cardEvent,
-        playerId: entry.playerId ?? cardControllerId(match, card),
-      }];
     }
     return [];
   });

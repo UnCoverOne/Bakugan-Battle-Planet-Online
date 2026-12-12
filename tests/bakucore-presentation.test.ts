@@ -5,7 +5,7 @@ import { createMatch } from "../lib/game";
 import {
   buildHeldCoreZoneState,
   heldCoreFanLayout,
-} from "../components/game-screen-v2/gameScreenState";
+} from "../components/gameplay/gameScreenState";
 import {
   ROLL_TARGET_MS,
   ROLL_TRACE_MS,
@@ -16,7 +16,7 @@ import {
   coreTransferDestination,
   rollPresentationIsPending,
   rollPresentationStage,
-} from "../components/game-screen-v2/bakuCorePresentationState";
+} from "../components/gameplay/bakuCorePresentationState";
 
 test("all six permanent BakuCore zones exist before any Core is collected", () => {
   const player = makePlayer("player-a", "Dan", STARTER_DECKS[0]);
@@ -98,10 +98,9 @@ test("no-Core and reduced-motion rolls omit unnecessary transfer and movement",(
   assert.equal(rollPresentationStage("roll",["a"],record,0,true).phase,"results");
   assert.equal(rollPresentationStage("roll",["a"],record,ROLL_RESULTS_MS,true).phase,"settled");
 });
-test("refresh reconstructs elapsed stages and migrates legacy dismissed records",()=>{
+test("refresh reconstructs elapsed stages and validates timestamps",()=>{
   const now=10000,signature="roll";
   assert.equal(restoreRollPresentationRecord({signature,startedAt:now-300},signature,now).startedAt,now-300);
-  const old=restoreRollPresentationRecord({signature,dismissedAt:now-100},signature,now);
-  assert.equal(rollPresentationStage(signature,["a"],old,now).phase,"settled");
+  assert.equal(restoreRollPresentationRecord({signature,startedAt:now+100},signature,now).startedAt,now);
   assert.equal(restoreRollPresentationRecord({signature:"old",startedAt:1},signature,now).startedAt,now);
 });

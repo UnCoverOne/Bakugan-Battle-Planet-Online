@@ -280,8 +280,6 @@ export function assembleEntitySnapshot(
     online: false,
     selectedCore: "",
     logFilter: "all",
-    replay: null,
-    replayIndex: 0,
     playerId: activeTrainingPlayerId,
     completedTrainingMatchIds,
     collection: normalizeCollection(collection),

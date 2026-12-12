@@ -5,7 +5,7 @@ import {HEX_CELLS} from "../../lib/game";
 import {PHASE_LABELS,SCENARIO_PHASES,SEATS,ZONES,ZONE_LABELS,scenarioCardCount,type Seat,type ScenarioConfig,type ScenarioPlayer,type ScenarioZone,type ScenarioBakugan} from "../../lib/testing/scenario";
 import {changeScenarioPhase,moveScenarioCard} from "../../lib/testing/scenario-model";
 import {LucideIcon} from "../design-system/LucideIcon";
-import {ResponsiveCardImage} from "../game-screen-v2/ResponsiveCardImage";
+import {ResponsiveCardImage} from "../gameplay/ResponsiveCardImage";
 import styles from "./ScenarioEditor.module.css";
 
 type Section="Match"|"Players"|"Card zones"|"Bakugan"|"Hide Matrix"|"Effects & Batch"|"Randomness";

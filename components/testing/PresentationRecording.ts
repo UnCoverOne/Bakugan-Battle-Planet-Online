@@ -1,4 +1,4 @@
-import type { PresentationDiagnostic } from "../game-screen-v2/animation/core/observation";
+import type { PresentationDiagnostic } from "../gameplay/animation/core/observation";
 
 export type PresentationRecordingRow = PresentationDiagnostic & { id: number; at: number };
 const LIMIT = 160;

@@ -30,12 +30,12 @@ const guestSnapshot = (overrides: Partial<UserSnapshot> = {}) => ({
 test("the root route is guest-first Home with no authentication landing page", () => {
   const root = source("app/page.tsx");
   const shell = source("components/application/AppShell.jsx");
-  assert.match(root, /BlankDashboardScreen/);
+  assert.match(root, /HomeScreen/);
   assert.doesNotMatch(root, /EntryScreen/);
   assert.equal(existsSync("components/routes/EntryScreen.tsx"), false);
   assert.match(source("components/application/SiteNavigation.jsx"), /\{ href: "\/", label: "HOME"/);
   assert.doesNotMatch(shell, /const publicEntry/);
-  assert.match(source("app/(workspace)/dashboard/page.tsx"), /redirect\("\/"\)/);
+  assert.equal(existsSync("app/(workspace)/dashboard/page.tsx"), false);
 });
 
 test("guest identity remains generic and the profile menu exposes guest account actions and utilities", () => {
@@ -134,7 +134,7 @@ test("registration uses one streamlined form with local import selected by defau
 });
 
 test("Home keeps guest navigation consistent and avoids duplicate account actions", () => {
-  const home = source("components/routes/BlankDashboardScreen.tsx");
+  const home = source("components/routes/HomeScreen.tsx");
   assert.match(home, /href="\/decks"/);
   assert.match(home, /RETURN TO LOBBY/);
   assert.doesNotMatch(home, /START TRAINING|BUILD A DECK/);

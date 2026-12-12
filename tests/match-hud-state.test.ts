@@ -24,7 +24,7 @@ import {
   shouldAutomaticallyPass,
   visibleMatchHudActions,
   type MatchHudActions,
-} from "../components/game-screen-v2/matchHudState";
+} from "../components/gameplay/matchHudState";
 
 function actionState(overrides: Partial<MatchHudActions> = {}): MatchHudActions {
   return {

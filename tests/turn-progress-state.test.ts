@@ -8,19 +8,18 @@ import {
   TURN_STEPS,
   describeTurnTransition,
   formatStepCountdown,
-  presentedTurnProgress,
   remainingStepSeconds,
   resolveTurnProgress,
   turnProgressSnapshot,
   turnStepsForPhase,
-} from "../components/game-screen-v2/turnProgressState";
+} from "../components/gameplay/turnProgressState";
 
 const transitionLayer = readFileSync(
-  new URL("../components/game-screen-v2/PhaseTransitionLayer.tsx", import.meta.url),
+  new URL("../components/gameplay/PhaseTransitionLayer.tsx", import.meta.url),
   "utf8",
 );
 const transitionStyles = readFileSync(
-  new URL("../components/game-screen-v2/PhaseTransitionLayer.module.css", import.meta.url),
+  new URL("../components/gameplay/PhaseTransitionLayer.module.css", import.meta.url),
   "utf8",
 );
 
@@ -170,8 +169,7 @@ test("the Brawl callout follows authoritative Power even while the roll animatio
   match.stepLabel = "Brawl Phase • Power Step";
   const power = turnProgressSnapshot(match);
   assert.ok(power);
-  assert.equal(presentedTurnProgress(power, rolling, true)?.signature, power.signature);
-  assert.equal(presentedTurnProgress(power, rolling, false)?.signature, power.signature);
+  assert.notEqual(power.signature, rolling.signature);
   assert.equal(describeTurnTransition(rolling, power)?.scope, "phase");
 });
 

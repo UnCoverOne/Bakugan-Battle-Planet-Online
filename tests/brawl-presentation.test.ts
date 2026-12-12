@@ -23,9 +23,9 @@ import {
   brawlCombatants,
   brawlIsEngaged,
   brawlRollView,
-} from "../components/game-screen-v2/brawlState";
-import { turnProgressSnapshot } from "../components/game-screen-v2/turnProgressState";
-import { batchTargeting } from "../components/game-screen-v2/batchPresentationState";
+} from "../components/gameplay/brawlState";
+import { turnProgressSnapshot } from "../components/gameplay/turnProgressState";
+import { batchTargeting } from "../components/gameplay/batchPresentationState";
 
 function roll(
   playerId: string,
@@ -191,8 +191,8 @@ test("the Brawl ledger represents actual Hero sources without empty contribution
 
 test("the Brawl breakdown is a separate keyboard-accessible panel", async () => {
   const [css,source]=await Promise.all([
-    readFile(new URL("../components/game-screen-v2/BrawlScoreboard.module.css",import.meta.url),"utf8"),
-    readFile(new URL("../components/game-screen-v2/BrawlScoreboard.tsx",import.meta.url),"utf8"),
+    readFile(new URL("../components/gameplay/BrawlScoreboard.module.css",import.meta.url),"utf8"),
+    readFile(new URL("../components/gameplay/BrawlScoreboard.tsx",import.meta.url),"utf8"),
   ]);
   assert.match(css,/\.dock\{position:fixed/);
   assert.match(source,/aria-controls=\{selected\?"brawl-breakdown":undefined\}/);
@@ -201,7 +201,7 @@ test("the Brawl breakdown is a separate keyboard-accessible panel", async () => 
 });
 
 test("Selection and Rolling highlights use the same eligibility as board interactions", async () => {
-  const source = await readFile(new URL("../components/game-screen-v2/progressionTargets.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../components/gameplay/progressionTargets.ts", import.meta.url), "utf8");
   assert.match(source, /selectableCharacterBakugan\(match,actor\)/);
   assert.match(source, /playerCanSelectRollTarget\(match,actor\)/);
   assert.match(source, /data-zone-kind="character-card"/);
@@ -322,7 +322,7 @@ test("Rolling Step deadlines advance the player who still needs to act", () => {
 
 
 test("the side-mounted Brawl scoreboard remains within the gameplay viewport", async () => {
-  const css=await readFile(new URL("../components/game-screen-v2/BrawlScoreboard.module.css",import.meta.url),"utf8");
+  const css=await readFile(new URL("../components/gameplay/BrawlScoreboard.module.css",import.meta.url),"utf8");
   assert.match(css,/max-width:calc\(100vw - 12px\)/);
   assert.match(css,/max-height:100%/);
   assert.doesNotMatch(css,/clip-path|gold/);

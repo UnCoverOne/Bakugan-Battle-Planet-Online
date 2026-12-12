@@ -7,7 +7,7 @@ export const GUEST_DATA_KEYS=[
   "bbp-match-format-v1","bbp-match-mode-v1","bbp-active-match-v1","bbp-active-match-online-v1",
   "bbp-previous-match-v2","bbp-player-id","bbp-local-modified-at-v1","bbp-route-v1",
   "bbp-deck-query-v1","bbp-compendium-query-v1","bbp-compendium-tab-v1",
-  "bbp-open-replay-v1","bbp-replay-index-v1","bbp-selected-deck-v1",
+  "bbp-selected-deck-v1",
   "bbp-match-capability-v2","bbp-match-controller-v1",
 ] as const;
 type ResetStorage=Pick<Storage,"getItem"|"setItem"|"removeItem">;

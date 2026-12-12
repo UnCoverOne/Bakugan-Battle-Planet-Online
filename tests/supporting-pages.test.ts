@@ -113,7 +113,7 @@ test("client freshness compares authoritative build identities without duplicate
 
 test("the site header intentionally omits synchronization status", () => {
   const shell = source("components/application/AppShell.jsx");
-  const css = source("app/website-overhaul.css");
+  const css = source("app/foundation.css");
   const status = source("lib/client-status.ts");
   assert.doesNotMatch(shell, /sync-dot|syncIndicator|deriveSyncIndicator/);
   assert.doesNotMatch(css, /\.sync-dot/);

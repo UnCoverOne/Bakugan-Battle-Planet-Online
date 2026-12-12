@@ -7,6 +7,6 @@ for(const path of paths){
  const source=readFileSync(path,"utf8");
  if(/components\/card-editor\/CardEditor|\.\/CardEditor\.module\.css|CARD AUTHORING WORKBENCH|STEP 28.*AUTHORING AND VALIDATION|Card record \(JSON\)/.test(source))violations.push(path);
 }
-if(!readFileSync("app/tools/card-editor/page.tsx","utf8").includes('redirect("/compendium")'))violations.push("Legacy route is not a redirect");
+if(existsSync("app/tools/card-editor"))violations.push("Retired editor route restored");
 if(violations.length)throw Error("Retired card editor elements remain: "+[...new Set(violations)].join(", "));
 console.log("Card editor retirement scan passed ("+paths.length+" runtime files).");

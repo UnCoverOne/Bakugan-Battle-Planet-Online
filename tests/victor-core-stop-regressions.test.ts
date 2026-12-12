@@ -15,7 +15,7 @@ import { compileCardEffect } from "../lib/rules/effects";
 import { ruleConditionActive } from "../lib/rules/modifiers";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { createRuleObject } from "../lib/rules/objects";
-import { visibleMatchHudActions } from "../components/game-screen-v2/matchHudState";
+import { visibleMatchHudActions } from "../components/gameplay/matchHudState";
 
 function cardInstance(catalogId: string, suffix = "test") {
   const template = CARD_BY_ID.get(catalogId);

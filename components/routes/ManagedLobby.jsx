@@ -6,7 +6,7 @@ import {useConfirmation} from "../application/ConfirmationProvider";
 import {useEffect,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import {SeriesPreparation} from "./SeriesPreparation";
-import {primeMatchStore,readMatchStore,matchRuntimeGeneration,useMatchSelector,useMatchTransport} from "../game-screen-v2/matchStore";
+import {primeMatchStore,readMatchStore,matchRuntimeGeneration,useMatchSelector,useMatchTransport} from "../gameplay/matchStore";
 import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import Link from "next/link";
 import {useLobbySession} from "../application/LobbySessionProvider";

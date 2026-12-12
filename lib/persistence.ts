@@ -49,9 +49,6 @@ export type AppSettings = {
   automaticDraw?: boolean;
   automaticPass?: boolean;
   logDetail?: string;
-  /** Legacy aliases retained for older local/account snapshots. */
-  soundEnabled?: boolean;
-  soundVolume?: number;
   replayLinks?: boolean;
 };
 export const MAX_MATCH_RECORDS = 10;
@@ -86,7 +83,7 @@ export type MatchResultRecord = {
   mode?: "training" | "online" | "casual" | "ranked";
   schemaVersion?: 1 | 2 | 3;
   replayId?: string;
-  replayStorage?: "local" | "server" | "legacy";
+  replayStorage?: "local" | "server" | "unavailable";
   replayAvailable?: boolean;
   log?: MatchState["log"];
 };
@@ -118,8 +115,6 @@ export type UserSnapshot = {
   online: boolean;
   selectedCore: string;
   logFilter: string;
-  replay: MatchResultRecord | null;
-  replayIndex: number;
   playerId: string;
   /** Completed Training match IDs act as cross-device tombstones. */
   completedTrainingMatchIds?: string[];
@@ -365,8 +360,6 @@ export function normalizeSnapshot(value: unknown, fallback: UserSnapshot): UserS
     online: Boolean(candidate.online),
     selectedCore: typeof candidate.selectedCore === "string" ? candidate.selectedCore : "",
     logFilter: typeof candidate.logFilter === "string" ? candidate.logFilter : "all",
-    replay: candidate.replay && typeof candidate.replay === "object" ? candidate.replay : null,
-    replayIndex: Number.isFinite(candidate.replayIndex) ? Math.max(0, Number(candidate.replayIndex)) : 0,
     playerId: typeof candidate.playerId === "string" && candidate.playerId ? candidate.playerId : fallback.playerId,
     completedTrainingMatchIds: normalizeCompletedTrainingMatchIds(
       candidate.completedTrainingMatchIds ?? fallback.completedTrainingMatchIds,
@@ -425,8 +418,6 @@ function retainDeviceState(snapshot: UserSnapshot, device: UserSnapshot): UserSn
     online: deviceTrainingCompletedElsewhere ? false : session.online,
     selectedCore: device.selectedCore,
     logFilter: device.logFilter,
-    replay: device.replay,
-    replayIndex: device.replayIndex,
     playerId: deviceTrainingCompletedElsewhere
       ? cloudTrainingMatch ? snapshot.playerId : ""
       : session.playerId,
@@ -467,8 +458,6 @@ export function toCloudSnapshot(snapshot: UserSnapshot): UserSnapshot {
     online: false,
     selectedCore: "",
     logFilter: "all",
-    replay: null,
-    replayIndex: 0,
     playerId: trainingMatch ? snapshot.playerId : "",
     completedTrainingMatchIds,
   };

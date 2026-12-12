@@ -99,9 +99,9 @@ test("X has zero Energy during a tie-break", () => {
 });
 
 test("live and replay share the native Tie Break presentation and guarded flip command", () => {
-  const gameplay = readFileSync(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
-  const board = readFileSync(new URL("../components/game-screen-v2/GameScreen.tsx", import.meta.url), "utf8");
-  const layer = readFileSync(new URL("../components/game-screen-v2/TieBreakLayer.tsx", import.meta.url), "utf8");
+  const gameplay = readFileSync(new URL("../components/gameplay/GameplayClient.tsx", import.meta.url), "utf8");
+  const board = readFileSync(new URL("../components/gameplay/GameScreen.tsx", import.meta.url), "utf8");
+  const layer = readFileSync(new URL("../components/gameplay/TieBreakLayer.tsx", import.meta.url), "utf8");
   const replay = readFileSync(new URL("../components/replay/ReplayBattlefield.tsx", import.meta.url), "utf8");
   const runtime = readFileSync(new URL("../lib/rules/runtime.ts", import.meta.url), "utf8");
   assert.match(gameplay, /<TieBreakLayer/);

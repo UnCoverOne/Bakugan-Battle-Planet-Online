@@ -53,25 +53,25 @@ const TRANSITIONS: Record<Phase, readonly Phase[]> = {
 
 export function structuredPhaseFor(phase: Phase): StructuredPhase {
   switch (phase) {
-    case "lobby": return { area: "lobby", step: "ready", legacy: phase };
-    case "startingPlayer": return { area: "setup", step: "starting-player", legacy: phase };
-    case "placement": return { area: "setup", step: "core-placement", legacy: phase };
-    case "draw": return { area: "setup", step: "draw", legacy: phase };
-    case "energize": return { area: "setup", step: "energize", legacy: phase };
-    case "selection": return { area: "roll", step: "selection", legacy: phase };
-    case "preRoll": return { area: "roll", step: "pre-roll-priority", legacy: phase };
-    case "target": return { area: "roll", step: "targeting-and-rolling", legacy: phase };
-    case "reroll": return { area: "roll", step: "reroll", legacy: phase };
-    case "power": return { area: "brawl", step: "power", legacy: phase };
-    case "victor": return { area: "brawl", step: "victor", legacy: phase };
-    case "damage": return { area: "brawl", step: "damage", legacy: phase };
-    case "postDamage": return { area: "brawl", step: "post-damage", legacy: phase };
-    case "retract": return { area: "brawl", step: "retract", legacy: phase };
-    case "endPlay": return { area: "end", step: "play", legacy: phase };
-    case "charge": return { area: "end", step: "charge", legacy: phase };
-    case "reset": return { area: "end", step: "reset", legacy: phase };
-    case "handLimit": return { area: "end", step: "hand-limit", legacy: phase };
-    case "result": return { area: "result", step: "match-result", legacy: phase };
+    case "lobby": return { area: "lobby", step: "ready", phase: phase };
+    case "startingPlayer": return { area: "setup", step: "starting-player", phase: phase };
+    case "placement": return { area: "setup", step: "core-placement", phase: phase };
+    case "draw": return { area: "setup", step: "draw", phase: phase };
+    case "energize": return { area: "setup", step: "energize", phase: phase };
+    case "selection": return { area: "roll", step: "selection", phase: phase };
+    case "preRoll": return { area: "roll", step: "pre-roll-priority", phase: phase };
+    case "target": return { area: "roll", step: "targeting-and-rolling", phase: phase };
+    case "reroll": return { area: "roll", step: "reroll", phase: phase };
+    case "power": return { area: "brawl", step: "power", phase: phase };
+    case "victor": return { area: "brawl", step: "victor", phase: phase };
+    case "damage": return { area: "brawl", step: "damage", phase: phase };
+    case "postDamage": return { area: "brawl", step: "post-damage", phase: phase };
+    case "retract": return { area: "brawl", step: "retract", phase: phase };
+    case "endPlay": return { area: "end", step: "play", phase: phase };
+    case "charge": return { area: "end", step: "charge", phase: phase };
+    case "reset": return { area: "end", step: "reset", phase: phase };
+    case "handLimit": return { area: "end", step: "hand-limit", phase: phase };
+    case "result": return { area: "result", step: "match-result", phase: phase };
   }
 }
 

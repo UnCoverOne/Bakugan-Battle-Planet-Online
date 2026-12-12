@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import ts from "typescript";
 import type {MatchState,PendingEffect,GameCard,MatchLogEntry} from "../lib/game";
-import {orderedBatchEffects,batchDepartures,batchEffectStatus,batchTargeting,batchEffectIsPublic,batchTokenLabel} from "../components/game-screen-v2/batchPresentationState";
+import {orderedBatchEffects,batchDepartures,batchEffectStatus,batchTargeting,batchEffectIsPublic,batchTokenLabel} from "../components/gameplay/batchPresentationState";
 
 const card={id:"card",catalogId:"bb-1",name:"Test card",displayName:"Test card",art:"/assets/cards/full/test.png"} as GameCard;
 const effect=(id:string,controllerId="p",kind:PendingEffect["kind"]="card"):PendingEffect=>({id,controllerId,card,kind,choices:{}});
@@ -51,7 +51,7 @@ test("hidden and game-start sources are not inspectable",()=>{
 });
 const read=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("shared flat-top tokens, separate collapse, pass-through and exact preview IDs",()=>{
-  const ui=read("components/game-screen-v2/BatchPresentation.tsx"),css=read("components/game-screen-v2/BatchPresentation.module.css"),preview=read("components/game-screen-v2/cardPreviewController.ts");
+  const ui=read("components/gameplay/BatchPresentation.tsx"),css=read("components/gameplay/BatchPresentation.module.css"),preview=read("components/gameplay/cardPreviewController.ts");
   for(const token of ["CardToken","BAKUGAN_HEX_CLIP","data-rule-object-id","aria-expanded","batchTerminalDefinition","data-batch-pass-through","chevron-up","chevron-down"])assert.ok(ui.includes(token),token);
   assert.match(css,/overflow-x:auto/);
   assert.match(css,/opacity:\.18/);
@@ -60,10 +60,10 @@ test("shared flat-top tokens, separate collapse, pass-through and exact preview 
   assert.ok(preview.includes('!batchEffectIsPublic(batchEffect)'));
   assert.ok(preview.includes('batchEffect?.id??interaction?.effectId'));
   assert.doesNotMatch(read("app/gameplay-presentation.css"),/bbp-stack-|effects in the batch/);
-  assert.doesNotMatch(read("components/game-screen-v2/BrawlExperienceLayer.tsx"),/effectBurst|batchVisibilityToggle|effectAnimationKind/);
+  assert.doesNotMatch(read("components/gameplay/BrawlExperienceLayer.tsx"),/effectBurst|batchVisibilityToggle|effectAnimationKind/);
 });
 test("updated presentation and integrations parse",()=>{
-  for(const path of ["components/game-screen-v2/BatchPresentation.tsx","components/game-screen-v2/batchPresentationState.ts","components/game-screen-v2/BrawlExperienceLayer.tsx","components/game-screen-v2/DecisionSessionLayer.tsx","components/game-screen-v2/cardPreviewController.ts","components/game-screen-v2/CardPreviewLayerImpl.tsx"]){
+  for(const path of ["components/gameplay/BatchPresentation.tsx","components/gameplay/batchPresentationState.ts","components/gameplay/BrawlExperienceLayer.tsx","components/gameplay/DecisionSessionLayer.tsx","components/gameplay/cardPreviewController.ts","components/gameplay/CardPreviewLayerImpl.tsx"]){
     const result=ts.transpileModule(read(path),{fileName:path,reportDiagnostics:true,compilerOptions:{jsx:ts.JsxEmit.Preserve,target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext}});
     assert.deepEqual((result.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>ts.flattenDiagnosticMessageText(d.messageText,"\n")),[],path);
   }

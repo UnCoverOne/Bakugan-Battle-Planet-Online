@@ -33,8 +33,8 @@ export function MatchRecordDialog({record,availability,onClose,onWatch}:{record:
       </div>
       <dl className={styles.recordFields}>{fields.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <section className={styles.replaySection} aria-label="Replay availability">
-        <p role="status">{availability==="available"?"Replay available":availability==="log"?"Recorded event log available":availability==="checking"?"Checking replay availability…":availability==="unknown"?"Replay availability could not be verified.": "The match result is retained, but its replay is no longer available."}</p>
-        {canOpenRecording(availability)&&<button type="button" className="bb-button bb-button--primary" onClick={onWatch}><LucideIcon name={availability==="log"?"scroll-text":"play"}/>{availabilityLabel(availability)}</button>}
+        <p role="status">{availability==="available"?"Replay available":availability==="checking"?"Checking replay availability…":availability==="unknown"?"Replay availability could not be verified.": "The match result is retained, but its replay is no longer available."}</p>
+        {canOpenRecording(availability)&&<button type="button" className="bb-button bb-button--primary" onClick={onWatch}><LucideIcon name="play"/>{availabilityLabel(availability)}</button>}
       </section>
       {record.opponentUserId&&record.mode!=="training"&&<Link className="bb-button" href={"/brawlers/"+encodeURIComponent(record.opponentUserId)}>View Opponent Profile</Link>}
     </div>

@@ -12,7 +12,7 @@ import {
   type ReplayRecoveryCheckpoint,
   type SegmentedReplayStep,
 } from "./engine/replay-segmented";
-import type { ReplayArchive, ReplayJournalDraft } from "./engine/replay-types";
+import type { ReplayArchive } from "./engine/replay-types";
 import {
   createReplayStatePatch,
   isReplayStatePatch,
@@ -20,11 +20,8 @@ import {
 } from "./engine/replay-transition";
 import type { CommandEnvelope, GameEvent } from "./engine/types";
 import { normalizeRuleObjects } from "./rules/state";
-import { buildDisplayableReplayArchive } from "./replay-finalization";
 
 export const LOCAL_ENGINE_HISTORY_SCHEMA_VERSION = 4 as const;
-const LEGACY_LOCAL_ENGINE_HISTORY_SCHEMA_VERSION = 2 as const;
-const HASHED_LOCAL_ENGINE_HISTORY_SCHEMA_VERSION = 3 as const;
 
 export type LocalEngineHistoryTransition = {
   envelope: CommandEnvelope;
@@ -52,10 +49,7 @@ export type LocalEngineHistoryCheckpoint = {
 };
 
 export type LocalEngineHistoryDraft = {
-  schemaVersion:
-    | typeof LEGACY_LOCAL_ENGINE_HISTORY_SCHEMA_VERSION
-    | typeof HASHED_LOCAL_ENGINE_HISTORY_SCHEMA_VERSION
-    | typeof LOCAL_ENGINE_HISTORY_SCHEMA_VERSION;
+  schemaVersion: typeof LOCAL_ENGINE_HISTORY_SCHEMA_VERSION;
   replayId: string;
   ownerId: string;
   startedAt: number;
@@ -74,20 +68,10 @@ export type LocalEngineHistoryDraft = {
   completedAt?: number;
 };
 
-export type LegacyLocalReplayJournal = ReplayJournalDraft & {
-  schemaVersion?: 1;
-  finalState?: MatchState;
-  completedAt?: number;
-};
-
-export type StoredLocalReplayJournal = LocalEngineHistoryDraft | LegacyLocalReplayJournal;
-
 export function isLocalEngineHistoryDraft(value: unknown): value is LocalEngineHistoryDraft {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const draft = value as Partial<LocalEngineHistoryDraft>;
-  return (draft.schemaVersion === LEGACY_LOCAL_ENGINE_HISTORY_SCHEMA_VERSION
-      || draft.schemaVersion === HASHED_LOCAL_ENGINE_HISTORY_SCHEMA_VERSION
-      || draft.schemaVersion === LOCAL_ENGINE_HISTORY_SCHEMA_VERSION)
+  return draft.schemaVersion === LOCAL_ENGINE_HISTORY_SCHEMA_VERSION
     && typeof draft.replayId === "string"
     && typeof draft.ownerId === "string"
     && Boolean(draft.genesis)
@@ -312,14 +296,12 @@ function recoveryCheckpoints(draft: LocalEngineHistoryDraft): ReplayRecoveryChec
  * ranges. A gap therefore lowers fidelity locally instead of discarding every
  * trustworthy frame that follows it.
  */
-export function compileLocalReplayHistory(draft: StoredLocalReplayJournal): ReplayArchive {
+export function compileLocalReplayHistory(draft: LocalEngineHistoryDraft): ReplayArchive {
   if (!draft.finalState || !draft.completedAt) {
     throw new Error("Local engine history is not complete yet.");
   }
 
-  if (!isLocalEngineHistoryDraft(draft)) {
-    return buildDisplayableReplayArchive(draft.recording, draft.finalState, draft.completedAt);
-  }
+  if (!isLocalEngineHistoryDraft(draft)) throw new Error("Unsupported replay journal.");
 
   const steps = draft.transitions.map(replayStep);
   const timeline = buildSegmentedReplayTimeline(

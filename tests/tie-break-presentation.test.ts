@@ -3,10 +3,10 @@ import test from "node:test";
 import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch} from "../lib/game";
 import {flipTieBreakCard,passPriorityWithTieBreak,manualTieBreakState,TIE_BREAK_PRESENTATION_MS} from "../lib/manualTieBreak";
-import {tieBreakView,tieBreakPrompt,tieBreakCanFlip,tieBreakComparison,tieBreakCompletion,tieBreakMovementOwned,tieBreakLayout,tieBreakArrivalPose,tieBreakDeparturePose,TIE_BREAK_CARD_RATIO} from "../components/game-screen-v2/tieBreakPresentationState";
-import {eventsOf,resolvePresentationTransition} from "../components/game-screen-v2/animation/events/presentationEvents";
-import {tieBreakDefinition,tieBreakSceneDefinition} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
-import {cardMovements} from "../components/game-screen-v2/animation/events/cardMovement";
+import {tieBreakView,tieBreakPrompt,tieBreakCanFlip,tieBreakComparison,tieBreakCompletion,tieBreakMovementOwned,tieBreakLayout,tieBreakArrivalPose,tieBreakDeparturePose,TIE_BREAK_CARD_RATIO} from "../components/gameplay/tieBreakPresentationState";
+import {eventsOf,resolvePresentationTransition} from "../components/gameplay/animation/events/presentationEvents";
+import {tieBreakDefinition,tieBreakSceneDefinition} from "../components/gameplay/animation/definitions/presentationDefinitions";
+import {cardMovements} from "../components/gameplay/animation/events/cardMovement";
 
 function fixture(firstCosts:(number|"X")[]=[3,5],secondCosts:(number|"X")[]=[3,2],options:{byDamage?:boolean;bot?:boolean;emptyFirst?:boolean;emptySecond?:boolean}={}){
   const first=makePlayer("first","First",STARTER_DECKS[0]),second=makePlayer(options.bot?"training-bot":"second","Second",STARTER_DECKS[1]);

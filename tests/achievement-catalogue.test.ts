@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import type { Achievement } from "../lib/achievements";
-import { DEFAULT_CATALOGUE_STATE, achievementCatalogue, achievementCatalogueHref, achievementDestination, achievementFraction, catalogueTotals, legacyAchievementHref, parseAchievementCatalogue, replaceAchievementShowcase, trainingLabel, type CatalogueEntry } from "../lib/achievement-catalogue";
+import { DEFAULT_CATALOGUE_STATE, achievementCatalogue, achievementCatalogueHref, achievementDestination, achievementFraction, catalogueTotals,  parseAchievementCatalogue, replaceAchievementShowcase, trainingLabel, type CatalogueEntry } from "../lib/achievement-catalogue";
 import { achievementRewardIndex } from "../lib/achievement-catalogue-rewards";
 import { PROFILE_REWARD_UNAVAILABLE } from "../lib/profile-reward-runtime";
 
@@ -30,9 +30,9 @@ test("sorting is deterministic and does not mutate the source",()=>{
   assert.deepEqual(ids(achievementCatalogue(data,{...DEFAULT_CATALOGUE_STATE,sort:"za"})),["f","e","d","c","b","a"]);
   assert.deepEqual(ids(data),["b","a","c","d","e","f"]);
 });
-test("legacy status URLs canonicalize and preserve category, query and sorting",()=>{
-  const params=new URLSearchParams("category=Brawler+Network&q=online&sort=recent&reward=assigned");
-  assert.equal(legacyAchievementHref("completed",params),"/profile/achievements?category=Brawler+Network&status=completed&sort=recent&q=online");
+test("status URLs round trip and preserve category, query and sorting",()=>{
+  const params=new URLSearchParams("category=Brawler+Network&status=completed&q=online&sort=recent&reward=assigned");
+  assert.equal(achievementCatalogueHref(parseAchievementCatalogue(params)),"/profile/achievements?category=Brawler+Network&status=completed&sort=recent&q=online");
   assert.deepEqual(parseAchievementCatalogue(new URLSearchParams("category=invalid&sort=invalid&status=invalid")),DEFAULT_CATALOGUE_STATE);
   const state={...DEFAULT_CATALOGUE_STATE,category:"Arena" as const,status:"locked" as const,sort:"az" as const,q:"two words"};
   assert.deepEqual(parseAchievementCatalogue(new URLSearchParams(achievementCatalogueHref(state).split("?")[1])),state);

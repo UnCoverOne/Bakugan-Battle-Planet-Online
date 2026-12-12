@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import "./blank-slate.css";
+import "./foundation.css";
 import "./design-system.css";
 import { AccountHistorySync } from "../components/application/AccountHistorySync";
 import { LobbyChatProvider } from "../components/application/LobbyChatProvider";

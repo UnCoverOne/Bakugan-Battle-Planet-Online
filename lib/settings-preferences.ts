@@ -46,22 +46,8 @@ export function normalizeAppSettings(value: unknown): AppSettings {
   const scale = (key: keyof AppSettings, fallback: number) =>
     Math.round(Math.min(140, Math.max(80, number(key, fallback))));
 
-  const legacyGameSoundsEnabled = typeof candidate.soundEnabled === "boolean"
-    ? candidate.soundEnabled
-    : boolean("sound", DEFAULT_APP_SETTINGS.sound);
-  const gameSoundsEnabled = boolean("gameSoundsEnabled", legacyGameSoundsEnabled);
-  const legacySoundVolume = Number.isFinite(candidate.soundVolume)
-    ? Number(candidate.soundVolume)
-    : (DEFAULT_APP_SETTINGS.gameSoundVolume ?? 55) / 100;
-  const legacyGameSoundPercent = legacySoundVolume <= 1
-    ? legacySoundVolume * 100
-    : legacySoundVolume;
-  const gameSoundVolume = Math.round(Math.min(
-    100,
-    Math.max(0, Number.isFinite(candidate.gameSoundVolume)
-      ? Number(candidate.gameSoundVolume)
-      : legacyGameSoundPercent),
-  ));
+  const gameSoundsEnabled = boolean("gameSoundsEnabled", DEFAULT_APP_SETTINGS.gameSoundsEnabled ?? true);
+  const gameSoundVolume = percent("gameSoundVolume", DEFAULT_APP_SETTINGS.gameSoundVolume ?? 55);
 
   return {
     ...DEFAULT_APP_SETTINGS,
@@ -82,8 +68,6 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     automaticDraw: boolean("automaticDraw", false),
     automaticPass: boolean("automaticPass", false),
     logDetail: normalizeLogDetail(candidate.logDetail),
-    soundEnabled: gameSoundsEnabled,
-    soundVolume: gameSoundVolume / 100,
   };
 }
 
@@ -95,7 +79,6 @@ export const PREFERENCE_KEYS={
 } as const;
 export type PreferenceCategory=keyof typeof PREFERENCE_KEYS;
 
-/** Update the canonical preferences and mirror legacy audio keys only for snapshot compatibility. */
 export function patchPreferences(current:AppSettings,patch:Partial<AppSettings>):AppSettings{
   return normalizeAppSettings({...normalizeAppSettings(current),...patch});
 }

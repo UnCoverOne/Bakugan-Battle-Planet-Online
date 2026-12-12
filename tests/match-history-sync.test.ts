@@ -239,7 +239,7 @@ test("history-derived lifetime stats are idempotent and ignore abandoned results
 test("signed-in history refresh repairs lifetime counters instead of incrementing them in the client", () => {
   const sync = source("components/application/AccountHistorySync.tsx");
   const provider = source("components/application/AppProvider.jsx");
-  const dashboard = source("components/routes/BlankDashboardScreen.tsx");
+  const dashboard = source("components/routes/HomeScreen.tsx");
   const publicProfile = source("lib/public-profile-server.ts");
 
   assert.match(sync, /const repairedStats = lifetimeMatchStatsFromHistory\(merged\);[\s\S]*setLifetimeStats\(\(current(?:: LifetimeMatchStats)?\)/);
@@ -270,7 +270,7 @@ test("all player surfaces use the same all-mode statistics and distinguish compe
 
 test("all statistics surfaces share the same selector and homepage uses profile achievement persistence", () => {
   const activity = source("components/routes/BattleActivityPanel.tsx");
-  const dashboard = source("components/routes/BlankDashboardScreen.tsx");
+  const dashboard = source("components/routes/HomeScreen.tsx");
   const ownProfile = source("components/routes/ProfileScreen.tsx");
   const publicProfile = source("lib/public-profile-server.ts");
   for (const code of [activity, ownProfile]) {

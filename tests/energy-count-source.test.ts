@@ -82,7 +82,7 @@ test("runtime views and replay encoding derive Energy-card count from the zone",
   const player = makePlayer("first", "First", STARTER_DECKS[0]);
   setPhysicalEnergy(player, 3);
   assert.equal("maxEnergy" in player, false);
-  assert.equal("maxEnergy" in energyZoneView(player, 1), false);
+  assert.equal("maxEnergy" in energyZoneView(player), false);
   const compact = compactReplayPlayer(player);
   assert.equal("me" in compact, false);
   const expanded = expandReplayPlayer({ ...compact, me: 99 } as Parameters<typeof expandReplayPlayer>[0] & { me: number });

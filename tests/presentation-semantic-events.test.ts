@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {observePresentation} from "../components/game-screen-v2/animation/events/presentationObservation";
+import {observePresentation} from "../components/gameplay/animation/events/presentationObservation";
 import type {GameCard,MatchState} from "../lib/game";
 import type {PublicGameEvent} from "../lib/engine/projection";
-import {presentationContinuity} from "../components/game-screen-v2/presentationContinuity";
-import {eventsOf,resolvePresentationTransition} from "../components/game-screen-v2/animation/events/presentationEvents";
-import {alternateWinDefinition,cardMovementDefinition,cardMovementTiming,dispatchPresentation,coinDefinition,rollDefinition,batchTerminalDefinition,damageCompletionDefinition,placementProgressDefinition,resultHoldDefinition,resultRecoveryDefinition,progressionDefinition,tieBreakTimeline} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
-import {semanticImmediateCues} from "../components/game-screen-v2/animation/definitions/soundCues";
-import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/animation/core/motionRuntime";
+import {presentationContinuity} from "../components/gameplay/presentationContinuity";
+import {eventsOf,resolvePresentationTransition} from "../components/gameplay/animation/events/presentationEvents";
+import {alternateWinDefinition,cardMovementDefinition,cardMovementTiming,dispatchPresentation,coinDefinition,rollDefinition,batchTerminalDefinition,damageCompletionDefinition,placementProgressDefinition,resultHoldDefinition,resultRecoveryDefinition,progressionDefinition,tieBreakTimeline} from "../components/gameplay/animation/definitions/presentationDefinitions";
+import {semanticImmediateCues} from "../components/gameplay/animation/definitions/soundCues";
+import {MotionRuntime,type MotionDriver} from "../components/gameplay/animation/core/motionRuntime";
 
 const card=(id:string)=>({id,catalogId:id,name:id,type:"Action",art:"/assets/"+id+".png"} as GameCard);
 function state(version=1):MatchState{
@@ -157,7 +157,7 @@ test("damage completion and forward progression use definitions rather than rend
  assert.equal(tieBreakTimeline("equal",400,false,true,Infinity,true).end,1650);
 });
 test("specialised gameplay presenters no longer initiate independent tasks or infer duplicate transitions",()=>{
- const read=(name:string)=>readFileSync(new URL("../components/game-screen-v2/"+name,import.meta.url),"utf8");
+ const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
  for(const [name,definition] of [
    ["BakuCorePresentation.tsx","rollDefinition"],["CoinFlipLayer.tsx","coinDefinition"],
    ["TieBreakLayer.tsx","tieBreakDefinition"],["DamageIndicator.tsx","armorDefinition"],

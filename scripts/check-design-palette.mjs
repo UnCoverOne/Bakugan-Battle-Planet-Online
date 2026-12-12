@@ -1,5 +1,5 @@
 /**
- * Guard the blank-slate theme against hard-coded hex colours reappearing in
+ * Guard the design system against hard-coded hex colours reappearing in
  * shared homepage components. Artwork, faction illustrations and special
  * gameplay effects are intentionally outside this UI palette check.
  */
@@ -13,7 +13,7 @@ const definitions = new Set(
   [...source.matchAll(/(--bb-[a-z0-9-]+)\s*:/gi)].map(match => match[1]),
 );
 const targets = [
-  "components/routes/BlankDashboardScreen.module.css",
+  "components/routes/HomeScreen.module.css",
   "components/routes/CollectionScreen.module.css",
   "components/routes/CollectionCounters.module.css",
   "components/routes/ProfileScreen.module.css",
@@ -46,11 +46,11 @@ const targets = [
   "components/application/LoadingIndicator.module.css",
   "components/application/SystemState.module.css",
   "components/application/ConfirmationDialog.module.css",
-  "components/game-screen-v2/GameMenuHud.module.css",
-  "components/game-screen-v2/CardZoneBrowser.module.css",
-  "components/game-screen-v2/MatchEndWindow.module.css",
-  "components/game-screen-v2/BrawlScoreboard.module.css",
-  "components/game-screen-v2/BatchPresentation.module.css",
+  "components/gameplay/GameMenuHud.module.css",
+  "components/gameplay/CardZoneBrowser.module.css",
+  "components/gameplay/MatchEndWindow.module.css",
+  "components/gameplay/BrawlScoreboard.module.css",
+  "components/gameplay/BatchPresentation.module.css",
   "components/social/MatchResultSocial.module.css",
 ];
 const errors = [];

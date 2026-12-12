@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BAKUGAN, CARDS, CORES, STARTER_DECKS, type DeckRecord } from "../lib/data";
 import { cardPrintingKey, corePrintingKey } from "../lib/deck-printings";
-import { DECK_CODE_PREFIX, LEGACY_DECK_CODE_PREFIX, decodeDeckCode, encodeDeckCode } from "../lib/deck-transfer";
+import { DECK_CODE_PREFIX, decodeDeckCode, encodeDeckCode } from "../lib/deck-transfer";
 
 const sample = () => ({
   ...STARTER_DECKS[0],
@@ -32,7 +32,7 @@ function legacyCode(deck: DeckRecord) {
       printingPreferences: deck.printingPreferences,
     },
   };
-  return LEGACY_DECK_CODE_PREFIX + Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return "BBP1." + Buffer.from(JSON.stringify(payload)).toString("base64url");
 }
 
 test("BBP2 round-trips construction and imports a private deck without presentation metadata", () => {
@@ -126,18 +126,8 @@ test("BBP2 detects truncated and modified codes, invalid prefixes and excessive 
   assert.throws(() => encodeDeckCode({ ...sample(), cardIds: Array(201).fill(sample().cardIds[0]) }), /too large/);
 });
 
-test("Existing BBP1 codes still import with their original name, description and format", () => {
-  const deck: DeckRecord = { ...sample(), name: "Archived Name", description: "Archived description", visibility: "Public" };
-  const imported = decodeDeckCode(legacyCode(deck), () => "legacy-id");
-  assert.equal(imported.name, "Archived Name");
-  assert.equal(imported.description, "Archived description");
-  assert.equal(imported.visibility, "Public");
-  assert.equal(imported.format, "standard");
-  assert.deepEqual(imported.cardIds, deck.cardIds);
-  const competitive = { ...deck, format: "competitive" as const, cardIds: [...deck.cardIds, ...deck.cardIds.slice(0, 10)] };
-  const legacyCompetitive = decodeDeckCode(legacyCode(competitive), () => "competitive-id");
-  assert.equal(legacyCompetitive.format, "competitive");
-  assert.equal(legacyCompetitive.cardIds.length, 50);
+test("BBP1 cannot allocate a deck", () => {
+  assert.throws(() => decodeDeckCode(legacyCode(sample()), () => assert.fail("allocated")), /Expected a BBP2/);
 });
 
 test("Whitespace-wrapped codes remain importable", () => {

@@ -19,7 +19,7 @@ import {
 import { advanceOpponentAi, chooseCardChoices } from "../lib/opponentAi";
 
 const gameplayClient = readFileSync(
-  new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url),
+  new URL("../components/gameplay/GameplayClient.tsx", import.meta.url),
   "utf8",
 );
 

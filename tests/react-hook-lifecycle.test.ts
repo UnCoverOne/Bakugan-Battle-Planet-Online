@@ -7,8 +7,8 @@ import {
   reconcileChoiceAnswers,
   reconcileOrderedIds,
   retainLegalSelection,
-} from "../components/game-screen-v2/choiceSelectionContinuity";
-import { presentationContinuity } from "../components/game-screen-v2/presentationContinuity";
+} from "../components/gameplay/choiceSelectionContinuity";
+import { presentationContinuity } from "../components/gameplay/presentationContinuity";
 
 function field(
   id: ChoiceField["id"],
@@ -62,14 +62,14 @@ test("presentation events only run for adjacent same-game snapshots and hidden t
   assert.equal(presentationContinuity(previous, { ...previous, version: 12 }), "discontinuous");
   assert.equal(presentationContinuity(previous, { ...previous, id: "match-2", version: 9 }), "discontinuous");
   assert.equal(presentationContinuity(previous, { ...previous, gameNumber: 2, version: 9 }), "discontinuous");
-  const provider=readFileSync(new URL("../components/game-screen-v2/animation/core/useMotionRuntime.tsx",import.meta.url),"utf8");
+  const provider=readFileSync(new URL("../components/gameplay/animation/core/useMotionRuntime.tsx",import.meta.url),"utf8");
   assert.match(provider,/observePresentationEnvironment\(reason=>runtime\.cancelAll\(reason\)\)/);
-  const environment=readFileSync(new URL("../components/game-screen-v2/animation/core/viewportStability.ts",import.meta.url),"utf8");
+  const environment=readFileSync(new URL("../components/gameplay/animation/core/viewportStability.ts",import.meta.url),"utf8");
   assert.match(environment,/document\.hidden\)cancel\("Page hidden"\)/);
 });
 
 test("automatic action scheduling wakes on reconnect and visible-tab resume", () => {
-  const source = readFileSync(new URL("../components/game-screen-v2/GameplayClient.tsx", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../components/gameplay/GameplayClient.tsx", import.meta.url), "utf8");
   assert.match(source, /addEventListener\("online", resume\)/);
   assert.match(source, /addEventListener\("visibilitychange", resumeVisibleTab\)/);
   assert.match(source, /Math\.max\(0, match\.deadline - Date\.now\(\)\)/);

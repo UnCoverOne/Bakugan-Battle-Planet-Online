@@ -4,8 +4,8 @@ import {readFileSync} from "node:fs";
 import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch,type RollOutcome} from "../lib/game";
 import {currentRollOutcomes,rollResultCells} from "../lib/rolling";
-import {rollPresentationViews,rollFactionColor,ROLL_FACTION_COLORS} from "../components/game-screen-v2/rollPresentationView";
-import {rollPresentationStage,ROLL_TOTAL_MS} from "../components/game-screen-v2/bakuCorePresentationState";
+import {rollPresentationViews,rollFactionColor,ROLL_FACTION_COLORS} from "../components/gameplay/rollPresentationView";
+import {rollPresentationStage,ROLL_TOTAL_MS} from "../components/gameplay/bakuCorePresentationState";
 
 function fixture(){
   const local=makePlayer("local","Dan",STARTER_DECKS[0]),remote=makePlayer("remote","Magnus",STARTER_DECKS[1]);
@@ -72,9 +72,9 @@ test("all faction/ownership tokens exist and result markup uses shared assets wi
   for(const faction of Object.keys(ROLL_FACTION_COLORS) as (keyof typeof ROLL_FACTION_COLORS)[])for(const owner of ["player","opponent"] as const){
     const token=rollFactionColor(faction,owner).slice(4,-1);assert.ok(css.includes(token+":"));
   }
-  const panel=readFileSync(new URL("../components/game-screen-v2/RollResultLayer.tsx",import.meta.url),"utf8");
-  const layer=readFileSync(new URL("../components/game-screen-v2/BakuCoreLayer.tsx",import.meta.url),"utf8");
-  const provider=readFileSync(new URL("../components/game-screen-v2/BakuCorePresentation.tsx",import.meta.url),"utf8");
+  const panel=readFileSync(new URL("../components/gameplay/RollResultLayer.tsx",import.meta.url),"utf8");
+  const layer=readFileSync(new URL("../components/gameplay/BakuCoreLayer.tsx",import.meta.url),"utf8");
+  const provider=readFileSync(new URL("../components/gameplay/BakuCorePresentation.tsx",import.meta.url),"utf8");
   assert.match(panel,/<CardToken/);assert.match(panel,/<BakuCoreArt/);assert.match(panel,/<GameSymbol/);
   assert.doesNotMatch(panel,/aria-modal|role="dialog"|onDismiss|roll-result-title/);
   assert.doesNotMatch(layer,/completedTraceSignature|rollTraceVeil|rollTraceGlow/);

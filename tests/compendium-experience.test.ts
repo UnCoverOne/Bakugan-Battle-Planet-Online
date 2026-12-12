@@ -830,15 +830,13 @@ test("Cards, BakuCores, and Builder Team share the tuned white artwork hover", a
 });
 
 test("Card and BakuCore gallery hover effects follow the physical artwork silhouettes", async () => {
-  const [cards, cores, cardImage, builder] = await Promise.all([
+  const [cards, cores, builder] = await Promise.all([
     read("components/routes/CardsGallery.module.css"),
     read("components/routes/CoresGallery.module.css"),
-    read("app/card-art-transparency.css"),
     read("components/routes/DeckBuilderScreen.tsx"),
   ]);
   const roundedClip = "clip-path: inset(0.85% round 4.6% / 3.3%)";
   const hexClip = "clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
-  assert.ok(cardImage.includes(roundedClip));
   assert.equal(cards.split(roundedClip).length - 1, 2,
     "Both the active gallery image and its sheen must use the same clip");
   assert.ok(cores.includes(hexClip));

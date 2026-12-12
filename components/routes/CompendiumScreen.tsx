@@ -57,7 +57,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     if (!authUser) return;
     setCollection((current:import("../../lib/collection").Collection) => updateCollection(current, catalogId, field, delta));
   }, [authUser, setCollection]);
-  const { section, legacyDetail } = compendiumLocation(pathname, segments);
+  const { section } = compendiumLocation(pathname, segments);
   const state = useMemo(() => parseCompendiumState(searchParams.toString()), [searchParams]);
   const coreState = useMemo(() => parseCoreCompendiumState(searchParams.toString()), [searchParams]);
   const [searchQuery, setSearchQuery] = useState(state.q);
@@ -97,7 +97,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   const corePage = Math.min(coreState.page, corePages);
   const visibleCores = cores.slice((corePage - 1) * CORE_COMPENDIUM_PAGE_SIZE, corePage * CORE_COMPENDIUM_PAGE_SIZE);
   const selected = section === "cards"
-    ? selectedCompendiumCard(CARDS, state.card || legacyDetail, state.fusionOnly)
+    ? selectedCompendiumCard(CARDS, state.card, state.fusionOnly)
     : null;
   const selectedCore = section === "cores" ? selectedCompendiumCore(CORE_COMPENDIUM, coreState.core) : null;
   const normalized = deferredSearchQuery.trim().toLowerCase();
@@ -185,11 +185,6 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     }, SEARCH_URL_DEBOUNCE_MS);
     return () => { if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current); };
   }, [coreState, coreUrlFor, searchQuery, section, state, urlFor]);
-  useEffect(() => {
-    if (legacyDetail && !state.card) {
-      window.history.replaceState(null, "", urlFor({ ...state, card: legacyDetail, tab: "overview" }));
-    }
-  }, [legacyDetail, state, urlFor]);
   useEffect(() => {
     if (section !== "cards" || searchQuery !== state.q) return;
     if (state.page > pages) navigate({ page: pages });

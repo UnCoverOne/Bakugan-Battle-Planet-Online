@@ -27,10 +27,10 @@ test("shared icon catalogue uses individually sourced Lucide glyphs and an ISC n
 test("general-purpose interface icon consumers use the shared adapter",async()=>{
   const files=[
     "components/application/SettingsMenu.tsx","components/application/SettingsAccount.tsx","components/application/ProfileMenu.tsx",
-    "components/social/SocialMenu.tsx","components/application/SiteNavigation.jsx","components/game-screen-v2/GameMenuHud.tsx",
-    "components/game-screen-v2/MatchCommunicationLayer.tsx","components/routes/CompendiumNavigation.tsx",
+    "components/social/SocialMenu.tsx","components/application/SiteNavigation.jsx","components/gameplay/GameMenuHud.tsx",
+    "components/gameplay/MatchCommunicationLayer.tsx","components/routes/CompendiumNavigation.tsx",
     "components/routes/CompendiumPagination.tsx","components/routes/DeckLibraryPresentation.tsx","components/routes/DeckGalleryCard.tsx",
-    "components/routes/AchievementCategoryIcon.tsx","components/routes/BattleActivityPanel.tsx","components/routes/BlankDashboardScreen.tsx",
+    "components/routes/AchievementCategoryIcon.tsx","components/routes/BattleActivityPanel.tsx","components/routes/HomeScreen.tsx",
   ];
   for(const path of files){
     const source=await read(path);
@@ -40,5 +40,5 @@ test("general-purpose interface icon consumers use the shared adapter",async()=>
     assert.deepEqual((parsed.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>ts.flattenDiagnosticMessageText(d.messageText,"\n")),[],path);
   }
   // Bakugan-specific game board artwork is deliberately independent of the UI icon catalogue.
-  assert.match(await read("components/game-screen-v2/GameScreen.tsx"),/<LiveHideMatrix\s*\/>/);
+  assert.match(await read("components/gameplay/GameScreen.tsx"),/<LiveHideMatrix\s*\/>/);
 });

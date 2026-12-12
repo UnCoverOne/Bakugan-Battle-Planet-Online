@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Bakugan Battle Planet Online",
     short_name: "Battle Planet",
     description: "Build decks, browse authoritative references, and play Bakugan Battle Planet online.",
-    start_url: "/dashboard",
+    start_url: "/",
     display: "standalone",
     background_color: "#020b11",
     theme_color: "#020b11",

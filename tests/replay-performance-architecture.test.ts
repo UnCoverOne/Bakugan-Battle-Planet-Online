@@ -255,8 +255,8 @@ test("engine history is the only live replay source and replay archives compile 
 test("all player-visible local mutation layers route through the command dispatcher", async () => {
   const paths = [
     "components/routes/SeriesPreparation.jsx",
-    "components/game-screen-v2/GameplayClient.tsx",
-    "components/game-screen-v2/BakuCoreLayer.tsx",
+    "components/gameplay/GameplayClient.tsx",
+    "components/gameplay/BakuCoreLayer.tsx",
   ];
   const sources = await Promise.all(paths.map(source));
   for (const [index, contents] of sources.entries()) {
@@ -266,7 +266,7 @@ test("all player-visible local mutation layers route through the command dispatc
   const client=sources[1];
   for(const name of ["DecisionSessionLayer","DeckInspectionLayer"]){
     assert.ok(client.includes("<"+name+" submit={submitMatchAction}"),name);
-    const layer=await source("components/game-screen-v2/"+name+".tsx");
+    const layer=await source("components/gameplay/"+name+".tsx");
     assert.doesNotMatch(layer,/dispatchLocalGame(Action|Command)|appendLocalReplayTransition|fetch\(/,name);
   }
   assert.match(client,/submit:\(coreId,cell\)=>submitMatchAction\("place"/);
@@ -276,7 +276,7 @@ test("record retention is exactly ten for local and server replay stores", async
   const [persistence, localStore, serverStore] = await Promise.all([
     source("lib/persistence.ts"),
     source("lib/replay-local-store.ts"),
-    source("lib/replay-archive-server.ts"),
+    source("lib/replay-archive-recovery.ts"),
   ]);
   assert.match(persistence, /MAX_MATCH_RECORDS = 10/);
   assert.match(localStore, /slice\(MAX_MATCH_RECORDS\)/);

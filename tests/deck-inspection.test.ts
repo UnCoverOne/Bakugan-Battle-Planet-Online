@@ -527,7 +527,7 @@ test("Lia search moves the selected Hero to hand and leaves every other card in 
 
 test("deck and discard share a compact card zone browser",async()=>{
  const read=(path:string)=>readFile(new URL("../"+path,import.meta.url),"utf8");
- const [browser,deck,screen,style]=await Promise.all(["components/game-screen-v2/CardZoneBrowser.tsx","components/game-screen-v2/DeckInspectionLayer.tsx","components/game-screen-v2/GameScreen.tsx","components/game-screen-v2/CardZoneBrowser.module.css"].map(read));
+ const [browser,deck,screen,style]=await Promise.all(["components/gameplay/CardZoneBrowser.tsx","components/gameplay/DeckInspectionLayer.tsx","components/gameplay/GameScreen.tsx","components/gameplay/CardZoneBrowser.module.css"].map(read));
  assert.match(deck,/<CardZoneBrowser/);assert.match(screen,/<CardZoneBrowser zone="discard"/);
  assert.match(browser,/presentation="readable"/);assert.match(browser,/onDrop=/);assert.match(browser,/data-browser-selected/);
  assert.doesNotMatch(browser,/cardCaption|searchPanel|filterControls|emptyWindowSlots/);

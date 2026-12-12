@@ -190,7 +190,7 @@ test("multiplayer reconnect policy is two minutes everywhere", () => {
 test("platform routes use shared and authenticated infrastructure", () => {
   const game = source("app/api/game/route.ts");
   const worker = source("worker/index.ts");
-  const store = source("components/game-screen-v2/matchStore.ts");
+  const store = source("components/gameplay/matchStore.ts");
   assert.match(game, /isInternalMatchRequest\(request\)/);
   assert.doesNotMatch(game, /x-match-coordinator/);
   assert.match(game, /commandResultVersion: receipt\.resultVersion/);

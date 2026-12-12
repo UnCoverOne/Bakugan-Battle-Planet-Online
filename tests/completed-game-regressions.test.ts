@@ -12,7 +12,7 @@ import {
 import {
   compactMatchHudSlots,
   visibleMatchHudActions,
-} from "../components/game-screen-v2/matchHudState";
+} from "../components/gameplay/matchHudState";
 
 function passWindow(state: MatchState) {
   state = passPriority(state, state.priority);
@@ -78,9 +78,9 @@ test("practice records are excluded from competition statistics", () => {
 
 test("completed battlefield stays mounted; result navigation requires explicit acknowledgement",()=>{
   const read=(name:string)=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
-  const provider=read("components/application/AppProvider.jsx"),gameplay=read("components/game-screen-v2/GameplayClient.tsx"),
-    coordinator=read("components/game-screen-v2/MatchStateCoordinator.tsx"),hud=read("components/game-screen-v2/MatchHudLayer.tsx"),
-    menu=read("components/game-screen-v2/GameMenuHud.tsx"),route=read("components/routes/PersistentPlayRoutes.jsx");
+  const provider=read("components/application/AppProvider.jsx"),gameplay=read("components/gameplay/GameplayClient.tsx"),
+    coordinator=read("components/gameplay/MatchStateCoordinator.tsx"),hud=read("components/gameplay/MatchHudLayer.tsx"),
+    menu=read("components/gameplay/GameMenuHud.tsx"),route=read("components/routes/PersistentPlayRoutes.jsx");
   assert.doesNotMatch(provider,/shouldOpenMatchResult|router\.replace\("\/play\/result"\)/);
   assert.match(gameplay,/onExit=\{matchEnd\.reopen\}/);
   assert.match(hud,/label: "View Result"/);
@@ -93,8 +93,8 @@ test("completed battlefield stays mounted; result navigation requires explicit a
 });
 
 test("result dismissal is presentation-only across completed games and intermissions",()=>{
-  const coordinator=readFileSync(new URL("../components/game-screen-v2/MatchStateCoordinator.tsx",import.meta.url),"utf8");
-  const dialog=readFileSync(new URL("../components/game-screen-v2/MatchEndWindow.tsx",import.meta.url),"utf8");
+  const coordinator=readFileSync(new URL("../components/gameplay/MatchStateCoordinator.tsx",import.meta.url),"utf8");
+  const dialog=readFileSync(new URL("../components/gameplay/MatchEndWindow.tsx",import.meta.url),"utf8");
   assert.match(dialog,/aria-label="Close result window"/);
   assert.match(dialog,/onCancel=\{event=>\{event\.preventDefault\(\);if\(!busy\)onClose\(\);\}\}/);
   assert.match(dialog,/onClick=\{onContinue\}/);

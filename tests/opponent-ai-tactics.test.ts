@@ -26,7 +26,7 @@ import {
   planOpponentEnergize,
 } from "../lib/opponentAiBase";
 import { recoverOpponentAiFailure } from "../lib/opponentAiCanAct";
-import { ruleDefinitionForCard } from "../lib/rules";
+import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { maximumPayableEnergy } from "../lib/rules/costs";
 
 let serial = 0;

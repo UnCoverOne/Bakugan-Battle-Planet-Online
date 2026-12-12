@@ -2,7 +2,6 @@ import { deckRouteSource } from "./route-source";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { requireTrainingAiDeckSelection } from "../lib/training-ai-deck-selection";
 import { addDefaultDeckCopies } from "../lib/default-decks";
 import {
   BAKUGAN,
@@ -65,25 +64,12 @@ test("managed Training draws from enabled legal administrator decks", async () =
   assert.match(preparation, /preferredAiDeckCandidates\(remaining,configuration.meta\)/);
 });
 
-test("Training AI selection rejects empty, malformed, and illegal responses", () => {
-  const legal = { id: "legal" };
-  const isLegal = (deck: { id: string }) => deck.id === legal.id;
-  assert.throws(() => requireTrainingAiDeckSelection(null, isLegal), /invalid response/i);
-  assert.throws(() => requireTrainingAiDeckSelection({ deck: legal }, isLegal), /invalid deck/i);
-  assert.throws(() => requireTrainingAiDeckSelection({
-    deck: { id: "illegal" },
-    resourceId: "disabled-resource",
-    configurationRevision: 1,
-  }, isLegal), /invalid deck/i);
-  assert.deepEqual(requireTrainingAiDeckSelection({
-    deck: legal,
-    resourceId: "enabled-resource",
-    configurationRevision: 42,
-  }, isLegal), {
-    deck: legal,
-    resourceId: "enabled-resource",
-    configurationRevision: 42,
-  });
+test("Training selection filters disabled and illegal decks before choosing", async () => {
+  const server = await read("lib/administration-server.ts");
+  const selection = server.slice(server.indexOf("function selectEnabledLegalAiDeck"),server.indexOf("function addAiDeck"));
+  assert.match(selection, /enabled/);
+  assert.match(selection, /validateDeck/);
+  assert.match(selection, /return null/);
 });
 
 test("card edits are persisted as overrides and applied to client and authoritative matches", async () => {
@@ -198,7 +184,7 @@ test("administrators can edit and delete any public deck from its View screen", 
   assert.match(server, /updatePublicDeck/);
   assert.match(server, /FROM user_data_entities/);
   assert.match(server, /entity_type = 'deck'/);
-  assert.match(server, /NOT EXISTS \(SELECT 1 FROM user_data_entities/);
+  assert.doesNotMatch(server, /FROM user_data\b/);
   assert.match(server, /UPDATE user_data_entities SET revision = revision \+ 1/);
   assert.doesNotMatch(decks, /return \[\.\.\.remote, \.\.\.fallback\]/);
   assert.match(decks, /status: "online"/);

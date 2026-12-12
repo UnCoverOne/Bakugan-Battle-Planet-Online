@@ -331,7 +331,7 @@ function optionsFor(
       ]);
     case "energy-card":
       return targetOwners(match, controllerId, spec, chooserId, priorChoices).flatMap((owner) => {
-        const uncharged = new Set(activeUnchargedEnergyIds(owner, match.turn));
+        const uncharged = new Set(activeUnchargedEnergyIds(owner));
         return owner.energyZone
           .filter((energy) => cardMatchesSpec(energy, spec))
           .filter((energy) => !spec.energyState

@@ -3,7 +3,7 @@ import type { MatchResultRecord } from "./persistence";
 export const RECORDS_PATH="/profile/records";
 export const RECORD_MODES=["All","Training","Casual","Ranked"] as const;
 export type RecordMode=typeof RECORD_MODES[number];
-export type ReplayAvailability="checking"|"available"|"log"|"unavailable"|"unknown";
+export type ReplayAvailability="checking"|"available"|"unavailable"|"unknown";
 export function parseRecordMode(value:string|null):RecordMode{
   return RECORD_MODES.find(mode=>mode.toLowerCase()===value?.toLowerCase())??"All";
 }
@@ -21,7 +21,7 @@ function time(value:string|undefined){const t=Date.parse(value??"");return Numbe
 export function displayMatchRecord(record:MatchResultRecord):MatchResultRecord{
   const text=(value:unknown,fallback="",max=240)=>typeof value==="string"?value.trim().slice(0,max)||fallback:fallback;
   const optionalId=(value:unknown)=>typeof value==="string"&&value.trim()&&value.length<=160?value:undefined;
-  const storage=record.replayStorage==="server"||record.replayStorage==="local"||record.replayStorage==="legacy"?record.replayStorage:undefined;
+  const storage=record.replayStorage==="server"||record.replayStorage==="local"||record.replayStorage==="unavailable"?record.replayStorage:undefined;
   return {...record,result:text(record.result,"Unknown result",40),opponent:text(record.opponent,"Unknown Brawler",80),
     score:text(record.score,"",40),reason:text(record.reason),opponentUserId:optionalId(record.opponentUserId),
     replayId:optionalId(record.replayId),replayStorage:storage,
@@ -51,20 +51,19 @@ export function recordDate(value:string){
   return new Intl.DateTimeFormat(undefined,{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(new Date(parsed));
 }
 export function replayAvailability(record:MatchResultRecord,serverIds:ReadonlySet<string>|null|undefined,local:ReadonlyMap<string,boolean|null>|undefined):ReplayAvailability{
-  const log=Boolean(record.log?.length),id=record.replayId??record.id;
-  const fallback=(state:ReplayAvailability)=>log?"log":state;
+  const id=record.replayId??record.id;
   if(record.replayStorage==="server"){
     if(serverIds===undefined)return "checking";
-    if(serverIds===null)return fallback("unknown");
-    return serverIds.has(id)?"available":fallback("unavailable");
+    if(serverIds===null)return "unknown";
+    return serverIds.has(id)?"available":"unavailable";
   }
   if(record.replayStorage==="local"){
     const present=local?.get(id);
-    return present===undefined?"checking":present===null?fallback("unknown"):present?"available":fallback("unavailable");
+    return present===undefined?"checking":present===null?"unknown":present?"available":"unavailable";
   }
-  return fallback("unavailable");
+  return "unavailable";
 }
-export function canOpenRecording(state:ReplayAvailability){return state==="available"||state==="log"||state==="unknown";}
+export function canOpenRecording(state:ReplayAvailability){return state==="available"||state==="unknown";}
 export function availabilityLabel(state:ReplayAvailability){
-  switch(state){case "checking":return "Checking replay";case "available":return "Watch Replay";case "log":return "View Event Log";case "unknown":return "Try Replay";default:return "Replay unavailable";}
+  switch(state){case "checking":return "Checking replay";case "available":return "Watch Replay";case "unknown":return "Try Replay";default:return "Replay unavailable";}
 }

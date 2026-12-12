@@ -77,7 +77,7 @@ for (const id of SELF_TRIGGERS) {
     assert.equal(next.phase, "selection", "the Energize Step must end once the pending paid Draw resolves");
     assert.ok(next.players[0].hand.some((entry) => entry.id === "drawn-card"));
     assert.equal(next.players[0].discard.some((entry) => entry.id === source.id), false);
-    assert.ok(activeUnchargedEnergyIds(next.players[0], next.turn).length >= 2);
+    assert.ok(activeUnchargedEnergyIds(next.players[0]).length >= 2);
   });
 }
 test("hand-Energize optional Draw may be declined with no payment", () => {
@@ -90,7 +90,7 @@ test("hand-Energize optional Draw may be declined with no payment", () => {
   assert.equal(next.pendingChoice, undefined);
   assert.equal(next.phase, "selection");
   assert.equal(next.players[0].hand.some((entry) => entry.id === "drawn-card"), false);
-  assert.equal(activeUnchargedEnergyIds(next.players[0], next.turn).length, 0);
+  assert.equal(activeUnchargedEnergyIds(next.players[0]).length, 0);
 });
 test("deck-origin Energize cannot trigger a hand-only self-Energize effect", () => {
   const { state, first } = fixture("BATCH3-ZONE");
@@ -193,7 +193,7 @@ test("Wynton routes a resolved Action into uncharged Energy, not discard", () =>
   const next = resolveUntilChoiceOrEmpty(playCard(state, first.id, action.id));
   assert.equal(next.batch.length, 0);
   assert.ok(next.players[0].energyZone.some((entry) => entry.id === action.id));
-  assert.ok(activeUnchargedEnergyIds(next.players[0], next.turn).includes(action.id));
+  assert.ok(activeUnchargedEnergyIds(next.players[0]).includes(action.id));
   assert.ok(!next.players[0].discard.some((entry) => entry.id === action.id));
   assert.equal(next.players[0].energizedCardCountThisTurn, 1);
 });

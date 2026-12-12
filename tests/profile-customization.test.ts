@@ -130,7 +130,7 @@ test("administrator reward assignments cover Titles, Covers, and Avatars", () =>
 });
 
 test("achievement administrator UI and APIs are wired into the profile runtime", () => {
-  const router = readFileSync("components/routes/AdminRewardRouter.tsx", "utf8");
+  const router = readFileSync("components/routes/AchievementsScreen.tsx", "utf8");
   const management = readFileSync("components/routes/AchievementRewardManagement.tsx", "utf8");
   const adminApi = readFileSync("app/api/admin/achievement-rewards/route.ts", "utf8");
   const publicApi = readFileSync("app/api/profile-rewards/route.ts", "utf8");

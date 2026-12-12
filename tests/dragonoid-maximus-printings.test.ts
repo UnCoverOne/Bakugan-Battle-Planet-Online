@@ -16,7 +16,7 @@ import {
   resolveAlternateWin,
   dragonoidMaximusCard,
   dragonoidMaximusHeroCards,
-} from "../components/game-screen-v2/alternateWinPresentation";
+} from "../components/gameplay/alternateWinPresentation";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -123,11 +123,11 @@ test("the three exact Battle Brawlers Heroes activate Dragonoid Maximus", () => 
 });
 
 test("alternate win uses shared runtime and settlement",()=>{
- const layer=read("components/game-screen-v2/AlternateWinPresentationLayer.tsx");
+ const layer=read("components/gameplay/AlternateWinPresentationLayer.tsx");
  assert.match(layer,/dispatchPresentation\(runtime,alternateWinDefinition/);
- assert.match(read("components/game-screen-v2/animation/definitions/presentationDefinitions.ts"),/focus:"strong"/);
+ assert.match(read("components/gameplay/animation/definitions/presentationDefinitions.ts"),/focus:"strong"/);
  assert.doesNotMatch(layer,/setTimeout|aria-modal|timeline-offset/);
- assert.match(read("components/game-screen-v2/MatchStateCoordinator.tsx"),/runtime\.isSettled/);
+ assert.match(read("components/gameplay/MatchStateCoordinator.tsx"),/runtime\.isSettled/);
 });
 
 test("other Dan, Wynton, and Lia Hero cards do not activate Dragonoid Maximus", () => {

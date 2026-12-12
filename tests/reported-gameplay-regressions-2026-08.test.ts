@@ -25,14 +25,14 @@ import {
 import { activePendingDraw, drawPendingCard } from "../lib/drawQueue";
 import { advanceOpponentAi } from "../lib/opponentAi";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
-import { activeTappedEnergyIds } from "../lib/rules/costs";
+import { activeUnchargedEnergyIds } from "../lib/rules/costs";
 import { conditionFor } from "../lib/rules/catalogue-primitives";
 import { compileCardEffect } from "../lib/rules/effects";
 import { evaluateBakuganCharacteristics } from "../lib/rules/modifiers";
 import { createRuleObject } from "../lib/rules/objects";
 import { dispatchRulesCommand } from "../lib/rules/runtime";
 import { emitRuleEvent } from "../lib/rules/triggers";
-import { handDiscardRequirement } from "../components/game-screen-v2/matchHudState";
+import { handDiscardRequirement } from "../components/gameplay/matchHudState";
 
 function card(catalogId: string, id: string): GameCard {
   const source = CARDS.find((candidate) => candidate.catalogId === catalogId);
@@ -627,8 +627,7 @@ test("Ventus Trox Ultra energizes the selected hand card uncharged", () => {
   live.hand = [fodder];
   live.energyZone = [existing];
   live.energy = 0;
-  (live as typeof live & { energyTapTurn?: number; tappedEnergyIds?: string[] }).energyTapTurn = state.turn;
-  (live as typeof live & { energyTapTurn?: number; tappedEnergyIds?: string[] }).tappedEnergyIds = [];
+  (live as typeof live & { unchargedEnergyIds?: string[] }).unchargedEnergyIds = [];
   live.bakugan[0].character = trox;
   live.bakugan[0].open = true;
   state.selected[live.id] = live.bakugan[0].id;
@@ -659,8 +658,8 @@ test("Ventus Trox Ultra energizes the selected hand card uncharged", () => {
   assert.equal(after.hand.some((candidate) => candidate.id === fodder.id), false);
   assert.equal(after.energyZone.some((candidate) => candidate.id === fodder.id), true);
   assert.equal(after.energyZone.length, 2);
-  assert.deepEqual(activeTappedEnergyIds(after, resolving.turn), [fodder.id]);
-  assert.equal(activeTappedEnergyIds(after, resolving.turn).includes(existing.id), false);
+  assert.deepEqual(activeUnchargedEnergyIds(after), [fodder.id]);
+  assert.equal(activeUnchargedEnergyIds(after).includes(existing.id), false);
 });
 
 test("unqualified Energize effects add Energy cards charged", () => {
@@ -687,8 +686,7 @@ test("unqualified Energize effects add Energy cards charged", () => {
   live.energy = 0;
   live.deckCards = [first, second];
   live.deck = 2;
-  (live as typeof live & { energyTapTurn?: number; tappedEnergyIds?: string[] }).energyTapTurn = state.turn;
-  (live as typeof live & { energyTapTurn?: number; tappedEnergyIds?: string[] }).tappedEnergyIds = [oldEnergy.id];
+  (live as typeof live & { unchargedEnergyIds?: string[] }).unchargedEnergyIds = [oldEnergy.id];
 
   const ability = ruleDefinitionForCard(sourceCard).abilities.find((candidate) => candidate.kind !== "triggered");
   assert.ok(ability);
@@ -707,7 +705,7 @@ test("unqualified Energize effects add Energy cards charged", () => {
 
   const after = resolving.players.find((candidate) => candidate.id === live.id)!;
   assert.deepEqual(after.energyZone.map((candidate) => candidate.id), [oldEnergy.id, first.id, second.id]);
-  assert.deepEqual(activeTappedEnergyIds(after, resolving.turn), [oldEnergy.id]);
+  assert.deepEqual(activeUnchargedEnergyIds(after), [oldEnergy.id]);
   assert.equal(after.energyZone.length, 3);
   assert.equal(after.deck, 0);
 });

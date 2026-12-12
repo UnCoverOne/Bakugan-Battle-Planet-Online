@@ -1,5 +1,5 @@
 "use client";
-import "./blank-slate.css";
+import "./foundation.css";
 import "./design-system.css";
 import {SystemState} from "../components/application/SystemState";
 export default function GlobalError({reset,error}:{error:Error&{digest?:string};reset:()=>void}){

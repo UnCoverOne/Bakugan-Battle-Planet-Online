@@ -52,7 +52,7 @@ test("retained replay summaries rather than stale flags determine playback avail
   assert.equal(replayAvailability(local,undefined,new Map([["local",false]])),"unavailable");
   assert.equal(replayAvailability(local,undefined,new Map([["local",null]])),"unknown");
   const logged={...server,log:[{message:"Recorded event"}]} as MatchResultRecord;
-  assert.equal(replayAvailability(logged,new Set(),undefined),"log");
+  assert.equal(replayAvailability(logged,new Set(),undefined),"unavailable");
   assert.equal(canOpenRecording("unknown"),true);
   assert.equal(canOpenRecording("unavailable"),false);
 });
@@ -87,5 +87,5 @@ test("canonical record and replay routes replace old filters and inspector",()=>
   assert.doesNotMatch(theatre,/styles\.inspector|nearbyFrames|vs \{record\.opponent\}/);
   assert.doesNotMatch(css,/\.inspector|select\s*\{\s*display:\s*none/);
   assert.equal(existsSync("components/routes/HistoryScreen.tsx"),false);
-  assert.match(source("app/(workspace)/history/[[...segments]]/page.tsx"),/encodeURIComponent\(segments\[0\]\)\+"\/replay"/);
+  assert.equal(existsSync("app/(workspace)/history/[[...segments]]/page.tsx"), false);
 });

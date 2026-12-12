@@ -9,11 +9,11 @@ import {
   clearCardPreviewTarget,
   EMPTY_CARD_PREVIEW_OWNERSHIP,
   releaseCardPreviewTarget,
-} from "../components/game-screen-v2/cardPreviewState";
+} from "../components/gameplay/cardPreviewState";
 import {
   canonicalPreviewPath,
   corePreviewSourceIsRevealed,
-} from "../components/game-screen-v2/cardPreviewController";
+} from "../components/gameplay/cardPreviewController";
 
 test("card previews accept only explicit card and revealed-Core zones", () => {
   for (const zone of [

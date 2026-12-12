@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {AnimationScheduler} from "../components/game-screen-v2/animation/core/scheduler";
-import {VisibilityLeases} from "../components/game-screen-v2/animation/core/visibilityLeases";
-import {cardMovementTiming} from "../components/game-screen-v2/animation/definitions/presentationDefinitions";
-import {cardMovements} from "../components/game-screen-v2/animation/events/cardMovement";
-import {flightPose} from "../components/game-screen-v2/animation/primitives/cardFlight";
+import {AnimationScheduler} from "../components/gameplay/animation/core/scheduler";
+import {VisibilityLeases} from "../components/gameplay/animation/core/visibilityLeases";
+import {cardMovementTiming} from "../components/gameplay/animation/definitions/presentationDefinitions";
+import {cardMovements} from "../components/gameplay/animation/events/cardMovement";
+import {flightPose} from "../components/gameplay/animation/primitives/cardFlight";
 import type {GameCard,MatchState} from "../lib/game";
 const job=(id:string,resource:string,settle:(reason:string)=>void,duration=400)=>({id,resource,duration,payload:id,settle});
 test("clock preserves remaining progress across speed and pause changes",()=>{
@@ -77,8 +77,8 @@ test("hidden position IDs cannot animate as actual physical instances across zon
   assert.equal(move.from.zone,"hand");assert.equal(move.to.zone,"energy");assert.equal(move.destinationFace,null);
 });
 
-import {MotionRuntime,type MotionDriver} from "../components/game-screen-v2/animation/core/motionRuntime";
-import {rollPresentationDuration,rollPresentationStage} from "../components/game-screen-v2/bakuCorePresentationState";
+import {MotionRuntime,type MotionDriver} from "../components/gameplay/animation/core/motionRuntime";
+import {rollPresentationDuration,rollPresentationStage} from "../components/gameplay/bakuCorePresentationState";
 function fakeDriver(){
   let now=0,id=0;const frames=new Map<number,(time:number)=>void>(),timers=new Map<number,{callback:()=>void;at:number}>();
   const driver:MotionDriver={now:()=>now,request:callback=>{frames.set(++id,callback);return id;},cancel:id=>{frames.delete(id);},timeout:(callback,ms)=>{timers.set(++id,{callback,at:now+ms});return id;},clearTimeout:id=>{timers.delete(id);}};

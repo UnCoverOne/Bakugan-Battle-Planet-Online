@@ -26,10 +26,10 @@ for(const item of routes)test("guest gate preserves "+item.path,async({page})=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });
 
-test("legacy gateway redirects to the requested feature; Ranked uses actionable inline gate",async({page})=>{
+test("Achievements requires an account; Ranked uses actionable inline gate",async({page})=>{
   await page.route(url=>url.pathname==="/api/auth"&&url.search==="",route=>route.fulfill({json:{user:null}}));
   await page.route(url=>url.pathname==="/api/lobby/session",route=>route.fulfill({json:{status:"none",accountId:null}}));
-  await page.goto("/account?feature=achievements");
+  await page.goto("/profile/achievements");
   await expect(page.locator('[data-account-required="achievements"]')).toBeVisible();
   await expect(page).toHaveURL(/\/profile\/achievements$/);
   await page.goto("/play?mode=ranked");

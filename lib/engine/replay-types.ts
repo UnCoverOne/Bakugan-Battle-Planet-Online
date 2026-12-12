@@ -111,15 +111,6 @@ export type ReplayArchive = {
   playback?: FrozenReplayPlayback;
 };
 
-/** Device-local draft kept outside MatchState while a Training match is live. */
-export type ReplayJournalDraft = {
-  replayId: string;
-  ownerId: string;
-  startedAt: number;
-  updatedAt: number;
-  recording: ReplayRecording;
-};
-
 export type ReplayMarker = {
   index: number;
   at: number;

@@ -24,7 +24,6 @@ type RollingSettings={catalogId:string;rollAccuracy:number;doubleCoreChance:numb
 type EditorRecord={canonical:ControlledCardRecord;card:GameCard;reviewed:RuleDefinition;rolling?:RollingSettings;metadataFingerprint:string;legacyFields:string[];legacyOverride?:Record<string,unknown>};
 type Tab="properties"|"printed"|"rules"|"rolling";
 type LocalDraft={version:string;baseFingerprint:string;draft:CardDraft;rules:AuthoredRules;updatedAt:number};
-const OLD_DRAFT_KEY="bbp-card-editor-draft-v1";
 const storageKey=(accountId:string,cardId:string)=>"bbp-card-editor-draft-v2:"+encodeURIComponent(accountId)+":"+encodeURIComponent(cardId);
 const draftFingerprint=(data:EditorRecord)=>textFingerprint(JSON.stringify({canonical:data.canonical,reviewed:data.reviewed}));
 const draftFor=(data:EditorRecord):CardDraft=>({...cardDraftFromCatalogue(data.canonical),...safeLiveCardPatch(data.card)});
@@ -41,11 +40,6 @@ function restoreLocal(data:EditorRecord,key:string){
       if(stored.draft?.id!==data.canonical.id||!safeRules(stored.rules))throw Error("Invalid saved draft.");
       if(stored.baseFingerprint!==draftFingerprint(data))return {...pristine,stale:stored,message:"The catalogue changed since this draft was saved. Review or discard the previous draft."};
       return {draft:stored.draft,rules:stored.rules,stale:undefined,message:"Restored local draft."};
-    }
-    const old=localStorage.getItem(OLD_DRAFT_KEY);
-    if(old){
-      const legacy=JSON.parse(old) as {baseCardId?:string;draft?:CardDraft};
-      if(legacy.baseCardId===data.canonical.id&&legacy.draft?.id===data.canonical.id)return {...pristine,draft:legacy.draft,stale:undefined,message:"Recovered the previous editor draft. Review before exporting."};
     }
     return {...pristine,stale:undefined,message:"Draft changes are kept on this device."};
   }catch{return {...pristine,stale:undefined,message:"Local draft could not be restored. Import a review bundle if available."};}
@@ -100,11 +94,9 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     try{
       if(signature===pristine)localStorage.removeItem(key);
       else localStorage.setItem(key,JSON.stringify({version:CARD_EDITOR_VERSION,baseFingerprint:draftFingerprint(data),draft,rules,updatedAt:Date.now()} satisfies LocalDraft));
-      const old=localStorage.getItem(OLD_DRAFT_KEY);
-      if(old){try{if(JSON.parse(old).baseCardId===canonical.id&&signature!==pristine)localStorage.removeItem(OLD_DRAFT_KEY);}catch{/* old data remains available */}}
       setSaved(signature);setStatus(signature===pristine?"No unsaved development changes.":"Development draft saved on this device.");return true;
     }catch{setStatus("Browser storage is unavailable. Export the draft before closing.");return false;}
-  },[canonical.id,data,draft,key,pristine,rules,signature,stale]);
+  },[data,draft,key,pristine,rules,signature,stale]);
   useEffect(()=>{
     if(stale||signature===saved)return;
     const timeout=window.setTimeout(()=>{persist();},450);
@@ -129,7 +121,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const resetDraft=async()=>{
     if(!await confirmAction({title:"Discard development draft?",objectName:card.displayName,consequence:"Restore the reviewed properties and rules. Live metadata and rolling overrides are not changed.",confirmLabel:"Discard draft"}))return;
     const next=draftFor(data),nextRules=ruleFor(data);
-    try{localStorage.removeItem(key);const old=localStorage.getItem(OLD_DRAFT_KEY);if(old&&JSON.parse(old).baseCardId===canonical.id)localStorage.removeItem(OLD_DRAFT_KEY);}catch{/* explicit in-memory reset */}
+    try{localStorage.removeItem(key);}catch{/* explicit in-memory reset */}
     setDraft(next);setRules(nextRules);setSaved(serialize(next,nextRules));setStale(undefined);setStatus("Restored reviewed definition.");
   };
   const loadStaleDraft=async()=>{

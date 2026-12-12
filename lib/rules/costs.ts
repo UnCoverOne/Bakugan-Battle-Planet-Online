@@ -53,9 +53,6 @@ type EnergyTrackedPlayer = PlayerState & {
   unchargedEnergyIds?: string[];
   /** Cards blocked from the automatic Charge Step for the keyed turn. */
   energyRechargeLocks?: Record<string, number>;
-  /** @deprecated Legacy snapshot/UI aliases. */
-  tappedEnergyIds?: string[];
-  energyTapTurn?: number;
 };
 
 function playerById(state: MatchState, playerId: string) {
@@ -68,10 +65,6 @@ function modifierActive(state: MatchState, player: PlayerState, modifier: CostEf
   return !("condition" in modifier) || ruleConditionActive(state, player, modifier.condition, undefined, choices);
 }
 
-function choiceHasValue(choices: CardChoices, id: keyof CardChoices) {
-  const selected = choices[id];
-  return Array.isArray(selected) ? selected.length > 0 : selected !== undefined && selected !== false && selected !== "";
-}
 
 function costValue(state: MatchState, playerId: string, value: NumberValue, choices: CardChoices = {}, capturedValues?: Record<string, number>) {
   return evaluateNumberValue(state, value, {
@@ -135,12 +128,7 @@ export function cardCostBreakdown(
     } else if (modifier.kind === "cost-discard") {
       additionalCosts.push({ kind: "discard", amount: Math.max(0, Math.floor(costValue(state, playerId, modifier.amount, choices, context.capturedValues))), choiceId: modifier.choiceId });
     } else if (modifier.kind === "cost-alternative") {
-      const legacySelected = modifier.components.some((component) => (
-        component.kind === "cost-discard" && choiceHasValue(choices, component.choiceId)
-      ));
-      const selected = context.selectedAlternativeId === modifier.id
-        || choices.paymentMode === modifier.id
-        || (!choices.paymentMode && legacySelected);
+      const selected = context.selectedAlternativeId === modifier.id || choices.paymentMode === modifier.id;
       if (!selected) continue;
       if (modifier.setsBaseFree) freeBase = true;
       for (const component of modifier.components) if (component.kind === "cost-discard") {
@@ -298,45 +286,24 @@ function energyNumber(value: string) {
   return ENERGY_WORDS[value.toLowerCase()] ?? Math.max(0, Number(value) || 0);
 }
 
-function mirrorLegacyEnergyState(player: EnergyTrackedPlayer, turn: number) {
-  player.tappedEnergyIds = [...(player.unchargedEnergyIds ?? [])];
-  player.energyTapTurn = turn;
-}
-
-/** Upgrade legacy tap-per-turn snapshots to persistent Energy-card orientation. */
 export function normalizeEnergyCardState(player: PlayerState, turn: number) {
   const tracked = player as EnergyTrackedPlayer;
   const legal = new Set(player.energyZone.map((card) => card.id));
-  const canonical = Array.isArray(tracked.unchargedEnergyIds);
-  const source = canonical
-    ? tracked.unchargedEnergyIds!
-    : tracked.energyTapTurn === turn && Array.isArray(tracked.tappedEnergyIds)
-      ? tracked.tappedEnergyIds
-      : [];
-  if (!canonical && tracked.energyTapTurn != null && tracked.energyTapTurn !== turn) player.energy = 0;
+  const source = tracked.unchargedEnergyIds ?? [];
   tracked.unchargedEnergyIds = [...new Set(source.filter((id) => legal.has(id)))];
   tracked.energyRechargeLocks = Object.fromEntries(Object.entries(tracked.energyRechargeLocks ?? {})
     .filter(([id, lockedTurn]) => legal.has(id) && Number.isFinite(lockedTurn) && lockedTurn >= turn));
   player.energy = Math.max(0, Math.floor(player.energy));
-  mirrorLegacyEnergyState(tracked, turn);
   return tracked;
 }
 
-/** Canonical list of horizontal/uncharged Energy cards; legacy snapshots are read without mutation. */
-export function activeUnchargedEnergyIds(player: EnergyTrackedPlayer, turn: number) {
+/** Horizontal Energy cards stay uncharged until explicitly recharged. */
+export function activeUnchargedEnergyIds(player: EnergyTrackedPlayer) {
   const legal = new Set(player.energyZone.map((card) => card.id));
-  const source = Array.isArray(player.unchargedEnergyIds)
-    ? player.unchargedEnergyIds
-    : player.energyTapTurn === turn && Array.isArray(player.tappedEnergyIds)
-      ? player.tappedEnergyIds
-      : [];
+  const source = player.unchargedEnergyIds ?? [];
   return [...new Set(source.filter((id) => legal.has(id)))];
 }
 
-/** @deprecated Compatibility alias used by existing presentation/tests. */
-export function activeTappedEnergyIds(player: EnergyTrackedPlayer, turn: number) {
-  return activeUnchargedEnergyIds(player, turn);
-}
 
 /** Produced but unspent Energy; this is the value shown by the Energy indicator. */
 export function availableEnergy(player: EnergyTrackedPlayer) {
@@ -363,7 +330,7 @@ export function energyProductionValue(state: MatchState, playerId: string) {
 
 export function chargedEnergyCards(state: MatchState, playerId: string) {
   const player = playerById(state, playerId) as EnergyTrackedPlayer;
-  const uncharged = new Set(activeUnchargedEnergyIds(player, state.turn));
+  const uncharged = new Set(activeUnchargedEnergyIds(player));
   return player.energyZone.filter((card) => !uncharged.has(card.id));
 }
 
@@ -414,7 +381,6 @@ export function unchargeEnergyCards(
   }
   player.unchargedEnergyIds = [...uncharged];
   if (options.producesEnergy) player.energy += produced;
-  mirrorLegacyEnergyState(player, state.turn);
   return { count: cardIds.length, produced, cardIds };
 }
 
@@ -433,7 +399,6 @@ export function setEnergyCardChargeState(
     else uncharged.delete(id);
   }
   player.unchargedEnergyIds = [...uncharged];
-  mirrorLegacyEnergyState(player, state.turn);
   return player;
 }
 
@@ -468,7 +433,6 @@ export function rechargeEnergyCards(
   if (!recharged.length) return 0;
   const rechargedSet = new Set(recharged);
   player.unchargedEnergyIds = (player.unchargedEnergyIds ?? []).filter((id) => !rechargedSet.has(id));
-  mirrorLegacyEnergyState(player, state.turn);
   return recharged.length;
 }
 

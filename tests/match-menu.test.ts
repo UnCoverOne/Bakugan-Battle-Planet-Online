@@ -4,8 +4,8 @@ import {readFileSync} from "node:fs";
 import ts from "typescript";
 
 const read=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
-const menu=read("components/game-screen-v2/GameMenuHud.tsx");
-const css=read("components/game-screen-v2/GameMenuHud.module.css");
+const menu=read("components/gameplay/GameMenuHud.tsx");
+const css=read("components/gameplay/GameMenuHud.module.css");
 const confirmation=read("components/application/ConfirmationDialog.tsx");
 const confirmationCss=read("components/application/ConfirmationDialog.module.css");
 
@@ -50,7 +50,7 @@ test("concession requires shared confirmation before the operation and restores 
 });
 
 test("menu and shared flag glyph parse as valid TSX",()=>{
-  for(const path of ["components/game-screen-v2/GameMenuHud.tsx","components/design-system/lucide/features.tsx"]){
+  for(const path of ["components/gameplay/GameMenuHud.tsx","components/design-system/lucide/features.tsx"]){
     const result=ts.transpileModule(read(path),{fileName:path,reportDiagnostics:true,compilerOptions:{jsx:ts.JsxEmit.Preserve,target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext}});
     assert.deepEqual((result.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>ts.flattenDiagnosticMessageText(d.messageText,"\n")),[],path);
   }

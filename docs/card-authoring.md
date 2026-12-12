@@ -1,6 +1,6 @@
 # Card editing and authoring
 
-The Compendium is the single browser entry point for card editing. An authenticated Administrator selects a printing, including the displayed alternate printing or Fusion face, and chooses **Edit Card**. The former /tools/card-editor page redirects to the Compendium; its old component and styles are removed.
+The Compendium is the single browser entry point for card editing. An authenticated Administrator selects a printing, including the displayed alternate printing or Fusion face, and chooses **Edit Card**.
 
 ## Editor workflow
 

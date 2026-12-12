@@ -21,9 +21,9 @@ export type CatalogueSort = typeof ACHIEVEMENT_SORT_OPTIONS[number]["value"];
 export type AchievementCatalogueState = { category:CatalogueCategory; status:CatalogueStatus; sort:CatalogueSort; q:string };
 export const DEFAULT_CATALOGUE_STATE:AchievementCatalogueState = {category:"All",status:"all",sort:"progress-desc",q:""};
 
-export function parseAchievementCatalogue(params: URLSearchParams, legacyView?:string):AchievementCatalogueState {
+export function parseAchievementCatalogue(params: URLSearchParams):AchievementCatalogueState {
   const category=CATALOGUE_CATEGORIES.find(value=>value===params.get("category"))??"All";
-  const status=COMPLETION_OPTIONS.find(option=>option.value===(legacyView??params.get("status")))?.value??"all";
+  const status=COMPLETION_OPTIONS.find(option=>option.value===(params.get("status")))?.value??"all";
   const sort=ACHIEVEMENT_SORT_OPTIONS.find(option=>option.value===params.get("sort"))?.value??"progress-desc";
   return {category,status,sort,q:(params.get("q")??"").slice(0,200)};
 }
@@ -34,9 +34,6 @@ export function achievementCatalogueHref(state:AchievementCatalogueState) {
   if(state.sort!=="progress-desc")params.set("sort",state.sort);
   if(state.q)params.set("q",state.q);
   return ACHIEVEMENTS_PATH+(params.size?"?"+params.toString():"");
-}
-export function legacyAchievementHref(view:string,params:URLSearchParams) {
-  return achievementCatalogueHref(parseAchievementCatalogue(params,view));
 }
 export type CatalogueReward = {kind:"title"|"avatar"|"banner";id:string;label:string;src?:string};
 export type CatalogueEntry = {achievement:Achievement; reward?:CatalogueReward; metric?:AchievementMetricKey};
