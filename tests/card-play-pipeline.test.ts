@@ -1,3 +1,4 @@
+import { setTurnAdjustment } from "../lib/rules/temporary";
 import { isRuleObject } from "../lib/rules/state";
 import assert from "node:assert/strict";
 import {permissionsGrantedByAbility} from "../lib/rules/permissions";
@@ -96,7 +97,7 @@ test("Pact of Darkness exposes an unaffordable Sacrifice route instead of allowi
   const attacker = second.bakugan[0];
   attacker.open = true;
   state.damageOrigin = attacker.id;
-  state.frostStrike[attacker.id] = 3;
+  setTurnAdjustment(state, attacker.id, "FrostStrike", 3);
   state.revealedFlip = pact;
 
   const next = resolveManualDamage(state, first.id, pact.id);
@@ -124,7 +125,7 @@ test("Pact of Darkness Sacrifice is a generic atomic alternative cost and free b
   const attacker = second.bakugan[0];
   attacker.open = true;
   state.damageOrigin = attacker.id;
-  state.frostStrike[attacker.id] = 3;
+  setTurnAdjustment(state, attacker.id, "FrostStrike", 3);
   state.revealedFlip = pact;
 
   let next = resolveManualDamage(state, first.id, pact.id);

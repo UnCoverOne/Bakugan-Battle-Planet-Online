@@ -1,3 +1,4 @@
+import { temporaryAmount } from "../lib/rules/temporary";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
@@ -130,5 +131,5 @@ test("Cyndeus Stand uses the actual number of hand cards shuffled", () => {
   assert.deepEqual(resolved.players[0].hand.map((candidate) => candidate.id), ["keep-c"]);
   assert.ok(resolved.players[0].deckCards.some((candidate) => candidate.id === "shuffle-a"));
   assert.ok(resolved.players[0].deckCards.some((candidate) => candidate.id === "shuffle-b"));
-  assert.equal(resolved.damageBoost[active.id], 2);
+  assert.equal(temporaryAmount(resolved, active.id, "damage"), 2);
 });

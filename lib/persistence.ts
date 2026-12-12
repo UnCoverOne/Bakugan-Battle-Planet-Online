@@ -35,11 +35,10 @@ export type BrawlerProfile = {
 export type AppSettings = {
   reducedMotion: boolean;
   highContrast: boolean;
-  sound: boolean;
   cardScale: number;
   textScale?: number;
   challenges: string;
-  gameSoundsEnabled?: boolean;
+  gameSoundsEnabled: boolean;
   gameSoundVolume?: number;
   uiSoundsEnabled?: boolean;
   uiSoundVolume?: number;

@@ -1,3 +1,4 @@
+import { setTurnAdjustment } from "../rules/temporary";
 import {draftCharacter} from "./draft-presets";
 import {CARD_BY_ID,CORES} from "../data";
 import {HEX_CELLS,CENTER_CELL,legalPlacementCells,type GameCard,type PlayerState,type Bakugan,type Core} from "../game";
@@ -69,11 +70,11 @@ export function createScenarioOpening(recipe:TestRecipe, preset?:{
    const p=players.find(p=>p.id===pid(s))!,input=config.players[s];
    if(input.selected!==null)match.selected[p.id]=p.bakugan[input.selected].id;
    for(let i=0;i<3;i++){const b=p.bakugan[i],spec=input.bakugan[i];
-    if(spec.power)match.powerBoost[b.id]=spec.power;
-    if(spec.damage)match.damageBoost[b.id]=spec.damage;
-    if(spec.frost)match.frostStrike[b.id]=spec.frost;
-    if(spec.doubleStrike)match.doubleStrike[b.id]=true;
-    if(spec.shadowStrike)match.shadowStrike[b.id]=true;
+    if(spec.power)setTurnAdjustment(match,b.id,"power",spec.power);
+    if(spec.damage)setTurnAdjustment(match,b.id,"damage",spec.damage);
+    if(spec.frost)setTurnAdjustment(match,b.id,"FrostStrike",spec.frost);
+    if(spec.doubleStrike)setTurnAdjustment(match,b.id,"DoubleStrike",1);
+    if(spec.shadowStrike)setTurnAdjustment(match,b.id,"ShadowStrike",1);
    }
   }
   match.drawPreparedTurn=match.turn;match.drawReadyAt=clock;match.drawDeadline=match.deadline;

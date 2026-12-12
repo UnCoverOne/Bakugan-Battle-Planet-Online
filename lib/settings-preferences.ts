@@ -3,7 +3,6 @@ import type {AppSettings} from "./persistence";
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   reducedMotion: false,
   highContrast: false,
-  sound: true,
   cardScale: 100,
   textScale: 100,
   challenges: "Everyone",
@@ -53,7 +52,6 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     ...DEFAULT_APP_SETTINGS,
     reducedMotion: boolean("reducedMotion", DEFAULT_APP_SETTINGS.reducedMotion),
     highContrast: boolean("highContrast", DEFAULT_APP_SETTINGS.highContrast),
-    sound: gameSoundsEnabled,
     cardScale: scale("cardScale", DEFAULT_APP_SETTINGS.cardScale),
     textScale: scale("textScale", DEFAULT_APP_SETTINGS.textScale ?? 100),
     challenges: text("challenges", DEFAULT_APP_SETTINGS.challenges),

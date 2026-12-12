@@ -1,3 +1,4 @@
+import { temporaryAmount } from "./rules/temporary";
 import { traceEngine } from "./engine/execution-trace";
 import {cardInteractionTarget,coreInteractionTarget,effectInteraction,mergeInteractionTargets,publicBakuganCard,publicPermanentCards,selectedInteractionTargets,type GameplayInteraction,type InteractionTarget} from "./gameplay-interactions";
 import {
@@ -435,11 +436,6 @@ export type MatchState = {
   /** One-shot permission that makes the next card's Empower cost free. */
   nextCardEmpowerFree: Record<string, boolean>;
   temporaryVictorDiscards: Record<string, { controllerId: string; sourceName: string; amount: number }>;
-  powerBoost: Record<string, number>;
-  damageBoost: Record<string, number>;
-  frostStrike: Record<string, number>;
-  doubleStrike: Record<string, boolean>;
-  shadowStrike: Record<string, boolean>;
   passes: string[];
   batch: PendingEffect[];
   rules?: RulesState;
@@ -764,7 +760,7 @@ export const createMatch = (code: string, format: "bo1" | "bo3", players: Player
     players, startingPlayer, initialStartingPlayer: startingPlayer, startingPlayerRevealedAt: 0,
     priority: startingPlayer, placementTurn: 0, placements: [], selected: {}, targets: {}, rolls: {},
     coinFlipResults: {}, rerollOpenedByEffect: {}, rerollTargetByEffect: {}, rerollUsage: {}, rerollSequence: 0, repeatRollAfterReroll: false, nextCardCostReduction: {}, nextCardEmpowerReduction: {}, nextCardEmpowerFree: {}, temporaryVictorDiscards: {},
-    powerBoost: {}, damageBoost: {}, frostStrike: {}, doubleStrike: {}, shadowStrike: {}, passes: [], batch: [], victorByDamage: false,
+    passes: [], batch: [], victorByDamage: false,
     pendingDamage: 0, pendingLoser: "", damageOrigin: "", teamAttack: false, pendingBrawlRetracts: [], delayedRetracts: [], copyNextAction: {}, brawlWinner: "", winner: "", resultReason: "",
     triggerOrders: [], collectedEventKeys: [], gameStartEventedGame: 0, informationEpoch: 0, priorityEpoch: 0,
     deadline: deadlineFor("lobby"),
@@ -850,12 +846,14 @@ export const placeCore = (input: MatchState, playerId: string, coreId: string, c
 
 const beginTurn = (state: MatchState) => {
   state.turn += 1; state.startingPlayer = state.brawlWinner || state.startingPlayer; state.priority = state.startingPlayer;
-  ensureRulesState(state).delayedCardTriggers = [];
-  ensureRulesState(state).scheduledActions = [];
-  state.selected = {}; state.targets = {}; state.rolls = {}; state.pendingReroll = undefined; state.pendingCoinFlip = undefined; state.coinFlipResults = {}; state.pendingEffectDamageResume = undefined; state.pendingRerollOpenEvent = undefined; state.rerollOpenedByEffect = {}; state.rerollTargetByEffect = {}; state.rerollUsage = {}; state.rerollSequence = 0; state.repeatRollAfterReroll = false; state.nextCardCostReduction = {}; state.nextCardEmpowerReduction = {}; state.nextCardEmpowerFree = {}; state.temporaryVictorDiscards = {}; state.powerBoost = {}; state.damageBoost = {}; state.frostStrike = {};
+  const rules = ensureRulesState(state);
+  rules.delayedCardTriggers = [];
+  rules.scheduledActions = [];
+  rules.modifiers = rules.modifiers.filter(modifier => modifier.duration !== "turn");
+  state.selected = {}; state.targets = {}; state.rolls = {}; state.pendingReroll = undefined; state.pendingCoinFlip = undefined; state.coinFlipResults = {}; state.pendingEffectDamageResume = undefined; state.pendingRerollOpenEvent = undefined; state.rerollOpenedByEffect = {}; state.rerollTargetByEffect = {}; state.rerollUsage = {}; state.rerollSequence = 0; state.repeatRollAfterReroll = false; state.nextCardCostReduction = {}; state.nextCardEmpowerReduction = {}; state.nextCardEmpowerFree = {}; state.temporaryVictorDiscards = {};
   ensureRulesState(state).ignoreArmorRating = {};
   ensureRulesState(state).armorDamageReducedThisTurn = {};
-  state.doubleStrike = {}; state.shadowStrike = {}; state.batch = []; state.victorByDamage = false; state.pendingDamage = 0;
+  state.batch = []; state.victorByDamage = false; state.pendingDamage = 0;
   state.pendingLoser = ""; state.damageOrigin = ""; state.revealedFlip = undefined; state.teamAttack = false; state.pendingBrawlRetracts = []; state.delayedRetracts = []; state.winner = "";
   state.collectedEventKeys = [];
   for (const player of state.players) {
@@ -1364,7 +1362,7 @@ const conditionActive = (state: MatchState, player: PlayerState, text: string, c
   );
   if (/damage rating\] becomes 10 or greater/i.test(text)) {
     const bakugan = chooseBakugan(state, player.id, choices);
-    return Boolean(bakugan && (topCard(bakugan).damage ?? bakugan.damage) + (state.damageBoost[bakugan.id] ?? 0) >= 10);
+    return Boolean(bakugan && (topCard(bakugan).damage ?? bakugan.damage) + temporaryAmount(state, bakugan.id, "damage") >= 10);
   }
   const controlledHero = text.match(/if you control ([^,.]+)/i)?.[1]?.trim().toLowerCase();
   if (controlledHero) return player.heroes.some((hero) => hero.name.toLowerCase() === controlledHero);
@@ -2778,7 +2776,12 @@ function recordTemporaryCardStatModifier(
   actionIndex: number,
 ) {
   const rules = ensureRulesState(state);
-  const id = `${pending.id}:legacy-mirror:${instructionIndex}:${actionIndex}:${targetBakuganId}:${action.stat}`;
+  // Paid repeats share the instruction cursor but grant independent effects.
+  const key = `${pending.id}:stat:${instructionIndex}:${actionIndex}:${targetBakuganId}:${action.stat}`;
+  let id = key;
+  for (let occurrence = 2; rules.modifiers.some(item => item.id === id); occurrence++) {
+    id = `${key}:${occurrence}`;
+  }
   const base = {
     id,
     source: {
@@ -2799,7 +2802,6 @@ function recordTemporaryCardStatModifier(
   const modifier: ContinuousModifier = action.stat === "frost"
     ? { ...base, keyword: "FrostStrike" }
     : { ...base, stat: action.stat };
-  rules.modifiers = rules.modifiers.filter((candidate) => candidate.id !== id);
   rules.modifiers.push(modifier);
 }
 
@@ -3054,14 +3056,6 @@ const executeRuleAction = (
       for (const selected of targets) {
         const visibleTarget=publicBakuganCard(selected);
         if(visibleTarget&&amount!==0)pending.previewTargets=mergeInteractionTargets(pending.previewTargets??[],[cardInteractionTarget(visibleTarget,choices.targetBakuganId===selected.id||choices.secondaryTargetBakuganId===selected.id?"target":"affected",amount>0?"increased":"decreased",`${amount>0?"+":""}${amount} ${action.stat==="power"?"B-Power":action.stat==="damage"?"Damage":"FrostStrike"}`)]);
-        // Keep the legacy aggregate maps for snapshot/UI compatibility, but
-        // also retain each card modifier as an independently filterable rules
-        // object. The modifier evaluator subtracts these mirrored entries from
-        // the aggregate before applying them, so positive and negative effects
-        // never collapse into a single number for ShadowStrike.
-        if (action.stat === "power") state.powerBoost[selected.id] = (state.powerBoost[selected.id] ?? 0) + amount;
-        else if (action.stat === "damage") state.damageBoost[selected.id] = (state.damageBoost[selected.id] ?? 0) + amount;
-        else state.frostStrike[selected.id] = (state.frostStrike[selected.id] ?? 0) + amount;
         recordTemporaryCardStatModifier(
           state,
           pending,
@@ -3078,18 +3072,13 @@ const executeRuleAction = (
       if (pending.kind === "card" && ["Hero", "Evo"].includes(card.type) && action.duration === "while-source-active") return;
       if (!target) return;
       if (action.keyword === "DoubleStrike" || action.keyword === "ShadowStrike") {
-        if(action.keyword==="DoubleStrike")state.doubleStrike[target.id]=true;
-        else state.shadowStrike[target.id]=true;
-        // The flag remains authoritative; this mirror retains the granting
-        // physical card and target, including independent copied effects.
         const rules=ensureRulesState(state);
-        const id=`${pending.id}:legacy-keyword:${instructionIndex}:${actionIndex}:${target.id}:${action.keyword}`;
+        const id=`${pending.id}:keyword:${instructionIndex}:${actionIndex}:${target.id}:${action.keyword}`;
         const modifier:ContinuousModifier={id,source:{kind:"card",instanceId:pending.sourceId??card.id,catalogId:card.catalogId as RulesCardId},controllerId,target:"chosen-bakugan",targetBakuganId:target.id,keyword:action.keyword,amount:1,layer:"temporary",duration:"turn",createdTurn:state.turn,sourceCategory:"card"};
         rules.modifiers=rules.modifiers.filter(m=>m.id!==id);
         rules.modifiers.push(modifier);
       } else if (action.keyword === "FrostStrike") {
         const amount=resolveNumber(action.value??1);
-        state.frostStrike[target.id]=(state.frostStrike[target.id]??0)+amount;
         recordTemporaryCardStatModifier(state,pending,{kind:"modify-stat",stat:"frost",amount,duration:"turn"},target.id,amount,instructionIndex,actionIndex);
       }
       else if (action.keyword === "Stop" && flipStopsDamage(state, card)) {
@@ -3298,8 +3287,9 @@ preventChargeStepRecharge: action.preventChargeStepRecharge,
     case "set-stat":
       if (target) {
         const value = resolveNumber(action.value);
-        if (action.stat === "power") state.powerBoost[target.id] = value - (topCard(target).bPower ?? target.bPower);
-        else state.damageBoost[target.id] = value - (topCard(target).damage ?? target.damage);
+        const base = action.stat === "power" ? (topCard(target).bPower ?? target.bPower) : (topCard(target).damage ?? target.damage);
+        const delta = value - base - temporaryAmount(state, target.id, action.stat);
+        recordTemporaryCardStatModifier(state, pending, {kind:"modify-stat",stat:action.stat,amount:delta,duration:"turn"}, target.id, delta, instructionIndex, actionIndex);
       }
       return;
     case "set-rule":
@@ -4779,11 +4769,6 @@ function beginChargeStep(state: MatchState) {
 }
 
 function beginResetStep(state: MatchState) {
-  state.powerBoost = {};
-  state.damageBoost = {};
-  state.frostStrike = {};
-  state.doubleStrike = {};
-  state.shadowStrike = {};
   const rules = ensureRulesState(state);
   rules.modifiers = rules.modifiers.filter((modifier) => modifier.duration !== "turn");
   rules.replacements = rules.replacements.filter((replacement) => replacement.effect.kind !== "prevention");
@@ -4918,11 +4903,6 @@ function resetSeriesGameTransientState(state: MatchState) {
   state.startingPlayerCoinFlip = undefined;
   state.collectedEventKeys = [];
   state.victorByDamage = false;
-  state.powerBoost = {};
-  state.damageBoost = {};
-  state.frostStrike = {};
-  state.doubleStrike = {};
-  state.shadowStrike = {};
   state.pendingEffectPlay = undefined;
   state.pendingChoice = undefined;
   state.revealedFlip = undefined;
@@ -4982,11 +4962,6 @@ export const prepareNextSeriesGameLobby = (input: MatchState) => {
   state.nextCardEmpowerReduction = {};
   state.nextCardEmpowerFree = {};
   state.temporaryVictorDiscards = {};
-  state.powerBoost = {};
-  state.damageBoost = {};
-  state.frostStrike = {};
-  state.doubleStrike = {};
-  state.shadowStrike = {};
   state.pendingDamage = 0;
   state.pendingLoser = "";
   state.damageOrigin = "";

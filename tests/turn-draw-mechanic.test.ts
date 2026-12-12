@@ -1,4 +1,4 @@
-import { drawTurnCard, playerHasDrawnTurnCard, turnDrawCount, type TurnStartMatchState } from "../lib/turnStart";
+import { drawTurnCard, playerHasDrawnTurnCard, type TurnStartMatchState } from "../lib/turnStart";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
@@ -6,6 +6,7 @@ import { createMatch, nextTurn, passPriority, type GameCard, type MatchState } f
 import {
   activeExtraTurnDrawModifiers,
   extraTurnDrawModifiersForCard,
+  turnDrawCountForPlayer,
   turnDrawCounts,
 } from "../lib/rules/turn-draw";
 
@@ -209,7 +210,7 @@ test("Strata adds another separate Draw action for every player", () => {
     [opponent.id]: 2,
   };
 
-  assert.equal(turnDrawCount(drawState), 2);
+  assert.equal(turnDrawCountForPlayer(drawState,drawState.players[0].id), 2);
   const playerHand = player.hand.length;
   const playerDeck = player.deckCards.length;
   const afterFirstPlayerDraw = drawTurnCard(drawState, player.id, Date.now());

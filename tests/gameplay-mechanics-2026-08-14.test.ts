@@ -1,3 +1,4 @@
+import { temporaryAmount, setTurnAdjustment } from "../lib/rules/temporary";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
@@ -84,8 +85,8 @@ test("Magnus, Living Arm of Tiko permits selecting both Battle Mastery branches"
     mode: ["battle-mastery-1", "battle-mastery-2"],
   } as unknown as CardChoices);
   const activeId = bodybreaker.player.bakugan[0].id;
-  assert.equal(state.powerBoost[activeId], 300);
-  assert.equal(state.damageBoost[activeId], 4);
+  assert.equal(temporaryAmount(state, activeId, "power"), 300);
+  assert.equal(temporaryAmount(state, activeId, "damage"), 4);
 });
 
 function pactState(frostStrike: number, energy: number) {
@@ -103,7 +104,7 @@ function pactState(frostStrike: number, energy: number) {
   state.revealedFlip = pact;
   state.damageOrigin = attacker.bakugan[0].id;
   state.damageFaction = "Pyrus";
-  state.frostStrike[attacker.bakugan[0].id] = frostStrike;
+  setTurnAdjustment(state, attacker.bakugan[0].id, "FrostStrike", frostStrike);
   state.priority = payer.id;
   return { state, payer, attacker, pact };
 }

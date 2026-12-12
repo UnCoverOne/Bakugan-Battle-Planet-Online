@@ -1,3 +1,4 @@
+import { temporaryAmount } from "../lib/rules/temporary";
 import {testAiDecision} from "../lib/testing/ai";
 import {runSimulation} from "../lib/testing/simulation";
 import {regressionTestSource} from "../lib/testing/regression-model";
@@ -249,7 +250,7 @@ test("multiple draft printings execute authored rules and recover outside the li
  assert.ok(played.frame.match.batch.some(object=>object.card.id===card.id));
  for(let pass=0;pass<2;pass++)command(t,t.view().frame.match.priority as TestActor,{type:"PASS_PRIORITY"});
  const latest=t.view();
- assert.equal(latest.frame.match.powerBoost[first.bakugan[0].id],777);
+ assert.equal(temporaryAmount(latest.frame.match, first.bakugan[0].id, "power"),777);
  assert.equal(new TestTimeline(draftRecipe,latest.history,t.opening.fingerprint).view().frame.fingerprint,latest.frame.fingerprint);
  const original=CARDS.find(candidate=>candidate.catalogId===action.card.id)!;
  assert.notEqual(ruleDefinitionForCard(original).sourceText,card.effect);

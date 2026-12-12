@@ -22,7 +22,7 @@ const snapshot = (updatedAt: number): UserSnapshot => ({
   settings: {
     reducedMotion: false,
     highContrast: false,
-    sound: true,
+    gameSoundsEnabled: true,
     cardScale: 100,
     logDetail: "All events",
     challenges: "Everyone",

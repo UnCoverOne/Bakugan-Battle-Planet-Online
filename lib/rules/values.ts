@@ -1,3 +1,4 @@
+import { temporaryAmount } from "./temporary";
 import type {
   Bakugan,
   CardChoices,
@@ -291,14 +292,14 @@ function evaluateProperty(state: MatchState, expression: Extract<NumberExpressio
   if (expression.property === "power") {
     return characteristics?.power
       ?? (entity.bakugan.evoStack.at(-1)?.bPower ?? (entity.bakugan.fused ? entity.bakugan.fusionCharacter?.bPower : undefined) ?? entity.bakugan.character.bPower ?? entity.bakugan.bPower)
-        + (state.powerBoost[entity.bakugan.id] ?? 0);
+        + (temporaryAmount(state, entity.bakugan.id, "power"));
   }
   if (expression.property === "damage") {
     return characteristics?.damage
       ?? (entity.bakugan.evoStack.at(-1)?.damage ?? (entity.bakugan.fused ? entity.bakugan.fusionCharacter?.damage : undefined) ?? entity.bakugan.character.damage ?? entity.bakugan.damage)
-        + (state.damageBoost[entity.bakugan.id] ?? 0);
+        + (temporaryAmount(state, entity.bakugan.id, "damage"));
   }
-  if (expression.property === "frost") return characteristics?.frostStrike ?? state.frostStrike[entity.bakugan.id] ?? 0;
+  if (expression.property === "frost") return characteristics?.frostStrike ?? temporaryAmount(state, entity.bakugan.id, "FrostStrike");
   return 0;
 }
 

@@ -240,7 +240,7 @@ test("offline account edits survive a browser close in a user-namespaced outbox"
 test("the outbox sends only entities changed since the cloud acknowledgement", () => {
   const baseline = snapshot("Remote profile");
   const local = structuredClone(baseline);
-  local.settings.sound = false;
+  local.settings.gameSoundsEnabled = false;
   local.updatedAt = 2;
 
   assert.deepEqual(changedAccountEntityKeys(local, baseline), ["settings:main"]);
@@ -260,15 +260,15 @@ test("an unchanged account snapshot does not send an empty sync request", () => 
 
 test("conflict resolution preserves only the locally conflicting entities", () => {
   const local = snapshot("Old profile");
-  local.settings.sound = false;
+  local.settings.gameSoundsEnabled = false;
   local.updatedAt = 4;
   const remote = snapshot("Updated on another device");
-  remote.settings.sound = true;
+  remote.settings.gameSoundsEnabled = true;
   remote.updatedAt = 3;
 
   const resolved = resolveEntityConflicts(local, remote, ["settings:main"]);
   assert.equal(resolved.profile.name, "Updated on another device");
-  assert.equal(resolved.settings.sound, false);
+  assert.equal(resolved.settings.gameSoundsEnabled, false);
 });
 
 test("successful unrelated sync adopts a newer remote collection instead of re-uploading stale state", () => {
@@ -276,7 +276,7 @@ test("successful unrelated sync adopts a newer remote collection instead of re-u
   requestState.collection = {
     "bb-1": { standard: 1, foil: 0, wishlist: 0 },
   };
-  requestState.settings.sound = false;
+  requestState.settings.gameSoundsEnabled = false;
 
   const remote = structuredClone(requestState);
   remote.collection = {
@@ -374,14 +374,14 @@ test("repeated conflicts adopt each latest revision and converge", async () => {
 test("deck tombstones remain independent from settings and prevent restoration", async () => {
   const server = new EntityServer();
   const local = snapshot();
-  local.settings.sound = false;
+  local.settings.gameSoundsEnabled = false;
   local.deletedDecks = [
     { id: "old-deck", deletedAt: "2026-07-31T09:00:00.000Z" },
   ];
 
   await drainLatest(server, () => local, () => 1, {});
   const payload = server.payload().data;
-  assert.equal(payload?.settings.sound, false);
+  assert.equal(payload?.settings.gameSoundsEnabled, false);
   assert.deepEqual(payload?.decks, []);
   assert.deepEqual(payload?.deletedDecks, local.deletedDecks);
 });

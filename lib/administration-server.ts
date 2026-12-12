@@ -15,7 +15,7 @@ import {
 import { ensureAdministrationSchema, type AccountDatabase } from "./account-server";
 import type { GameCard } from "./game";
 import { CONTROLLED_CATALOGUE, textFingerprint } from "./content/catalogue";
-import { LIVE_CARD_FIELDS, legacyCardFields, liveCardPatchErrors, safeLiveCardPatch } from "./content/card-editor-live";
+import { LIVE_CARD_FIELDS, liveCardPatchErrors, safeLiveCardPatch } from "./content/card-editor-live";
 import { reviewedRuleDefinitionForAuthoring } from "./rules/catalogue";
 import { ValidationError } from "./server-errors";
 
@@ -107,8 +107,6 @@ export async function loadCardOverrides(db: Database): Promise<CardOverrideRecor
   return rows.flatMap((row: { resource_id: string; data_json: string; enabled: number }) => {
     if (!row.enabled) return [];
     const card = parseJson<Record<string, unknown> | null>(row.data_json, null);
-    // Older administrators could store full gameplay records. They remain in
-    // the database for recovery, but only safe metadata is applied to matches.
     return card ? [{ catalogId: row.resource_id, card: safeLiveCardPatch(card) }] : [];
   });
 }
@@ -206,12 +204,9 @@ export async function getCardEditorRecord(db:Database,catalogId:string){
   if(!canonical)throw new ValidationError("The selected printing does not exist.");
   await applyDatabaseCardOverrides(db);
   const card=CARDS.find(card=>card.catalogId===catalogId)!;
-  const legacy=await storedCardOverride(db,catalogId);
-  const fields=legacyCardFields(legacy,{...canonical,catalogId,id:canonical.id});
   return {canonical,card:structuredClone(card),reviewed:reviewedRuleDefinitionForAuthoring(catalogId),
     rolling:listBakuganRollingSettings().find(item=>item.catalogId===catalogId),
-    metadataFingerprint:cardMetadataFingerprint(card),legacyFields:fields,
-    ...(fields.length?{legacyOverride:legacy}:{})};
+    metadataFingerprint:cardMetadataFingerprint(card)};
 }
 
 export function normalizeCardEdit(value:unknown){

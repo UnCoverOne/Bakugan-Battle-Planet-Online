@@ -1,3 +1,4 @@
+import { temporaryAmount } from "../lib/rules/temporary";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {BAKUGAN,CARDS,CORES,CARD_BY_ID} from "../lib/data";
@@ -46,7 +47,7 @@ test("core attachments and temporary modifiers use the existing battlefield mode
  const snapshot=JSON.stringify({BAKUGAN,CARDS,CORES}),value=changeScenarioPhase(config(),"power");
  const slot=value.players.A.selected!;value.players.A.bakugan[slot].power=200;value.players.A.bakugan[slot].accuracy=0;value.players.A.bakugan[slot].doubleCore=100;value.placements[0].holder={seat:"A",slot};
  const state=open(value).match,b=state.players[0].bakugan[slot];
- assert.equal(state.placements[0].attachedTo,b.id);assert.deepEqual(b.heldCoreCells,[value.placements[0].cell]);assert.equal(state.powerBoost[b.id],200);
+ assert.equal(state.placements[0].attachedTo,b.id);assert.deepEqual(b.heldCoreCells,[value.placements[0].cell]);assert.equal(temporaryAmount(state, b.id, "power"),200);
  assert.equal(b.rollAccuracy,0);assert.equal(b.doubleCoreChance,100);assert.ok(Number.isFinite(totalPower(state,"test-a")));
  assert.equal(JSON.stringify({BAKUGAN,CARDS,CORES}),snapshot);
 });

@@ -1,3 +1,4 @@
+import { temporaryAmount } from "../lib/rules/temporary";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
@@ -159,6 +160,6 @@ test("opponent AI targets only the player's Bakugan with Nature's Power", () => 
   assert.equal(pending.choices.targetBakuganId, humanActive.id);
 
   state = resolveTopBatchObject(played);
-  assert.equal(state.powerBoost[humanActive.id], -500);
-  assert.equal(state.powerBoost[aiActive.id] ?? 0, 0);
+  assert.equal(temporaryAmount(state, humanActive.id, "power"), -500);
+  assert.equal(temporaryAmount(state, aiActive.id, "power"), 0);
 });

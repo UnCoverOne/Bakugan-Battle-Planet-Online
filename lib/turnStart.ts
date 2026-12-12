@@ -1,5 +1,5 @@
 import { clearSyncReveals, cloneMatch, type MatchState } from "./game";
-import { extraTurnDrawsForPlayer, turnDrawCountForPlayer } from "./rules/turn-draw";
+import { turnDrawCountForPlayer } from "./rules/turn-draw";
 import {
   activePendingDraw,
   drawPendingCard,
@@ -45,18 +45,6 @@ function startOfGameResolutionPending(match: MatchState | null | undefined) {
   ));
 }
 
-/**
- * Legacy shared Draw Step helpers delegate to the same per-player modifiers as
- * beginTurn. This includes Strata and Sophie, while respecting asymmetric draws.
- */
-export function additionalTurnDrawCount(match: MatchState | null | undefined, playerId?: string) {
-  const targetId = playerId ?? match?.players[0]?.id;
-  return match && targetId ? extraTurnDrawsForPlayer(match, targetId) : 0;
-}
-
-export function turnDrawCount(match: MatchState | null | undefined, playerId?: string) {
-  return 1 + additionalTurnDrawCount(match, playerId);
-}
 
 export function drawStepIsPending(match: MatchState | null | undefined) {
   if (!match) return false;

@@ -1,3 +1,4 @@
+import { setTurnAdjustment } from "../lib/rules/temporary";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
@@ -69,8 +70,8 @@ test("the Brawl HUD exposes both engaged active Bakugan and live modifiers", () 
   const match = engagedPowerMatch();
   const player = match.players[0];
   const active = player.bakugan[0];
-  match.powerBoost[active.id] = 300;
-  match.damageBoost[active.id] = 2;
+  setTurnAdjustment(match, active.id, "power", 300);
+  setTurnAdjustment(match, active.id, "damage", 2);
 
   assert.equal(brawlIsEngaged(match), true);
   const views = brawlCombatants(match, player.id);
@@ -132,7 +133,7 @@ test("roll pickup history is independent of current core membership and collisio
 });
 test("Victor is authoritative even when current numbers differ",()=>{
   const match=engagedPowerMatch(),[player,opponent]=match.players;
-  match.powerBoost[player.bakugan[0].id]=10000;
+  setTurnAdjustment(match, player.bakugan[0].id, "power", 10000);
   assert.equal(brawlStanding(match,brawlCombatants(match,player.id)).playerId,player.id);
   match.phase="victor";match.brawlWinner=opponent.id;
   assert.deepEqual(brawlStanding(match,brawlCombatants(match,player.id)),{kind:"victor",playerId:opponent.id});
@@ -146,7 +147,7 @@ test("fused top card is used instead of the original character",()=>{
 });
 test("legacy unowned values reconcile without identifying a hidden card",()=>{
   const match=engagedPowerMatch(),player=match.players[0],b=player.bakugan[0];
-  match.powerBoost[b.id]=-100000;
+  setTurnAdjustment(match, b.id, "power", -100000);
   const view=brawlCombatants(match,player.id)[0];
   const power=view.sources.flatMap(r=>r.contributions).filter(c=>(c.kind==="base"||c.kind==="modifier")&&c.stat==="power");
   assert.equal(power.reduce((sum,c)=>sum+("amount" in c?c.amount:0),0),view.power);
@@ -165,7 +166,7 @@ test("source instance grouping distinguishes applied and prevented effects",()=>
   const action=CARDS.find(c=>c.type==="Action")!;
   const a={...action,id:"source-a"},copy={...action,id:"source-b"},secret={...action,id:"private-source"};
   player.discard.push(a,copy);player.hand.push(secret);
-  match.shadowStrike[b.id]=true;
+  setTurnAdjustment(match, b.id, "ShadowStrike", 1);
   const rules=ensureRulesState(match);
   for(const [card,id,stat,amount] of [[a,"first","power",400],[a,"second","damage",2],[copy,"third","power",-300],[secret,"fourth","damage",1]] as const){
     rules.modifiers.push({id,source:{kind:"card",instanceId:card.id,catalogId:card.catalogId as `bb-${number}`},controllerId:player.id,target:"chosen-bakugan",targetBakuganId:b.id,stat,amount,layer:"temporary",duration:"turn",createdTurn:match.turn,sourceCategory:"card"});

@@ -22,7 +22,3 @@ export function liveCardPatchErrors(value:unknown):string[]{
   if(!Object.keys(safe).length&&!errors.length)errors.push("No live metadata changes.");
   return errors;
 }
-export function legacyCardFields(value:Record<string,unknown>,canonical:Record<string,unknown>):string[]{
-  const safe=safeLiveCardPatch(value);
-  return Object.keys(value).filter(key=>!Object.hasOwn(safe,key)&&!["id","catalogId","constructionIdentity"].includes(key)&&JSON.stringify(value[key])!==JSON.stringify(canonical[key])).sort();
-}

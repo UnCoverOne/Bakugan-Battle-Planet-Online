@@ -1,3 +1,4 @@
+import { setTurnAdjustment } from "../lib/rules/temporary";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CARDS } from "../lib/data";
@@ -1158,7 +1159,7 @@ test("AI does not spend a debuff whose B-Power reduction is blocked by ShadowStr
   addEnergy(ai, 1);
   const match = matchWith(ai, human);
   setBrawl(match, ai, human, true, true);
-  match.shadowStrike[human.bakugan[0].id] = true;
+  setTurnAdjustment(match, human.bakugan[0].id, "ShadowStrike", 1);
 
   const next = advanceOpponentAi(match, ai.id);
   assert.ok(next);

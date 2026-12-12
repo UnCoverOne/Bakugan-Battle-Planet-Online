@@ -1,3 +1,4 @@
+import { temporaryAmount } from "../lib/rules/temporary";
 import {draftCard} from "./fixtures/draft-rules";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -68,11 +69,11 @@ test("a declared target survives batch entry and RuleActions mutate state only a
   const target = state.players[0].bakugan[0];
   state = submitCardChoice(state, player.id, {targetBakuganId:target.id});
   assert.equal(state.batch.length, 1);
-  assert.equal(state.powerBoost[target.id] ?? 0, 0);
+  assert.equal(temporaryAmount(state, target.id, "power"), 0);
   state = passPriority(state, state.priority);
   state = passPriority(state, state.priority);
   assert.equal(state.batch.length, 0);
-  assert.equal(state.powerBoost[target.id], 500);
+  assert.equal(temporaryAmount(state, target.id, "power"), 500);
   assert.ok(state.log.some((entry) => /typed rule program/.test(entry.message)));
 });
 
@@ -92,8 +93,8 @@ test("compound clauses preserve earlier targets while an opponent answers only t
   assert.equal(state.pendingChoice?.schema.fields[0]?.chooserId, opponent.id);
 
   state = submitCardChoice(state, opponent.id, { mode: "damage" });
-  assert.equal(state.damageBoost[target.id], 10);
-  assert.equal(state.powerBoost[target.id] ?? 0, 0);
+  assert.equal(temporaryAmount(state, target.id, "damage"), 10);
+  assert.equal(temporaryAmount(state, target.id, "power"), 0);
 });
 
 test("general event collection finds matching active-card and Hero triggers once per event", () => {

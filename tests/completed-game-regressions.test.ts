@@ -1,3 +1,4 @@
+import { setTurnAdjustment } from "../lib/rules/temporary";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -31,7 +32,7 @@ test("a zero-Damage Victor skips damage cards and enters post-damage priority", 
   state.priority = winner.id;
   state.brawlWinner = winner.id;
   state.selected[winner.id] = attacking.id;
-  state.damageBoost[attacking.id] = -(attacking.character.damage ?? attacking.damage);
+  setTurnAdjustment(state, attacking.id, "damage", -(attacking.character.damage ?? attacking.damage));
   const loserDeckSize = loser.deckCards.length;
 
   state = passWindow(state);

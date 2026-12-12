@@ -25,7 +25,7 @@ test("canonical defaults and older snapshots normalize consistently",()=>{
 });
 test("category defaults affect only that category",()=>{
   const edited=patchPreferences(DEFAULT_APP_SETTINGS,{automaticDraw:true,logDetail:"All events",cardScale:130,gameSoundsEnabled:false,gameSoundVolume:20,masterVolume:45});
-  assert.equal(edited.sound,false);assert.equal(edited.gameSoundsEnabled,false);assert.equal(edited.gameSoundVolume,20);
+  assert.equal("sound" in edited,false);assert.equal(edited.gameSoundsEnabled,false);assert.equal(edited.gameSoundVolume,20);
   const audio=restorePreferenceCategory(edited,"Audio");
   assert.equal(audio.gameSoundsEnabled,true);assert.equal(audio.gameSoundVolume,55);assert.equal(audio.masterVolume,100);
   assert.equal(audio.automaticDraw,true);assert.equal(audio.cardScale,130);assert.equal(audio.logDetail,"Detailed");

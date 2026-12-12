@@ -21,7 +21,7 @@ import {RuleField} from "../card-editor/RuleFields";
 import styles from "./AdministratorCardManagement.module.css";
 
 type RollingSettings={catalogId:string;rollAccuracy:number;doubleCoreChance:number;defaultRollAccuracy:number;defaultDoubleCoreChance:number};
-type EditorRecord={canonical:ControlledCardRecord;card:GameCard;reviewed:RuleDefinition;rolling?:RollingSettings;metadataFingerprint:string;legacyFields:string[];legacyOverride?:Record<string,unknown>};
+type EditorRecord={canonical:ControlledCardRecord;card:GameCard;reviewed:RuleDefinition;rolling?:RollingSettings;metadataFingerprint:string};
 type Tab="properties"|"printed"|"rules"|"rolling";
 type LocalDraft={version:string;baseFingerprint:string;draft:CardDraft;rules:AuthoredRules;updatedAt:number};
 const storageKey=(accountId:string,cardId:string)=>"bbp-card-editor-draft-v2:"+encodeURIComponent(accountId)+":"+encodeURIComponent(cardId);
@@ -170,7 +170,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     await changeLive("card-save",{card:{catalogId:canonical.id,expectedFingerprint:data.metadataFingerprint,...metadata}},"Card metadata saved.",true);
   };
   const resetMetadata=async()=>{
-    if(!await confirmAction({title:"Restore original metadata?",objectName:card.displayName,consequence:"Restore repository artwork and reference fields. Existing legacy overrides will be retained in the audit record.",confirmLabel:"Restore"}))return;
+    if(!await confirmAction({title:"Restore original metadata?",objectName:card.displayName,consequence:"Restore repository artwork and reference fields.",confirmLabel:"Restore"}))return;
     await changeLive("card-reset",{catalogId:canonical.id},"Original card metadata restored.",true);
   };
   const saveRolling=async()=>{
@@ -211,7 +211,6 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
         <div className={styles.controls}>
           <div className={styles.inspectorTabs} role="tablist" aria-label="Card editor sections">{tabs.map((item,index)=><button key={item.id} id={id+"-"+item.id} type="button" role="tab" aria-controls={id+"-panel-"+item.id} aria-selected={tab===item.id} tabIndex={tab===item.id?0:-1} onKeyDown={event=>tabKeys(event,index)} onClick={()=>setTab(item.id)}>{item.label}</button>)}</div>
           {stale&&<div className={styles.notice} role="alert"><p>A previous draft was created against a different reviewed definition.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" onClick={()=>void loadStaleDraft()}>Load for review</ActionButton><ActionButton type="button" tone="quiet" onClick={()=>void resetDraft()}>Discard previous draft</ActionButton></div></div>}
-          {!!data.legacyFields.length&&<div className={styles.notice}><p>Legacy gameplay overrides are no longer applied live: {data.legacyFields.join(", ")}. The stored values can be recovered for source review.</p>{data.legacyOverride&&<ActionButton type="button" tone="secondary" onClick={()=>download(canonical.id+"-legacy-override.json",JSON.stringify(data.legacyOverride,null,2))}>Export legacy changes</ActionButton>}</div>}
           <div role="tabpanel" id={id+"-panel-"+tab} aria-labelledby={id+"-"+tab} className={styles.editorSection}>
             {tab==="properties"&&<CardPropertiesEditor draft={draft} onChange={patch} disabled={busy||Boolean(stale)}/>}
             {tab==="printed"&&<PrintedTextEditor draft={draft} rules={rules} suggested={suggested} reviewedText={data.reviewed.sourceText} onChange={patch} onRegenerate={()=>void regenerate()} disabled={busy||Boolean(stale)}/>}

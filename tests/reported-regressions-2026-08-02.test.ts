@@ -29,7 +29,7 @@ test("Haos Gorthion Ultra has 600 B and 2 base Damage", () => {
   assert.equal(bakugan?.damage, 2);
 });
 
-test("stale Haos Gorthion Ultra snapshots migrate from 7 to 2 Damage", () => {
+test("normalizing rule objects does not alter match-specific card values", () => {
   const first = makePlayer("first", "First", STARTER_DECKS[1]);
   const second = makePlayer("second", "Second", STARTER_DECKS[0]);
   const state = createMatch("GOR330", "bo1", [first, second]);
@@ -43,8 +43,8 @@ test("stale Haos Gorthion Ultra snapshots migrate from 7 to 2 Damage", () => {
 
   normalizeRuleObjects(state);
 
-  assert.equal(state.players[0].bakugan[0].damage, 2);
-  assert.equal(state.players[0].bakugan[0].character.damage, 2);
+  assert.equal(state.players[0].bakugan[0].damage, 7);
+  assert.equal(state.players[0].bakugan[0].character.damage, 7);
 });
 
 test("Dan Kouzo played by Lia after opening does not trigger retroactively", () => {

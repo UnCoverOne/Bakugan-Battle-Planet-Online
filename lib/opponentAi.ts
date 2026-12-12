@@ -1,3 +1,4 @@
+import { setTurnAdjustment } from "./rules/temporary";
 import {
   CENTER_CELL,
   HEX_CELLS,
@@ -271,7 +272,7 @@ function projectShadowStrikeGain(
   const target = activeTargetBakugan(match, controllerId, targetsEnemy);
   if (!targetPlayer || !target) return;
   const projected = cloneMatch(match);
-  projected.shadowStrike[target.id] = true;
+  setTurnAdjustment(projected, target.id, "ShadowStrike", 1, "forecast");
   if (targetPlayer.id === perspectiveId) {
     power.own = totalPower(projected, targetPlayer.id);
     damage.own = totalDamage(projected, targetPlayer.id);

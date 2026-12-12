@@ -60,3 +60,21 @@ test("signup accepts current replay metadata without requiring an embedded event
   assert.doesNotThrow(()=>validateUserSnapshot(snapshot));
   assert.throws(()=>validateUserSnapshot({...snapshot, history:[{...record,log:"invalid"}]}),/event log/);
 });
+
+test("card cutover archives original overrides, preserves scan flags and isolates other resources",()=>{
+  const db=fixture();
+  db.exec(readFileSync("migrations/0003_administration_schema.sql","utf8"));
+  const insert=db.prepare("INSERT INTO admin_resources VALUES(?,?,?,1,NULL,10)");
+  const full=JSON.stringify({art:"/assets/a.png",hasProvidedScan:false,cost:0,effect:"changed"});
+  insert.run("card","a",full);
+  insert.run("card","b","{");
+  insert.run("card","c",'{"source":"unchanged"}');
+  insert.run("deck","a",full);
+  db.exec(readFileSync("migrations/0029_card_metadata_cutover.sql","utf8"));
+  const get=(type:string,id:string)=>db.prepare("SELECT data_json FROM admin_resources WHERE resource_type=? AND resource_id=?").get(type,id)?.data_json;
+  assert.deepEqual(JSON.parse(String(get("card","a"))),{art:"/assets/a.png",hasProvidedScan:false});
+  assert.equal(get("card","b"),"{}");
+  assert.equal(get("deck","a"),full);
+  assert.deepEqual(db.prepare("SELECT data_json FROM card_override_archive ORDER BY resource_id").all().map(row=>row.data_json),[full,"{"]);
+  db.close();
+});

@@ -27,7 +27,6 @@ export type MatchClientSettings = Record<string, unknown> & {
   musicEnabled?: boolean;
   musicVolume?: number;
   masterVolume?: number;
-  sound?: boolean;
   logDetail?: string;
   cardScale?: number;
   textScale?: number;

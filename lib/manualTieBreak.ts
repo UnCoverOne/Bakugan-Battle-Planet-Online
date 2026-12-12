@@ -1,3 +1,4 @@
+import { setTurnAdjustment } from "./rules/temporary";
 import {
   cloneMatch,
   completeMatch,
@@ -153,13 +154,10 @@ function finalizeResolvedTieBreak(input: MatchState) {
   state.priority = tieBreak.secondPasserId;
   state.passes = [tieBreak.firstPasserId];
   state.deadline = Date.now() + TIE_BREAK_DECISION_MS;
-  const boosts = state.victorByDamage ? state.damageBoost : state.powerBoost;
-  const previousBoost = boosts[winnerBakugan.id] ?? 0;
-  boosts[winnerBakugan.id] = previousBoost + 1;
+  const adjustment = setTurnAdjustment(state, winnerBakugan.id, state.victorByDamage ? "damage" : "power", 1, "tie-break");
   const resolved = passPriority(state, tieBreak.secondPasserId);
-  const resolvedBoosts = state.victorByDamage ? resolved.damageBoost : resolved.powerBoost;
-  if (previousBoost) resolvedBoosts[winnerBakugan.id] = previousBoost;
-  else delete resolvedBoosts[winnerBakugan.id];
+  const rules = rulesFor(resolved);
+  rules.modifiers = rules.modifiers.filter(modifier => modifier.id !== adjustment);
 
   const persisted = rulesFor(resolved).tieBreak;
   if (persisted) Object.assign(persisted, {

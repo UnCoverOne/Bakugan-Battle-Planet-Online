@@ -13,7 +13,7 @@ Drafts are saved per account and printing in browser storage, tied to the review
 
 ## Publication boundary
 
-Live card metadata writes are restricted to repository artwork paths, scan availability and source text. Server-side validation enforces the same allowlist; gameplay characteristics, printed rules text and authored rules are never written by the card-save endpoint. Rolling uses its existing dedicated audited endpoint. Older full-record overrides are not deleted by migration: unsafe fields are no longer applied to the active catalogue, are surfaced for export, and are preserved in the audit before a new metadata save or reset replaces the stored record. Review any existing legacy overrides before deploying this change.
+Live card metadata writes are restricted to repository artwork paths, scan availability and source text. Server-side validation enforces the same allowlist; gameplay characteristics, printed rules text and authored rules are never written by the card-save endpoint. Rolling uses its existing dedicated audited endpoint. Migration 0029 archives full originals in card_override_archive and keeps only metadata keys in live card resources.
 
 **Test Card** opens the Gameplay Testing workspace with the current validated draft. The handoff is scoped to the current account and browser tab. For Character cards, the preview can use the current rolling fields without a live save. To test multiple printings together, export their review bundles and add them under **Draft presets** in the testing workspace. The test worker executes the authored rules in an isolated session.
 

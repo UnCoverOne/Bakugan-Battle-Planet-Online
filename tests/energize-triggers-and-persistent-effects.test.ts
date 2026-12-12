@@ -1,3 +1,4 @@
+import { temporaryAmount } from "../lib/rules/temporary";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
@@ -164,7 +165,7 @@ test("Calloway triggers once after the second Energize this turn, for the contro
   next = resolveUntilChoiceOrEmpty(next);
   assert.ok(next.pendingChoice?.schema.fields.some((field) => field.id === "targetBakuganId"));
   next = submitCardChoice(next, first.id, { targetBakuganId: first.bakugan[0].id });
-  assert.equal(next.powerBoost[first.bakugan[0].id], 500);
+  assert.equal(temporaryAmount(next, first.bakugan[0].id, "power"), 500);
   const more = emitGameEvent(next, {
     id: "third-energy", type: "energize", playerId: first.id, amount: 3,
     sourceCards: [card("bb-3", "third-card")], energizeSourceZone: "hand",

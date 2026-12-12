@@ -6,7 +6,7 @@ import {normalizeCardEdit} from "../lib/administration-server";
 import {reviewedRuleDefinitionForAuthoring} from "../lib/rules/catalogue";
 import {cardDraftFromCatalogue,validateCardDraft} from "../lib/content/card-authoring";
 import {cardTextDiagnostics,printedTextSegments} from "../lib/content/card-text-diagnostics";
-import {legacyCardFields,liveCardPatchErrors,safeLiveCardPatch} from "../lib/content/card-editor-live";
+import {liveCardPatchErrors,safeLiveCardPatch} from "../lib/content/card-editor-live";
 import {authoredRulesFromDefinition,defaultRuleValue,ruleSchema,ruleVariants,validateAuthoredRules,validateRuleValue} from "../lib/content/rule-authoring-schema";
 
 test("the structured schema covers every declared action, condition and numeric expression variant",()=>{
@@ -55,7 +55,7 @@ test("live overrides cannot mutate canonical gameplay characteristics even throu
  try{
   applyCardOverrides([{catalogId:card.catalogId,card:unsafe}]);
   assert.equal(card.effect,original.effect);assert.equal(card.cost,original.cost);assert.equal(card.type,original.type);assert.equal(card.source,"Review reference");
-  assert.ok(legacyCardFields(unsafe,{...original}).includes("effect"));
+  assert.ok(liveCardPatchErrors(unsafe).some(error=>error.startsWith("effect:")));
   const expectedFingerprint=textFingerprint(JSON.stringify(safeLiveCardPatch(card)));
   assert.throws(()=>normalizeCardEdit({catalogId:card.catalogId,expectedFingerprint,effect:"Win the game."}),/not an allowed/);
   assert.throws(()=>normalizeCardEdit({catalogId:card.catalogId,expectedFingerprint:"stale",source:"New"}),/Reload/);

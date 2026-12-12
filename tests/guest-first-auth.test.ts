@@ -16,7 +16,7 @@ const guestSnapshot = (overrides: Partial<UserSnapshot> = {}) => ({
   settings: {
     reducedMotion: false,
     highContrast: false,
-    sound: true,
+    gameSoundsEnabled: true,
     cardScale: 100,
     logDetail: "Cards",
     challenges: "Everyone",
