@@ -1,4 +1,5 @@
 "use client";
+import {OriginalImage} from "../media/OriginalImage";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -10,7 +11,8 @@ import { ProfileAvatar } from "../profile/ProfileAvatar";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { ProfileMenu } from "./ProfileMenu";
 import { useSettingsMenu } from "./SettingsMenuProvider";
-import { SocialMenuButton, useSocial } from "../social/SocialProvider";
+import { useSocial } from "../social/SocialProvider";
+import { SocialMenuButton } from "../social/SocialMenu";
 import styles from "./SiteNavigation.module.css";
 
 export const PRIMARY_DESTINATIONS = [
@@ -18,9 +20,9 @@ export const PRIMARY_DESTINATIONS = [
   { href: "/play", label: "PLAY", icon: "play" },
   { href: "/decks", label: "DECKS", icon: "layers" },
   { href: "/compendium", label: "COMPENDIUM", icon: "library-big" },
-];
+] as const;
 
-export function navigationDestination(path) {
+export function navigationDestination(path:string) {
   if (path === "/") return "/";
   if (path.startsWith("/play/") || path === "/play") return "/play";
   if (path.startsWith("/builder/") || path === "/builder" || path.startsWith("/decks/") || path === "/decks") return "/decks";
@@ -28,7 +30,7 @@ export function navigationDestination(path) {
   return null;
 }
 
-function Destinations({ mobile, onNavigate }) {
+function Destinations({ mobile, onNavigate }:{mobile?:boolean;onNavigate:()=>void}) {
   const pathname = usePathname();
   const active = navigationDestination(pathname);
   const session=useLobbySession();
@@ -43,7 +45,7 @@ function Destinations({ mobile, onNavigate }) {
   </nav>;
 }
 
-export function SiteNavigation({ onLogout }) {
+export function SiteNavigation({ onLogout }:{onLogout:()=>void}) {
   const { profile, authUser } = useAppFields(["profile", "authUser"]);
   const { open: socialOpen, setOpen: setSocialOpen } = useSocial();
   const [profileOpen, setProfileOpen] = useState(false);
@@ -63,7 +65,7 @@ export function SiteNavigation({ onLogout }) {
   return <>
     <header className={styles.topRail}>
       <Link href="/" className={styles.brand} onClick={closeMenus} aria-label="Bakugan Online home">
-        <img src="/assets/logo.png" alt="" width="58" height="58" className={styles.brandImage} />
+        <OriginalImage src="/assets/logo.png" alt="" width="58" height="58" className={styles.brandImage} />
       </Link>
       <Destinations onNavigate={closeMenus} />
       <div className={styles.actions}>

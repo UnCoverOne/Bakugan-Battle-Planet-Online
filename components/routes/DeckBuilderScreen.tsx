@@ -111,8 +111,8 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
   const administratorEdit = Boolean(adminResourceId);
   const source = administratorEdit ? undefined : id === "new" ? builderDeck : decks.find((item: DeckRecord) => item.id === id);
   const [deck, setDeck] = useState<DeckRecord>(() => clone(recovered?.deck ?? source ?? blankDraft(decks)));
-  const baseline = useRef(recovered?.base ?? builderBase(id === "new" ? undefined : source));
-  const recoveredConflict = useRef(Boolean(recovered && id !== "new" && recovered.base !== builderBase(source))).current;
+  const baseline = useRef(recovered?.base ?? builderBase(id === "new" ? undefined : source ?? undefined));
+  const recoveredConflict = useRef(Boolean(recovered && id !== "new" && recovered.base !== builderBase(source ?? undefined))).current;
   const ui = recovered?.ui ?? {};
   const restoredText = (key: string, fallback: string) => typeof ui[key] === "string" ? ui[key] as string : fallback;
   const restoredChoice = <T extends string,>(key: string, values: readonly T[], fallback: T): T => values.includes(ui[key] as T) ? ui[key] as T : fallback;
@@ -404,20 +404,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
       seen.add(key);
       return true;
     });
-  }, [
-    deck.bakuganIds,
-    cardCounts,
-    characterCounts,
-    coreCounts,
-    searchIndex,
-    factionFilterAuto,
-    galleryCategory,
-    galleryFilters,
-    effectiveGalleryFilters,
-    galleryFusionOnly,
-    deferredGalleryQuery,
-    effectiveGallerySort,
-  ]);
+  }, [deferredGalleryQuery, effectiveGalleryFilters, galleryFilterFacets, galleryCategory, cardCounts, characterCounts, coreCounts, galleryFusionOnly, searchIndex, factionFilterAuto, effectiveGallerySort, galleryFilters.set]);
 
   const galleryPagination = useMemo(() => paginateBuilderGallery(galleryItems, galleryPage), [galleryItems, galleryPage]);
   const changeGalleryPage = (nextPage: number) => {

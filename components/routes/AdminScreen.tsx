@@ -230,7 +230,7 @@ function UserManagement() {
     setBusy(true);
     try {
       await adminRequest(body);
-      if (body.action === "reset-user-data" && body.userId === authUser?.id) {
+      if (body.action === "reset-user-data" && authUser && body.userId === authUser.id) {
         // Refresh the signed-in user from the server; a reset must not leave
         // old in-memory account data visible or ready for synchronization.
         try {

@@ -1,5 +1,5 @@
 "use client";
-import {Fragment,useLayoutEffect,useRef,useState,type CSSProperties} from "react";
+import {Fragment,useMemo,useLayoutEffect,useRef,useState,type CSSProperties} from "react";
 import type {MatchState} from "../../lib/game";
 import {BAKUGAN_HEX_CLIP,BAKUGAN_HEX_WIDTH,BAKUGAN_HEX_HEIGHT} from "../../lib/content/card-illustration";
 import {CardToken} from "../cards/CardToken";
@@ -66,11 +66,11 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
   const layoutGeneration=useRef(0);
   const lastLayout=useRef("");
   const firstRender=useRef(true);
-  const scope=match.id+":"+match.gameNumber,live=orderedBatchEffects(match);
+  const scope=match.id+":"+match.gameNumber,live=useMemo(()=>orderedBatchEffects(match),[match]);
   const effectiveCollapsed=collapsed&&targeting!=="batch";
   const fresh=consumed.current!==transition,forward=transition.continuity==="adjacent";
-  const terminalEvents=fresh&&forward?eventsOf(transition,"batch-terminal"):[];
-  const newExits=terminalEvents.map(event=>event.payload.departure);
+  const terminalEvents=useMemo(()=>fresh&&forward?eventsOf(transition,"batch-terminal"):[],[fresh,forward,transition]);
+  const newExits=useMemo(()=>terminalEvents.map(event=>event.payload.departure),[terminalEvents]);
   // Match snapshots, not DOM removals, determine the transition. Do not animate
   // the initial mount, backward seeks, undo or unknown legacy outcomes.
   useLayoutEffect(()=>{
@@ -100,7 +100,7 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
           token?.style.setProperty("--batch-progress",String(motionAllowed?progress:0));
         },onSettle:()=>{if(exitsRunning.current.get(exit.id)===handle){exitsRunning.current.delete(exit.id);setDepartures(items=>items.filter(item=>item.id!==exit.id));}}});
     }
-  },[transition,runtime]);
+  },[transition,runtime,forward,live,newExits,terminalEvents,motionAllowed]);
   useLayoutEffect(()=>()=>{const exiting=[...exitsRunning.current.values()],moving=[...running.current.values()];exitsRunning.current.clear();running.current.clear();for(const item of [...exiting,...moving])item.cancel();},[runtime]);
   useLayoutEffect(()=>{if(reduced){for(const item of [...running.current.values(),...exitsRunning.current.values()])item.cancel();}},[reduced]);
   const activeIds=new Set(live.map(e=>e.id));
@@ -150,7 +150,7 @@ export function BatchPresentation({match,playerId,presentationMode}:{match:Match
       }
     }
     oldRects.current=nextRects;pendingEntries.current.clear();pendingTop.current=undefined;firstRender.current=false;
-  },[layoutSignature,effectiveCollapsed,targeting,nextId,runtime,motionAllowed]);
+  },[layoutSignature,effectiveCollapsed,targeting,nextId,runtime,scope,motionAllowed]);
   // An inspection focus cannot continue to obstruct a board target.
   useLayoutEffect(()=>{
     if(blocked&&root.current?.contains(document.activeElement)&&document.activeElement instanceof HTMLElement)document.activeElement.blur();

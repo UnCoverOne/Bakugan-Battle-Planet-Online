@@ -1,16 +1,15 @@
-import { BAKUGAN } from "./data";
+import { BAKUGAN, BAKUGAN_BY_ID } from "./data";
 import type { Bakugan, GameCard } from "./game";
 
 export type BakuganRollingValues = Pick<Bakugan, "rollAccuracy" | "doubleCoreChance">;
 
-// Keep references to the mutable Bakugan records so administrator overrides
-// are reflected without rebuilding this lookup.
-const bakuganByCardId = new Map(BAKUGAN.map((bakugan) => [bakugan.character.catalogId, bakugan]));
-// Fusion cards represent the same physical Bakugan on both printed faces.
-for (const bakugan of BAKUGAN) {
-  if (bakugan.fusionCharacter) bakuganByCardId.set(bakugan.fusionCharacter.catalogId, bakugan);
+// Both printed faces share the same physical Bakugan.
+const physicalIds = new Map<string,string>();
+for (const item of BAKUGAN) {
+  physicalIds.set(item.character.catalogId,item.id);
+  if (item.fusionCharacter) physicalIds.set(item.fusionCharacter.catalogId,item.id);
 }
 
 export function bakuganRollingValues(card: Pick<GameCard, "catalogId" | "type">): BakuganRollingValues | null {
-  return card.type === "Character" ? bakuganByCardId.get(card.catalogId) ?? null : null;
+  return card.type === "Character" ? BAKUGAN_BY_ID.get(physicalIds.get(card.catalogId) ?? "") ?? null : null;
 }

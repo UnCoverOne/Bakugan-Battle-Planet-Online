@@ -1,3 +1,4 @@
+import { requireCurrentSession } from "../session-version";
 import { redactForPlayer, type GameCard, type MatchState } from "../game";
 import { deckEnergyFaceVisible } from "../energyVisibility";
 import {activeUnchargedEnergyIds} from "../rules/costs";
@@ -31,6 +32,7 @@ function hiddenEnergyCard(id: string): GameCard {
 }
 
 export function projectMatchForPlayer(state: MatchState, playerId: string, now = Date.now()): MatchState {
+  requireCurrentSession(state);
   const projected = hideRankedDeckLists(redactForPlayer(state, playerId), playerId) as EngineBackedMatchState;
   delete projected[ENGINE_METADATA_KEY];
   const owner = projected.players.find((player) => player.id === playerId);

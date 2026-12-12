@@ -8,8 +8,8 @@ import { achievementsFor } from "../lib/achievements";
 const source = (path: string) => readFileSync(path, "utf8");
 
 test("the primary shell uses the approved four destinations and profile menu", () => {
-  const shell=source("components/application/AppShell.jsx");
-  const nav=source("components/application/SiteNavigation.jsx");
+  const shell=source("components/application/AppShell.tsx");
+  const nav=source("components/application/SiteNavigation.tsx");
   const menu=source("components/application/ProfileMenu.tsx");
   const destinations=nav.slice(nav.indexOf("export const PRIMARY_DESTINATIONS"),nav.indexOf("export function navigationDestination"));
   assert.deepEqual([...destinations.matchAll(/label: "([A-Z]+)"/g)].map(match=>match[1]),["HOME","PLAY","DECKS","COMPENDIUM"]);
@@ -88,7 +88,7 @@ test("secondary routes use shared primitives and route-owned CSS Modules", () =>
 });
 
 test("large secondary-route card scans use lossless full assets", () => {
-  const play = source("components/routes/LobbyDeckPicker.jsx");
+  const play = source("components/routes/LobbyDeckPicker.tsx");
   const compendium = source("components/routes/CardsGallery.tsx");
   const responsiveCardImage = source("components/cards/ResponsiveCardImage.tsx");
   const gameplayCardImage = source("components/gameplay/ResponsiveCardImage.tsx");

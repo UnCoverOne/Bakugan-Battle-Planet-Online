@@ -1,3 +1,4 @@
+import { CORE_TYPES } from "./core-types";
 import { CARD_SET_INFO, cardSetCode } from "./content/catalogue";
 import type { Core, GameCard } from "./game";
 import { coreEffects } from "./core-preview";
@@ -50,7 +51,7 @@ export const CARD_FILTER_LABELS: Record<CardFilterFacet, string> = {
 
 export const FACTIONS = ["Aquos", "Aurelus", "Darkus", "Haos", "Pyrus", "Ventus"] as const;
 export const CARD_TYPES = ["Action", "Flip", "Flip Hero", "Hero", "Baku-Gear", "Evo", "Character"] as const;
-export const CORE_TYPES = ["Fist", "Flaming Fist", "Shield", "Magic Shield", "Helix"] as const;
+export { CORE_TYPES } from "./core-types";
 
 export const FACTION_SYMBOLS: Record<string, string> = {
   Aquos: "/assets/symbols/factions/aquos.png",

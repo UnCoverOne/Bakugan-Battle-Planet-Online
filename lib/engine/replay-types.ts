@@ -2,7 +2,7 @@ import type { MatchState, PlayerState } from "../game";
 import type { GameCommand, GameVersionProfile } from "./types";
 import type { StatePatchOperation } from "./state-patch";
 
-export const REPLAY_SCHEMA_VERSION = 1 as const;
+export const REPLAY_SCHEMA_VERSION = 2 as const;
 
 export type CompactCardInstance = {
   /** Physical instance ID used by commands and rules. */

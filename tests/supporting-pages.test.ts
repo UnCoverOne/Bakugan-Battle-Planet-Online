@@ -60,7 +60,7 @@ test("system states cover route and distributed-data failures", () => {
   assert.match(loading, /role="status" aria-busy="true"/);
   assert.doesNotMatch(states, /data-ui="sync-conflict"|Choose which account data to keep/);
   assert.match(source("components/AssetFreshness.tsx"), /VERSION_MISMATCH_EVENT/);
-  assert.match(source("components/application/AppShell.jsx"), /VersionMismatchScreen/);
+  assert.match(source("components/application/AppShell.tsx"), /VersionMismatchScreen/);
 });
 
 test("workspace boundaries use the shared system-state composition", () => {
@@ -76,7 +76,7 @@ test("workspace boundaries use the shared system-state composition", () => {
 });
 
 test("cloud conflicts preserve pending local entities while merging remote and local history", () => {
-  const provider = source("components/application/AppProvider.jsx");
+  const provider = source("components/application/AppProvider.tsx");
   const sync = source("lib/account-sync.ts");
   const settings = source("components/application/SettingsAccount.tsx");
   assert.match(provider, /resolveEntityConflicts/);
@@ -112,7 +112,7 @@ test("client freshness compares authoritative build identities without duplicate
 });
 
 test("the site header intentionally omits synchronization status", () => {
-  const shell = source("components/application/AppShell.jsx");
+  const shell = source("components/application/AppShell.tsx");
   const css = source("app/foundation.css");
   const status = source("lib/client-status.ts");
   assert.doesNotMatch(shell, /sync-dot|syncIndicator|deriveSyncIndicator/);

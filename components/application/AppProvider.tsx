@@ -1,5 +1,21 @@
 "use client";
 
+import type {UserSnapshot,MatchResultRecord} from "../../lib/persistence";
+import type {AccountUser} from "../../lib/account-server";
+import type {MatchState} from "../../lib/game";
+type DeckRecord=import("../../lib/data").DeckRecord;
+import {useStoredState,reportStorage,STORAGE_EVENT,type StorageDetail} from "./useStoredState";
+import type {Collection} from "../../lib/collection";
+import type {RankedMatchState} from "../../lib/ranked-lobby";
+import type {AccountDataSyncResult} from "../../lib/account-data-server";
+import type {AccountAccessMode,GuestAccountPrompt} from "./AccountAccessModal";
+type PromptReason=React.ComponentProps<typeof GuestAccountPrompt>["reason"];
+type AuthBody={retryAfter?:number;user?:AccountUser;error?:string};
+type AuthResponse = {response:Response;result:AuthBody}|{error:unknown;result?:never};
+type CloudBody=Partial<AccountDataSyncResult> & {error?:string;identityChanged?:boolean;retryAfter?:number;conflict?:boolean};
+type Catalogue=typeof import("../../lib/data");
+type Overrides={overrides:Parameters<Catalogue["applyCardOverrides"]>[0];rollingOverrides:Parameters<Catalogue["applyBakuganRollingOverrides"]>[0]};
+type ManagedClaim = {state:MatchState;online:boolean;playerId:string;capability?:string;controllerId?:string;checkpointRevision?:number;isCurrent:()=>boolean};
 import { addDefaultDeckCopies } from "../../lib/default-decks";
 
 import { cachedResponse, invalidateResponse } from "../../lib/response-cache";
@@ -43,11 +59,11 @@ import { safeAccountReturn } from "../../lib/account-access";
 import { rememberPendingRecoveryCode } from "../../lib/pending-recovery-code";
 import { readJsonResponse } from "../../lib/json-response";
 import { completedMatchKey, hasRecordableMatchDetails, isFreshCompletedMatchResult } from "../../lib/match-result-navigation";
-import { MATCH_SESSION_REPLACED_EVENT, MATCH_UPDATE_EVENT } from "../../lib/match-state-events";
-import {resetMatchRuntime,readMatchStore} from "../gameplay/matchStore";
+import { MATCH_SESSION_REPLACED_EVENT } from "../../lib/match-state-events";
+import {resetMatchRuntime,readMatchStore,useMatchSelector,primeMatchStore,publishMatch,prepareMatchStore} from "../gameplay/matchStore";
 import {flushBeforeIdentityChange,announceIdentityChange,IDENTITY_CHANGED_KEY} from "../../lib/identity-transition";
 import {
-  identityStoredValue,
+
   normalizeStoredBuilderDeck,
   normalizeStoredCompendiumTab,
   normalizeStoredDecks,
@@ -61,7 +77,6 @@ import {
   normalizeStoredText,
 } from "../../lib/local-storage-normalization";
 
-const STORAGE_EVENT = "bbp-storage-status";
 const AUTO_SYNC_DELAY_MS = 500;
 const DURABLE_DIRTY_DELAY_MS = 100;
 const MATCH_CAPABILITY_STORAGE_KEY = "bbp-match-capability-v2";
@@ -70,10 +85,6 @@ const defaults = {
   profile: DEFAULT_BRAWLER_PROFILE,
   settings: DEFAULT_APP_SETTINGS,
 };
-const paths = { entry: "/", dashboard: "/", decks: "/decks", "deck-detail": "/decks", builder: "/builder/new", compendium: "/compendium", collection: "/collection", play: "/play", lobby: "/play/lobby", placement: "/play/match", match: "/play/match", result: "/play/result", history: "/profile/records", profile: "/profile", settings: "/?settings=1", admin: "/admin" };
-
-let storageReportTimer = null;
-let pendingStorageDetail = null;
 
 function clearBrowserMatchCredentials() {
   try {
@@ -82,7 +93,7 @@ function clearBrowserMatchCredentials() {
   } catch {}
 }
 
-export function routeForPath(pathname) {
+export function routeForPath(pathname:string) {
   const [first, second] = pathname.split("/").filter(Boolean);
   if (!first) return "dashboard";
   if (first === "decks") return second ? "deck-detail" : "decks";
@@ -95,154 +106,17 @@ export function routeForPath(pathname) {
   return "dashboard";
 }
 
-function dispatchStorage(detail) {
-  window.dispatchEvent(new CustomEvent(STORAGE_EVENT, { detail }));
-}
-
-function reportStorage(detail) {
-  if (detail.status === "error") {
-    if (storageReportTimer) clearTimeout(storageReportTimer);
-    pendingStorageDetail = null;
-    dispatchStorage(detail);
-    return;
-  }
-  pendingStorageDetail = detail;
-  if (storageReportTimer) clearTimeout(storageReportTimer);
-  storageReportTimer = setTimeout(() => {
-    if (pendingStorageDetail) dispatchStorage(pendingStorageDetail);
-    pendingStorageDetail = null;
-    storageReportTimer = null;
-  }, 250);
-}
-
-const LOCAL_SNAPSHOT_KEYS = {
-  profile: "bbp-profile",
-  decks: "bbp-decks-complete-set-v4",
-  deletedDecks: "bbp-deleted-decks-v1",
-  history: "bbp-history",
-  lifetimeStats: "bbp-lifetime-match-stats-v1",
-  settings: "bbp-settings",
-  builderDeck: "bbp-builder-draft-v1",
-  format: "bbp-match-format-v1",
-  matchMode: "bbp-match-mode-v1",
-
-  updatedAt: "bbp-local-modified-at-v1",
-};
-
-function readGuestSnapshot(fallback) {
-  try {
-    const stored = {};
-    for (const [field, key] of Object.entries(LOCAL_SNAPSHOT_KEYS)) {
-      const value = localStorage.getItem(key);
-      if (value !== null) stored[field] = JSON.parse(value);
-    }
-    return normalizeSnapshot({
-      ...fallback,
-      ...stored,
-      profile: { ...normalizeStoredProfile(stored.profile ?? fallback.profile), signedIn: false },
-      decks: normalizeStoredDecks(stored.decks ?? fallback.decks),
-      deletedDecks: normalizeStoredDeletedDecks(stored.deletedDecks ?? fallback.deletedDecks),
-      history: normalizeStoredHistory(stored.history ?? fallback.history),
-      settings: normalizeStoredSettings(stored.settings ?? fallback.settings),
-      builderDeck: normalizeStoredBuilderDeck(stored.builderDeck ?? fallback.builderDeck),
-      format: normalizeStoredFormat(stored.format ?? fallback.format),
-      matchMode: normalizeStoredMatchMode(stored.matchMode ?? fallback.matchMode),
-      match: null,
-      online: false,
-      playerId: "player",
-      updatedAt: normalizeStoredNumber(stored.updatedAt ?? fallback.updatedAt),
-    }, fallback);
-  } catch {
-    return fallback;
-  }
-}
-
-function useStoredState(key, initial, options = {}) {
-  const { restoreEnabled = true, storage = "local", debounceMs = 500, report = true, migrateFromLocal = false, writeEnabled = true, normalize = identityStoredValue } = options;
-  const initialRef = useRef(initial);
-  const [value, setValue] = useState(initial);
-  const [ready, setReady] = useState(false);
-  const lastSerialized = useRef(null);
-  const blocked = useRef(false);
-  const restored = useRef(false);
-  const pendingWrite = useRef(null);
-  const updateValue = useCallback((update) => {
-    restored.current = true;
-    setReady(true);
-    setValue(update);
-  }, []);
-
-  useEffect(() => {
-    if (!restoreEnabled || restored.current) return;
-    const id = setTimeout(() => {
-      if (restored.current) return;
-      restored.current = true;
-      try {
-        const store = storage === "session" ? sessionStorage : localStorage;
-        let saved = store.getItem(key);
-        if (saved === null && storage === "session" && migrateFromLocal) {
-          saved = localStorage.getItem(key);
-          if (saved !== null) {
-            store.setItem(key, saved);
-            localStorage.removeItem(key);
-          }
-        }
-        if (saved !== null) {
-          const normalized = normalize(JSON.parse(saved));
-          lastSerialized.current = JSON.stringify(normalized);
-          setValue(normalized);
-        } else {
-          lastSerialized.current = JSON.stringify(initialRef.current);
-        }
-      } catch (error) {
-        blocked.current = true;
-        reportStorage({ status: "error", message: error instanceof SyntaxError ? "Saved browser data is corrupted. It has not been overwritten." : "Browser storage is unavailable. Changes may be lost when this tab closes.", savedAt: null });
-      }
-      setReady(true);
-    }, 0);
-    return () => clearTimeout(id);
-  }, [key, migrateFromLocal, normalize, restoreEnabled, storage]);
-
-  useEffect(() => {
-    pendingWrite.current = null;
-    if (!ready || blocked.current || !writeEnabled) return;
-    const write = () => {
-      try {
-        // Serialize only the latest settled value, including an immediate lifecycle flush.
-        const serialized = JSON.stringify(value);
-        if (serialized === lastSerialized.current) return;
-        const store = storage === "session" ? sessionStorage : localStorage;
-        store.setItem(key, serialized);
-        lastSerialized.current = serialized;
-        if (report) reportStorage({ status: "saved", message: "Saved on this device after changes settled.", savedAt: Date.now() });
-      } catch {
-        reportStorage({ status: "error", message: "The latest browser changes could not be saved.", savedAt: null });
-      }
-    };
-    const id = setTimeout(() => { write(); pendingWrite.current = null; }, debounceMs);
-    pendingWrite.current = () => { clearTimeout(id); write(); pendingWrite.current = null; };
-    return () => { clearTimeout(id); };
-  }, [debounceMs, key, ready, report, storage, value, writeEnabled]);
-  useEffect(() => {
-    const flush = () => pendingWrite.current?.();
-    const onVisibility = () => { if (document.visibilityState === "hidden") flush(); };
-    addEventListener("pagehide", flush);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => { flush(); removeEventListener("pagehide", flush); document.removeEventListener("visibilitychange", onVisibility); };
-  }, []);
-
-  return [value, updateValue, ready];
-}
-
 let appliedOverrideSignature = "[]";
 
-const Context = createContext(null);
-export function useAppFields(fields) {
+type AppState = ReturnType<typeof useApplicationState>;
+type AppStore = ReturnType<typeof createAppStateStore<AppState>>;
+const Context = createContext<AppStore | null>(null);
+export function useAppFields<K extends keyof AppState = keyof AppState>(fields?: readonly K[]): Pick<AppState,K> {
   const store = useContext(Context);
   if (!store) throw new Error("useAppFields must be used inside AppProvider.");
   const fieldKey = fields?.join("|") ?? "*";
   const getSelection = useMemo(() => {
-    const keys = fieldKey === "*" ? null : fieldKey.split("|");
+    const keys = fieldKey === "*" ? null : fieldKey.split("|") as K[];
     return keys ? selectAppFields(store.getSnapshot, keys) : store.getSnapshot;
   }, [fieldKey, store]);
   return useSyncExternalStore(store.subscribe, getSelection, getSelection);
@@ -252,7 +126,7 @@ export function useApp() {
   return useAppFields();
 }
 
-export function AppProvider({ children }) {
+function useApplicationState() {
   // Run before passive restore effects read device-local guest data.
   const newGuestDefaults=useRef(false);
   useLayoutEffect(() => {
@@ -263,12 +137,12 @@ export function AppProvider({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const route = routeForPath(pathname);
-  const [authUser, setAuthUser] = useState(null);
+  const [authUser, setAuthUser] = useState<AccountUser|null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [identityReloadRequired,setIdentityReloadRequired]=useState(false);
   const accountSessionEpoch=useRef(0);
   const sessionInvalidated=useRef(false);
-  const [initialAuth, setInitialAuth] = useState(null);
+  const [initialAuth, setInitialAuth] = useState<AuthResponse|null>(null);
   const [historyRequested, setHistoryRequested] = useState(false);
   const [persistenceScope, setPersistenceScope] = useState("checking");
   const [accountDataReady, setAccountDataReady] = useState(false);
@@ -284,22 +158,24 @@ export function AppProvider({ children }) {
   const [compendiumTab, setCompendiumTab, compendiumTabReady] = useStoredState("bbp-compendium-tab-v1", "cards", { storage: "session", debounceMs: 300, normalize: normalizeStoredCompendiumTab, report: false, migrateFromLocal: true, writeEnabled: writeLocal });
   const [format, setFormat, formatReady] = useStoredState("bbp-match-format-v1", "bo1", { debounceMs: 300, normalize: normalizeStoredFormat, writeEnabled: writeLocal });
   const [matchMode, setMatchMode, matchModeReady] = useStoredState("bbp-match-mode-v1", "solo", { debounceMs: 300, normalize: normalizeStoredMatchMode, writeEnabled: writeLocal });
-  const [match, setMatch] = useState(null);
+  const match:RankedMatchState|null = useMatchSelector(state=>state.match,Object.is);
+  const online=useMatchSelector(state=>state.online);
+  const matchCapability=useMatchSelector(state=>state.capability??"");
+  const matchControllerId=useMatchSelector(state=>state.controllerId??"");
+  const managedPlayerId=useMatchSelector(state=>state.playerId);
   const restoreHistory = historyRequested || Boolean(initialAuth?.result?.user) || Boolean(match) || ["dashboard", "history", "profile", "play", "lobby", "match", "result"].includes(route);
   const [history, setHistory, historyReady] = useStoredState("bbp-history", [], { debounceMs: 750, normalize: normalizeStoredHistory, restoreEnabled: restoreHistory, writeEnabled: writeLocal });
-  const [online, setOnline] = useState(false);
-  const [playerId, setPlayerId] = useState("player");
-  const [collection, setCollectionState] = useState({});
-  const [completedTrainingMatchIds, setCompletedTrainingMatchIds] = useState([]);
-  const setCollection = useCallback((update) => {
+  const [devicePlayerId, setPlayerId] = useState("player");
+  const playerId=managedPlayerId??devicePlayerId;
+  const [collection, setCollectionState] = useState<Collection>({});
+  const [completedTrainingMatchIds, setCompletedTrainingMatchIds] = useState<string[]>([]);
+  const setCollection = useCallback((update: React.SetStateAction<Collection>) => {
     setCollectionState((current) => normalizeCollection(typeof update === "function" ? update(current) : update));
   }, []);
-  const [matchCapability, setMatchCapability] = useState("");
-  const [matchControllerId, setMatchControllerId] = useState("");
   const [modifiedAt, setModifiedAt, modifiedReady] = useStoredState("bbp-local-modified-at-v1", 0, { debounceMs: 500, normalize: normalizeStoredNumber, report: false, writeEnabled: writeLocal });
   const decksRef = useRef(decks);
   useEffect(() => { decksRef.current = decks; }, [decks]);
-  const setDecks = useCallback((update) => {
+  const setDecks = useCallback((update: React.SetStateAction<DeckRecord[]>) => {
     const current = decksRef.current;
     const next = typeof update === "function" ? update(current) : update;
     const nextIds = new Set(next.map((deck) => deck.id));
@@ -322,35 +198,35 @@ export function AppProvider({ children }) {
   const matchIdentityEpoch=useRef(0);
   const [authError, setAuthError] = useState("");
   const [syncStatus, setSyncStatus] = useState("checking");
-  const [storageHealth, setStorageHealth] = useState({ status: "checking", message: "Checking whether this browser can save data…", savedAt: null });
+  const [storageHealth, setStorageHealth] = useState<StorageDetail>({ status: "checking", message: "Checking whether this browser can save data…", savedAt: null });
   const [toast, setToast] = useState("");
-  const [accountPrompt, setAccountPrompt] = useState(null);
-  const [accountAccessMode, setAccountAccessMode] = useState(null);
+  const [accountPrompt, setAccountPrompt] = useState<PromptReason|null>(null);
+  const [accountAccessMode, setAccountAccessMode] = useState<AccountAccessMode|null>(null);
   const [catalogueRevision, setCatalogueRevision] = useState(0);
-  const snapshotRef = useRef(null);
+  const snapshotRef = useRef<(UserSnapshot)|null>(null);
   const booted = useRef(false);
-  const initialAuthRequest = useRef(null);
+  const initialAuthRequest = useRef<(Promise<AuthResponse>)|null>(null);
   const mounted = useRef(false);
   const applying = useRef(false);
   const cloudLoaded = useRef(false);
-  const accountRevisions = useRef({});
+  const accountRevisions = useRef<Record<string,number>>({});
   const accountResetVersion = useRef(0);
-  const guestSnapshot = useRef(null);
+  const guestSnapshot = useRef<(UserSnapshot)|null>(null);
   const syncing = useRef(false);
   const syncRequested = useRef(false);
-  const syncRunner = useRef(null);
-  const retryTimer = useRef(null);
+  const syncRunner = useRef<(()=>Promise<unknown>)|null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout>|null>(null);
   const retryAttempt = useRef(0);
   const localVersion = useRef(0);
   const acknowledgedVersion = useRef(0);
-  const acknowledgedSnapshot = useRef(null);
-  const pendingEntityKeys = useRef(null);
-  const acknowledgedHistoryIds = useRef(null);
+  const acknowledgedSnapshot = useRef<(UserSnapshot)|null>(null);
+  const pendingEntityKeys = useRef<(string[])|null>(null);
+  const acknowledgedHistoryIds = useRef<(string[])|null>(null);
   const activeAccountId = useRef("");
-  const accountRefreshInFlight = useRef(null);
-  const durableFingerprint = useRef(null);
+  const accountRefreshInFlight = useRef<(Promise<unknown>)|null>(null);
+  const durableFingerprint = useRef<object|null>(null);
   const promptedAccountMoments = useRef(new Set());
-  const lastObservedResultMatch = useRef(null);
+  const lastObservedResultMatch = useRef<(MatchState)|null>(null);
   // Decks are chosen in lobbies; stale global preferences are no longer used.
   useEffect(() => { try { localStorage.removeItem("bbp-selected-deck-v1"); } catch {} }, []);
   const ready = [profileReady, decksReady, deletedDecksReady, (!restoreHistory || historyReady), lifetimeStatsReady, settingsReady, builderReady, deckQueryReady, compendiumQueryReady, compendiumTabReady, formatReady, matchModeReady, modifiedReady].every(Boolean);
@@ -360,7 +236,7 @@ export function AppProvider({ children }) {
     const seed=async()=>{
       try{
         const response=await fetch("/api/default-decks",{cache:"no-store",signal:controller.signal});
-        const data=await response.json();
+        const data=await response.json() as {decks:DeckRecord[]};
         if(!response.ok||!Array.isArray(data.decks)||controller.signal.aborted)return;
         // Never overwrite a deck the guest created while the request was in flight.
         if(decksRef.current.length||localStorage.getItem("bbp-default-decks-initialized-v1")){newGuestDefaults.current=false;return;}
@@ -376,12 +252,12 @@ export function AppProvider({ children }) {
     window.addEventListener("online",seed);
     return ()=>{controller.abort();window.removeEventListener("online",seed);};
   },[ready,authChecking,authUser,persistenceScope,setDecks]);
-  const notify = useCallback((message) => setToast(message), []);
-  const promptAccount = useCallback((reason) => {
+  const notify = useCallback((message:string) => setToast(message), []);
+  const promptAccount = useCallback((reason:PromptReason) => {
     if (!authUser) setAccountPrompt(reason);
   }, [authUser]);
   const dismissAccountPrompt = useCallback(() => { setAccountPrompt(null); clearAccountIntent(); }, []);
-  const requestAccountAccess = useCallback((mode, preserveIntent = false) => {
+  const requestAccountAccess = useCallback((mode:AccountAccessMode, preserveIntent = false) => {
     if (!preserveIntent) clearAccountIntent();
     setAuthError("");
     setHistoryRequested(true);
@@ -390,7 +266,7 @@ export function AppProvider({ children }) {
   }, []);
   const closeAccountAccess = useCallback(() => { clearAccountIntent(); setAccountAccessMode(null); setAuthError(""); }, []);
 
-  const snapshot = useMemo(() => ({ schemaVersion: 1, updatedAt: modifiedAt, profile, decks, deletedDecks, history: history.slice(0, MAX_MATCH_RECORDS), lifetimeStats, settings, route, selectedDeckId: "", builderDeck, deckQuery, compendiumQuery, compendiumTab, format, matchMode, joinCode: "", match, online, selectedCore: "", logFilter: "all", playerId, completedTrainingMatchIds, collection }), [builderDeck, collection, completedTrainingMatchIds, compendiumQuery, compendiumTab, deckQuery, decks, deletedDecks, format, history, lifetimeStats, match, matchMode, modifiedAt, online, playerId, profile, route, settings]);
+  const snapshot = useMemo<UserSnapshot>(() => ({ schemaVersion: 1, updatedAt: modifiedAt, profile, decks, deletedDecks, history: history.slice(0, MAX_MATCH_RECORDS), lifetimeStats, settings, route, selectedDeckId: "", builderDeck, deckQuery, compendiumQuery, compendiumTab, format, matchMode, joinCode: "", match, online, selectedCore: "", logFilter: "all", playerId, completedTrainingMatchIds, collection }), [builderDeck, collection, completedTrainingMatchIds, compendiumQuery, compendiumTab, deckQuery, decks, deletedDecks, format, history, lifetimeStats, match, matchMode, modifiedAt, online, playerId, profile, route, settings]);
   useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
   const guestData = useMemo(
     () => summarizeGuestData({ profile, decks, history, settings, builderDeck, match, collection }),
@@ -436,7 +312,7 @@ export function AppProvider({ children }) {
   }, [decks, ready, setProfile]);
 
   useEffect(() => {
-    const listener = (event) => setStorageHealth(event.detail);
+    const listener = (event:Event) => setStorageHealth((event as CustomEvent<StorageDetail>).detail);
     addEventListener(STORAGE_EVENT, listener);
     return () => removeEventListener(STORAGE_EVENT, listener);
   }, []);
@@ -447,9 +323,6 @@ export function AppProvider({ children }) {
     if (ready && playerId === "player") setPlayerId(crypto.randomUUID?.() ?? `player-${Date.now().toString(36)}`);
   }, [playerId, ready, setPlayerId]);
   useEffect(() => {
-    if (ready && matchCapability && !matchControllerId) setMatchControllerId(crypto.randomUUID());
-  }, [matchCapability, matchControllerId, ready, setMatchControllerId]);
-  useEffect(() => {
     if (!ready || !writeLocal) return;
     try {
       const serialized = JSON.stringify(route);
@@ -457,28 +330,16 @@ export function AppProvider({ children }) {
     } catch {}
   }, [ready, route, writeLocal]);
   useEffect(() => {
-    const listener = (event) => {
-      const next = event.detail;
-      if (!next || readMatchStore().match?.id!==next.id) return;
-      setMatch((current) => current?.id===next.id&&current.version<next.version?next:current);
-    };
-    addEventListener(MATCH_UPDATE_EVENT, listener);
-    return () => removeEventListener(MATCH_UPDATE_EVENT, listener);
-  }, [setMatch]);
-  useEffect(() => {
     const listener = () => {
       clearBrowserMatchCredentials();
-      setMatchCapability("");
-      setMatchControllerId("");
-      setMatch(null);
-      setOnline(false);
+      resetMatchRuntime();
       matchIdentityEpoch.current++;lastObservedResultMatch.current=null;
       notify("Game controller moved to another device. Lobby membership retained.");
       router.push("/play/lobby");
     };
     addEventListener(MATCH_SESSION_REPLACED_EVENT, listener);
     return () => removeEventListener(MATCH_SESSION_REPLACED_EVENT, listener);
-  }, [notify, router, setMatch, setMatchCapability, setMatchControllerId, setOnline]);
+  }, [notify, router]);
   useEffect(() => {
     document.documentElement.dataset.contrast = settings.highContrast ? "high" : "normal";
     document.documentElement.dataset.motion = settings.reducedMotion ? "reduced" : "full";
@@ -502,7 +363,7 @@ export function AppProvider({ children }) {
     let active = true;
     const refreshCatalogue = async () => {
       try {
-        const result = await cachedResponse("card-overrides", "/api/card-overrides");
+        const result = await cachedResponse<Overrides>("card-overrides", "/api/card-overrides");
         if (!active || !Array.isArray(result.overrides)) return;
         const rollingOverrides = Array.isArray(result.rollingOverrides) ? result.rollingOverrides : [];
         const signature = JSON.stringify([result.overrides, rollingOverrides]);
@@ -524,7 +385,7 @@ export function AppProvider({ children }) {
     };
   }, [ready, route]);
 
-  const applySnapshot = useCallback((incoming, signedIn = false) => {
+  const applySnapshot = useCallback((incoming:UserSnapshot, signedIn = false) => {
     const fallback = snapshotRef.current;
     if (!fallback) return;
     const next = {
@@ -542,11 +403,11 @@ export function AppProvider({ children }) {
     setFormat(next.format); setMatchMode(next.matchMode);
     setPlayerId(next.playerId); setModifiedAt(next.updatedAt);
     setCompletedTrainingMatchIds(next.completedTrainingMatchIds ?? []);
-    setCollection(next.collection);
+    setCollection(next.collection ?? {});
     setTimeout(() => { applying.current = false; }, 120);
   }, [setBuilderDeck, setCollection, setCompendiumQuery, setCompendiumTab, setCompletedTrainingMatchIds, setDeckQuery, setDeletedDecks, setStoredDecks, setFormat, setHistory, setLifetimeStats, setMatchMode, setModifiedAt, setPlayerId, setProfile, setSettings]);
 
-  const persistAccountRecovery = useCallback((userId, data = snapshotRef.current) => {
+  const persistAccountRecovery = useCallback((userId:string, data = snapshotRef.current) => {
     if (!userId || !data) return false;
     try {
       if (readAccountResetReloadScope(localStorage, userId)) return false;
@@ -579,7 +440,7 @@ export function AppProvider({ children }) {
   const resetIdentityRuntime=useCallback(()=>{
     matchIdentityEpoch.current++;lastObservedResultMatch.current=null;
     resetMatchRuntime();clearBrowserMatchCredentials();
-    setMatchCapability("");setMatchControllerId("");setMatch(null);setOnline(false);setPlayerId("player");
+    setPlayerId("player");
     if(snapshotRef.current)snapshotRef.current={...snapshotRef.current,match:null,online:false,playerId:"player"};
   },[]);
   const invalidateAccountSession=useCallback(()=>{
@@ -591,10 +452,10 @@ export function AppProvider({ children }) {
     resetIdentityRuntime();setAccountDataReady(false);setAuthChecking(true);setPersistenceScope("checking");setIdentityReloadRequired(true);
   },[persistAccountRecovery,resetIdentityRuntime]);
   useEffect(()=>{
-    const changed=event=>{if(event.key===IDENTITY_CHANGED_KEY)invalidateAccountSession();};
+    const changed=(event:StorageEvent)=>{if(event.key===IDENTITY_CHANGED_KEY)invalidateAccountSession();};
     window.addEventListener("storage",changed);return()=>window.removeEventListener("storage",changed);
   },[invalidateAccountSession]);
-  const leaveAccountLocally = useCallback((message = "", retainSession = false) => {
+  const leaveAccountLocally = useCallback((message:string = "", retainSession = false) => {
     accountSessionEpoch.current++;
     const userId = activeAccountId.current || authUser?.id || "";
     persistAccountRecovery(userId);
@@ -615,8 +476,8 @@ export function AppProvider({ children }) {
     router.push("/");
   }, [applySnapshot, authUser?.id, notify, persistAccountRecovery, router, resetIdentityRuntime]);
 
-  const putCloud = useCallback(async (data, baseline, userId, generation) => {
-    let latest = { revisions: accountRevisions.current, data: null, errors: [] };
+  const putCloud = useCallback(async (data:UserSnapshot, baseline:UserSnapshot|null, userId:string, generation:number) => {
+    let latest:CloudBody = { revisions: accountRevisions.current, data: null, errors: [] };
     const batches = buildChangedAccountSyncRequests(
       data,
       baseline,
@@ -631,11 +492,11 @@ export function AppProvider({ children }) {
         headers: { "content-type": "application/json", "x-account-id":userId },
         body: JSON.stringify({ ...batch, resetVersion: accountResetVersion.current }),
       });
-      const result = await readJsonResponse(response, "Cloud save returned an invalid response.");
+      const result = await readJsonResponse(response, "Cloud save returned an invalid response.") as CloudBody;
       if(generation!==accountSessionEpoch.current)throw Object.assign(new Error("Account session changed."),{code:"STALE_ACCOUNT"});
       if(response.status===409&&result.identityChanged){invalidateAccountSession();throw Object.assign(new Error("Account session changed."),{code:"STALE_ACCOUNT"});}
       if (response.status === 401) {
-        const error = new Error("Your account session expired. Unsynced changes remain saved in this browser.");
+        const error:Error & {code?:string} = new Error("Your account session expired. Unsynced changes remain saved in this browser.");
         error.code = "SESSION_EXPIRED";
         throw error;
       }
@@ -646,13 +507,13 @@ export function AppProvider({ children }) {
         return { ...result, conflict: true };
       }
       if (!response.ok) {
-        const error = new Error(result.error ?? "Could not save cloud data.");
+        const error:Error & {retryAfter?:number} = new Error(result.error ?? "Could not save cloud data.");
         error.retryAfter = Number(result.retryAfter) || 0;
         throw error;
       }
       latest = {
         ...result,
-        errors: [...latest.errors, ...(Array.isArray(result.errors) ? result.errors : [])],
+        errors: [...(latest.errors ?? []), ...(Array.isArray(result.errors) ? result.errors : [])],
       };
       accountRevisions.current = {
         ...accountRevisions.current,
@@ -662,7 +523,7 @@ export function AppProvider({ children }) {
     return { ...latest, conflict: false };
   }, [invalidateAccountSession]);
 
-  const loadCloud = useCallback(async (strategy = "cloud", user) => {
+  const loadCloud = useCallback(async (strategy = "cloud", user?:AccountUser) => {
     if (!user||sessionInvalidated.current) throw new Error("Refresh your account session.");
     const generation=accountSessionEpoch.current;
     activeAccountId.current = user.id;
@@ -700,18 +561,18 @@ export function AppProvider({ children }) {
         cache: "no-store",
         signal: AbortSignal.timeout(12_000),
       });
-      result = await readJsonResponse(response, "Cloud data returned an invalid response.");
+      result = await readJsonResponse(response, "Cloud data returned an invalid response.") as AccountDataSyncResult & CloudBody;
       if(generation!==accountSessionEpoch.current)return null;
       if(response.status===409&&result.identityChanged){invalidateAccountSession();return null;}
       if (response.status === 401) {
-        const error = new Error("Your account session expired. Unsynced changes remain saved in this browser.");
+        const error:Error & {code?:string} = new Error("Your account session expired. Unsynced changes remain saved in this browser.");
         error.code = "SESSION_EXPIRED";
         throw error;
       }
       if (!response.ok) throw new Error(result.error ?? "Could not load cloud data.");
     } catch (error) {
       if(generation!==accountSessionEpoch.current)return null;
-      if (error?.code === "SESSION_EXPIRED") {
+      if (error instanceof Error && "code" in error && error.code === "SESSION_EXPIRED") {
         leaveAccountLocally(error.message);
         return null;
       }
@@ -913,15 +774,15 @@ export function AppProvider({ children }) {
       setSyncStatus("synced");
       return true;
     } catch (error) {
-      if(generation!==accountSessionEpoch.current||error?.code==="STALE_ACCOUNT")return false;
-      if (error?.code === "SESSION_EXPIRED") {
+      if(generation!==accountSessionEpoch.current||error instanceof Error && "code" in error && error.code==="STALE_ACCOUNT")return false;
+      if (error instanceof Error && "code" in error && error.code === "SESSION_EXPIRED") {
         leaveAccountLocally(error.message);
         return false;
       }
       const message = error instanceof Error ? error.message : "Could not save cloud data.";
       setAuthError(message);
       setSyncStatus(navigator.onLine ? "error" : "offline");
-      const delay = retryDelayMs(retryAttempt.current++, Number(error?.retryAfter) || 0);
+      const delay = retryDelayMs(retryAttempt.current++, Number(error instanceof Error && "retryAfter" in error && error.retryAfter) || 0);
       if (retryTimer.current) clearTimeout(retryTimer.current);
       retryTimer.current = setTimeout(() => {
         retryTimer.current = null;
@@ -969,7 +830,7 @@ export function AppProvider({ children }) {
     (async () => {
       try {
         const auth = initialAuth;
-        if (auth.error) throw auth.error;
+        if ("error" in auth) throw auth.error;
         const { response, result } = auth;
         if (mounted.current && response.ok && result.user) {
           let skippedSession = "";
@@ -1055,7 +916,7 @@ export function AppProvider({ children }) {
     };
   }, [authUser, persistAccountRecovery, refreshAccountState]);
 
-  const authenticate = useCallback(async (action, payload) => {
+  const authenticate = useCallback(async (action:string, payload:{email:string;password:string;returnTo:string;displayName?:string;faction?:string;importLocalData?:boolean;recoveryCode?:string}) => {
     setAuthBusy(true);
     setAuthError("");
     let sessionEstablished = false;
@@ -1080,7 +941,7 @@ export function AppProvider({ children }) {
           ...(registrationData ? { initialData: registrationData } : {}),
         }),
       });
-      const result = await readJsonResponse(response, "Account request returned an invalid response.");
+      const result = await readJsonResponse(response, "Account request returned an invalid response.") as AuthBody;
       if (!response.ok || !result.user) {
         if (response.status === 429) retryAfter = Number(response.headers.get("retry-after") ?? result.retryAfter ?? 60) || 60;
         throw new Error(result.error ?? "Account request failed.");
@@ -1115,7 +976,7 @@ export function AppProvider({ children }) {
     router.push("/");
   }, [router, setProfile]);
   const signOutAccount = useCallback(async ({ retainUnsynced = false } = {}) => {
-    try{await flushBeforeIdentityChange();}catch(cause){if(!retainUnsynced){notify(cause.message||"Training checkpoint could not be saved.");return false;}}
+    try{await flushBeforeIdentityChange();}catch(cause){if(!retainUnsynced){notify((cause instanceof Error && cause.message)||"Training checkpoint could not be saved.");return false;}}
     const dirty = localVersion.current > acknowledgedVersion.current;
     if (dirty && !retainUnsynced) {
       await syncToCloud(true);
@@ -1134,7 +995,7 @@ export function AppProvider({ children }) {
       });
       serverEnded = response.ok || response.status === 401;
       if (!serverEnded) throw new Error("Could not end the account session.");
-    } catch (error) {
+    } catch {
       if (!retainUnsynced) {
         notify("The server could not end the session. Confirm recovery logout to leave this device safely.");
         return false;
@@ -1152,7 +1013,7 @@ export function AppProvider({ children }) {
     );
     return true;
   }, [authUser?.id, leaveAccountLocally, notify, persistAccountRecovery, syncToCloud]);
-  const saveAccountProfile = useCallback(async (updates = {}) => {
+  const saveAccountProfile = useCallback(async (updates:Partial<AccountUser> = {}) => {
     const displayName = String(updates.displayName ?? profile.name)
       .trim()
       .replace(/\s+/g, " ");
@@ -1182,23 +1043,23 @@ export function AppProvider({ children }) {
     const result = await readJsonResponse(
       response,
       "Account profile returned an invalid response.",
-    );
+    ) as AuthBody;
     if (!response.ok || !result.user) {
       throw new Error(result.error ?? "Could not update the Brawler Name.");
     }
     setAuthUser(result.user);
     setProfile((current) => ({
       ...current,
-      name: result.user.displayName,
-      faction: result.user.faction,
+      name: result.user!.displayName,
+      faction: result.user!.faction,
       signedIn: true,
     }));
     setModifiedAt(Date.now());
     notify("Brawler Name updated.");
     return result.user;
   }, [authUser, notify, profile.faction, profile.name, setModifiedAt, setProfile]);
-  const changePassword = useCallback(async (currentPassword, newPassword) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "change-password", currentPassword, newPassword }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not change password."); notify("Password changed. Other sessions were signed out."); }, [notify]);
-  const deleteAccount = useCallback(async (confirmation) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "delete-account", confirmation }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not delete account."); if (authUser?.id) { try { removeAccountCache(localStorage, authUser.id); } catch {} } accountSessionEpoch.current++;announceIdentityChange();resetIdentityRuntime(); activeAccountId.current = ""; cloudLoaded.current = false; setAccountDataReady(false); setPersistenceScope("local"); setAuthUser(null); if (guestSnapshot.current) applySnapshot(guestSnapshot.current, false); setSyncStatus("local"); router.push("/"); }, [applySnapshot, authUser?.id, router,resetIdentityRuntime]);
+  const changePassword = useCallback(async (currentPassword:string, newPassword:string) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "change-password", currentPassword, newPassword }) }); const result = await response.json() as AuthBody; if (!response.ok) throw new Error(result.error ?? "Could not change password."); notify("Password changed. Other sessions were signed out."); }, [notify]);
+  const deleteAccount = useCallback(async (confirmation:string) => { const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "delete-account", confirmation }) }); const result = await response.json() as AuthBody; if (!response.ok) throw new Error(result.error ?? "Could not delete account."); if (authUser?.id) { try { removeAccountCache(localStorage, authUser.id); } catch {} } accountSessionEpoch.current++;announceIdentityChange();resetIdentityRuntime(); activeAccountId.current = ""; cloudLoaded.current = false; setAccountDataReady(false); setPersistenceScope("local"); setAuthUser(null); if (guestSnapshot.current) applySnapshot(guestSnapshot.current, false); setSyncStatus("local"); router.push("/"); }, [applySnapshot, authUser, router,resetIdentityRuntime]);
 
   useEffect(() => {
     // A deleted archive is not proof that a restored result just finished.
@@ -1208,7 +1069,7 @@ export function AppProvider({ children }) {
     const previous = lastObservedResultMatch.current;
     lastObservedResultMatch.current = match;
     const id = completedMatchKey(match);
-    if (!id || !isFreshCompletedMatchResult(previous, match) || !hasRecordableMatchDetails(match)) return;
+    if (!match || !id || !isFreshCompletedMatchResult(previous, match) || !hasRecordableMatchDetails(match)) return;
     if (!history.some((item) => item.id === id)) {
       const opponentPlayer = match.players.find((player) => player.id !== playerId);
       const rankedPlayer = match.ranked?.players?.[playerId];
@@ -1227,7 +1088,7 @@ export function AppProvider({ children }) {
           } : item));
         });
       }
-      const record = { id, replayId: match.id, result: match.seriesEnd?.outcome==="draw"?"Draw":won ? "Victor" : "Defeat", opponent: opponentPlayer?.name ?? "Opponent", opponentUserId: rankedOpponent?.userId, score: `${Number(match.series[playerId] ?? 0)}–${Number(opponentPlayer ? match.series[opponentPlayer.id] ?? 0 : 0)}`, reason: match.resultReason, at: new Date().toISOString(), startedAt: new Date(match.log[0]?.at ?? Date.now()).toISOString(), format: match.format, mode, rankedRulesetVersion: match.ranked?.rulesetVersion, bpBefore: settlement ? (won ? settlement.winnerBefore : settlement.loserBefore) : undefined, bpChange: settlement ? (won ? settlement.transfer : -settlement.transfer) : undefined, bpAfter: settlement ? (won ? settlement.winnerAfter : settlement.loserAfter) : undefined, accountUserId: rankedPlayer?.userId, schemaVersion: 3, replayStorage: online ? "server" : "local", replayAvailable: true };
+      const record: MatchResultRecord = { id, replayId: match.id, result: match.seriesEnd?.outcome==="draw"?"Draw":won ? "Victor" : "Defeat", opponent: opponentPlayer?.name ?? "Opponent", opponentUserId: rankedOpponent?.userId, score: `${Number(match.series[playerId] ?? 0)}–${Number(opponentPlayer ? match.series[opponentPlayer.id] ?? 0 : 0)}`, reason: match.resultReason, at: new Date().toISOString(), startedAt: new Date(match.log[0]?.at ?? Date.now()).toISOString(), format: match.format, mode, rankedRulesetVersion: match.ranked?.rulesetVersion, bpBefore: settlement ? (won ? settlement.winnerBefore : settlement.loserBefore) : undefined, bpChange: settlement ? (won ? settlement.transfer : -settlement.transfer) : undefined, bpAfter: settlement ? (won ? settlement.winnerAfter : settlement.loserAfter) : undefined, accountUserId: rankedPlayer?.userId, schemaVersion: 3, replayStorage: online ? "server" : "local", replayAvailable: true };
       setHistory((items) => [record, ...items].slice(0, MAX_MATCH_RECORDS));
       if (!authUser) {
         setLifetimeStats((current) => ({
@@ -1248,20 +1109,18 @@ export function AppProvider({ children }) {
     }
   }, [accountDataReady, authChecking, authUser, history, match, online, playerId, ready, setHistory, setLifetimeStats]);
 
-  const api = useCallback(async (action) => {
+  const api = useCallback(async (action:string) => {
     const generation=matchIdentityEpoch.current;
     const response = await fetch("/api/game", { method: "POST", headers: { "content-type": "application/json", ...(matchCapability ? { "x-match-capability": matchCapability } : {}), ...(matchControllerId ? { "x-match-controller": matchControllerId } : {}) }, body: JSON.stringify({ action, code: match?.code, playerId, expectedVersion: match?.version }) });
-    const result = await response.json();
+    const result = await response.json() as {state:MatchState;error?:string;capability?:string;controllerId?:string};
     if(generation!==matchIdentityEpoch.current||snapshotRef.current?.match?.id!==match?.id)throw new Error("Game identity changed.");
     if (response.status === 403 && /match seat capability/i.test(result.error ?? "")) {
       window.dispatchEvent(new CustomEvent(MATCH_SESSION_REPLACED_EVENT, { detail: { reason: result.error } }));
     }
-    if (!response.ok) { if (result.state) setMatch(result.state); throw new Error(result.error ?? "Match request failed."); }
-    if (result.capability) setMatchCapability(result.capability);
-    if (result.controllerId) setMatchControllerId(result.controllerId);
-    if (result.state) setMatch(result.state);
+    if (!response.ok) { if (result.state) publishMatch(result.state); throw new Error(result.error ?? "Match request failed."); }
+    primeMatchStore({match:result.state,capability:result.capability,controllerId:result.controllerId});
     return result.state;
-  }, [match, matchCapability, matchControllerId, playerId, setMatch, setMatchCapability, setMatchControllerId]);
+  }, [match, matchCapability, matchControllerId, playerId]);
   const nextSeriesGame = useCallback(async () => {
     if (!match) return;
     const generation=matchIdentityEpoch.current;
@@ -1281,13 +1140,13 @@ export function AppProvider({ children }) {
             state = dispatchLocalGameCommand(state, "training-bot", command, authUser?.id ?? playerId);
           }
         }
-        setMatch(state);
+        publishMatch(state);
       }
       return generation===matchIdentityEpoch.current?state:undefined;
     } catch (error) {
       if(generation===matchIdentityEpoch.current)notify(error instanceof Error ? error.message : "Could not return to the series lobby.");
     }
-  }, [api, authUser?.id, match, notify, online, playerId, setMatch]);
+  }, [api, authUser, match, notify, online, playerId]);
   const syncNow = useCallback(() => syncToCloud(true), [syncToCloud]);
   const retryCloudLoad = useCallback(async () => {
     if (!authUser) return false;
@@ -1302,8 +1161,8 @@ export function AppProvider({ children }) {
     }
   }, [authUser, loadCloud]);
 
-  const installManagedMatch = useCallback(async (claim) => {
-    const {primeMatchStore,readMatchStore}=await import("../gameplay/matchStore");
+  const installManagedMatch = useCallback(async (claim:ManagedClaim) => {
+    await prepareMatchStore();
     if(!claim.isCurrent())return false;
     if(!claim.online){
       const {initializeLocalReplayJournal}=await import("../../lib/replay-journal");
@@ -1315,16 +1174,19 @@ export function AppProvider({ children }) {
       if(existing?.id===claim.state.id&&existing.version>claim.state.version)primeMatchStore({match:null});
     }
     if(!claim.isCurrent())return false;
-    setPlayerId(claim.playerId);setMatchCapability(claim.capability||"");setMatchControllerId(claim.controllerId||"");
-    setOnline(claim.online);setMatch(claim.state);setFormat(claim.state.format);setMatchMode(claim.online?"online":"solo");
+    setFormat(claim.state.format);setMatchMode(claim.online?"online":"solo");
     primeMatchStore({route:"match",match:claim.state,online:claim.online,playerId:claim.playerId,capability:claim.capability||"",controllerId:claim.controllerId||"",settings});
     return true;
-  },[authUser?.id,settings,setPlayerId,setMatchCapability,setMatchControllerId,setOnline,setMatch,setFormat,setMatchMode]);
-  const clearManagedMatch = useCallback((seriesId) => {
+  },[authUser?.id,settings,setFormat,setMatchMode]);
+  const clearManagedMatch = useCallback((seriesId?:string) => {
     if(snapshotRef.current?.match?.id!==seriesId&&readMatchStore().match?.id!==seriesId)return;
     resetIdentityRuntime();
   },[resetIdentityRuntime]);
-  const value = useMemo(() => ({ installManagedMatch, clearManagedMatch, ready, route, profile, setProfile, decks, setDecks, history, setHistory, lifetimeStats, setLifetimeStats, settings, setSettings, collection, setCollection, builderDeck, setBuilderDeck, deckQuery, setDeckQuery, compendiumQuery, setCompendiumQuery, compendiumTab, setCompendiumTab, format, setFormat, matchMode, setMatchMode, match, setMatch, online, setOnline, playerId, matchCapability, matchControllerId, toast, notify, authUser, authChecking, identityReloadRequired, invalidateAccountSession, accountDataReady, authBusy, authError, syncStatus, storageHealth, guestData, accountPrompt, promptAccount, dismissAccountPrompt, accountAccessMode, requestAccountAccess, closeAccountAccess, authenticate, continueAsGuest, signOutAccount, saveAccountProfile, changePassword, deleteAccount, syncNow, retryCloudLoad, nextSeriesGame, catalogueRevision }), [installManagedMatch, clearManagedMatch, accountAccessMode, accountDataReady, accountPrompt, authBusy, authChecking, authError, authUser, identityReloadRequired, invalidateAccountSession, authenticate, builderDeck, catalogueRevision, changePassword, collection, compendiumQuery, closeAccountAccess, compendiumTab, continueAsGuest, dismissAccountPrompt, deckQuery, decks, deleteAccount, format, history, guestData, lifetimeStats, match, matchControllerId, matchMode, nextSeriesGame, notify, online, promptAccount, playerId, matchCapability, requestAccountAccess, profile, ready, retryCloudLoad, route, saveAccountProfile, setBuilderDeck, setCollection, setCompendiumQuery, setCompendiumTab, setDeckQuery, setDecks, setFormat, setHistory, setMatch, setMatchMode, setOnline, setProfile, setSettings, settings, signOutAccount, storageHealth, syncNow, syncStatus, toast]);
+  const value = useMemo(() => ({ installManagedMatch, clearManagedMatch, ready, route, profile, setProfile, decks, setDecks, history, setHistory, lifetimeStats, setLifetimeStats, settings, setSettings, collection, setCollection, builderDeck, setBuilderDeck, deckQuery, setDeckQuery, compendiumQuery, setCompendiumQuery, compendiumTab, setCompendiumTab, format, setFormat, matchMode, setMatchMode, match, online, playerId, matchCapability, matchControllerId, toast, notify, authUser, authChecking, identityReloadRequired, invalidateAccountSession, accountDataReady, authBusy, authError, syncStatus, storageHealth, guestData, accountPrompt, promptAccount, dismissAccountPrompt, accountAccessMode, requestAccountAccess, closeAccountAccess, authenticate, continueAsGuest, signOutAccount, saveAccountProfile, changePassword, deleteAccount, syncNow, retryCloudLoad, nextSeriesGame, catalogueRevision }), [installManagedMatch, clearManagedMatch, accountAccessMode, accountDataReady, accountPrompt, authBusy, authChecking, authError, authUser, identityReloadRequired, invalidateAccountSession, authenticate, builderDeck, catalogueRevision, changePassword, collection, compendiumQuery, closeAccountAccess, compendiumTab, continueAsGuest, dismissAccountPrompt, deckQuery, decks, deleteAccount, format, history, guestData, lifetimeStats, match, matchControllerId, matchMode, nextSeriesGame, notify, online, promptAccount, playerId, matchCapability, requestAccountAccess, profile, ready, retryCloudLoad, route, saveAccountProfile, setBuilderDeck, setCollection, setCompendiumQuery, setCompendiumTab, setDeckQuery, setDecks, setFormat, setHistory, setLifetimeStats, setMatchMode, setProfile, setSettings, settings, signOutAccount, storageHealth, syncNow, syncStatus, toast]);
+  return value;
+}
+export function AppProvider({children}: React.PropsWithChildren) {
+  const value = useApplicationState();
   const [store] = useState(() => createAppStateStore(value));
   useLayoutEffect(() => { store.publish(value); }, [store, value]);
   return <Context.Provider value={store}>{children}</Context.Provider>;

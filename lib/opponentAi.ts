@@ -1,3 +1,4 @@
+import {currentEnergyCapacity} from "./rules/costs";
 import { setTurnAdjustment } from "./rules/temporary";
 import {
   CENTER_CELL,
@@ -962,13 +963,6 @@ type TemporaryPowerCandidate = {
   strategicCost: number;
 };
 
-function currentEnergyCapacity(match: MatchState, playerId: string) {
-  const player = playerById(match, playerId);
-  if (!player) return 0;
-  const tapped = new Set(activeUnchargedEnergyIds(player));
-  const untapped = player.energyZone.filter((card) => !tapped.has(card.id)).length;
-  return Math.max(0, Math.floor(player.energy)) + untapped;
-}
 
 function shouldReserveOffBrawlEvo(
   match: MatchState,

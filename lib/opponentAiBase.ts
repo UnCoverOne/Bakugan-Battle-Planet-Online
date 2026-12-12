@@ -1,3 +1,4 @@
+import {currentEnergyCapacity} from "./rules/costs";
 import { maximumHandSizeForPlayer } from "./rules/hand-limit";
 import { playsFreeWhenRevealedFromHand } from "./aiHandReveal";
 import {
@@ -1794,13 +1795,6 @@ export type OpponentEnergizePlan = {
   }>;
 };
 
-function currentEnergyCapacity(match: MatchState, playerId: string) {
-  const player = playerById(match, playerId);
-  if (!player) return 0;
-  const tapped = new Set(activeUnchargedEnergyIds(player));
-  const untapped = player.energyZone.filter((card) => !tapped.has(card.id)).length;
-  return Math.max(0, Math.floor(player.energy)) + untapped;
-}
 
 function futurePriorityProjection(match: MatchState, playerId: string) {
   const projected = cloneProjectedMatch(match);

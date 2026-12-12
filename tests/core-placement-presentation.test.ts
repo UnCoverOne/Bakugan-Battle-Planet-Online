@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync,existsSync} from "node:fs";
 import {STARTER_DECKS,makePlayer} from "../lib/data";
-import {CENTER_CELL,HEX_CELLS,beginCorePlacement,cloneMatch,createMatch,legalPlacementCells,placeCore,redactForPlayer,setReady,type MatchState} from "../lib/game";
+import {CENTER_CELL,HEX_CELLS,beginCorePlacement,cloneMatch,createMatch,legalPlacementCells,placeCore,redactForPlayer,setReady} from "../lib/game";
 import {captureCoreReturns,legalCoreReturnCells,pendingCoreReturnsForPlayer,placeCoreOrReturnCore} from "../lib/coreReturns";
 import {placementView,placementSlots,placementRemaining,placementCanSubmit,placementPrompt,placementSnapshotIsAdjacent} from "../components/gameplay/corePlacementState";
 import {CORE_PLACEMENT_CAMERA,placementCameraScale,placementCameraBounds,placementCellAtPoint} from "../components/gameplay/corePlacementLayout";

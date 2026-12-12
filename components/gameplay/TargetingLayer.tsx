@@ -36,7 +36,7 @@ export function TargetingLayer({session}:{session:Session|null}){
   const latest=useRef(session);latest.current=session;
   useEffect(()=>{
     if(!session)return;
-    const root=document.documentElement;
+    const root=document.documentElement,overlay=svgRef.current;
     const marks=new Map<Element,Mark>();
     const originals=new Map<Element,Map<string,string|null>>();
     let hovered:Element|null=null,frame=0,dirty=true,lastDrawing="";
@@ -136,7 +136,7 @@ export function TargetingLayer({session}:{session:Session|null}){
     const rescan=()=>{dirty=true;};
     window.addEventListener("resize",rescan);document.addEventListener("scroll",rescan,true);
     scan();frame=requestAnimationFrame(draw);
-    return()=>{cancelAnimationFrame(frame);observer.disconnect();window.removeEventListener("resize",rescan);document.removeEventListener("scroll",rescan,true);document.removeEventListener("click",click,true);document.removeEventListener("keydown",key,true);document.removeEventListener("pointerdown",down,true);document.removeEventListener("pointerover",over,true);document.removeEventListener("pointerout",out,true);delete root.dataset.targetingActive;for(const element of originals.keys())restore(element);svgRef.current?.replaceChildren();};
-  },[session?.id,session?.field,session?.selected,session?.busy]);
+    return()=>{cancelAnimationFrame(frame);observer.disconnect();window.removeEventListener("resize",rescan);document.removeEventListener("scroll",rescan,true);document.removeEventListener("click",click,true);document.removeEventListener("keydown",key,true);document.removeEventListener("pointerdown",down,true);document.removeEventListener("pointerover",over,true);document.removeEventListener("pointerout",out,true);delete root.dataset.targetingActive;for(const element of originals.keys())restore(element);overlay?.replaceChildren();};
+  },[session]);
   return session&&typeof document!=="undefined"?createPortal(<svg ref={svgRef} className={styles.overlay} aria-hidden="true"/>,document.body):null;
 }

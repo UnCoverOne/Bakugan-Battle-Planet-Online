@@ -1,5 +1,5 @@
 "use client";
-import {useLayoutEffect,useRef,useState,type RefObject} from "react";
+import {useCallback,useLayoutEffect,useRef,useState,type RefObject} from "react";
 import {createPortal} from "react-dom";
 import type {MatchState} from "../../lib/game";
 import {useReducedMotion} from "../application/useReducedMotion";
@@ -32,7 +32,7 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
   const root=mode==="live"?liveRoot:portalRoot??null;
   const overlay=useRef<HTMLDivElement>(null),previous=useRef<Observation|null>(null),active=useRef(new Map<string,Flight>());
   const latest=useRef({match,playerId,region,playArea,mode,root,blocked});latest.current={match,playerId,region,playArea,mode,root,blocked};
-  const resolve=(anchor:CorePlacementAnchor):Destination|null=>{
+  const resolve=useCallback((anchor:CorePlacementAnchor):Destination|null=>{
     const current=latest.current,board=current.playArea,matrix=current.region;
     if(!board||!matrix||!board.isConnected)return null;
     let element:Element|undefined;
@@ -47,8 +47,8 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     const size=Math.max(24,Math.min(48,bounds.width*.12,bounds.height*(player ? .8 : .2)));
     if(!visible(bounds))return null;
     return {rect:{left:bounds.left+bounds.width/2-size/2,top:player?bounds.top+bounds.height/2-size/2:local?bounds.top+bounds.height-size:bounds.top,width:size,height:size}};
-  };
-  const capture=(snapshot:MatchState)=>{
+  },[]);
+  const capture=useCallback((snapshot:MatchState)=>{
     const map=new Map<string,CoreRect>();
     const board=latest.current.playArea;if(!board)return map;
     for(const element of Array.from(board.querySelectorAll("[data-placement-core-id]"))){
@@ -64,9 +64,9 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
       if(point)map.set(anchorKey("player",player.id),point.rect);
     }
     return map;
-  };
+  },[resolve]);
   const settleAll=()=>{for(const flight of [...active.current.values()])flight.cancel();active.current.clear();};
-  const animate=(event:PresentationEvent<"core-movement">,old:Observation)=>{
+  const animate=useCallback((event:PresentationEvent<"core-movement">,old:Observation)=>{
     const {movement}=event.payload;
     const parent=overlay.current;if(!parent)return;
     const destination=resolve(movement.to);if(!destination)return;
@@ -108,7 +108,7 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     entry.cancel=()=>{cancel();cleanup();};
     if(settled)cancel();
     else sprite.onerror=entry.cancel;
-  };
+  },[resolve,runtime,origin,reduced]);
   useLayoutEffect(()=>{
     if(!match||!playerId&&!match.players.length||!region||!playArea||!root||!overlay.current){settleAll();previous.current=null;return;}
     if(blocked)return;
@@ -121,14 +121,14 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     }
     previous.current={match,viewer,anchors:capture(match)};
     if(origin?.current&&origin.current.version!==match.version)origin.current=null;
-  },[match,playerId,region,playArea,mode,root,blocked,reduced,runtime,transition]);
+  },[match, playerId, region, playArea, mode, root, blocked, reduced, runtime, transition, capture, origin, animate]);
   useLayoutEffect(()=>{
     if(!playArea)return;
     const refresh=()=>{const old=previous.current;if(old&&latest.current.match?.version===old.match.version)old.anchors=capture(old.match);};
     const observer=new ResizeObserver(refresh);observer.observe(playArea);
     window.addEventListener("resize",refresh);
     return()=>{observer.disconnect();window.removeEventListener("resize",refresh);};
-  },[playArea]);
+  },[capture, playArea]);
   useLayoutEffect(()=>()=>{settleAll();previous.current=null;},[runtime,root]);
   if(!root)return null;
   return createPortal(<div ref={overlay} className={styles.overlay} data-mode={mode} aria-hidden="true"/>,root);

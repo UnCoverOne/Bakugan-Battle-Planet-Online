@@ -1,7 +1,7 @@
 import { BAKUGAN, CARD_BY_ID, CORES, type DeckRecord } from "./data";
 import { DECK_CODE_PREFIX_V2, decodeDeckCodeV2, encodeDeckCodeV2 } from "./deck-code-v2";
 
-export const DECK_LIMIT = 50;
+export { DECK_LIMIT, uniqueDeckName } from "./deck-naming";
 export const DECK_CODE_PREFIX = DECK_CODE_PREFIX_V2;
 const MAX_IMPORT_CODE_LENGTH = 100_000;
 
@@ -14,14 +14,6 @@ export function decodeDeckCode(code: string, createId: () => string): DeckRecord
   const compact = code.trim().replace(/\s+/g, "");
   if (compact.startsWith(DECK_CODE_PREFIX_V2)) return decodeDeckCodeV2(compact, createId);
   throw new Error("Unsupported deck-code format. Expected a BBP2. prefix.");
-}
-
-export function uniqueDeckName(name: string, decks: Pick<DeckRecord, "name">[]) {
-  const existing = new Set(decks.map((deck) => deck.name.trim().toLocaleLowerCase()));
-  if (!existing.has(name.trim().toLocaleLowerCase())) return name.trim();
-  let index = 2;
-  while (existing.has(`${name.trim()} (${index})`.toLocaleLowerCase())) index += 1;
-  return `${name.trim()} (${index})`;
 }
 
 export function formatDeckTimestamp(value: string) {

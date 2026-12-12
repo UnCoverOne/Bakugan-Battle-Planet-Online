@@ -15,13 +15,9 @@ const GameplayRuntime = dynamic(
   { ssr: false, loading: () => <LoadingScreen variant="viewport" label="Loading game…"/> },
 );
 
-/**
- * AppProvider intentionally debounces durable browser writes. Prime the
- * route-local gameplay store from its live React state before mounting the
- * heavyweight runtime so navigation cannot race localStorage persistence.
- */
+/** Claims install the live session atomically. This route owns only presentation settings. */
 export function MatchRuntime() {
-  const { ready, match, online, playerId, matchCapability, matchControllerId, settings } = useAppFields(["ready", "match", "online", "playerId", "matchCapability", "matchControllerId", "settings"]);
+  const { ready, match, settings } = useAppFields(["ready", "match", "settings"]);
   const [bootstrappedMatchId, setBootstrappedMatchId] = useState("");
   const [missingMatch, setMissingMatch] = useState(false);
 
@@ -29,18 +25,13 @@ export function MatchRuntime() {
     if (!ready || !match) return;
     const primed = primeMatchStore({
       route: "match",
-      match,
-      online,
-      playerId,
-      capability: matchCapability,
-      controllerId: matchControllerId,
       settings,
     });
     if (primed.match?.id === match.id) {
       setBootstrappedMatchId(match.id);
       setMissingMatch(false);
     }
-  }, [match, matchCapability, matchControllerId, online, playerId, ready, settings]);
+  }, [match, ready, settings]);
 
   useEffect(() => {
     if (!ready || match) {

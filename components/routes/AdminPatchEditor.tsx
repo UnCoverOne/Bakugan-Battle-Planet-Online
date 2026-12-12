@@ -1,9 +1,10 @@
 "use client";
+import {OriginalImage} from "../media/OriginalImage";
 import {LoadingStatus} from "../application/LoadingIndicator";
 import {useConfirmation} from "../application/ConfirmationProvider";
 
 import { LucideIcon } from "../design-system/LucideIcon";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffectEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ManagedPatch, PatchChange, PatchElement, PatchSection } from "../../lib/patch-notes-server";
 import styles from "./AdminPatchEditor.module.css";
 
@@ -109,12 +110,13 @@ export function AdminPatchEditor({initialVersion}:{initialVersion?:string}={}) {
     }catch(e){setError(e instanceof Error?e.message:"Save failed.");}
     finally{saveLock.current=false;setBusy(false);}
   };
+  const autosave=useEffectEvent(()=>save("draft"));
   // Saved drafts autosave after the administrator stops typing. Published
   // patches require an explicit save so public content never changes by surprise.
   useEffect(()=>{
     if(!patch||patch.status!=="draft"||patch.revision===0||!dirty||busy||
       !validVersion(patch.version)||!patch.title.trim())return;
-    const timer=window.setTimeout(()=>{void save("draft");},2500);
+    const timer=window.setTimeout(()=>{void autosave();},2500);
     return ()=>window.clearTimeout(timer);
   },[patch,dirty,busy]);
 
@@ -239,7 +241,7 @@ export function AdminPatchEditor({initialVersion}:{initialVersion?:string}={}) {
           <div className={styles.modalHeader}><strong>Select game element</strong><button onClick={()=>setElementPicker(false)}>Close</button></div>
           <input autoFocus placeholder="Search by name or catalogue ID…" value={search} onChange={e=>setSearch(e.target.value)}/>
           <div className={styles.catalogResults}>{catalog.map(e=><button key={e.id} onClick={()=>{editChange(active!.id,elementPicker,v=>({...v,elementId:e.id,title:v.title||e.name}));setElementPicker(false);}}>
-            {e.art?<img src={e.art} alt="" loading="lazy"/>:null}<span><strong>{e.name}</strong><small>{e.id}</small></span>
+            {e.art?<OriginalImage src={e.art} alt="" loading="lazy"/>:null}<span><strong>{e.name}</strong><small>{e.id}</small></span>
           </button>)}</div>
         </div>
       </div>:null}

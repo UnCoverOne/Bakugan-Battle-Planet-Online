@@ -3,29 +3,31 @@ import {createContext,useCallback,useContext,useLayoutEffect,useMemo,useRef,useS
 import {mergeLobbyChatPage} from "../../lib/lobby-chat-client";
 import {useLobbySession} from "./LobbySessionProvider";
 
+import type {LobbyChatPage} from "../../lib/lobby-chat-client";
 const empty={page:null,unread:0,draft:"",error:"",sending:false,loadingOlder:false,openView:()=>()=>{},refresh:async()=>{},loadOlder:async()=>{},send:async()=>{},markRead:async()=>{},setDraft:()=>{}};
 /** @type {import("react").Context<any>} */
-const Context=createContext(empty);
+const Context=createContext<ReturnType<typeof useChatState>|null>(null);
 /** @returns {any} */
-export function useLobbyChat(){return useContext(Context);}
-export function LobbyChatProvider({children}){
+export function useLobbyChat(){const chat=useContext(Context);if(!chat)throw Error("Missing lobby chat");return chat;}
+export function LobbyChatProvider({children}:React.PropsWithChildren){
   const session=useLobbySession(),member=session.recovery.status==="member"?session.recovery.membership:null;
-  return <ActiveLobbyChat member={member}>{children}</ActiveLobbyChat>;
+  const value=useChatState(member);return <Context.Provider value={value}>{children}</Context.Provider>;
 }
-function ActiveLobbyChat({member,children}){
-  const [page,setPage]=useState(null),[error,setError]=useState(""),[draft,setDraftState]=useState(""),[sending,setSending]=useState(false),[loadingOlder,setLoadingOlder]=useState(false);
-  const pageRef=useRef(null),draftRef=useRef(""),retry=useRef(null),views=useRef(0),queue=useRef(Promise.resolve()),lifecycle=useRef(null);
-  const refreshing=useRef(null),sendPending=useRef(false),olderPending=useRef(false),readPending=useRef(0);
-  const execute=useCallback((body,older=false)=>{
+function useChatState(member:import("../../lib/lobby-session").LobbyMembership|null){
+  const [page,setPage]=useState<LobbyChatPage|null>(null),[error,setError]=useState(""),[draft,setDraftState]=useState(""),[sending,setSending]=useState(false),[loadingOlder,setLoadingOlder]=useState(false);
+  const pageRef=useRef<LobbyChatPage|null>(null),draftRef=useRef(""),retry=useRef<{message:string;commandId:string}|null>(null),views=useRef(0),queue=useRef<Promise<unknown>>(Promise.resolve()),lifecycle=useRef<AbortController|null>(null);
+  const refreshing=useRef<Promise<unknown>|null>(null),sendPending=useRef(false),olderPending=useRef(false),readPending=useRef(0);
+  const memberId=member?.id,lobbyId=member?.lobbyId;
+  const execute=useCallback((body:Record<string,unknown>,older=false)=>{
     const controller=lifecycle.current;
     const run=async()=>{
-      if(!member||!controller||controller.signal.aborted)throw new Error("Chat membership changed.");
+      if(!memberId||!controller||controller.signal.aborted)throw new Error("Chat membership changed.");
       const response=await fetch("/api/lobby/chat",{method:"POST",cache:"no-store",credentials:"same-origin",
-        headers:{"content-type":"application/json"},body:JSON.stringify({...body,membershipId:member.id}),
+        headers:{"content-type":"application/json"},body:JSON.stringify({...body,membershipId:memberId}),
         signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
-      const data=await response.json().catch(()=>null);
+      const data=await response.json().catch(()=>null) as (LobbyChatPage & {error?:string;sent?:boolean})|null;
       if(!response.ok||!data)throw new Error(data?.error||"Lobby chat unavailable.");
-      if(controller.signal.aborted||lifecycle.current!==controller||data.membershipId!==member.id||data.lobbyId!==member.lobbyId)throw new Error("Chat membership changed.");
+      if(controller.signal.aborted||lifecycle.current!==controller||data.membershipId!==memberId||data.lobbyId!==lobbyId)throw new Error("Chat membership changed.");
       const merged=mergeLobbyChatPage(pageRef.current,data,older);
       pageRef.current=merged;setPage(merged);setError("");
       return data;
@@ -33,7 +35,7 @@ function ActiveLobbyChat({member,children}){
     const pending=queue.current.catch(()=>{}).then(run);
     queue.current=pending.catch(()=>{});
     return pending.catch(cause=>{if(controller&&!controller.signal.aborted&&lifecycle.current===controller)setError(cause.message||"Lobby chat unavailable.");throw cause;});
-  },[member?.id,member?.lobbyId]);
+  },[memberId,lobbyId]);
   const refresh=useCallback(()=>{
     if(refreshing.current)return refreshing.current;
     const pending=execute({action:"history"}).catch(()=>null).finally(()=>{if(refreshing.current===pending)refreshing.current=null;});
@@ -44,7 +46,7 @@ function ActiveLobbyChat({member,children}){
     const controller=new AbortController();lifecycle.current=controller;queue.current=Promise.resolve();refreshing.current=null;
     pageRef.current=null;draftRef.current="";retry.current=null;sendPending.current=false;olderPending.current=false;readPending.current=0;
     setPage(null);setDraftState("");setError("");setSending(false);setLoadingOlder(false);
-    if(!member)return ()=>controller.abort();
+    if(!memberId)return ()=>controller.abort();
     let lastPoll=0;
     const tick=(force=false)=>{
       if(document.visibilityState!=="visible"||!navigator.onLine)return;
@@ -56,7 +58,7 @@ function ActiveLobbyChat({member,children}){
     const wake=()=>tick(true);
     window.addEventListener("online",wake);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);
     return ()=>{controller.abort();clearInterval(timer);window.removeEventListener("online",wake);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
-  },[refresh,member?.id,member?.lobbyId]);
+  },[refresh,memberId,lobbyId]);
   const openView=useCallback(()=>{
     views.current+=1;
     // Children may mount before the parent's first passive effect; the
@@ -64,7 +66,7 @@ function ActiveLobbyChat({member,children}){
     if(lifecycle.current&&!lifecycle.current.signal.aborted)void refresh();
     return ()=>{views.current=Math.max(0,views.current-1);};
   },[refresh]);
-  const setDraft=useCallback(value=>{
+  const setDraft=useCallback((value:string)=>{
     const next=String(value).slice(0,240);
     if(next!==draftRef.current)retry.current=null;
     draftRef.current=next;setDraftState(next);
@@ -92,7 +94,7 @@ function ActiveLobbyChat({member,children}){
     catch{return false;}
     finally{if(lifecycle.current===controller&&!controller?.signal.aborted){olderPending.current=false;setLoadingOlder(false);}}
   },[execute]);
-  const markRead=useCallback(async through=>{
+  const markRead=useCallback(async (through:number)=>{
     const controller=lifecycle.current,current=pageRef.current;
     if(!current||!current.unread||!through||through<=current.readThrough||through<=readPending.current)return;
     if(!current.messages.some(message=>message.id===through))return;
@@ -101,5 +103,5 @@ function ActiveLobbyChat({member,children}){
   },[execute]);
   const value=useMemo(()=>({page,unread:page?.unread??0,draft,error,sending,loadingOlder,openView,refresh,loadOlder,send,markRead,setDraft}),
     [page,draft,error,sending,loadingOlder,openView,refresh,loadOlder,send,markRead,setDraft]);
-  return <Context.Provider value={member&&page?.membershipId===member.id?value:member?{...empty,error,openView,refresh}:empty}>{children}</Context.Provider>;
+  return member&&page?.membershipId===member.id?value:member?{...empty,error,openView,refresh}:empty;
 }

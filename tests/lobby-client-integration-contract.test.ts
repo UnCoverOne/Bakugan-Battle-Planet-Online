@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 const source=(p:string)=>readFileSync(p,"utf8");
 test("Play admits players through the lobby session API", () => {
   const play = source("components/routes/MatchCreationScreen.tsx");
-  const provider = source("components/application/LobbySessionProvider.jsx");
+  const provider = source("components/application/LobbySessionProvider.tsx");
   assert.match(play, /lobbySession\.command\(/);
   assert.match(provider, /fetch\("\/api\/lobby\/session"/);
   assert.doesNotMatch(play, /\/api\/game/);
@@ -20,7 +20,7 @@ test("controller claims are membership-scoped and serialized",()=>{
   assert.match(worker,/claimManagedController\(this.env.DB,request,identities.primary/);
 });
 test("navigation and checkpoint synchronization live outside gameplay routes",()=>{
-  const layout=source("app/layout.tsx"),provider=source("components/application/LobbySessionProvider.jsx");
+  const layout=source("app/layout.tsx"),provider=source("components/application/LobbySessionProvider.tsx");
   assert.match(layout,/<LobbySessionProvider><LobbyChatProvider><ConfirmationProvider><AppShell>/);
   assert.match(provider,/HEARTBEAT_MS=12000/);
   assert.match(provider,/action:"heartbeat",membershipId:current.membership.id/);

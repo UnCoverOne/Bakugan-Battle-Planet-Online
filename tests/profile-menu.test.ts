@@ -6,7 +6,7 @@ import ts from "typescript";
 const read=(path:string)=>readFile(new URL("../"+path,import.meta.url),"utf8");
 
 test("profile and shared presence components parse as valid JSX/TSX",async()=>{
-  for(const path of ["components/application/ProfileMenu.tsx","components/application/SiteNavigation.jsx","components/social/PresenceIndicator.tsx","components/social/SocialMenu.tsx","components/design-system/LucideIcon.tsx","tests/visual/profile-menu.spec.ts"]){
+  for(const path of ["components/application/ProfileMenu.tsx","components/application/SiteNavigation.tsx","components/social/PresenceIndicator.tsx","components/social/SocialMenu.tsx","components/design-system/LucideIcon.tsx","tests/visual/profile-menu.spec.ts"]){
     const result=ts.transpileModule(await read(path),{fileName:path,reportDiagnostics:true,compilerOptions:{allowJs:true,jsx:ts.JsxEmit.Preserve,target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext}});
     assert.deepEqual((result.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>ts.flattenDiagnosticMessageText(d.messageText,"\n")),[],path);
   }
@@ -14,7 +14,7 @@ test("profile and shared presence components parse as valid JSX/TSX",async()=>{
 
 test("profile menu uses the shared palette and one responsive section structure",async()=>{
   const [menu,css,nav,navCss,presence,socialCss]=await Promise.all([
-    read("components/application/ProfileMenu.tsx"),read("components/application/ProfileMenu.module.css"),read("components/application/SiteNavigation.jsx"),
+    read("components/application/ProfileMenu.tsx"),read("components/application/ProfileMenu.module.css"),read("components/application/SiteNavigation.tsx"),
     read("components/application/SiteNavigation.module.css"),read("components/social/PresenceIndicator.module.css"),read("components/social/SocialProvider.module.css"),
   ]);
   assert.match(css,/\.menu\{[^}]*background:var\(--bb-nav\)/);
@@ -36,7 +36,7 @@ test("profile menu uses the shared palette and one responsive section structure"
 test("personal menu links to real routes, preserves access and uses server presence",async()=>{
   const [menu,server,admin,social,app]=await Promise.all([
     read("components/application/ProfileMenu.tsx"),read("lib/social-server.ts"),read("app/(workspace)/admin/page.tsx"),
-    read("components/social/SocialMenu.tsx"),read("components/application/AppShell.jsx"),
+    Promise.all([read("components/social/SocialMenu.tsx"),read("components/social/SocialActions.tsx")]).then(parts=>parts.join("\n")),read("components/application/AppShell.tsx"),
   ]);
   for(const [href,label] of [["/profile","View Profile"],["/profile/achievements","Achievements"],["/profile/records","Match Records"],["/collection","Collection"]]){
     assert.ok(menu.includes('href:"'+href+'",label:"'+label+'"'));

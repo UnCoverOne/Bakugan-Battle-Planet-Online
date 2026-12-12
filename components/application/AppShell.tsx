@@ -9,13 +9,14 @@ import { LoadingScreen } from "./LoadingScreen";
 import { AccountAccessModal, GuestAccountPrompt } from "./AccountAccessModal";
 import { isAccountRequiredPage } from "../../lib/account-intent";
 import { useAppFields } from "./AppProvider";
-import { SocialProvider, SocialDrawer } from "../social/SocialProvider";
+import { SocialProvider } from "../social/SocialProvider";
+import { SocialDrawer } from "../social/SocialMenu";
 import { SiteNavigation } from "./SiteNavigation";
 import { MusicLayer } from "./MusicLayer";
 import { SettingsMenuProvider } from "./SettingsMenuProvider";
 import { AudioProvider } from "./audio/AudioProvider";
 
-export function AppShell({ children }) {
+export function AppShell({ children }:React.PropsWithChildren) {
   const pathname = usePathname();
   const confirmAction=useConfirmation();
   const {

@@ -1,4 +1,8 @@
 "use client";
+import type {DeckRecord} from "../../lib/data";
+type Preview=ReturnType<typeof import("../../lib/lobby-preparation").deckPreview>;
+export type DisplayDeck=(DeckRecord|Preview)&Partial<Pick<Preview,"leadCardId"|"setName">>&{cardIds?:string[]};
+type Rules=Parameters<typeof rosterProblem>;
 
 import {useEffect,useMemo,useRef,useState} from "react";
 import Link from "next/link";
@@ -12,13 +16,13 @@ import {proposedDeckSelection,sameDeckSelection} from "../../lib/lobby-picker-st
 import {deckProblem,rosterProblem} from "../../lib/lobby-preparation";
 import styles from "./ManagedLobby.module.css";
 
-export function LobbyDeckArtwork({deck}){
+export function LobbyDeckArtwork({deck}:{deck:DisplayDeck}){
   // Projected opponent previews intentionally omit cardIds. Supply only the
   // already-public featured card to the shared gallery artwork renderer.
   const artwork={...deck,cardIds:deck.cardIds?.length ? deck.cardIds : (deck.leadCardId ? [deck.leadCardId] : [])};
   return <div className={styles.artwork}><DeckPreview deck={artwork}/></div>;
 }
-export function LobbyDeckDetails({deck,problem}){
+export function LobbyDeckDetails({deck,problem}:{deck:DisplayDeck;problem?:string|null}){
   const factions=[...new Set(deck.factions??[])];
   return <div className={styles.deckDetails}>
     <strong className={styles.deckName} title={deck.name}>{deck.name}</strong>
@@ -32,8 +36,8 @@ export function LobbyDeckDetails({deck,problem}){
 
 /** Native modal provides focus containment, Escape handling, and inert
  * background. On close the caller's deck slot regains keyboard focus. */
-export function LobbyModal({children,className,onCancel,labelledBy}){
-  const ref=useRef(null),cancelRef=useRef(onCancel);
+export function LobbyModal({children,className,onCancel,labelledBy}:React.PropsWithChildren<{className:string;onCancel:()=>void;labelledBy:string}>){
+  const ref=useRef<HTMLDialogElement>(null),cancelRef=useRef(onCancel);
   cancelRef.current=onCancel;
   useEffect(()=>{
     const dialog=ref.current,previous=document.activeElement,oldOverflow=document.body.style.overflow;
@@ -52,21 +56,22 @@ export function LobbyModal({children,className,onCancel,labelledBy}){
     {children}
   </dialog>;
 }
-const deckSignature=deck=>JSON.stringify([deck.id,deck.name,deck.format,deck.bakuganIds,deck.coreIds,deck.cardIds,deck.leadCardId,deck.printingPreferences]);
-const setIndex=deck=>CARD_SET_CODES.indexOf(deckSetCode(deck));
-const sortDecks=(a,b,sort)=>sort==="name"?a.name.localeCompare(b.name):
+const deckSignature=(deck:DeckRecord)=>JSON.stringify([deck.id,deck.name,deck.format,deck.bakuganIds,deck.coreIds,deck.cardIds,deck.leadCardId,deck.printingPreferences]);
+const setIndex=(deck:DeckRecord)=>CARD_SET_CODES.indexOf(deckSetCode(deck));
+const sortDecks=(a:DeckRecord,b:DeckRecord,sort:string)=>sort==="name"?a.name.localeCompare(b.name):
   sort==="set"?setIndex(b)-setIndex(a)||a.name.localeCompare(b.name):
   (Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0)||a.name.localeCompare(b.name);
 
-export function LobbyDeckPicker({decks,catalogueRevision,committed,configuration,ruleset,mode,limit,slot,onCancel,onConfirm,busy,error}){
+export function LobbyDeckPicker({decks,catalogueRevision,committed,configuration,ruleset,mode,limit,slot,onCancel,onConfirm,busy,error}:{decks:DeckRecord[];catalogueRevision:number;committed:DeckRecord[];configuration:Rules[2];ruleset:Rules[3];mode:Rules[1];limit:number;slot:number;onCancel:()=>void;onConfirm:(decks:DeckRecord[])=>void;busy:boolean;error:string}){
   const [draft,setDraft]=useState(()=>[...committed]),[query,setQuery]=useState(""),[faction,setFaction]=useState("all"),
     [sort,setSort]=useState("updated"),[favourites,setFavourites]=useState(false),[showIncompatible,setShowIncompatible]=useState(false);
-  const original=useRef([...committed]),[replacement,setReplacement]=useState(committed[slot]?.id??null);
+  const original=useRef([...committed]),[replacement,setReplacement]=useState<string|null>(committed[slot]?.id??null);
   const changed=!sameDeckSelection(draft,original.current,deckSignature);
   const stale=!sameDeckSelection(committed,original.current,deckSignature);
   const ruleUnavailable=mode==="ranked"&&!ruleset;
   const problem=ruleUnavailable?"Rules unavailable":rosterProblem(draft,mode,configuration,ruleset,false);
   const choices=useMemo(()=>{
+    void catalogueRevision;
     const saved=new Map(decks.map(deck=>[deck.id,deck]));
     // Selected immutable snapshots take precedence over a later edit to the
     // same saved deck. Deselect to choose its new saved version.
@@ -82,7 +87,7 @@ export function LobbyDeckPicker({decks,catalogueRevision,committed,configuration
   const visible=choices.filter(({deck,selected,problem})=>
     (selected||showIncompatible||!problem)&&(!query.trim()||deck.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&
     (faction==="all"||deck.factions?.includes(faction))&&(!favourites||deck.favourite||decks.some(saved=>saved.id===deck.id&&saved.favourite)));
-  const choose=({deck,selected,problem,full})=>{
+  const choose=({deck,selected,problem,full}:typeof choices[number])=>{
     if(busy||stale)return;
     if(!selected&&(problem||full))return;
     setDraft(old=>proposedDeckSelection(old,deck,limit,replacement)??old);

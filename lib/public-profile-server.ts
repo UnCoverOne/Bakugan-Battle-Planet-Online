@@ -1,4 +1,4 @@
-import { normalizeAchievementProgress } from "./achievement-progress";
+import { normalizeAchievementProgress } from "./achievement-state";
 import { achievementsForProfile } from "./achievements";
 import { loadAchievementDefinitions } from "./achievement-configuration-server";
 import { loadAchievementRewardAssignments } from "./achievement-rewards-server";

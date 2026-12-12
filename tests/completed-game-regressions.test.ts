@@ -79,9 +79,9 @@ test("practice records are excluded from competition statistics", () => {
 
 test("completed battlefield stays mounted; result navigation requires explicit acknowledgement",()=>{
   const read=(name:string)=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
-  const provider=read("components/application/AppProvider.jsx"),gameplay=read("components/gameplay/GameplayClient.tsx"),
+  const provider=read("components/application/AppProvider.tsx"),gameplay=read("components/gameplay/GameplayClient.tsx"),
     coordinator=read("components/gameplay/MatchStateCoordinator.tsx"),hud=read("components/gameplay/MatchHudLayer.tsx"),
-    menu=read("components/gameplay/GameMenuHud.tsx"),route=read("components/routes/PersistentPlayRoutes.jsx");
+    menu=read("components/gameplay/GameMenuHud.tsx"),route=read("components/routes/PersistentPlayRoutes.tsx");
   assert.doesNotMatch(provider,/shouldOpenMatchResult|router\.replace\("\/play\/result"\)/);
   assert.match(gameplay,/onExit=\{matchEnd\.reopen\}/);
   assert.match(hud,/label: "View Result"/);

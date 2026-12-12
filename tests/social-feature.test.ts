@@ -85,8 +85,8 @@ test("presence uses authenticated hibernating WebSockets and independent social 
 
 test("social drawer uses the shared navigation and preserves result actions",async()=>{
   const [menu,nav,coordinator,result]=await Promise.all([
-    source("components/social/SocialMenu.tsx"),source("components/application/SiteNavigation.jsx"),
-    source("components/routes/ManagedSeriesResult.jsx"),source("components/social/MatchResultSocial.tsx")
+    Promise.all([source("components/social/SocialMenu.tsx"),source("components/social/SocialActions.tsx")]).then(parts=>parts.join("\n")),source("components/application/SiteNavigation.tsx"),
+    source("components/routes/ManagedSeriesResult.tsx"),source("components/social/MatchResultSocial.tsx")
   ]);
   assert.match(nav,/<SocialMenuButton \/>/);
   for(const label of ["Brawlers","Messages","Requests","Friends","Online","Offline","Add friend","Remove friend","Invite to lobby"]) assert.ok(menu.includes(label));
@@ -110,7 +110,7 @@ test("server match archives preserve the opponent account association", async ()
 
 test("offline directory and hidden-account controls are wired through the social API", async () => {
   const [drawer, social, admin, migration, schema] = await Promise.all([
-    source("components/social/SocialMenu.tsx"),
+    Promise.all([source("components/social/SocialMenu.tsx"),source("components/social/SocialActions.tsx")]).then(parts=>parts.join("\n")),
     source("lib/social-server.ts"),
     source("app/api/admin/route.ts"),
     source("migrations/0015_social_hidden_accounts.sql"),
@@ -249,7 +249,7 @@ test("history pagination and message merging keep stable ascending order without
   }finally{sqlite.close();}
 });
 test("social menu source no longer contains legacy preview or decorative branding",async()=>{
-  const [provider,menu,css,route]=await Promise.all([source("components/social/SocialProvider.tsx"),source("components/social/SocialMenu.tsx"),source("components/social/SocialProvider.module.css"),source("app/api/social/messages/route.ts")]);
+  const [provider,menu,css,route]=await Promise.all([source("components/social/SocialProvider.tsx"),Promise.all([source("components/social/SocialMenu.tsx"),source("components/social/SocialActions.tsx")]).then(parts=>parts.join("\n")),source("components/social/SocialProvider.module.css"),source("app/api/social/messages/route.ts")]);
   assert.doesNotMatch(provider+menu+css,/SocialAccountPreview|COMM-LINK|linear-gradient|radial-gradient|previewLayer/);
   assert.match(menu,/badgeSlot/);assert.match(menu,/node.showModal\(\)/);
   assert.match(route,/getSessionUser\(request\)/);assert.match(route,/assertSameOrigin\(request\)/);

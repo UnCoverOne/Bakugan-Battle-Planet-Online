@@ -1,7 +1,7 @@
 import { persistInitialMatch, persistTransition, type PersistedSeat } from "./engine/event-store";
 import { reduceMatch } from "./engine/reducer";
 import { normalizeEngineState } from "./engine/events";
-import type { CommandEnvelope, EngineBackedMatchState, ReduceResult } from "./engine/types";
+import type { CommandEnvelope, ReduceResult } from "./engine/types";
 import { ensureMatchSessionSchema } from "./match-session-schema";
 import { ensureReplayArchiveSchema, archiveCompletedMatch } from "./replay-archive-server";
 import { digestMatchCapability, secureMatchCapability } from "./match-seat-auth";

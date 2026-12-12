@@ -44,7 +44,7 @@ test("admission does not submit a deck or create an engine match", async () => {
 
 test("the application provider no longer persists or exposes a selected-for-play deck", async () => {
   const { readFile } = await import("node:fs/promises");
-  const provider = await readFile(new URL("../components/application/AppProvider.jsx", import.meta.url), "utf8");
+  const provider = await readFile(new URL("../components/application/AppProvider.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(provider, /useStoredState\("bbp-selected-deck-v1"/);
   assert.doesNotMatch(provider, /\bsetSelectedDeckId\b|\bstartSolo\b/);
   assert.match(provider, /selectedDeckId: ""/); // Historical snapshot shape remains readable.

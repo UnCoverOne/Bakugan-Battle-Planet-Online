@@ -27,7 +27,7 @@ test("shared icon catalogue uses individually sourced Lucide glyphs and an ISC n
 test("general-purpose interface icon consumers use the shared adapter",async()=>{
   const files=[
     "components/application/SettingsMenu.tsx","components/application/SettingsAccount.tsx","components/application/ProfileMenu.tsx",
-    "components/social/SocialMenu.tsx","components/application/SiteNavigation.jsx","components/gameplay/GameMenuHud.tsx",
+    "components/social/SocialMenu.tsx","components/application/SiteNavigation.tsx","components/gameplay/GameMenuHud.tsx",
     "components/gameplay/MatchCommunicationLayer.tsx","components/routes/CompendiumNavigation.tsx",
     "components/routes/CompendiumPagination.tsx","components/routes/DeckLibraryPresentation.tsx","components/routes/DeckGalleryCard.tsx",
     "components/routes/AchievementCategoryIcon.tsx","components/routes/BattleActivityPanel.tsx","components/routes/HomeScreen.tsx",

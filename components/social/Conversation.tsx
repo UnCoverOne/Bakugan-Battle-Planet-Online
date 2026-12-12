@@ -1,12 +1,12 @@
 "use client";
 import {LoadingStatus} from "../application/LoadingIndicator";
-import {useEffect,useRef,useState,type FormEvent} from "react";
+import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {useAppFields} from "../application/AppProvider";
 import {LucideIcon} from "../design-system/LucideIcon";
 import type {SocialAccountSummary} from "../../lib/social";
 import {MESSAGE_MAX_LENGTH,mergeMessages,normalizeMessage,type DirectMessage,type MessageThread} from "../../lib/social-messages";
 import {useSocial} from "./SocialProvider";
-import {Presence,SocialAvatar,SocialOptions} from "./SocialMenu";
+import {Presence,SocialAvatar,SocialOptions} from "./SocialActions";
 import {messageRequest} from "./message-client";
 import styles from "./SocialProvider.module.css";
 
@@ -17,12 +17,12 @@ export function Conversation({account}:{account:SocialAccountSummary}){
  const list=useRef<HTMLDivElement>(null),atBottom=useRef(true),readThrough=useRef(0),sendId=useRef<{body:string;id:string}|null>(null),alive=useRef(true),olderLoaded=useRef(false);
  const encoded=encodeURIComponent(account.userId),blocked=inbox.blockedIds.includes(account.userId),viewer=authUser?.id;
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- const read=async(through:number)=>{
+ const read=useCallback(async(through:number)=>{
   if(!through||through<=readThrough.current||document.visibilityState!=="visible"||!atBottom.current)return;
   readThrough.current=through;
   try{await messageRequest("",{action:"read",peer:account.userId,through});await refreshInbox();}
   catch{if(readThrough.current===through)readThrough.current=0;}
- };
+ },[account.userId,refreshInbox]);
  useEffect(()=>{
   const controller=new AbortController();
   const load=async()=>{
@@ -52,7 +52,7 @@ export function Conversation({account}:{account:SocialAccountSummary}){
   void read(last);
   const visible=()=>{if(document.visibilityState==="visible"){void read(last);setRetry(v=>v+1);}};
   document.addEventListener("visibilitychange",visible);return()=>document.removeEventListener("visibilitychange",visible);
- },[messages,viewer]);
+ },[messages, read, viewer]);
  const loadOlder=async()=>{
   if(older||!messages.length)return;
   const node=list.current,previousHeight=node?.scrollHeight??0;

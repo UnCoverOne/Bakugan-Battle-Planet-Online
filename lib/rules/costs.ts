@@ -525,3 +525,11 @@ export function cancelCardPayment(state: MatchState, playerId: string) {
   }
   return state;
 }
+
+export function currentEnergyCapacity(match: MatchState, playerId: string) {
+  const player = match.players.find(player=>player.id===playerId);
+  if (!player) return 0;
+  const tapped = new Set(activeUnchargedEnergyIds(player));
+  const untapped = player.energyZone.filter((card) => !tapped.has(card.id)).length;
+  return Math.max(0, Math.floor(player.energy)) + untapped;
+}

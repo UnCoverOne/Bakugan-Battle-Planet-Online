@@ -56,9 +56,9 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
     match,
     online,
     playerId,
-    selectedDeck,
+
     authUser,
-  } = useAppFields(["profile", "setProfile", "decks", "history", "lifetimeStats", "match", "online", "playerId", "selectedDeck", "authUser"]);
+  } = useAppFields(["profile", "setProfile", "decks", "history", "lifetimeStats", "match", "online", "playerId", "authUser"]);
   const [assignments, setAssignments] = useState<AchievementRewardAssignments>(
     () => normalizeAchievementRewardAssignments(DEFAULT_ACHIEVEMENT_REWARD_ASSIGNMENTS),
   );
@@ -153,14 +153,14 @@ export function ProfileRewardRuntimeProvider({ children }: { children: ReactNode
             format: match?.format,
             opponentKey: rankedOpponent?.userId ?? opponent?.name,
           },
-          selectedDeck ?? null,
+          null,
           trainingEligibleAchievements,
         );
       }
       if (JSON.stringify(before) === JSON.stringify(nextProgress)) return current;
       return { ...current, achievementProgress: nextProgress };
     });
-  }, [decks, definitionsAuthoritative, history, match, online, playerId, profile.achievementResetAt, selectedDeck, setProfile, trainingEligibleAchievements]);
+  }, [decks, definitionsAuthoritative, history, match, online, playerId, profile.achievementResetAt, setProfile, trainingEligibleAchievements]);
 
   // Completion timestamps are permanent. The current achievement namespace is
   // intentionally separate from older catalogues, so obsolete completion ids are

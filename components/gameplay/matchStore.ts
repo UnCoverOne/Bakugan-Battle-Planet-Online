@@ -1,12 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { normalizeMatchState, type MatchState } from "../../lib/game";
+import type { MatchState } from "../../lib/game";
 import type {PublicGameEvent} from "../../lib/engine/projection";
 import { isCompletedSeriesResult } from "../../lib/match-result-navigation";
-import { MATCH_SESSION_REPLACED_EVENT, MATCH_UPDATE_EVENT } from "../../lib/match-state-events";
+import { MATCH_SESSION_REPLACED_EVENT } from "../../lib/match-state-events";
 
-export { MATCH_UPDATE_EVENT };
+// Hydration depends on the rules catalogue. Only an accepted lobby claim
+// can create a session, so load it at that boundary, before any publication.
+type Normalizer = typeof import("../../lib/engine/match-snapshot").normalizeMatchState;
+let normalizeSnapshot: Normalizer | undefined;
+
+export async function prepareMatchStore() {
+  normalizeSnapshot ??= (await import("../../lib/engine/match-snapshot")).normalizeMatchState;
+}
+
+function normalizeMatchState(input:MatchState) {
+  if(!normalizeSnapshot) throw Error("Session has not been prepared.");
+  return normalizeSnapshot(input);
+}
+
 
 export const MATCH_KEY = "bbp-active-match-v1";
 export const PREVIOUS_MATCH_KEY = "bbp-previous-match-v2";
@@ -126,21 +139,11 @@ function refresh() {
   snapshot=next;notify();
 }
 
-function receiveMatchUpdate(event: Event) {
-  const detail = (event as CustomEvent<MatchState>).detail;
-  if (!detail || !snapshot.match || snapshot.match.id !== detail.id) return;
-  const normalized = normalizeMatchState(detail);
-  if (snapshot.match?.id === normalized.id && snapshot.match.version >= normalized.version) return;
-  snapshot = { ...snapshot, match: normalized };
-  notify();
-}
-
 function initialize() {
   if (initialized || typeof window === "undefined") return;
   initialized = true;
   snapshot = readPersistedMatchStore();
   window.addEventListener("storage", event=>{if(event.key===SETTINGS_KEY)refresh();});
-  window.addEventListener(MATCH_UPDATE_EVENT, receiveMatchUpdate as EventListener);
 }
 
 function subscribe(listener: () => void) {
@@ -263,14 +266,13 @@ export function finalizeCompletedMatchExit() {
 
 export function publishMatch(next: MatchState, rememberPrevious = true, events:readonly PublicGameEvent[]=NO_PRESENTATION_EVENTS) {
   initialize();
-  const normalized = normalizeMatchState(next);
   const current = snapshot.match;
-  if (!current || current.id !== normalized.id || normalized.version <= current.version) return false;
+  if (!current || current.id !== next.id || next.version <= current.version) return false;
+  const normalized = normalizeMatchState(next);
   presentationPublication={matchId:normalized.id,version:normalized.version,playerId:snapshot.playerId,events:Array.isArray(events)?events:NO_PRESENTATION_EVENTS,observedAt:Date.now()};
   snapshot = { ...snapshot, match: normalized };
   notify();
   if(rememberPrevious)previousMatch=current;
-  window.dispatchEvent(new CustomEvent<MatchState>(MATCH_UPDATE_EVENT, { detail: normalized }));
   return true;
 }
 

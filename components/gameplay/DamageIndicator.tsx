@@ -1,5 +1,5 @@
 "use client";
-import {useLayoutEffect,useRef,useState,type RefObject} from "react";
+import {useMemo,useCallback,useLayoutEffect,useRef,useState,type RefObject} from "react";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
@@ -14,17 +14,17 @@ export type DamagePresentation={view:DamageView;armor:number;opacity:number;comp
 export function useDamagePresentation(match:MatchState|null|undefined,playerId?:string){
   const runtime=useMotionRuntime(),reduced=useReducedMotion();
   const transition=usePresentationTransition();
-  const view=damageView(match,playerId);
+  const view=useMemo(()=>damageView(match,playerId),[match,playerId]);
   const previous=useRef<DamageView|null>(null),consumed=useRef<typeof transition|null>(null);
   const [cue,setCue]=useState<{scope:string;armor:number;opacity:number}|null>(null);
   const [completion,setCompletion]=useState<DamageView|null>(null);
   const liveCue=useRef<typeof cue>(null),jobs=useRef<{armor?:()=>void;completion?:()=>void}>({});
   const armorElement=useRef<HTMLSpanElement>(null);
-  const paint=(next:typeof cue)=>{
+  const paint=useCallback((next:typeof cue)=>{
     liveCue.current=next;
     if(armorElement.current)armorElement.current.style.opacity=String(next?.opacity??0);
     setCue(previous=>previous?.scope===next?.scope&&previous?.armor===next?.armor?previous:next);
-  };
+  },[]);
   const cancel=(kind:"armor"|"completion")=>{const job=jobs.current[kind];delete jobs.current[kind];job?.();};
   useLayoutEffect(()=>{
     if(consumed.current===transition)return;consumed.current=transition;
@@ -53,8 +53,8 @@ export function useDamagePresentation(match:MatchState|null|undefined,playerId?:
         onFrame:p=>paint({scope,armor,opacity:armorOpacity(p*duration,from,reduced)}),
         onSettle:()=>paint(null)});
     }
-  },[match,playerId,runtime,reduced,transition]);
-  useLayoutEffect(()=>{if(reduced&&liveCue.current)paint({...liveCue.current,opacity:1});},[reduced]);
+  },[match, playerId, runtime, reduced, transition, view, paint]);
+  useLayoutEffect(()=>{if(reduced&&liveCue.current)paint({...liveCue.current,opacity:1});},[paint, reduced]);
   useLayoutEffect(()=>()=>{cancel("armor");cancel("completion");},[runtime]);
   const shown=view??completion;
   if(!shown||match?.phase==="result")return null;

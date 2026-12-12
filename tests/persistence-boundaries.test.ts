@@ -205,7 +205,7 @@ test("a cloud snapshot with no Training tombstone does not erase legitimate offl
 });
 
 test("Training recovery claims the active server checkpoint", () => {
-  const provider = source("components/application/LobbySessionProvider.jsx");
+  const provider = source("components/application/LobbySessionProvider.tsx");
   assert.match(provider, /action:"recover-training",membershipId:current.membership.id,seriesId/);
   assert.match(provider, /installManagedMatch\(\{\.\.\.result,online:!isTraining,isCurrent\}\)/);
 });
@@ -275,7 +275,7 @@ test("completed matches retain a stable history identity without forcing navigat
 });
 
 test("the provider records completed matches without redirecting away from gameplay", () => {
-  const provider = source("components/application/AppProvider.jsx");
+  const provider = source("components/application/AppProvider.tsx");
   assert.match(provider, /const id = completedMatchKey\(match\)/);
   assert.match(provider, /if \(!history\.some\(\(item\) => item\.id === id\)\)/);
   assert.doesNotMatch(provider, /shouldOpenMatchResult|router\.replace\("\/play\/result"\)/);
@@ -432,9 +432,9 @@ test("registration is the only boundary that can import guest data", () => {
 });
 
 test("signed-in persistence never writes guest browser keys", () => {
-  const provider = source("components/application/AppProvider.jsx");
+  const provider = source("components/application/AppProvider.tsx");
   assert.match(provider, /const writeLocal = persistenceScope === "local"/);
-  assert.match(provider, /blocked\.current \|\| !writeEnabled/);
+  assert.match(source("components/application/useStoredState.ts"), /blocked\.current \|\| !writeEnabled/);
   const storedHooks = provider.split("\n").filter(line => / = useStoredState\("bbp-/.test(line));
   assert.ok(storedHooks.length > 0);
   for (const hook of storedHooks) assert.match(hook, /writeEnabled: writeLocal/, hook);
@@ -464,8 +464,8 @@ test("registration creates its initial account snapshot atomically and shared sy
 
 
 test("signed-in bootstrap survives auth-triggered dependency rerenders", () => {
-  const provider = source("components/application/AppProvider.jsx");
-  assert.match(provider, /const loadCloud = useCallback\(async \(strategy = "cloud", user\) =>/);
+  const provider = source("components/application/AppProvider.tsx");
+  assert.match(provider, /const loadCloud = useCallback\(async \(strategy = "cloud", user\?:AccountUser\) =>/);
   assert.match(provider, /activeAccountId\.current = user\.id/);
   assert.doesNotMatch(provider, /user = authUser/);
   assert.match(provider, /AbortSignal\.timeout\(12_000\)/);
@@ -475,8 +475,8 @@ test("signed-in bootstrap survives auth-triggered dependency rerenders", () => {
 });
 
 test("account sync uses a durable serialized outbox with lifecycle retries", () => {
-  const provider = source("components/application/AppProvider.jsx");
-  const shell = source("components/application/AppShell.jsx");
+  const provider = source("components/application/AppProvider.tsx");
+  const shell = source("components/application/AppShell.tsx");
   const accountSync = source("lib/account-sync.ts");
   assert.match(provider, /writeAccountCache\(localStorage/);
   assert.match(accountSync, /bbp-account-cache-v2/);
@@ -495,8 +495,8 @@ test("account sync uses a durable serialized outbox with lifecycle retries", () 
 });
 
 test("session expiry and recovery logout retain unsynced account data", () => {
-  const provider = source("components/application/AppProvider.jsx");
-  const shell = source("components/application/AppShell.jsx");
+  const provider = source("components/application/AppProvider.tsx");
+  const shell = source("components/application/AppShell.tsx");
   assert.match(provider, /error\.code = "SESSION_EXPIRED"/);
   assert.match(provider, /leaveAccountLocally\(error\.message\)/);
   assert.match(provider, /retainUnsynced/);

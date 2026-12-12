@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
 const source=(p:string)=>readFileSync(p,"utf8");
-const lobby=source("components/routes/ManagedLobby.jsx"),picker=source("components/routes/LobbyDeckPicker.jsx"),css=source("components/routes/ManagedLobby.module.css");
-const workspace = source("components/routes/LobbyWorkspace.jsx");
-const series = source("components/routes/SeriesPreparation.jsx");
+const lobby=source("components/routes/ManagedLobby.tsx"),picker=source("components/routes/LobbyDeckPicker.tsx"),css=source("components/routes/ManagedLobby.module.css");
+const workspace = source("components/routes/LobbyWorkspace.tsx");
+const series = source("components/routes/SeriesPreparation.tsx");
 
 test("lobby uses separate fixed readiness and series action controls",()=>{
   assert.match(lobby,/className=\{styles.readyButton\}/);

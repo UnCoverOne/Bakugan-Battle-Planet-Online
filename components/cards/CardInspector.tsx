@@ -2,7 +2,6 @@
 
 import { LucideIcon } from "../design-system/LucideIcon";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type KeyboardEvent, type MouseEvent, type TouchEvent } from "react";
-import { OriginalImage } from "@/components/media/OriginalImage";
 import { BakuCoreArt } from "@/components/bakucore/BakuCoreArt";
 import { CardFactionTag } from "../routes/CardFactionTag";
 import galleryStyles from "../routes/CardsGallery.module.css";
@@ -88,6 +87,7 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   </div>;
 }
 
+const EMPTY_CARDS:readonly GameCard[]=[];
 function CardOverview({ card, allCards, onSelectCard }: {
   card: GameCard;
   allCards: readonly GameCard[];
@@ -227,7 +227,7 @@ export function CardInspector(props: InspectorProps) {
   } = props;
   const card = "card" in props ? props.card : undefined;
   const core = "core" in props ? props.core : undefined;
-  const allCards = "allCards" in props && props.allCards ? props.allCards : [];
+  const allCards = props.allCards ?? EMPTY_CARDS;
   const onSelectCard = "onSelectCard" in props ? props.onSelectCard : undefined;
   const preferredCorePrintingId = "preferredCorePrintingId" in props ? props.preferredCorePrintingId : undefined;
   const baseCard = useMemo(() => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { LucideIcon } from "../design-system/LucideIcon";
+import {useCallback} from "react";
 import {DamageIndicator,type DamagePresentation} from "./DamageIndicator";
 import {MAX_ACTIVE_ANIMATIONS} from "./animation/core/scheduler";
 import { OriginalImage } from "@/components/media/OriginalImage";
@@ -849,7 +849,7 @@ export function GameScreen({
     return () => window.clearTimeout(timeout);
   }, [match?.id, match?.version, turnStartState?.drawReadyAt]);
 
-  const closeDiscard = () => {if(!discardTargeting)setOpenDiscardOwner(null);};
+  const closeDiscard = useCallback(() => {if(!discardTargeting)setOpenDiscardOwner(null);},[discardTargeting]);
   const openDiscard = (owner: ZoneOwner) => {
     if(placementLocked||deckBrowserActive||activeTargeting&&(!discardTargeting||!discardTargeting.discardOwners?.includes(owner)))return;
     setDiscardPlayError("");
@@ -868,7 +868,7 @@ export function GameScreen({
     };
     window.addEventListener("keydown", exitOnEscape);
     return () => window.removeEventListener("keydown", exitOnEscape);
-  }, [onExit, openDiscardOwner,activeTargeting,match?.pendingChoice,match?.triggerOrders]);
+  }, [onExit, openDiscardOwner, activeTargeting, match?.pendingChoice, match?.triggerOrders, closeDiscard]);
 
   useEffect(() => {
     if (openDiscardOwner && !zoneState[openDiscardOwner].discardCards.length) {

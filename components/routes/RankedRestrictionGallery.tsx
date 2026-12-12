@@ -57,7 +57,7 @@ function Gallery({entries,onSelect,metadata,restricted=false}:{entries:Entry[];o
 }
 export function RankedRestrictionGallery({eligible,active,working,onChange}:{eligible:Eligible[];active:RankedRestriction[];working:RankedRestriction[];onChange:(next:RankedRestriction[])=>void}){
   const {catalogueRevision}=useAppFields(["catalogueRevision"]);
-  const entries=useMemo(()=>{const byId=new Map(eligible.map(item=>[item.catalogId,item.constructionIdentity]));return CARDS.flatMap(card=>{const identity=byId.get(card.catalogId);return identity?[{card,identity}]:[]});},[eligible,catalogueRevision]);
+  const entries=useMemo(()=>{void catalogueRevision;const byId=new Map(eligible.map(item=>[item.catalogId,item.constructionIdentity]));return CARDS.flatMap(card=>{const identity=byId.get(card.catalogId);return identity?[{card,identity}]:[]});},[eligible,catalogueRevision]);
   const [adding,setAdding]=useState(false);
   const [selected,setSelected]=useState<Entry|null>(null);
   const [limit,setLimit]=useState("1");

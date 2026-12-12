@@ -5,7 +5,6 @@ import {
   ACHIEVEMENT_CATEGORIES,
   ACHIEVEMENT_CATEGORY_DETAILS,
   ACHIEVEMENT_DEFINITIONS,
-  ACHIEVEMENT_METRICS,
   achievementCompletionKey,
   achievementTrainingConfigurable,
   achievementTrainingRule,

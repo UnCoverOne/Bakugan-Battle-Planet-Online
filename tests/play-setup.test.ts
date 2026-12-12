@@ -25,7 +25,7 @@ test("current Play route opens match creation without a deck-selection step", as
 
 test("lobby owns deck and Ranked roster selection", async () => {
   const [lobby, preparation] = await Promise.all([
-    read("components/routes/ManagedLobby.jsx"),
+    read("components/routes/ManagedLobby.tsx"),
     read("lib/lobby-preparation-server.ts"),
   ]);
   assert.match(lobby, /<LobbyDeckPicker/);

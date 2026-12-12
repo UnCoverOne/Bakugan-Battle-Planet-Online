@@ -6,8 +6,6 @@ import {
   createMatch,
   cardChoiceSpec,
   passPriority,
-  type MatchState,
-  type PendingEffect,
 } from "../lib/game";
 import { playCard } from "../lib/game";
 import { ensureRulesState } from "../lib/rules/state";
@@ -15,7 +13,6 @@ import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import {
   brawlCombatants,
   brawlIsEngaged,
-  orderedBatchEffects,
   powerStepStatus,
   brawlRollView,
   brawlStanding,
@@ -54,17 +51,6 @@ function engagedPowerMatch() {
   return match;
 }
 
-function pending(match: MatchState, playerId: string, id: string, name: string): PendingEffect {
-  const template = CARDS.find((card) => card.type === "Action");
-  assert.ok(template);
-  return {
-    id,
-    controllerId: playerId,
-    card: { ...template, id: `${id}-card`, name, displayName: name, effect: "" },
-    choices: {},
-    kind: "card",
-  };
-}
 
 test("the Brawl HUD exposes both engaged active Bakugan and live modifiers", () => {
   const match = engagedPowerMatch();

@@ -11,9 +11,8 @@ import {useAppFields} from "../application/AppProvider";
 import {useMotionRuntime,usePresentationBlocking} from "./animation/core/useMotionRuntime";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useLobbySession} from "../application/LobbySessionProvider";
-import {MATCH_UPDATE_EVENT,finalizeCompletedMatchExit,publishMatch,readMatchStore,matchRuntimeGeneration,useMatchSelector,useMatchTransport} from "./matchStore";
+import {finalizeCompletedMatchExit,publishMatch,readMatchStore,matchRuntimeGeneration,useMatchSelector,useMatchTransport} from "./matchStore";
 import {MatchEndWindow} from "./MatchEndWindow";
-export {MATCH_UPDATE_EVENT};
 const GAME_ROUTE_PATHS:Record<string,string>={entry:"/",dashboard:"/",play:"/play",lobby:"/play/lobby",match:"/play/match",result:"/play/result"};
 export function writeCoordinatedMatch(next:MatchState,events?:readonly PublicGameEvent[]){return publishMatch(captureCoreReturns(readMatchStore().match,next),true,events);}
 export function pathnameForGameRoute(route:string){return GAME_ROUTE_PATHS[route]??null;}

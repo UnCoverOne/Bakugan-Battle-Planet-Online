@@ -4,7 +4,7 @@ import type { CanonicalPlayerSelection } from "../data";
 import type { LobbyMeta } from "../meta-formats";
 import { APPLICATION_VERSION, CARD_CATALOGUE_VERSION, CONTENT_SCHEMA_VERSION, DIGITAL_ADAPTATION_VERSION, GAME_ENGINE_VERSION, RULES_PROFILE_VERSION, type GameVersionProfile } from "../content/versions";
 
-export const ENGINE_SCHEMA_VERSION = 2 as const;
+export const ENGINE_SCHEMA_VERSION = 3 as const;
 export const ENGINE_VERSION = GAME_ENGINE_VERSION;
 export const RULES_VERSION = RULES_PROFILE_VERSION;
 export { APPLICATION_VERSION, CARD_CATALOGUE_VERSION, CONTENT_SCHEMA_VERSION, DIGITAL_ADAPTATION_VERSION };

@@ -88,7 +88,7 @@ test("legacy controllers are gone; both live and Replay share audio and music ro
  const read=(name:string)=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
  assert.equal(existsSync("components/application/UISoundLayer.tsx"),false);
  assert.equal(existsSync("components/gameplay/GameplaySoundLayer.tsx"),false);
- assert.match(read("components/application/AppShell.jsx"),/<AudioProvider>[\s\S]*<MusicLayer/);
+ assert.match(read("components/application/AppShell.tsx"),/<AudioProvider>[\s\S]*<MusicLayer/);
  assert.match(read("components/application/MusicLayer.tsx"),/gain\.connect\(graph\.buses\.music\)/);
  assert.match(read("components/gameplay/animation/GameplayAnimationProvider.tsx"),/<PresentationAudioCues/);
  assert.match(read("components/replay/ReplayBattlefield.tsx"),/<GameplayAnimationProvider/);

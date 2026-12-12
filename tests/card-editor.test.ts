@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {CONTROLLED_CATALOGUE,textFingerprint} from "../lib/content/catalogue";
-import {CARDS,applyCardOverrides} from "../lib/data";
+import {CARDS,CARD_BY_ID,applyCardOverrides} from "../lib/data";
 import {normalizeCardEdit} from "../lib/administration-server";
 import {reviewedRuleDefinitionForAuthoring} from "../lib/rules/catalogue";
 import {cardDraftFromCatalogue,validateCardDraft} from "../lib/content/card-authoring";
@@ -49,14 +49,21 @@ test("printed symbol and mechanics review is advisory and does not change author
 });
 test("live overrides cannot mutate canonical gameplay characteristics even through older stored records",()=>{
  const card=CARDS.find(card=>card.catalogId==="bb-93")!,original=structuredClone(card);
- const unsafe={effect:"Win the game.",cost:0,type:"Character" as const,id:"wrong",source:"Review reference",art:"https://bad.invalid/card.png"};
+ const unsafe={effect:"Win the game.",cost:0,type:"Character" as const,id:"wrong",constructionIdentity:"wrong",source:"Review reference",art:"https://bad.invalid/card.png"};
  assert.deepEqual(safeLiveCardPatch(unsafe),{source:"Review reference"});
  assert.ok(liveCardPatchErrors(unsafe).length>=4);
  try{
   applyCardOverrides([{catalogId:card.catalogId,card:unsafe}]);
-  assert.equal(card.effect,original.effect);assert.equal(card.cost,original.cost);assert.equal(card.type,original.type);assert.equal(card.source,"Review reference");
+  assert.equal(card.effect,original.effect);assert.equal(card.cost,original.cost);assert.equal(card.type,original.type);assert.deepEqual(card,original);
+  const updated=CARD_BY_ID.get(card.catalogId)!;
+  assert.equal(updated.source,"Review reference");
+  assert.equal(updated.effect,original.effect);
+  assert.equal(updated.cost,original.cost);
+  assert.equal(updated.type,original.type);
+  assert.equal(updated.constructionIdentity,original.constructionIdentity);
+  assert.equal(CARDS.find(item=>item.catalogId===card.catalogId),updated);
   assert.ok(liveCardPatchErrors(unsafe).some(error=>error.startsWith("effect:")));
-  const expectedFingerprint=textFingerprint(JSON.stringify(safeLiveCardPatch(card)));
+  const expectedFingerprint=textFingerprint(JSON.stringify(safeLiveCardPatch(updated)));
   assert.throws(()=>normalizeCardEdit({catalogId:card.catalogId,expectedFingerprint,effect:"Win the game."}),/not an allowed/);
   assert.throws(()=>normalizeCardEdit({catalogId:card.catalogId,expectedFingerprint:"stale",source:"New"}),/Reload/);
   const edit=normalizeCardEdit({catalogId:card.catalogId,expectedFingerprint,source:"New"});

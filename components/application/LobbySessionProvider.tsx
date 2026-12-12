@@ -8,48 +8,61 @@ import {registerIdentityPreflight,readControllerCache,writeControllerCache,remov
 import {readMatchStore} from "../gameplay/matchStore";
 
 /** @type {import("react").Context<any>} */
-const Context=createContext(null);
-const initial={status:"checking"};
-const memberOf=value=>value?.status==="member"?value:null;
-const seriesOf=value=>value?.status==="member"?{lobbyId:value.lobby.id,seriesId:value.lobby.currentSeriesId}:null;
+import type {MatchState} from "../../lib/game";
+import type {SeriesResult} from "../../lib/series-result-model";
+type ServerRecovery=Awaited<ReturnType<typeof import("../../lib/lobby-session-commands").lobbyRecovery>>;
+type Member=Extract<ServerRecovery,{status:"member"}>;
+type Recovery=(ServerRecovery | {status:"checking"|"unavailable"}) & Partial<Omit<Member,"status">>;
+type SessionResponse=Recovery & {
+  error?:string;
+  claim?:{state:MatchState;playerId:string;capability:string;controllerId:string};
+  training?:{state:MatchState;revision:number};
+  result?:SeriesResult;
+};
+type Checkpoint={membershipId:string;seriesId:string;version:number;revision:number;blocked:boolean;pending?:Promise<void>|null};
+type Requester=(body:Record<string,unknown>|null,headers?:HeadersInit)=>ReturnType<typeof requestSession>;
+const Context=createContext<ReturnType<typeof useSessionState>|null>(null);
+const initial={status:"checking"} as const;
+const memberOf=(value:Recovery)=>value?.status==="member"?value:null;
+const seriesOf=(value:Recovery)=>value?.status==="member"?{lobbyId:value.lobby.id,seriesId:value.lobby.currentSeriesId}:null;
 const HEARTBEAT_MS=12000;
-async function requestSession(body,headers={},signal,identity){
+async function requestSession(body:Record<string,unknown>|null,headers:HeadersInit={},signal:AbortSignal|undefined,identity:string){
   const timeout=AbortSignal.timeout(10000);
   const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
   const response=await fetch("/api/lobby/session",{
     method:body?"POST":"GET",cache:"no-store",credentials:"same-origin",signal:requestSignal,
     headers:{"content-type":"application/json",...headers,"x-lobby-identity":identity},...(body?{body:JSON.stringify(body)}:{}),
   });
-  const result=await response.json().catch(()=>null);
+  const result=await response.json().catch(()=>null) as SessionResponse|null;
   if(!response.ok||!result){
     const error=new Error(result?.error||"Lobby session unavailable.");
-    error.status=response.status;throw error;
+    throw Object.assign(error,{status:response.status});
   }
   if(!["member","none","identity-required"].includes(result.status))throw new Error("Invalid lobby recovery response.");
   if(result.status==="member"&&(!result.lobby?.id||!result.membership?.id||result.membership.lobbyId!==result.lobby.id))throw new Error("Incomplete lobby recovery response.");
   return result;
 }
 /** @returns {any} Session contract is supplied by the enabled provider. */
-export function useLobbySession(){return useContext(Context);}
-export function LobbySessionProvider({children}){
+export function useLobbySession(){const session=useContext(Context);if(!session)throw Error("Missing lobby session");return session;}
+function useSessionState(){
   const app=useAppFields(["ready","authChecking","authUser","accountDataReady","match","matchCapability","matchControllerId","playerId","installManagedMatch","clearManagedMatch","notify","invalidateAccountSession"]);
   const router=useRouter(),pathname=usePathname();
   const appRef=useRef(app),pathRef=useRef(pathname);
   appRef.current=app;pathRef.current=pathname;
-  const [recovery,setRecovery]=useState(initial),[error,setError]=useState(""),[unavailable,setUnavailable]=useState(false),[busy,setBusy]=useState(false);
-  const [claimedSeries,setClaimedSeries]=useState(null),[checkpointError,setCheckpointError]=useState("");
-  const recoveryRef=useRef(initial),epoch=useRef(0),queue=useRef(Promise.resolve()),abort=useRef(null),refreshing=useRef(null),availability=useRef(false);
-  const checkpoint=useRef(null);
+  const [recovery,setRecovery]=useState<Recovery>(initial),[error,setError]=useState(""),[unavailable,setUnavailable]=useState(false),[busy,setBusy]=useState(false);
+  const [claimedSeries,setClaimedSeries]=useState<string|null>(null),[checkpointError,setCheckpointError]=useState("");
+  const recoveryRef=useRef<Recovery>(initial),epoch=useRef(0),queue=useRef<Promise<unknown>>(Promise.resolve()),abort=useRef<AbortController|null>(null),refreshing=useRef<Promise<unknown>|null>(null),availability=useRef(false);
+  const checkpoint=useRef<Checkpoint|null>(null);
   const identity=app.authChecking?"checking":app.authUser?"account:"+app.authUser.id:"guest";
   const identityRef=useRef(identity);
   const authenticatedReady=app.ready&&!app.authChecking&&(!app.authUser||app.accountDataReady);
-  const accept=useCallback((result,generation)=>{
+  const accept=useCallback((result:Awaited<ReturnType<typeof requestSession>>,generation:number)=>{
     if(generation!==epoch.current)throw new Error("Account changed during lobby recovery.");
     const expectedAccount=appRef.current.authUser?.id??null;
     if((result.accountId??null)!==expectedAccount){appRef.current.invalidateAccountSession();throw new Error("Account session changed.");}
     const old=recoveryRef.current,prior=memberOf(old),next=memberOf(result);
     // Keep controller secrets in the existing session credential store, never in the lobby response cache.
-    const {claim,training,result:completedResult,...publicResult}=result;
+    const publicResult={...result};delete publicResult.claim;delete publicResult.training;delete publicResult.result;
     recoveryRef.current=publicResult;setRecovery(publicResult);availability.current=false;setUnavailable(false);setError("");
     if(prior&&(!next||prior.membership.id!==next.membership.id)){
       const oldSeries=prior.lobby.currentSeriesId??prior.lobby.previousSeriesId;
@@ -80,7 +93,7 @@ export function LobbySessionProvider({children}){
     else if(shouldEnterStartedSeries(pathRef.current,seriesOf(old),seriesOf(result)))router.push("/play/match");
     return result;
   },[router]);
-  const enqueue=useCallback((operation)=>{
+  const enqueue=useCallback(<T,>(operation:(generation:number,signal:AbortSignal|undefined,request:Requester)=>Promise<T>)=>{
     const generation=epoch.current,signal=abort.current?.signal,expectedIdentity=identityRef.current;
     const run=async()=>{
       if(generation!==epoch.current||signal?.aborted)throw new Error("Lobby identity changed.");
@@ -96,10 +109,10 @@ export function LobbySessionProvider({children}){
     if(refreshing.current)return refreshing.current;
     const generation=epoch.current;
     const pending=enqueue(async(g,signal,request)=>{
-      let current=memberOf(recoveryRef.current),result;
+      const current=memberOf(recoveryRef.current);let result;
       if(current){
         try{result=await request({action:"heartbeat",membershipId:current.membership.id});}
-        catch(cause){if(cause.status!==409&&cause.status!==403&&cause.status!==401)throw cause;result=await request(null);}
+        catch(cause){if(!(cause instanceof Error && "status" in cause)||cause.status!==409&&cause.status!==403&&cause.status!==401)throw cause;result=await request(null);}
       }else {
         result=await request(null);
         if(result.status==="member"&&(result.accountId??null)===(appRef.current.authUser?.id??null))result=await request({action:"heartbeat",membershipId:result.membership.id});
@@ -127,11 +140,11 @@ export function LobbySessionProvider({children}){
     window.addEventListener("online",wake);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);
     return ()=>{epoch.current+=1;abort.current?.abort();clearInterval(timer);window.removeEventListener("online",wake);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
   },[identity,authenticatedReady,refresh]);
-  const command=useCallback((body,headers={})=>{
+  const command=useCallback((body:Record<string,unknown>,headers:HeadersInit={})=>{
     const generation=epoch.current;setBusy(true);
     return enqueue(async(g,signal,request)=>{
       let current=recoveryRef.current;
-      if(["create","join"].includes(body.action)){
+      if(["create","join"].includes(String(body.action))){
         if(availability.current)throw new Error("Verify membership before creating or joining a lobby.");
         if(current.status==="identity-required"){
           await request({action:"bootstrap"});
@@ -183,7 +196,7 @@ export function LobbySessionProvider({children}){
     if(saved.pending)return saved.pending;
     const action=isCompletedSeriesResult(state)?"complete-training":"checkpoint-training";
     const pending=command({action,membershipId:saved.membershipId,seriesId:saved.seriesId,expectedRevision:saved.revision,state})
-      .then(result=>{if(checkpoint.current!==saved)return;saved.version=state.version;saved.revision=result.training.revision;if(action==="complete-training")checkpoint.current=null;setCheckpointError("");})
+      .then(result=>{if(checkpoint.current!==saved)return;if(!result.training)throw Error("Missing Training revision.");saved.version=state.version;saved.revision=result.training.revision;if(action==="complete-training")checkpoint.current=null;setCheckpointError("");})
       .catch(cause=>{if(checkpoint.current!==saved)return;if(cause.status===409||cause.status===403){saved.blocked=true;setCheckpointError("Training checkpoint changed on another device. Return to the game and recover the saved state before continuing.");}else setCheckpointError("Training checkpoint not saved. Retrying while connected.");})
       .finally(()=>{saved.pending=null;});
     saved.pending=pending;return pending;
@@ -210,7 +223,7 @@ export function LobbySessionProvider({children}){
     window.addEventListener("bbp-match-session-replaced",replaced);
     return ()=>window.removeEventListener("bbp-match-session-replaced",replaced);
   },[refresh]);
-  const finalizeTrainingResult=useCallback(async(seriesId)=>{
+  const finalizeTrainingResult=useCallback(async(seriesId:string)=>{
     const generation=epoch.current;
     await flushTraining();
     if(checkpoint.current?.seriesId===seriesId)await flushTraining();
@@ -228,5 +241,9 @@ export function LobbySessionProvider({children}){
   },[command]);
   const value=useMemo(()=>({recovery,error,unavailable,busy,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,finalizeTrainingResult,returnToLobby,returnToGame,recoverResult}),
     [recovery,error,unavailable,busy,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,finalizeTrainingResult,returnToLobby,returnToGame,recoverResult]);
+  return value;
+}
+export function LobbySessionProvider({children}:React.PropsWithChildren){
+  const value=useSessionState();
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

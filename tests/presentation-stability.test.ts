@@ -32,7 +32,7 @@ test("viewport stability and authoritative match publication remain selector-awa
   assert.doesNotMatch(viewport,/visualViewport\?\.addEventListener\("scroll"/);
   assert.match(viewport,/bbp-viewport-stable/);assert.match(provider,/observePresentationEnvironment/);
   assert.match(store,/shallowSelectorEqual/);
-  assert.match(store,/normalized\.version <= current\.version/);
+  assert.match(store,/next\.version <= current\.version[\s\S]*normalizeMatchState\(next\)/);
   assert.match(store,/presentationPublication=\{matchId:normalized\.id,version:normalized\.version/);
   assert.match(store,/snapshot = \{ \.\.\.snapshot, match: normalized \};\s*notify\(\);/);
 });

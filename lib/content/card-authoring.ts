@@ -64,7 +64,7 @@ export type CardAuthoringBundle = {
 
 const FACTIONS = ["Aquos", "Pyrus", "Darkus", "Haos", "Ventus", "Aurelus"] as const;
 const CARD_TYPES = ["Action", "Flip", "Flip Hero", "Hero", "Baku-Gear", "Evo", "Character"] as const;
-const CORE_TYPES = ["Fist", "Flaming Fist", "Shield", "Magic Shield", "Helix"] as const;
+import { CORE_TYPES } from "../core-types";
 
 const clone = <T>(value: T): T => structuredClone(value);
 const slugify = (value: string) => value

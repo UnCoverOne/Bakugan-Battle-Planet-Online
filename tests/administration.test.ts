@@ -39,13 +39,13 @@ test("administrator identity and authorization are server owned", async () => {
 test("profile menu exposes Administrator only for administrator roles", async () => {
   const [shell, provider] = await Promise.all([
     read("components/application/ProfileMenu.tsx"),
-    read("components/application/AppProvider.jsx"),
+    read("components/application/AppProvider.tsx"),
   ]);
   assert.match(shell, /authUser\?\.roles\?\.includes\("administrator"\)/);
   assert.match(shell, /href="\/admin"/);
   assert.match(shell, /administrator&&<MenuLink href="\/admin" label="Administration"/);
   assert.match(provider, /first === "admin"/);
-  assert.match(provider, /admin: "\/admin"/);
+  assert.match(provider, /if \(first === "admin"\) return "admin"/);
 });
 
 test("administrator navigation exposes the seven Control Center destinations",async()=>{
@@ -77,13 +77,13 @@ test("card edits are persisted as overrides and applied to client and authoritat
     read("lib/administration-server.ts"),
     read("lib/data.ts"),
     read("app/api/card-overrides/route.ts"),
-    read("components/application/AppProvider.jsx"),
+    read("components/application/AppProvider.tsx"),
     read("lib/lobby-prepared-start.ts"),
   ]);
   assert.match(server, /normalizeCardEdit/);
   assert.match(server, /upsertResource\(db, "card"/);
   assert.match(data, /applyCardOverrides/);
-  assert.match(data, /constructionIdentity/);
+  assert.match(data, /safeLiveCardPatch\(override\.card\)/);
   assert.match(publicApi, /loadCardOverrides/);
   assert.match(provider, /bbp-card-overrides-updated/);
   assert.match(game, /applyDatabaseCardOverrides/);
@@ -138,7 +138,7 @@ test("protected administrator account can reset data without losing its role or 
     read("app/api/admin/route.ts"),
     read("lib/account-data-server.ts"),
     read("app/api/user-data/route.ts"),
-    read("components/application/AppProvider.jsx"),
+    read("components/application/AppProvider.tsx"),
   ]);
   const reset = api.slice(api.indexOf('if (action === "reset-user-data")'), api.indexOf('if (action === "ban-user")'));
   assert.ok(reset.includes("await userById(db, userId)"));
@@ -252,7 +252,7 @@ test("Administrator rolling editor, APIs, and Training AI share the persisted co
     read("lib/administration-server.ts"),
     read("app/api/admin/route.ts"),
     read("app/api/card-overrides/route.ts"),
-    read("components/application/AppProvider.jsx"),
+    read("components/application/AppProvider.tsx"),
     read("lib/lobby-prepared-start.ts"),
   ]);
   assert.match(editor, /card\.type === "Character" && rolling/);

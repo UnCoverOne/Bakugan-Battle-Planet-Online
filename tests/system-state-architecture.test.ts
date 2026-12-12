@@ -20,7 +20,7 @@ test("shared loading and system states do not require the application provider",
     const source=read("components/application/"+name+".tsx");
     assert.doesNotMatch(source,/useAppFields|useLobbySession|from ["'][^"']*AppProvider/);
   }
-  for(const path of ["app/loading.tsx","app/(workspace)/loading.tsx","components/routes/MatchRuntime.tsx","components/application/AppShell.jsx"])assert.match(read(path),/<LoadingScreen/);
+  for(const path of ["app/loading.tsx","app/(workspace)/loading.tsx","components/routes/MatchRuntime.tsx","components/application/AppShell.tsx"])assert.match(read(path),/<LoadingScreen/);
   assert.match(read("components/application/AccountRequired.tsx"),/<StateLayout/);
   assert.equal(existsSync("components/application/AccountRequired.module.css"),false);
   assert.doesNotMatch(read("components/application/StateLayout.module.css"),/border:|box-shadow:|background:/);

@@ -29,11 +29,11 @@ const guestSnapshot = (overrides: Partial<UserSnapshot> = {}) => ({
 
 test("the root route is guest-first Home with no authentication landing page", () => {
   const root = source("app/page.tsx");
-  const shell = source("components/application/AppShell.jsx");
+  const shell = source("components/application/AppShell.tsx");
   assert.match(root, /HomeScreen/);
   assert.doesNotMatch(root, /EntryScreen/);
   assert.equal(existsSync("components/routes/EntryScreen.tsx"), false);
-  assert.match(source("components/application/SiteNavigation.jsx"), /\{ href: "\/", label: "HOME"/);
+  assert.match(source("components/application/SiteNavigation.tsx"), /\{ href: "\/", label: "HOME"/);
   assert.doesNotMatch(shell, /const publicEntry/);
   assert.equal(existsSync("app/(workspace)/dashboard/page.tsx"), false);
 });
@@ -51,7 +51,7 @@ test("guest identity remains generic and the profile menu exposes guest account 
 });
 
 test("guest shell consumes storage health from the application context", () => {
-  const shell = source("components/application/AppShell.jsx");
+  const shell = source("components/application/AppShell.tsx");
   const appContext = shell.match(/const \{([\s\S]*?)\} = useAppFields\(\[[^\]]+\]\);/);
   assert.ok(appContext);
   assert.match(appContext[1], /\bstorageHealth\b/);
@@ -86,18 +86,18 @@ test("guest storage sanitizes malformed legacy records before application code s
 });
 
 test("guest boot normalizes legacy local shell data before rendering", () => {
-  const provider = source("components/application/AppProvider.jsx");
+  const provider = source("components/application/AppProvider.tsx");
   assert.match(provider, /normalizeStoredProfile/);
   assert.match(provider, /normalizeStoredDecks/);
   assert.match(provider, /normalizeStoredHistory/);
   assert.match(provider, /resetIdentityRuntime/);
   assert.match(provider, /normalizeStoredSettings/);
-  assert.match(provider, /const normalized = normalize\(JSON\.parse\(saved\)\)/);
+  assert.match(source("components/application/useStoredState.ts"), /const normalized = normalize\(JSON\.parse\(saved\)\)/);
   assert.match(provider, /bbp-profile[\s\S]*normalize: normalizeStoredProfile/);
   assert.match(provider, /bbp-decks-complete-set-v4[\s\S]*normalize: normalizeStoredDecks/);
   assert.match(provider, /bbp-history[\s\S]*normalize: normalizeStoredHistory/);
   assert.doesNotMatch(provider, /useStoredState\("bbp-active-match-v1"/);
-  assert.match(provider, /const \[match, setMatch\] = useState\(null\)/);
+  assert.match(provider, /useMatchSelector\(state=>state\.match,Object\.is\)/);
   assert.match(provider, /bbp-settings[\s\S]*normalize: normalizeStoredSettings/);
 });
 
@@ -166,7 +166,7 @@ test("guest Public deck saves are converted to Private and resumed after registr
 
 test("deck saves and completed matches trigger contextual dismissible account prompts", () => {
   const decks = deckRouteSource();
-  const provider = source("components/application/AppProvider.jsx");
+  const provider = source("components/application/AppProvider.tsx");
   const prompt = source("components/application/AccountAccessModal.tsx");
   assert.match(decks, /promptAccount\("deck-saved"\)/);
   assert.match(provider, /setAccountPrompt\("match-complete"\)/);
@@ -221,7 +221,7 @@ test("recovery codes use 20 cryptographically random base32 characters", () => {
 });
 
 test("signed-in routes block instead of falling back to guest data", () => {
-  const shell = source("components/application/AppShell.jsx");
+  const shell = source("components/application/AppShell.tsx");
   assert.match(shell, /authUser && !accountDataReady/);
   assert.match(shell, /Account data unavailable/);
   assert.match(shell, /Your guest data remains separate/);

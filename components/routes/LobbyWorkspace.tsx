@@ -7,7 +7,7 @@ import { LucideIcon } from "../design-system/LucideIcon";
 import { LobbyModal } from "./LobbyDeckPicker";
 import styles from "./ManagedLobby.module.css";
 
-export function LobbyWorkspace({ children, actions, training }) {
+export function LobbyWorkspace({ children, actions, training }:React.PropsWithChildren<{actions:React.ReactNode;training:boolean}>) {
   const { unread } = useLobbyChat();
   const [wide, setWide] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);

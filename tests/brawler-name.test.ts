@@ -16,13 +16,13 @@ test("Settings Account exposes an editable Brawler Name", () => {
 });
 
 test("saving a Brawler Name updates guest and account profile state", () => {
-  const provider = source("components/application/AppProvider.jsx");
-  assert.match(provider, /saveAccountProfile = useCallback\(async \(updates = \{\}\)/);
+  const provider = source("components/application/AppProvider.tsx");
+  assert.match(provider, /saveAccountProfile = useCallback\(async \(updates:Partial<AccountUser> = \{\}\)/);
   assert.match(provider, /updates\.displayName \?\? profile\.name/);
   assert.match(provider, /Brawler Name updated on this device/);
   assert.match(provider, /action: "update-profile"/);
   assert.match(provider, /setAuthUser\(result\.user\)/);
-  assert.match(provider, /name: result\.user\.displayName/);
+  assert.match(provider, /name: result\.user!\.displayName/);
 });
 
 test("the account API normalizes and persists Brawler Name changes", () => {

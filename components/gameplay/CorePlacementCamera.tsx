@@ -1,5 +1,5 @@
 "use client";
-import {useLayoutEffect,useRef} from "react";
+import {useCallback,useLayoutEffect,useRef} from "react";
 import type {MatchState} from "../../lib/game";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
@@ -11,9 +11,9 @@ export function CorePlacementCamera({region,match,playerId,active,locked}:{regio
   const runtime=useMotionRuntime(),reduced=useReducedMotion();
   const value=useRef(1),cancel=useRef<(()=>void)|null>(null),serial=useRef(0),matrixPress=useRef<number|null>(null);
   const latest=useRef({match,playerId,active,locked,reduced});latest.current={match,playerId,active,locked,reduced};
-  const paint=(next:number)=>{value.current=next;region?.style.setProperty("--placement-zoom",String(next));};
+  const paint=useCallback((next:number)=>{value.current=next;region?.style.setProperty("--placement-zoom",String(next));},[region]);
   const stop=()=>{const job=cancel.current;cancel.current=null;serial.current++;job?.();};
-  const adjust=(instant=false)=>{
+  const adjust=useCallback((instant=false)=>{
     if(!region)return;
     const {match,playerId,active,locked,reduced}=latest.current;
     if(locked||matrixPress.current!==null){stop();return;}
@@ -33,7 +33,7 @@ export function CorePlacementCamera({region,match,playerId,active,locked}:{regio
     cancel.current=runtime.schedule({id:"placement-camera:"+match.id+":"+match.gameNumber+":"+task,resource:"placement:camera",duration:CORE_PLACEMENT_MOTION.camera,
       onFrame:p=>{if(task===serial.current)paint(from+(target-from)*(1-(1-p)**3));},
       onSettle:()=>{if(task===serial.current){cancel.current=null;paint(target);}}});
-  };
+  },[region,runtime,paint]);
   useLayoutEffect(()=>{
     if(!region)return;
     const observer=new ResizeObserver(()=>adjust(true));observer.observe(region);
@@ -46,7 +46,7 @@ export function CorePlacementCamera({region,match,playerId,active,locked}:{regio
     window.addEventListener("pointerup",release,true);window.addEventListener("pointercancel",release,true);
     window.addEventListener("blur",abort);window.addEventListener("resize",abort);
     return()=>{observer.disconnect();region.removeEventListener("pointerdown",press,true);window.removeEventListener("pointerup",release,true);window.removeEventListener("pointercancel",release,true);window.removeEventListener("blur",abort);window.removeEventListener("resize",abort);matrixPress.current=null;stop();region.style.removeProperty("--placement-zoom");value.current=1;};
-  },[region,runtime]);
-  useLayoutEffect(()=>{adjust();},[region,match,playerId,active,locked,reduced,runtime]);
+  },[adjust, region, runtime]);
+  useLayoutEffect(()=>{adjust();},[region, match, playerId, active, locked, reduced, runtime, adjust]);
   return null;
 }

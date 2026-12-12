@@ -994,24 +994,7 @@ export function MusicLayer() {
         startTimerRef.current = null;
       }
     };
-  }, [
-    applyVolumes,
-    beginLeadInFade,
-    cancelTransition,
-    category,
-    clearLeadInFade,
-    cycle,
-    invalidatePrefetch,
-    loadTrackBuffer,
-    manifest,
-    musicEnabled,
-    pathname,
-    prefetchNextForActive,
-    releaseSlot,
-    resumeAudioContext,
-    startSource,
-    startTransition,
-  ]);
+  }, [applyVolumes, beginLeadInFade, cancelTransition, category, clearLeadInFade, cycle, invalidatePrefetch, loadTrackBuffer, manifest, mixer?.isUnlocked, musicEnabled, pathname, prefetchNextForActive, releaseSlot, resumeAudioContext, startSource, startTransition]);
 
   useEffect(() => {
     const recover = () => {

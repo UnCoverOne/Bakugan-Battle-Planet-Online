@@ -1,5 +1,5 @@
 "use client";
-import {useLayoutEffect,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent} from "react";
+import {useCallback,useLayoutEffect,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent} from "react";
 import {createPortal} from "react-dom";
 import {BakuCoreArt} from "../bakucore/BakuCoreArt";
 import {useReducedMotion} from "../application/useReducedMotion";
@@ -19,23 +19,23 @@ export function CorePlacementRail({controller,version,region}:{controller:CorePl
   const gesture=useRef<Gesture|null>(null),returnJob=useRef<(()=>void)|null>(null),serial=useRef(0),suppress=useRef(false);
   const [ghost,setGhost]=useState<Ghost|null>(null);
   const ghostRef=useRef<Ghost|null>(null);
-  const show=(next:Ghost|null)=>{ghostRef.current=next;setGhost(next);};
-  const cancelReturn=()=>{const cancel=returnJob.current;returnJob.current=null;cancel?.();};
-  const release=(current:Gesture)=>{if(current.source.hasPointerCapture(current.id))try{current.source.releasePointerCapture(current.id);}catch{/* disconnected */}};
-  const clear=()=>{const current=gesture.current;gesture.current=null;if(current)release(current);cancelReturn();show(null);latest.current.setHoverCell("");latest.current.setPointerActive(false);};
+  const show=useCallback((next:Ghost|null)=>{ghostRef.current=next;setGhost(next);},[]);
+  const cancelReturn=useCallback(()=>{const cancel=returnJob.current;returnJob.current=null;cancel?.();},[]);
+  const release=useCallback((current:Gesture)=>{if(current.source.hasPointerCapture(current.id))try{current.source.releasePointerCapture(current.id);}catch{/* disconnected */}},[]);
+  const clear=useCallback(()=>{const current=gesture.current;gesture.current=null;if(current)release(current);cancelReturn();show(null);latest.current.setHoverCell("");latest.current.setPointerActive(false);},[show,release,cancelReturn]);
   useLayoutEffect(()=>{
     clear();suppress.current=false;
-  },[controller.view?.scope,version]);
+  },[clear, controller.view?.scope, version]);
   useLayoutEffect(()=>{
     if(!controller.canPlace&&gesture.current)clear();
-  },[controller.canPlace]);
+  },[clear, controller.canPlace]);
   useLayoutEffect(()=>{
     const abort=()=>clear(),visibility=()=>{if(document.hidden)abort();};
     window.addEventListener("resize",abort);window.addEventListener("blur",abort);document.addEventListener("visibilitychange",visibility);
     return()=>{const current=gesture.current;gesture.current=null;if(current)release(current);cancelReturn();
       latest.current.setPointerActive(false);latest.current.setHoverCell("");
       window.removeEventListener("resize",abort);window.removeEventListener("blur",abort);document.removeEventListener("visibilitychange",visibility);};
-  },[runtime]);
+  },[clear, runtime, cancelReturn, release]);
   const cellAt=(x:number,y:number)=>{
     const hit=document.elementFromPoint(x,y),legal=latest.current.view?.legalCells??[];
     const element=hit?.closest("[data-placement-cell]");
@@ -104,7 +104,7 @@ export function CorePlacementRail({controller,version,region}:{controller:CorePl
       event.preventDefault();clear();latest.current.cancel();
     };
     window.addEventListener("keydown",escape,true);return()=>window.removeEventListener("keydown",escape,true);
-  },[controller.readOnly]);
+  },[clear, controller.readOnly]);
   if(!controller.view||!controller.slots.length)return null;
   return <>
     <div className={styles.rail} data-core-placement-rail data-placement-viewer={controller.view.actorId} data-waiting={!controller.view.mine}

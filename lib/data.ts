@@ -179,23 +179,37 @@ export function defaultBakuganRollingProperties(catalogId: string) {
   return defaults ? { ...defaults } : undefined;
 }
 
-/** Replace, rather than merge, the current rolling overrides so resets take effect. */
-export function applyBakuganRollingOverrides(overrides: readonly BakuganRollingOverride[]) {
-  const byId = new Map(BAKUGAN.map((bakugan) => [bakugan.id, bakugan]));
-  for (const bakugan of BAKUGAN) {
-    const defaults = DEFAULT_BAKUGAN_ROLLING.get(bakugan.id)!;
-    bakugan.rollAccuracy = defaults.rollAccuracy;
-    bakugan.doubleCoreChance = defaults.doubleCoreChance;
-  }
-  for (const override of overrides) {
-    const bakugan = byId.get(override.catalogId);
-    if (!bakugan) continue;
-    if (!Number.isInteger(override.rollAccuracy) || override.rollAccuracy < 0 || override.rollAccuracy > 100
-      || !Number.isInteger(override.doubleCoreChance) || override.doubleCoreChance < 0 || override.doubleCoreChance > 100) continue;
-    bakugan.rollAccuracy = override.rollAccuracy;
-    bakugan.doubleCoreChance = override.doubleCoreChance;
-  }
+// Keep collection handles stable for validators. A publication replaces records,
+// so an existing inspection, match or replay cannot change under its reader.
+export const BAKUGAN_BY_ID = new Map(BAKUGAN.map(item => [item.id, item]));
+const baseBakugan = [...BAKUGAN];
+let rolling = new Map<string, BakuganRollingOverride>();
+
+function publishBakugan() {
+  const next = baseBakugan.map(base => {
+    const character = CARD_BY_ID.get(base.id)!;
+    const values = rolling.get(base.id) ?? base;
+    return {
+      ...base, character, name: character.displayName, faction: character.faction,
+      bPower: character.bPower ?? base.bPower, damage: character.damage ?? base.damage,
+      art: character.art, rollAccuracy: values.rollAccuracy, doubleCoreChance: values.doubleCoreChance,
+      fusionCharacter: base.fusionCharacter && CARD_BY_ID.get(base.fusionCharacter.catalogId),
+    };
+  });
+  BAKUGAN.splice(0, BAKUGAN.length, ...next);
+  for (const item of next) BAKUGAN_BY_ID.set(item.id, item);
   return BAKUGAN;
+}
+
+export function applyBakuganRollingOverrides(overrides: readonly BakuganRollingOverride[]) {
+  const next = new Map<string, BakuganRollingOverride>();
+  for (const override of overrides) {
+    if (!BAKUGAN_BY_ID.has(override.catalogId)) continue;
+    if (![override.rollAccuracy, override.doubleCoreChance].every(value => Number.isInteger(value) && value >= 0 && value <= 100)) continue;
+    next.set(override.catalogId, {...override});
+  }
+  rolling = next;
+  return publishBakugan();
 }
 
 export type CardOverrideRecord = {
@@ -204,48 +218,18 @@ export type CardOverrideRecord = {
 };
 
 export function applyCardOverrides(overrides: CardOverrideRecord[]) {
-  for (const card of CARDS) {
-    const base = BASE_CARD_BY_ID.get(card.catalogId);
-    if (!base) continue;
-    for (const key of Object.keys(card)) {
-      if (!(key in base)) delete (card as unknown as Record<string, unknown>)[key];
-    }
-    Object.assign(card, base, {
-      factions: [...base.factions],
-      mechanics: [...base.mechanics],
-      coreTypes: [...base.coreTypes],
-    });
-  }
+  const next = new Map(BASE_CARD_BY_ID);
   for (const override of overrides) {
-    const card = CARD_BY_ID.get(override.catalogId);
-    if (!card || !override.card || typeof override.card !== "object") continue;
-    const base = BASE_CARD_BY_ID.get(card.catalogId) as (GameCard & { constructionIdentity?: string }) | undefined;
-    const immutable = {
-      id: card.id,
-      catalogId: card.catalogId,
-      ...(base?.constructionIdentity ? { constructionIdentity: base.constructionIdentity } : {}),
-    };
-    Object.assign(card, safeLiveCardPatch(override.card), immutable);
-    const bakugan = BAKUGAN.find((candidate) => candidate.id === card.catalogId);
-    if (bakugan) {
-      bakugan.name = card.displayName;
-      bakugan.faction = card.faction;
-      bakugan.bPower = card.bPower ?? bakugan.bPower;
-      bakugan.damage = card.damage ?? bakugan.damage;
-      bakugan.art = card.art;
-      bakugan.character = card;
-    }
+    const base = next.get(override.catalogId);
+    if (!base || !override.card || typeof override.card !== "object") continue;
+    next.set(base.catalogId, {...base, ...safeLiveCardPatch(override.card)});
   }
-  for (const bakugan of BAKUGAN) {
-    const card = CARD_BY_ID.get(bakugan.id);
-    if (!card) continue;
-    bakugan.name = card.displayName;
-    bakugan.faction = card.faction;
-    bakugan.bPower = card.bPower ?? bakugan.bPower;
-    bakugan.damage = card.damage ?? bakugan.damage;
-    bakugan.art = card.art;
-    bakugan.character = card;
-  }
+  const cards = Array.from(next.values(), card => ({
+    ...card, factions: [...card.factions], mechanics: [...card.mechanics], coreTypes: [...card.coreTypes],
+  }));
+  CARDS.splice(0, CARDS.length, ...cards);
+  for (const card of cards) CARD_BY_ID.set(card.catalogId, card);
+  publishBakugan();
   return CARDS;
 }
 
@@ -316,7 +300,7 @@ export const deckLeadCard = (deck: Pick<DeckRecord, "leadCardId" | "cardIds">) =
 
 const deckValidationCatalogue = {
   cards: CARD_BY_ID,
-  characters: new Map(BAKUGAN.map((bakugan) => [bakugan.id, bakugan])),
+  characters: BAKUGAN_BY_ID,
   cores: new Map(CORES.map((core) => [core.id, core])),
 };
 

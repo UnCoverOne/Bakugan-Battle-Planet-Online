@@ -43,7 +43,7 @@ test("history resets clear a finished BO3 game one even though the series is unf
 
   const server = source("lib/account-data-server.ts");
   const admin = source("components/routes/AdminScreen.tsx");
-  const provider = source("components/application/AppProvider.jsx");
+  const provider = source("components/application/AppProvider.tsx");
   assert.match(server, /const finishedGameKey = savedMatch[\s\S]*completedMatchKey\(savedMatch\)/);
   assert.match(server, /user_match_history_reset_ids/);
   assert.match(server, /\.\.\.historyReset!\.tombstones/);
@@ -166,7 +166,7 @@ test("signed-in sessions push match records directly and refresh the archive glo
 });
 
 test("history result recorder is transition-gated rather than history-missing-gated", () => {
-  const provider = source("components/application/AppProvider.jsx");
+  const provider = source("components/application/AppProvider.tsx");
   const admin = source("components/routes/AdminScreen.tsx");
   const cache = source("lib/account-sync.ts");
   assert.match(provider, /isFreshCompletedMatchResult\(previous, match\)/);
@@ -238,7 +238,7 @@ test("history-derived lifetime stats are idempotent and ignore abandoned results
 
 test("signed-in history refresh repairs lifetime counters instead of incrementing them in the client", () => {
   const sync = source("components/application/AccountHistorySync.tsx");
-  const provider = source("components/application/AppProvider.jsx");
+  const provider = source("components/application/AppProvider.tsx");
   const dashboard = source("components/routes/HomeScreen.tsx");
   const publicProfile = source("lib/public-profile-server.ts");
 

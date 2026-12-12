@@ -22,10 +22,7 @@ const css = readFileSync(
   new URL("../components/gameplay/MatchCommunicationLayer.module.css", import.meta.url),
   "utf8",
 );
-const route = readFileSync(
-  new URL("../app/api/game/route.ts", import.meta.url),
-  "utf8",
-);
+
 const game = readFileSync(new URL("../lib/game.ts", import.meta.url), "utf8");
 
 test("chat messages are sanitized, attributed, synchronized, and excluded from the Event Log", () => {
@@ -73,7 +70,7 @@ test("communication uses independent anchored utility windows and the shared car
   assert.ok(css.includes('background:#ed414f;left:auto;right:0'));
   assert.ok(css.includes('80%,transparent'));
   assert.ok(css.includes('@media(max-width:760px)'));
-  const panel = readFileSync("components/application/LobbyChatPanel.jsx", "utf8");
+  const panel = readFileSync("components/application/LobbyChatPanel.tsx", "utf8");
   assert.ok(panel.includes('aria-label="Chat message"'));
   assert.ok(panel.includes('maxLength={240}'));
   assert.doesNotMatch(panel, /System messages only/);

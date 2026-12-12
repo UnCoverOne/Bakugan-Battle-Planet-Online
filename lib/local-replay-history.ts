@@ -1,3 +1,4 @@
+import { currentSession } from "./session-version";
 import type { MatchState } from "./game";
 import {
   archiveReplayRecording,
@@ -21,7 +22,7 @@ import {
 import type { CommandEnvelope, GameEvent } from "./engine/types";
 import { normalizeRuleObjects } from "./rules/state";
 
-export const LOCAL_ENGINE_HISTORY_SCHEMA_VERSION = 4 as const;
+export const LOCAL_ENGINE_HISTORY_SCHEMA_VERSION = 5 as const;
 
 export type LocalEngineHistoryTransition = {
   envelope: CommandEnvelope;
@@ -74,7 +75,7 @@ export function isLocalEngineHistoryDraft(value: unknown): value is LocalEngineH
   return draft.schemaVersion === LOCAL_ENGINE_HISTORY_SCHEMA_VERSION
     && typeof draft.replayId === "string"
     && typeof draft.ownerId === "string"
-    && Boolean(draft.genesis)
+    && currentSession(draft.genesis) && (!draft.finalState || currentSession(draft.finalState))
     && Array.isArray(draft.transitions);
 }
 

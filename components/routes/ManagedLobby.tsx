@@ -1,4 +1,7 @@
 "use client";
+import type {DisplayDeck} from "./LobbyDeckPicker";
+import type {MatchState} from "../../lib/game";
+type Seat={name:string;host?:boolean;connected:boolean;ready:boolean;deckCount:number;decks:DisplayDeck[];problem?:string|null;deckProblems?:(string|null)[]};
 import {SystemState} from "../application/SystemState";
 import {LoadingScreen} from "../application/LoadingScreen";
 import {useConfirmation} from "../application/ConfirmationProvider";
@@ -20,7 +23,7 @@ import styles from "./ManagedLobby.module.css";
 
 const formatNames={standard:"Standard",singleton:"Singleton",competitive:"Competitive"};
 const modes={training:"Training",casual:"Casual",ranked:"Ranked"};
-function DeckSlot({deck,hidden=false,selected=false,editable=false,onEdit,problem,disabled,slot,compact=false}){
+function DeckSlot({deck,hidden=false,selected=false,editable=false,onEdit,problem,disabled,slot,compact=false}:{deck?:DisplayDeck|null;hidden?:boolean;selected?:boolean;editable?:boolean;onEdit:()=>void;problem?:string|null;disabled:boolean;slot:number;compact?:boolean}){
   const contents=deck?<><LobbyDeckArtwork deck={deck}/><LobbyDeckDetails deck={deck} problem={problem}/></>:
     <><div className={styles.placeholderArt}><LucideIcon name={hidden&&selected?"lock":editable?"plus":"rectangle-vertical"} size={26}/></div>
       <div className={styles.deckDetails}><strong className={styles.deckName}>{hidden&&selected?"Hidden deck":editable?"Select deck":"Empty deck slot"}</strong>
@@ -31,7 +34,7 @@ function DeckSlot({deck,hidden=false,selected=false,editable=false,onEdit,proble
   </button>:<div className={className}>{contents}</div>;
 }
 
-function BrawlerSeat({seat,mode,count,own=false,ai=false,active,busy,onEdit,onReady,readyDisabled,onSync,avatar}){
+function BrawlerSeat({seat,mode,count,own=false,ai=false,active,busy,onEdit,onReady,readyDisabled,onSync,avatar}:{seat?:Seat|null;mode:string;count:number;own?:boolean;ai?:boolean;active:boolean;busy:boolean;onEdit?:(index:number)=>void;onReady?:()=>void;readyDisabled?:boolean;onSync?:()=>void;avatar?:string}){
   const missing=!seat,hidden=mode==="ranked"&&!own;
   const connected=ai||Boolean(seat?.connected),ready=Boolean(seat?.ready);
   const status=missing?"Waiting for opponent":!connected?"Disconnected":active?"Series in progress":ready?"Ready":ai?"No compatible AI deck":"Not ready";
@@ -39,14 +42,14 @@ function BrawlerSeat({seat,mode,count,own=false,ai=false,active,busy,onEdit,onRe
   return <section className={styles.seat} data-seat={own?"local":"opponent"} data-mode={mode} aria-label={own?"Your seat":ai?"Training AI":"Opponent seat"}>
     <header className={styles.identity}>
       {ai?<span className={styles.avatar}><LucideIcon name="bot" size={25}/></span>:missing?<span className={styles.avatar}><LucideIcon name="plus" size={22}/></span>:<ProfileAvatar profile={{name,avatar:avatar??""}} className={styles.avatar}/>}
-      <div className={styles.identityText}><h2 title={name}>{name}</h2><span>{ai?"Training AI":missing?"Open seat":own?"You":seat.host?"Host":"Brawler"}{own&&seat.host?" · Host":""}</span></div>
+      <div className={styles.identityText}><h2 title={name}>{name}</h2><span>{ai?"Training AI":missing?"Open seat":own?"You":seat?.host?"Host":"Brawler"}{own&&seat?.host?" · Host":""}</span></div>
       <div className={styles.status} data-ready={!active&&ready&&connected?"true":"false"}><span className={styles.statusDot}/><span>{status}</span></div>
     </header>
     <div className={styles.deckHeader}><span>{count===1?"Deck":"Decks"}</span><span>{ai?"Automatically assigned":count>1?`${seat?.deckCount??0}/${count} selected`:""}</span></div>
     <div className={styles.slots}>
       {Array.from({length:count},(_,index)=><DeckSlot key={index} slot={index} compact={count>1}
         deck={hidden?null:seat?.decks?.[index]} hidden={hidden} selected={index<(seat?.deckCount??0)}
-        editable={own&&!active} disabled={busy} onEdit={()=>onEdit(index)} problem={own?seat?.deckProblems?.[index]:null}/>)}
+        editable={own&&!active} disabled={busy} onEdit={()=>onEdit?.(index)} problem={own?seat?.deckProblems?.[index]:null}/>)}
     </div>
     <footer className={styles.seatFooter}>
       {own?<><span className={styles.seatHint}>{active?"Decks locked for this series":seat?.problem&&seat.deckCount>0?seat.problem:""}</span>
@@ -56,29 +59,29 @@ function BrawlerSeat({seat,mode,count,own=false,ai=false,active,busy,onEdit,onRe
     </footer>
   </section>;
 }
-function RuleField({label,value,editable,children,onChange,disabled=false}){
+function RuleField({label,value,editable,children,onChange,disabled=false}:React.PropsWithChildren<{label:string;value:string;editable?:boolean;onChange?:(value:string)=>void;disabled?:boolean}>){
   return <label className={styles.ruleField}><span>{label}</span>{editable?
-    <select value={value} disabled={disabled} aria-label={label} onChange={event=>onChange(event.target.value)}>{children}</select>:
+    <select value={value} disabled={disabled} aria-label={label} onChange={event=>onChange?.(event.target.value)}>{children}</select>:
     <span className={styles.ruleValue}>{value}</span>}</label>;
 }
 export function ManagedLobby(){
   const confirmAction=useConfirmation();
   const router=useRouter();
-  const intermissionSeries=useRef(null);
-  const session=useLobbySession(),{decks,profile,match,online,playerId,matchCapability,matchControllerId,catalogueRevision}=useAppFields(["decks","profile","match","online","playerId","matchCapability","matchControllerId","catalogueRevision"]);
+  const intermissionSeries=useRef<string|null>(null);
+  const session=useLobbySession(),{decks,profile,match,playerId,catalogueRevision}=useAppFields(["decks","profile","match","playerId","catalogueRevision"]);
   const r=session.recovery,room=r.lobby,p=r.preparation;
   const own=p?.seats.find(s=>s.own),active=Boolean(room?.currentSeriesId),host=room?.hostMemberId===r.membership?.id;
-  const localSeries=Boolean(active&&match?.id===room.currentSeriesId&&session.claimedSeries===room.currentSeriesId);
+  const localSeries=active&&!!match&&!!room&&match.id===room.currentSeriesId&&session.claimedSeries===room.currentSeriesId;
   const intermission=localSeries&&(match.phase==="result"&&!isCompletedSeriesResult(match)||match.phase==="lobby"&&((match.completedGames?.length??0)>0||Object.values(match.series).some(n=>n>0)));
-  const [picker,setPicker]=useState(null),[localError,setLocalError]=useState(""),[copyState,setCopyState]=useState(""),[pending,setPending]=useState(null);
-  const syncKey=useRef(""),copyTimer=useRef(null),inFlight=useRef(false),startId=useRef(null);
+  const [picker,setPicker]=useState<number|null>(null),[localError,setLocalError]=useState(""),[copyState,setCopyState]=useState(""),[pending,setPending]=useState<string|null>(null);
+  const syncKey=useRef(""),copyTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),inFlight=useRef(false),startId=useRef<{version:number;id:string}|null>(null);
   useEffect(()=>{
-    if(!room||!p||active)return;
+    if(!room||!r.membership||!p||active)return;
     const key=`${r.membership.id}:${room.previousSeriesId??"initial"}`;
     if(syncKey.current===key)return;
     syncKey.current=key;
     void session.command({action:"sync-preparation",membershipId:r.membership.id}).catch(()=>{});
-  },[r.membership?.id,room?.previousSeriesId,Boolean(p),active]);
+  },[active,room,r.membership,p,session]);
   useEffect(()=>{setPicker(null);setLocalError("");setCopyState("");startId.current=null;},[r.membership?.id]);
   useEffect(()=>{if(active)setPicker(null);},[active]);
   useEffect(()=>()=>clearTimeout(copyTimer.current),[]);
@@ -88,20 +91,21 @@ export function ManagedLobby(){
       intermissionSeries.current=null;router.replace("/play/match");
     }else if(!localSeries)intermissionSeries.current=null;
   },[intermission,localSeries,match?.id,match?.phase,router]);
-  if(intermission)return <LobbyIntermission match={match} online={online} playerId={playerId} capability={matchCapability} controllerId={matchControllerId} membershipId={r.membership.id}/>;
-  if(!room||!p||!own)return session.unavailable||session.error?<SystemState tone="error" title="Lobby unavailable" description={session.error||"Could not recover your lobby."} actions={<button className="bb-button bb-button--primary" onClick={()=>void session.refresh()}>Retry</button>}/>:<LoadingScreen label="Recovering lobby…" actions={<button className="bb-button bb-button--quiet" onClick={()=>void session.refresh()}>Refresh</button>}/>;
+  if(intermission&&r.membership)return <LobbyIntermission match={match} playerId={playerId} membershipId={r.membership.id}/>;
+  if(!room||!r.membership||!p||!own)return session.unavailable||session.error?<SystemState tone="error" title="Lobby unavailable" description={session.error||"Could not recover your lobby."} actions={<button className="bb-button bb-button--primary" onClick={()=>void session.refresh()}>Retry</button>}/>:<LoadingScreen label="Recovering lobby…" actions={<button className="bb-button bb-button--quiet" onClick={()=>void session.refresh()}>Refresh</button>}/>;
   const busy=session.busy||Boolean(pending)||session.unavailable;
-  const send=async(action,extra={})=>{
+  const membershipId=r.membership.id;
+  const send=async(action:string,extra={})=>{
     if(inFlight.current)return null;
     inFlight.current=true;setPending(action);setLocalError("");
-    try{return await session.command({action,membershipId:r.membership.id,expectedVersion:p.version,...extra});}
+    try{return await session.command({action,membershipId,expectedVersion:p.version,...extra});}
     catch(cause){setLocalError(cause instanceof Error?cause.message:"Lobby command failed.");return null;}
     finally{inFlight.current=false;setPending(null);}
   };
   const configuration=p.configuration,count=p.requiredDeckCount;
-  const opponent=room.mode==="training"?{name:p.ai?.name??"Mira Nova",connected:true,ready:p.ai?.ready,deckCount:p.ai?.deck?1:0,decks:p.ai?.deck?[p.ai.deck]:[]}:p.seats.find(s=>!s.own);
+  const opponent=room.mode==="training"?{name:p.ai?.name??"Mira Nova",connected:true,ready:Boolean(p.ai?.ready),deckCount:p.ai?.deck?1:0,decks:p.ai?.deck?[p.ai.deck]:[]}:p.seats.find(s=>!s.own);
   const canEdit=host&&!active&&room.mode!=="ranked";
-  const updateSettings=patch=>void send("update-settings",{...configuration,...patch});
+  const updateSettings=(patch:Record<string,string>)=>void send("update-settings",{...configuration,...patch});
   const copy=async(invitation=false)=>{
     try{
       await navigator.clipboard.writeText(invitation?new URL("/play?join="+encodeURIComponent(room.code),window.location.origin).href:room.code);
@@ -149,20 +153,20 @@ export function ManagedLobby(){
         </div>
         <div className={styles.feedback} role="status">{localError||session.error||""}</div>
     </LobbyWorkspace>
-    {picker!==null&&!active&&<LobbyDeckPicker decks={decks??[]} catalogueRevision={catalogueRevision} committed={own.decks} configuration={configuration} ruleset={p.ruleset} mode={room.mode}
+    {picker!==null&&!active&&<LobbyDeckPicker decks={decks??[]} catalogueRevision={catalogueRevision} committed={own.decks.filter((deck):deck is import("../../lib/data").DeckRecord=>"cardIds" in deck)} configuration={configuration} ruleset={p.ruleset} mode={room.mode}
       limit={count} slot={picker} busy={busy} error={localError} onCancel={()=>{setPicker(null);setLocalError("");}}
       onConfirm={async selected=>{if(await send("select-decks",{decks:selected}))setPicker(null);}}/>}
   </section>;
 }
 
-function LobbyIntermission({match,online,playerId,capability,controllerId,membershipId}){
+function LobbyIntermission({match,playerId,membershipId}:{match:MatchState;playerId:string;membershipId:string}){
   const confirmAction=useConfirmation();
   const session=useLobbySession();
   const {nextSeriesGame}=useAppFields(["nextSeriesGame"]);
   const current=useMatchSelector(s=>s.match);
   const attempted=useRef("");
   const [error,setError]=useState("");
-  useEffect(()=>{primeMatchStore({route:"lobby",match,online,playerId,capability,controllerId});},[match,online,playerId,capability,controllerId]);
+  useEffect(()=>{primeMatchStore({route:"lobby"});},[]);
   useMatchTransport();
   const state=current?.id===match.id&&current.version>=match.version?current:match;
   useEffect(()=>{
@@ -171,7 +175,7 @@ function LobbyIntermission({match,online,playerId,capability,controllerId,member
     if(attempted.current===key)return;
     attempted.current=key;
     const generation=matchRuntimeGeneration();
-    void nextSeriesGame().then(next=>{if(generation!==matchRuntimeGeneration()||readMatchStore().match?.id!==state.id)return;if(next)primeMatchStore({match:next});else{attempted.current="";setError("Could not acknowledge the completed game.");}}).catch(()=>{attempted.current="";setError("Could not acknowledge the completed game.");});
+    void nextSeriesGame().then(next=>{if(generation!==matchRuntimeGeneration()||readMatchStore().match?.id!==state.id)return;if(!next){attempted.current="";setError("Could not acknowledge the completed game.");}}).catch(()=>{attempted.current="";setError("Could not acknowledge the completed game.");});
   },[state,playerId,nextSeriesGame]);
   if(state.phase==="lobby")return <SeriesPreparation inLobby membershipId={membershipId}/>;
   const leave=<button className="bb-button bb-button--quiet" disabled={session.busy} onClick={async()=>{if(await confirmAction({title:"Leave lobby",consequence:"Leaving will end your active series.",confirmLabel:"Leave Lobby"}))void session.command({action:"leave",membershipId}).catch(()=>{});}}>Leave Lobby</button>;

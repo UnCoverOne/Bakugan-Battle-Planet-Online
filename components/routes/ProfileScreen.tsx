@@ -103,8 +103,8 @@ function ProfileOwner({achievementPage}:{achievementPage:boolean}){
     </ProfileDialog>}
     {menu==="deck"&&<ProfileDialog title="Select Deck" onClose={()=>setMenu(null)}>
       <div className={styles.rewardList}><button type="button" aria-pressed={!selectedDeck} onClick={()=>{update({showcaseDeckIds:[]},"Deck showcase cleared");setMenu(null);}}>No showcased deck {!selectedDeck&&<LucideIcon name="check"/>}</button>
-      {decks.filter((deck:any)=>deck.visibility==="Public").map((deck:any)=><button type="button" key={deck.id} className={styles.deckChoice} aria-pressed={selectedDeck===deck.id} onClick={()=>{update({showcaseDeckIds:[deck.id]},"Showcased deck updated");setMenu(null);}}><div className={styles.deckArtwork}><DeckPreview deck={deck}/></div><strong>{deck.name}</strong>{selectedDeck===deck.id&&<LucideIcon name="check"/>}</button>)}</div>
-      {!decks.some((deck:any)=>deck.visibility==="Public")&&<p className={styles.empty}>Publish a deck before showcasing it.</p>}
+      {decks.filter((deck)=>deck.visibility==="Public").map((deck)=><button type="button" key={deck.id} className={styles.deckChoice} aria-pressed={selectedDeck===deck.id} onClick={()=>{update({showcaseDeckIds:[deck.id]},"Showcased deck updated");setMenu(null);}}><div className={styles.deckArtwork}><DeckPreview deck={deck}/></div><strong>{deck.name}</strong>{selectedDeck===deck.id&&<LucideIcon name="check"/>}</button>)}</div>
+      {!decks.some((deck)=>deck.visibility==="Public")&&<p className={styles.empty}>Publish a deck before showcasing it.</p>}
       <Link className={styles.sectionAction} href="/decks" onClick={()=>setMenu(null)}>My Decks <LucideIcon name="chevron-right" size={16}/></Link>
     </ProfileDialog>}
   </>;

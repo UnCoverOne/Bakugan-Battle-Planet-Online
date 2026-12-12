@@ -41,7 +41,7 @@ test("one-time registration handoff is identity-bound and works without storage"
   assert.equal(readPendingRecoveryCode("account-a"),"");
 });
 test("native account menu uses inset independent password reveals and no redundant guest action",()=>{
-  const modal=read("components/application/AccountAccessModal.tsx"),css=read("components/application/AccountAccessModal.module.css"),shell=read("components/application/AppShell.jsx"),controller=read("components/application/GuestExperienceController.tsx"),provider=read("components/application/AppProvider.jsx"),code=read("components/application/RecoveryCodeDialog.tsx");
+  const modal=read("components/application/AccountAccessModal.tsx"),css=read("components/application/AccountAccessModal.module.css"),shell=read("components/application/AppShell.tsx"),controller=read("components/application/GuestExperienceController.tsx"),provider=read("components/application/AppProvider.tsx"),code=read("components/application/RecoveryCodeDialog.tsx");
   assert.match(modal,/dialog\.showModal\(\)/);
   assert.match(modal,/className=\{styles\.passwordField\}/);
   assert.match(modal,/visible\?"eye-off":"eye"/);
@@ -60,8 +60,8 @@ test("native account menu uses inset independent password reveals and no redunda
 });
 
 test("only explicit contextual entry points preserve pending account actions",()=>{
-  const provider=read("components/application/AppProvider.jsx"),shell=read("components/application/AppShell.jsx"),gateway=read("components/application/AccountRequired.tsx");
-  assert.match(provider,/requestAccountAccess = useCallback\(\(mode, preserveIntent = false\)/);
+  const provider=read("components/application/AppProvider.tsx"),shell=read("components/application/AppShell.tsx"),gateway=read("components/application/AccountRequired.tsx");
+  assert.match(provider,/requestAccountAccess = useCallback\(\(mode:AccountAccessMode, preserveIntent = false\)/);
   assert.match(provider,/if \(!preserveIntent\) clearAccountIntent\(\)/);
   assert.match(shell,/requestAccountAccess\("login", true\)/);
   assert.match(shell,/requestAccountAccess\("signup", true\)/);

@@ -1,6 +1,6 @@
 "use client";
 
-import {useLayoutEffect,useRef,useState} from "react";
+import {useEffectEvent,useLayoutEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import type {MatchState} from "../../lib/game";
 import {TIE_BREAK_PRESENTATION_MS} from "../../lib/manualTieBreak";
@@ -132,7 +132,7 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
   const identity=scene?.view.sides.map(s=>s.reveal?.card.id??"").join("|")??"";
   const geometryReady=Boolean(geometry);
   const comparing=Boolean(scene&&geometry&&comparisonVisible(scene)&&!blocked);
-  useLayoutEffect(()=>{
+  const presentScene=useEffectEvent(()=>{
     if(!root||!scene||!viewer||!geometryReady||!match||blocked)return;
     let disposed=false;
     const cancel=dispatchPresentation(runtime,tieBreakSceneDefinition(runtime.nextId("tie-break-scene:"+scope)),scene.event,{reduced},{
@@ -146,6 +146,8 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
       },onFrame:()=>{},onSettle:()=>{if(!disposed){stop();paint(null);}}
     });
     return()=>{disposed=true;cancel();};
+  });
+  useLayoutEffect(()=>{return presentScene();
   },[root,scope,identity,viewer,match?.version,geometryReady,blocked,runtime]);
   useLayoutEffect(()=>{if(comparing)return sceneResources.current?.focus("subtle");},[comparing,root,scope,identity,viewer,match?.version,geometryReady,blocked,runtime]);
   if(!root||!scene||!geometry||blocked)return null;

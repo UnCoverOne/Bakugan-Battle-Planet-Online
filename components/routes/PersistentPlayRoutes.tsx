@@ -1,20 +1,20 @@
 "use client";
 import {useConfirmation} from "../application/ConfirmationProvider";
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {usePathname,useRouter} from "next/navigation";
 import {useLobbySession} from "../application/LobbySessionProvider";
 import {useAppFields} from "../application/AppProvider";
 import {lobbyRouteDecision} from "../../lib/lobby-client-routing";
 import {canRetainCompletedBattlefield} from "../../lib/match-result-navigation";
 import {readMatchStore} from "../gameplay/matchStore";
-const retainedFinal=(match,previousSeriesId)=>canRetainCompletedBattlefield(match,previousSeriesId)||Boolean(match?.id===previousSeriesId&&canRetainCompletedBattlefield(readMatchStore().match,previousSeriesId));
+const retainedFinal=(match:ReturnType<typeof readMatchStore>["match"],previousSeriesId?:string|null)=>canRetainCompletedBattlefield(match,previousSeriesId)||Boolean(match?.id===previousSeriesId&&canRetainCompletedBattlefield(readMatchStore().match,previousSeriesId));
 import { SeriesPreparation } from "./SeriesPreparation";
 import styles from "./PersistentPlayRoutes.module.css";
 import {LoadingScreen} from "../application/LoadingScreen";
 import {SystemState} from "../application/SystemState";
 
-const Button=({children,...props})=><button type="button" className="bb-button" {...props}>{children}</button>;
-export function PersistentPlayGuard({children}){
+const Button=({children,...props}:React.ButtonHTMLAttributes<HTMLButtonElement>)=><button type="button" className="bb-button" {...props}>{children}</button>;
+export function PersistentPlayGuard({children}:React.PropsWithChildren){
   const session=useLobbySession(),router=useRouter(),pathname=usePathname();
   const {match}=useAppFields(["match"]);
   const r=session.recovery;
@@ -30,31 +30,31 @@ export function PersistentPlayGuard({children}){
   if(decision!=="allow")return <LoadingScreen label="Opening lobby…"/>;
   return children;
 }
-export function PersistentMatchRoute({children}){
+export function PersistentMatchRoute({children}:React.PropsWithChildren){
   return <PersistentPlayGuard><ManagedGame>{children}</ManagedGame></PersistentPlayGuard>;
 }
-function ManagedGame({children}){
+function ManagedGame({children}:React.PropsWithChildren){
   const confirmAction=useConfirmation();
   const session=useLobbySession(),{match}=useAppFields(["match"]);
   const r=session.recovery;
   const seriesId=r.status==="member"?r.lobby.currentSeriesId:null;
   const [claimError,setClaimError]=useState(""),[claiming,setClaiming]=useState(false);
-  const attempted=useRef(null);
+  const attempted=useRef<string|null>(null);
   const completed=r.status==="member"&&retainedFinal(match,r.lobby.previousSeriesId);
   const claimed=seriesId&&session.claimedSeries===seriesId&&match?.id===seriesId;
-  const claim=async(takeover=false)=>{
+  const claim=useCallback(async(takeover=false)=>{
     setClaiming(true);setClaimError("");
-    try{await session.claimGame(takeover);}catch(cause){setClaimError(cause.message);}
+    try{await session.claimGame(takeover);}catch(cause){setClaimError(cause instanceof Error?cause.message:"Game unavailable");}
     finally{setClaiming(false);}
-  };
+  },[session]);
   useEffect(()=>{
     if(!seriesId||claimed||session.unavailable||attempted.current===seriesId)return;
     attempted.current=seriesId;
     void claim();
-  },[seriesId,claimed,session.unavailable]);
+  },[seriesId, claimed, session.unavailable, claim]);
   // The already installed final state remains visible; the result modal owns exit.
   const retainFinal=completed&&!seriesId;
-  if(!claimed&&!retainFinal){const back=<button className="bb-button bb-button--quiet" onClick={()=>void session.returnToLobby()}>Return to Lobby</button>;return !claimError||claiming?<LoadingScreen variant="viewport" label="Connecting to game…" actions={back}/>:<SystemState variant="viewport" tone="error" title="Game unavailable" description={claimError} actions={<><button className="bb-button bb-button--primary" onClick={async()=>{await session.refresh();void claim();}}>Retry</button>{r.lobby?.mode!=="training"&&<Button onClick={async()=>{if(await confirmAction({title:"Take over game",consequence:"The controller on the other device will be disconnected.",confirmLabel:"Take Over",danger:false}))void claim(true);}}>Take over controller</Button>}{back}</>}/>;}
+  if(!match||(!claimed&&!retainFinal)){const back=<button className="bb-button bb-button--quiet" onClick={()=>void session.returnToLobby()}>Return to Lobby</button>;return !claimError||claiming?<LoadingScreen variant="viewport" label="Connecting to game…" actions={back}/>:<SystemState variant="viewport" tone="error" title="Game unavailable" description={claimError} actions={<><button className="bb-button bb-button--primary" onClick={async()=>{await session.refresh();void claim();}}>Retry</button>{r.lobby?.mode!=="training"&&<Button onClick={async()=>{if(await confirmAction({title:"Take over game",consequence:"The controller on the other device will be disconnected.",confirmLabel:"Take Over",danger:false}))void claim(true);}}>Take over controller</Button>}{back}</>}/>;}
   if(!retainFinal&&session.checkpointError?.startsWith("Training checkpoint changed"))return <SystemState variant="viewport" tone="error" title="Training recovery required" description={session.checkpointError} actions={<><button className="bb-button bb-button--primary" disabled={claiming} onClick={()=>void claim()}>Recover checkpoint</button><button className="bb-button bb-button--quiet" onClick={()=>void session.returnToLobby()}>Return to Lobby</button></>}/>;
   if (!retainFinal&&match.phase === "lobby") return <SeriesPreparation />;
   return <>

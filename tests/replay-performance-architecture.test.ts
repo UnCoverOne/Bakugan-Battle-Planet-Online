@@ -254,7 +254,7 @@ test("engine history is the only live replay source and replay archives compile 
 
 test("all player-visible local mutation layers route through the command dispatcher", async () => {
   const paths = [
-    "components/routes/SeriesPreparation.jsx",
+    "components/routes/SeriesPreparation.tsx",
     "components/gameplay/GameplayClient.tsx",
     "components/gameplay/BakuCoreLayer.tsx",
   ];

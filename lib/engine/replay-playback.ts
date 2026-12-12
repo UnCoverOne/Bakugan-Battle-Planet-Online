@@ -1,3 +1,5 @@
+import { REPLAY_SCHEMA_VERSION } from "./replay-types";
+import { currentSession } from "../session-version";
 import type { MatchState } from "../game";
 import { projectMatchForPlayer } from "./projection";
 import { applyStatePatch, createStatePatch } from "./state-patch";
@@ -119,6 +121,7 @@ function buildFrozenReplayFrames(archive: ReplayArchive) {
 }
 
 export function buildReplayFrames(archive: ReplayArchive): { frames: ReplayFrame[]; markers: ReplayMarker[] } {
+  if (archive.schemaVersion !== REPLAY_SCHEMA_VERSION || archive.recording?.schemaVersion !== REPLAY_SCHEMA_VERSION || !currentSession(archive.recording.genesis?.state)) throw new Error("This recording requires a different replay version.");
   if (archive.playback?.schemaVersion === 1) return buildFrozenReplayFrames(archive);
 
   let state = expandReplayGenesis(archive.recording.genesis) as EngineBackedMatchState;

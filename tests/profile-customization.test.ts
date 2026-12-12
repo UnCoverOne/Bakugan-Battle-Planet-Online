@@ -241,7 +241,7 @@ test("public profile server uses canonical profile fields and exposes only selec
 });
 
 test("shared shell and all profile surfaces consume the same avatar component", () => {
-  const shell = readFileSync("components/application/SiteNavigation.jsx", "utf8");
+  const shell = readFileSync("components/application/SiteNavigation.tsx", "utf8");
   const shared = readFileSync("components/profile/BrawlerProfileView.tsx", "utf8");
   const preview = readFileSync("components/profile/PlayerPreview.tsx", "utf8");
   for (const source of [shell, shared, preview]) assert.match(source, /ProfileAvatar/);

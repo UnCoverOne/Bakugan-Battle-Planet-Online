@@ -1,6 +1,6 @@
 "use client";
 import "../../../app/gameplay-presentation.css";
-import {createContext,useContext,useLayoutEffect,useRef,useState,useMemo,type ReactNode} from "react";
+import {useCallback,createContext,useContext,useLayoutEffect,useRef,useState,useMemo,type ReactNode} from "react";
 import {createPortal} from "react-dom";
 import type {MatchState} from "../../../lib/game";
 import type {PublicGameEvent} from "../../../lib/engine/projection";
@@ -44,9 +44,9 @@ function CardMovementLayer({match,playerId,mode,reduced,portalRoot,origins}:Omit
   const observation=useRef<Observation|null>(null);
   const paint=()=>setFrames(previous=>{const next=[...active.current.values()].map(item=>({...item.frame}));return !previous.length&&!next.length?previous:next;});
   useLayoutEffect(()=>runtime.subscribe(paint),[runtime]);
-  const clearOrigins=()=>{const pending=[...origins.values()];origins.clear();for(const origin of pending)origin.onClaim?.();};
-  const settle=()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();setFrames([]);clearOrigins();};
-  useLayoutEffect(()=>{if(reduced)settle();},[reduced]);
+  const clearOrigins=useCallback(()=>{const pending=[...origins.values()];origins.clear();for(const origin of pending)origin.onClaim?.();},[origins]);
+  const settle=useCallback(()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();setFrames([]);clearOrigins();},[clearOrigins]);
+  useLayoutEffect(()=>{if(reduced)settle();},[reduced, settle]);
   useLayoutEffect(()=>{
     const viewerId=playerId??match?.players[0]?.id;
     const previous=observation.current;
@@ -107,7 +107,7 @@ function CardMovementLayer({match,playerId,mode,reduced,portalRoot,origins}:Omit
     for(const [id,origin] of origins)if(origin.version<match.version||origin.expires<now){origins.delete(id);origin.onClaim?.();}
     paint();
     if(movements.length)window.dispatchEvent(new Event("bbp-card-preview-clear"));
-  },[match,playerId,reduced,transition,portalRoot]);
+  },[match, playerId, reduced, transition, portalRoot, settle, origins, runtime]);
   useLayoutEffect(()=>{
     void prepareArtwork(CARD_BACK);
     const refresh=()=>{
@@ -118,15 +118,16 @@ function CardMovementLayer({match,playerId,mode,reduced,portalRoot,origins}:Omit
     const visibility=()=>{if(document.hidden)clearOrigins();else refresh();};
     // Refresh on real input before a command removes a hand card, and after
     // the current layout settles. Never observe the entire document tree.
+    const flights=active.current;
     const pointer=()=>refresh();
     window.addEventListener("pointerdown",pointer,true);
     window.addEventListener("bbp-viewport-stable",stable);
     document.addEventListener("visibilitychange",visibility);
-    return()=>{for(const item of [...active.current.values()])item.cancel();active.current.clear();clearOrigins();
+    return()=>{for(const item of [...flights.values()])item.cancel();flights.clear();clearOrigins();
       window.removeEventListener("pointerdown",pointer,true);
       window.removeEventListener("bbp-viewport-stable",stable);
       document.removeEventListener("visibilitychange",visibility);};
-  },[runtime,origins,portalRoot]);
+  },[runtime, origins, portalRoot, clearOrigins]);
   if(!frames.length||typeof document==="undefined")return null;
   return createPortal(<div className={styles.layer} data-gameplay-animation-layer={mode} aria-hidden="true">
     {frames.map(frame=>{

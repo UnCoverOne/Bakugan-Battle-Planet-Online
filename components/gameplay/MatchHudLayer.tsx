@@ -1,4 +1,5 @@
 "use client";
+import {OriginalImage} from "../media/OriginalImage";
 
 import { createPortal } from "react-dom";
 import { ProfileAvatar } from "../profile/ProfileAvatar";
@@ -408,7 +409,7 @@ export function MatchHudLayer({
       if(!reroll&&!fuse)return null;
       return createPortal(<div className={styles.abilityControls} onPointerDown={event=>event.stopPropagation()} onKeyDown={event=>event.stopPropagation()}>
         {reroll&&<button type="button" className={styles.abilityButton} data-contextual-ability="reroll" aria-label={`Reroll ${bakugan.name}`} title="Reroll" disabled={busy} onClick={actionConfig["activate-reroll"].onClick}><PhaseTransitionStepIcon step="rolling"/></button>}
-        {fuse&&<button type="button" className={styles.abilityButton} data-contextual-ability="fusion" aria-label={`Fuse ${bakugan.name}`} title="Fuse" disabled={busy} onClick={()=>{onSelectedHandCardChange("");onSelectedCharacterChange(bakugan.id);}}><img src="/assets/symbols/fusion.png" alt=""/></button>}
+        {fuse&&<button type="button" className={styles.abilityButton} data-contextual-ability="fusion" aria-label={`Fuse ${bakugan.name}`} title="Fuse" disabled={busy} onClick={()=>{onSelectedHandCardChange("");onSelectedCharacterChange(bakugan.id);}}><OriginalImage src="/assets/symbols/fusion.png" alt=""/></button>}
         {fuse&&bakugan.id===selectedCharacterId&&fusionRequirements.length>1&&<select className={styles.fusionRequirement} aria-label="Fusion requirement" value={selectedFusionRequirement?.id??""} onChange={event=>setFusionRequirementId(event.target.value)}>{fusionRequirements.map(requirement=><option key={requirement.id} value={requirement.id}>{requirement.label}</option>)}</select>}
       </div>,zone.parentElement??zone,bakugan.id);
     })}

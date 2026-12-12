@@ -1,4 +1,4 @@
-import { BAKUGAN, CARD_BY_ID, CORES, defaultBakuganRollingProperties } from "../data";
+import { BAKUGAN_BY_ID, CARD_BY_ID, CORES, defaultBakuganRollingProperties } from "../data";
 import type { Bakugan, Core, GameCard, MatchState, PlayerState } from "../game";
 import { cloneMatch } from "../game";
 import {
@@ -26,7 +26,7 @@ import {
 } from "./replay-types";
 
 const CORE_BY_ID = new Map(CORES.map((core) => [core.catalogId ?? core.id, core]));
-const BAKUGAN_BY_ID = new Map(BAKUGAN.map((bakugan) => [bakugan.id, bakugan]));
+
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;

@@ -1,3 +1,4 @@
+import { currentSession } from "./session-version";
 import type { DeckRecord } from "./data";
 import { DEFAULT_APP_SETTINGS, normalizeAppSettings } from "./settings-preferences";
 export { DEFAULT_APP_SETTINGS } from "./settings-preferences";
@@ -8,7 +9,7 @@ import {
   mergeAchievementProgress,
   normalizeAchievementProgress,
   type AchievementProgress,
-} from "./achievement-progress";
+} from "./achievement-state";
 import {
   normalizeProfileAvatar,
   normalizeProfileCover,
@@ -18,7 +19,7 @@ import {
 } from "./profile-customization";
 import { normalizeCollection, type Collection } from "./collection";
 
-export type AppRoute = "entry" | "dashboard" | "decks" | "deck-detail" | "builder" | "compendium" | "collection" | "play" | "lobby" | "placement" | "match" | "result" | "history" | "profile" | "settings";
+export type AppRoute = "admin" | "entry" | "dashboard" | "decks" | "deck-detail" | "builder" | "compendium" | "collection" | "play" | "lobby" | "placement" | "match" | "result" | "history" | "profile" | "settings";
 export type BrawlerProfile = {
   name: string;
   faction: string;
@@ -74,6 +75,11 @@ export type MatchResultRecord = {
   result: string;
   opponent: string;
   opponentUserId?: string;
+  accountUserId?:string;
+  rankedRulesetVersion?:number;
+  bpBefore?:number;
+  bpAfter?:number;
+  bpChange?:number;
   score: string;
   reason: string;
   at: string;
@@ -106,7 +112,7 @@ export type UserSnapshot = {
   builderDeck: DeckRecord | null;
   deckQuery: string;
   compendiumQuery: string;
-  compendiumTab: "cards" | "cores" | "rules" | "rulings";
+  compendiumTab: "cards" | "cores" | "glossary" | "rules" | "rulings";
   format: "bo1" | "bo3";
   matchMode: "solo" | "online" | "join";
   joinCode: string;
@@ -183,7 +189,7 @@ export function mergeAchievementCompletions(
   return merged;
 }
 
-const validRoutes = new Set<AppRoute>(["entry", "dashboard", "decks", "deck-detail", "builder", "compendium", "collection", "play", "lobby", "placement", "match", "result", "history", "profile", "settings"]);
+const validRoutes = new Set<AppRoute>(["admin", "entry", "dashboard", "decks", "deck-detail", "builder", "compendium", "collection", "play", "lobby", "placement", "match", "result", "history", "profile", "settings"]);
 const validFactions = new Set(["Pyrus", "Aquos", "Darkus", "Haos", "Ventus", "Aurelus"]);
 
 function normalizeDeck(value: unknown): DeckRecord | null {
@@ -351,7 +357,7 @@ export function normalizeSnapshot(value: unknown, fallback: UserSnapshot): UserS
     builderDeck: normalizeDeck(candidate.builderDeck),
     deckQuery: typeof candidate.deckQuery === "string" ? candidate.deckQuery : "",
     compendiumQuery: typeof candidate.compendiumQuery === "string" ? candidate.compendiumQuery : "",
-    compendiumTab: ["cards", "cores", "rules", "rulings"].includes(candidate.compendiumTab ?? "") ? candidate.compendiumTab! : fallback.compendiumTab,
+    compendiumTab: ["cards", "cores", "glossary", "rules", "rulings"].includes(candidate.compendiumTab ?? "") ? candidate.compendiumTab! : fallback.compendiumTab,
     format: candidate.format === "bo3" ? "bo3" : "bo1",
     matchMode: ["solo", "online", "join"].includes(candidate.matchMode ?? "") ? candidate.matchMode! : "solo",
     joinCode: typeof candidate.joinCode === "string" ? candidate.joinCode.slice(0, 6) : "",
@@ -425,6 +431,7 @@ function retainDeviceState(snapshot: UserSnapshot, device: UserSnapshot): UserSn
 }
 
 export function recoverableTrainingMatch(match: MatchState | null, online: boolean): MatchState | null {
+  if (!currentSession(match)) return null;
   if (
     !match
     || online

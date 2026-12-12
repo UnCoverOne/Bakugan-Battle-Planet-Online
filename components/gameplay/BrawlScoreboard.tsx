@@ -79,7 +79,7 @@ export function BrawlScoreboard({match,playerId,rollPresentationPending,presenta
     };
     document.addEventListener("keydown",escape);
     return()=>document.removeEventListener("keydown",escape);
-  },[selectedView?.bakuganId]);
+  },[selectedView]);
   if(!active)return null;
   const [local,opponent]=views,standing=brawlStanding(match,views),deciding=brawlVictorStat(match);
   const minimized=compact||targeting;

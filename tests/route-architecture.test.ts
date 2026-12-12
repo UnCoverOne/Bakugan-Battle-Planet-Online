@@ -39,7 +39,7 @@ test("the root layout owns shared persistence and account providers", () => {
 });
 
 test("the root graph has no static catalogue, reference, or gameplay imports", () => {
-  const root = `${source("app/page.tsx")}\n${source("components/application/AppProvider.jsx")}`;
+  const root = `${source("app/page.tsx")}\n${source("components/application/AppProvider.tsx")}`;
   assert.doesNotMatch(root, /from ["'][^"']*lib\/reference["']/);
   assert.doesNotMatch(root, /from ["'][^"']*lib\/data["']/);
   assert.doesNotMatch(root, /from ["'][^"']*GameplayRuntime["']/);
@@ -92,7 +92,7 @@ test("the match end window owns the guarded terminal route and result rendering 
   const coordinator = source("components/gameplay/MatchStateCoordinator.tsx");
   const gameplay = source("components/gameplay/GameplayClient.tsx");
   const store = source("components/gameplay/matchStore.ts");
-  const provider = source("components/application/AppProvider.jsx");
+  const provider = source("components/application/AppProvider.tsx");
   const routes = source("app/(workspace)/play/page.tsx");
 
   assert.match(coordinator, /finalizeCompletedMatchExit\(\)/);
@@ -101,7 +101,8 @@ test("the match end window owns the guarded terminal route and result rendering 
   assert.match(store, /isCompletedSeriesResult\(snapshot\.match\)/);
   assert.match(store, /matchRuntimeGeneration/);
   assert.match(store, /writeStorage\(localStorage, ROUTE_KEY, "result"\)/);
-  assert.match(provider, /addEventListener\(MATCH_UPDATE_EVENT, listener\)/);
+  assert.doesNotMatch(store + provider, /MATCH_UPDATE_EVENT|bbp-match-state-updated/);
+  assert.match(provider, /useMatchSelector\(state=>state\.match/);
   assert.match(routes, /MatchCreationScreen/);
   assert.doesNotMatch(routes, /\bPlayRoutes\b/);
 });

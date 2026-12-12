@@ -1,3 +1,4 @@
+import { requireCurrentSession } from "./session-version";
 import { applyDatabaseCardOverrides } from "./administration-server";
 import { makeCanonicalPlayerWithRestrictions, type CanonicalPlayerSelection } from "./data";
 import { initializeMatch } from "./engine/reducer";
@@ -104,9 +105,11 @@ export async function trainingCheckpoint(database:D1Database,identity:LobbyIdent
   const row=await database.prepare("SELECT state_json,revision,status FROM lobby_training_series WHERE id=? AND membership_id=? AND identity_key=? AND status='active'")
     .bind(room.currentSeriesId,room.ownId,identityKey(identity)).first<{state_json:string;revision:number;status:string}>();
   if(!row)throw new ConflictError("Training series changed.");
-  if(body.action==="recover-training")return {seriesId:room.currentSeriesId,revision:row.revision,state:JSON.parse(row.state_json)};
-  const state=body.state as EngineBackedMatchState|undefined;
   const previous=JSON.parse(row.state_json) as EngineBackedMatchState;
+  requireCurrentSession(previous);
+  if(body.action==="recover-training")return {seriesId:room.currentSeriesId,revision:row.revision,state:previous};
+  const state=body.state as EngineBackedMatchState|undefined;
+  requireCurrentSession(state);
   if(!state||typeof state!=="object"||state.id!==previous.id||state.code!==previous.code||state.format!==previous.format||
     !Array.isArray(state.players)||state.players.length!==2||state.players[0]?.id!==room.ownId||state.players[1]?.id!=="training-bot"||
     !Number.isSafeInteger(state.version)||state.version<previous.version||body.expectedRevision!==row.revision||

@@ -77,13 +77,13 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     setSearchQuery(value);
   }, []);
 
-  const filterOptions = useMemo(() => createCardFilterOptionCatalogue(CARDS), [catalogueRevision]);
+  const filterOptions = useMemo(() => {void catalogueRevision;return createCardFilterOptionCatalogue(CARDS);}, [catalogueRevision]);
   const searchState = useMemo(
     () => ({ ...state, q: deferredSearchQuery }),
     [deferredSearchQuery, state],
   );
   const cards = useMemo(
-    () => section === "cards" ? filterAndSortCompendiumCards(CARDS, searchState) : [],
+    () => {void catalogueRevision;return section === "cards" ? filterAndSortCompendiumCards(CARDS, searchState) : [];} ,
     [searchState, section, catalogueRevision],
   );
   const cores = useMemo(
@@ -100,7 +100,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     ? selectedCompendiumCard(CARDS, state.card, state.fusionOnly)
     : null;
   const selectedCore = section === "cores" ? selectedCompendiumCore(CORE_COMPENDIUM, coreState.core) : null;
-  const normalized = deferredSearchQuery.trim().toLowerCase();
+
 
   const urlFor = useCallback((next: CompendiumState, path = "/compendium") => {
     const query = compendiumSearchParams(next).toString();
@@ -206,7 +206,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   const activeFilterCount = activeCardFilterCount(state) + (state.fusionOnly ? 1 : 0);
   const activeCoreFilterCount = (["set", "type", "bonus", "damage", "effects", "faction"] as const)
     .reduce((total, key) => total + coreState[key].length, 0);
-  const isCatalogue = section === "cards" || section === "cores";
+
   const activeCount = section === "cards" ? activeFilterCount : section === "cores" ? activeCoreFilterCount : 0;
   const density = section === "cores" ? coreState.density : state.density;
 

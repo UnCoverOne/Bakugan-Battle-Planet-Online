@@ -1,5 +1,5 @@
 import type { DeckRecord } from "./data";
-import { DECK_LIMIT, uniqueDeckName } from "./deck-transfer";
+import { DECK_LIMIT, uniqueDeckName } from "./deck-naming";
 
 /** Copy only once during onboarding, not when reading an existing account. */
 export function addDefaultDeckCopies(existing:DeckRecord[],templates:DeckRecord[],createId:()=>string=()=>crypto.randomUUID(),now=new Date().toISOString()):DeckRecord[]{

@@ -392,6 +392,7 @@ test("an incomplete Training match round-trips through the account preferences e
   local.updatedAt = 2;
   local.playerId = "training-player";
   local.match = {
+    matchSchema: 3,
     id: "training-series",
     version: 11,
     phase: "draw",
@@ -410,6 +411,7 @@ test("an incomplete Training match round-trips through the account preferences e
 
 test("a completed Training tombstone wins a preferences conflict and cannot be resurrected", () => {
   const activeTrainingMatch = {
+    matchSchema: 3,
     id: "training-series",
     version: 11,
     phase: "draw",

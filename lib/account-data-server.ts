@@ -12,7 +12,7 @@ import {
   type UserDataSyncRequest,
 } from "./user-data-entities";
 import { MAX_MATCH_RECORDS, type MatchResultRecord, type UserSnapshot } from "./persistence";
-import { EMPTY_ACHIEVEMENT_PROGRESS } from "./achievement-progress";
+import { EMPTY_ACHIEVEMENT_PROGRESS } from "./achievement-state";
 import { completedMatchKey, type MatchResultSnapshot } from "./match-result-navigation";
 import { mergeCompletedTrainingMatchIds } from "./persistence";
 import { ensureAdministrationSchema, type AccountDatabase } from "./account-server";

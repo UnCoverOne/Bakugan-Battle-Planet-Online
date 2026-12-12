@@ -1,4 +1,5 @@
 "use client";
+import {OriginalImage} from "../media/OriginalImage";
 
 import { LucideIcon } from "../design-system/LucideIcon";
 import Link from "next/link";
@@ -24,7 +25,7 @@ export function HomeScreen() {
   const {
     authUser, decks, profile, history, lifetimeStats, promptAccount, notify,
   } = useAppFields([
-    "resumeAccountMatch", "resumingMatchCode",
+
     "authUser", "decks", "profile", "history", "lifetimeStats", "promptAccount", "notify",
   ]);
 
@@ -79,7 +80,7 @@ export function HomeScreen() {
         <div className={styles.shade} aria-hidden="true" />
         <div className={styles.heroInner}>
           <div className={styles.artwork} aria-hidden="true">
-            <img
+            <OriginalImage
               src="/assets/home/Dragonoid%20Hero%20Art.webp"
               alt=""
               width={960}

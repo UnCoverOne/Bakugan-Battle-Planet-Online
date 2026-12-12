@@ -1,6 +1,6 @@
 "use client";
 
-import {useLayoutEffect,useRef,useState} from "react";
+import {useEffectEvent,useLayoutEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import type {MatchState} from "../../lib/game";
 import {manualTieBreakState} from "../../lib/manualTieBreak";
@@ -147,7 +147,7 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
     schedule(event,"targets",wait+T.acquire+T.targetHold+T.release,time=>drawBrackets(time,wait),clearTargets,0,wait);
   }
 
-  useLayoutEffect(()=>{
+  const advancePresentation=useEffectEvent(()=>{
     const progress=turnProgressSnapshot(match);
     const fresh=consumed.current!==transition;
     consumed.current=transition;
@@ -173,6 +173,8 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
     pulse(event);
     if(!blocked)announce(event);
     if(!targetBlocked)focus(event,candidateTargets(match,next.stepKey));
+  });
+  useLayoutEffect(()=>{return advancePresentation();
   },[match,transition,mode,viewer,root,blocked,targetBlocked,reduced]);
 
   useLayoutEffect(()=>()=>{for(const kind of Object.keys(R) as (keyof typeof R)[])cancel(kind);clearPulse();clearTargets();opacity.current=0;content.current=null;},[runtime]);

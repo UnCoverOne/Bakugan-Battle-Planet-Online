@@ -165,8 +165,8 @@ test("builder catalogue search indexes invalidate on updates and gallery uses fu
 });
 
 test("Lobby deck selection memoizes legality and refreshes after catalogue edits", () => {
-  const screen = source("components/routes/ManagedLobby.jsx");
-  const picker = source("components/routes/LobbyDeckPicker.jsx");
+  const screen = source("components/routes/ManagedLobby.tsx");
+  const picker = source("components/routes/LobbyDeckPicker.tsx");
   const rules = source("lib/lobby-preparation.ts");
   assert.match(screen, /catalogueRevision=\{catalogueRevision\}/);
   assert.match(picker, /const choices=useMemo\(/);

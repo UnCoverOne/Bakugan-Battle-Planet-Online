@@ -1,4 +1,5 @@
 "use client";
+import type {MatchState} from "../../lib/game";
 import {useConfirmation} from "../application/ConfirmationProvider";
 
 import { useRef, useState } from "react";
@@ -17,7 +18,7 @@ import { LobbyDeckArtwork, LobbyDeckDetails } from "./LobbyDeckPicker";
 import { LobbyWorkspace } from "./LobbyWorkspace";
 import styles from "./ManagedLobby.module.css";
 
-export function SeriesPreparation({inLobby=false,membershipId}={}) {
+export function SeriesPreparation({inLobby=false,membershipId}:{inLobby?:boolean;membershipId?:string}={}) {
   useMatchTransport(!inLobby);
   const { match, playerId, online } = useMatchSelector(state => ({
     match: state.match, playerId: state.playerId, online: state.online,
@@ -30,7 +31,7 @@ export function SeriesPreparation({inLobby=false,membershipId}={}) {
   );
 }
 
-function PreparationStage({ match, playerId, online, ranked, inLobby, membershipId }) {
+function PreparationStage({ match, playerId, online, ranked, inLobby, membershipId }:{match:MatchState;playerId:string;online:boolean;ranked:ReturnType<typeof rankedSeries>|null;inLobby:boolean;membershipId?:string}) {
   const confirmAction=useConfirmation();
   const { authUser } = useAppFields(["authUser"]);
   const session=useLobbySession(),{returnToLobby}=session;
@@ -52,13 +53,13 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
   const ready = Boolean(localPlayer?.ready);
   const host = roomOwnerId(match) === playerId;
 
-  const send = async (action, payload = {}) => {
+  const send = async (action:Parameters<typeof apiActionToCommand>[0], payload:Record<string,unknown> = {}) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setPending(true);
     setError("");
     try {
-      const sameStage = (state) => state?.id === match.id
+      const sameStage = (state:MatchState|null):state is MatchState => state?.id === match.id
         && state.phase === "lobby" && state.gameNumber === match.gameNumber
         && rankedSeries(state)?.stage === ranked?.stage;
       const generation=matchRuntimeGeneration();
@@ -73,16 +74,16 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
         if(inLobby&&next.phase!=="lobby"&&next.phase!=="result")router.replace("/play/match");
         return;
       }
-      const request = async (snapshot) => {
+      const request = async (snapshot:ReturnType<typeof readMatchStore>) => {
         const response = await fetch("/api/game", {
           method: "POST",
           headers: matchCommandHeaders(snapshot),
           signal: AbortSignal.timeout(12_000),
           body: JSON.stringify({
-            action, payload, code: match.code, playerId, expectedVersion: snapshot.match.version,
+            action, payload, code: match.code, playerId, expectedVersion: snapshot.match!.version,
           }),
         });
-        const result = await response.json();
+        const result = await response.json() as {state?:MatchState;error?:string};
         if(generation!==matchRuntimeGeneration())throw new Error("Game session changed.");
         const active = readMatchStore();
         if (result.state && active.match?.id === match.id && active.playerId === playerId) {
@@ -138,7 +139,7 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
           <LucideIcon name="arrow-left" size={16} /> Return to Lobby
         </button>}
       </header>
-      <LobbyWorkspace actions={action} systemOnly={!online}>
+      <LobbyWorkspace actions={action} training={!online}>
         <ul className={styles.seriesScore} aria-label="Series score">
           {match.players.map(player => (
             <li key={player.id}>
@@ -152,7 +153,7 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
             <legend>{ban ? "Opponent decks" : "Your decks"}</legend>
             {decks.map(deck => {
               const unavailable = eligible && !eligible.has(deck.id);
-              const reason = unavailable ? (mine.wonDeckIds.includes(deck.id) ? "Already won" : "Banned") : "";
+              const reason = unavailable ? (mine?.wonDeckIds.includes(deck.id) ? "Already won" : "Banned") : "";
               return (
                 <label className={styles.choice} key={deck.id}>
                   <LobbyDeckArtwork deck={deck} />

@@ -63,10 +63,11 @@ export function ProfileMenu({open,onClose,triggerRef,onLogout}:{
   useEffect(()=>{setFeedbackOpen(false);},[pathname,socialOpen]);
   useEffect(()=>{
     if(!open){setFeedbackLoading(false);setFeedbackError("");}
-    return()=>{loadGeneration.current++;};
+    const invalidate=()=>{loadGeneration.current++;};
+    return invalidate;
   },[open]);
   useEffect(()=>{
-    const dialog=dialogRef.current;
+    const dialog=dialogRef.current,trigger=triggerRef.current;
     if(!open||!dialog)return;
     const mobile=window.matchMedia("(max-width: 850px)");
     let previousOverflow:string|undefined;
@@ -105,7 +106,7 @@ export function ProfileMenu({open,onClose,triggerRef,onLogout}:{
       const shouldRestore=dialog.contains(document.activeElement)||document.activeElement===document.body;
       if(dialog.open)dialog.close();
       unlock();
-      if(shouldRestore&&triggerRef.current?.isConnected)triggerRef.current.focus();
+      if(shouldRestore&&trigger?.isConnected)trigger.focus();
     };
   },[open,onClose,triggerRef]);
 

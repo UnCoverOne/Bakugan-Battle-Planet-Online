@@ -17,7 +17,6 @@ import { readJsonResponse } from "../../lib/json-response";
 import { useAppFields } from "../application/AppProvider";
 import { EMPTY_INBOX, type MessageInbox } from "../../lib/social-messages";
 import { messageRequest } from "./message-client";
-export { SocialMenuButton, SocialDrawer, SocialAccountActions } from "./SocialMenu";
 
 const EMPTY_SNAPSHOT: SocialSnapshot = {
   friends: [],

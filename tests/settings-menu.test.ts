@@ -45,10 +45,10 @@ test("guest reset deletes only named keys and preserves account recovery",()=>{
 });
 test("global settings supersede page and match-only interfaces",async()=>{
   const [shell,menu,profile,game,client,store,runtime,log,provider]=await Promise.all([
-    read("components/application/AppShell.jsx"),read("components/application/SettingsMenu.tsx"),read("components/application/ProfileMenu.tsx"),
+    read("components/application/AppShell.tsx"),read("components/application/SettingsMenu.tsx"),read("components/application/ProfileMenu.tsx"),
     read("components/gameplay/GameMenuHud.tsx"),read("components/gameplay/GameplayClient.tsx"),
     read("components/gameplay/matchStore.ts"),read("components/routes/MatchRuntime.tsx"),
-    read("components/gameplay/MatchCommunicationLayer.tsx"),read("components/application/AppProvider.jsx"),
+    read("components/gameplay/MatchCommunicationLayer.tsx"),read("components/application/AppProvider.tsx"),
   ]);
   assert.match(shell,/<SettingsMenuProvider>/);
   assert.match(menu,/dialog\.showModal\(\)/);
@@ -67,7 +67,7 @@ test("global settings supersede page and match-only interfaces",async()=>{
   for(const file of ["components/routes/SettingsScreen.tsx","components/routes/SettingsScreen.module.css"])await assert.rejects(access(new URL("../"+file,import.meta.url)));
 });
 test("changed settings entry points parse as valid JSX or TSX",async()=>{
-  for(const path of ["components/application/SettingsMenu.tsx","components/application/SettingsAccount.tsx","components/application/SettingsMenuProvider.tsx","components/application/audio/AudioProvider.tsx","components/application/AppShell.jsx","components/application/ProfileMenu.tsx","components/application/SiteNavigation.jsx","components/gameplay/GameMenuHud.tsx","components/gameplay/GameplayClient.tsx","components/gameplay/MatchStateCoordinator.tsx","components/gameplay/MatchCommunicationLayer.tsx","components/gameplay/BakuCoreLayer.tsx","components/gameplay/AlternateWinPresentationLayer.tsx","components/application/AppProvider.jsx"]){
+  for(const path of ["components/application/SettingsMenu.tsx","components/application/SettingsAccount.tsx","components/application/SettingsMenuProvider.tsx","components/application/audio/AudioProvider.tsx","components/application/AppShell.tsx","components/application/ProfileMenu.tsx","components/application/SiteNavigation.tsx","components/gameplay/GameMenuHud.tsx","components/gameplay/GameplayClient.tsx","components/gameplay/MatchStateCoordinator.tsx","components/gameplay/MatchCommunicationLayer.tsx","components/gameplay/BakuCoreLayer.tsx","components/gameplay/AlternateWinPresentationLayer.tsx","components/application/AppProvider.tsx"]){
     const result=ts.transpileModule(await read(path),{fileName:path,reportDiagnostics:true,compilerOptions:{allowJs:true,jsx:ts.JsxEmit.Preserve,target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext}});
     assert.deepEqual((result.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>ts.flattenDiagnosticMessageText(d.messageText,"\n")),[],path);
   }

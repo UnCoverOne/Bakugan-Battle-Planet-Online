@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { SocialAccountSummary } from "../../lib/social";
 import { readJsonResponse } from "../../lib/json-response";
 import { ProfileAvatar } from "../profile/ProfileAvatar";
-import { SocialAccountActions } from "./SocialProvider";
+import { SocialAccountActions } from "./SocialActions";
 import styles from "./MatchResultSocial.module.css";
 
 export function MatchResultSocial({

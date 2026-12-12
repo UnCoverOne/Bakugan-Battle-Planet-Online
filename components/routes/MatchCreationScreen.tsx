@@ -1,4 +1,5 @@
 "use client";
+import {OriginalImage} from "../media/OriginalImage";
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -80,7 +81,7 @@ export function MatchCreationScreen() {
       <section className={styles.hero} aria-labelledby="match-mode-heading">
         <div className={styles.heroInner}>
           <div className={styles.artwork} aria-hidden="true">
-            <img src={selectedMode.art} alt="" width={1100} height={837} />
+            <OriginalImage src={selectedMode.art} alt="" width={1100} height={837} />
           </div>
           <div className={styles.controls}>
             <h1 id="match-mode-heading">Choose Your Mode</h1>
