@@ -544,6 +544,20 @@ function isFingerprintedAsset(pathname: string, searchParams?: URLSearchParams) 
 
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // Redirect legacy browser visits without interrupting existing API or WebSocket clients.
+    const incomingUrl = new URL(request.url);
+    if (
+      incomingUrl.hostname === "bakugan-battle-planet-online.uncover250.workers.dev"
+      && (request.method === "GET" || request.method === "HEAD")
+      && request.headers.get("upgrade")?.toLowerCase() !== "websocket"
+      && !incomingUrl.pathname.startsWith("/api/")
+      && incomingUrl.pathname !== "/api"
+    ) {
+      incomingUrl.protocol = "https:";
+      incomingUrl.host = "battleplanet.eu";
+      return Response.redirect(incomingUrl.toString(), 308);
+    }
+
     const sanitizedHeaders = new Headers(request.headers);
     stripInternalMatchHeaders(sanitizedHeaders);
     sanitizedHeaders.delete(FORWARDED_MATCH_URL_HEADER);
