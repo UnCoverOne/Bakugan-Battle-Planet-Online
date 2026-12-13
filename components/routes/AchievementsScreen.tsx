@@ -1,5 +1,8 @@
 "use client";
 
+import { OrderedList } from "../design-system/OrderedList";
+import { SkeletonRows } from "../design-system/Skeleton";
+
 import {useEffect,useMemo,useState} from "react";
 import {useAppFields} from "../application/AppProvider";
 import {AdminModal} from "./AdminModal";
@@ -58,7 +61,7 @@ export function AchievementsScreen({achievements,definitions,assignments,configu
     </nav>
     <AchievementToolbar state={state} onChange={update}/>
     {configuration!=="ready"&&<p className={styles.configurationNotice} role="status">{configuration==="loading"?"Loading configured achievements…":"Achievement configuration is unavailable. Showing bundled progress; rewards and showcase editing are unavailable until configuration loads."}</p>}
-    {configuration==="loading"?null:visible.length?<ul className={styles.list} aria-label="Achievements">
+    {configuration==="loading"?<SkeletonRows height={84}/>:visible.length?<OrderedList as="ul" className={styles.list} aria-label="Achievements">
       {visible.map(({achievement:a,reward})=><li key={a.id}>
         <button type="button" className={styles.entry} onClick={()=>setSelectedId(a.id)} aria-label={"View achievement: "+a.name}>
           <span className={styles.glyph} style={{color:ACHIEVEMENT_CATEGORY_DETAILS[a.category].color}}><AchievementCategoryIcon category={a.category} width={36} height={36}/></span>
@@ -72,7 +75,7 @@ export function AchievementsScreen({achievements,definitions,assignments,configu
           <LucideIcon name="chevron-right" className={styles.entryChevron} size={20}/>
         </button>
       </li>)}
-    </ul>:<div className={styles.empty}>
+    </OrderedList>:<div className={styles.empty}>
       <LucideIcon name="search" size={36}/><strong>No matching achievements</strong>
       <p>{state.q||state.status!=="all"?"Change your search or completion filter.":"There are no achievements in this category."}</p>
       {(state.q||state.status!=="all")&&<button type="button" className="bb-button" onClick={()=>update({q:"",status:"all"})}>Clear Filters</button>}

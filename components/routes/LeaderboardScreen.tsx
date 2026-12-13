@@ -1,6 +1,9 @@
 "use client";
+
+import { OrderedList } from "../design-system/OrderedList";
+import { SkeletonRows } from "../design-system/Skeleton";
+
 import {SystemState} from "../application/SystemState";
-import {LoadingScreen} from "../application/LoadingScreen";
 
 import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import { useEffect, useRef, useState } from "react";
@@ -108,7 +111,7 @@ export function LeaderboardScreen() {
     <section className={styles.standings} aria-label="Ranked standings" aria-busy={pending}>
       <table className={styles.table}>
         <thead><tr><th scope="col">#</th><th scope="col">Brawler</th><th scope="col" className={styles.rankColumn}>Rank</th><th scope="col" className={styles.number}>BP</th><th scope="col" className={styles.record}>W–L</th><th scope="col" className={styles.rate}>Win %</th></tr></thead>
-        <tbody>
+        <OrderedList as="tbody">
           {!pending && !error && data?.entries.map(entry => {
             const own = entry.userId === data.viewerUserId;
             return <tr key={entry.userId} ref={own ? viewerRow : undefined} tabIndex={own ? -1 : undefined} data-viewer={own || undefined}>
@@ -128,9 +131,9 @@ export function LeaderboardScreen() {
               <td className={styles.rate}>{entry.winRate}%</td>
             </tr>;
           })}
-        </tbody>
+        </OrderedList>
       </table>
-      {pending ? <LoadingScreen variant="section" label="Loading standings…"/> : error ? <SystemState variant="section" tone="error" title="Standings unavailable" description={error} actions={<button className="bb-button bb-button--primary" type="button" onClick={()=>setRetry(value=>value+1)}>Retry</button>}/> : !data?.entries.length ? <SystemState variant="section" tone="empty" icon="trophy" title={search?"No matching Brawlers":"No ranked Brawlers yet"}/> : null}
+      {pending ? <div role="status" aria-label="Loading standings…"><SkeletonRows height={57} count={8}/></div> : error ? <SystemState variant="section" tone="error" title="Standings unavailable" description={error} actions={<button className="bb-button bb-button--primary" type="button" onClick={()=>setRetry(value=>value+1)}>Retry</button>}/> : !data?.entries.length ? <SystemState variant="section" tone="empty" icon="trophy" title={search?"No matching Brawlers":"No ranked Brawlers yet"}/> : null}
       {!pending && !error && !!data?.total && <footer className={styles.footer}>
         <span>{((currentPage - 1) * PAGE_SIZE + 1).toLocaleString("en-GB")}–{Math.min(currentPage * PAGE_SIZE, data.total).toLocaleString("en-GB")} of {data.total.toLocaleString("en-GB")}</span>
         <nav aria-label="Leaderboard pages">

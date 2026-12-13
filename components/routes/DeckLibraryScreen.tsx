@@ -1,5 +1,7 @@
 "use client";
 
+import { OrderedList } from "../design-system/OrderedList";
+
 import { builderScope, clearBuilderDraft } from "../../lib/builder-session";
 
 import Link from "next/link";
@@ -162,7 +164,7 @@ export function DeckLibraryScreen() {
           action={<button type="button" onClick={create}>Create a deck</button>} />
         : visible.length === 0 ? <DeckLibraryEmpty title="No decks match" message="Try another search or remove some filters."
           action={<button type="button" onClick={() => {setDeckQuery("");setFaction("All");setFormatFilter("all");setLegality("All");}}>Clear all filters</button>} />
-        : <div className={`${library.grid} ${view === "list" ? library.gridList : ""}`}>
+        : <OrderedList className={`${library.grid} ${view === "list" ? library.gridList : ""}`}>
           {visible.map((deck: DeckRecord) => <DeckTile
             key={deck.id} deck={deck} legalFormats={compatibility.get(deck.id) ?? []}
             showcased={deck.visibility === "Public" && (profile.showcaseDeckIds ?? []).includes(deck.id)}
@@ -170,7 +172,7 @@ export function DeckLibraryScreen() {
             onDuplicate={() => duplicate(deck)} onDelete={() => remove(deck)}
             onToggleShowcase={() => toggleDeckShowcase(deck)} />
           )}
-        </div>}
+        </OrderedList>}
       </div>
     </div>
   );

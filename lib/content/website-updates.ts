@@ -13,6 +13,34 @@ export type WebsitePatch = {
 
 export const WEBSITE_PATCHES: readonly WebsitePatch[] = [
   {
+    version: "1.0.1",
+    title: "Smoother browsing and battles",
+    summary: "Cards keep their place while artwork loads. Follow changes to priority, B-Power and damage more easily during a match.",
+    status: "Published",
+    publishedAt: "2026-12-13",
+    sections: [
+      {
+        title: "Browsing and loading",
+        items: [
+          "Compendium, Collection and Deck Builder tiles appear in reading order. Placeholders reserve space for artwork that is still loading.",
+          "Deck galleries, achievements, match records and standings now use the same reveal pattern.",
+          "Menus and panels open more smoothly. Reduced Motion keeps loading placeholders static and skips list animations.",
+        ],
+      },
+      {
+        title: "Gameplay",
+        items: [
+          "Hand cards shift into place as you draw and play. Fusion, BakuCore transfers and deck shuffles have new animations.",
+          "Priority changes, counters and Brawl Preview updates are easier to spot. Rolls and phase announcements resolve more quickly on screen.",
+        ],
+      },
+      {
+        title: "Account access",
+        items: ["Password resets now use a code sent to your account email."],
+      },
+    ],
+  },
+  {
     version: "1.0.0",
     title: "Battle Planet Online redesigned",
     summary: "Jump back into a match from Home, build decks on your phone and follow every roll, target and Flip on the redesigned battlefield.",

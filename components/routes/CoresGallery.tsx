@@ -1,5 +1,8 @@
 "use client";
 
+import { OrderedList } from "../design-system/OrderedList";
+import { ArtworkFrame } from "../design-system/Skeleton";
+
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Core } from "../../lib/game";
 import type { CoreCompendiumDensity } from "../../lib/compendium";
@@ -86,9 +89,9 @@ function CoreTile({ core, selectedSets, compact, selected, onSelect, renderContr
   const tile = <button type="button" className={styles.tile} aria-pressed={selected}
     aria-label={`Inspect ${core.type}, ${setName} #${displayedCore.number}${effects.length ? ", " + effects.map((effect) => effect.label).join("; ") : ""}`}
     onClick={(event) => onSelect(core, event.currentTarget)}>
-    <span className={styles.artwork} data-core-preview>
+    <ArtworkFrame source={displayedCore.art} className={styles.artwork} data-core-preview>
       <BakuCoreArt core={displayedCore} alt="" />
-    </span>
+    </ArtworkFrame>
     {!compact && <span className={styles.details} data-core-details data-collection-details={collection || undefined}>
       <strong className={styles.name} title={core.type}>{core.type}</strong>
       {!collection && <span className={styles.metadata} data-core-meta>
@@ -105,11 +108,11 @@ function CoreTile({ core, selectedSets, compact, selected, onSelect, renderContr
 /** BakuCore-specific gallery with the same frameless density modes as Cards. */
 export function CoresGallery({ cores, selectedSets, density, selectedId, onSelect, renderControls, resolveCore, collection = false }: CoresGalleryProps) {
   const compact = density === "compact";
-  return <div className={`${styles.gallery} ${compact ? styles.compact : ""}`}
+  return <OrderedList className={`${styles.gallery} ${compact ? styles.compact : ""}`}
     data-ui="core-grid" data-cores-gallery data-cores-view={compact ? "compact" : "detailed"}
     aria-label={compact ? "Compact BakuCore previews" : "Detailed BakuCore previews"}>
     {cores.map((core) => <CoreTile key={core.id} core={core} selectedSets={selectedSets} compact={compact}
       selected={selectedId === core.id} onSelect={onSelect}
       renderControls={renderControls} resolveCore={resolveCore} collection={collection} />)}
-  </div>;
+  </OrderedList>;
 }

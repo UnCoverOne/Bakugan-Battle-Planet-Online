@@ -1,5 +1,8 @@
 "use client";
 
+import { OrderedList } from "../design-system/OrderedList";
+import { ArtworkFrame } from "../design-system/Skeleton";
+
 import type { GameCard } from "../../lib/game";
 import type { ReactNode } from "react";
 import type { CompendiumDensity } from "../../lib/compendium";
@@ -25,7 +28,7 @@ type CardsGalleryProps = {
 export function CardsGallery({ cards, density, selectedId, onSelect, renderControls, resolveCard, collection = false }: CardsGalleryProps) {
   const compact = density === "compact";
 
-  return <div data-ui="card-grid" data-cards-gallery data-cards-view={compact ? "compact" : "detailed"}
+  return <OrderedList data-ui="card-grid" data-cards-gallery data-cards-view={compact ? "compact" : "detailed"}
     className={`${styles.gallery} ${compact ? styles.compact : ""}`}
     aria-label={compact ? "Compact card previews" : "Detailed card previews"}>
     {cards.map(card => {
@@ -39,9 +42,9 @@ export function CardsGallery({ cards, density, selectedId, onSelect, renderContr
         aria-label={`Inspect ${displayed.displayName}, ${factions.join(" / ")}, ${displayed.type}, ${setName}${rolling ? `, Roll Accuracy ${rolling.rollAccuracy}%, Double Core Chance ${rolling.doubleCoreChance}%` : ""}`}
         aria-pressed={selectedId === displayed.catalogId}
         onClick={event => onSelect(displayed, event.currentTarget)}>
-        <span className={styles.artwork} data-card-preview>
+        <ArtworkFrame source={displayed.art} className={styles.artwork} data-card-preview>
           <ResponsiveCardImage card={displayed} presentation="tile" alt="" />
-        </span>
+        </ArtworkFrame>
         {!compact && <span className={styles.details} data-card-details data-collection-details={collection || undefined}>
           <strong className={styles.name} data-card-name title={displayed.displayName}>{displayed.displayName}</strong>
           {!collection && <span className={`${styles.metadata} ${rolling ? styles.metadataWithRolling : ""}`} data-card-meta>
@@ -63,5 +66,5 @@ export function CardsGallery({ cards, density, selectedId, onSelect, renderContr
       </button>;
       return renderControls ? <div key={card.catalogId} className={styles.entry} data-collection-entry={collection || undefined}>{tile}{renderControls(displayed)}</div> : tile;
     })}
-  </div>;
+  </OrderedList>;
 }

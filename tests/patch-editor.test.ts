@@ -11,6 +11,7 @@ import {
   listManagedPatches,
 } from "../lib/patch-notes-server";
 import { WEBSITE_PATCHES } from "../lib/content/website-updates";
+import { APPLICATION_VERSION } from "../lib/content/versions";
 
 const original = defaultAsManaged(WEBSITE_PATCHES.find((p) => p.version === "1.0.0")!);
 test("imported images survive renames and reordering, but never return after removal", () => {
@@ -66,7 +67,9 @@ test("draft isolation, optimistic revisions, archive and restoration use real SQ
   const save = (value: typeof original) => saveManagedPatch(db, value, "admin", value.revision);
   const draft = await save({ ...original, title: "Private", status: "draft" });
   assert.equal((await live())?.title, original.title);
-  assert.equal((await listManagedPatches(db))[0].title, "Private");
+  const managed = await listManagedPatches(db);
+  assert.equal(managed[0].version, APPLICATION_VERSION);
+  assert.equal(managed.find((patch) => patch.version === original.version)?.title, "Private");
   const revised = await save({ ...draft, title: "Revised" });
   assert.equal((await live())?.title, original.title);
   await assert.rejects(save(draft), /changed elsewhere/);

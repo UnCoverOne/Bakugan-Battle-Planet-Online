@@ -71,9 +71,9 @@
 .moreMenu button{width:100%;min-height:39px;padding:0 10px;text-align:left;border:0;background:transparent;color:var(--bb-text);font:500 12px var(--bb-font-interface);cursor:pointer}
 .moreMenu button:hover{background:var(--bb-panel-hover)}
 .moreMenu .danger{color:#ffb3b9}
-.placeholderHero{height:48px;background:var(--bb-panel);margin-bottom:18px}
-.placeholderToolbar{height:44px;background:var(--bb-nav);margin-bottom:15px}
-.placeholderCard{height:205px;border:1px solid var(--bb-border);background:var(--bb-nav);opacity:.6}
+.placeholderHero{height:48px;margin-bottom:18px}
+.placeholderToolbar{height:44px;margin-bottom:15px}
+.placeholderCard{height:205px;border:1px solid var(--bb-border)}
 @media(max-width:1050px){.grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){
  .route{padding:12px 0 48px}

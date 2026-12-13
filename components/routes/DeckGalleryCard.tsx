@@ -1,5 +1,7 @@
 "use client";
 
+import { ArtworkFrame } from "../design-system/Skeleton";
+
 import { LucideIcon } from "../design-system/LucideIcon";
 import Link from "next/link";
 import { OriginalImage } from "../media/OriginalImage";
@@ -14,9 +16,9 @@ import styles from "./DeckGalleryCard.module.css";
 
 /** Approved artwork window: x 6%, y 15%, width 88% of scan width, 4:3. */
 export function CharacterPortrait({ src, name }: { src: string; name: string }) {
-  return <span className={styles.portrait} role="img" aria-label={name}>
+  return <ArtworkFrame source={src} className={styles.portrait} role="img" aria-label={name}>
     <OriginalImage src={src} alt="" loading="lazy" decoding="async" />
-  </span>;
+  </ArtworkFrame>;
 }
 
 export function DeckPreview({ deck }: { deck: Pick<DeckRecord, "name" | "bakuganIds" | "cardIds" | "leadCardId" | "printingPreferences"> }) {
@@ -33,11 +35,11 @@ export function DeckPreview({ deck }: { deck: Pick<DeckRecord, "name" | "bakugan
             : <span className={styles.emptyPortrait} key={index} aria-label="Empty Bakugan slot">?</span>;
         })}
       </div>
-      <div className={styles.featuredCard}>
+      <ArtworkFrame source={featured?.art ?? ""} className={styles.featuredCard}>
         {featured
           ? <CardArt src={cardArtSource(featured, "full")} cardType={featured.type} presentation="readable" alt={`Featured card: ${featured.displayName}`} loading="lazy" decoding="async" />
           : <span className={styles.emptyCard}>No featured card</span>}
-      </div>
+      </ArtworkFrame>
     </div>
   </div>;
 }

@@ -1,4 +1,7 @@
 "use client";
+
+import { OrderedList } from "../design-system/OrderedList";
+
 import type {DeckRecord} from "../../lib/data";
 type Preview=ReturnType<typeof import("../../lib/lobby-preparation").deckPreview>;
 export type DisplayDeck=(DeckRecord|Preview)&Partial<Pick<Preview,"leadCardId"|"setName">>&{cardIds?:string[]};
@@ -109,14 +112,14 @@ export function LobbyDeckPicker({decks,catalogueRevision,committed,configuration
         </div>
       </div>
       <div className={styles.galleryScroll}>
-        {visible.length?<div className={styles.gallery}>
+        {visible.length?<OrderedList className={styles.gallery}>
           {visible.map(choice=><button type="button" key={choice.deck.id} className={styles.choice} aria-pressed={choice.selected}
             disabled={busy||stale||(!choice.selected&&Boolean(choice.problem||choice.full))}
             onClick={()=>choose(choice)} aria-label={`${choice.deck.name}${choice.problem?`, ${choice.problem}`:""}`}>
             <LobbyDeckArtwork deck={choice.deck}/><LobbyDeckDetails deck={choice.deck} problem={choice.problem}/>
             <span className={styles.choiceCheck}>{choice.selected&&<LucideIcon name="check" size={20}/>}</span>
           </button>)}
-        </div>:<div className={styles.emptyGallery}><strong>{choices.some(c=>!c.problem)?"No matching decks":"No compatible decks"}</strong>
+        </OrderedList>:<div className={styles.emptyGallery}><strong>{choices.some(c=>!c.problem)?"No matching decks":"No compatible decks"}</strong>
           <p>{choices.some(c=>!c.problem)?"Try changing your search or filters.":"Create or update a deck for this lobby’s format and meta."}</p>
           <Link href="/decks">My Decks</Link>
         </div>}

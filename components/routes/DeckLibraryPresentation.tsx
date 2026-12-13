@@ -1,4 +1,7 @@
 "use client";
+
+import { Skeleton } from "../design-system/Skeleton";
+
 import {SystemState} from "../application/SystemState";
 
 import { LucideIcon } from "../design-system/LucideIcon";
@@ -25,9 +28,9 @@ export function DeckLibraryHeader({ section, action }: { section: "mine" | "publ
 export function DeckLibrarySkeleton() {
   return <div className={library.route} aria-busy="true" aria-label="Loading deck library">
     <div className={library.shell}>
-      <div className={library.placeholderHero} />
-      <div className={library.placeholderToolbar} />
-      <div className={library.grid}>{Array.from({ length: 4 }, (_, i) => <div className={library.placeholderCard} key={i}/>)}</div>
+      <Skeleton className={library.placeholderHero} />
+      <Skeleton className={library.placeholderToolbar} />
+      <div className={library.grid}>{Array.from({ length: 4 }, (_, i) => <Skeleton className={library.placeholderCard} key={i}/>)}</div>
     </div>
   </div>;
 }

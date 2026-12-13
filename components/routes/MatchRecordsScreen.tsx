@@ -1,4 +1,8 @@
 "use client";
+
+import { OrderedList } from "../design-system/OrderedList";
+import { SkeletonRows } from "../design-system/Skeleton";
+
 import {LoadingScreen} from "../application/LoadingScreen";
 
 import Link from "next/link";
@@ -56,7 +60,7 @@ export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:strin
     </nav>
     {archiveStatus==="unavailable"&&<p role="status" className={styles.notice}>Account history is unavailable. Showing the last available records.</p>}
     {archiveStatus==="loading"&&<p role="status" className={styles.notice}>Synchronising match records…</p>}
-    {visible.length?<ul className={styles.list} aria-label="Match records">
+    {visible.length?<OrderedList as="ul" className={styles.list} aria-label="Match records">
       {visible.map(record=>{
         const status=replayAvailability(record,serverIds,localIds);
         return <li key={record.id} className={styles.record} data-tone={recordTone(record.result)}>
@@ -70,7 +74,7 @@ export function MatchRecordsScreen({recordId="",playback=false}:{recordId?:strin
             :<span className={styles.replayShortcut} data-status={status} title={availabilityLabel(status)} aria-label={availabilityLabel(status)}><LucideIcon name={replayIcons[status]} size={20}/></span>}
         </li>;
       })}
-    </ul>:archiveStatus==="loading"?null:<div className={styles.empty}>
+    </OrderedList>:archiveStatus==="loading"?<SkeletonRows height={64}/>:<div className={styles.empty}>
       <LucideIcon name="history" size={36}/>
       <strong>{records.length?"No records in this mode":archiveStatus==="unavailable"?"Match records unavailable":"No match records yet"}</strong>
       <p>{records.length?"Select another match mode.":archiveStatus==="unavailable"?"Reconnect to synchronise your account history.":"Complete a match to create a record."}</p>

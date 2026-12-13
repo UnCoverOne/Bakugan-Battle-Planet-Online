@@ -1,4 +1,8 @@
 "use client";
+
+import { OrderedList } from "../design-system/OrderedList";
+import { ArtworkFrame } from "../design-system/Skeleton";
+
 import {SystemState} from "../application/SystemState";
 
 import { LucideIcon } from "../design-system/LucideIcon";
@@ -358,16 +362,16 @@ export function DeckDetailPresentation({ deck, publicView = false, notify, prima
                 if (!entries.length) return null;
                 return <section key={type}>
                   <div className={styles.subHead}><h3>{type} Cards</h3><span>{count}</span></div>
-                  <div className={styles.gallery}>
+                  <OrderedList className={styles.gallery}>
                     {entries.map(({ card, count: quantity }) => <div className={styles.galleryItem} key={card.catalogId}>
                       <button type="button" className={cardTileStyles.tile}
                         aria-label={"Inspect " + card.displayName + ", " + String(quantity) + " copies"}
                         onClick={event => inspectCard(card, event.currentTarget)}>
-                        <span className={cardTileStyles.artwork}><ResponsiveCardImage card={card} presentation="tile" alt={card.displayName} /></span>
+                        <ArtworkFrame source={card.art} className={cardTileStyles.artwork}><ResponsiveCardImage card={card} presentation="tile" alt={card.displayName} /></ArtworkFrame>
                       </button>
                       <div className={styles.quantity} aria-label={String(quantity) + " copies"}>×{quantity}</div>
                     </div>)}
-                  </div>
+                  </OrderedList>
                 </section>;
               })}
               {!cards.length && <p className={styles.empty}>No Main Deck cards have been selected.</p>}

@@ -1,5 +1,7 @@
 "use client";
 
+import { OrderedList } from "../design-system/OrderedList";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -144,14 +146,14 @@ export function PublicDeckLibraryScreen() {
     <div className={library.libraryMeta}>
       <p className={library.count}>{allPublic.length} public decks{visible.length !== allPublic.length ? ` · ${visible.length} shown` : ""}</p>
     </div>
-    {visible.length ? <div className={`${library.grid} ${view === "list" ? library.gridList : ""}`}>
+    {visible.length ? <OrderedList className={`${library.grid} ${view === "list" ? library.gridList : ""}`}>
       {visible.map((deck) => <PublicDeckTile key={deck.id} deck={deck}
         legalFormats={compatibility.get(deck.id) ?? []}
         favorite={catalogue.favorites[deck.id] ?? { favoriteCount: 0, viewerHasFavorited: false }}
         favoriteAvailable={catalogue.status === "online"} favoritePending={pendingFavoriteIds.has(deck.id)}
         onFavorite={() => void toggleFavorite(deck)}
         onCopy={() => copyDeck(deck)} />)}
-    </div> : <DeckLibraryEmpty title="No public decks found" message="Try another search or clear your filters."
+    </OrderedList> : <DeckLibraryEmpty title="No public decks found" message="Try another search or clear your filters."
       action={<button type="button" onClick={() => { setQuery("");setFaction("All");setLegality("All");setFormatFilter("all");setFavoritesOnly(false); }}>Clear filters</button>} />}
   </div></div>;
 }
