@@ -75,9 +75,9 @@ test("threshold distinguishes click, touch and drag; geometry uses actual fitted
   assert.equal(handDropTargetAt(targets,{x:385,y:200},board),null);
   assert.equal(handDropTargetAt(targets,{x:-1,y:200},board),null);
 });
-test("drag is live-only and delegates to established handlers rather than a new engine command",()=>{
+test("interactive drag delegates to established handlers rather than a new engine command",()=>{
   const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
-  const layer=read("CardDragInteractionLayer.tsx"),client=read("GameplayClient.tsx"),hand=read("CardHandLayer.tsx");
+  const layer=read("CardDragInteractionLayer.tsx"),client=read("MatchControls.tsx"),hand=read("CardHandLayer.tsx");
   assert.match(hand,/dragEnabled = false/);
   assert.match(client,/await playHandCard\(identity.cardId,\{\}\)/);
   assert.match(client,/await discardSelectedCards\(\[identity.cardId\]\)/);

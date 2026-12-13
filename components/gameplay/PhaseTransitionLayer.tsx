@@ -57,8 +57,8 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
       panel.current.style.left=(center-left)+"px";
       // On portrait the opponent identity and utility buttons form another
       // persistent row directly below progression. Keep that row readable.
-      const screen=root?.querySelector('[data-presentation-mode="live"]')?.getBoundingClientRect();
-      const anchor=mode==="live"&&window.matchMedia("(max-width:760px) and (orientation:portrait)").matches
+      const screen=root?.querySelector('[data-presentation-mode]')?.getBoundingClientRect();
+      const anchor=root?.querySelector("[data-persistent-gameplay-hud]")&&window.matchMedia("(max-width:760px) and (orientation:portrait)").matches
         ?Math.max(rect.bottom,screen?.top??0):rect.bottom;
       panel.current.style.top=(anchor+6-top)+"px";
     }
@@ -124,7 +124,7 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
       const elements=Array.from(root.querySelectorAll(target.selector));
       const element=target.bakuganId?elements.find(node=>node.getAttribute("data-bakugan-id")===target.bakuganId):elements[0];
       if(!element||!element.isConnected||element.closest("[data-animation-owned=true]")||element.querySelector("[data-animation-owned=true]"))continue;
-      if(mode==="live"&&target.key==="player:deck"&&currentMatch?.phase==="draw"&&element.getAttribute("data-draw-available")!=="true")continue;
+      if(root.querySelector("[data-persistent-gameplay-hud]")&&target.key==="player:deck"&&currentMatch?.phase==="draw"&&element.getAttribute("data-draw-available")!=="true")continue;
       const rect=element.getBoundingClientRect();
       if(rect.width<=0||rect.height<=0||rect.bottom<=0||rect.top>=window.innerHeight)continue;
       // Use the actual, current on-screen bounding box, including board transforms.

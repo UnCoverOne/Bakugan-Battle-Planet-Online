@@ -71,6 +71,17 @@ test("testing uses the regular match HUD, logical countdown and native Draw acti
  await expect(hud.locator('[data-action="draw-card"]')).toBeVisible();
  await hud.locator('[data-action="draw-card"]').click();
  await expect(session).toHaveAttribute("data-test-phase","energize",{timeout:45000});
+ const card=workspace.locator('[data-zone-owner="player"] [data-hand-drag-source=true]').last();
+ await expect(card).toBeVisible();
+ if(!test.info().project.use.hasTouch){
+   const face=card.locator("[data-hand-card-surface]");
+   const initial=await face.evaluate(el=>getComputedStyle(el).transform);
+   await card.hover();
+   await expect.poll(()=>face.evaluate(el=>getComputedStyle(el).transform)).not.toBe(initial);
+   await expect(workspace.locator('[data-card-preview-visible=true]')).toBeVisible();
+ }
+ await card.dragTo(workspace.locator('[data-zone-kind="energy"][data-zone-owner="player"]'));
+ await expect(session).toHaveAttribute("data-test-node","3");
  expect(forbidden).toEqual([]);
 });
 

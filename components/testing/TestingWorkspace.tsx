@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from "react";
+import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import {TestActionPanel} from "./TestActionPanel";
 import {DraftPresetPanel} from "./DraftPresetPanel";
 import {testDraftRuntime} from "../../lib/testing/draft-input";
@@ -13,7 +13,6 @@ import {TestDiagnosticsPanel} from "./TestDiagnosticsPanel";
 import {hitTestBreakpoint,REJECTION_LIMIT,TestCommandRejected,type TestRejection} from "../../lib/testing/diagnostics";
 import type {TraceBoundary} from "../../lib/engine/execution-trace";
 import {TestTimelinePanel} from "./TestTimelinePanel";
-import {testActions} from "./testActions";
 import {historyChildren,type TestActor,type TestHistory} from "../../lib/testing/history";
 import type {TestIntent,TestRuntimeView} from "../../lib/testing/timeline";
 import type {GameCommand} from "../../lib/engine/types";
@@ -275,11 +274,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   const children=view?historyChildren(view.history):[],parent=view?.history.nodes[view.history.cursor-1]?.parent??0;
   const visiblePlayer=view?.frame.match.players[viewer==="test-a"?0:1]?.id??viewer;
   const isDraft=Boolean(opening?.recipe.drafts);
-  const actionList=useMemo(()=>view&&!locked?testActions(structuredClone(view.frame.match),viewer,view.frame.clock):[],[view,locked,viewer]);
-  const boardDraw=actionList.find(a=>a.command.type==="DRAW_TURN_CARD"),boardFlip=actionList.find(a=>a.command.type==="REVEAL_DAMAGE_FLIP");
-  const isTieFlip=boardFlip?.label==="Flip tie-break card";
   const executeBoard=async(actor:TestActor,command:GameCommand)=>{if(!locked)await operate({type:"command",actor,command});};
-  const chooseHand=(id:string)=>{if(!locked)setSelectedCard(current=>current===id?"":id);};
   return <section className={styles.workspace} data-setup-open={setup||undefined} data-execution-open={Boolean(panel)||undefined} data-diagnostics-open={panel==="diagnostics"||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
     <header className={styles.header}>
       <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing" onClick={async e=>{if(!dirty)return;e.preventDefault();if(await confirmAction({title:"Leave setup?",consequence:"Unapplied setup changes will be lost.",confirmLabel:"Leave"}))window.location.assign(back);}}><LucideIcon name="arrow-left"/></Link>
@@ -291,7 +286,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       <details className={styles.more}><summary className={styles.iconButton} aria-label="Test actions" title="Test actions"><LucideIcon name="ellipsis"/></summary><div><button type="button" disabled={busy||operating||!opening?.recipe.scenario||dirty} onClick={()=>save(Date.now(),true)}>Save a copy</button><button type="button" disabled={busy||operating||!opening} onClick={()=>void restart()}>New test</button><button type="button" disabled={locked||!view||["lobby","result"].includes(view.frame.match.phase)} onClick={async()=>{if(await confirmAction({title:"Resolve deadline?",consequence:"Advance the logical clock and apply the engine’s normal timeout behavior, including automatic decisions and timeout penalties.",confirmLabel:"Resolve deadline"}))submit("system",{type:"RESOLVE_DEADLINE"});}}>Resolve deadline</button><button type="button" disabled={busy||operating} onClick={()=>void discard()}>Discard test</button></div></details>
     </header>
     <div className={styles.board} ref={setPortalRoot} aria-busy={busy||operating} style={presentation.width?{"--test-board-width":presentation.width+"px"} as CSSProperties:undefined} data-test-session={opening?.recipe.sessionId} data-test-fingerprint={view?.frame.fingerprint} data-test-perspective={viewer} data-test-node={view?.history.cursor} data-test-phase={view?.frame.match.phase}>
-      {opening&&view&&portalRoot&&<ReplayBattlefield match={view.frame.match} playerId={visiblePlayer} playbackRate={rate} observedAt={view.frame.clock} paused={presentation.paused} presentationEpoch={epoch} portalRoot={portalRoot} snapshotLabel="Test" containerLayout authoredCheckpoint={Boolean(opening.recipe.scenario||opening.recipe.drafts)} onBlockingChange={setBlocking} diagnostics={{observe:recording.observe,cancelRequest:cancelPresentation,layoutWidth:presentation.width,reduced:presentation.reduced}} testInput={{locked,actor:viewer,onCommand:command=>executeBoard(viewer,command),onOpenActions:()=>togglePanel("actions"),onOpenTimeline:()=>togglePanel("timeline"),onSelectedCardChange:setSelectedCard,onDraw:boardDraw?()=>executeBoard(viewer,boardDraw.command):undefined,onFlipDamage:boardFlip&&!isTieFlip?()=>void executeBoard(viewer,boardFlip.command):undefined,onFlipTieBreak:boardFlip&&isTieFlip?()=>void executeBoard(viewer,boardFlip.command):undefined,onTapEnergy:actionList.some(a=>a.command.type==="TAP_ENERGY_CARD")?cardId=>executeBoard(viewer,{type:"TAP_ENERGY_CARD",cardId}):undefined,onHandSelect:chooseHand,selectedCardId:selectedCard,events:view.frame.eventsBySeat?.[visiblePlayer]}}/>}
+      {opening&&view&&portalRoot&&<ReplayBattlefield match={view.frame.match} playerId={visiblePlayer} playbackRate={rate} observedAt={view.frame.clock} paused={presentation.paused} presentationEpoch={epoch} portalRoot={portalRoot} snapshotLabel="Test" containerLayout authoredCheckpoint={Boolean(opening.recipe.scenario||opening.recipe.drafts)} onBlockingChange={setBlocking} diagnostics={{observe:recording.observe,cancelRequest:cancelPresentation,layoutWidth:presentation.width,reduced:presentation.reduced}} testInput={{locked,onCommand:command=>executeBoard(viewer,command),onOpenActions:()=>togglePanel("actions"),onOpenTimeline:()=>togglePanel("timeline"),onSelectedCardChange:setSelectedCard,selectedCardId:selectedCard,events:view.frame.eventsBySeat?.[visiblePlayer]}}/>}
       {busy&&!opening&&<div className={styles.state}><LoadingScreen variant="section" label="Preparing test session…"/></div>}
       {!busy&&error&&<div className={styles.state}><SystemState variant="section" tone="error" title="Test unavailable" description={error} actions={<>{launch&&<button type="button" className="bb-button" onClick={retry}>Retry</button>}<button type="button" className="bb-button bb-button--primary" onClick={()=>void restart()}>New test</button></>}/></div>}
     </div>

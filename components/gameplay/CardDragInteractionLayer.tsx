@@ -5,7 +5,7 @@ import {createPortal} from "react-dom";
 import type {GameCard,MatchState} from "../../lib/game";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {ResponsiveCardImage} from "./ResponsiveCardImage";
-import {readMatchStore,matchRuntimeGeneration} from "./matchStore";
+import type {InteractionSource} from "./interactionSource";
 import {MATRIX_VIEW_WIDTH,MATRIX_VIEW_HEIGHT} from "./hideMatrixGeometry";
 import {
   dragThresholdReached,fitDropRect,handDragIdentity,handDragIdentityIsCurrent,handDropActions,handDropTargetAt,sameHandDropAction,
@@ -29,6 +29,7 @@ type DragView={
   hovered:HandDropAction|null;
 };
 type Props={
+  source:InteractionSource;
   match:MatchState|null;playerId?:string;enabled:boolean;
   onActiveChange:(active:boolean)=>void;onError:(message:string)=>void;
   onDrop:(identity:HandDragIdentity,action:HandDropAction,generation:number)=>Promise<void>;
@@ -101,9 +102,9 @@ export function CardDragInteractionLayer(props:Props){
       }});
     };
     const valid=(current:Gesture)=>{
-      const state=readMatchStore();
+      const state=latest.current.source.read();
       if(!latest.current.enabled||state.route!=="match"||!current.source.isConnected||!current.face.isConnected||
-        current.generation!==matchRuntimeGeneration()||!handDragIdentityIsCurrent(current.identity,state.match,state.playerId)||visibleModal())return false;
+        current.generation!==latest.current.source.generation()||!handDragIdentityIsCurrent(current.identity,state.match,state.playerId)||visibleModal())return false;
       const available=handDropActions(state.match,state.playerId,current.identity.cardId);
       return current.actions.every(action=>available.some(candidate=>sameHandDropAction(action,candidate)));
     };
@@ -150,7 +151,7 @@ export function CardDragInteractionLayer(props:Props){
       if(!(event.target instanceof Element))return;
       const source=event.target.closest<HTMLElement>(HAND_SOURCE_SELECTOR);
       if(!source)return;
-      const state=readMatchStore(),cardId=source.dataset.cardId??"";
+      const state=latest.current.source.read(),cardId=source.dataset.cardId??"";
       if(state.route!=="match")return;
       const identity=handDragIdentity(state.match,state.playerId,cardId);
       const actions=handDropActions(state.match,state.playerId,cardId);
@@ -161,7 +162,7 @@ export function CardDragInteractionLayer(props:Props){
       const rect=rectOf(face),width=face.offsetWidth,height=face.offsetHeight;
       if(!width||!height)return;
       const start={x:event.clientX,y:event.clientY};
-      gesture.current={pointerId:event.pointerId,pointerType:event.pointerType,identity,generation:matchRuntimeGeneration(),
+      gesture.current={pointerId:event.pointerId,pointerType:event.pointerType,identity,generation:latest.current.source.generation(),
         source,face,card,actions,start,point:start,width,height,started:false,
         offset:{x:Math.max(-width/2,Math.min(width/2,rect.left+rect.width/2-start.x)),
           y:Math.max(-height/2,Math.min(height/2,rect.top+rect.height/2-start.y))}};
@@ -214,7 +215,7 @@ export function CardDragInteractionLayer(props:Props){
               current.source.dataset.handDragging="true";animateReturn(current,point);
             }else if(alive)setView(null);
           }
-          if(alive&&current.generation===matchRuntimeGeneration())latest.current.onError(cause instanceof Error?cause.message:"The card action could not be completed.");
+          if(alive&&current.generation===latest.current.source.generation())latest.current.onError(cause instanceof Error?cause.message:"The card action could not be completed.");
         });
       }
     };

@@ -1,12 +1,13 @@
 "use client";
 import {useLayoutEffect,useRef,useState} from "react";
 import type {MatchState} from "../../lib/game";
-import {matchRuntimeGeneration,readMatchStore} from "./matchStore";
+import {useInteractionSource} from "./interactionSource";
 import {placementCanSubmit,placementPrompt,placementSlots,placementView,type PlacementItem} from "./corePlacementState";
 
 export type CoreRect={left:number;top:number;width:number;height:number};
 export type PlacementOrigin={scope:string;version:number;itemKey:string;cell:string;rect:CoreRect;dragged:boolean};
-export function useCorePlacement(match:MatchState|null,playerId?:string,options:{enabled:boolean;readOnly?:boolean;submit?:(coreId:string,cell:string)=>Promise<void>}={enabled:true}){
+export function useCorePlacement(match:MatchState|null,playerId?:string,options:{enabled:boolean;snapshot?:boolean;readOnly?:boolean;submit?:(coreId:string,cell:string)=>Promise<void>}={enabled:true}){
+  const frames=useInteractionSource(match,playerId,Boolean(options.snapshot));
   const view=placementView(match,playerId);
   const [selection,setSelection]=useState<{scope:string;version:number;key:string}|null>(null);
   const [hoverCell,setHoverCell]=useState("");
@@ -35,7 +36,7 @@ export function useCorePlacement(match:MatchState|null,playerId?:string,options:
     const snapshot=current.current;
     const source=snapshot.view?.items.find(i=>i.key===key);
     if(inFlight.current||!snapshot.canPlace||!source||!snapshot.match||!snapshot.view||!snapshot.options.submit||!placementCanSubmit(snapshot.view,key,cell))return false;
-    const live=readMatchStore(),generation=matchRuntimeGeneration();
+    const live=frames.read(),generation=frames.generation();
     const actual=placementView(live.match,live.playerId);
     if(live.route!=="match"||live.match?.version!==snapshot.match.version||actual?.scope!==snapshot.view.scope||!placementCanSubmit(actual,key,cell))return false;
     const startScope=snapshot.view.scope,startVersion=snapshot.match.version;
@@ -48,8 +49,8 @@ export function useCorePlacement(match:MatchState|null,playerId?:string,options:
       return true;
     }catch(cause){
       if(origin.current?.scope===startScope&&origin.current.version===startVersion)origin.current=null;
-      const latest=readMatchStore();
-      if(generation===matchRuntimeGeneration()&&placementView(latest.match,latest.playerId)?.scope===startScope){
+      const latest=frames.read();
+      if(generation===frames.generation()&&placementView(latest.match,latest.playerId)?.scope===startScope){
         setFailure({scope:startScope,version:latest.match!.version,message:cause instanceof Error?cause.message:"The BakuCore could not be placed."});
       }
       return false;

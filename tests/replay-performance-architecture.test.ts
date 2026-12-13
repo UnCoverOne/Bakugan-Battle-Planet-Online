@@ -265,7 +265,9 @@ test("all player-visible local mutation layers route through the command dispatc
   }
   const client=sources[1];
   for(const name of ["DecisionSessionLayer","DeckInspectionLayer"]){
-    assert.ok(client.includes("<"+name+" submit={submitMatchAction}"),name);
+    assert.ok(client.includes("submit={submitMatchAction}"));
+    const controls=await source("components/gameplay/MatchControls.tsx");
+    assert.match(controls,new RegExp("<"+name+"[^>]*submit=\\{submit\\}"));
     const layer=await source("components/gameplay/"+name+".tsx");
     assert.doesNotMatch(layer,/dispatchLocalGame(Action|Command)|appendLocalReplayTransition|fetch\(/,name);
   }

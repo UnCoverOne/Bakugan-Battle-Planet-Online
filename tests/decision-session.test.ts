@@ -77,7 +77,9 @@ test("only native decision surfaces remain and share guarded command ownership",
   const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
   for(const name of ["ChoiceQueueLayer.tsx","ChoiceQueueLayer.module.css","MatchDecisionLayer.tsx","MatchDecisionLayer.module.css"])assert.equal(existsSync(new URL("../components/gameplay/"+name,import.meta.url)),false);
   const client=read("GameplayClient.tsx");
-  assert.match(client,/<DecisionSessionLayer submit=\{submitMatchAction\}/);
-  assert.match(client,/<DeckInspectionLayer submit=\{submitMatchAction\}/);
+  assert.match(client,/<MatchControls[\s\S]*submit=\{submitMatchAction\}/);
+  const controls=read("MatchControls.tsx");
+  assert.match(controls,/<DecisionSessionLayer[^>]*submit=\{submit\}/);
+  assert.match(controls,/<DeckInspectionLayer[^>]*submit=\{submit\}/);
   assert.doesNotMatch(read("DecisionSessionLayer.tsx")+read("DeckInspectionLayer.tsx"),/fetch\(/);
 });

@@ -7,7 +7,7 @@ import styles from "./MatchEndWindow.module.css";
 
 const labels:Record<MatchEndView["outcome"],string>={victory:"Victory",defeat:"Defeat",draw:"Draw",cancelled:"Cancelled",abandoned:"Abandoned",unknown:"Game ended"};
 
-export function MatchEndWindow({view,busy,error,onClose,onContinue,celebrate}:{celebrate?:boolean;view:MatchEndView;busy:boolean;error:string;onClose:()=>void;onContinue:()=>void}){
+export function MatchEndWindow({view,busy,error,onClose,onContinue,celebrate,continueLabel}:{continueLabel?:string;celebrate?:boolean;view:MatchEndView;busy:boolean;error:string;onClose:()=>void;onContinue:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null),close=useRef<HTMLButtonElement>(null);
   useLayoutEffect(()=>{
     const element=dialog.current;if(!element)return;
@@ -34,7 +34,7 @@ export function MatchEndWindow({view,busy,error,onClose,onContinue,celebrate}:{c
     </div>
     <footer className={styles.footer}>
       {error&&<p role="alert" className={styles.error}>{error}</p>}
-      <button type="button" className={styles.proceed} disabled={busy} onClick={onContinue}>{busy?"Continuing…":view.complete?"View Match Result":"Continue"}<LucideIcon name="arrow-right" size={18}/></button>
+      <button type="button" className={styles.proceed} disabled={busy} onClick={onContinue}>{busy?"Continuing…":continueLabel??(view.complete?"View Match Result":"Continue")}<LucideIcon name="arrow-right" size={18}/></button>
     </footer>
   </dialog>;
 }

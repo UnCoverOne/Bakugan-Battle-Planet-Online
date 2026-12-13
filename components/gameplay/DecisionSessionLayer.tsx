@@ -11,7 +11,7 @@ import {CardArt} from "../cards/CardArt";
 import {OriginalImage} from "../media/OriginalImage";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {useBakuCorePresentation} from "./BakuCorePresentation";
-import {readMatchStore,useMatchSelector,matchRuntimeGeneration} from "./matchStore";
+import type {InteractionSource,InteractionFrame} from "./interactionSource";
 import {renderableDeckInspectionField} from "./deckInspectionPresentation";
 import {boardChoicePrompt,clearBoardChoiceHud,publishBoardChoiceHud} from "./boardChoiceHud";
 import {reconcileChoiceAnswers,reconcileOrderedIds} from "./choiceSelectionContinuity";
@@ -46,11 +46,11 @@ function ReorderList({ids,busy,onMove,render,readOnly=false}:{ids:readonly strin
 }
 /** One live session owns all fields of a compound choice. Pure presentation
  * controls never issue commands; every submission passes GameplayClient's lock. */
-export function DecisionSessionLayer({submit,commandPending,interactionLocked=false}:{submit:DecisionCommand;commandPending:boolean;interactionLocked?:boolean}){
+export function DecisionSessionLayer({source,match,playerId:seat,submit,commandPending,interactionLocked=false}:InteractionFrame & {source:InteractionSource;submit:DecisionCommand;commandPending:boolean;interactionLocked?:boolean}){
   const runtime=useMotionRuntime();
   const {rollPresentationPending}=useBakuCorePresentation();
-  const state=useMatchSelector(s=>s),match=state.match,playerId=state.playerId??match?.players[0]?.id;
-  const blocked=state.route!=="match"||!match||["placement","retract","startingPlayer","result"].includes(match.phase)||rollPresentationPending;
+  const playerId=seat??match?.players[0]?.id;
+  const blocked=!match||["placement","retract","startingPlayer","result"].includes(match.phase)||rollPresentationPending;
   const pending=blocked?undefined:match?.pendingChoice;
   const trigger=blocked?undefined:match?.triggerOrders.find(r=>r.controllerId===playerId&&!r.orderedIds);
   const deck=renderableDeckInspectionField(pending?.schema.fields,playerId);
@@ -107,11 +107,11 @@ export function DecisionSessionLayer({submit,commandPending,interactionLocked=fa
   const allowed=(id:string)=>Boolean(field?.options.some(o=>o.id===id&&!o.disabled));
   const run=async(action:Parameters<DecisionCommand>[0],payload:Record<string,unknown>)=>{
     if(effectiveBusy||inFlight.current||!match||!playerId)return;
-    const latest=readMatchStore(),current=latest.match,actor=latest.playerId??current?.players[0]?.id;
+    const latest=source.read(),current=latest.match,actor=latest.playerId??current?.players[0]?.id;
     if(latest.route!=="match"||current?.id!==match.id||current.gameNumber!==match.gameNumber||actor!==playerId||current.version!==match.version)return;
     if(action==="order-triggers"? !current.triggerOrders.some(r=>r.id===trigger?.id&&r.controllerId===actor&&!r.orderedIds):current.pendingChoice?.id!==pending?.id)return;
-    const generation=matchRuntimeGeneration();inFlight.current=true;setBusy(true);setError("");
-    try{await submit(action,payload);}catch(cause){const after=readMatchStore().match;if(generation===matchRuntimeGeneration()&&after?.id===match.id&&after.gameNumber===match.gameNumber&&(action==="order-triggers"?after.triggerOrders.some(r=>r.id===trigger?.id&&!r.orderedIds):after.pendingChoice?.id===pending?.id))setError(cause instanceof Error?cause.message:"The decision could not be completed.");}
+    const generation=source.generation();inFlight.current=true;setBusy(true);setError("");
+    try{await submit(action,payload);}catch(cause){const after=source.read().match;if(generation===source.generation()&&after?.id===match.id&&after.gameNumber===match.gameNumber&&(action==="order-triggers"?after.triggerOrders.some(r=>r.id===trigger?.id&&!r.orderedIds):after.pendingChoice?.id===pending?.id))setError(cause instanceof Error?cause.message:"The decision could not be completed.");}
     finally{inFlight.current=false;setBusy(false);}
   };
   const submitAnswers=(next:CardChoices)=>{

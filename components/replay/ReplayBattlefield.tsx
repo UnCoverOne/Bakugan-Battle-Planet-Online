@@ -13,6 +13,7 @@ import {TieBreakLayer} from "../gameplay/TieBreakLayer";
 import { GameplayAnimationProvider } from "../gameplay/animation/GameplayAnimationProvider";
 import {useDamagePresentation} from "../gameplay/DamageIndicator";
 import { GameScreen } from "../gameplay/GameScreen";
+import {tieBreakCanFlip} from "../gameplay/tieBreakPresentationState";
 import { PhaseTransitionLayer } from "../gameplay/PhaseTransitionLayer";
 import { TurnProgressTracker } from "../gameplay/TurnProgressTracker";
 import {useCorePlacement} from "../gameplay/useCorePlacement";
@@ -20,7 +21,7 @@ import {useBakuCorePresentation} from "../gameplay/BakuCorePresentation";
 import {TestMatchHud,type TestHudInput} from "../testing/TestMatchHud";
 import type {PublicGameEvent} from "../../lib/engine/projection";
 
-type TestSnapshotInput=TestHudInput&{onDraw?:()=>Promise<void>;onTapEnergy?:(id:string)=>Promise<void>;onFlipDamage?:()=>void;onFlipTieBreak?:()=>void;onHandSelect:(id:string)=>void;events?:readonly PublicGameEvent[]};
+type TestSnapshotInput=TestHudInput&{events?:readonly PublicGameEvent[]};
 type ReplayBattlefieldProps = {
   match: MatchState;
   playerId?: string;
@@ -75,7 +76,11 @@ export function ReplayBattlefield({
 function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLayout,authoredCheckpoint,testInput,observedAt}:Pick<ReplayBattlefieldProps,"match"|"playerId"|"portalRoot"|"snapshotLabel"|"containerLayout"|"authoredCheckpoint"|"testInput"|"observedAt">){
   const {rollPresentationPending}=useBakuCorePresentation();
   const damage=useDamagePresentation(match,playerId);
-  const placement=useCorePlacement(match,playerId,{enabled:false,readOnly:true});
+  const placement=useCorePlacement(match,playerId,{
+    snapshot:true,readOnly:!testInput,enabled:Boolean(testInput&&!testInput.locked&&!rollPresentationPending),
+    submit:testInput?(coreId,cell)=>testInput.onCommand({type:"PLACE_CORE",coreId,cell}):undefined,
+  });
+  const submit=testInput&&!testInput.locked&&!rollPresentationPending&&!match.pendingChoice&&!match.triggerOrders.some(order=>!order.orderedIds)?testInput.onCommand:undefined;
   const placementActive=Boolean(placement.view&&!rollPresentationPending);
   return <>
       <GameScreen
@@ -84,15 +89,16 @@ function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLa
         placementMode={placementActive?placement.view?.mode:undefined}
         playerId={playerId}
         presentationMode="replay"
-        enableSnapshotActions={Boolean(testInput&&!testInput.locked)}
+        enableSnapshotActions={Boolean(testInput)}
         containerLayout={containerLayout}
         logicalClock={testInput?Math.max(observedAt,match.drawReadyAt??observedAt):undefined}
-        onDrawCard={testInput?.locked?undefined:testInput?.onDraw}
-        onTapEnergyCard={testInput?.locked?undefined:testInput?.onTapEnergy}
-        onFlipDamage={testInput?.locked?undefined:testInput?.onFlipDamage}
-        onFlipTieBreak={testInput?.locked?undefined:testInput?.onFlipTieBreak}
+        onDrawCard={submit?()=>submit({type:"DRAW_TURN_CARD"}):undefined}
+        onTapEnergyCard={submit?cardId=>submit({type:"TAP_ENERGY_CARD",cardId}):undefined}
+        onPlayDiscard={submit?cardId=>submit({type:"PREPARE_CARD_PLAY",cardId,choices:{}}):undefined}
+        onFlipDamage={submit?()=>void submit({type:"REVEAL_DAMAGE_FLIP"}):undefined}
+        onFlipTieBreak={submit&&tieBreakCanFlip(match,playerId)?()=>void submit({type:"REVEAL_DAMAGE_FLIP"}):undefined}
       />
-      {testInput?<TestMatchHud match={match} playerId={playerId} clock={observedAt} portalRoot={portalRoot} input={testInput} placementActive={placementActive}/>:<TurnProgressTracker match={match} mode="replay" snapshotLabel={snapshotLabel}/>}
+      {testInput?<TestMatchHud match={match} playerId={playerId} clock={observedAt} portalRoot={portalRoot} input={testInput} placement={placementActive?placement:null}/>:<TurnProgressTracker match={match} mode="replay" snapshotLabel={snapshotLabel}/>}
       <PhaseTransitionLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>
       <BakuCoreLayer
         match={match}

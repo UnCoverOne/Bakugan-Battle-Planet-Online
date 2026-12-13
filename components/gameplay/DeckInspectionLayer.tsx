@@ -7,7 +7,7 @@ import {moveDecisionId,type DecisionCommand} from "./decisionSessionState";
 import {clearBoardChoiceHud,publishBoardChoiceHud,type BoardChoiceHudState} from "./boardChoiceHud";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {validateChoices,type ChoiceOption} from "../../lib/rules/choices";
-import { readMatchStore, useMatchSelector } from "./matchStore";
+import type {InteractionSource,InteractionFrame} from "./interactionSource";
 import {CardZoneBrowser} from "./CardZoneBrowser";
 import {
   deckSearchChoiceCopy,
@@ -38,10 +38,9 @@ function DeckDecisionHud({session,revision}:{session:BoardChoiceHudState;revisio
   return null;
 }
 
-export function DeckInspectionLayer({submit:submitCommand,commandPending}:{submit:DecisionCommand;commandPending:boolean}){
+export function DeckInspectionLayer({source,match,playerId:seat,submit:submitCommand,commandPending}:InteractionFrame & {source:InteractionSource;submit:DecisionCommand;commandPending:boolean}){
   const {rollPresentationPending}=useBakuCorePresentation();
-  const snapshot=useMatchSelector(state=>state),match=snapshot.match;
-  const playerId=snapshot.playerId??match?.players[0]?.id;
+  const playerId=seat??match?.players[0]?.id;
   const placementBlocked=match?.phase==="placement"||match?.phase==="retract"||match?.phase==="startingPlayer";
   const pending=placementBlocked||rollPresentationPending||match?.phase==="result"||match?.triggerOrders.some(r=>!r.orderedIds)?undefined:match?.pendingChoice;
   const deckField=useMemo(()=>renderableDeckInspectionField(pending?.schema.fields,playerId),[pending,playerId]);
@@ -64,7 +63,7 @@ export function DeckInspectionLayer({submit:submitCommand,commandPending}:{submi
     setAnswers(current=>fresh||!selectionField?{}:reconcileChoiceAnswers(current,[selectionField]));
     if(fresh){setOrderStep(false);setError("");submitting.current=false;setBusy(false);}
   },[choiceIdentity,deckOptionIds,selectionField]);
-  if(snapshot.route!=="match"||!match||!playerId||!pending||!deckField)return null;
+  if(!match||!playerId||!pending||!deckField)return null;
   const isChooser=deckField.chooserId===playerId;
   if(isChooser&&pending.answers[playerId])return null;
   const mode=searchMode?"search":deckField.visibility==="public"?"reveal":"look";
@@ -87,7 +86,7 @@ export function DeckInspectionLayer({submit:submitCommand,commandPending}:{submi
   const submit=async(confirmed:boolean)=>{
     if(!isChooser||busy||submitting.current||(confirmed?!canConfirm:!allowSkip))return;
     if(confirmed&&deckField.orderRemainder&&!orderStep){setOrderStep(true);return;}
-    const current=readMatchStore();
+    const current=source.read();
     if(current.route!=="match"||current.match?.id!==match.id||current.match.gameNumber!==match.gameNumber||current.match.version!==match.version||current.match.pendingChoice?.id!==pending.id||(current.playerId??current.match.players[0]?.id)!==playerId)return;
     const resolvedOrder=[...selectedIds,...orderedIds.filter(id=>!selectedIds.includes(id))];
     const submitted:CardChoices=confirmationField&&!confirmed?{confirmed:false}:{
@@ -96,7 +95,7 @@ export function DeckInspectionLayer({submit:submitCommand,commandPending}:{submi
     try{validateChoices(pending.schema,playerId,submitted);}catch(cause){setError(cause instanceof Error?cause.message:"Complete all required legal choices.");return;}
     submitting.current=true;setBusy(true);setError("");
     try{await submitCommand("choice",{choices:submitted});setBusy(false);}
-    catch(cause){if(readMatchStore().match?.pendingChoice?.id===pending.id)setError(cause instanceof Error?cause.message:"The deck choice could not be completed.");setBusy(false);}
+    catch(cause){if(source.read().match?.pendingChoice?.id===pending.id)setError(cause instanceof Error?cause.message:"The deck choice could not be completed.");setBusy(false);}
     finally{submitting.current=false;}
   };
   const searchCopy=searchMode&&!confirmationField&&!deckField.orderRemainder?deckSearchChoiceCopy(selectionField,selectedIds.length):undefined;

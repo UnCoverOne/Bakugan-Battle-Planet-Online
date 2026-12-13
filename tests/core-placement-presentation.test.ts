@@ -171,7 +171,7 @@ test("one board owns placement interactions and obsolete full-screen files are r
   assert.match(read("TurnProgressTracker.tsx"),/role="progressbar"/);
   assert.match(read("cardPreviewController.ts"),/placementItems\(match,viewer\)/);
   const replay=readFileSync(new URL("../components/replay/ReplayBattlefield.tsx",import.meta.url),"utf8");
-  assert.match(replay,/useCorePlacement\(match,playerId,\{enabled:false,readOnly:true\}\)/);
+  assert.match(replay,/useCorePlacement\(match,playerId,\{[\s\S]*readOnly:!testInput[\s\S]*type:"PLACE_CORE"[\s\S]*\}\)/);
 });
 
 test("ability transfers follow public cells and never duplicate a rolling transfer",()=>{

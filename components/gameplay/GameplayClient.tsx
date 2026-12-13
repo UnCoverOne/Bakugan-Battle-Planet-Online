@@ -36,31 +36,21 @@ import {
 import { useAppFields } from "../application/AppProvider";
 import { BakuCoreLayer } from "./BakuCoreLayer";
 import { useBakuCorePresentation } from "./BakuCorePresentation";
-import { CardHandLayer } from "./CardHandLayer";
-import {CardDragInteractionLayer} from "./CardDragInteractionLayer";
-import {handDropActions,handDragIdentityIsCurrent,sameHandDropAction,type HandDragIdentity,type HandDropAction} from "./cardDragState";
 import {useBoardChoiceHud} from "./boardChoiceHud";
-import {DecisionSessionLayer} from "./DecisionSessionLayer";
-import {DeckInspectionLayer} from "./DeckInspectionLayer";
 import {reconcileHandSelection} from "./choiceSelectionContinuity";
-import { CardPreviewLayer } from "./CardPreviewLayer";
 import { CoinFlipLayer } from "./CoinFlipLayer";
 import {useCorePlacement} from "./useCorePlacement";
 import {placementMode} from "./corePlacementState";
 import {useDamagePresentation} from "./DamageIndicator";
 import {damageView} from "./damagePresentationState";
-import { EnergyAffordabilityLayer } from "./EnergyAffordabilityLayer";
 import { GameMenuHud } from "./GameMenuHud";
 import { MatchCommunicationLayer } from "./MatchCommunicationLayer";
-import hudLayout from "./PersistentGameplayHud.module.css";
+import {MatchControls} from "./MatchControls";
 import { GameScreen } from "./GameScreen";
-import { MatchHudLayer } from "./MatchHudLayer";
 import { writeCoordinatedMatch,useMatchEndWindow } from "./MatchStateCoordinator";
 import { matchCommandHeaders, readMatchStore, matchRuntimeGeneration, useMatchSelector } from "./matchStore";
-import { SelectionInteractionLayer } from "./SelectionInteractionLayer";
 import { TieBreakLayer } from "./TieBreakLayer";
 import {tieBreakCanFlip,tieBreakCompletion,tieBreakInterrupted} from "./tieBreakPresentationState";
-import { TurnProgressTracker } from "./TurnProgressTracker";
 import {
   AUTOMATIC_PASS_DELAY_MS,
   cardPlayDispatchAction,
@@ -1091,19 +1081,6 @@ export function GameplayClient() {
     setSelectedCharacterId("");
   }, []);
 
-  const dropHandCard=async(identity:HandDragIdentity,action:HandDropAction,generation:number)=>{
-    const current=readMatchStore();
-    if(current.route!=="match"||generation!==matchRuntimeGeneration()||rollPresentationPending||boardChoice||commandInFlight.current||
-      !handDragIdentityIsCurrent(identity,current.match,current.playerId)||
-      !handDropActions(current.match,current.playerId,identity.cardId).some(candidate=>sameHandDropAction(candidate,action))) {
-      throw new Error("The card action is no longer available.");
-    }
-    if(action.kind==="play")await playHandCard(identity.cardId,{});
-    else if(action.source==="choice")await discardSelectedCards([identity.cardId]);
-    else await energizeHandCard(identity.cardId);
-    if(generation===matchRuntimeGeneration()){setHandActionMode(null);clearSelections();}
-  };
-
   const toggleHandCardSelection = useCallback((cardId: string) => {
     setSelectedHandCardId((current) => current === cardId ? "" : cardId);
     setSelectedCharacterId("");
@@ -1159,17 +1136,17 @@ export function GameplayClient() {
           onTapEnergyCard={completed||placementLocked||rollPresentationPending||commandPending||dragActive||choiceBlocked ? undefined : tapEnergy}
           onPlayDiscard={completed||placementLocked||rollPresentationPending||commandPending||dragActive||choiceBlocked?undefined:async id=>{await submitMatchAction("prepare-play",{cardId:id,choices:{}});}}
         />
-        <SelectionInteractionLayer
-          match={storedState.match}
-          playerId={storedState.playerId}
-          selectedCharacterId={selectedCharacterId}
+        {coinFlipLayer}
+        <MatchControls
+          commandPending={commandPending}
+          hideHand={setup||placementActive}
+          handLocked={commandPending||rollPresentationPending||placementLocked}
           onCharacterSelectionChange={toggleCharacterSelection}
           onClearSelections={clearSelections}
-        />
-        {coinFlipLayer}
-        <div className={hudLayout.layout} data-persistent-gameplay-hud="true">
-          <TurnProgressTracker match={storedState.match} />
-          <MatchHudLayer
+          onCardSelect={toggleHandCardSelection}
+          onDiscardCardSelect={toggleDiscardCardSelection}
+          submit={submitMatchAction}
+          drag={{enabled:dragEnabled,onActiveChange:onDragActiveChange,onError:setDragError,blocked:()=>commandInFlight.current}}
           match={storedState.match}
           playerId={storedState.playerId}
           handMode={handActionMode}
@@ -1200,7 +1177,7 @@ export function GameplayClient() {
           corePlacement={placementActive?corePlacement:null}
           setupLocked={placementLocked}
           externalActionError={damageFailure?.id===storedState.match?.id&&damageFailure?.version===storedState.match?.version?damageFailure?.message??"":dragError}
-          />
+        >
         <GameMenuHud
           completed={completed}
           administrator={administrator}
@@ -1210,14 +1187,8 @@ export function GameplayClient() {
           onDownloadLog={administrator ? downloadMatchEngineHistory : undefined}
         />
           <MatchCommunicationLayer />
-        </div>
-        <DecisionSessionLayer submit={submitMatchAction} commandPending={commandPending} interactionLocked={dragActive||placementLocked}/>
-        <DeckInspectionLayer submit={submitMatchAction} commandPending={commandPending}/>
+        </MatchControls>
         <TieBreakLayer
-          match={storedState.match}
-          playerId={storedState.playerId}
-        />
-        <EnergyAffordabilityLayer
           match={storedState.match}
           playerId={storedState.playerId}
         />
@@ -1226,20 +1197,6 @@ export function GameplayClient() {
           playerId={storedState.playerId}
           placement={corePlacement}
         />
-        {!setup&&!placementActive&&<CardHandLayer
-          match={storedState.match}
-          playerId={storedState.playerId}
-          actionMode={handActionMode}
-          dragEnabled={dragEnabled}
-          interactionLocked={commandPending||rollPresentationPending||placementLocked}
-          selectedCardId={selectedHandCardId}
-          selectedDiscardCardIds={selectedDiscardCardIds}
-          onCardSelect={toggleHandCardSelection}
-          onDiscardCardSelect={toggleDiscardCardSelection}
-        />}
-        <CardDragInteractionLayer match={storedState.match} playerId={storedState.playerId} enabled={dragEnabled}
-          onActiveChange={onDragActiveChange} onError={setDragError} onDrop={dropHandCard}/>
-        <CardPreviewLayer match={storedState.match} playerId={storedState.playerId} />
       </>
     );
   }

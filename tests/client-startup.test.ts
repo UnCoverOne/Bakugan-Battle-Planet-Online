@@ -9,8 +9,14 @@ test("opening coin flip, placement, return and ordinary gameplay share one battl
   assert.equal((gameplay.match(/<GameScreen\b/g)??[]).length,1);
   assert.match(gameplay,/<GameScreen[\s\S]*placementMode=\{placementActive\?corePlacementMode:undefined\}/);
   assert.match(gameplay,/<BakuCoreLayer[\s\S]*placement=\{corePlacement\}/);
-  assert.match(gameplay,/<TurnProgressTracker/);
-  assert.match(gameplay,/<MatchHudLayer/);
+  const controls=readFileSync(new URL("../components/gameplay/MatchControls.tsx",import.meta.url),"utf8");
+  const testing=readFileSync(new URL("../components/testing/TestMatchHud.tsx",import.meta.url),"utf8");
+  for(const client of [gameplay,testing]){
+    assert.match(client,/<MatchControls/);
+    assert.doesNotMatch(client,/<(CardHandLayer|MatchHudLayer|CardPreviewLayer|CardDragInteractionLayer)\b/);
+  }
+  assert.match(controls,/<TurnProgressTracker/);
+  assert.match(controls,/<MatchHudLayer/);
   assert.match(gameplay,/<MatchCommunicationLayer\s*\/>/);
   assert.doesNotMatch(gameplay,/CorePlacementLayer|CoreReturnPlacementLayer/);
   assert.doesNotMatch(coordinator,/CoreReturnPlacementLayer/);

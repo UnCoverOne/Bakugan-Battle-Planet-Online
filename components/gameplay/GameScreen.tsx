@@ -776,7 +776,7 @@ export function GameScreen({
   const discardPlayLock=useRef(false);
   const targetingSession=useBoardChoiceHud();
   const placementLocked=Boolean(placementMode||match?.phase==="startingPlayer"||match?.phase==="retract"||match?.phase==="placement");
-  const activeTargeting=!placementLocked&&presentationMode!=="replay"&&targetingSession&&targetingSession.matchId===match?.id?targetingSession:null;
+  const activeTargeting=!placementLocked&&(presentationMode==="live"||enableSnapshotActions)&&targetingSession&&targetingSession.matchId===match?.id?targetingSession:null;
   const discardTargeting=activeTargeting?.targetKind==="discard-pile-cards"?activeTargeting:null;
   const previousDiscard=useRef<{id:string;owner:ZoneOwner|null}|null>(null);
   const discardTargetId=activeTargeting?.id??"";
@@ -797,7 +797,7 @@ export function GameScreen({
   const revealOpponentAiCards = useAdministratorAiVisibility(match, playerId);
   const localPlayerId = playerId ?? match?.players[0]?.id;
   const opposingPlayerId=match?.players.find(player=>player.id!==localPlayerId)?.id;
-  const deckBrowserActive=presentationMode!=="replay"&&!match?.triggerOrders.some(r=>!r.orderedIds)&&Boolean(renderableDeckInspectionField(match?.pendingChoice?.schema.fields,localPlayerId));
+  const deckBrowserActive=(presentationMode==="live"||enableSnapshotActions)&&!match?.triggerOrders.some(r=>!r.orderedIds)&&Boolean(renderableDeckInspectionField(match?.pendingChoice?.schema.fields,localPlayerId));
   const discardPlayable=onPlayDiscard&&openDiscardOwner==="player"&&!activeTargeting?new Set(playableDiscardCards(match,localPlayerId).map(c=>c.id)):undefined;
   const playDiscard=async(id:string)=>{if(!onPlayDiscard||discardPlayLock.current||!discardPlayable?.has(id))return;discardPlayLock.current=true;setDiscardPlayBusy(true);setDiscardPlayError("");try{await onPlayDiscard(id);setOpenDiscardOwner(null);}catch(cause){setDiscardPlayError(cause instanceof Error?cause.message:"Could not play card.");}finally{discardPlayLock.current=false;setDiscardPlayBusy(false);}};
   const temporaryEnergyFaceCardIds = new Set(
