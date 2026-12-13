@@ -145,8 +145,13 @@
 }
 
 
-/* Live board reserves the shared persistent HUD bands; replay remains independent. */
-:global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen){top:var(--hud-top-space);bottom:var(--hud-bottom-space);height:auto;width:100%}
+/* The decorative surface fills the viewport behind the independent HUD.
+   Only interactive board geometry keeps HUD clearance; replay is unchanged. */
+.viewportPlaymat{display:none;position:absolute;inset:0;pointer-events:none;z-index:0}
+:global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen){top:0;bottom:0;height:auto;width:100%;box-sizing:border-box;padding-block:var(--hud-top-space) var(--hud-bottom-space)}
+:global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen) .viewportPlaymat{display:block}
+:global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen) .playArea > :global([data-playmat-id]){visibility:hidden}
+:global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen) .playArea{z-index:1}
 :global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen) .playArea{width:min(90vw,calc((100dvh - var(--hud-top-space) - var(--hud-bottom-space))*1.8));max-height:100%}
 @media(min-width:761px) and (max-width:1100px){:global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen) .playArea{width:min(96vw,calc((100dvh - var(--hud-top-space) - var(--hud-bottom-space))*1.33333))}}
 @media(max-width:760px){:global(html:has([data-persistent-gameplay-hud])) .screen:not(.replayScreen) .playArea{width:100%;height:100%;max-height:100%;aspect-ratio:auto;transform:none}}
@@ -162,7 +167,7 @@
   .screen[data-core-placement-mode] :is([data-zone-group="character-cards"],[data-zone-group="play-area-cards"]){visibility:hidden;pointer-events:none}
 }
 @media(max-height:500px) and (orientation:landscape){.screen[data-core-placement-mode]{--placement-rail-height:54px}}
-/* Keep the expanded board inside the persistent HUD reservations. */
+/* Keep expanded interactive geometry clear of the HUD over the continuous surface. */
 @media(max-width:760px),(max-height:520px) and (orientation:landscape){
   :global(html:has([data-persistent-gameplay-hud])) .screen[data-core-placement-mode]:not(.replayScreen) .playArea{width:100%;height:100%;max-height:100%;aspect-ratio:auto;transform:none}
 }
@@ -185,7 +190,7 @@
 /* Live panels and embedded snapshots share the same board breakpoints. */
 :global(html[data-game-constrained]) .screen[data-presentation-mode=live]:not(.replayScreen){
   left:var(--game-left);right:var(--game-right);width:auto;
-  bottom:calc(var(--game-bottom) + var(--hud-bottom-space));
+  bottom:var(--game-bottom);
 }
 .screen[data-container-layout=true],
 :global(html[data-game-constrained]) .screen[data-presentation-mode=live]:not(.replayScreen){container:embedded-battlefield / size}
