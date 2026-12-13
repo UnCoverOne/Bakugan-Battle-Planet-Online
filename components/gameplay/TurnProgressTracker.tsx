@@ -72,7 +72,7 @@ function ProgressRow<Key extends string>({
   );
 }
 
-function StepCountdown({ match }: { match: MatchState }) {
+function StepCountdown({ match, clock }: { match: MatchState; clock?:number }) {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -82,10 +82,11 @@ function StepCountdown({ match }: { match: MatchState }) {
     return () => window.clearInterval(interval);
   }, [match.deadline, match.phase, match.stepLabel]);
 
-  const drawTimer = now == null ? null : drawStepTimerState(match, now);
-  const seconds = now == null
+  const current = clock ?? now;
+  const drawTimer = current == null ? null : drawStepTimerState(match, current);
+  const seconds = current == null
     ? null
-    : drawTimer?.seconds ?? remainingStepSeconds(match.deadline, now);
+    : drawTimer?.seconds ?? remainingStepSeconds(match.deadline, current);
   const display = seconds == null ? "--:--" : formatStepCountdown(seconds);
   const expiring = seconds != null && seconds <= 10;
   const timerLabel = drawTimer?.label ?? "Step Timer";
@@ -93,6 +94,7 @@ function StepCountdown({ match }: { match: MatchState }) {
   return (
     <time
       className={styles.timer}
+      data-clock-source={clock===undefined?"wall":"logical"}
       data-expiring={expiring ? "true" : "false"}
       dateTime={seconds == null ? undefined : `PT${seconds}S`}
       aria-label={seconds == null ? "Step timer loading" : `${seconds} seconds remaining for ${timerLabel}`}
@@ -103,7 +105,7 @@ function StepCountdown({ match }: { match: MatchState }) {
   );
 }
 
-function SetupProgress({match,mode,snapshotLabel}:{match:MatchState;mode:"live"|"replay";snapshotLabel:string}){
+function SetupProgress({match,mode,snapshotLabel,clock}:{match:MatchState;mode:"live"|"replay";snapshotLabel:string;clock?:number}){
   const progress=match.phase==="placement"?Math.min(CORE_PLACEMENT_TOTAL,match.placements.length):0;
   const runtime=useMotionRuntime(),reduced=useReducedMotion(),bar=useRef<HTMLSpanElement>(null),value=useRef(progress/CORE_PLACEMENT_TOTAL);
   const transition=usePresentationTransition();
@@ -119,7 +121,7 @@ function SetupProgress({match,mode,snapshotLabel}:{match:MatchState;mode:"live"|
   },[event,progress,runtime,reduced]);
   return <aside className={styles.tracker} data-hud-region="progression" data-turn-progress-tracker data-progression-mode={mode} aria-label="BakuCore placement progress">
     <strong className={styles.setupTitle}>{match.phase==="startingPlayer"?"Starting player":"BakuCore placement"}</strong>
-    {mode==="live"?<StepCountdown match={match}/>:<span className={styles.replayLabel}>{snapshotLabel}</span>}
+    {mode==="live"?<StepCountdown match={match} clock={clock}/>:<span className={styles.replayLabel}>{snapshotLabel}</span>}
     <div className={styles.setupProgress}>
       <div className={styles.setupCount}><strong>{String(progress).padStart(2,"0")}</strong><span> / {CORE_PLACEMENT_TOTAL}</span><small>PLACED</small></div>
       <div className={styles.setupTrack} role="progressbar" aria-valuemin={0} aria-valuemax={CORE_PLACEMENT_TOTAL} aria-valuenow={progress} aria-label="BakuCores placed"><span ref={bar} style={{transform:"scaleX("+value.current+")"}}/></div>
@@ -127,10 +129,10 @@ function SetupProgress({match,mode,snapshotLabel}:{match:MatchState;mode:"live"|
   </aside>;
 }
 
-export function TurnProgressTracker({ match, mode = "live", snapshotLabel="Replay" }: { match: MatchState | null; mode?: "live" | "replay"; snapshotLabel?:string }) {
+export function TurnProgressTracker({ match, mode = "live", snapshotLabel="Replay", clock }: { match: MatchState | null; mode?: "live" | "replay"; snapshotLabel?:string; clock?:number }) {
   const progress = resolveTurnProgress(match);
   if (!match) return null;
-  if(match.phase==="placement"||match.phase==="startingPlayer")return <SetupProgress match={match} mode={mode} snapshotLabel={snapshotLabel}/>;
+  if(match.phase==="placement"||match.phase==="startingPlayer")return <SetupProgress match={match} mode={mode} snapshotLabel={snapshotLabel} clock={clock}/>;
   if (!progress && mode==="replay") return null;
   if (!progress) return <aside className={styles.tracker} data-hud-region="progression" aria-label="Match progression" />;
 
@@ -153,7 +155,7 @@ export function TurnProgressTracker({ match, mode = "live", snapshotLabel="Repla
         <strong>{String(round).padStart(2, "0")}</strong>
       </span>
 
-      {mode==="live"?<StepCountdown match={match} />:<span className={styles.replayLabel}>{snapshotLabel}</span>}
+      {mode==="live"?<StepCountdown match={match} clock={clock} />:<span className={styles.replayLabel}>{snapshotLabel}</span>}
       <div className={styles.progressHud} aria-label="Turn progress">
         <ProgressRow
           label="Phase"
