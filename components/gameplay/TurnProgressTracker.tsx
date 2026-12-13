@@ -76,11 +76,12 @@ function StepCountdown({ match, clock }: { match: MatchState; clock?:number }) {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
+    if(clock!==undefined)return;
     const update = () => setNow(Date.now());
     update();
     const interval = window.setInterval(update, 250);
     return () => window.clearInterval(interval);
-  }, [match.deadline, match.phase, match.stepLabel]);
+  }, [match.deadline, match.phase, match.stepLabel, clock]);
 
   const current = clock ?? now;
   const drawTimer = current == null ? null : drawStepTimerState(match, current);
