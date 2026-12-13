@@ -40,21 +40,3 @@ export function useGameplayViewport(){
   },[]);
   return ref;
 }
-
-// Live utility windows resize independently. Use layout dimensions so entrance
-// translations never cause the battlefield to slide during a panel animation.
-export function useUtilityInset(side:"left"|"right"){
-  const ref=useRef<HTMLElement>(null);
-  useLayoutEffect(()=>{
-    const panel=ref.current;
-    if(!panel)return;
-    const style=document.documentElement.style;
-    const key="--utility-"+side;
-    const measure=()=>style.setProperty(key,(panel.offsetWidth+12)+"px");
-    const observer=new ResizeObserver(measure);
-    observer.observe(panel);
-    measure();
-    return ()=>{observer.disconnect();style.removeProperty(key);};
-  },[side]);
-  return ref;
-}
