@@ -112,7 +112,7 @@ export function MatchHudLayer({
   onPlayFlip,
   onSkipFlip,
   onSelectCharacter,
-  onExit,resultReady=true,interactionLocked=false,externalActionError="",corePlacement=null,setupLocked=false,tieBreakPending=false,
+  onExit,resultReady=true,interactionLocked=false,externalActionError="",corePlacement=null,setupLocked=false,tieBreakPending=false,logicalClock,contextRoot,
 }: {
   match: MatchState | null;
   playerId?: string;
@@ -144,6 +144,8 @@ export function MatchHudLayer({
   externalActionError?:string;
   corePlacement?:CorePlacementController|null;
   setupLocked?:boolean;
+  logicalClock?:number;
+  contextRoot?:HTMLElement|null;
 }) {
   const { profile } = useAppFields(["profile"]);
   const hudProfiles=useHudProfiles(match?.id);
@@ -197,7 +199,7 @@ export function MatchHudLayer({
     selectedCardId: selectedHandCardId,
     selectedCharacterId,
     selectionPending: false,
-    now,
+    now:logicalClock??now,
   });
   const characterSelectionReady = characterSelectionCanConfirm(
     match,
@@ -379,7 +381,7 @@ export function MatchHudLayer({
     },
   };
 
-  const prompt = rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `${optionalHandEnergize?"Energize":"Discard"} ${discardRequirement.minimum===discardRequirement.maximum?discardRequirement.maximum:discardRequirement.minimum+"–"+discardRequirement.maximum} card(s) from your Hand · ${selectedDiscardCardIds.length}/${discardRequirement.maximum} selected` : decisionWaiting(match,player.id)||damage?.prompt||tieBreakPrompt(match,player.id,tieBreakPending)||playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
+  const prompt = rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `${optionalHandEnergize?"Energize":"Discard"} ${discardRequirement.minimum===discardRequirement.maximum?discardRequirement.maximum:discardRequirement.minimum+"–"+discardRequirement.maximum} card(s) from your Hand · ${selectedDiscardCardIds.length}/${discardRequirement.maximum} selected` : decisionWaiting(match,player.id)||damage?.prompt||tieBreakPrompt(match,player.id,tieBreakPending)||playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now:logicalClock??now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
   const abilityLocked=Boolean(interactionLocked||rollPresentationPending||match.phase==="result"||activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
   const fusionIds=new Set(abilityLocked?[]:fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
   const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;
@@ -388,7 +390,7 @@ export function MatchHudLayer({
     <PlayerStatusHud match={match} player={player} position="player" avatar={hudProfiles[player.id]?.avatar??profile?.avatar} rank={hudProfiles[player.id]?.rank}/>
     {mounted&&createPortal(<section className={styles.contextHud} data-hud-region="context" aria-label="Gameplay context">
       <div ref={contextRef} className={styles.contextMessage} data-error={Boolean(displayedError)} role={displayedError?"alert":"status"}>{displayedError&&<span className={styles.decisionError}>{displayedError}</span>}{activeBoardChoice?<div className={styles.targetContext}>{activeBoardChoice.sourceCard&&<span data-target-source-proxy={activeBoardChoice.sourceId} data-zone-kind="target-source" data-card-id={activeBoardChoice.sourceCard.id} tabIndex={0} className={styles.targetSource}><CardToken card={activeBoardChoice.sourceCard}/></span>}<span><strong>{activeBoardChoice.sourceName}</strong><br/>{prompt}</span>{activeBoardChoice.canBack&&<button type="button" onClick={activeBoardChoice.back} disabled={interactionLocked||activeBoardChoice.busy}>Back</button>}{activeBoardChoice.canDecline&&<button type="button" onClick={activeBoardChoice.decline} disabled={interactionLocked||activeBoardChoice.busy}>Skip</button>}{activeBoardChoice.secondary&&activeBoardChoice.canCancel&&<button type="button" onClick={activeBoardChoice.cancel} disabled={interactionLocked||activeBoardChoice.busy}>Cancel Card</button>}{activeBoardChoice.controls&&<div className={styles.decisionControls}>{activeBoardChoice.controls}</div>}</div>:!displayedError?prompt:null}</div>
-    </section>,document.body)}
+    </section>,contextRoot??document.body)}
     <section className={styles.actionHud} data-hud-region="action" aria-label="Available player actions">
       <div className={styles.actionGrid}>
         {actionSlots.map((action,slotIndex)=><div className={styles.actionSlot} data-slot={slotIndex===0?"secondary":"primary"} key={slotIndex}>
