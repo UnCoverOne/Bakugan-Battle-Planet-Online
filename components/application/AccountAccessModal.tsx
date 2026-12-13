@@ -5,16 +5,13 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { usePathname } from "next/navigation";
 import { accountIntentCopy, clearAccountIntent, isAccountFeature, readAccountIntent, rememberAccountIntent } from "../../lib/account-intent";
 import { brawlerNameError, newPasswordError, normalizeBrawlerName, safeAccountReturn, transferableGuestLabels, validAccountEmail } from "../../lib/account-access";
-import { generateRecoveryCode, normalizeRecoveryCode, validRecoveryCode } from "../../lib/recovery-code";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { useAppFields } from "./AppProvider";
-import { RecoveryCodeContent } from "./RecoveryCodeDialog";
 import { EmailRecoveryPanel } from "./EmailRecoveryPanel";
-import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import styles from "./AccountAccessModal.module.css";
 
 export type AccountAccessMode = "login" | "signup";
-type AccessView = AccountAccessMode | "recovery" | "legacy-recovery" | "saved";
+type AccessView = AccountAccessMode | "recovery";
 
 function PasswordField({label,value,onChange,creating=false,help,invalid=false,disabled=false}:{label:string;value:string;onChange:(value:string)=>void;creating?:boolean;help?:string;invalid?:boolean;disabled?:boolean}) {
   const [visible,setVisible] = useState(false);
@@ -43,14 +40,12 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
   const [password,setPassword]=useState("");
   const [confirmation,setConfirmation]=useState("");
   const [bringLocalData,setBringLocalData]=useState(true);
-  const [recoveryCode,setRecoveryCode]=useState("");
-  const [replacementCode,setReplacementCode]=useState("");
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const [retryUntil,setRetryUntil]=useState(0),[now,setNow]=useState(0);
   const pending=useRef(false);
   const dialogRef=useRef<HTMLDialogElement>(null),heading=useRef<HTMLHeadingElement>(null),content=useRef<HTMLDivElement>(null);
-  const titleId=useId(),emailId=useId(),nameId=useId(),codeId=useId();
+  const titleId=useId(),emailId=useId(),nameId=useId();
 
   const labels=transferableGuestLabels(guestData);
   const nameError=view==="signup"&&displayName?brawlerNameError(displayName):"";
@@ -58,8 +53,8 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
   const waiting=Math.max(0,Math.ceil((retryUntil-now)/1000));
   const disabled=busy||authBusy||authChecking||locked;
   const valid=validAccountEmail(email)&&Boolean(password)&&
-    (view==="login"||(!newPasswordError(password,confirmation)&&(view==="signup"?!brawlerNameError(displayName):validRecoveryCode(recoveryCode))));
-  const title=view==="login"?"Log In":view==="signup"?"Create Account":view==="recovery"?"Reset Password":view==="legacy-recovery"?"Use Saved Recovery Code":"Save Recovery Code";
+    (view==="login"||(!newPasswordError(password,confirmation)&&!brawlerNameError(displayName)));
+  const title=view==="login"?"Log In":view==="signup"?"Create Account":"Reset Password";
 
   useEffect(()=>{
     const dialog=dialogRef.current;
@@ -89,11 +84,11 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
   },[retryUntil]);
 
   const switchView=(next:AccessView)=>{
-    if(pending.current||authBusy||view==="saved")return;
-    setPassword("");setConfirmation("");setRecoveryCode("");setError("");setView(next);
+    if(pending.current||authBusy)return;
+    setPassword("");setConfirmation("");setError("");setView(next);
   };
   const requestClose=()=>{
-    if(pending.current||authBusy||view==="saved")return;
+    if(pending.current||authBusy)return;
     onClose();
   };
   const rateLimit=(seconds:number)=>{
@@ -102,24 +97,14 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
   };
   const submit=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
-    if(pending.current||disabled||waiting>0||!valid||view==="saved")return;
+    if(pending.current||disabled||waiting>0||!valid)return;
     pending.current=true;setBusy(true);setError("");
     try {
-      if(view==="legacy-recovery"){
-        const nextRecoveryCode=generateRecoveryCode();
-        const response=await fetch("/api/auth",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
-          action:"recover-password",email:email.trim(),recoveryCode:normalizeRecoveryCode(recoveryCode),newPassword:password,nextRecoveryCode,
-        })});
-        const result=jsonObject(await response.json().catch(()=>null));
-        if(response.status===429)rateLimit(Number(response.headers.get("retry-after")??result.retryAfter??60));
-        if(!response.ok||result.ok !== true)throw new Error(jsonErrorMessage(result.error,"Password could not be reset. Please try again."));
-        setReplacementCode(nextRecoveryCode);setPassword("");setConfirmation("");setRecoveryCode("");setView("saved");
-      }else{
         // Keep the initiating intent, including its destination, bound to this attempt.
         const returnTo=safeAccountReturn(intent?.returnTo,pathname+window.location.search+window.location.hash);
         if(intent)rememberAccountIntent(intent.reason,{deckId:intent.deckId,returnTo});
         else clearAccountIntent();
-        const result=await authenticate(view,{
+        const result=await authenticate(view==="signup"?"signup":"login",{
           email:email.trim(),password,
           ...(view==="signup"?{displayName:normalizeBrawlerName(displayName),faction:profile.faction,importLocalData:bringLocalData&&labels.length>0}:{}),
           returnTo,
@@ -128,14 +113,10 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
           if(result?.retryAfter)rateLimit(result.retryAfter);
           setError(result?.error??"Account request failed. Please try again.");
         }
-      }
     }catch(cause){setError(cause instanceof Error?cause.message:"Account request failed. Please try again.");}
     finally{pending.current=false;setBusy(false);}
   };
-  const acknowledge=()=>{
-    setReplacementCode("");setError("");setView("login");
-  };
-  const context=intent&&intent.reason!=="generic"&&!isAccountFeature(intent.reason)&&view!=="recovery"&&view!=="legacy-recovery"&&view!=="saved"?
+  const context=intent&&intent.reason!=="generic"&&!isAccountFeature(intent.reason)&&view!=="recovery"?
     (view==="signup"?accountIntentCopy(intent.reason).copy:"Log in to continue to your requested account feature."):null;
 
   return <dialog ref={dialogRef} className={styles.dialog} data-account-access aria-labelledby={titleId}
@@ -146,14 +127,13 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
       if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)requestClose();
     }}>
     <header className={styles.header}>
-      {(view==="recovery"||view==="legacy-recovery")&&<button type="button" className={styles.iconButton} aria-label="Back to Log In" disabled={busy||authBusy} onClick={()=>switchView("login")}><LucideIcon name="arrow-left" size={24}/></button>}
+      {view==="recovery"&&<button type="button" className={styles.iconButton} aria-label="Back to Log In" disabled={busy||authBusy} onClick={()=>switchView("login")}><LucideIcon name="arrow-left" size={24}/></button>}
       <h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>
-      {view!=="saved"&&<button type="button" className={styles.iconButton} aria-label="Close account window" disabled={busy||authBusy} onClick={requestClose}><LucideIcon name="x" size={24}/></button>}
+      {<button type="button" className={styles.iconButton} aria-label="Close account window" disabled={busy||authBusy} onClick={requestClose}><LucideIcon name="x" size={24}/></button>}
     </header>
     <div ref={content} className={styles.content}>
-      {view==="saved"?<RecoveryCodeContent reset code={replacementCode} onAcknowledge={acknowledge}/>:view==="recovery"?<EmailRecoveryPanel email={email} onEmailChange={setEmail} onSuccess={()=>switchView("login")} onLegacy={()=>switchView("legacy-recovery")}/>:<form className={styles.form} onSubmit={event=>void submit(event)} aria-busy={busy||authBusy}>
+      {view==="recovery"?<EmailRecoveryPanel email={email} onEmailChange={setEmail} onSuccess={()=>switchView("login")}/>:<form className={styles.form} onSubmit={event=>void submit(event)} aria-busy={busy||authBusy}>
         {context&&<p className={styles.help}>{context}</p>}
-        {view==="legacy-recovery"&&<p className={styles.help}>Enter the recovery code you saved before email verification became available.</p>}
         <fieldset className={styles.fields} disabled={disabled}>
           {view==="signup"&&<div className={styles.field}>
             <label htmlFor={nameId}>Brawler name</label>
@@ -165,25 +145,19 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
             <input id={emailId} className="bb-field" type="email" autoComplete="username" value={email} maxLength={254} required onChange={event=>setEmail(event.target.value)} aria-invalid={Boolean(email&&!validAccountEmail(email))} aria-describedby={email&&!validAccountEmail(email)?emailId+"-help":undefined}/>
             {email&&!validAccountEmail(email)&&<small className={styles.fieldError} id={emailId+"-help"}>Enter a valid email address.</small>}
           </div>
-          {view==="legacy-recovery"&&<div className={styles.field}>
-            <label htmlFor={codeId}>Recovery code</label>
-            <input id={codeId} className="bb-field" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={recoveryCode} maxLength={64} required
-              placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" onChange={event=>setRecoveryCode(event.target.value)} onBlur={()=>setRecoveryCode(normalizeRecoveryCode(recoveryCode))}/>
-          </div>}
-          <PasswordField key={view+":password"} label={view==="legacy-recovery"?"New password":"Password"} value={password} onChange={setPassword} creating={view!=="login"} disabled={disabled} help={view==="login"?undefined:"10–128 characters."}/>
-          {view!=="login"&&<PasswordField key={view+":confirmation"} label={view==="legacy-recovery"?"Confirm new password":"Confirm password"} value={confirmation} onChange={setConfirmation} creating disabled={disabled} invalid={Boolean(mismatch)} help={mismatch?"Passwords do not match.":undefined}/>}
+          <PasswordField key={view+":password"} label={"Password"} value={password} onChange={setPassword} creating={view!=="login"} disabled={disabled} help={view==="login"?undefined:"10–128 characters."}/>
+          {view!=="login"&&<PasswordField key={view+":confirmation"} label={"Confirm password"} value={confirmation} onChange={setConfirmation} creating disabled={disabled} invalid={Boolean(mismatch)} help={mismatch?"Passwords do not match.":undefined}/>}
           {view==="login"&&<button type="button" className={styles.textButton+" "+styles.forgot} onClick={()=>switchView("recovery")}>Forgot password?</button>}
           {view==="signup"&&labels.length>0&&<label className={styles.importChoice}>
             <input type="checkbox" checked={bringLocalData} onChange={event=>setBringLocalData(event.target.checked)}/>
             <span><strong>Bring my local progress</strong><small>{labels.join(" · ")}</small><small>Your guest copy remains unchanged on this device.</small></span>
           </label>}
         </fieldset>
-        {view==="legacy-recovery"&&<p className={styles.help}>Your saved recovery code can only be used while your email remains unverified. Password reset signs out existing sessions.</p>}
         {locked&&<p className={styles.notice} role="status">Return to the lobby before changing account identity.</p>}
         {error&&<p className={styles.error} role="alert">{error}</p>}
         {waiting>0&&<p className={styles.help}>Try again in {waiting} seconds.</p>}
         <button type="submit" className="bb-button bb-button--primary" disabled={disabled||!valid||waiting>0}>{(busy||authBusy)&&<LoadingIndicator size="sm" tone="inherit"/>}{busy||authBusy?"Connecting…":title}</button>
-        {view!=="legacy-recovery"&&<p className={styles.switchMode}>{view==="login"?"Don't have an account?":"Already have an account?"} <button type="button" className={styles.textButton} disabled={busy||authBusy} onClick={()=>switchView(view==="login"?"signup":"login")}>{view==="login"?"Create Account":"Log In"}</button></p>}
+        {<p className={styles.switchMode}>{view==="login"?"Don't have an account?":"Already have an account?"} <button type="button" className={styles.textButton} disabled={busy||authBusy} onClick={()=>switchView(view==="login"?"signup":"login")}>{view==="login"?"Create Account":"Log In"}</button></p>}
       </form>}
     </div>
   </dialog>;

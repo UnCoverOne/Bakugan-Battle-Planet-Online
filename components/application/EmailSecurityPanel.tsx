@@ -35,7 +35,7 @@ export function EmailSecurityPanel({mode,currentEmail}:{mode:"verification"|"ema
   };
   return <form className={styles.form} onSubmit={event=>void submit(event)} aria-busy={busy}>
     {change?<p>To change your account email, confirm your current password. We will email a one-time code to your new address.</p>:
-      <p>Verify {currentEmail} to protect your account and enable email-based recovery. Existing saved recovery codes are retired after verification.</p>}
+      <p>Verify {currentEmail} to protect your account and enable email-based recovery.</p>}
     {change&&!sent&&<>
       <label>New email address<input className="bb-field" type="email" autoComplete="email" maxLength={254} required value={newEmail} onChange={event=>setNewEmail(event.target.value)}/></label>
       <label>Current password<input className="bb-field" type="password" autoComplete="current-password" required value={password} onChange={event=>setPassword(event.target.value)}/></label>

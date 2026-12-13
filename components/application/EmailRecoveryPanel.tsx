@@ -12,7 +12,7 @@ async function send(action:string,body:Record<string,string>):Promise<Reply> {
   return result;
 }
 
-export function EmailRecoveryPanel({email,onEmailChange,onSuccess,onLegacy}:{email:string;onEmailChange:(value:string)=>void;onSuccess:()=>void;onLegacy:()=>void}) {
+export function EmailRecoveryPanel({email,onEmailChange,onSuccess}:{email:string;onEmailChange:(value:string)=>void;onSuccess:()=>void}) {
   const [sent,setSent]=useState(false),[code,setCode]=useState(""),[password,setPassword]=useState(""),[confirm,setConfirm]=useState("");
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const [resendAt,setResendAt]=useState(0),[retryAt,setRetryAt]=useState(0),[now,setNow]=useState(Date.now());
@@ -63,8 +63,7 @@ export function EmailRecoveryPanel({email,onEmailChange,onSuccess,onLegacy}:{ema
     {error&&<p className={styles.error} role="alert">{error}</p>}
     {notice&&<p className={styles.notice} role="status">{notice}</p>}
     {retry&&<p className={styles.help}>Try again in {Math.ceil((retryAt-now)/1000)} seconds.</p>}
-    <button className="bb-button bb-button--primary" type="submit" disabled={busy||retry||!validAccountEmail(email)||(sent&&(!/^[0-9]{6}$/.test(code)||Boolean(newPasswordError(password,confirm))))}>{busy?"Working…":sent?"Reset Password":"Send Recovery Code"}</button>
+    <button className="bb-button bb-button--primary" type="submit" disabled={busy||retry||!validAccountEmail(email)||(sent&&(!/^[0-9]{6}$/.test(code)||Boolean(newPasswordError(password,confirm))))}>{busy?"Working…":sent?"Reset Password":"Send Reset Code"}</button>
     {sent&&<p className={styles.switchMode}><button className={styles.textButton} type="button" disabled={busy||retry||!canResend} onClick={()=>void request()}>{canResend?"Send another code":`Resend in ${Math.ceil((resendAt-now)/1000)}s`}</button></p>}
-    <p className={styles.switchMode}><button className={styles.textButton} type="button" disabled={busy} onClick={onLegacy}>Use a previously saved recovery code instead</button></p>
   </form>;
 }

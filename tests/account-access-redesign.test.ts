@@ -53,9 +53,9 @@ test("native account menu uses inset independent password reveals and no redunda
   assert.match(modal,/pending\.current=true/);
   assert.match(modal,/view==="saved"/);
   assert.match(code,/onCancel=\{event=>event\.preventDefault\(\)\}/);
-  assert.match(controller,/RecoveryCodeDialog/);
+  assert.doesNotMatch(controller,/RecoveryCodeDialog/);
   assert.doesNotMatch(controller,/recovery-code-backdrop|recovery-code-dialog/);
-  assert.match(provider,/rememberPendingRecoveryCode\(result\.user\.id, payload\.recoveryCode\)/);
+  assert.doesNotMatch(provider,/rememberPendingRecoveryCode\(result\.user\.id, payload\.recoveryCode\)/);
   assert.match(provider,/closeAccountAccess = useCallback\(\(\) => \{ clearAccountIntent\(\)/);
 });
 

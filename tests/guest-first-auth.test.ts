@@ -176,44 +176,6 @@ test("deck saves and completed matches trigger contextual dismissible account pr
   assert.match(prompt, /Match complete/);
 });
 
-test("legacy password recovery remains available for accounts without verified email", () => {
-  const modal = source("components/application/AccountAccessModal.tsx");
-  const route = source("app/api/auth/route.ts");
-  const schema = source("db/schema.ts");
-  assert.match(modal, /Forgot password\?/);
-  assert.match(modal, /generateRecoveryCode/);
-  assert.match(modal, /recover-password/);
-  assert.match(route, /recovery_code_hash/);
-  assert.match(route, /createPasswordRecord\(recoveryCode\)/);
-  assert.match(route, /recoveryCodeMatches/);
-  assert.match(route, /DELETE FROM sessions WHERE user_id/);
-  assert.match(schema, /recoveryCodeHash/);
-  assert.equal(existsSync("drizzle/0004_account_recovery.sql"), true);
-});
-
-test("ordinary login does not alter recovery codes and legacy replacement remains available", () => {
-  const modal = source("components/application/AccountAccessModal.tsx");
-  const controller = source("components/application/GuestExperienceController.tsx");
-  const route = source("app/api/auth/route.ts");
-  const settings = source("components/application/SettingsAccount.tsx");
-  const loginHandler = route.split('if (action === "login")')[1].split('if (action === "request-password-reset")')[0];
-
-  assert.ok(loginHandler);
-  assert.doesNotMatch(loginHandler, /recovery_code_hash|body\.recoveryCode/);
-  assert.doesNotMatch(modal, /view==="signup"\?generateRecoveryCode\(\):""/);
-  assert.match(modal, /EmailRecoveryPanel/);
-  assert.match(route, /issueEmailChallenge\(db, id, email, "verify-email"\)/);
-  assert.match(controller, /readPendingRecoveryCode/);
-  assert.match(settings, /action: "replace-recovery-code"/);
-  assert.match(settings, /currentPassword: recoveryPassword/);
-  assert.match(settings, /Save your new recovery code/);
-  assert.match(route, /if \(action === "replace-recovery-code"\)/);
-  const replaceHandler = route.split('if (action === "replace-recovery-code")')[1].split('if (action === "change-password")')[0];
-  assert.match(replaceHandler, /verifyPassword\(currentPassword, row\)/);
-  assert.match(replaceHandler, /UPDATE users SET recovery_code_hash/);
-  assert.doesNotMatch(replaceHandler, /password_hash =/);
-});
-
 test("recovery codes use 20 cryptographically random base32 characters", () => {
   const codes = Array.from({ length: 8 }, () => generateRecoveryCode());
   for (const code of codes) {
@@ -229,3 +191,4 @@ test("signed-in routes block instead of falling back to guest data", () => {
   assert.match(shell, /Your guest data remains separate/);
   assert.match(shell, /retryCloudLoad/);
 });
+test("password reset is email-only", () => { const route = source("app/api/auth/route.ts"); const modal = source("components/application/AccountAccessModal.tsx"); assert.match(route, /reset-password-with-email-code/); assert.match(modal, /EmailRecoveryPanel/); assert.doesNotMatch(route, /action === "recover-password"|action === "replace-recovery-code"/); });

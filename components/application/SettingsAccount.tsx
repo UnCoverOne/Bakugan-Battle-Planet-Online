@@ -3,8 +3,6 @@
 import {useEffect,useState,type FormEvent,type ReactNode} from "react";
 import {useAppFields} from "./AppProvider";
 import {LucideIcon,type LucideIconName} from "../design-system/LucideIcon";
-import {generateRecoveryCode} from "../../lib/recovery-code";
-import {readJsonResponse} from "../../lib/json-response";
 import {scheduleGuestReset} from "../../lib/guest-reset";
 import {EmailSecurityPanel} from "./EmailSecurityPanel";
 import styles from "./SettingsMenu.module.css";
@@ -13,7 +11,6 @@ export const ACCOUNT_VIEW_TITLES={
   overview:"Account",
   name:"Change Brawler Name",
   password:"Change Password",
-  recovery:"Legacy Recovery Code",
   verification:"Verify Email",
   email:"Change Email Address",
   local:"Delete Local Data",
@@ -34,7 +31,6 @@ export function SettingsAccount({view,setView,locked,onBusyChange,closeSettings}
   const {profile,authUser,settings,decks,history,collection,saveAccountProfile,requestAccountAccess,changePassword,deleteAccount}=useAppFields(["profile","authUser","settings","decks","history","collection","saveAccountProfile","requestAccountAccess","changePassword","deleteAccount"]);
   const [name,setName]=useState(profile.name);
   const [currentPassword,setCurrentPassword]=useState(""),[newPassword,setNewPassword]=useState("");
-  const [recoveryPassword,setRecoveryPassword]=useState(""),[replacementCode,setReplacementCode]=useState("");
   const [confirmation,setConfirmation]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const [busy,setBusy]=useState(false);
   useEffect(()=>()=>onBusyChange(false),[onBusyChange]);
@@ -96,23 +92,6 @@ export function SettingsAccount({view,setView,locked,onBusyChange,closeSettings}
       <label>Current password<input className="bb-field" type="password" autoComplete="current-password" value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)} required disabled={busy||locked}/></label>
       <label>New password <small>10–128 characters</small><input className="bb-field" type="password" autoComplete="new-password" minLength={10} maxLength={128} value={newPassword} onChange={event=>setNewPassword(event.target.value)} required disabled={busy||locked}/></label>
       <button className="bb-button bb-button--primary" type="submit" disabled={busy||locked}>Update Password</button>
-    </form>}
-    {view==="recovery"&&authUser&&<form className={styles.form} onSubmit={submit(async()=>{
-      const nextRecoveryCode=generateRecoveryCode();
-      const response=await fetch("/api/auth",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action: "replace-recovery-code",currentPassword: recoveryPassword,nextRecoveryCode})});
-      const result=await readJsonResponse(response,"Invalid recovery code response.") as {error?:string};
-      if(!response.ok)throw new Error(result.error??"Could not replace recovery code.");
-      setReplacementCode(nextRecoveryCode);setRecoveryPassword("");setNotice("Code replaced. Your previous code no longer works.");
-    })}>
-      <p>Replace your existing recovery code by confirming your current password. The previous code will stop working.</p>
-      {!replacementCode&&<>
-        <label>Current password<input className="bb-field" type="password" autoComplete="current-password" value={recoveryPassword} onChange={event=>setRecoveryPassword(event.target.value)} required disabled={busy||locked}/></label>
-        <button className="bb-button bb-button--primary" type="submit" disabled={busy||locked||!recoveryPassword}>Replace Recovery Code</button>
-      </>}
-      {replacementCode&&<div className={styles.recovery} role="status">
-        <strong>Save your new recovery code</strong><code>{replacementCode}</code><p>Keep this private. It will not be displayed again after you leave this view.</p>
-        <button type="button" className="bb-button" onClick={async()=>{try{await navigator.clipboard.writeText(replacementCode);setNotice("Recovery code copied.");}catch{setNotice("Copy the code manually and store it privately.");}}}>Copy Code</button>
-      </div>}
     </form>}
     {view==="local"&&!authUser&&<div className={styles.form}>
       <p>Remove your guest decks, records, settings, drafts and local active state from this browser. Account recovery copies and cloud data will be preserved.</p>

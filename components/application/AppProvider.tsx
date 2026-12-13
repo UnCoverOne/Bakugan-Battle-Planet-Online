@@ -56,7 +56,6 @@ import {
 import { summarizeGuestData } from "../../lib/guest-data";
 import { clearAccountIntent } from "../../lib/account-intent";
 import { safeAccountReturn } from "../../lib/account-access";
-import { rememberPendingRecoveryCode } from "../../lib/pending-recovery-code";
 import { readJsonResponse } from "../../lib/json-response";
 import { completedMatchKey, hasRecordableMatchDetails, isFreshCompletedMatchResult } from "../../lib/match-result-navigation";
 import { MATCH_SESSION_REPLACED_EVENT } from "../../lib/match-state-events";
@@ -916,7 +915,7 @@ function useApplicationState() {
     };
   }, [authUser, persistAccountRecovery, refreshAccountState]);
 
-  const authenticate = useCallback(async (action:string, payload:{email:string;password:string;returnTo:string;displayName?:string;faction?:string;importLocalData?:boolean;recoveryCode?:string}) => {
+  const authenticate = useCallback(async (action:string, payload:{email:string;password:string;returnTo:string;displayName?:string;faction?:string;importLocalData?:boolean}) => {
     setAuthBusy(true);
     setAuthError("");
     let sessionEstablished = false;
@@ -948,7 +947,6 @@ function useApplicationState() {
       }
       sessionEstablished = true;
       accountSessionEpoch.current++;announceIdentityChange();
-      if (action === "signup" && payload.recoveryCode) rememberPendingRecoveryCode(result.user.id, payload.recoveryCode);
       guestSnapshot.current = snapshotRef.current
         ? { ...snapshotRef.current, profile: { ...snapshotRef.current.profile, signedIn: false } }
         : null;

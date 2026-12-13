@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import type { DeckRecord } from "../../lib/data";
 import {
@@ -10,8 +10,6 @@ import {
 } from "../../lib/account-intent";
 import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import { useAppFields } from "./AppProvider";
-import { RecoveryCodeDialog } from "./RecoveryCodeDialog";
-import { readPendingRecoveryCode, clearPendingRecoveryCode } from "../../lib/pending-recovery-code";
 
 export const GUEST_BRAWLER_NAME = "Guest Brawler";
 
@@ -30,7 +28,6 @@ export function GuestExperienceController() {
     notify,
   } = useAppFields(["ready", "authChecking", "authUser", "accountDataReady", "profile", "setProfile", "decks", "setDecks", "promptAccount", "notify"]);
   const publicStateBootstrapped = useRef(false);
-  const [recovery, setRecovery] = useState<{ userId: string; code: string } | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.accountScope = authUser ? "account" : "guest";
@@ -91,11 +88,6 @@ export function GuestExperienceController() {
   }, [authChecking, authUser, decks, notify, pathname, promptAccount, ready, setDecks]);
 
   useEffect(() => {
-    const code = authUser ? readPendingRecoveryCode(authUser.id) : "";
-    setRecovery(authUser && code ? { userId: authUser.id, code } : null);
-  }, [authUser]);
-
-  useEffect(() => {
     if (!authUser || !accountDataReady) return;
     const intent = readAccountIntent();
     if (!intent) return;
@@ -145,9 +137,5 @@ export function GuestExperienceController() {
     clearAccountIntent();
   }, [accountDataReady, authUser, decks, notify, setDecks]);
 
-  if (!recovery || recovery.userId !== authUser?.id) return null;
-  return <RecoveryCodeDialog code={recovery.code} onAcknowledge={() => {
-    clearPendingRecoveryCode(recovery.userId);
-    setRecovery(null);
-  }}/>;
+  return null;
 }
