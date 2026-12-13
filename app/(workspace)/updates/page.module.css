@@ -103,3 +103,7 @@
 .comparisons a:focus-visible img {
   outline: 2px solid currentColor;
 }
+.prose {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:0}
+.prose a {color:#81d6ff;text-decoration:underline}
+ul.prose {padding-left:1.4em;list-style:disc}
+.comparisons a {align-content:start;min-width:0;overflow-wrap:anywhere}
