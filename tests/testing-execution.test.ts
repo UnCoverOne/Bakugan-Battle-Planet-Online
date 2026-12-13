@@ -35,6 +35,16 @@ const drawBoth=(t:TestTimeline)=>{command(t,"test-a",{type:"DRAW_TURN_CARD"});re
 const skipBoth=(t:TestTimeline)=>{command(t,"test-a",{type:"ENERGIZE"});return command(t,"test-b",{type:"ENERGIZE"});};
 const actionTypes=(v:TestRuntimeView,actor:"test-a"|"test-b")=>testActions(v.frame.match,actor,v.frame.clock).map(a=>a.command.type);
 
+test("each isolated command retains player-scoped presentation events across recovery",()=>{
+ const timeline=new TestTimeline(recipe);
+ const step=command(timeline,"test-a",{type:"DRAW_TURN_CARD"});
+ assert.deepEqual(Object.keys(step.frame.eventsBySeat??{}),["test-a","test-b"]);
+ assert.ok(Array.isArray(step.frame.eventsBySeat?.["test-a"]));
+ assert.ok(Array.isArray(step.frame.eventsBySeat?.["test-b"]));
+ const restored=new TestTimeline(recipe,step.history,timeline.opening.fingerprint);
+ assert.deepEqual(restored.view().frame.eventsBySeat,step.frame.eventsBySeat);
+});
+
 test("both test seats execute the real Draw, Energize, Selection and Roll flow",()=>{
  const t=new TestTimeline(recipe),original=t.view();
  assert.equal(original.frame.match.phase,"draw");
