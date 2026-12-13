@@ -13,6 +13,7 @@ import {SelectionInteractionLayer} from "./SelectionInteractionLayer";
 import {TurnProgressTracker} from "./TurnProgressTracker";
 import hudLayout from "./PersistentGameplayHud.module.css";
 import type {DecisionCommand} from "./decisionSessionState";
+import {useReducedMotion} from "../application/useReducedMotion";
 import {useInteractionSource} from "./interactionSource";
 
 type Props=ComponentProps<typeof MatchHudLayer>&{
@@ -34,6 +35,7 @@ type Props=ComponentProps<typeof MatchHudLayer>&{
 export function MatchControls({children,clock,commandPending,hideHand,handLocked,onClearSelections,
   onCardSelect,onDiscardCardSelect,onCharacterSelectionChange,submit,drag,...hud}:Props){
   const {match,playerId,handMode,selectedHandCardId,selectedDiscardCardIds,selectedCharacterId}=hud;
+  const reduced=useReducedMotion();
   const snapshot=clock!==undefined;
   const source=useInteractionSource(match,playerId,snapshot);
   const {onPlayCard:playHandCard,onDiscardCards:discardSelectedCards,onEnergizeCard:energizeHandCard}=hud;
@@ -53,7 +55,8 @@ export function MatchControls({children,clock,commandPending,hideHand,handLocked
   return <>
     {!handLocked&&<SelectionInteractionLayer match={match} playerId={playerId} selectedCharacterId={selectedCharacterId}
       onCharacterSelectionChange={onCharacterSelectionChange} onClearSelections={onClearSelections}/>}
-    <div className={hudLayout.layout} data-persistent-gameplay-hud="true" data-test-hud={snapshot||undefined}>
+    <div className={hudLayout.layout} data-persistent-gameplay-hud="true"
+      data-interface-motion={reduced?"reduced":"full"} data-test-hud={snapshot||undefined}>
       <TurnProgressTracker match={match} clock={clock}/>
       <MatchHudLayer {...hud}/>
       {children}

@@ -75,6 +75,7 @@ test("testing uses the regular match HUD, logical countdown and native Draw acti
  await expect(card).toBeVisible();
  if(!test.info().project.use.hasTouch){
    const face=card.locator("[data-hand-card-surface]");
+   await expect(face).toHaveCSS("transition-duration","0.15s, 0.15s, 0.1s, 0.15s");
    const initial=await face.evaluate(el=>getComputedStyle(el).transform);
    await card.hover();
    await expect.poll(()=>face.evaluate(el=>getComputedStyle(el).transform)).not.toBe(initial);
@@ -346,4 +347,41 @@ test("advanced diagnostics inspect AI, verify assertions and exercise real prese
   await diagnostics.getByRole("button",{name:"Assertions",exact:true}).click();
   await diagnostics.getByRole("button",{name:"Check all assertions"}).click();
   await expect(diagnostics.getByText("Step 0 · Pass · Actual draw",{exact:true})).toBeVisible();
+});
+
+test("interactive motion matches live timing and respects playback and accessibility boundaries",async({page})=>{
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ await page.setContent(`
+   <main data-presentation-mode="live"></main>
+   <div data-persistent-gameplay-hud="true" data-interface-motion="full"></div>
+   <div data-hand-card-surface></div><div data-card-preview-side></div>
+   <div data-hud-region><button></button></div><div data-decision-panel></div>
+   <div data-brawl-scoreboard></div><div data-damage-indicator></div>`);
+ await page.addStyleTag({path:fileURLToPath(new URL("../../app/gameplay-presentation.css",import.meta.url))});
+ const motion=()=>page.locator("[data-hand-card-surface],[data-card-preview-side],button,[data-decision-panel],[data-brawl-scoreboard],[data-damage-indicator]").evaluateAll(nodes=>nodes.map(node=>{
+   const style=getComputedStyle(node);
+   return [style.transitionDuration,style.transitionTimingFunction,style.animationName,style.animationDuration,style.animationTimingFunction];
+ }));
+ const live=await motion();
+ expect(live[0][0]).toContain("0.15s");
+ expect(live[0][1]).toContain("cubic-bezier(0.2, 0.8, 0.2, 1)");
+ expect(live.slice(3).map(row=>row[3])).toEqual(["0.18s","0.24s","0.12s"]);
+ await page.locator("main").evaluate(node=>node.dataset.presentationMode="replay");
+ expect(await motion()).toEqual(live);
+ const inactive=async()=>expect((await motion()).every(row=>row[0]==="0s"&&row[2]==="none")).toBe(true);
+ await page.emulateMedia({reducedMotion:"reduce"});
+ await inactive();
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ const hud=page.locator("[data-persistent-gameplay-hud]");
+ await hud.evaluate(node=>node.dataset.interfaceMotion="reduced");
+ await inactive();
+ await hud.evaluate(node=>node.dataset.interfaceMotion="full");
+ for(const attribute of ["data-motion","data-viewport-changing"]){
+   await page.locator("html").evaluate((node,key)=>node.setAttribute(key,key==="data-motion"?"reduced":"true"),attribute);
+   await inactive();
+   await page.locator("html").evaluate((node,key)=>node.removeAttribute(key),attribute);
+ }
+ expect(await motion()).toEqual(live);
+ await hud.evaluate(node=>node.remove());
+ await inactive();
 });

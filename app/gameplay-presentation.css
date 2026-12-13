@@ -232,7 +232,9 @@ html[data-viewport-changing="true"] [data-card-preview-side] {
 @keyframes battle-compact { from { opacity:.64; scale:.97 } }
 
 @media (prefers-reduced-motion:no-preference) {
-  :root:not([data-motion=reduced],[data-viewport-changing=true]):has([data-presentation-mode=live]) {
+  /* Interactive controls own UI motion, including portals outside the board.
+     Snapshot playback alone must never opt a read-only replay into these rules. */
+  :root:not([data-motion=reduced],[data-viewport-changing=true]):has([data-persistent-gameplay-hud][data-interface-motion=full]) {
     --battle-ease:cubic-bezier(.2,.8,.2,1);
     --battle-fast:150ms var(--battle-ease);
     --battle-reveal:battle-in 120ms ease-out;
