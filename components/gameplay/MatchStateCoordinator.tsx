@@ -30,7 +30,12 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
   const local=playerId??match?.players[0]?.id,opponent=match?.players.find(p=>p.id!==local)?.id;
   const view=route==="match"?matchEndView(match,local,opponent):null;
   const key=view?.key??"";
-  const {alternateWin,gameEnded}=usePresentationTransition();
+  const {alternateWin,gameEnded,events}=usePresentationTransition();
+  const [celebration,setCelebration]=useState("");
+  useEffect(()=>{
+    if(!key)setCelebration("");
+    else if(events.some(event=>event.kind==="game-ended"))setCelebration(key);
+  },[key,events]);
   const alternate=alternateWin?.id??"";
   const [ready,setReady]=useState(""),[dismissed,setDismissed]=useState("");
   const [pendingKey,setPendingKey]=useState(""),[failure,setFailure]=useState<{key:string;message:string}|null>(null);
@@ -55,7 +60,7 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
     const cancel=dispatchPresentation(runtime,resultHoldDefinition,gameEnded,{reduced,attemptId:runtime.nextId(gameEnded.id+":hold")},{onFrame:()=>{},onSettle:()=>{if(!disposed)setReady(key);}});
     return()=>{disposed=true;cancel();};
   },[key,alternate,alternateWin,gameEnded,reduced,runtime]);
-  const reopen=()=>{if(canShow)setDismissed("");};
+  const reopen=()=>{if(canShow){setCelebration("");setDismissed("");}};
   const proceed=async()=>{
     if(!key||!canShow||inFlight.current)return;
     const current=readMatchStore(),initial=current.match;
@@ -87,6 +92,6 @@ export function MatchStateCoordinator({children}:{children:ReactNode}){
   };
   return <ResultContext.Provider value={{reopen,ready:canShow}}>
     {children}
-    {view&&canShow&&dismissed!==key&&<MatchEndWindow key={key} view={view} busy={busy} error={failure?.key===key?failure.message:""} onClose={()=>{if(!inFlight.current)setDismissed(key);}} onContinue={()=>void proceed()}/>}
+    {view&&canShow&&dismissed!==key&&<MatchEndWindow key={key} celebrate={celebration===key} view={view} busy={busy} error={failure?.key===key?failure.message:""} onClose={()=>{if(!inFlight.current)setDismissed(key);}} onContinue={()=>void proceed()}/>}
   </ResultContext.Provider>;
 }

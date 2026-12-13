@@ -44,7 +44,7 @@ test("focus leases use the strongest level, release exactly once and clear indep
   const release = leases.acquire("coin", "standard");
   leases.clear(); release();
   assert.equal(leases.opacity, 0);
-  assert.equal(FOCUS_FADE_IN_MS,150); assert.equal(FOCUS_FADE_OUT_MS,200);
+  assert.equal(FOCUS_FADE_IN_MS,150); assert.equal(FOCUS_FADE_OUT_MS,180);
 });
 test("coin toss and hold use logical elapsed time across replay pause and rate changes", () => {
   const scheduler = new AnimationScheduler<string>();

@@ -2,7 +2,7 @@
 export const FOCUS_OPACITY = {none: 0, subtle: .30, standard: .72, strong: .85} as const;
 export type GameplayFocusLevel = keyof typeof FOCUS_OPACITY;
 export const FOCUS_FADE_IN_MS = 150;
-export const FOCUS_FADE_OUT_MS = 200;
+export const FOCUS_FADE_OUT_MS = 180;
 
 export class GameplayFocusLeases {
   private readonly leases = new Map<symbol, {owner: string; level: GameplayFocusLevel}>();

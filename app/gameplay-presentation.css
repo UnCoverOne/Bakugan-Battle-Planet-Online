@@ -81,7 +81,6 @@ html[data-viewport-changing="true"] [data-card-preview-side] {
     drop-shadow(0 0 0.18rem rgba(255, 244, 164, 1))
     drop-shadow(0 0 0.62rem rgba(255, 205, 43, 0.94))
     drop-shadow(0 0.35rem 0.45rem rgba(0, 0, 0, 0.62)) !important;
-  animation: bbp-energy-needed 720ms ease-in-out infinite alternate;
 }
 
 [role="alertdialog"][aria-label="Action unavailable"] {
@@ -136,17 +135,6 @@ html[data-viewport-changing="true"] [data-card-preview-side] {
   color: #fff;
   font-size: 1.35rem;
   cursor: pointer;
-}
-
-@keyframes bbp-energy-needed {
-  from { filter: drop-shadow(0 0 0.12rem rgba(255, 244, 164, 0.86)) drop-shadow(0 0 0.38rem rgba(255, 205, 43, 0.7)); }
-  to { filter: drop-shadow(0 0 0.24rem rgba(255, 255, 218, 1)) drop-shadow(0 0 0.86rem rgba(255, 195, 25, 1)); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-zone-id="player-energy"] [data-auto-tap-needed="true"] {
-    animation: none;
-  }
 }
 
 [data-zone-kind="discard-browser"] figure {
@@ -229,5 +217,112 @@ html[data-viewport-changing="true"] [data-card-preview-side] {
 @media (prefers-reduced-motion: reduce) {
   [data-character-slot]::after {
     transition: none;
+  }
+}
+
+/* Interface transitions are independent of match time. Semantic changes,
+   physical movement and replay feedback use the battlefield clock. */
+@keyframes battle-out { to { opacity:0 } }
+@keyframes battle-in { from { opacity:0 } }
+@keyframes battle-panel { from { opacity:0; translate:var(--entry-x,0) var(--entry-y,6px) } }
+@keyframes battle-value { from { scale:1.10 } }
+@keyframes battle-highlight { 40% { filter:brightness(1.3) } }
+@keyframes battle-line { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
+@keyframes battle-victory { from { opacity:0; scale:.9 } }
+@keyframes battle-compact { from { opacity:.64; scale:.97 } }
+
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced],[data-viewport-changing=true]):has([data-presentation-mode=live]) {
+    --battle-ease:cubic-bezier(.2,.8,.2,1);
+    --battle-fast:150ms var(--battle-ease);
+    --battle-reveal:battle-in 120ms ease-out;
+    --battle-panel:battle-panel 180ms var(--battle-ease);
+
+    & :where([data-hud-region], [data-brawl-scoreboard], [data-match-menu], [data-match-end],
+        [data-card-zone-browser], [data-decision-panel], [data-batch-presentation],
+        #match-event-log-panel, #match-chat-panel) button {
+      transition:color var(--battle-fast),background-color var(--battle-fast),border-color var(--battle-fast),
+        opacity var(--battle-fast),box-shadow var(--battle-fast),scale 120ms ease-out;
+    }
+    & :where([data-hud-region], [data-match-menu], [data-decision-panel], [data-match-end]) button:enabled:active {
+      scale:.98;
+      transition-duration:60ms;
+    }
+    & :where([data-hud-region] [data-disconnected], [data-priority] svg, [data-priority] polygon,
+        [data-won], [data-expiring], [data-progression-row] [data-active], [data-brawl-stat],
+        [data-deciding], [data-leading], [data-brawl-scoreboard] [role=status], [data-browser-selected],
+        [data-zone-kind=character-card], [data-zone-kind=hero], [data-zone-kind=deck],
+        [data-zone-kind=discard-pile], [data-zone-kind=energy] [data-tapped],
+        [data-placement-core-id], [data-placement-cell] polygon, [data-bakucore-interactive] image,
+        [data-drop-active], [data-batch-layout-id] figure) {
+      transition:color var(--battle-fast),background-color var(--battle-fast),border-color var(--battle-fast),
+        fill var(--battle-fast),stroke var(--battle-fast),outline-color var(--battle-fast),
+        box-shadow var(--battle-fast),filter var(--battle-fast),opacity var(--battle-fast);
+    }
+    & [data-zone-kind=character-card] img {
+      transition:transform var(--battle-fast),filter var(--battle-fast);
+    }
+    & [data-hand-card-surface] {
+      transition:transform var(--battle-fast),filter var(--battle-fast),opacity 100ms ease-out,outline-color var(--battle-fast);
+    }
+    & [data-hand-dragging] [data-hand-card-surface],
+    & [data-animation-owned], & [data-animation-owned] * { transition:none; }
+
+    & :where([data-action-label], [data-contextual-ability], [data-progression-row] [data-active=true] > span,
+        [data-character-open-indicator], [data-drop-action], [data-log-view], [data-card-preview-visible=true] > div,
+        [data-hud-region] [role=alert], [data-decision-panel] header, [data-core-placement-rail],
+        [data-placement-matrix] [data-placement-cell], [data-roll-presentation=results] article,
+        [data-inspector-dialog] [role=tabpanel], [data-match-menu] section, [data-damage-indicator]) {
+      animation:var(--battle-reveal);
+    }
+    & :where([data-expiring=true],[data-error=true],[data-placement-selected=true],
+        [data-target-selected=true],[data-browser-selected=true],[data-auto-tap-needed=true],
+        [data-character-active=true] [data-zone-kind=character-card],[data-drop-active=true]) {
+      animation:battle-highlight 280ms ease-out;
+    }
+    & [data-decision-value] { display:inline-block; animation:battle-value 180ms var(--battle-ease); }
+    & [data-confirmed-arrow] { stroke-dasharray:1; animation:battle-line 120ms ease-out; }
+
+    & :where([data-card-zone-browser], [data-decision-panel], [data-inspector-dialog], [data-match-menu][open],
+        [data-match-end][open], dialog[open], [role=alertdialog], #brawl-breakdown,
+        [data-brawl-source], [data-game-utility], [data-log-view] > :last-child, #match-chat-panel [data-message-id]:last-child) {
+      animation:var(--battle-panel);
+    }
+    & dialog[open]::backdrop {
+      animation:battle-in 150ms ease-out;
+    }
+    & [data-game-utility], & [data-brawl-scoreboard] {
+      --entry-x:16px;
+      --entry-y:0px;
+      animation:battle-panel 240ms var(--battle-ease);
+    }
+    & [data-game-utility][data-closing=true] { pointer-events:none; animation:battle-out 150ms ease-in forwards; }
+    & [data-hand-drag-overlay] > :last-child { animation:var(--battle-reveal); }
+    & [data-chat-unread], & [data-game-utility] [aria-label="Jump to latest event"] { animation:var(--battle-reveal); }
+    & [data-progression-row] [data-tooltip]::before { animation:battle-in 100ms ease-out; }
+    & [data-card-preview-side] [data-orientation] { animation:battle-in 90ms ease-out; }
+    & [data-game-utility][data-side=left] { --entry-x:-16px; }
+    & [data-brawl-scoreboard][data-compact=true] > aside:last-child,
+    & [data-batch-presentation][data-collapsed=true] > #batch-token-sequence {
+      animation:battle-compact 180ms var(--battle-ease);
+    }
+    & [data-brawl-scoreboard][data-compact=false] > aside:last-child,
+    & [data-batch-presentation][data-collapsed=false] > #batch-token-sequence {
+      animation:var(--battle-reveal);
+    }
+    & [data-card-preview-side] {
+      transition:opacity 100ms ease-out,visibility 100ms;
+      opacity:0;
+    }
+    & [data-card-preview-visible=true] { opacity:1; }
+    & [data-match-celebrate=true] :is([data-outcome-symbol],#match-end-title) {
+      animation:battle-in 240ms ease-out 60ms backwards;
+    }
+    & [data-match-celebrate=true][data-outcome=victory] [data-outcome-symbol] {
+      animation:battle-victory 260ms var(--battle-ease) 60ms backwards;
+    }
+    & [data-match-celebrate=true] [data-result-score] {
+      animation:battle-panel 200ms var(--battle-ease) 150ms backwards;
+    }
   }
 }

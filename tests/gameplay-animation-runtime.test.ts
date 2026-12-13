@@ -99,7 +99,7 @@ test("watchdog and renderer exceptions cannot strand other motion tasks",()=>{
   fake.advance(500,false);assert.deepEqual(settled,["failed","complete"]);assert.equal(fake.pending,0);
 });
 test("roll duration matches shared clock phases including no-Core and reduced motion",()=>{
-  for(const [cells,reduced,total] of [[["a"],false,3300],[[],false,2650],[["a"],true,1200]] as const){
+  for(const [cells,reduced,total] of [[["a"],false,2850],[[],false,2300],[["a"],true,1100]] as const){
     assert.equal(rollPresentationDuration(cells,reduced),total);
     assert.equal(rollPresentationStage("roll",cells,{signature:"roll",startedAt:0},total,reduced).phase,"settled");
   }

@@ -1,3 +1,4 @@
+import {playAccents} from "../components/gameplay/animation/primitives/elementMotion";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
@@ -128,4 +129,24 @@ test("regular frames reuse a watchdog and a faster rate brings its deadline forw
  assert.equal(f.watchdogRequests,1);assert.equal(f.pendingTimers,1);assert.equal(f.pendingFrames,1);
  runtime.configure(2,false);assert.equal(f.watchdogRequests,2);
  f.advanceWithoutFrames(600);assert.equal(runtime.active,false);assert.equal(runtime.blocking,false);assert.equal(f.pendingTimers,0);assert.equal(f.pendingFrames,0);
+});
+
+test("a whole board update uses one nonblocking clock slot and releases every track on seek",()=>{
+ const {runtime,advance}=fixture();
+ let releases=0;
+ const tracks=Array.from({length:24},()=>({currentTime:0,pause(){},cancel(){releases++;}}));
+ playAccents(runtime,tracks.map(track=>({
+   target:{isConnected:true,animate:()=>track} as unknown as Element,
+   frames:[{opacity:0},{opacity:1}],duration:200,
+ })),"board:feedback");
+ assert.equal(runtime.inspect().active,1);
+ assert.equal(runtime.blocking,false);
+ advance(60);
+ assert.equal(tracks[0].currentTime,60);
+ runtime.configure(1,true);
+ advance(1000);
+ assert.equal(tracks[0].currentTime,60);
+ runtime.cancelAll("seek");
+ assert.equal(releases,24);
+ assert.equal(runtime.active,false);
 });

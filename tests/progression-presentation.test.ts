@@ -21,7 +21,7 @@ test("phase panel enters after a short consolidation, replaces visible content a
   assert.equal(replacement.wait,0);assert.equal(replacement.rise,0);
   assert.equal(announcementPose(replacement,0).opacity,1);
   assert.equal(announcementPose(replacement,0).emphasis,1);
-  const fading=announcementPose(plan,1020).opacity;
+  const fading=announcementPose(plan,890).opacity;
   assert.ok(Math.abs(fading-.4)<.0001);
   const reverse=announcementPlan("phase",fading,false);
   assert.equal(announcementPose(reverse,0).opacity,fading);
@@ -57,11 +57,11 @@ test("brackets are a single acquisition, stationary hold and release; reduced mo
   assert.equal(bracketPose(0,false).opacity,0);
   assert.equal(bracketPose(90,false).offset,6);
   assert.deepEqual(bracketPose(180,false),{opacity:1,offset:0});
-  assert.equal(bracketPose(875,false).opacity,.5);
+  assert.equal(bracketPose(720,false).opacity,.5);
   assert.equal(bracketPose(1000,false).opacity,0);
   assert.deepEqual(bracketPose(90,true),{opacity:1,offset:0});
   assert.equal((bracketPath({left:5,top:6,width:50,height:70},0).match(/M/g)??[]).length,4);
-  assert.equal(hudPose(100,false),1);assert.equal(hudPose(450,false),0);assert.equal(hudPose(100,true),0);
+  assert.equal(hudPose(100,false),1);assert.equal(hudPose(350,false),0);assert.equal(hudPose(100,true),0);
 });
 test("supersession is resource-local, and a 100 ms automatic progression burst does not replay intermediate cues",()=>{
   const scheduler=new AnimationScheduler<string>();const settled:string[]=[];

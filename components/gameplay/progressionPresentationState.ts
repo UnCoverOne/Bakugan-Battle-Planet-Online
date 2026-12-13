@@ -1,8 +1,8 @@
 import type {TurnTransition} from "./turnProgressState";
 
 export const PROGRESSION_TIMING = {
-  consolidate: 100, enter: 150, round: 1200, phase: 1000, replace: 100, exit: 200,
-  hud: 450, acquire: 180, targetHold: 570, release: 250,
+  consolidate: 100, enter: 150, round: 1100, phase: 850, replace: 100, exit: 150,
+  hud: 350, acquire: 180, targetHold: 450, release: 180,
 } as const;
 
 export const PROGRESSION_RESOURCES = {
@@ -46,8 +46,7 @@ export function refreshAnnouncement(current: TurnTransition | null, next: TurnTr
 export function hudPose(time: number, reduced: boolean) {
   if (reduced || time < 0 || time >= PROGRESSION_TIMING.hud) return 0;
   if (time < 100) return time/100;
-  if (time <= 250) return 1;
-  return (450-time)/200;
+  return Math.min(1,(PROGRESSION_TIMING.hud-time)/150);
 }
 export function bracketPose(time: number, reduced: boolean) {
   const {acquire,targetHold,release} = PROGRESSION_TIMING;

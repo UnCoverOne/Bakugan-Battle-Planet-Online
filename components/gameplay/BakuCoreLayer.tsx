@@ -73,7 +73,7 @@ function RollTraceLayer({match,localPlayerId,signature,oppositePerspective,phase
   const elapsedInPhase=useRollVisualElapsed();
   const id=useId();
   const views=rollPresentationViews(match,localPlayerId);
-  const traceStyle={"--roll-trace-progress":phase==="trace"?unitProgress(elapsedInPhase,ROLL_TRACE_MS):1,"--roll-impact-progress":reducedMotion?1:unitProgress(elapsedInPhase,220)} as CSSProperties;
+  const traceStyle={"--roll-trace-progress":phase==="trace"?easeInOut(unitProgress(elapsedInPhase,ROLL_TRACE_MS)):1,"--roll-impact-progress":reducedMotion?1:unitProgress(elapsedInPhase,220)} as CSSProperties;
   return <svg className={styles.rollTraceLayer} viewBox={MATRIX_VIEW_BOX} preserveAspectRatio="xMidYMid meet" role="img"
     aria-label="Bakugan roll trajectories" data-phase={phase} data-reduced-motion={reducedMotion} style={traceStyle}>
     {views.map((view,index)=>{

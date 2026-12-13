@@ -12,7 +12,7 @@ export function cardMovementSound(movement:CardMovement):SoundName|null{
  if(["batch","hero","gear"].includes(movement.to.zone))return "card";
  return null;
 }
-export function coreMovementSound(movement:CorePlacementMovement):SoundName{return movement.kind==="place"?"core":"core-return";}
+export function coreMovementSound(movement:CorePlacementMovement):SoundName{return movement.kind==="release"?"core-return":"core";}
 /** Only facts without an owning motion definition (and reduced-motion static
  * card/Core updates) sound here. No second sequence clock or log-text parser. */
 export function semanticImmediateCues(transition:PresentationTransition,reduced:boolean,viewerId?:string):SoundName[]{

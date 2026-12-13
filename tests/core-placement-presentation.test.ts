@@ -173,3 +173,29 @@ test("one board owns placement interactions and obsolete full-screen files are r
   const replay=readFileSync(new URL("../components/replay/ReplayBattlefield.tsx",import.meta.url),"utf8");
   assert.match(replay,/useCorePlacement\(match,playerId,\{enabled:false,readOnly:true\}\)/);
 });
+
+test("ability transfers follow public cells and never duplicate a rolling transfer",()=>{
+  const before=complete(),after=cloneMatch(before),cell=after.placements[0].cell;
+  after.version++;
+  after.placements[0].attachedTo=after.players[0].bakugan[0].id;
+  after.placements[0].revealed=true;
+  const [take]=corePlacementMovements(before,after,"a","live");
+  assert.equal(take.kind,"transfer");
+  assert.equal(take.from.kind,"field");
+  assert.equal(take.sourceArt,CORE_BACK_ART[before.placements[0].core.type]);
+  assert.equal(take.to.kind,"held");
+  assert.equal(take.destinationArt,after.placements[0].core.art);
+  assert.deepEqual(corePlacementMovements(before,after,"a","live",[cell]),[]);
+  const swapped=cloneMatch(after);
+  swapped.version++;
+  swapped.placements[0].attachedTo=after.players[1].bakugan[0].id;
+  const [swap]=corePlacementMovements(after,swapped,"a","replay");
+  assert.equal(swap.from.kind,"held");
+  assert.equal(swap.to.kind,"held");
+  const released=cloneMatch(before);
+  released.version=swapped.version+1;
+  const [release]=corePlacementMovements(swapped,released,"a","live");
+  assert.equal(release.to.kind,"field");
+  assert.equal(release.destinationArt,take.sourceArt);
+  assert.deepEqual(corePlacementMovements(before,released,"a","live"),[]);
+});

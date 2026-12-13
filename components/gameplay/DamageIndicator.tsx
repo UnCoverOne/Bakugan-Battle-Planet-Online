@@ -65,8 +65,8 @@ export function DamageIndicator({presentation}:{presentation:DamagePresentation}
   const {view,armor,opacity,complete,armorElement}=presentation;
   return <div className={styles.indicator} data-damage-indicator data-damage-owner={view.ownerId} data-complete={complete}
     role="status" aria-label={view.remaining+" damage remaining"+(armor?", Armor reduced "+armor+" additional damage":"")}>
-    <strong className={styles.number}>{view.remaining}</strong>
+    <strong data-damage-value className={styles.number}>{view.remaining}</strong>
     <span className={styles.label}>Damage<small>remaining</small></span>
-    <span ref={armorElement} className={styles.armor} style={{opacity}} aria-hidden="true"><LucideIcon name="shield" size={24}/><strong className={styles.number}>{armor?"−"+armor:"−0"}</strong></span>
+    <span ref={armorElement} className={styles.armor} style={{opacity}} aria-hidden="true"><LucideIcon name="shield" size={24}/><strong data-damage-value className={styles.number}>{armor?"−"+armor:"−0"}</strong></span>
   </div>;
 }

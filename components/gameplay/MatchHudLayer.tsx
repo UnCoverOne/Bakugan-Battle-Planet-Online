@@ -83,7 +83,7 @@ function ActionButton({
       disabled={busy || disabled}
       onClick={onClick}
     >
-      {label}
+      <span key={action} data-action-label>{label}</span>
     </button>
   );
 }

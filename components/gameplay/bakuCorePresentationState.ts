@@ -1,10 +1,10 @@
 import type { MatchState } from "../../lib/game";
 import type { ZoneOwner } from "./gameScreenState";
 
-export const ROLL_TARGET_MS = 250;
-export const ROLL_TRACE_MS = 1200;
-export const ROLL_RESULTS_MS = 1200;
-export const CORE_TRANSFER_DURATION_MS = 650;
+export const ROLL_TARGET_MS = 200;
+export const ROLL_TRACE_MS = 1000;
+export const ROLL_RESULTS_MS = 1100;
+export const CORE_TRANSFER_DURATION_MS = 550;
 export const ROLL_TOTAL_MS = ROLL_TARGET_MS + ROLL_TRACE_MS + ROLL_RESULTS_MS + CORE_TRANSFER_DURATION_MS;
 
 export type RollPresentationRecord = {

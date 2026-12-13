@@ -28,6 +28,7 @@ type EventPayloads={
   "roll-resolved":{signature:string;bakuganIds:readonly string[];cells:readonly string[];resources:readonly string[]};
   "brawl-victor":{playerId:string};
   "progression":{transition:TurnTransition};
+  "deck-shuffled":{playerId:string};
   "priority-changed":{playerId:string};
   "damage-changed":{ownerId:string;previous:number;remaining:number};
   "damage-revealed":{ownerId:string;cardId:string};
@@ -103,11 +104,12 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
   // projected snapshots, not arbitrary event payload artwork or names.
   if(viewer){
     for(const movement of cardMovements(previous,current,viewer,options.projectedEvents,options.now,options.mode==="replay"))emit("card-movement",movement.id,{movement});
-    for(const movement of corePlacementMovements(previous,current,viewer,options.mode))emit("core-movement",movement.id,{movement});
+    for(const movement of corePlacementMovements(previous,current,viewer,options.mode,roll&&roll.payload.signature!==rollResultSignature(previous)?roll.payload.cells:[]))emit("core-movement",movement.id,{movement});
   }
   for(const player of current.players){
     const prior=previous.players.find(p=>p.id===player.id);
     if(!prior)continue;
+    if((player.deckShuffles??0)>(prior.deckShuffles??0))emit("deck-shuffled",player.id,{playerId:player.id});
     for(const bakugan of player.bakugan){
       const old=prior.bakugan.find(b=>b.id===bakugan.id);if(!old)continue;
       if(old.open!==bakugan.open)emit("bakugan-open",bakugan.id,{playerId:player.id,bakuganId:bakugan.id,open:bakugan.open});

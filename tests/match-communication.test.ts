@@ -152,8 +152,9 @@ test("match chat uses lobby history outside the game command stream", () => {
 
 test("closed gameplay chat stays hidden until its drawer opens", () => {
   const source = readFileSync("components/gameplay/MatchCommunicationLayer.tsx", "utf8");
-  assert.ok(source.includes("{chatOpen&&<GameplayUtilityWindow"));
-  assert.ok(source.includes("{eventOpen&&<GameplayUtilityWindow"));
+  assert.ok(source.includes("{showChat&&<GameplayUtilityWindow closing={!chatOpen}"));
+  assert.ok(source.includes("{showLog&&<GameplayUtilityWindow closing={!eventOpen}"));
+  assert.match(readFileSync("components/gameplay/GameplayUtilityWindow.tsx", "utf8"),/inert=\{closing\}/);
   assert.doesNotMatch(source, /chatHandle|eventToggle/);
 });
 

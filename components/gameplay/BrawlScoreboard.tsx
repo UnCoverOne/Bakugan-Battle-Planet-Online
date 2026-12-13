@@ -23,7 +23,7 @@ function Contribution({value}:{value:BrawlContribution}){
 }
 function SourceRow({row}:{row:BrawlSourceRow}){
   const {source,contributions}=row;
-  return <li className={styles.sourceRow}>
+  return <li data-brawl-source className={styles.sourceRow}>
     {source.kind==="core"?<button className={styles.coreSource} type="button" data-core-cell={source.cell} data-brawl-core="true" aria-label={source.core.type+" BakuCore"} title={source.core.name}><Symbol token={BAKUCORE_SYMBOLS[source.core.type].token}/></button>:source.kind==="card"?<button className={styles.sourceName} type="button" data-zone-kind="brawl-source" data-card-id={source.card.id} title={source.card.displayName||source.card.name}>{source.card.displayName||source.card.name}</button>:<span className={styles.systemSource}>{source.label}</span>}
     <div className={styles.contributions}>{contributions.map(c=><Contribution key={c.kind+":"+c.id} value={c}/>)}</div>
   </li>;
@@ -48,7 +48,7 @@ function Combatant({view,owner,compact,selected,onSelect,deciding,standing,disab
     </button>
     <div className={styles.stats}>
       {(["power","damage"] as const).map(stat=><div key={stat} className={styles.stat} data-deciding={deciding===stat} aria-label={(stat==="power"?"B-Power":"Damage Rating")+": "+(view.statsAvailable?view[stat]:"Not participating")}>
-        <Symbol token={statTokens[stat]}/><strong>{view.statsAvailable?view[stat].toLocaleString():"—"}</strong>
+        <Symbol token={statTokens[stat]}/><strong data-brawl-stat={stat}>{view.statsAvailable?view[stat].toLocaleString():"—"}</strong>
       </div>)}
     </div>
     {view.keywords.length>0&&<div className={styles.keywords}>{view.keywords.map(k=><span key={k.name}><Symbol token={"["+k.name+"]"}/>{k.amount??null}</span>)}</div>}

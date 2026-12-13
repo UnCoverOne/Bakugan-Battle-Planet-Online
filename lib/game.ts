@@ -155,6 +155,8 @@ export type PlayerState = {
   cores: Core[];
   deck: number;
   deckCards: GameCard[];
+  /** Public operation count only. Never infer a shuffle from hidden card identities. */
+  deckShuffles?: number;
   hand: GameCard[];
   discard: GameCard[];
   energyZone: GameCard[];
@@ -617,6 +619,10 @@ export const clearSyncReveals = (state: MatchState) => {
     }
   }
 };
+function shuffleDeckDuringPlay(player:PlayerState){
+  shuffle(player.deckCards);
+  player.deckShuffles=(player.deckShuffles??0)+1;
+}
 const syncDeck = (player: PlayerState) => { player.deck = player.deckCards.length; };
 export const recordCardPlayedForTurn = (player: PlayerState, card: GameCard, turn: number) => {
   card.playedTurn = turn;
@@ -3229,7 +3235,7 @@ return;
       entry(state, "game", `${card.name} ended the turn${action.recharge ? "" : " without recharging Energy"}.`);
       return;
     case "shuffle-deck":
-      shuffle(player.deckCards);
+      shuffleDeckDuringPlay(player);
       syncDeck(player);
       return;
 case "swap-bakucore": {
@@ -3475,7 +3481,7 @@ case "swap-bakucore": {
         if (fromHand) player.hand = player.hand.filter((candidate) => !movedIds.has(candidate.id));
         else player.discard = player.discard.filter((candidate) => !movedIds.has(candidate.id));
         player.deckCards.push(...moved);
-        shuffle(player.deckCards);
+        shuffleDeckDuringPlay(player);
         syncDeck(player);
         recordResult({ amount: moved.length, amountByPlayer: { [player.id]: moved.length } });
         return;
@@ -3782,7 +3788,7 @@ case "swap-bakucore": {
         player.hand.push({ ...found, revealedToOpponentsUntil: undefined });
         entry(state, "game", `${player.name} searched, revealed ${found.name}, put it into hand, then shuffled.`);
       }
-      shuffle(player.deckCards);
+      shuffleDeckDuringPlay(player);
       syncDeck(player);
       state.informationEpoch += 1;
       state.undoWindow = undefined;

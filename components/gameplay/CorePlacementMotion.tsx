@@ -59,6 +59,10 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
       const key=element.getAttribute("data-core-cell"),rect=rectOf(element);
       if(key&&visible(rect)&&getComputedStyle(element).visibility!=="hidden")map.set(anchorKey("held",key),rect);
     }
+    for(const image of Array.from(board.querySelectorAll("[data-placement-field-cell] image"))){
+      const cell=image.parentElement?.getAttribute("data-placement-field-cell");
+      if(cell)map.set(anchorKey("field",cell),rectOf(image));
+    }
     for(const player of snapshot.players){
       const point=resolve({kind:"player",key:player.id,actorId:player.id});
       if(point)map.set(anchorKey("player",player.id),point.rect);
@@ -76,7 +80,7 @@ export function CorePlacementMotion({match,playerId,region,playArea,mode,portalR
     const existing=active.current.get(movement.resource);
     const prior=existing?rectOf(existing.sprite):null;
     const source=dragMatches&&drag.dragged?drag.rect:prior&&visible(prior)?prior:dragMatches?drag.rect:old.anchors.get(anchorKey(movement.from.kind,movement.from.key))??
-      old.anchors.get(anchorKey("player",movement.from.actorId));
+      (movement.kind==="transfer"?undefined:old.anchors.get(anchorKey("player",movement.from.actorId)));
     if(!source||!visible(source))return;
     if(dragMatches&&origin)origin.current=null;
     existing?.cancel();

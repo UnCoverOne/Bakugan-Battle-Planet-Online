@@ -21,7 +21,7 @@ export type PresentationDefinition<K extends PresentationEventKind>={
   readonly event:K;
   plan(event:PresentationEvent<K>,options:PresentationOptions):PresentationPlan|null;
 };
-const CARD_MOVEMENT_MS={draw:450,energize:400,play:350,discard:300,damage:500,hero:400,evo:450,gear:350,recover:400,recycle:350} as const;
+const CARD_MOVEMENT_MS={draw:400,energize:400,play:350,discard:300,damage:500,hero:400,evo:450,gear:350,recover:400,recycle:350} as const;
 /** Presentation timing is deliberately absent from the semantic movement. */
 export function cardMovementTiming(movement:CardMovement){
   if(movement.kind==="rotation")return {duration:movement.charged?220:180,delay:movement.charged?Math.min(movement.staggerIndex,5)*35:0};
@@ -48,7 +48,7 @@ export const cardMovementDefinition:PresentationDefinition<"card-movement">={
   },
 };
 export function coreMovementTiming(movement:CorePlacementMovement){
-  const travel=movement.kind==="place"?CORE_PLACEMENT_MOTION.place:CORE_PLACEMENT_MOTION.release;
+  const travel=movement.kind==="transfer"?(movement.from.kind==="held"&&movement.to.kind==="held"?350:400):movement.kind==="place"?CORE_PLACEMENT_MOTION.place:CORE_PLACEMENT_MOTION.release;
   return {travel,duration:travel+(movement.kind==="place"?CORE_PLACEMENT_MOTION.land:0)};
 }
 export const coreMovementDefinition:PresentationDefinition<"core-movement">={
@@ -65,9 +65,10 @@ export const alternateWinDefinition:PresentationDefinition<"alternate-win">={
     return {id:"alternate-win:"+event.id,resource:"gameplay:alternate-win",resources:event.payload.cards.flatMap(c=>c.cardId?[cardResourceKey(event.matchId,c.cardId)]:[]),policy:"replace",duration:reduced?definition.reducedDuration:definition.duration,essential:true,blocking:true,focus:"strong",focusReleaseBeforeEnd:reduced?0:200,cues:reduced?[{at:0,sound:"alternate-victory",key:"alternate-victory"}]:definition.cues.map(cue=>({...cue,key:cue.key??cue.sound}))};
   },
 };
+export const TARGET_OBSERVATION_MS=650;
 export const targetObservationDefinition:PresentationDefinition<"targets-observed">={
   event:"targets-observed",
-  plan:event=>({id:event.id,resource:"gameplay:target-observation",duration:650,policy:"replace"}),
+  plan:event=>({id:event.id,resource:"gameplay:target-observation",duration:TARGET_OBSERVATION_MS,policy:"replace"}),
 };
 /** Specialised definitions own scheduling policy; renderers own only poses and geometry. */
 export const rollDefinition:PresentationDefinition<"roll-resolved">={

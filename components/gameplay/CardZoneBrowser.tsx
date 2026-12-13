@@ -1,4 +1,5 @@
 "use client";
+import {useReflow} from "./animation/useReflow";
 import {useEffect,useId,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import {createPortal} from "react-dom";
 import {LucideIcon} from "../design-system/LucideIcon";
@@ -18,6 +19,7 @@ type Props={
 export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,observer=false,selection,order,showPositions,owners,onSwitch,footer,error,targeting=false,hudControlled=false,playable,onPlay}:Props){
   const titleId=useId(),panel=useRef<HTMLElement>(null),dragging=useRef("");
   const [root,setRoot]=useState<HTMLElement|null>(null);
+  const grid=useReflow<HTMLDivElement>(cards.map(card=>card.id),Boolean(root&&order&&!observer));
   useEffect(()=>{setRoot(document.body);},[]);
   useLayoutEffect(()=>{
     if(!root||observer)return;
@@ -57,7 +59,7 @@ export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,
         {order&&<button type="button" className={styles.iconButton} disabled={busy} title="Reset order" aria-label="Reset order" onClick={order.reset}><LucideIcon name="refresh-cw" size={18}/></button>}
         {onClose&&<button type="button" className={styles.iconButton} disabled={busy} aria-label="Close" title="Close" onClick={onClose}><LucideIcon name="x" size={20}/></button>}
       </header>
-      <div className={styles.grid} data-ordered={Boolean(order||showPositions)}>
+      <div ref={grid} className={styles.grid} data-ordered={Boolean(order||showPositions)}>
         {!count&&<p className={styles.empty}>Empty</p>}
         {cards.map((card,index)=>{
           const selected=selection?.selected.includes(card.id)??false,eligible=!selection||selection.eligible.has(card.id);

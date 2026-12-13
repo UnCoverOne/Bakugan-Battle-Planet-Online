@@ -291,7 +291,7 @@ function DeckStack({ count, owner }: { count: number; owner: ZoneOwner }) {
         } as CSSProperties;
         return (
           <OriginalImage
-            className={styles.deckBackCard}
+            data-shuffle-back="" className={styles.deckBackCard}
             src={CARD_BACK_ART}
             alt=""
             draggable={false}

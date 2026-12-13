@@ -114,7 +114,7 @@ export function TargetingLayer({session}:{session:Session|null}){
           const from=usableSource.getBoundingClientRect();
           const [x1,y1]=edge(from,r.x+r.width/2,r.y+r.height/2),[x2,y2]=edge(r,from.x+from.width/2,from.y+from.height/2);
           const d=`M ${x1} ${y1} L ${x2} ${y2}`;
-          make("path",{d,fill:"none",stroke:color,"stroke-width":selected?"2":"1.5","stroke-dasharray":selected?"none":"5 5"});
+          make("path",{...(selected?{pathLength:"1","data-confirmed-arrow":"true"}:{}),d,fill:"none",stroke:color,"stroke-width":selected?"2":"1.5","stroke-dasharray":selected?"none":"5 5"});
           const angle=Math.atan2(y2-y1,x2-x1),a=angle+.52,b=angle-.52;
           make("path",{d:`M ${x2-8*Math.cos(a)} ${y2-8*Math.sin(a)} L ${x2} ${y2} L ${x2-8*Math.cos(b)} ${y2-8*Math.sin(b)}`,fill:"none",stroke:color,"stroke-width":"2"});
         }

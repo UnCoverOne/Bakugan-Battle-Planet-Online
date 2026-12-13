@@ -34,11 +34,11 @@ test("card movement is deterministic and independent of presentation timing",()=
  const event=eventsOf(live,"card-movement")[0];assert.ok(event);
  assert.equal(event.payload.movement.from.zone,"deck");assert.equal(event.payload.movement.to.zone,"hand");
  assert.equal("duration" in event.payload.movement,false);assert.equal("delay" in event.payload.movement,false);
- assert.equal(cardMovementTiming(event.payload.movement).duration,450);
+ assert.equal(cardMovementTiming(event.payload.movement).duration,400);
  assert.equal(cardMovementDefinition.plan(event,{reduced:true}),null);
  assert.deepEqual(semanticImmediateCues(live,true),["draw"]);
  assert.deepEqual(semanticImmediateCues(live,false),[]);
- assert.deepEqual(cardMovementDefinition.plan(event,{reduced:false})?.cues,[{at:324,sound:"draw"}]);
+ assert.deepEqual(cardMovementDefinition.plan(event,{reduced:false})?.cues,[{at:288,sound:"draw"}]);
  assert.deepEqual(resolve(a,b),live);
 });
 test("projected evidence cannot supply concealed artwork or arbitrary engine data",()=>{
@@ -150,9 +150,9 @@ test("damage completion and forward progression use definitions rather than rend
  const b={...state(2),phase:"retract",pendingDamage:0,pendingLoser:""} as MatchState;
  const transition=resolve(a,b),completion=eventsOf(transition,"damage-completed")[0];
  assert.ok(completion);assert.equal(completion.payload.ownerId,"q");
- assert.equal(damageCompletionDefinition.plan(completion,{reduced:false})?.duration,500);
+ assert.equal(damageCompletionDefinition.plan(completion,{reduced:false})?.duration,400);
  const progression=eventsOf(transition,"progression")[0];
- assert.ok(progression);assert.equal(progressionDefinition("hud").plan(progression,{reduced:false})?.duration,550);
+ assert.ok(progression);assert.equal(progressionDefinition("hud").plan(progression,{reduced:false})?.duration,450);
  assert.equal(progressionDefinition("hud").plan(progression,{reduced:true}),null);
  assert.equal(tieBreakTimeline("equal",400,false,true,Infinity,true).end,1650);
 });
@@ -180,11 +180,11 @@ test("rolling and setup progress definitions retain approved durations, resource
  b.rolls=Object.fromEntries(["p","q"].map(id=>[id,{playerId:id,bakuganId:id+"-bakugan",result:"open-no-core",cores:[],accuracyRoll:10,deviationRoll:0,doubleRoll:0,secondCoreRoll:0}])) as unknown as MatchState["rolls"];
  const transition=resolve(a,b),roll=eventsOf(transition,"roll-resolved")[0];
  assert.ok(roll);assert.equal(roll.payload.cells.length,0);
- assert.equal(rollDefinition.plan(roll,{reduced:false})?.duration,2650);
- assert.deepEqual(rollDefinition.plan(roll,{reduced:false})?.cues?.map(c=>[c.at,c.sound]),[[250,"roll"],[1450,"roll-result"]]);
+ assert.equal(rollDefinition.plan(roll,{reduced:false})?.duration,2300);
+ assert.deepEqual(rollDefinition.plan(roll,{reduced:false})?.cues?.map(c=>[c.at,c.sound]),[[200,"roll"],[1200,"roll-result"]]);
  assert.deepEqual(rollDefinition.plan(roll,{reduced:true})?.cues?.map(c=>[c.at,c.sound]),[[0,"roll-result"]]);
- assert.equal(rollDefinition.plan(roll,{reduced:true})?.duration,1200);
- assert.equal(rollDefinition.plan(roll,{reduced:false,elapsed:100})?.duration,2550);
+ assert.equal(rollDefinition.plan(roll,{reduced:true})?.duration,1100);
+ assert.equal(rollDefinition.plan(roll,{reduced:false,elapsed:100})?.duration,2200);
  assert.equal(rollDefinition.plan(roll,{reduced:false})?.blocking,true);
  assert.equal(resolve(null,b).roll?.id,roll.id);
  assert.equal(resolve(null,b).events.length,0);
@@ -194,4 +194,17 @@ test("rolling and setup progress definitions retain approved durations, resource
  assert.ok(progress);assert.equal(progress.payload.placed,0);
  assert.equal(placementProgressDefinition.plan(progress,{reduced:false})?.duration,180);
  assert.equal(placementProgressDefinition.plan(progress,{reduced:true}),null);
+});
+
+test("a public shuffle counter signals exactly one deck without inspecting private order",()=>{
+ const a=state(),b=state(2);
+ b.players[0].deckCards.reverse();
+ assert.deepEqual(eventsOf(resolve(a,b),"deck-shuffled"),[]);
+ b.players[1].deckShuffles=1;
+ const [event]=eventsOf(resolve(a,b),"deck-shuffled");
+ assert.deepEqual(event.payload,{playerId:"q"});
+ assert.deepEqual(eventsOf(resolve(b,b),"deck-shuffled"),[]);
+ assert.deepEqual(eventsOf(resolve(null,b),"deck-shuffled"),[]);
+ b.version=4;
+ assert.deepEqual(eventsOf(resolve(a,b),"deck-shuffled"),[]);
 });

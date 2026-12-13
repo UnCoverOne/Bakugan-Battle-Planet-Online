@@ -1,4 +1,5 @@
 "use client";
+import {useReflow} from "./animation/useReflow";
 import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {createPortal} from "react-dom";
 import type {CardChoices} from "../../lib/game";
@@ -29,7 +30,7 @@ function NumberControl({field,answers,busy,onChange}:{field:ChoiceField;answers:
   const position=Math.max(0,index);
   return <div className={styles.number} aria-label={field.label}>
     <button type="button" disabled={busy||!options.length||position===0} aria-label="Decrease value" onClick={()=>onChange(options[position-1])}>−</button>
-    <output>{index<0?"—":selected}{field.id==="xValue"&&<Energy/>}</output>
+    <output key={selected} data-decision-value>{index<0?"—":selected}{field.id==="xValue"&&<Energy/>}</output>
     <button type="button" disabled={busy||!options.length||index>=options.length-1} aria-label="Increase value" onClick={()=>onChange(options[index+1])}>+</button>
     <select aria-label={field.label} disabled={busy||!options.length} value={index<0?"":selected} onChange={event=>onChange(event.target.value)}><option value="" disabled>Choose value</option>{options.map(id=><option key={id} value={id}>{id}</option>)}</select>
     {options.length>2&&<input type="range" aria-label={field.label+" range"} min={0} max={options.length-1} step={1} value={position} disabled={busy} onChange={event=>onChange(options[Number(event.target.value)])}/>}
@@ -37,7 +38,8 @@ function NumberControl({field,answers,busy,onChange}:{field:ChoiceField;answers:
 }
 function ReorderList({ids,busy,onMove,render,readOnly=false}:{ids:readonly string[];busy:boolean;onMove:(id:string,target:string)=>void;render:(id:string)=>ReactNode;readOnly?:boolean}){
   const drag=useRef("");
-  return <ol className={styles.order}>{ids.map((id,index)=><li key={id} draggable={!busy&&!readOnly} onDragStart={e=>{drag.current=id;e.dataTransfer.setData("text/plain",id);e.dataTransfer.effectAllowed="move";}} onDragEnd={()=>{drag.current="";}} onDragOver={e=>{if(!busy&&!readOnly)e.preventDefault();}} onDrop={e=>{e.preventDefault();if(!busy&&!readOnly&&drag.current)onMove(drag.current,id);drag.current="";}}>
+  const list=useReflow<HTMLOListElement>(ids,!readOnly);
+  return <ol ref={list} className={styles.order}>{ids.map((id,index)=><li key={id} draggable={!busy&&!readOnly} onDragStart={e=>{drag.current=id;e.dataTransfer.setData("text/plain",id);e.dataTransfer.effectAllowed="move";}} onDragEnd={()=>{drag.current="";}} onDragOver={e=>{if(!busy&&!readOnly)e.preventDefault();}} onDrop={e=>{e.preventDefault();if(!busy&&!readOnly&&drag.current)onMove(drag.current,id);drag.current="";}}>
     <span className={styles.position}>{index+1}</span>{render(id)}
     {!readOnly&&<div className={styles.moves}><button type="button" aria-label={"Move item "+(index+1)+" earlier"} disabled={busy||index===0} onClick={()=>onMove(id,ids[index-1])}>↑</button><button type="button" aria-label={"Move item "+(index+1)+" later"} disabled={busy||index===ids.length-1} onClick={()=>onMove(id,ids[index+1])}>↓</button></div>}
   </li>)}</ol>;

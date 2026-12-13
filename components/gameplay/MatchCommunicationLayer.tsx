@@ -1,4 +1,5 @@
 "use client";
+import {usePanelPresence} from "./animation/usePanelPresence";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {useLobbySession} from "../application/LobbySessionProvider";
 import {useLobbyChat} from "../application/LobbyChatProvider";
@@ -20,6 +21,8 @@ export function MatchCommunicationLayer(){
   const preferred=useMatchSelector(state=>eventLogFilter(state.settings.logDetail));
   const [view,setView]=useState<EventLogFilter>(preferred);
   const [eventOpen,setEventOpen]=useState(false),[chatOpen,setChatOpen]=useState(false);
+  const showLog=usePanelPresence(eventOpen,"utility:log");
+  const showChat=usePanelPresence(chatOpen,"utility:chat");
   const [lastOpened,setLastOpened]=useState<"event"|"chat">("event");
   const [narrow,setNarrow]=useState(false);
   const scroll=useRef<HTMLDivElement|null>(null);
@@ -39,15 +42,15 @@ export function MatchCommunicationLayer(){
   return <>
     <div className={hudStyles.utilityGroup} data-hud-region="lower" aria-label="Match communication controls">
       <button type="button" className={hudStyles.utilityButton} title="Event Log" aria-label={eventOpen?"Close Event Log":"Open Event Log"} aria-controls="match-event-log-panel" aria-expanded={eventOpen} onClick={()=>{setLastOpened("event");setEventOpen(!eventOpen);if(!eventOpen&&narrow)setChatOpen(false);}}><LucideIcon name="list" size={22}/></button>
-      <button type="button" className={hudStyles.utilityButton} title="Chat" aria-label={chatOpen?"Close Chat":"Open Chat"} aria-controls="match-chat-panel" aria-expanded={chatOpen} onClick={()=>{setLastOpened("chat");setChatOpen(!chatOpen);if(!chatOpen&&narrow)setEventOpen(false);}}><LucideIcon name="message-square" size={22}/>{chat.unread>0&&<span className={styles.chatUnread} aria-hidden="true"/>}</button>
+      <button type="button" className={hudStyles.utilityButton} title="Chat" aria-label={chatOpen?"Close Chat":"Open Chat"} aria-controls="match-chat-panel" aria-expanded={chatOpen} onClick={()=>{setLastOpened("chat");setChatOpen(!chatOpen);if(!chatOpen&&narrow)setEventOpen(false);}}><LucideIcon name="message-square" size={22}/>{chat.unread>0&&<span data-chat-unread className={styles.chatUnread} aria-hidden="true"/>}</button>
     </div>
-    {eventOpen&&<GameplayUtilityWindow key={view} id="match-event-log-panel" title="Event Log" side="left" storageKey={"event-"+view} defaultWidth={view==="cards"?112:320} minWidth={view==="cards"?104:260} onClose={()=>setEventOpen(false)}>
+    {showLog&&<GameplayUtilityWindow closing={!eventOpen} key={view} id="match-event-log-panel" title="Event Log" side="left" storageKey={"event-"+view} defaultWidth={view==="cards"?112:320} minWidth={view==="cards"?104:260} onClose={()=>setEventOpen(false)}>
       <nav className={styles.eventFilters} aria-label="Event Log view">{(["cards","all"] as const).map(mode=><button type="button" key={mode} aria-pressed={view===mode} onClick={()=>setView(mode)}>{mode==="cards"?"Default":"Detailed"}</button>)}</nav>
-      <div key={view} className={view==="cards"?styles.cardEntries:styles.eventEntries} ref={scroll} onScroll={onScroll} aria-label={view==="cards"?"Card timeline":"Detailed match history"}>
+      <div key={view} data-log-view={view} className={view==="cards"?styles.cardEntries:styles.eventEntries} ref={scroll} onScroll={onScroll} aria-label={view==="cards"?"Card timeline":"Detailed match history"}>
         {view==="cards"?(cards.length?cards.map((entry,index)=><div className={styles.timelineItem} key={entry.id}>{entry.turn!=null&&entry.turn!==cards[index-1]?.turn&&<div className={styles.turn}>Turn {entry.turn}</div>}<button type="button" className={styles.cardEvent} data-zone-kind="event-log" data-log-id={entry.id} data-card-id={entry.card.id} data-card-catalog-id={entry.card.catalogId} data-local={entry.playerId===actorId?"true":"false"} key={entry.id} aria-label={(entry.playerId===actorId?"Your ":"Opponent's ")+(entry.card.displayName||entry.card.name)}><CardToken card={entry.card}/></button></div>):<p className={styles.emptyState}>No cards played</p>):(events.length?events.map((entry,index)=><div key={entry.id}>{entry.turn!=null&&entry.turn!==events[index-1]?.turn&&<div className={styles.turn}>Turn {entry.turn}</div>}<p className={styles.eventEntry}>{detailedEventText(entry)}</p></div>):<p className={styles.emptyState}>No match events</p>)}
       </div>
       {!atEnd&&<button type="button" className={styles.jump} onClick={jump} aria-label="Jump to latest event"><LucideIcon name="arrow-down" size={16}/></button>}
     </GameplayUtilityWindow>}
-    {chatOpen&&<GameplayUtilityWindow id="match-chat-panel" title="Chat" side="right" storageKey="chat" defaultWidth={320} minWidth={260} onClose={()=>setChatOpen(false)}><div className={styles.chatBox} data-chat-box="true"><LobbyChatPanel training={training} gameplay showHeader={false}/></div></GameplayUtilityWindow>}
+    {showChat&&<GameplayUtilityWindow closing={!chatOpen} id="match-chat-panel" title="Chat" side="right" storageKey="chat" defaultWidth={320} minWidth={260} onClose={()=>setChatOpen(false)}><div className={styles.chatBox} data-chat-box="true"><LobbyChatPanel training={training} gameplay showHeader={false}/></div></GameplayUtilityWindow>}
   </>;
 }

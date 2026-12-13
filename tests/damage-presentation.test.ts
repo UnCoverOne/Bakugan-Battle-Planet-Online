@@ -46,9 +46,9 @@ test("a Flip revealed on the last damage still requires a decision",()=>{
   assert.equal(damageView(resolveManualDamage(revealed,"a"),"a"),null);
 });
 test("Armor feedback uses shared clock timings and retains opacity on interruption",()=>{
-  const t=DAMAGE_PRESENTATION_TIMING;assert.equal(t.armorEnter+t.armorHold+t.armorExit,850);
+  const t=DAMAGE_PRESENTATION_TIMING;assert.equal(t.armorEnter+t.armorHold+t.armorExit,800);
   assert.equal(armorOpacity(0),0);assert.equal(armorOpacity(0,.6),.6);assert.equal(armorOpacity(100),1);
-  assert.equal(armorOpacity(750),.5);assert.equal(armorOpacity(850),0);assert.equal(armorOpacity(200,0,true),1);
+  assert.equal(armorOpacity(725),.5);assert.equal(armorOpacity(800),0);assert.equal(armorOpacity(200,0,true),1);
 });
 test("post-damage priority stays Damage and an effect attack preserves interrupted progression",()=>{
   const match=setup();match.phase="postDamage";
@@ -79,6 +79,6 @@ test("semantic armor event records the actual capped reduction and definition ti
  const transition=resolvePresentationTransition(before,after,{mode:"live",viewerId:"a",now:100});
  const event=eventsOf(transition,"armor-applied")[0];assert.ok(event);
  assert.equal(event.payload.amount,2);
- assert.equal(armorDefinition.plan(event,{reduced:false})?.duration,850);
+ assert.equal(armorDefinition.plan(event,{reduced:false})?.duration,800);
  assert.equal(eventsOf(resolvePresentationTransition(null,after,{mode:"replay",viewerId:"b",now:100}),"armor-applied").length,0);
 });
