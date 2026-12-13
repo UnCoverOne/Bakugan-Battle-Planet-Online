@@ -255,6 +255,8 @@ test("Sync reveals only a qualifying hand card and replaces or gates its effect"
   const player = state.players.find((candidate) => candidate.id === actor)!;
   const target = player.bakugan.find((candidate) => candidate.id === state.selected[actor])!;
   target.open = true;
+  // A random closed roll suppresses all Power even after opening the figure.
+  if (state.rolls[actor].result === "miss-closed") state.rolls[actor].result = "open-no-core";
   const syncCard = { ...CARDS.find((card) => card.catalogId === "ff-2")!, id: "sync-action" };
   const tooCheap = { ...CARDS.find((card) => card.catalogId === "bb-1")!, id: "sync-too-cheap" };
   const qualifying = { ...CARDS.find((card) => card.cost === 6 && card.type === "Action")!, id: "sync-qualifying" };
