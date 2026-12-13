@@ -176,7 +176,7 @@ test("deck saves and completed matches trigger contextual dismissible account pr
   assert.match(prompt, /Match complete/);
 });
 
-test("password recovery uses rotating, hashed recovery codes", () => {
+test("legacy password recovery remains available for accounts without verified email", () => {
   const modal = source("components/application/AccountAccessModal.tsx");
   const route = source("app/api/auth/route.ts");
   const schema = source("db/schema.ts");
@@ -191,16 +191,18 @@ test("password recovery uses rotating, hashed recovery codes", () => {
   assert.equal(existsSync("drizzle/0004_account_recovery.sql"), true);
 });
 
-test("ordinary login never replaces the recovery code and Account Settings allows deliberate replacement", () => {
+test("ordinary login does not alter recovery codes and legacy replacement remains available", () => {
   const modal = source("components/application/AccountAccessModal.tsx");
   const controller = source("components/application/GuestExperienceController.tsx");
   const route = source("app/api/auth/route.ts");
   const settings = source("components/application/SettingsAccount.tsx");
-  const loginHandler = route.split('if (action === "login")')[1].split('if (action === "recover-password")')[0];
+  const loginHandler = route.split('if (action === "login")')[1].split('if (action === "request-password-reset")')[0];
 
   assert.ok(loginHandler);
   assert.doesNotMatch(loginHandler, /recovery_code_hash|body\.recoveryCode/);
-  assert.match(modal, /view==="signup"\?generateRecoveryCode\(\):""/);
+  assert.doesNotMatch(modal, /view==="signup"\?generateRecoveryCode\(\):""/);
+  assert.match(modal, /EmailRecoveryPanel/);
+  assert.match(route, /issueEmailChallenge\(db, id, email, "verify-email"\)/);
   assert.match(controller, /readPendingRecoveryCode/);
   assert.match(settings, /action: "replace-recovery-code"/);
   assert.match(settings, /currentPassword: recoveryPassword/);
