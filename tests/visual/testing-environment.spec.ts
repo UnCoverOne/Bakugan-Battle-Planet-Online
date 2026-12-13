@@ -61,6 +61,22 @@ test("testing uses the regular match HUD, logical countdown and native Draw acti
  await expect(hud).toBeVisible();
  await expect(hud.locator('[data-hud-region="player"]')).toBeVisible();
  await expect(hud.locator('[data-hud-region="opponent"]')).toBeVisible();
+ const geometry=await hud.evaluate(root=>{
+   const frame=root.getBoundingClientRect();
+   const region=(name:string)=>root.querySelector('[data-hud-region="'+name+'"]')!;
+   const gap=(name:string,top:boolean)=>{
+     const rect=region(name).getBoundingClientRect();
+     return top?rect.top-frame.top:frame.bottom-rect.bottom;
+   };
+   return {stacked:matchMedia("(max-width:760px) and (orientation:portrait)").matches,
+     players:[gap("opponent",true),gap("player",false)],utilities:[gap("upper",true),gap("lower",false)],
+     background:getComputedStyle(region("action")).backgroundColor};
+ });
+ expect(geometry.background).not.toBe("rgba(0, 0, 0, 0)");
+ if(!geometry.stacked){
+   expect(geometry.players).toEqual([4,4]);
+   expect(geometry.utilities).toEqual([6,6]);
+ }
  await expect(hud.locator('[data-clock-source="logical"] strong')).toHaveText(/^\d{2}:\d{2}$/);
  await expect(hud.locator('[data-action="draw-card"]')).toBeVisible();
  const session=workspace.locator("[data-test-session]");
@@ -284,6 +300,24 @@ test("replay checkpoint handoff restores both recorded players and runs a new co
  await workspace.getByRole("button",{name:"Retry",exact:true}).click();
  await expect(session).toHaveAttribute("data-test-fingerprint",checkpoint.fingerprint,{timeout:45000});
  expect(await page.evaluate(key=>sessionStorage.getItem(key),replay.entries[0][0])).toBeNull();
+ for(const owner of ["player","opponent"])for(const zone of ["discard-pile","hero"]){
+   const image=workspace.locator(`[data-zone-id="${owner}-${zone}"] img[data-card-art-kind="flip"]`).first();
+   await expect(image).toBeVisible();
+   await expect(image).toHaveCSS("rotate","-90deg");
+   const bounds=await image.evaluate(img=>{
+     const slot=img.parentElement!.getBoundingClientRect(),art=img.getBoundingClientRect();
+     // Compare widths before the board's perspective projection. The taller
+     // portrait slot and the shorter landscape scan project different corners.
+     const style=getComputedStyle(img);
+     const rotatedWidth=parseFloat(style.height)*parseFloat(style.scale);
+     return {dx:art.left+art.width/2-slot.left-slot.width/2,dy:art.top+art.height/2-slot.top-slot.height/2,
+       width:art.width,height:art.height,rotatedWidth,slotWidth:parseFloat(getComputedStyle(img.parentElement!).width)};
+   });
+   expect(Math.abs(bounds.dx)).toBeLessThan(1);
+   expect(Math.abs(bounds.dy)).toBeLessThan(1);
+   expect(bounds.width).toBeGreaterThan(bounds.height);
+   expect(Math.abs(bounds.rotatedWidth-bounds.slotWidth)).toBeLessThan(1);
+ }
  await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
  const actions=workspace.getByRole("complementary",{name:"Test gameplay actions"});
  await actions.getByRole("button",{name:/^Recorded B/}).click();

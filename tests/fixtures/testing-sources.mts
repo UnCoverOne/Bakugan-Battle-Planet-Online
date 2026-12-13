@@ -1,3 +1,4 @@
+import { CARD_BY_ID } from "../../lib/data";
 import { CONTROLLED_CATALOGUE } from "../../lib/content/catalogue";
 import { createCardAuthoringBundle } from "../../lib/content/card-authoring";
 import { authoredRulesFromDefinition } from "../../lib/content/rule-authoring-schema";
@@ -33,6 +34,10 @@ const opening = new TestTimeline(createTestRecipe(token,"replay-browser")).openi
 const match = JSON.parse(JSON.stringify(opening.match).replaceAll("test-a","recorded-a").replaceAll("test-b","recorded-b")) as typeof opening.match;
 match.players[0].name = "Recorded A";
 match.players[1].name = "Recorded B";
+for (const player of match.players) {
+  player.discard.push({...CARD_BY_ID.get("bb-138")!,id:player.id+"-flip"});
+  player.heroes.push({...CARD_BY_ID.get("av-71")!,id:player.id+"-flip-hero"});
+}
 const checkpoint = { match, clock: opening.clock, fingerprint: replayStateHash(match) };
 const reference: ReplayTestReference = {
   id: match.id, storage: "server", before: match.version, after: match.version + 1, command: "DRAW_TURN_CARD",

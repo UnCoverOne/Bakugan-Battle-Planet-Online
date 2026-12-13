@@ -321,9 +321,11 @@ function DiscardStackFace({card,index}:{card:GameCard;index:number}){
     return()=>{active=false;image.removeEventListener("load",loaded);};
   },[card.art]);
   return <span ref={wrapper} className={styles.discardFace} style={{zIndex:20-index,visibility:ready?"visible":"hidden"}}>
-    <ResponsiveCardImage dataCardId={card.id} eager={index===0} className={styles.discardCardImage}
-      src={card.art} cardType={card.type} alt={index===0?card.displayName||card.name:""}
-      ariaHidden={index!==0} draggable={false}/>
+    <span className={styles.discardSlot} data-card-id={card.id}>
+      <ResponsiveCardImage eager={index===0} className={styles.stackArtwork}
+        src={card.art} cardType={card.type} alt={index===0?card.displayName||card.name:""}
+        ariaHidden={index!==0} draggable={false}/>
+    </span>
   </span>;
 }
 
@@ -439,16 +441,10 @@ function HeroStack({
         const left = positions[index];
         const style = { "--hero-left": `${left}%`, "--hero-order": index } as CSSProperties;
         return (
-          <ResponsiveCardImage
-            className={styles.heroCardImage}
-            src={card.art}
-            cardType={card.type}
-            alt={card.displayName || card.name}
-            draggable={false}
-            dataCardId={card.id}
-            style={style}
-            key={card.id}
-          />
+          <span className={styles.heroSlot} data-card-id={card.id} style={style} key={card.id}>
+            <ResponsiveCardImage className={styles.stackArtwork} src={card.art} cardType={card.type}
+              alt={card.displayName || card.name} draggable={false}/>
+          </span>
         );
       })}
     </div>

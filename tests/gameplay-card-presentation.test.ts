@@ -86,11 +86,11 @@ test("cards that cannot be played remain at full visual opacity", () => {
   assert.doesNotMatch(handCss, /data-actionable="false"[^}]*grayscale/);
 });
 
-test("the active Character halo is drawn on the unclipped slot", () => {
+test("the active Character halo is drawn around the Character artwork", () => {
   assert.match(gameScreen, /data-character-active=\{active\?"true":"false"\}/);
   assert.match(gameScreen, /data-faction=\{bakugan\?\.faction\}/);
-  assert.match(css, /\[data-character-slot\]::after[\s\S]*aspect-ratio:\s*5\s*\/\s*7/);
-  assert.match(css, /data-character-slot\]\[data-character-active="true"\]::after[\s\S]*box-shadow/);
+  assert.match(css, /\[data-character-slot\] \[data-character-presentation\]::after\s*\{[^}]*inset:\s*5%/);
+  assert.match(css, /data-character-slot\]\[data-character-active="true"\] \[data-character-presentation\]::after\s*\{[^}]*box-shadow/);
   assert.doesNotMatch(css, /data-zone-kind="character-card"\]\[data-character-active="true"\][\s\S]*box-shadow/);
   for (const faction of ["Pyrus", "Aquos", "Darkus", "Haos", "Ventus", "Aurelus"]) {
     assert.match(css, new RegExp(`data-faction="${faction}"`));

@@ -235,18 +235,12 @@ export function previewElementFromTarget(target: EventTarget | null): PreviewEle
       return card && isPreviewElement(card) ? card : null;
     }
     case "hero": {
-      const image = target instanceof HTMLImageElement ? target : target.closest("img");
-      return image instanceof HTMLImageElement && metadata.zone.contains(image) ? image : null;
+      const slot = target.closest("[data-card-id]");
+      return slot && isPreviewElement(slot) && metadata.zone.contains(slot) ? slot : null;
     }
     default:
       return null;
   }
-}
-
-function cardImage(element: PreviewElement, metadata: ZoneMetadata) {
-  return metadata.zoneKind === "hero" && element instanceof HTMLImageElement
-    ? element
-    : element.querySelector<HTMLImageElement>("img");
 }
 
 function resolveCard(match: MatchState | null, element: PreviewElement, metadata: ZoneMetadata) {
@@ -280,7 +274,7 @@ function resolveCard(match: MatchState | null, element: PreviewElement, metadata
   }
 
   if (metadata.zoneKind !== "hero") return null;
-  const image = cardImage(element, metadata);
+  const image = element.querySelector<HTMLImageElement>("img");
   const sourcePath = canonicalPreviewPath(imageSource(image));
   const label = image?.alt.trim().toLowerCase() ?? "";
   return cards.find((card) => (
