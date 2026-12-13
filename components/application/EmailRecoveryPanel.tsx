@@ -15,7 +15,7 @@ async function send(action:string,body:Record<string,string>):Promise<Reply> {
 export function EmailRecoveryPanel({email,onEmailChange,onSuccess}:{email:string;onEmailChange:(value:string)=>void;onSuccess:()=>void}) {
   const [sent,setSent]=useState(false),[code,setCode]=useState(""),[password,setPassword]=useState(""),[confirm,setConfirm]=useState("");
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
-  const [resendAt,setResendAt]=useState(0),[retryAt,setRetryAt]=useState(0),[now,setNow]=useState(Date.now());
+  const [resendAt,setResendAt]=useState(0),[retryAt,setRetryAt]=useState(0),[now,setNow]=useState(()=>Date.now());
   useEffect(()=>{if(!resendAt&&!retryAt)return;const tick=()=>setNow(Date.now());const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer);},[resendAt,retryAt]);
   const retry=retryAt>now, canResend=resendAt<=now;
   const request=async()=>{

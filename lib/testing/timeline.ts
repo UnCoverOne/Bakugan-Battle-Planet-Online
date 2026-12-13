@@ -6,20 +6,22 @@ import type {ReplayTestCheckpoint} from "./replay-checkpoint";
 import {withEngineTrace,type EngineTraceSink} from "../engine/execution-trace";
 import {diffTestState,recordTestTrace,TestCommandRejected,traceNewChoices,type TestStepDiagnostics} from "./diagnostics";
 import {replayStateHash} from "../engine/replay-codec";
-import {EngineCommandError,EngineInvariantError,type GameCommand} from "../engine/types";
+import {projectEventsForPlayer,type PublicGameEvent} from "../engine/projection";
+import {EngineCommandError,EngineInvariantError,type GameCommand,type GameEvent} from "../engine/types";
 import {executeTestTransition,testCommandTime,testFault} from "./transition";
 import type {MatchState} from "../game";
 import {createTestOpening,type TestOpening} from "./opening";
 import {validateTestRecipe,type TestRecipe} from "./session";
 import {checkpointName,emptyTestHistory,historyPath,normalizeTestActor,normalizeTestCommand,validateTestHistory,TEST_HISTORY_LIMIT,TEST_CHECKPOINT_LIMIT,type TestActor,type TestHistory,type TestHistoryNode} from "./history";
 
-export type TestFrame={match:MatchState;clock:number;fingerprint:string;fault?:string};
+export type TestFrame={match:MatchState;clock:number;fingerprint:string;fault?:string;eventsBySeat?:Record<string,PublicGameEvent[]>};
 export type TestRuntimeView={revision:number;history:TestHistory;frame:TestFrame;diagnostics?:TestStepDiagnostics};
 export type TestIntent={type:"command";actor:TestActor;command:GameCommand}|{type:"seek";node:number}|{type:"checkpoint";name:string}|{type:"remove-checkpoint";node:number};
 const MAX_CACHE=8;
-function frameFrom(match:MatchState,clock:number):TestFrame{
+function frameFrom(match:MatchState,clock:number,events?:readonly GameEvent[]):TestFrame{
  const fault=testFault(match);
- return {match,clock,fingerprint:replayStateHash(match),...(fault?{fault}:{})};
+ const eventsBySeat=events?Object.fromEntries(match.players.map(player=>[player.id,projectEventsForPlayer(events,player.id)])):undefined;
+ return {match,clock,fingerprint:replayStateHash(match),...(fault?{fault}:{}),...(eventsBySeat?{eventsBySeat}:{})};
 }
 export class TestTimeline{
  readonly opening:TestOpening;
@@ -59,7 +61,7 @@ export class TestTimeline{
    if(!result.faulted)traceNewChoices(parent.match,result.state,emit);
    emit({kind:"command",label:command.type,outcome:result.faulted?"faulted":"completed",detail:{phase:result.state.phase,version:result.state.version,...(result.faulted?{reason:"Engine suspended; partial changes discarded"}:{})}},"command");
   }
-  return frameFrom(result.state,clock);
+  return frameFrom(result.state,clock,result.events);
  }
  private reconstruct(id:number):TestFrame{
   const hit=this.cache.get(id);if(hit)return hit;

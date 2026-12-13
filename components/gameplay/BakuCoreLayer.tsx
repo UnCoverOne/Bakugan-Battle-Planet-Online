@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { MatchState } from "../../lib/game";
+import type {GameCommand} from "../../lib/engine/types";
 import {CORE_BACK_ART} from "./corePlacementMovements";
 import { GRID_WIDTH, GRID_HEIGHT, MATRIX_CORE_SIZE, MATRIX_VIEW_BOX, cellPosition, cellPolygon } from "./hideMatrixGeometry";
 import {CorePlacementRail} from "./CorePlacementRail";
@@ -128,6 +129,7 @@ export function BakuCoreLayer({
   playerId,
   readOnly = false,
   allowReadOnlyRollPresentation = false,
+  testSubmit,
   placement,
   portalRoot,
 }: {
@@ -135,6 +137,7 @@ export function BakuCoreLayer({
   playerId?: string;
   readOnly?: boolean;
   allowReadOnlyRollPresentation?: boolean;
+  testSubmit?:(command:GameCommand)=>Promise<void>;
   placement?:CorePlacementController;
   portalRoot?:HTMLElement|null;
 }) {
@@ -158,7 +161,7 @@ export function BakuCoreLayer({
         const next = {
           playArea,
           matrixRegion:playArea?.querySelector<HTMLElement>('[data-hide-matrix-region="true"]')??null,
-          actionSlot:readOnly?null:document.querySelector<HTMLElement>('[aria-label="Available player actions"] [data-slot="primary"]'),
+          actionSlot:readOnly?(testSubmit?portalRoot?.querySelector<HTMLElement>('[aria-label="Available player actions"] [data-slot="primary"]')??null:null):document.querySelector<HTMLElement>('[aria-label="Available player actions"] [data-slot="primary"]'),
         };
         setTargets((previous) => samePortalTargets(previous, next) ? previous : next);
       });
@@ -172,7 +175,7 @@ export function BakuCoreLayer({
       window.cancelAnimationFrame(secondFrame);
       window.removeEventListener("resize", measure);
     };
-  }, [match?.id, match?.version, playerId,readOnly,portalRoot]);
+  }, [match?.id, match?.version, playerId,readOnly,testSubmit,portalRoot]);
 
   useEffect(() => {
     const resolvedActorId = playerId ?? match?.players[0]?.id;
@@ -199,14 +202,14 @@ export function BakuCoreLayer({
   const activeChoice=useBoardChoiceHud();
   const placementActive=Boolean(placement?.view&&!rollPresentationPending);
   const legalPlacement=placementActive&&placement?.canPlace&&placement.selectedId?placement.view?.legalCells??[]:[];
-  const selectable = !readOnly && !rollPresentationPending && !activeChoice && !match?.pendingChoice && playerCanSelectRollTarget(match, actorId);
+  const selectable = (!readOnly||Boolean(testSubmit)) && !rollPresentationPending && !activeChoice && !match?.pendingChoice && playerCanSelectRollTarget(match, actorId);
   const availableCells = useMemo(
     () => new Set(availableRollTargets(match).map((placement) => placement.cell)),
     [match],
   );
   const selectReady = rollTargetCanConfirm(match, actorId, selectedCoreCell);
   const rollReady = playerCanConfirmRoll(match, actorId);
-  const primaryAction = readOnly||placementActive||rollPresentationPending||activeChoice||match?.pendingChoice ? null : selectReady ? "select" : rollReady ? "roll" : null;
+  const primaryAction = (readOnly&&!testSubmit)||placementActive||rollPresentationPending||activeChoice||match?.pendingChoice ? null : selectReady ? "select" : rollReady ? "roll" : null;
   const deferredSet = new Set(deferredCoreCells);
   const transferringSet = new Set(transferringCoreCells);
   const preparedTransferCells = [...new Set([...deferredCoreCells, ...transferringCoreCells])];
@@ -224,10 +227,12 @@ export function BakuCoreLayer({
     action: "target" | "roll",
     payload: Record<string, unknown>,
   ) => {
-    if (readOnly || !match || !actorId || busy) return;
+    if ((readOnly&&!testSubmit) || !match || !actorId || busy) return;
     setBusy(true);
     setError("");
     try {
+      if(testSubmit)await testSubmit(action==="target"?{type:"SELECT_ROLL_TARGET",cell:String(payload.cell)}:{type:"CONFIRM_ROLL"});
+      else {
       const stored = readMatchStore();
       if (!stored.online) {
         let next = dispatchLocalGameAction(match, actorId, action, payload);
@@ -259,6 +264,7 @@ export function BakuCoreLayer({
         const data = await response.json() as { state?: MatchState; error?: string };
         if (data.state) writeCoordinatedMatch(data.state);
         if (!response.ok) throw new Error(data.error ?? "The BakuCore action could not be completed.");
+      }
       }
       setSelectedCoreCell("");
     } catch (caught) {

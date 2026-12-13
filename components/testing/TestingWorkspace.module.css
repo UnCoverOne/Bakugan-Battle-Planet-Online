@@ -28,3 +28,11 @@
 @media(min-width:1101px){
   .workspace[data-execution-open=true],.workspace[data-setup-open=true]{--test-panel-width:350px}
 }
+
+/* Test commands share the live match HUD without allowing it to cover the
+   testing workspace navigation, timeline or inspector panels. */
+.board:has([data-test-hud]){--replay-progression-height:88px}
+.board [data-test-hud]{position:absolute;inset:var(--replay-header-height) 0 var(--replay-footer-height);z-index:20020;--hud-progression-height:88px;--hud-context-height:32px;--hud-action-height:56px;--hud-bottom-space:calc(var(--hud-action-height) + var(--hud-context-height) + var(--replay-footer-height));--hud-center-width:clamp(300px,44vw,440px)}
+.board:has([data-test-hud]) [data-presentation-mode=replay]{bottom:calc(var(--replay-footer-height) + var(--hud-context-height) + var(--hud-action-height))}
+.board:has([data-test-hud]) [data-hud-region=context]{position:absolute;bottom:calc(var(--replay-footer-height) + var(--hud-action-height));z-index:20021}
+@media(max-width:760px) and (orientation:portrait){.board [data-test-hud]{--hud-center-width:100%;--hud-player-height:48px;--hud-bottom-space:calc(var(--hud-context-height) + var(--hud-player-height) + var(--hud-action-height) + var(--replay-footer-height))}.board:has([data-test-hud]) [data-presentation-mode=replay]{bottom:var(--hud-bottom-space)}}
