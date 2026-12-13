@@ -1,4 +1,4 @@
-export const APPLICATION_VERSION = "0.4.0" as const;
+export const APPLICATION_VERSION = "1.0.0" as const;
 export const GAME_ENGINE_VERSION = "6.0.0" as const;
 export const RULES_PROFILE_VERSION = "battle-planet-rules-v6" as const;
 export const CARD_CATALOGUE_VERSION = "battle-planet-cards-v4-armored-alliance" as const;

@@ -9,6 +9,26 @@ import { PatchArticleChange } from "../../../../components/routes/PatchArticleCh
 import { LucideIcon } from "../../../../components/design-system/LucideIcon";
 import styles from "../page.module.css";
 
+const redesignScreens: Record<string, string> = {
+  "Home and navigation": "home",
+  "Decks and Compendium": "compendium",
+  "Play and matchmaking": "play",
+};
+
+function RedesignComparison({ title }: { title: string }) {
+  const screen = redesignScreens[title];
+  if (!screen) return null;
+  return <div className={styles.comparisons}>
+    {(["legacy", "redesign"] as const).map(edition => {
+      const src = `/updates/1.0.0/${screen}-${edition}.webp`;
+      return <a key={edition} href={src} target="_blank" rel="noopener noreferrer">
+        <span>{edition === "legacy" ? "Before" : "After · v1.0.0"}</span>
+        <img src={src} width={1440} height={900} loading="lazy" alt={`${screen} screen, ${edition} (opens full size in a new tab)`}/>
+      </a>;
+    })}
+  </div>;
+}
+
 type Props = { params: Promise<{ version: string }> };
 export const dynamic = "force-dynamic";
 
@@ -38,6 +58,7 @@ export default async function WebsitePatchDetailPage({ params }: Props) {
       {sections.map(section => <section key={section.id} id={`section-${section.id}`} className={styles.notesSection}>
         <h2>{section.title}</h2>
         <div className={styles.sectionChanges}>{section.changes.map(change => <PatchArticleChange key={change.id} change={change} />)}</div>
+        {version === "1.0.0" && <RedesignComparison title={section.title} />}
       </section>)}
       {!sections.length && <p className={styles.notice}>No detailed changes have been published for this patch.</p>}
     </PatchArticleContents>

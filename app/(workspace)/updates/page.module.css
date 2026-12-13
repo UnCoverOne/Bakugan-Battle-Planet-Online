@@ -81,3 +81,25 @@
 .numericComparison>div:first-of-type strong,.numericComparison>svg{color:var(--bb-muted)}
 .numericComparison[data-classification=buff]>div:last-child strong{color:var(--bb-activity-success)}
 .numericComparison[data-classification=nerf]>div:last-child strong{color:var(--bb-activity-danger)}
+
+.comparisons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.comparisons a {
+  display: grid;
+  gap: 8px;
+  color: inherit;
+  font-weight: 700;
+}
+.comparisons img {
+  width: 100%;
+  height: auto;
+  cursor: zoom-in;
+}
+.comparisons a:hover img,
+.comparisons a:focus-visible img {
+  outline: 2px solid currentColor;
+}

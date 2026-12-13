@@ -1,5 +1,3 @@
-import { APPLICATION_VERSION } from "./versions";
-
 /**
  * Patch history is maintained newest first. Add verified releases here as they
  * are published; do not manufacture earlier version entries or release dates.
@@ -15,7 +13,52 @@ export type WebsitePatch = {
 
 export const WEBSITE_PATCHES: readonly WebsitePatch[] = [
   {
-    version: APPLICATION_VERSION,
+    version: "1.0.0",
+    title: "Battle Planet Online redesigned",
+    summary: "Jump back into a match from Home, build decks on your phone and follow every roll, target and Flip on the redesigned battlefield.",
+    status: "Published",
+    publishedAt: "2026-12-13",
+    sections: [
+      {
+        title: "Home and navigation",
+        items: [
+          "Start or resume a match from Home. Check your achievements, featured deck and recent battles below the banner.",
+          "Home, Play, Decks and Compendium stay within reach in the bottom bar on mobile.",
+        ],
+      },
+      {
+        title: "Decks and Compendium",
+        items: [
+          "Browse cards in compact or regular view. Compare Roll Accuracy and Double Core Chance on Character Cards.",
+          "Switch printings without losing your copy count, preview your deck before saving and share it with a shorter code.",
+        ],
+      },
+      {
+        title: "Play and matchmaking",
+        items: [
+          "Return to an open lobby and mark yourself ready when your deck is set. Ranked lets you bring three decks and keeps opposing deck lists hidden.",
+        ],
+      },
+      {
+        title: "On the battlefield",
+        items: [
+          "Drag cards onto the field to play them or into Energy to energize them. The phase tracker and highlighted targets guide your next move.",
+          "Follow faction-coloured roll trails, compare B-Power in the Brawl Preview and watch remaining damage update as armour and Flips resolve.",
+          "Inspect pending effects in the Batch or review the Event Log to see which cards they targeted. Chat stays open while you play.",
+          "The starting coin toss, BakuCore placement, tie breakers and alternate wins each have their own presentation.",
+        ],
+      },
+      {
+        title: "Your profile and results",
+        items: [
+          "Personalise your profile banner, manage friend requests and messages, and review achievements, match records and leaderboard standings.",
+          "Stay on the field after a game to review the last turn. Full results appear at the end of the series.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.4.0",
     title: "Homepage improvements",
     summary: "A redesigned homepage with player progression, community decks and battle activity.",
     status: "Development update",
