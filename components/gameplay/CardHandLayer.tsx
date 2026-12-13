@@ -71,7 +71,9 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
       if (!playArea) return;
 
       const playRect = playArea.getBoundingClientRect();
-      const compact = window.innerWidth <= 760;
+      const viewport=document.querySelector<HTMLElement>("[data-persistent-gameplay-hud]");
+      const width=viewport?.clientWidth||window.innerWidth;
+      const compact = width <= 760;
       const portrait = compact
         && window.matchMedia("(orientation: portrait)").matches;
       const characterArea = playArea.querySelector<HTMLElement>(
@@ -117,8 +119,8 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
       // Rule 1: card dimensions are stable for a given viewport. The geometry
       // solver is allowed to compress only the angular spacing between cards.
       const baseCardWidth = compact
-        ? clamp(window.innerWidth * 0.12, 54.4, 80)
-        : clamp(window.innerWidth * 0.072, 75.2, 116);
+        ? clamp(width * 0.12, 54.4, 80)
+        : clamp(width * 0.072, 75.2, 116);
       const fixedCardWidth = baseCardWidth * portraitHandScale;
       const geometry = boundedHandFanGeometry({
         cardCount,
@@ -151,6 +153,7 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
       );
       observer = new ResizeObserver(measure);
       const elements = [
+        document.querySelector<HTMLElement>("[data-persistent-gameplay-hud]"),
         playArea,
         playArea?.querySelector<HTMLElement>(
           `[data-zone-owner="${owner}"][data-zone-group="character-cards"]`,
@@ -166,11 +169,13 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
 
     frame = window.requestAnimationFrame(attach);
     window.addEventListener("resize", measure);
+    window.addEventListener("gameplay-viewport-moved",measure);
     window.visualViewport?.addEventListener("resize", measure);
     return () => {
       window.cancelAnimationFrame(frame);
       observer?.disconnect();
       window.removeEventListener("resize", measure);
+      window.removeEventListener("gameplay-viewport-moved",measure);
       window.visualViewport?.removeEventListener("resize", measure);
     };
   }, [cardCount, owner]);

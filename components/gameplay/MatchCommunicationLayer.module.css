@@ -29,3 +29,12 @@
 @media(max-width:760px){.utilityWindow[data-side]{left:auto;right:max(6px,env(safe-area-inset-right,0px));width:min(320px,calc(100vw - 12px))!important;max-width:calc(100vw - 12px);height:400px!important}.utilityWindow[data-side=left]:has(.cardEntries){width:112px!important}.resizeHandle{display:none}}
 
 .timelineItem{flex:none;min-width:0}.turn{color:var(--bb-muted);font-size:10px;text-align:center;padding:5px 0;border-bottom:1px solid var(--bb-border);margin-bottom:3px}
+
+@media(min-width:761px){
+  .utilityWindow{max-width:min(45vw,calc(100vw - 520px))}
+  :global([data-persistent-gameplay-hud]):has([data-game-utility][data-side=left]):has([data-game-utility][data-side=right]) .utilityWindow{max-width:calc((100vw - 540px)/2)}
+}
+@media(max-width:760px){
+  :global([data-persistent-gameplay-hud]){--utility-sheet:clamp(120px,32dvh,300px)}
+  .utilityWindow[data-side]{bottom:0;max-height:var(--utility-sheet);height:var(--utility-sheet)!important}
+}

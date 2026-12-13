@@ -6,7 +6,7 @@
 .breakpoints fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; border: 0; margin: 0; padding: 0 12px 8px; }
 .breakpoints label { display: flex; align-items: center; gap: 6px; min-height: 32px; }
 .panel .breakpoints input { appearance: auto; height: 15px; width: 15px; margin: 0; accent-color: var(--bb-nav-indicator); }
-.content { flex: 1; min-height: 0; padding: 8px 12px; overflow: auto; overscroll-behavior: contain; }
+.content { flex: 1; min-height: 120px; padding: 8px 12px; overflow: auto; overscroll-behavior: contain; }
 .row { border-bottom: 1px solid var(--bb-border); }
 .row > summary { padding: 7px 4px; min-height: 32px; box-sizing: border-box; }
 .row strong { font-weight: 600; overflow-wrap: anywhere; }
@@ -26,7 +26,6 @@
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 760px) {
-  .panel { inset: var(--replay-header-height) 0 var(--replay-footer-height); height: auto; border-top: 0; }
   .row > summary, .breakpoints > summary { min-height: 44px; padding-block: 12px; box-sizing: border-box; }
   .breakpoints label { min-height: 44px; }
 }

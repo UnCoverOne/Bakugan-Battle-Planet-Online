@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MatchState } from "../../lib/game";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { GameplayPreviewArtwork } from "./GameplayPreviewArtwork";
@@ -54,7 +54,6 @@ export function CardPreviewLayer({ match,playerId }: { match?: MatchState | null
   const pendingFrame = useRef<number | null>(null);
   const previewRef=useRef<HTMLElement|null>(null);
   const linger=useRef<ReturnType<typeof setTimeout>|null>(null);
-  const [dock,setDock]=useState<{left:number;maxWidth:number}|null>(null);
 
   matchRef.current = match ?? null;
 
@@ -235,14 +234,12 @@ export function CardPreviewLayer({ match,playerId }: { match?: MatchState | null
 
   const descriptor = renderState.descriptor;
   const visible = renderState.status === "visible" || renderState.status === "fallback";
-  useEffect(()=>{if(descriptor?.dock!=="event-log"){setDock(null);return;}const el=document.getElementById("match-event-log-panel");if(!el)return;const update=()=>{const rect=el.getBoundingClientRect();const room=innerWidth-rect.right-14;if(room>=160)setDock({left:rect.right+8,maxWidth:room});else if(rect.left>=160)setDock({left:8,maxWidth:rect.left-14});else setDock({left:8,maxWidth:innerWidth-16});};update();const observer=new ResizeObserver(update);observer.observe(el);window.addEventListener("resize",update);return()=>{observer.disconnect();window.removeEventListener("resize",update);};},[descriptor?.dock]);
   const fallback = renderState.status === "fallback";
 
   return (
     <aside
       ref={previewRef}
       className={styles.preview}
-      style={dock?{left:dock.left,right:"auto",maxWidth:dock.maxWidth,"--preview-available-width":dock.maxWidth+"px"} as CSSProperties:undefined}
       data-interaction={descriptor?.targets?.length?"true":"false"}
       aria-hidden={!visible}
       aria-label={visible && descriptor ? `${descriptor.label} enlarged preview` : undefined}

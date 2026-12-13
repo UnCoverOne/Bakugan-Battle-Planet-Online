@@ -30,3 +30,8 @@
 
 /* Place the compact surface in the available battlefield corridor. */
 .panel{top:calc(var(--hud-top-space,0px) + (100dvh - var(--hud-top-space,0px) - var(--hud-bottom-space,0px) - var(--hud-context-overflow,0px))/2);max-height:min(440px,max(80px,calc(100dvh - var(--hud-top-space,0px) - var(--hud-bottom-space,0px) - var(--hud-context-overflow,0px) - 16px)))}
+
+:global(html[data-game-constrained]) .panel{
+  left:var(--game-x);top:var(--game-y);max-width:calc(var(--game-width) - 20px);
+  max-height:min(440px,calc(var(--game-height) - var(--hud-top-space) - var(--hud-bottom-space)));
+}

@@ -45,3 +45,6 @@
 
 
 .batchHud[data-reduced-motion=true] .status svg{animation:none}
+
+:global(html[data-game-constrained]) .batchHud{max-width:calc(var(--game-width) - 20px)}
+:global(html[data-game-constrained]:not(:has([data-test-hud]))) .batchHud{left:var(--game-x);top:var(--game-y)}

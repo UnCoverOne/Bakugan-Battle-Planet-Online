@@ -18,3 +18,8 @@
 .decisionControls{flex-basis:100%;pointer-events:auto;max-height:120px;overflow:auto;color:var(--bb-muted)}.targetContext:has(.decisionControls){flex-wrap:wrap}.targetContext .decisionControls button{min-height:36px}.targetContext .decisionControls select{pointer-events:auto}
 
 .decisionError{color:var(--bb-pyrus-border);display:block;}
+
+:global(html[data-game-constrained]:not(:has([data-test-hud]))) .contextHud{
+  left:var(--game-x);max-width:var(--game-width);
+  bottom:calc(var(--game-bottom) + var(--hud-bottom-space) - var(--hud-context-height));
+}

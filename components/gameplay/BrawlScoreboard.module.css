@@ -73,3 +73,10 @@
 .rollDetail small{font-size:11px}
 .coreSource .symbol{width:26px;height:26px}
 .identity:disabled{cursor:default}
+
+:global(html[data-game-constrained]) .dock{max-width:calc(var(--game-width) - 12px)}
+:global(html[data-game-constrained]) .dock[data-compact=true] .breakdown{max-width:calc(var(--game-width) - 12px)}
+:global(html[data-game-constrained]:not(:has([data-test-hud]))) .dock{
+  right:calc(var(--game-right) + 6px);
+  bottom:calc(var(--game-bottom) + var(--hud-bottom-space) + 6px);
+}

@@ -64,11 +64,14 @@ export function BrawlScoreboard({match,playerId,rollPresentationPending,presenta
   const targetSession=useBoardChoiceHud();
   const targeting=presentationMode==="live"&&Boolean(match.pendingReroll||targetSession?.matchId===match.id||match.pendingChoice?.schema.fields.some(f=>f.chooserId===(playerId??match.players[0]?.id)&&f.kind==="core"));
   useEffect(()=>{
-    const query=window.matchMedia("(max-width: 760px), (max-height: 500px)");
-    const update=()=>{setCompact(query.matches);setSelected(null);};
-    update();query.addEventListener("change",update);return()=>query.removeEventListener("change",update);
+    const viewport=document.querySelector<HTMLElement>("[data-persistent-gameplay-hud]");
+    const update=()=>setCompact((viewport?.clientWidth||innerWidth)<=760||(viewport?.clientHeight||innerHeight)<=500);
+    const observer=new ResizeObserver(update);
+    if(viewport)observer.observe(viewport);
+    update();window.addEventListener("resize",update);
+    return()=>{observer.disconnect();window.removeEventListener("resize",update);};
   },[]);
-  useEffect(()=>{setSelected(null);},[scope,active,targeting]);
+  useEffect(()=>{setSelected(null);},[scope,active,targeting,compact]);
   const selectedView=active&&!targeting?views.find(v=>v.bakuganId===selected):undefined;
   const closeDetails=()=>{setSelected(null);requestAnimationFrame(()=>{if(returnFocus.current?.isConnected)returnFocus.current.focus();});};
   useEffect(()=>{

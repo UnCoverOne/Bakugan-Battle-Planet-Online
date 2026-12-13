@@ -14,19 +14,36 @@
 @media(max-width:360px){.header h1{font-size:.85rem}.footer{font-size:.7rem}}
 
 .more{position:relative;flex:none}.more summary{list-style:none}.more summary::-webkit-details-marker{display:none}.more>div{position:absolute;right:0;top:100%;background:var(--bb-nav);border:1px solid var(--bb-border);min-width:130px;display:grid;z-index:30003}.more>div button{font:inherit;background:transparent;color:var(--bb-text);border:0;text-align:left;min-height:44px;padding:6px 12px;cursor:pointer}.more>div button:hover{background:var(--bb-panel-hover)}.more>div button:disabled{opacity:.4}.header button[aria-expanded=true]{color:var(--bb-focus);background:var(--bb-panel)}
-@media(min-width:1101px){.workspace[data-setup-open=true] .board{left:350px}.workspace[data-setup-open=true] .warning{left:350px}}
 @media(max-width:760px){.workspace[data-setup-open=true] .board{visibility:hidden}.workspace[data-setup-open=true] .header h1{font-size:.85rem}.header .iconButton{flex-basis:40px;width:40px}.header h1{font-size:.85rem}}
 
 .workspace [data-batch-presentation=true]{position:absolute}.workspace [data-brawl-scoreboard=true]{position:absolute;top:calc(var(--replay-header-height) + 6px);bottom:calc(var(--replay-footer-height) + 6px)}
 
 .executionControls{display:flex;align-items:center;gap:0;flex:none}.executionControls .iconButton{width:36px;height:40px;flex-basis:36px}.executionControls select{font:inherit;color:var(--bb-text);background:var(--bb-page);border:0;height:36px;max-width:62px;padding:3px}.executionControls button[aria-expanded=true]{background:var(--bb-panel);color:var(--bb-focus)}.executionStatus{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.footer .seed{margin-left:auto}
-@media(min-width:1101px){.workspace[data-execution-open=true] .board{left:350px}.workspace[data-execution-open=true] .warning{left:350px}}
 @media(max-width:760px){.footer{justify-content:space-between;gap:2px}.footer .seed{display:none}.executionControls .iconButton{width:36px;flex-basis:36px}.executionControls select{max-width:50px}.executionStatus{font-size:.72rem}.footer .bb-button{font-size:.72rem}}
-@media(max-width:760px){.workspace[data-diagnostics-open=true] .board{visibility:hidden}}
 @media(max-width:360px){.executionControls .iconButton{width:32px;flex-basis:32px}}
-.board { width:min(var(--test-board-width, 100%), calc(100% - var(--test-panel-width, 0px))); margin-inline:auto; }
-@media(min-width:1101px){
-  .workspace[data-execution-open=true],.workspace[data-setup-open=true]{--test-panel-width:350px}
+/* The board and its sibling panels use the same dimensions, including
+   when a simulated device width is narrower than the remaining space. */
+.workspace{
+  --panel-width:min(350px,34vw);
+  --panel-height:clamp(135px,32dvh,360px);
+}
+.workspace:is([data-execution-open],[data-setup-open]){
+  --test-panel-width:var(--panel-width);
+}
+.board{
+  left:var(--test-panel-width,0px);
+  width:min(var(--test-board-width,100%),calc(100% - var(--test-panel-width,0px)));
+  margin-inline:auto;
+}
+.warning{left:var(--test-panel-width,0px)}
+@media(max-width:760px),(max-width:1000px) and (orientation:portrait){
+  .workspace[data-execution-open]{--test-panel-width:0px}
+  .workspace[data-execution-open] .board{bottom:var(--panel-height)}
+  .workspace[data-execution-open] .warning{bottom:calc(var(--panel-height) + var(--replay-footer-height))}
+}
+@media(max-width:760px) and (max-height:520px){
+  .workspace[data-execution-open] .board{visibility:hidden}
+  .workspace{--panel-height:calc(100dvh - var(--replay-header-height) - var(--replay-footer-height))}
 }
 
 /* Test commands share the live match HUD without allowing it to cover the
@@ -42,7 +59,8 @@
   bottom:calc(var(--replay-footer-height) + var(--hud-bottom-space));
 }
 .board:has([data-test-hud]) [data-hud-region=context]{
+  max-width:100%;
   position:absolute;
-  bottom:calc(var(--replay-footer-height) + var(--hud-action-height));
+  bottom:calc(var(--replay-footer-height) + var(--hud-bottom-space) - var(--hud-context-height));
   z-index:20021;
 }

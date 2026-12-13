@@ -23,3 +23,7 @@
   .settings{margin-top:auto}
 }
 @media(max-width:400px){.header h2{font-size:1.35rem}.header{gap:4px}}
+:global(html[data-game-constrained]) .drawer[open]{
+  inset:var(--game-top) var(--game-right) var(--game-bottom) var(--game-left);
+  max-width:var(--game-width);max-height:var(--game-height);margin:auto;overflow:auto;
+}

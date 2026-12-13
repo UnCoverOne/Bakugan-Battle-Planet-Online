@@ -385,3 +385,35 @@ test("interactive motion matches live timing and respects playback and accessibi
  await hud.evaluate(node=>node.remove());
  await inactive();
 });
+
+test("the gameplay viewport keeps hand previews and controls clear of testing panels",async({page,context,baseURL})=>{
+ test.setTimeout(90000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
+ await hydrateAdministrator(page);
+ await page.goto("/admin/testing");
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ const hud=workspace.locator("[data-test-hud]");
+ await expect(hud).toBeVisible({timeout:45000});
+ const original=await hud.boundingBox();
+ for(const name of ["Gameplay actions","Test timeline","Rules diagnostics"]){
+   const toggle=workspace.getByRole("button",{name,exact:true});
+   await toggle.click();
+   const panel=workspace.getByRole("complementary",{name:name==="Gameplay actions"?"Test gameplay actions":name});
+   await expect(panel).toBeVisible();
+   const edge=await panel.boundingBox();
+   const hand=workspace.locator('[data-zone-kind="hand"][data-zone-owner="player"] [data-card-id]').last();
+   await hand.hover({timeout:6000});
+   const preview=workspace.locator("[data-card-preview-visible=true]");
+   await expect(preview).toBeVisible();
+   for(const element of [hud,workspace.locator("[data-gameplay-surface]"),hand,preview]){
+     await expect.poll(async()=>{
+       const r=await element.boundingBox();
+       return !!r&&r.width>0&&r.height>0&&(r.x>=edge!.x+edge!.width-1||r.y+r.height<=edge!.y+1)
+         &&r.x>=-1&&r.x+r.width<=page.viewportSize()!.width+1;
+     },{message:name+" must leave "+element+" accessible",timeout:3000}).toBe(true);
+   }
+   await toggle.click();
+   await expect(hud).toHaveJSProperty("clientWidth",Math.round(original!.width));
+   await expect(hud).toHaveJSProperty("clientHeight",Math.round(original!.height));
+ }
+});

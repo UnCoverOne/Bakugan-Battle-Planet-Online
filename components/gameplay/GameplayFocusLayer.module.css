@@ -25,7 +25,8 @@
 }
 :global(html:has([data-persistent-gameplay-hud])) .foreground[data-focus-mode="live"] {
   top: var(--hud-top-space, 0px);
-  bottom: var(--hud-bottom-space, 0px);
+  left:var(--game-left,0px);right:var(--game-right,0px);
+  bottom:calc(var(--game-bottom,0px) + var(--hud-bottom-space,0px));
 }
 .foreground[data-focus-mode="replay"] {
   position: absolute;

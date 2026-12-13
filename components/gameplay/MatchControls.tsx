@@ -1,5 +1,6 @@
 "use client";
 
+import {useGameplayViewport} from "./useGameplayViewport";
 import {type ComponentProps,type ReactNode} from "react";
 import {handDropActions,handDragIdentityIsCurrent,sameHandDropAction,type HandDragIdentity,type HandDropAction} from "./cardDragState";
 import {CardDragInteractionLayer} from "./CardDragInteractionLayer";
@@ -35,6 +36,7 @@ type Props=ComponentProps<typeof MatchHudLayer>&{
 export function MatchControls({children,clock,commandPending,hideHand,handLocked,onClearSelections,
   onCardSelect,onDiscardCardSelect,onCharacterSelectionChange,submit,drag,...hud}:Props){
   const {match,playerId,handMode,selectedHandCardId,selectedDiscardCardIds,selectedCharacterId}=hud;
+  const viewport=useGameplayViewport();
   const reduced=useReducedMotion();
   const snapshot=clock!==undefined;
   const source=useInteractionSource(match,playerId,snapshot);
@@ -55,7 +57,7 @@ export function MatchControls({children,clock,commandPending,hideHand,handLocked
   return <>
     {!handLocked&&<SelectionInteractionLayer match={match} playerId={playerId} selectedCharacterId={selectedCharacterId}
       onCharacterSelectionChange={onCharacterSelectionChange} onClearSelections={onClearSelections}/>}
-    <div className={hudLayout.layout} data-persistent-gameplay-hud="true"
+    <div ref={viewport} className={hudLayout.layout} data-persistent-gameplay-hud="true"
       data-interface-motion={reduced?"reduced":"full"} data-test-hud={snapshot||undefined}>
       <TurnProgressTracker match={match} clock={clock}/>
       <MatchHudLayer {...hud}/>

@@ -50,7 +50,6 @@ export type CardPreviewDescriptor = {
   details: CardPreviewDetails;
   targets?:PreviewArtworkDescriptor[];
   outcome?:PreviewOutcome;
-  dock?:"event-log";
 };
 
 export type PreviewElement = HTMLElement | SVGElement;
@@ -368,7 +367,6 @@ export function describePreviewElement(
     details: {...detailsForCard(card),effect:scopedText||detailsForCard(card).effect},
     targets,
     outcome:interaction?.status==="negated"?"negated":undefined,
-    dock:metadata.zoneKind==="event-log"?"event-log":undefined,
   };
 }
 

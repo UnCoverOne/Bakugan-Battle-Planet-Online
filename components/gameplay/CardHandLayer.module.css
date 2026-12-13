@@ -128,8 +128,8 @@
 :global([data-replay-viewer]) .opponentHandLayer{top:var(--replay-header-height,44px)}
 :global([data-replay-viewer]) .playerHandLayer{bottom:var(--replay-footer-height,68px)}
 
-:global(html:has([data-persistent-gameplay-hud])) .opponentHandLayer{top:max(calc(var(--hud-top-space) + var(--replay-header-height,0px)),var(--hand-anchor-offset))}
-:global(html:has([data-persistent-gameplay-hud])) .playerHandLayer{bottom:max(calc(var(--hud-bottom-space) + var(--replay-footer-height,0px) + var(--hud-context-overflow,0px)),var(--hand-anchor-offset))}
+:global(html:has([data-persistent-gameplay-hud])) .opponentHandLayer{top:max(calc(var(--hud-top-space) + var(--game-top,0px)),var(--hand-anchor-offset))}
+:global(html:has([data-persistent-gameplay-hud])) .playerHandLayer{bottom:max(calc(var(--hud-bottom-space) + var(--game-bottom,0px) + var(--hud-context-overflow,0px)),var(--hand-anchor-offset))}
 
 /* Only legal, live hand sources opt out of native touch scrolling. The source
    keeps its original fan slot throughout the gesture and return animation. */

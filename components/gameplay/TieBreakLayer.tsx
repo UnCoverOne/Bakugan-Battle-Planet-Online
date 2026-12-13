@@ -98,6 +98,7 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
   useLayoutEffect(()=>{
     if(!root||!scope||!viewer){setGeometry(null);return;}
     const board=root.querySelector<HTMLElement>('[data-gameplay-surface="true"]');
+    const viewport=root.querySelector<HTMLElement>("[data-persistent-gameplay-hud]");
     if(!board){setGeometry(null);return;}
     const update=()=>{
       const current=latest.current;if(!current)return;
@@ -114,16 +115,18 @@ export function TieBreakLayer({match,playerId,mode="live",portalRoot}:Props){
       }
       const rootRect=mode==="replay"?root.getBoundingClientRect():null;
       const deckZone=board.querySelector<HTMLElement>('[data-zone-id="player-deck"]')?.getBoundingClientRect();
-      const layout=tieBreakLayout(box(boardRect),deckZone?.width??(deck.player?.width??boardRect.width*.075),rootRect?.width??window.innerWidth,dock?box(dock):null,tracker?.bottom);
+      const layout=tieBreakLayout(box(boardRect),deckZone?.width??(deck.player?.width??boardRect.width*.075),viewport?.clientWidth??rootRect?.width??window.innerWidth,dock?box(dock):null,tracker?.bottom);
       setGeometry({layout,deck,discard,origin:{left:rootRect?.left??0,top:rootRect?.top??0}});
     };
     update();
     const observer=typeof ResizeObserver==="undefined"?null:new ResizeObserver(update);
     observer?.observe(board);
+    if(viewport)observer?.observe(viewport);
+    window.addEventListener("gameplay-viewport-moved",update);
     const dock=root.querySelector('[data-brawl-scoreboard] aside[aria-label="Brawl Preview"]');if(dock)observer?.observe(dock);
     const tracker=root.querySelector('[data-turn-progress-tracker]');if(tracker)observer?.observe(tracker);
     window.addEventListener("resize",update);window.visualViewport?.addEventListener("resize",update);
-    return()=>{observer?.disconnect();window.removeEventListener("resize",update);window.visualViewport?.removeEventListener("resize",update);};
+    return()=>{observer?.disconnect();window.removeEventListener("gameplay-viewport-moved",update);window.removeEventListener("resize",update);window.visualViewport?.removeEventListener("resize",update);};
   },[root,scope,viewer,mode,match?.version]);
 
   // Keep the authoritative discard counts and interaction target intact.

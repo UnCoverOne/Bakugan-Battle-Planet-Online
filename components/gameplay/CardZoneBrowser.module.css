@@ -27,3 +27,7 @@
    its independent modal/close behaviour. The HUD stays reachable. */
 .backdrop[data-hud-controlled=true]{inset:var(--hud-top-space,0px) 0 calc(var(--hud-bottom-space,0px) + var(--hud-context-overflow,0px));pointer-events:none;background:transparent;padding:8px;place-items:center}
 .backdrop[data-hud-controlled=true] .panel{height:auto;max-height:100%;width:min(calc(100vw - 16px),calc(var(--zone-columns)*168px + 24px));border:1px solid var(--bb-border);padding:0;pointer-events:auto}
+
+:global(html[data-game-constrained]) .backdrop{inset:var(--game-top) var(--game-right) var(--game-bottom) var(--game-left)}
+:global(html[data-game-constrained]) .panel{max-width:100%;max-height:calc(var(--game-height) - 24px)}
+:global(html[data-game-constrained]) .backdrop:not([data-observer=true]) .panel{max-height:100%}

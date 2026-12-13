@@ -1,10 +1,11 @@
 "use client";
+import {useUtilityInset} from "./useGameplayViewport";
 import {useEffect,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from "react";
 import {LucideIcon} from "../design-system/LucideIcon";
 import styles from "./MatchCommunicationLayer.module.css";
 type Size={width:number;height:number};
 export function GameplayUtilityWindow({closing,id,title,side,storageKey,defaultWidth,minWidth,children,onClose}:{closing:boolean;id:string;title:string;side:"left"|"right";storageKey:string;defaultWidth:number;minWidth:number;children:ReactNode;onClose:()=>void}){
-  const panel=useRef<HTMLElement|null>(null);
+  const panel=useUtilityInset(side);
   const [size,setSize]=useState<Size>({width:defaultWidth,height:400});
   const drag=useRef<{x:number;y:number;width:number;height:number;axis:"x"|"y"|"both"}|null>(null);
   useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem("bb-utility:"+storageKey)||"null");setSize(saved&&Number.isFinite(saved.width)&&Number.isFinite(saved.height)?{width:Math.max(minWidth,saved.width),height:Math.max(200,saved.height)}:{width:defaultWidth,height:400});}catch{setSize({width:defaultWidth,height:400});}},[storageKey,defaultWidth,minWidth]);

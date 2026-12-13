@@ -15,3 +15,12 @@
 @media(max-height:500px) and (orientation:landscape){
   :global(html:has(.layout):has([data-core-placement-mode])){--hud-progression-height:64px;--hud-action-height:40px;--hud-context-height:24px}
 }
+
+/* Live utilities dock beside the playing area or below it on phones. */
+@media(min-width:761px){
+  .layout{left:var(--utility-left,0px);right:var(--utility-right,0px)}
+  :global(html[data-game-constrained]) .layout{--hud-center-width:clamp(240px,calc(var(--game-width) * .44),440px)}
+}
+@media(max-width:760px){
+  .layout:has([data-game-utility]){bottom:var(--utility-sheet)}
+}
