@@ -5,6 +5,7 @@ import type {CardChoices,MatchState} from "../../lib/game";
 import type {GameCommand} from "../../lib/engine/types";
 import {handDiscardRequirement,type HandActionMode} from "../gameplay/matchHudState";
 import {MatchHudLayer} from "../gameplay/MatchHudLayer";
+import {CardHandLayer} from "../gameplay/CardHandLayer";
 import {SelectionInteractionLayer} from "../gameplay/SelectionInteractionLayer";
 import {TurnProgressTracker} from "../gameplay/TurnProgressTracker";
 import hudLayout from "../gameplay/PersistentGameplayHud.module.css";
@@ -45,6 +46,12 @@ export function TestMatchHud({match,playerId,clock,portalRoot,input}:{
   };
   const flip=(cardId:string,choices:CardChoices)=>command({type:"PLAY_DAMAGE_FLIP",cardId,choices});
   const clear=()=>{setCharacterId("");input.onSelectedCardChange("");setDiscardCards([]);};
+  const toggleDiscard=(cardId:string)=>{
+    const requirement=handDiscardRequirement(match,playerId);
+    if(!requirement?.optionIds.includes(cardId))return;
+    setDiscardCards(previous=>previous.includes(cardId)?previous.filter(id=>id!==cardId):previous.length<requirement.maximum?[...previous,cardId]:previous);
+    input.onSelectedCardChange("");
+  };
   return <>
     {!input.locked&&<SelectionInteractionLayer match={match} playerId={playerId} selectedCharacterId={characterId} onCharacterSelectionChange={id=>{setCharacterId(id);input.onSelectedCardChange("");}} onClearSelections={clear}/>}
     <div className={hudLayout.layout} data-persistent-gameplay-hud="true" data-test-hud="true">
@@ -78,5 +85,6 @@ export function TestMatchHud({match,playerId,clock,portalRoot,input}:{
         <button type="button" className={hudLayout.utilityButton} title="Test timeline" aria-label="Open test timeline" onClick={input.onOpenTimeline}><LucideIcon name="history" size={22}/></button>
       </div>
     </div>
+    {match.phase!=="startingPlayer"&&<CardHandLayer match={match} playerId={playerId} actionMode={handMode} revealOpponentCards allowSnapshotSelection selectedCardId={input.selectedCardId} selectedDiscardCardIds={discardCards} interactionLocked={input.locked} onCardSelect={id=>input.onSelectedCardChange(input.selectedCardId===id?"":id)} onDiscardCardSelect={toggleDiscard}/>}
   </>;
 }
