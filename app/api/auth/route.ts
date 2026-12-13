@@ -7,6 +7,8 @@ import {
   publicUser, revokeSession, validateAccountInput, verifyPassword,
 } from "../../../lib/account-server";
 import { normalizeRecoveryCode } from "../../../lib/recovery-code";
+import { emailCodeHash, emailCodeSecret, validEmailCode } from "../../../lib/account-email";
+import { consumeEmailChallenge, ensureEmailSchema, issueEmailChallenge, verifiedEmailAt } from "../../../lib/account-email-store";
 import type { UserSnapshot } from "../../../lib/persistence";
 import { initialAccountStatements, ensureAccountDataSchema } from "../../../lib/account-data-server";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
@@ -14,6 +16,7 @@ import {
   AuthenticationError,
   AuthorizationError,
   ConflictError,
+  RateLimitError,
   ValidationError,
   serverErrorResponse,
 } from "../../../lib/server-errors";
@@ -53,6 +56,18 @@ async function ensureRecoverySchema(db: D1Database) {
     }
   }
   recoverySchemaReady = true;
+}
+
+function validatedEmail(value: unknown): string {
+  const email = normalizeEmail(String(value ?? ""));
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new ValidationError("Enter a valid email address.");
+  return email;
+}
+
+async function limitEmailRequests(db: D1Database, target: string, category: string) {
+  const secret = await emailCodeSecret();
+  const opaqueKey = await emailCodeHash(target, "rate-limit", "verify-email", category, secret);
+  await enforceD1RateLimit(db, `auth-email:${opaqueKey}`, 5, 60 * 60 * 1000);
 }
 
 async function recoveryRowForEmail(db: D1Database, email: string) {
@@ -113,7 +128,7 @@ export async function POST(request: Request) {
     }
     const db = await getDatabase();
     await ensureRecoverySchema(db);
-    const sensitive = ["signup", "login", "recover-password", "replace-recovery-code", "change-password", "delete-account"].includes(action);
+    const sensitive = ["signup", "login", "recover-password", "replace-recovery-code", "change-password", "delete-account", "request-password-reset", "reset-password-with-email-code", "request-email-verification", "verify-email", "request-email-change", "confirm-email-change"].includes(action);
     await enforceD1RateLimit(db, `auth:${requestClientKey(request)}:${action}`, sensitive ? 12 : 60, 60_000);
 
     if (action === "signup") {
@@ -157,7 +172,11 @@ export async function POST(request: Request) {
         ...initialAccountStatements(db, id, initialData as unknown as UserSnapshot),
       ]);
       const user = { id, email, displayName, faction, createdAt: now };
-      return json({ user: { ...user, roles: await getAccountRoles(db, user) }, revision: 1, correlationId }, 201, await createSession(request, id));
+      const cookie = await createSession(request, id);
+      // A mail-provider outage must never roll back a successfully created account.
+      try { await issueEmailChallenge(db, id, email, "verify-email"); }
+      catch (error) { console.error("Registration verification email failed", error instanceof Error ? error.name : "unknown"); }
+      return json({ user: { ...user, roles: await getAccountRoles(db, user), emailVerified: false }, revision: 1, correlationId }, 201, cookie);
     }
 
     if (action === "login") {
@@ -173,7 +192,43 @@ export async function POST(request: Request) {
           .bind(upgraded.hash, upgraded.salt, upgraded.iterations, Date.now(), row.id));
       }
       if (updates.length) await db.batch(updates);
-      return json({ user: publicUser(row, await getAccountRoles(db, row)), correlationId }, 200, await createSession(request, row.id));
+      return json({ user: { ...publicUser(row, await getAccountRoles(db, row)), emailVerified: (await verifiedEmailAt(db, row.id)) !== null }, correlationId }, 200, await createSession(request, row.id));
+    }
+
+
+    if (action === "request-password-reset") {
+      const email = validatedEmail(body.email);
+      await limitEmailRequests(db, email, "password-reset");
+      const account = await getUserByEmail(email);
+      if (account && !(await getAccountBan(db, account.id))) {
+        try { await issueEmailChallenge(db, account.id, email, "password-reset"); }
+        catch (error) {
+          // Don't leak account existence through email provider or cooldown errors.
+          console.error("Password-reset email delivery unavailable", error instanceof Error ? error.name : "unknown");
+        }
+      }
+      return json({ ok: true, message: "If an account exists for that address, a code has been emailed.", correlationId });
+    }
+
+    if (action === "reset-password-with-email-code") {
+      const email = validatedEmail(body.email);
+      const code = body.code;
+      if (!validEmailCode(code)) throw new ValidationError("Enter the six-digit email code.");
+      const next = String(body.newPassword ?? "");
+      validateAccountInput(email, next);
+      const account = await getUserByEmail(email);
+      if (!account || await getAccountBan(db, account.id)) throw new AuthenticationError("Verification code is invalid or expired.");
+      await consumeEmailChallenge(db, account.id, "password-reset", code);
+      const password = await createPasswordRecord(next);
+      const now = Date.now();
+      await db.batch([
+        db.prepare("UPDATE users SET password_hash = ?, password_salt = ?, password_iterations = ?, recovery_code_hash = NULL, recovery_code_salt = NULL, recovery_code_iterations = NULL, updated_at = ? WHERE id = ?")
+          .bind(password.hash, password.salt, password.iterations, now, account.id),
+        db.prepare("INSERT INTO account_email_verifications (user_id, verified_at) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET verified_at = excluded.verified_at").bind(account.id, now),
+        db.prepare("DELETE FROM account_email_challenges WHERE user_id = ?").bind(account.id),
+        db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(account.id),
+      ]);
+      return json({ ok: true, correlationId });
     }
 
     if (action === "recover-password") {
@@ -183,7 +238,7 @@ export async function POST(request: Request) {
       const suppliedCode = validateRecoveryCode(body.recoveryCode);
       const nextRecoveryCode = validateRecoveryCode(body.nextRecoveryCode);
       const recoveryRow = await recoveryRowForEmail(db, email);
-      if (!recoveryRow || !(await recoveryCodeMatches(suppliedCode, recoveryRow))) {
+      if (!recoveryRow || (await verifiedEmailAt(db, recoveryRow.id)) !== null || !(await recoveryCodeMatches(suppliedCode, recoveryRow))) {
         throw new AuthenticationError("Email or recovery code is incorrect.");
       }
       if (await getAccountBan(db, recoveryRow.id)) throw new AuthorizationError("This account has been banned.");
@@ -202,9 +257,53 @@ export async function POST(request: Request) {
       return json({ ok: true, correlationId }, 200, clearSessionCookie(request));
     }
 
+
     const user = await getSessionUser(request);
     if (!user) throw new AuthenticationError();
+
+    if (action === "request-email-verification") {
+      if ((await verifiedEmailAt(db, user.id)) !== null) return json({ ok: true, verified: true, correlationId });
+      await limitEmailRequests(db, user.id, "verify-email");
+      const sent = await issueEmailChallenge(db, user.id, user.email, "verify-email");
+      return json({ ok: true, sent, correlationId });
+    }
+    if (action === "verify-email") {
+      if (!validEmailCode(body.code)) throw new ValidationError("Enter the six-digit email code.");
+      const destination = await consumeEmailChallenge(db, user.id, "verify-email", body.code);
+      if (destination !== user.email) throw new AuthenticationError("Verification code is invalid or expired.");
+      const now = Date.now();
+      await db.batch([
+        db.prepare("INSERT INTO account_email_verifications (user_id, verified_at) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET verified_at = excluded.verified_at").bind(user.id, now),
+        db.prepare("UPDATE users SET recovery_code_hash = NULL, recovery_code_salt = NULL, recovery_code_iterations = NULL WHERE id = ?").bind(user.id),
+      ]);
+      return json({ ok: true, verified: true, correlationId });
+    }
+    if (action === "request-email-change") {
+      const nextEmail = validatedEmail(body.newEmail);
+      const passwordRow = await getUserByEmail(user.email);
+      if (!passwordRow || !(await verifyPassword(String(body.currentPassword ?? ""), passwordRow))) throw new AuthorizationError("Current password is incorrect.");
+      if (nextEmail === user.email || await getUserByEmail(nextEmail)) throw new ConflictError("That email address cannot be used.");
+      await limitEmailRequests(db, user.id, "change-email");
+      const sent = await issueEmailChallenge(db, user.id, nextEmail, "change-email");
+      return json({ ok: true, sent, correlationId });
+    }
+    if (action === "confirm-email-change") {
+      if (!validEmailCode(body.code)) throw new ValidationError("Enter the six-digit email code.");
+      const destination = await consumeEmailChallenge(db, user.id, "change-email", body.code);
+      if (await getUserByEmail(destination)) throw new ConflictError("That email address is already in use.");
+      const now = Date.now();
+      await db.batch([
+        db.prepare("UPDATE users SET email = ?, recovery_code_hash = NULL, recovery_code_salt = NULL, recovery_code_iterations = NULL, updated_at = ? WHERE id = ?")
+          .bind(destination, now, user.id),
+        db.prepare("INSERT INTO account_email_verifications (user_id, verified_at) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET verified_at = excluded.verified_at").bind(user.id, now),
+        db.prepare("DELETE FROM account_email_challenges WHERE user_id = ?").bind(user.id),
+        db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
+      ]);
+      return json({ ok: true, correlationId }, 200, await createSession(request, user.id));
+    }
+
     if (action === "replace-recovery-code") {
+      if ((await verifiedEmailAt(db, user.id)) !== null) throw new ValidationError("Use email verification instead of a legacy recovery code.");
       const currentPassword = String(body.currentPassword ?? "");
       const nextRecoveryCode = validateRecoveryCode(body.nextRecoveryCode);
       const row = await getUserByEmail(user.email);

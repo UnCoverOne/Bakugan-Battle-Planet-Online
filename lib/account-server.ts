@@ -4,6 +4,7 @@ import {
   ServiceUnavailableError,
   ValidationError,
 } from "./server-errors";
+import { verifiedEmailAt } from "./account-email-store";
 
 const SESSION_COOKIE = "bbp_session";
 const SESSION_DAYS = 30;
@@ -21,6 +22,7 @@ export type AccountUser = {
   faction: string;
   createdAt: number;
   roles: AccountRole[];
+  emailVerified?: boolean;
 };
 
 type UserRow = {
@@ -234,7 +236,7 @@ export async function getSessionUserFromDatabase(request: Request, db: AccountDa
   if (!row) return null;
   if (await getAccountBan(db, row.id)) return null;
   const user = { id: row.id, email: row.email, displayName: row.display_name, faction: row.faction, createdAt: row.created_at };
-  return { ...user, roles: await getAccountRoles(db, user) };
+  return { ...user, roles: await getAccountRoles(db, user), emailVerified: (await verifiedEmailAt(db, user.id)) !== null };
 }
 
 export async function getUserByEmail(email: string) {

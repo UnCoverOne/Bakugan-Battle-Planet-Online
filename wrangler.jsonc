@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "bakugan-battle-planet-online",
+  "keep_vars": true,
   "main": "./dist/server/index.js",
   "compatibility_date": "2026-08-13",
   "compatibility_flags": ["nodejs_compat"],

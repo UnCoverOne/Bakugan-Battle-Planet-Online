@@ -6,13 +6,16 @@ import {LucideIcon,type LucideIconName} from "../design-system/LucideIcon";
 import {generateRecoveryCode} from "../../lib/recovery-code";
 import {readJsonResponse} from "../../lib/json-response";
 import {scheduleGuestReset} from "../../lib/guest-reset";
+import {EmailSecurityPanel} from "./EmailSecurityPanel";
 import styles from "./SettingsMenu.module.css";
 
 export const ACCOUNT_VIEW_TITLES={
   overview:"Account",
   name:"Change Brawler Name",
   password:"Change Password",
-  recovery:"Replace Recovery Code",
+  recovery:"Legacy Recovery Code",
+  verification:"Verify Email",
+  email:"Change Email Address",
   local:"Delete Local Data",
   delete:"Delete Account",
 } as const;
@@ -60,10 +63,11 @@ export function SettingsAccount({view,setView,locked,onBusyChange,closeSettings}
         <div className={styles.actions}><button type="button" className="bb-button bb-button--primary" onClick={()=>access("signup")}>Create Account</button><button type="button" className="bb-button bb-button--quiet" onClick={()=>access("login")}>Log In</button></div>
       </div>}
       {authUser&&<AccountRow label="Change Brawler Name" icon="user-round" disabled={locked} onClick={()=>setView("name")}/> }
+      {authUser&&<AccountRow label="Change Email Address" icon="user-round" disabled={locked} onClick={()=>setView("email")}/> }
     </Group>
     {authUser&&<Group title="Security">
       <AccountRow label="Change Password" icon="lock" disabled={locked} onClick={()=>setView("password")}/>
-      <AccountRow label="Replace Recovery Code" icon="key-round" disabled={locked} onClick={()=>setView("recovery")}/>
+      {!authUser.emailVerified&&<AccountRow label="Verify Email Address" icon="key-round" description="Verify your inbox to secure password recovery." disabled={locked} onClick={()=>setView("verification")}/>}
     </Group>}
     <Group title="Data Management">
       <AccountRow label="Export Data" icon="download" description={authUser?"Export current account data":"Export current guest data"} onClick={exportData}/>
@@ -75,6 +79,7 @@ export function SettingsAccount({view,setView,locked,onBusyChange,closeSettings}
   </>;
   return <div className={styles.formArea}>
     {locked&&<p className={styles.notice} role="status">This action is unavailable until your lobby or match session has ended.</p>}
+    {(view==="verification"||view==="email")&&authUser&&<EmailSecurityPanel mode={view} currentEmail={authUser.email}/>}
     {view==="name"&&authUser&&<form className={styles.form} onSubmit={submit(async()=>{
       const next=name.trim().replace(/\s+/g," ");
       if(!next||next.length>20)throw new Error("Brawler Name must be between 1 and 20 characters.");
