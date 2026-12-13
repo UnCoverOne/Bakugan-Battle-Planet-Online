@@ -5,7 +5,7 @@ import type {ChoiceField} from "../../lib/rules/choices";
 import {canToggleTarget,fieldRepresentation,targetRepresentations,TARGET_REPRESENTATION_SELECTOR,type TargetRepresentation} from "./targetingState";
 import styles from "./TargetingLayer.module.css";
 
-type Session={id:string;field:ChoiceField;selected:readonly string[];sourceId:string;sourceEffectId?:string;sourceKind?:"card"|"bakugan"|"player"|"core";busy:boolean;toggle:(id:string)=>void};
+type Session={id:string;field:ChoiceField;selected:readonly string[];sourceId:string;sourceEffectId?:string;sourceKind?:"card"|"bakugan"|"player"|"core";nativeRoll?:boolean;busy:boolean;toggle:(id:string)=>void};
 type Mark={element:Element;representation:TargetRepresentation;valid:boolean;selected:boolean};
 const attrNames=["role","tabindex","aria-pressed","aria-label","aria-disabled"] as const;
 const SVG="http://www.w3.org/2000/svg";
@@ -105,12 +105,12 @@ export function TargetingLayer({session}:{session:Session|null}){
         if(shape==="hex")make("polygon",{...attrs,points:`${x+w*.25},${y} ${x+w*.75},${y} ${x+w},${y+h*.5} ${x+w*.75},${y+h} ${x+w*.25},${y+h} ${x},${y+h*.5}`});
         else make("rect",{...attrs,x:String(x),y:String(y),width:String(w),height:String(h)});
       };
-      if(usableSource){const r=usableSource.getBoundingClientRect();outline(r,usableSource.hasAttribute("data-target-source-proxy")||targetRepresentations(usableSource).some(x=>x.shape==="hex")?"hex":"rect","var(--bb-link)");}
+      if(usableSource&&!current.nativeRoll){const r=usableSource.getBoundingClientRect();outline(r,usableSource.hasAttribute("data-target-source-proxy")||targetRepresentations(usableSource).some(x=>x.shape==="hex")?"hex":"rect","var(--bb-link)");}
       for(const m of candidates){
         if(!m.valid||modal&&!modal.contains(m.element))continue;
         const r=m.element.getBoundingClientRect(),selected=current.selected.includes(m.representation.identity.id),hot=m.element===hovered;
         const color=selected?"var(--bb-aurelus)":"var(--bb-text)";
-        if(usableSource&&usableSource!==m.element&&(selected||hot)){
+        if(!current.nativeRoll&&usableSource&&usableSource!==m.element&&(selected||hot)){
           const from=usableSource.getBoundingClientRect();
           const [x1,y1]=edge(from,r.x+r.width/2,r.y+r.height/2),[x2,y2]=edge(r,from.x+from.width/2,from.y+from.height/2);
           const d=`M ${x1} ${y1} L ${x2} ${y2}`;
@@ -118,8 +118,9 @@ export function TargetingLayer({session}:{session:Session|null}){
           const angle=Math.atan2(y2-y1,x2-x1),a=angle+.52,b=angle-.52;
           make("path",{d:`M ${x2-8*Math.cos(a)} ${y2-8*Math.sin(a)} L ${x2} ${y2} L ${x2-8*Math.cos(b)} ${y2-8*Math.sin(b)}`,fill:"none",stroke:color,"stroke-width":"2"});
         }
-        outline(r,m.representation.shape,color,selected);
-        if(selected){
+        const nativeCore=m.element.hasAttribute("data-native-core-outline");
+        if(!nativeCore)outline(r,m.representation.shape,color,selected);
+        if(selected&&!nativeCore){
           const cx=r.right-9,cy=r.bottom-9;
           make("circle",{cx:String(cx),cy:String(cy),r:"9",fill:"var(--bb-nav)",stroke:color,"stroke-width":"1.5"});
           make("path",{d:`M ${cx-4} ${cy} l 3 3 5 -6`,stroke:color,"stroke-width":"2",fill:"none"});

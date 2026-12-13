@@ -26,9 +26,9 @@
 
 }
 
-:global([data-zone-kind="character-card"][data-character-active="true"] img) {
+:global([data-zone-kind="character-card"][data-character-active="true"] > img) {
   z-index: 9;
-  transform: translate(-50%, calc(-50% - 0.42rem));
+  /* Active artwork stays centered with its presentation halo. */
 
 }
 

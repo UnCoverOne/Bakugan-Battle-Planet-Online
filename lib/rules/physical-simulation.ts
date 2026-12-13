@@ -220,7 +220,7 @@ function rollCellPoint(
   };
 }
 
-function rollStartPoint(playerIndex: number, profile: PhysicalSimulationProfile): RollPathPoint {
+export function rollStartPoint(playerIndex: number, profile: PhysicalSimulationProfile): RollPathPoint {
   return {
     x: profile.geometry.gridWidth / 2,
     y: playerIndex === 0 ? profile.geometry.gridHeight + 90 : -90,

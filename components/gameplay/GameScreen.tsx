@@ -228,7 +228,7 @@ function CharacterCardZone({
   return (
     <li className={styles.characterCardSlot} data-character-slot={slot} data-character-active={active?"true":"false"} data-faction={bakugan?.faction} data-evo-count={bakugan?.evoStack.length}>
       <HeldCoreZone owner={owner} zone={zone} hiddenCells={hiddenCells} />
-      <div className={styles.characterCardLayer}>
+      <div className={styles.characterCardLayer} data-character-presentation>
         <BakuGearZone owner={owner} bakugan={bakugan} />
         <div
           className={styles.characterCardZone}

@@ -3,7 +3,16 @@
 .matrixLayer{z-index:4}
 .matrixCore{pointer-events:none;cursor:default;transform-box:fill-box;transform-origin:center;filter:drop-shadow(0 2px 3px #0008)}
 .matrixCoreSelectable{pointer-events:all;cursor:pointer}
-.matrixCoreSelectable:hover,.matrixLayer g[role=button]:focus-visible .matrixCoreSelectable{transform:translateY(-5px) scale(1.04)}
+.corePresentation{transform-box:fill-box;transform-origin:center;pointer-events:none}
+.matrixLayer g[data-bakucore-interactive=true]:is(:hover,:focus-visible) .corePresentation{transform:translateY(-5px) scale(1.04)}
+.coreHit{fill:transparent;pointer-events:none}
+.matrixLayer g[data-bakucore-interactive=true] .coreHit,.matrixLayer g[data-target-valid=true] .coreHit{pointer-events:all;cursor:pointer}
+.matrixCoreSelectable{pointer-events:none}
+.coreSelectionOutline{display:none;fill:none;stroke:var(--bb-text);stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.matrixLayer g[data-target-valid=true] .coreSelectionOutline{display:block}
+.matrixLayer g[data-target-selected=true] .coreSelectionOutline{stroke:var(--bb-aurelus);stroke-width:2.5px}
+.rollPreview{stroke:var(--bb-text);stroke-width:1.5px;stroke-dasharray:5 5;vector-effect:non-scaling-stroke;pointer-events:none}
+.rollPreview[data-selected=true]{stroke:var(--bb-aurelus);stroke-width:2px;stroke-dasharray:none}
 .matrixLayer g[role=button]:focus-visible{outline:2px solid var(--bb-focus);outline-offset:2px}
 .matrixCoreLanded{filter:drop-shadow(0 0 3px var(--roll-core-accent))}
 .rollTraceLayer{z-index:46}
