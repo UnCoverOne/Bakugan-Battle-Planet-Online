@@ -33,7 +33,8 @@ export async function emailCodeSecret(): Promise<string> {
 }
 
 function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]!));
+  const escapes: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return text.replace(/[&<>"']/g, character => escapes[character] ?? character);
 }
 
 export async function sendAccountCode(destination: string, code: string, purpose: EmailPurpose): Promise<void> {
