@@ -103,7 +103,7 @@ function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLa
         placement={placement}
         portalRoot={portalRoot}
       />
-      {match.phase!=="startingPlayer"&&!placementActive&&<CardHandLayer match={match} playerId={playerId} revealOpponentCards allowSnapshotSelection={Boolean(testInput)} interactionLocked={Boolean(testInput?.locked)} onCardSelect={testInput?.onHandSelect} onDiscardCardSelect={testInput?()=>testInput.onHandSelect(""):undefined} selectedCardId={testInput?.selectedCardId}/>}
+      {!testInput&&match.phase!=="startingPlayer"&&!placementActive&&<CardHandLayer match={match} playerId={playerId} revealOpponentCards/>}
       <CoinFlipLayer match={match} playerId={playerId} mode="replay" />
       <TieBreakLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>
       <BrawlExperienceLayer
