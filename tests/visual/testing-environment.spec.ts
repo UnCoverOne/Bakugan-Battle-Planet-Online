@@ -52,7 +52,7 @@ test("testing uses the regular match HUD, logical countdown and native Draw acti
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
  await hydrateAdministrator(page);
  const forbidden:string[]=[];
- page.on("request",request=>{if(request.method()!=="GET"&&/\\/api\\/(?:game|match|lobby|replays?|ranked)(?:\\/|\\?|$)/.test(request.url()))forbidden.push(request.url());});
+ page.on("request",request=>{if(request.method()!=="GET"&&/\/api\/(?:game|match|lobby|replays?|ranked)(?:\/|\?|$)/.test(request.url()))forbidden.push(request.url());});
  await page.goto("/admin/testing");
  const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
  const board=workspace.getByLabel("Game play area",{exact:true});
@@ -61,7 +61,7 @@ test("testing uses the regular match HUD, logical countdown and native Draw acti
  await expect(hud).toBeVisible();
  await expect(hud.locator('[data-hud-region="player"]')).toBeVisible();
  await expect(hud.locator('[data-hud-region="opponent"]')).toBeVisible();
- await expect(hud.locator('[data-clock-source="logical"] strong')).toHaveText(/^\\d{2}:\\d{2}$/);
+ await expect(hud.locator('[data-clock-source="logical"] strong')).toHaveText(/^\d{2}:\d{2}$/);
  await expect(hud.locator('[data-action="draw-card"]')).toBeVisible();
  const session=workspace.locator("[data-test-session]");
  await hud.locator('[data-action="draw-card"]').click();
