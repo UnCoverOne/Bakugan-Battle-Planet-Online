@@ -74,14 +74,18 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
       const viewport=document.querySelector<HTMLElement>("[data-persistent-gameplay-hud]");
       const width=viewport?.clientWidth||window.innerWidth;
       const compact = width <= 760;
-      const portrait = compact
-        && window.matchMedia("(orientation: portrait)").matches;
+
       const characterArea = playArea.querySelector<HTMLElement>(
         `[data-zone-owner="${owner}"][data-zone-group="character-cards"]`,
       );
       const stackArea = playArea.querySelector<HTMLElement>(
         `[data-zone-owner="${owner}"][data-zone-group="play-area-cards"]`,
       );
+      const portrait = characterArea && getComputedStyle(characterArea).getPropertyValue("--portrait-zones").trim() === "1";
+      const handLane = portrait
+        ? (owner === "player" ? playRect.bottom - characterArea.getBoundingClientRect().bottom
+          : characterArea.getBoundingClientRect().top - playRect.top)
+        : 0;
       const obstacleRects = [characterArea, stackArea]
         .filter((element): element is HTMLElement => Boolean(element))
         .map((element) => element.getBoundingClientRect())
@@ -121,7 +125,9 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
       const baseCardWidth = compact
         ? clamp(width * 0.12, 54.4, 80)
         : clamp(width * 0.072, 75.2, 116);
-      const fixedCardWidth = baseCardWidth * portraitHandScale;
+      const fixedCardWidth = portrait
+        ? Math.min(baseCardWidth * portraitHandScale, Math.max(1, (handLane - 8) / 1.43))
+        : Math.min(baseCardWidth, playRect.height * .36);
       const geometry = boundedHandFanGeometry({
         cardCount,
         safeWidth: geometrySafeWidth,

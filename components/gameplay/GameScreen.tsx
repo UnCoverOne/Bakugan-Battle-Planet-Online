@@ -39,6 +39,7 @@ import {
 } from "./gameScreenState";
 import gameStyles from "./GameScreen.module.css";
 import { Playmat } from "./Playmat";
+import { portraitMatrixLimits } from "./hideMatrixGeometry";
 import { LiveHideMatrix } from "./HideMatrix";
 import coreStyles from "./HeldBakuCoreZone.module.css";
 import characterStyles from "./CharacterCardPresentation.module.css";
@@ -914,7 +915,7 @@ export function GameScreen({
         data-container-layout={containerLayout||undefined}
         data-core-placement-mode={placementMode||undefined}
       >
-        <div ref={registerFocusSurface} className={styles.playArea} data-gameplay-surface="true" aria-label="Game play area">
+        <div ref={registerFocusSurface} className={styles.playArea} style={portraitMatrixLimits(match?.placements ?? []) as CSSProperties} data-gameplay-surface="true" aria-label="Game play area">
           <Playmat playmatId={playmatId} />
           <LiveHideMatrix />
 

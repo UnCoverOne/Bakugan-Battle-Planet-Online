@@ -50,3 +50,23 @@ export function matrixDisplayPoint(point:{x:number;y:number},width:number,height
   const fit=matrixFit(width,height);
   return {x:fit.x+(point.x-MATRIX_VIEW_X)*fit.scale,y:fit.y+(point.y-MATRIX_VIEW_Y)*fit.scale};
 }
+
+// The two stacks occupy the upper-left and lower-right corners. A half-turn
+// preserves those quadrants, so both players get the same fit. Include held
+// cells to keep the matrix stationary through pickup, transfer and return.
+export function portraitMatrixLimits(placements: readonly {cell:string}[]) {
+  let stackExtent = HEX_RADIUS;
+  let characterExtent = HEX_RADIUS;
+  for (const {cell} of placements) {
+    const point = cellPosition(cell);
+    if (!point) continue;
+    const x = point.x - GRID_CENTER_X;
+    const y = point.y - GRID_CENTER_Y;
+    if (x * y >= 0) stackExtent = Math.max(stackExtent, Math.abs(x) + HEX_RADIUS);
+    if (x * y <= 0) characterExtent = Math.max(characterExtent, Math.abs(y) + HEX_RADIUS);
+  }
+  return {
+    "--matrix-stack-fit": MATRIX_VIEW_WIDTH / stackExtent,
+    "--matrix-character-fit": MATRIX_VIEW_WIDTH / characterExtent,
+  };
+}

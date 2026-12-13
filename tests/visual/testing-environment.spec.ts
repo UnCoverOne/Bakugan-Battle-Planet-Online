@@ -451,3 +451,28 @@ test("the gameplay viewport keeps hand previews and controls clear of testing pa
    await expect(hud).toHaveJSProperty("clientHeight",Math.round(original!.height));
  }
 });
+
+test("portrait matrix extends alongside both three-row stacks",async({page,context,baseURL})=>{
+ test.skip(page.viewportSize()!.width>760,"Portrait phone layout");
+ test.setTimeout(80000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
+ await hydrateAdministrator(page);
+ await page.goto("/admin/testing");
+ const board=page.locator("[data-gameplay-surface]");
+ await expect(board).toBeVisible({timeout:45000});
+ await expect(board.locator("[data-hide-matrix-region] > svg").first()).toBeVisible();
+ for(const size of [{width:390,height:844},{width:375,height:667},{width:430,height:932}]){
+   await page.setViewportSize(size);
+   await expect.poll(()=>board.evaluate(mat=>{
+     const area=mat.getBoundingClientRect();
+     const rect=(selector:string)=>mat.querySelector(selector)!.getBoundingClientRect();
+     const matrix=rect("[data-hide-matrix-region]");
+     const card=rect('[data-zone-kind="character-card"]');
+     const upper=rect('[data-zone-group="play-area-cards"][data-zone-owner="opponent"]');
+     const lower=rect('[data-zone-group="play-area-cards"][data-zone-owner="player"]');
+     return card.width>area.height*.065 && matrix.height>area.height*.6 &&
+       upper.height>card.height*3 && lower.height>card.height*3 &&
+       matrix.top<upper.bottom-card.height && matrix.bottom>lower.top+card.height;
+   })).toBe(true);
+ }
+});
