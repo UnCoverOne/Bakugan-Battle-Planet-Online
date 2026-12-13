@@ -733,6 +733,7 @@ export function GameScreen({
   match,
   playerId,
   presentationMode = "live",
+  enableSnapshotActions = false,
   containerLayout = false,
   logicalClock,
   playmatId,
@@ -751,6 +752,7 @@ export function GameScreen({
   match?: MatchState | null;
   playerId?: string;
   presentationMode?: "live" | "replay";
+  enableSnapshotActions?:boolean;
   containerLayout?: boolean;
   logicalClock?:number;
   playmatId?: string;
@@ -943,9 +945,9 @@ export function GameScreen({
             energy={energyState.player}
             damage={damage?.view.ownerId===localPlayerId?damage:null}
             damagePending={damagePending}
-            onFlipDamage={presentationMode==="live"?onFlipDamage:undefined}
-            onFlipTieBreak={presentationMode==="live"?onFlipTieBreak:undefined}
-            tieBreakPending={presentationMode==="live"&&tieBreakPending}
+            onFlipDamage={presentationMode==="live"||enableSnapshotActions?onFlipDamage:undefined}
+            onFlipTieBreak={presentationMode==="live"||enableSnapshotActions?onFlipTieBreak:undefined}
+            tieBreakPending={(presentationMode==="live"||enableSnapshotActions)&&tieBreakPending}
             pendingEnergyCardId={pendingEnergyCardId}
             onTapEnergyCard={tapEnergy}
             canTapEnergyCard={(cardId) => !placementLocked&&Boolean(onTapEnergyCard)&&energyCardCanTap(match, playerId, cardId)}
