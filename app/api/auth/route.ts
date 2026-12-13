@@ -8,7 +8,7 @@ import {
 } from "../../../lib/account-server";
 import { normalizeRecoveryCode } from "../../../lib/recovery-code";
 import { emailCodeHash, emailCodeSecret, validEmailCode } from "../../../lib/account-email";
-import { consumeEmailChallenge, ensureEmailSchema, issueEmailChallenge, verifiedEmailAt } from "../../../lib/account-email-store";
+import { consumeEmailChallenge, issueEmailChallenge, verifiedEmailAt } from "../../../lib/account-email-store";
 import type { UserSnapshot } from "../../../lib/persistence";
 import { initialAccountStatements, ensureAccountDataSchema } from "../../../lib/account-data-server";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
@@ -16,7 +16,6 @@ import {
   AuthenticationError,
   AuthorizationError,
   ConflictError,
-  RateLimitError,
   ValidationError,
   serverErrorResponse,
 } from "../../../lib/server-errors";
