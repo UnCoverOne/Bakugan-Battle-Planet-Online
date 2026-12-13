@@ -1,6 +1,9 @@
 .topRail{position:fixed;z-index:300;top:0;left:0;right:0;height:64px;background:rgba(8,11,16,.95);border-bottom:1px solid var(--bb-border);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(98px,1fr);align-items:center;padding:0 clamp(12px,2vw,32px);gap:16px;color:var(--bb-text)}
 .brand{display:inline-flex;align-items:center;gap:9px;min-width:0;white-space:nowrap;color:var(--bb-text);text-decoration:none;font-family:var(--bb-font-interface);font-weight:650;font-size:15px;justify-self:start}.brandImage{width:58px;height:58px;object-fit:contain;flex:none}
-.desktopNav{display:flex;align-items:stretch;justify-content:center;gap:0;height:100%}
+/* Equal desktop slots reserve space for RETURN TO LOBBY without shifting the rail. */
+.desktopNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:clamp(0px,calc(100vw - 228px - 2 * clamp(12px,2vw,32px)),696px);align-items:stretch;gap:0;height:100%}
+.desktopNav .navLink{min-width:0;box-sizing:border-box;width:100%;padding-inline:8px;text-align:center}
+.desktopNav .navLink>span:first-child{min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis}
 .navLink{font-family:var(--bb-font-interface);position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;height:100%;padding:0 clamp(12px,2vw,30px);border-radius:0;color:var(--bb-muted);text-decoration:none;font-size:14px;font-weight:700;text-transform:uppercase;white-space:nowrap;overflow:hidden}
 .navLink::before,.navLink::after{content:"";position:absolute;z-index:0;inset:0;pointer-events:none;opacity:0;transition:opacity var(--bb-transition)}
 .navLink>span,.navLink>svg{position:relative;z-index:1;flex-shrink:0}
@@ -19,8 +22,6 @@
 @media(max-width:850px){.topRail{height:56px;grid-template-columns:minmax(0,1fr) 98px;padding:0 clamp(6px,2vw,12px);gap:6px}.brand{font-size:clamp(12px,1.5vw,13px);gap:6px}.brandImage{width:clamp(46px,6vw,50px);height:clamp(46px,6vw,50px)}.desktopNav{display:none}.actions{gap:10px}.mobileNav{position:fixed;z-index:300;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;min-height:68px;height:calc(68px + env(safe-area-inset-bottom));padding:0 0 env(safe-area-inset-bottom);background:rgba(8,11,16,.95);border-top:1px solid var(--bb-border)}.mobileNav .navLink{flex-direction:column;gap:4px;padding:5px 0;min-width:0;min-height:68px;height:68px;font-size:clamp(10px,2.7vw,12px)}.mobileNav svg{display:block;width:23px;height:23px;flex:none}}
 @media(prefers-reduced-motion:reduce){.navLink::before,.navLink::after{transition:none}}
 
-/* Reserve the Play slot in managed mode so the navigation never shifts. */
-.desktopNav .navLink[data-play="true"]{width:clamp(128px,16vw,174px);padding-inline:8px}
 @media(max-width:850px){.mobileNav .navLink[data-play="true"]>span{white-space:normal;text-align:center;line-height:1.05;max-width:100%;font-size:clamp(9px,2.4vw,12px)}}
 
 .navLink .chatUnread{position:absolute;top:10px;right:9px;width:7px;height:7px;border-radius:50%;background:var(--bb-link);pointer-events:none}
