@@ -918,7 +918,6 @@ export function GameScreen({
         data-container-layout={containerLayout||undefined}
         data-core-placement-mode={placementMode||undefined}
       >
-        <div className={styles.viewportPlaymat} aria-hidden="true"><Playmat playmatId={playmatId} /></div>
         <div ref={registerFocusSurface} className={styles.playArea} data-gameplay-surface="true" aria-label="Game play area">
           <Playmat playmatId={playmatId} />
           <LiveHideMatrix />
