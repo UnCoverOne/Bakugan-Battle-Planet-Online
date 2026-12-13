@@ -121,3 +121,5 @@
     min-width: 0;
   }
 }
+
+.importPanel,.filterPanel,.moreMenu{animation:var(--bb-surface, none)}

@@ -2,7 +2,7 @@
 .brand{display:inline-flex;align-items:center;gap:9px;min-width:0;white-space:nowrap;color:var(--bb-text);text-decoration:none;font-family:var(--bb-font-interface);font-weight:650;font-size:15px;justify-self:start}.brandImage{width:58px;height:58px;object-fit:contain;flex:none}
 .desktopNav{display:flex;align-items:stretch;justify-content:center;gap:0;height:100%}
 .navLink{font-family:var(--bb-font-interface);position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;height:100%;padding:0 clamp(12px,2vw,30px);border-radius:0;color:var(--bb-muted);text-decoration:none;font-size:14px;font-weight:700;text-transform:uppercase;white-space:nowrap;overflow:hidden}
-.navLink::before,.navLink::after{content:"";position:absolute;z-index:0;inset:0;pointer-events:none;opacity:0;transition:opacity 150ms ease-out}
+.navLink::before,.navLink::after{content:"";position:absolute;z-index:0;inset:0;pointer-events:none;opacity:0;transition:opacity var(--bb-transition)}
 .navLink>span,.navLink>svg{position:relative;z-index:1;flex-shrink:0}
 .navLink::before{background:linear-gradient(to top,rgba(8,122,199,.30) 0%,rgba(15,114,191,.12) 52%,rgba(15,114,191,0) 100%)}
 .navLink::after{background:linear-gradient(to top,rgba(24,145,235,.23),rgba(24,145,235,0) 90%)}

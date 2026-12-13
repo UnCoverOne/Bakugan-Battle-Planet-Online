@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 const root = process.cwd();
 const read = path => readFileSync(join(root, path), "utf8");
-const source = read("app/design-system.css");
+const source = read("app/design-system.css") + "\n" + read("app/site-motion.css");
 const definitions = new Set(
   [...source.matchAll(/(--bb-[a-z0-9-]+)\s*:/gi)].map(match => match[1]),
 );

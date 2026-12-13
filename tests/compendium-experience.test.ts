@@ -773,7 +773,7 @@ test("Compendium sidebar communicates visibility and animates desktop collapse",
   assert.match(sidebarCss, /\.closeIcon \{ display: block; \}/);
   assert.match(layout, /grid-template-columns: 0px minmax\(0, 1fr\)/);
   assert.match(layout, /column-gap: 0px/);
-  assert.match(layout, /transition: grid-template-columns 240ms/);
+  assert.match(layout, /transition: grid-template-columns var\(--bb-panel-transition\)/);
   assert.match(layout, /prefers-reduced-motion: reduce/);
   assert.match(sidebarCss, /prefers-reduced-motion: reduce/);
   assert.match(screen, /sidebarTrigger\.current\?\.focus\(\)/);
@@ -822,7 +822,7 @@ test("Cards, BakuCores, and Builder Team share the tuned white artwork hover", a
   const expected = "linear-gradient(135deg, rgba(255,255,255,.20), rgba(218,237,255,.10) 43%, rgba(255,255,255,0) 100%)";
   for (const css of [cardsCss, coresCss]) {
     assert.ok(css.includes(expected));
-    assert.match(css, /transition: opacity 160ms ease/);
+    assert.match(css, /transition: opacity var\(--bb-image-transition\)/);
     assert.match(css, /\.tile:hover \.artwork::after/);
   }
   assert.match(builder, /className=\{cardTileStyles\.artwork\}/);
@@ -850,6 +850,6 @@ test("Card and BakuCore gallery hover effects follow the physical artwork silhou
   const gradient = "linear-gradient(135deg, rgba(255,255,255,.20), rgba(218,237,255,.10) 43%, rgba(255,255,255,0) 100%)";
   for (const gallery of [cards, cores]) {
     assert.ok(gallery.includes(gradient));
-    assert.match(gallery, /transition: opacity 160ms ease/);
+    assert.match(gallery, /transition: opacity var\(--bb-image-transition\)/);
   }
 });

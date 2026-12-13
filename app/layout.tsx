@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./foundation.css";
 import "./design-system.css";
+import "./site-motion.css";
 import { AccountHistorySync } from "../components/application/AccountHistorySync";
 import { LobbyChatProvider } from "../components/application/LobbyChatProvider";
 import { LobbySessionProvider } from "../components/application/LobbySessionProvider";

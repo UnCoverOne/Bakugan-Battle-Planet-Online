@@ -1,4 +1,5 @@
 "use client";
+import { MotionValue } from "../design-system/MotionValue";
 import {OriginalImage} from "../media/OriginalImage";
 
 import { useEffect, useState, type FormEvent } from "react";
@@ -80,7 +81,7 @@ export function MatchCreationScreen() {
     <div className={styles.route}>
       <section className={styles.hero} aria-labelledby="match-mode-heading">
         <div className={styles.heroInner}>
-          <div className={styles.artwork} aria-hidden="true">
+          <div data-site-motion="art" className={styles.artwork} aria-hidden="true">
             <OriginalImage src={selectedMode.art} alt="" width={1100} height={837} />
           </div>
           <div className={styles.controls}>
@@ -94,7 +95,7 @@ export function MatchCreationScreen() {
                 </button>
               ))}
             </div>
-            <p className={styles.description} aria-live="polite">{selectedMode.description}</p>
+            <p className={styles.description} aria-live="polite"><MotionValue value={selectedMode.description} kind="status" /></p>
             <div className={styles.structure}>
               <h2 id="match-structure-heading">Match Structure</h2>
               {mode === "ranked" ? (

@@ -75,11 +75,11 @@ export function HomeScreen() {
   }
 
   return (
-    <div className={styles.home}>
+    <div data-site-motion="home" className={styles.home}>
       <section className={styles.hero} aria-labelledby="battle-planet-title">
         <div className={styles.shade} aria-hidden="true" />
         <div className={styles.heroInner}>
-          <div className={styles.artwork} aria-hidden="true">
+          <div data-site-motion="art" className={styles.artwork} aria-hidden="true">
             <OriginalImage
               src="/assets/home/Dragonoid%20Hero%20Art.webp"
               alt=""
@@ -88,19 +88,19 @@ export function HomeScreen() {
             />
           </div>
           <div className={styles.content}>
-            <div className={styles.heroControls}>
+            <div data-site-motion="surface" className={styles.heroControls}>
               <h1 id="battle-planet-title" className={styles.title}>
                 <span>BATTLE</span><span>PLANET</span>
               </h1>
               <div className={styles.actions}>
-                <Link href={activeLobby ? "/play/lobby" : "/play"} className={`${styles.action} ${styles.primary}`}>
+                <Link href={activeLobby ? "/play/lobby" : "/play"} data-site-motion="action" className={`${styles.action} ${styles.primary}`}>
                   <span className={styles.actionCopy}>
                     <span className={styles.actionTitle}>{activeLobby?"RETURN TO LOBBY":"PLAY"}</span>
                     <span className={styles.actionSubtitle}>{activeLobby?(activeLobby.currentSeriesId?"Series in progress":"Lobby open"):(lobbySession.unavailable||lobbySession.recovery.status==="checking")?"Check lobby status":"Start a New Game"}</span>
                   </span>
                   <LucideIcon name="play"/>
                 </Link>
-                <Link href="/decks" className={`${styles.action} ${styles.secondary}`}>
+                <Link href="/decks" data-site-motion="action" className={`${styles.action} ${styles.secondary}`}>
                   <span className={styles.actionCopy}>
                     <span className={styles.actionTitle}>DECKS</span>
                     <span className={styles.actionSubtitle}>Build and Manage Decks</span>
@@ -112,7 +112,7 @@ export function HomeScreen() {
           </div>
         </div>
       </section>
-      <div className={styles.dashboard}>
+      <div data-site-motion="fade" className={styles.dashboard}>
         <section className={styles.achievementPanel} aria-labelledby="home-achievements-title">
           <header className={styles.panelHeader}>
             <h2 id="home-achievements-title">Achievements</h2>

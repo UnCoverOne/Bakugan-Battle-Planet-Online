@@ -1,0 +1,68 @@
+/* Only the site shell opts in. Include body portals without touching the
+   match, replay or testing runtime. CSS owns cancellation on removal. */
+:root {
+  --bb-panel-time: 240ms;
+  --bb-settle: cubic-bezier(.2, 0, .2, 1);
+  --bb-panel-transition: var(--bb-panel-time) var(--bb-settle);
+  --bb-image-transition: 160ms ease;
+}
+
+@keyframes bb-fade { from { opacity: 0 } }
+@keyframes bb-surface { from { opacity: 0; translate: 0 6px } }
+@keyframes bb-drawer { from { opacity: 0; translate: 18px 0 } }
+@keyframes bb-count { from { scale: 1.12 } }
+@keyframes bb-art { from { opacity: .4; translate: 14px 0 } }
+@keyframes bb-result { from { opacity: 0; translate: 0 8px; scale: .96 } }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]):has(.blank-shell:not(.immersive-shell)) {
+    --bb-reveal: bb-fade 180ms ease-out;
+    --bb-surface: bb-surface 180ms var(--bb-settle);
+    --bb-result: bb-result 320ms var(--bb-settle);
+
+    /* Never translate the page. Fixed descendants retain viewport coordinates. */
+    & #main-content > :where(div, section, article, main):not([data-site-motion]),
+    & :where([role="tabpanel"], [role="tooltip"], [data-site-motion="fade"]) {
+      animation: var(--bb-reveal);
+    }
+
+    & :where(dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"],
+             [data-site-motion="surface"], .blank-shell > [role="status"]) {
+      animation: var(--bb-surface);
+    }
+    & dialog[open]::backdrop { animation: var(--bb-reveal); }
+    & #social-drawer[open] { animation: bb-drawer var(--bb-panel-transition); }
+    & [data-site-motion="art"] { animation: bb-art 320ms var(--bb-settle); }
+
+    & [data-ui="motion-value"][data-changed] { animation: var(--bb-reveal); }
+    & [data-ui="motion-value"][data-changed][data-kind="count"] {
+      display: inline-block;
+      animation: bb-count 180ms var(--bb-settle);
+    }
+
+    & :where(input, textarea, select, [data-ready], [data-seat]) {
+      transition: border-color var(--bb-transition), background-color var(--bb-transition), color var(--bb-transition);
+    }
+    & :where(.bb-button, [data-site-motion="action"]) {
+      transition: scale 120ms ease-out, background-color var(--bb-transition),
+                  border-color var(--bb-transition), color var(--bb-transition);
+    }
+    & [data-settings-menu] [role="switch"] i { transition: translate var(--bb-transition); }
+    & [data-settings-menu] [role="switch"][aria-checked="true"] { justify-content: flex-start; }
+    & [data-settings-menu] [role="switch"][aria-checked="true"] i { translate: 20px 0; }
+
+    & .bb-button:enabled:active,
+    & a[data-site-motion="action"]:active { scale: .985; transition-duration: 60ms; }
+  }
+}
+
+/* The account preference also covers portals and delayed sidebar visibility. */
+:root[data-motion="reduced"]:has(.blank-shell:not(.immersive-shell)) {
+  & *, & *::before, & *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:has(.blank-shell:not(.immersive-shell)) * { transition-delay: 0s !important; }
+}

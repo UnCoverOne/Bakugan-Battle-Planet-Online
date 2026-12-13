@@ -66,8 +66,8 @@
   .rulebookFrame :global([data-compendium-reference-layout]) {
     grid-template-columns: 15rem minmax(0, 1fr);
     column-gap: var(--space-4);
-    transition: grid-template-columns 240ms cubic-bezier(.2, 0, .2, 1),
-                column-gap 240ms cubic-bezier(.2, 0, .2, 1);
+    transition: grid-template-columns var(--bb-panel-transition),
+                column-gap var(--bb-panel-transition);
   }
   .workspace.withoutSidebar, .coreWorkspace.withoutSidebar,
   .rulebookFrame[data-sidebar-hidden="true"] :global([data-compendium-reference-layout]) {

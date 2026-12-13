@@ -1,4 +1,5 @@
 "use client";
+import { MotionValue } from "../design-system/MotionValue";
 import type {DisplayDeck} from "./LobbyDeckPicker";
 import type {MatchState} from "../../lib/game";
 type Seat={name:string;host?:boolean;connected:boolean;ready:boolean;deckCount:number;decks:DisplayDeck[];problem?:string|null;deckProblems?:(string|null)[]};
@@ -43,7 +44,7 @@ function BrawlerSeat({seat,mode,count,own=false,ai=false,active,busy,onEdit,onRe
     <header className={styles.identity}>
       {ai?<span className={styles.avatar}><LucideIcon name="bot" size={25}/></span>:missing?<span className={styles.avatar}><LucideIcon name="plus" size={22}/></span>:<ProfileAvatar profile={{name,avatar:avatar??""}} className={styles.avatar}/>}
       <div className={styles.identityText}><h2 title={name}>{name}</h2><span>{ai?"Training AI":missing?"Open seat":own?"You":seat?.host?"Host":"Brawler"}{own&&seat?.host?" · Host":""}</span></div>
-      <div className={styles.status} data-ready={!active&&ready&&connected?"true":"false"}><span className={styles.statusDot}/><span>{status}</span></div>
+      <div className={styles.status} data-ready={!active&&ready&&connected?"true":"false"}><span className={styles.statusDot}/><MotionValue value={status} kind="status" /></div>
     </header>
     <div className={styles.deckHeader}><span>{count===1?"Deck":"Decks"}</span><span>{ai?"Automatically assigned":count>1?`${seat?.deckCount??0}/${count} selected`:""}</span></div>
     <div className={styles.slots}>

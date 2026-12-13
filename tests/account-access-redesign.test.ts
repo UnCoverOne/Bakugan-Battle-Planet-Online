@@ -51,7 +51,8 @@ test("native account menu uses inset independent password reveals and no redunda
   assert.doesNotMatch(modal,/Continue as Guest|requestAccountAccess\(next\)|className=\{styles\.backdrop\}/);
   assert.doesNotMatch(shell,/AccountAccessModal key=/);
   assert.match(modal,/pending\.current=true/);
-  assert.match(modal,/view==="saved"/);
+  assert.match(modal,/view==="recovery"\?<EmailRecoveryPanel/);
+  assert.doesNotMatch(modal,/view==="saved"/);
   assert.match(code,/onCancel=\{event=>event\.preventDefault\(\)\}/);
   assert.doesNotMatch(controller,/RecoveryCodeDialog/);
   assert.doesNotMatch(controller,/recovery-code-backdrop|recovery-code-dialog/);

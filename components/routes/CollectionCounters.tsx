@@ -1,4 +1,5 @@
 "use client";
+import { MotionValue } from "../design-system/MotionValue";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LucideIcon, type LucideIconName } from "../design-system/LucideIcon";
@@ -80,7 +81,7 @@ export function CollectionCounters({ label, totals, printings, collection, onCha
         if (field === kind) { close(true); return; }
         trigger.current = event.currentTarget; setPrinting(printings.length === 1 ? printings[0].id : "");
         clearDraft(); setPosition(null); setField(kind);
-      }}><LucideIcon name={icons[kind]} size={14}/><span>{totals[kind]}</span></button>)}
+      }}><LucideIcon name={icons[kind]} size={14}/><MotionValue value={totals[kind]} /></button>)}
     {field && createPortal(<div ref={panel} id={id} role="dialog" aria-label={label + " " + quantityLabel(field) + " copies"}
       className={styles.editor} style={position ?? { top: 0, left: 0, visibility: "hidden" }}
       onBlur={event => {

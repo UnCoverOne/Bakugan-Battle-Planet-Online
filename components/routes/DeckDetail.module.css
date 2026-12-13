@@ -144,3 +144,4 @@
 @media(prefers-reduced-motion:reduce){
   .coreButton{transition:none}
 }
+.actionMenu,.shareOptions{animation:var(--bb-surface, none)}

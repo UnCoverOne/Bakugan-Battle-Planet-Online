@@ -58,7 +58,7 @@
   clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
   background: linear-gradient(135deg, rgba(255,255,255,.20), rgba(218,237,255,.10) 43%, rgba(255,255,255,0) 100%);
   opacity: 0;
-  transition: opacity 160ms ease;
+  transition: opacity var(--bb-image-transition);
 }
 .tile:hover .artwork::after,
 .tile:focus-visible .artwork::after,
