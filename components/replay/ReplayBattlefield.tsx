@@ -92,7 +92,7 @@ function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLa
         onFlipDamage={testInput?.locked?undefined:testInput?.onFlipDamage}
         onFlipTieBreak={testInput?.locked?undefined:testInput?.onFlipTieBreak}
       />
-      {testInput?<TestMatchHud match={match} playerId={playerId} clock={observedAt} portalRoot={portalRoot} input={testInput}/>:<TurnProgressTracker match={match} mode="replay" snapshotLabel={snapshotLabel}/>}
+      {testInput?<TestMatchHud match={match} playerId={playerId} clock={observedAt} portalRoot={portalRoot} input={testInput} placementActive={placementActive}/>:<TurnProgressTracker match={match} mode="replay" snapshotLabel={snapshotLabel}/>}
       <PhaseTransitionLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>
       <BakuCoreLayer
         match={match}
