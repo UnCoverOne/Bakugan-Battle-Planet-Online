@@ -17,8 +17,10 @@ import { PhaseTransitionLayer } from "../gameplay/PhaseTransitionLayer";
 import { TurnProgressTracker } from "../gameplay/TurnProgressTracker";
 import {useCorePlacement} from "../gameplay/useCorePlacement";
 import {useBakuCorePresentation} from "../gameplay/BakuCorePresentation";
+import {TestMatchHud,type TestHudInput} from "../testing/TestMatchHud";
+import type {PublicGameEvent} from "../../lib/engine/projection";
 
-type TestSnapshotInput={onDraw?:()=>Promise<void>;onTapEnergy?:(id:string)=>Promise<void>;onFlipDamage?:()=>void;onFlipTieBreak?:()=>void;onHandSelect:(id:string)=>void;selectedCardId:string};
+type TestSnapshotInput=TestHudInput&{onDraw?:()=>Promise<void>;onTapEnergy?:(id:string)=>Promise<void>;onFlipDamage?:()=>void;onFlipTieBreak?:()=>void;onHandSelect:(id:string)=>void;events?:readonly PublicGameEvent[]};
 type ReplayBattlefieldProps = {
   match: MatchState;
   playerId?: string;
@@ -57,7 +59,7 @@ export function ReplayBattlefield({
 }: ReplayBattlefieldProps) {
   return (
     <BattlefieldReducedMotion.Provider value={diagnostics?.reduced??false}>
-    <GameplayAnimationProvider key={`${match.id}:snapshot:${playerId??""}:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange} observe={diagnostics?.observe} cancelRequest={diagnostics?.cancelRequest} layoutWidth={diagnostics?.layoutWidth}>
+    <GameplayAnimationProvider key={`${match.id}:snapshot:${playerId??""}:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" events={testInput?.events} observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange} observe={diagnostics?.observe} cancelRequest={diagnostics?.cancelRequest} layoutWidth={diagnostics?.layoutWidth}>
     <BakuCorePresentationProvider
       match={match}
       playerId={playerId}
@@ -82,24 +84,26 @@ function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLa
         placementMode={placementActive?placement.view?.mode:undefined}
         playerId={playerId}
         presentationMode="replay"
+        enableSnapshotActions={Boolean(testInput&&!testInput.locked)}
         containerLayout={containerLayout}
         logicalClock={testInput?Math.max(observedAt,match.drawReadyAt??observedAt):undefined}
-        onDrawCard={testInput?.onDraw}
-        onTapEnergyCard={testInput?.onTapEnergy}
-        onFlipDamage={testInput?.onFlipDamage}
-        onFlipTieBreak={testInput?.onFlipTieBreak}
+        onDrawCard={testInput?.locked?undefined:testInput?.onDraw}
+        onTapEnergyCard={testInput?.locked?undefined:testInput?.onTapEnergy}
+        onFlipDamage={testInput?.locked?undefined:testInput?.onFlipDamage}
+        onFlipTieBreak={testInput?.locked?undefined:testInput?.onFlipTieBreak}
       />
-      <TurnProgressTracker match={match} mode="replay" snapshotLabel={snapshotLabel}/>
+      {testInput?<TestMatchHud match={match} playerId={playerId} clock={observedAt} portalRoot={portalRoot} input={testInput}/>:<TurnProgressTracker match={match} mode="replay" snapshotLabel={snapshotLabel}/>}
       <PhaseTransitionLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>
       <BakuCoreLayer
         match={match}
         playerId={playerId}
         readOnly
+        testSubmit={testInput&&!testInput.locked?testInput.onCommand:undefined}
         allowReadOnlyRollPresentation
         placement={placement}
         portalRoot={portalRoot}
       />
-      {match.phase!=="startingPlayer"&&!placementActive&&<CardHandLayer match={match} playerId={playerId} revealOpponentCards allowSnapshotSelection={Boolean(testInput)} onCardSelect={testInput?.onHandSelect} onDiscardCardSelect={testInput?()=>testInput.onHandSelect(""):undefined} selectedCardId={testInput?.selectedCardId}/>}
+      {match.phase!=="startingPlayer"&&!placementActive&&<CardHandLayer match={match} playerId={playerId} revealOpponentCards allowSnapshotSelection={Boolean(testInput)} interactionLocked={Boolean(testInput?.locked)} onCardSelect={testInput?.onHandSelect} onDiscardCardSelect={testInput?()=>testInput.onHandSelect(""):undefined} selectedCardId={testInput?.selectedCardId}/>}
       <CoinFlipLayer match={match} playerId={playerId} mode="replay" />
       <TieBreakLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>
       <BrawlExperienceLayer
