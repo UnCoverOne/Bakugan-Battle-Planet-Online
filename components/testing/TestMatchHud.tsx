@@ -22,8 +22,8 @@ export type TestHudInput={
   onOpenTimeline:()=>void;
 };
 
-export function TestMatchHud({match,playerId,clock,portalRoot,input}:{
-  match:MatchState;playerId?:string;clock:number;portalRoot:HTMLElement|null;input:TestHudInput;
+export function TestMatchHud({match,playerId,clock,portalRoot,input,placementActive=false}:{
+  match:MatchState;playerId?:string;clock:number;portalRoot:HTMLElement|null;input:TestHudInput;placementActive?:boolean;
 }){
   const [handMode,setHandMode]=useState<HandActionMode>(null);
   const [discardCards,setDiscardCards]=useState<string[]>([]);
@@ -33,7 +33,7 @@ export function TestMatchHud({match,playerId,clock,portalRoot,input}:{
   // Reset only on a new rules window, not on selection changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[match.id,match.gameNumber,match.phase,match.pendingChoice?.id,playerId]);
-  const actions=testActions(match,input.actor,clock);
+  const actions=testActions(structuredClone(match),input.actor,clock);
   const enabled=(command:GameCommand)=>actions.some(action=>JSON.stringify(action.command)===JSON.stringify(command));
   const command=(candidate:GameCommand)=>input.locked?Promise.reject(Error("The test is busy.")):input.onCommand(candidate);
   const available=(candidate:GameCommand)=>enabled(candidate)?command(candidate):Promise.reject(Error("This action is not available in the current test step."));
@@ -55,7 +55,7 @@ export function TestMatchHud({match,playerId,clock,portalRoot,input}:{
   return <>
     {!input.locked&&<SelectionInteractionLayer match={match} playerId={playerId} selectedCharacterId={characterId} onCharacterSelectionChange={id=>{setCharacterId(id);input.onSelectedCardChange("");}} onClearSelections={clear}/>}
     <div className={hudLayout.layout} data-persistent-gameplay-hud="true" data-test-hud="true">
-      <TurnProgressTracker match={match} clock={Math.max(clock,match.drawReadyAt??clock)}/>
+      <TurnProgressTracker match={match} clock={clock}/>
       <MatchHudLayer
         match={match} playerId={playerId} logicalClock={Math.max(clock,match.drawReadyAt??clock)} contextRoot={portalRoot}
         handMode={handMode} selectedHandCardId={input.selectedCardId} selectedDiscardCardIds={discardCards} selectedCharacterId={characterId}
@@ -85,6 +85,6 @@ export function TestMatchHud({match,playerId,clock,portalRoot,input}:{
         <button type="button" className={hudLayout.utilityButton} title="Test timeline" aria-label="Open test timeline" onClick={input.onOpenTimeline}><LucideIcon name="history" size={22}/></button>
       </div>
     </div>
-    {match.phase!=="startingPlayer"&&<CardHandLayer match={match} playerId={playerId} actionMode={handMode} revealOpponentCards allowSnapshotSelection selectedCardId={input.selectedCardId} selectedDiscardCardIds={discardCards} interactionLocked={input.locked} onCardSelect={id=>input.onSelectedCardChange(input.selectedCardId===id?"":id)} onDiscardCardSelect={toggleDiscard}/>}
+    {match.phase!=="startingPlayer"&&!placementActive&&<CardHandLayer match={match} playerId={playerId} actionMode={handMode} revealOpponentCards allowSnapshotSelection selectedCardId={input.selectedCardId} selectedDiscardCardIds={discardCards} interactionLocked={input.locked} onCardSelect={id=>input.onSelectedCardChange(input.selectedCardId===id?"":id)} onDiscardCardSelect={toggleDiscard}/>}
   </>;
 }
