@@ -123,3 +123,12 @@
 }
 
 .importPanel,.filterPanel,.moreMenu{animation:var(--bb-surface, none)}
+
+/* Catalogue embedding keeps the same cards and toolbar without a second page shell. */
+.embedded{min-width:0;color:var(--bb-text)}
+.embeddedShell{min-width:0;container-type:inline-size}
+.embedded .toolbar{margin-top:0}
+.clearShowcase{min-height:36px;padding:0 12px;border:1px solid var(--bb-border);background:var(--bb-panel);color:var(--bb-text);font:600 12px var(--bb-font-interface);cursor:pointer}
+.clearShowcase:disabled{opacity:.5;cursor:not-allowed}
+.embedded .cardActions button[aria-pressed=true]{border-color:var(--bb-focus);background:var(--bb-selection);color:var(--bb-white)}
+@container (max-width: 700px){.embedded .grid{grid-template-columns:minmax(0,1fr)}.embedded .toolbar{gap:6px}.embedded .filterButton{padding-inline:10px}.embedded .filterText{display:none}.embedded .sortLabel{display:none}}

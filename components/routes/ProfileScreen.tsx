@@ -2,7 +2,7 @@
 import {LoadingScreen} from "../application/LoadingScreen";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { OriginalImage } from "../media/OriginalImage";
 import { ProfileRewardRuntimeProvider, useProfileRewardCatalogue } from "./ProfileRewardRuntimeProvider";
@@ -17,10 +17,9 @@ import { FACTION_SYMBOLS } from "../../lib/card-filters";
 import { jsonObject } from "../../lib/json-response";
 import { useAppFields } from "../application/AppProvider";
 import { BrawlerProfileView } from "../profile/BrawlerProfileView";
-import { AchievementCategoryIcon } from "./AchievementCategoryIcon";
-import { AchievementsScreen } from "./AchievementsScreen";
+import { AchievementCatalogue, AchievementsScreen } from "./AchievementsScreen";
 import { MatchRecordsScreen } from "./MatchRecordsScreen";
-import { DeckPreview } from "./DeckGalleryCard";
+import { DeckCatalogue } from "./DeckLibraryScreen";
 import styles from "./ProfileScreen.module.css";
 
 const categories=["Profile Picture","Banner","Title","Faction"] as const;
@@ -96,21 +95,20 @@ function ProfileOwner({achievementPage}:{achievementPage:boolean}){
   return <>
     <BrawlerProfileView profile={unifiedProfile} rankLoading={rankState==="loading"&&Boolean(authUser)} rankUnavailable={rankState==="error"} ownerActions={{onEdit:()=>setMenu("edit"),onAchievements:()=>setMenu("achievements"),onSelectDeck:()=>setMenu("deck")}}/>
     {menu==="edit"&&<EditProfileMenu onClose={()=>setMenu(null)} panels={{"Profile Picture":picture,Banner:banners,Title:titles,Faction:factionPicker}}/>}
-    {menu==="achievements"&&<ProfileDialog title="Achievements" onClose={()=>setMenu(null)}>
-      <p className={styles.empty}>{unifiedProfile.showcaseAchievements.length}/{PROFILE_SHOWCASE_LIMIT} showcased</p>
-      <div className={styles.rewardList}>{achievements.map(achievement=><button type="button" key={achievement.id} disabled={configuration!=="ready"||!achievement.unlocked||(!showcasedAchievementIds.includes(achievement.id)&&unifiedProfile.showcaseAchievements.length>=PROFILE_SHOWCASE_LIMIT)} aria-pressed={Boolean(showcasedAchievementIds.includes(achievement.id))} onClick={()=>toggleAchievement(achievement)}><AchievementCategoryIcon category={achievement.category}/><span><strong>{achievement.name}</strong><small>{achievement.description}</small></span>{showcasedAchievementIds.includes(achievement.id)?<LucideIcon name="check"/>:!achievement.unlocked?<LucideIcon name="lock"/>:null}</button>)}</div>
+    {menu==="achievements"&&<ProfileDialog title="Achievements" catalogue onClose={()=>setMenu(null)}>
+      <AchievementCatalogue embedded achievements={achievements} definitions={definitions} assignments={assignments} configuration={configuration}
+        showcaseIds={showcasedAchievementIds} onToggleShowcase={toggleAchievement} onReplaceShowcase={replaceShowcase} onNavigate={()=>setMenu(null)}/>
       <Link className={styles.sectionAction} href="/profile/achievements" onClick={()=>setMenu(null)}>View all achievements <LucideIcon name="chevron-right" size={16}/></Link>
     </ProfileDialog>}
-    {menu==="deck"&&<ProfileDialog title="Select Deck" onClose={()=>setMenu(null)}>
-      <div className={styles.rewardList}><button type="button" aria-pressed={!selectedDeck} onClick={()=>{update({showcaseDeckIds:[]},"Deck showcase cleared");setMenu(null);}}>No showcased deck {!selectedDeck&&<LucideIcon name="check"/>}</button>
-      {decks.filter((deck)=>deck.visibility==="Public").map((deck)=><button type="button" key={deck.id} className={styles.deckChoice} aria-pressed={selectedDeck===deck.id} onClick={()=>{update({showcaseDeckIds:[deck.id]},"Showcased deck updated");setMenu(null);}}><div className={styles.deckArtwork}><DeckPreview deck={deck}/></div><strong>{deck.name}</strong>{selectedDeck===deck.id&&<LucideIcon name="check"/>}</button>)}</div>
-      {!decks.some((deck)=>deck.visibility==="Public")&&<p className={styles.empty}>Publish a deck before showcasing it.</p>}
+    {menu==="deck"&&<ProfileDialog title="Select Deck" catalogue onClose={()=>setMenu(null)}>
+      <DeckCatalogue showcase={{selectedId:selectedDeck,onSelect:deck=>{update({showcaseDeckIds:[deck.id]},"Showcased deck updated");setMenu(null);},onClear:()=>{update({showcaseDeckIds:[]},"Deck showcase cleared");setMenu(null);}}}/>
       <Link className={styles.sectionAction} href="/decks" onClick={()=>setMenu(null)}>My Decks <LucideIcon name="chevron-right" size={16}/></Link>
     </ProfileDialog>}
   </>;
 }
 
-function ProfileDialog({title,onClose,children,back}:{title:string;onClose:()=>void;children:ReactNode;back?:()=>void}){
+function ProfileDialog({title,onClose,children,back,catalogue=false}:{title:string;onClose:()=>void;children:ReactNode;back?:()=>void;catalogue?:boolean}){
+  const titleId=useId();
   const ref=useRef<HTMLDialogElement>(null);
   const closeRef=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
@@ -123,10 +121,10 @@ function ProfileDialog({title,onClose,children,back}:{title:string;onClose:()=>v
     closeRef.current?.focus();
     return ()=>{dialog.close();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus();};
   },[]);
-  return <dialog ref={ref} className={styles.dialog} aria-labelledby="profile-dialog-title" onCancel={event=>{event.preventDefault();onClose();}} onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
+  return <dialog ref={ref} className={styles.dialog} data-catalogue={catalogue||undefined} aria-labelledby={titleId} onCancel={event=>{if(event.target!==event.currentTarget)return;event.preventDefault();onClose();}} onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
     <div className={styles.dialogInner}>
-      <header className={styles.dialogHeading}>{back&&<button className={styles.mobileBack} type="button" onClick={back}><LucideIcon name="arrow-left" size={18}/> Back</button>}<h2 id="profile-dialog-title">{title}</h2><button ref={closeRef} type="button" aria-label="Close" onClick={onClose}><LucideIcon name="x" size={24}/></button></header>
-      <div className={styles.dialogBody}>{children}</div>
+      <header className={styles.dialogHeading}>{back&&<button className={styles.mobileBack} type="button" onClick={back}><LucideIcon name="arrow-left" size={18}/> Back</button>}<h2 id={titleId}>{title}</h2><button ref={closeRef} type="button" aria-label="Close" onClick={onClose}><LucideIcon name="x" size={24}/></button></header>
+      <div className={catalogue?styles.catalogueBody:styles.dialogBody}>{children}</div>
     </div>
   </dialog>;
 }

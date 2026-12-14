@@ -48,7 +48,7 @@ const formatLabels: Record<DeckFormat, string> = { standard: "Standard", singlet
 
 type Props = {
   deck: DeckRecord;
-  href: string;
+  href?: string;
   legalFormats: DeckFormat[];
   creatorName: string;
   creatorUserId?: string;
@@ -74,11 +74,11 @@ export function DeckGalleryBody({
     : "Unknown";
   const factionNames = Array.from(new Set(deck.factions));
   return <div className={`${styles.body} ${featured ? styles.bodyFeatured : ""}`}>
-    <Link href={href} className={styles.previewLink} aria-label={`View deck ${deck.name}`}>
+    {href ? <Link href={href} className={styles.previewLink} aria-label={`View deck ${deck.name}`}>
       <DeckPreview deck={deck} />
-    </Link>
+    </Link> : <div className={styles.previewLink}><DeckPreview deck={deck}/></div>}
     <div className={styles.info}>
-      <Link href={href} className={styles.name} title={deck.name}>{deck.name}</Link>
+      {href ? <Link href={href} className={styles.name} title={deck.name}>{deck.name}</Link> : <span className={styles.name} title={deck.name}>{deck.name}</span>}
       {personal && <span className={legalFormats.length ? styles.statusReady : styles.statusInvalid}>{legalFormats.length ? `Legal in ${legalFormats.length} ${legalFormats.length === 1 ? "format" : "formats"}` : "Needs attention"}</span>}
       {!personal && <div className={styles.creator}><DeckCreatorIdentity userId={creatorUserId} displayName={creatorName} /></div>}
       <div className={styles.factions} aria-label={`Factions: ${factionNames.join(", ")}`}>

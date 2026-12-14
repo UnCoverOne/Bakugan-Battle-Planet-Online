@@ -59,8 +59,6 @@
 .avatarPresetIcon,.avatarInitialsPreview{width:60px;height:60px;max-width:100%;object-fit:cover;border-radius:50%}
 .avatarInitialsPreview{display:grid;place-items:center;background:var(--bb-panel-hover);font-size:1.5rem}
 .coverArt{width:100%;aspect-ratio:4 / 1;object-fit:contain;opacity:1}
-.deckChoice .deckArtwork{width:clamp(76px,20vw,120px)}
-.deckChoice strong{flex:1}
 @media(max-width:850px){
 .profileOverview{width:100%;--portrait-cutout:8px}
 .achievements{grid-template-columns:1fr;gap:12px}
@@ -77,3 +75,9 @@
 .avatarPresetGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(max-width:420px){.editButton{top:8px;right:8px;font-size:.85rem;padding:.45rem .6rem}.sectionHeading h2{font-size:1.1rem}.sectionAction{font-size:.86rem}.coverGrid{grid-template-columns:1fr}.profileContent{gap:26px}.stats dd{font-size:clamp(.95rem,4vw,1.3rem)}.stats dd[data-rank="Awesome Brawler"]{font-size:clamp(.78rem,3.2vw,1.05rem)}}
+
+/* Catalogue modals have a wider canvas and avoid the edit picker's button overrides. */
+.dialog[data-catalogue]{width:min(1120px,calc(100% - 32px));max-height:calc(100dvh - 32px)}
+.catalogueBody{padding:16px 20px;overflow:auto;overscroll-behavior:contain;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:16px}
+.catalogueBody>.sectionAction{justify-self:start}
+@media(max-width:850px){.dialog[data-catalogue]{width:100%;height:100dvh;max-height:100dvh}.catalogueBody{padding:12px;flex:1}}
