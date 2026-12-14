@@ -1,38 +1,46 @@
-:global(html):has(.layout){--hud-center-width:clamp(300px,44vw,440px);--hud-progression-height:88px;--hud-player-height:48px;--hud-action-height:56px;--hud-context-height:32px;--hud-top-space:calc(var(--hud-progression-height) + env(safe-area-inset-top,0px));--hud-bottom-space:calc(var(--hud-action-height) + var(--hud-context-height) + env(safe-area-inset-bottom,0px));--hud-utility-size:44px}
-.layout{position:fixed;inset:0;z-index:20020;pointer-events:none;box-sizing:border-box;padding:env(safe-area-inset-top,0px) max(6px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(6px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:minmax(0,1fr) var(--hud-center-width) minmax(0,1fr);grid-template-rows:var(--hud-progression-height) minmax(0,1fr) var(--hud-context-height) var(--hud-action-height);grid-template-areas:"opponent progression upper" ". . ." ". context ." "player action lower";column-gap:6px;color:var(--bb-text);font-family:var(--bb-font-interface)}
+:global(html):has(.layout){
+  --hud-center-width:clamp(240px,calc(var(--game-width,100vw) * .44),440px);
+  --hud-progression-height:64px;--hud-player-height:48px;--hud-action-height:56px;
+  --hud-action-face-height:44px;--hud-action-font:14px;--hud-action-padding:5px 5px;
+  --hud-action-gap:6px;--hud-context-height:28px;--hud-context-font:13px;
+  --hud-context-gap:6px;--hud-progress-font:14px;--hud-progress-label-font:11px;
+  --hud-progress-symbol-size:20px;--hud-avatar-size:36px;--hud-utility-size:44px;
+  --hud-edge:6px;--hud-top-edge:6px;--hud-bottom-edge:6px;
+  --hud-top-space:calc(var(--hud-top-edge) + var(--hud-progression-height) + env(safe-area-inset-top,0px));
+  --hud-bottom-space:calc(var(--hud-bottom-edge) + var(--hud-action-height) + env(safe-area-inset-bottom,0px));
+  --hud-context-bottom:calc(var(--hud-bottom-space) + var(--hud-context-gap));
+}
+:global(html):has(.layout[data-hud-density=compact]){
+  --hud-player-height:44px;--hud-action-height:46px;--hud-action-face-height:34px;
+  --hud-action-font:12px;--hud-action-padding:0 4px;--hud-action-gap:4px;
+  --hud-context-height:26px;--hud-context-font:12px;--hud-context-gap:4px;
+  --hud-progress-font:12px;--hud-progress-label-font:10px;--hud-progress-symbol-size:16px;
+  --hud-avatar-size:30px;--hud-edge:4px;--hud-top-edge:4px;--hud-bottom-edge:4px;
+}
+:global(html):has(.layout[data-hud-layout=portrait]){
+  --hud-center-width:100%;--hud-progression-height:56px;--hud-bottom-edge:0px;
+  --hud-top-space:calc(var(--hud-top-edge) + var(--hud-progression-height) + 4px + var(--hud-player-height) + env(safe-area-inset-top,0px));
+  --hud-bottom-space:calc(var(--hud-bottom-edge) + var(--hud-action-height) + 4px + var(--hud-player-height) + env(safe-area-inset-bottom,0px));
+}
+:global(html):has(.layout[data-hud-layout=portrait][data-hud-narrow-tracker]){
+  --hud-progression-height:64px;
+}
+.layout{position:fixed;inset:0;z-index:20020;pointer-events:none;box-sizing:border-box;padding:calc(var(--hud-top-edge) + env(safe-area-inset-top,0px)) max(var(--hud-edge),env(safe-area-inset-right,0px)) calc(var(--hud-bottom-edge) + env(safe-area-inset-bottom,0px)) max(var(--hud-edge),env(safe-area-inset-left,0px));display:grid;grid-template-columns:minmax(0,1fr) var(--hud-center-width) minmax(0,1fr);grid-template-rows:var(--hud-progression-height) minmax(0,1fr) var(--hud-action-height);grid-template-areas:"opponent progression upper" ". . ." "player action lower";column-gap:6px;color:var(--bb-text);font-family:var(--bb-font-interface)}
 .layout>:global([data-hud-region=opponent]),.layout>:global([data-hud-region=player]){align-self:center;justify-self:start;width:100%;max-width:360px}
 .layout>:global([data-hud-region=opponent]){grid-area:opponent}.layout>:global([data-hud-region=player]){grid-area:player}.layout>:global([data-hud-region=upper]){grid-area:upper}.layout>:global([data-hud-region=lower]){grid-area:lower}
 .utilityGroup{display:flex;align-items:center;justify-content:flex-end;gap:4px;align-self:center;pointer-events:auto;position:relative}
 .utilityButton{box-sizing:border-box;display:grid;place-items:center;width:var(--hud-utility-size,44px);height:var(--hud-utility-size,44px);flex:none;padding:0;margin:0;background:var(--bb-nav);color:var(--bb-text);border:1px solid var(--bb-border);border-radius:0;cursor:pointer;position:relative}
 .utilityButton:not(:disabled):hover{background:var(--bb-panel);border-color:var(--bb-border-hover)}.utilityButton[aria-expanded=true]{border-color:var(--bb-pyrus);background:color-mix(in srgb,var(--bb-pyrus) 10%,var(--bb-nav))}.utilityButton:disabled{color:var(--bb-muted);opacity:.45;cursor:not-allowed}.utilityButton:focus-visible{outline:2px solid var(--bb-focus);outline-offset:-2px}
 .utilityError{position:absolute;top:100%;right:0;max-width:260px;margin:4px 0 0;padding:6px;background:var(--bb-nav);border:1px solid var(--bb-border);color:var(--bb-deck-warning-text);font-size:12px}
-/* The tracker and action rows reserve space independently of the side controls. */
-@media(min-width:761px), (orientation:landscape){
-  .layout>:global([data-hud-region=opponent]),.layout>:global([data-hud-region=upper]){
-    align-self:start;
-    margin-block-start:var(--hud-edge);
-  }
-  .layout>:global([data-hud-region=player]),.layout>:global([data-hud-region=lower]){
-    align-self:end;
-    margin-block-end:var(--hud-edge);
-  }
-  .layout{--hud-edge:4px}
-  .utilityGroup{--hud-edge:6px}
-}
-@media(max-width:760px) and (orientation:portrait){
-:global(html):has(.layout){--hud-center-width:100%;--hud-top-space:calc(var(--hud-progression-height) + var(--hud-player-height) + env(safe-area-inset-top,0px));--hud-bottom-space:calc(var(--hud-context-height) + var(--hud-player-height) + var(--hud-action-height) + env(safe-area-inset-bottom,0px))}
-.layout{padding-inline:0;column-gap:0;grid-template-columns:minmax(0,1fr) calc(2 * var(--hud-utility-size) + 8px);grid-template-rows:var(--hud-progression-height) var(--hud-player-height) minmax(0,1fr) var(--hud-context-height) var(--hud-player-height) var(--hud-action-height);grid-template-areas:"progression progression" "opponent upper" ". ." "context context" "player lower" "action action"}
-.layout>:global([data-hud-region=opponent]),.layout>:global([data-hud-region=player]){max-width:none}.utilityGroup{height:var(--hud-player-height);padding:0 2px;background:var(--bb-nav);box-sizing:border-box}}
-@media(max-width:760px) and (orientation:landscape){:global(html):has(.layout){--hud-center-width:max(286px,42vw)}.layout{grid-template-columns:minmax(0,1fr) var(--hud-center-width) minmax(0,1fr);column-gap:3px;padding-inline:3px}}
-
-@media(max-height:500px) and (orientation:landscape){
-  :global(html:has(.layout):has([data-core-placement-mode])){--hud-progression-height:64px;--hud-action-height:40px;--hud-context-height:24px}
-}
-
+/* Each bordered element is anchored independently. Only the identity rows
+   reserve extra space in portrait; neither hand uses that reservation. */
+.layout>:global([data-hud-region=opponent]),.layout>:global([data-hud-region=upper]){align-self:start}
+.layout>:global([data-hud-region=player]),.layout>:global([data-hud-region=lower]){align-self:end}
+.layout[data-hud-density=compact]{column-gap:4px}
+.layout[data-hud-layout=portrait]{column-gap:8px;grid-template-columns:minmax(0,1fr) calc(2 * var(--hud-utility-size) + 4px);grid-template-rows:var(--hud-progression-height) 4px var(--hud-player-height) minmax(0,1fr) var(--hud-player-height) 4px var(--hud-action-height);grid-template-areas:"progression progression" ". ." "opponent upper" ". ." "player lower" ". ." "action action"}
+.layout[data-hud-layout=portrait]>:global([data-hud-region=opponent]),.layout[data-hud-layout=portrait]>:global([data-hud-region=player]){max-width:none}
+.layout[data-hud-layout=portrait] .utilityGroup{height:var(--hud-player-height);background:transparent;padding:0;box-sizing:border-box}
 /* Desktop utilities float over the board. Only phone sheets reserve space. */
-@media(min-width:761px){
-  :global(html[data-game-constrained]) .layout{--hud-center-width:clamp(240px,calc(var(--game-width) * .44),440px)}
-}
 @media(max-width:760px){
   .layout:has([data-game-utility]){bottom:var(--utility-sheet)}
 }

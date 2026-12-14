@@ -40,3 +40,36 @@
 .setupTrack span{display:block;width:100%;height:100%;transform-origin:left center;background:var(--bb-pyrus)}
 .tracker[data-progression-mode=replay] .setupCount strong{font-size:17px}
 @media(max-height:500px) and (orientation:landscape){.setupCount strong{font-size:18px}}
+
+/* Live and interactive Testing use a harmonised two-row tracker. Replay keeps
+   its existing independent header geometry and read-only presentation. */
+.tracker[data-progression-mode=live]{padding:4px 5px;background:var(--bb-nav);border:1px solid var(--bb-border);border-radius:0;grid-template-columns:minmax(0,1fr) max-content;grid-template-rows:repeat(2,minmax(0,1fr));gap:4px}
+.tracker[data-progression-mode=live]:has(.progressHud){position:relative;grid-template-columns:clamp(66px,22%,94px) minmax(0,1fr)}
+.tracker[data-progression-mode=live]:has(.progressHud)::after{content:"";position:absolute;top:50%;inset-inline:5px;height:1px;background:var(--bb-border);pointer-events:none}
+.tracker[data-progression-mode=live] .roundLabel{grid-column:1;grid-row:1;justify-content:space-between;padding-right:4px}
+.tracker[data-progression-mode=live]:has(.progressHud) .timer{grid-column:1;grid-row:2;justify-content:space-between;padding-right:4px}
+.tracker[data-progression-mode=live] :is(.roundLabel,.timer) strong{font:700 var(--hud-progress-font,14px)/1 var(--bb-font-interface);font-variant-numeric:tabular-nums}
+.tracker[data-progression-mode=live] .timer strong{min-width:0}
+.tracker[data-progression-mode=live] .timer svg{width:var(--hud-progress-symbol-size,20px);height:var(--hud-progress-symbol-size,20px);flex:none}
+.tracker[data-progression-mode=live] :is(.roundLabel span,.rowTitle){font:600 var(--hud-progress-label-font,11px)/1 var(--bb-font-interface);letter-spacing:0;text-transform:uppercase}
+.tracker[data-progression-mode=live] .progressHud{grid-column:2;grid-row:1/3;border-top:0;border-left:1px solid var(--bb-border);padding:0 0 0 4px;gap:4px}
+.tracker[data-progression-mode=live] .row{grid-template-columns:clamp(28px,9cqw,37px) minmax(0,1fr);gap:3px}
+.tracker[data-progression-mode=live] .track{--slot-gap:4px}
+.tracker[data-progression-mode=live] .glyph{width:var(--hud-progress-symbol-size,20px);height:var(--hud-progress-symbol-size,20px)}
+.tracker[data-progression-mode=live] .itemLabel{font:700 clamp(9px,3.6cqw,var(--hud-progress-font,14px))/1 var(--bb-font-interface);padding-inline:1px}
+.tracker[data-progression-mode=live] :is([data-tooltip="Retracting"],[data-tooltip="Selection"],[data-tooltip="Energize"]) .itemLabel{font-size:clamp(8px,2.7cqw,var(--hud-progress-font,14px))}
+.tracker[data-progression-mode=live] .setupTitle{font:700 var(--hud-progress-font,14px)/1 var(--bb-font-interface)}
+.tracker[data-progression-mode=live] .setupProgress{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:1fr;align-items:center;padding:0;gap:8px;border-top:1px solid var(--bb-border)}
+.tracker[data-progression-mode=live] .setupCount strong{font:700 var(--hud-progress-font,14px)/1 var(--bb-font-interface)}
+.tracker[data-progression-mode=live] .setupCount small{font-size:var(--hud-progress-label-font,11px)}
+/* A 64px three-row fallback retains all phase/step slots at the smallest
+   usable tracker widths, including constrained landscape/Testing panes. */
+:global([data-hud-narrow-tracker]) .tracker[data-progression-mode=live]:has(.progressHud){grid-template-columns:1fr 1fr;grid-template-rows:16px minmax(0,1fr);gap:2px}
+:global([data-hud-narrow-tracker]) .tracker[data-progression-mode=live]:has(.progressHud)::after{display:none}
+:global([data-hud-narrow-tracker]) .tracker[data-progression-mode=live]:has(.progressHud) .timer{grid-column:2;grid-row:1;justify-content:flex-end;gap:4px;padding-right:0}
+:global([data-hud-narrow-tracker]) .tracker[data-progression-mode=live] .roundLabel{justify-content:flex-start;gap:5px}
+:global([data-hud-narrow-tracker]) .tracker[data-progression-mode=live] .progressHud{grid-column:1/-1;grid-row:2;border-left:0;border-top:1px solid var(--bb-border);padding:2px 0 0;gap:2px}
+:global([data-hud-narrow-tracker]) .tracker[data-progression-mode=live] .glyph{width:15px;height:15px}
+@container(max-width:250px){
+  .tracker[data-progression-mode=live] .itemLabel{font-size:8px;letter-spacing:-.2px}
+}

@@ -15,8 +15,16 @@ export function useGameplayViewport(){
     const update=()=>{
       const {left,top,right,bottom,width,height}=hud.getBoundingClientRect();
       const bounds=[left,top,innerWidth-right,innerHeight-bottom,width,height,left+width/2,top+height/2];
+      // Resolve responsive density from the usable surface, not the outer
+      // desktop window. A phone utility sheet must not switch portrait mode.
+      const portrait=width<=760&&(width<=480||height>width||matchMedia("(max-width:760px) and (orientation:portrait)").matches);
+      const compact=width<=760||height<=500;
+      hud.dataset.hudLayout=portrait?"portrait":"wide";
+      hud.dataset.hudDensity=compact?"compact":"wide";
+      const trackerWidth=portrait?width-8:Math.min(440,Math.max(240,width*.44));
+      hud.toggleAttribute("data-hud-narrow-tracker",trackerWidth<348);
       if(bounds.every((value,i)=>value===previous[i]))return;
-      const moved=left!==previous[0]||top!==previous[1];
+      const moved=left!==previous[0]||top!==previous[1]||right!==innerWidth-previous[2]||bottom!==innerHeight-previous[3];
       previous=bounds;
       keys.forEach((key,i)=>root.style.setProperty("--game-"+key,bounds[i]+"px"));
       root.toggleAttribute("data-game-constrained",width<innerWidth-1||bottom<innerHeight-1);

@@ -44,7 +44,7 @@
 }
 
 .playerHandLayer .handCard {
-  bottom: clamp(0.5rem, 0.7vw, 1rem);
+  bottom: max(clamp(0.5rem, 0.7vw, 1rem),var(--hand-minimum-inset,0px));
   transform: translateX(-50%) rotate(var(--hand-rotation));
   transform-origin: 50% calc(100% + var(--hand-fan-radius));
   pointer-events: auto;
@@ -56,7 +56,7 @@
 }
 
 .opponentHandLayer .handCard {
-  top: clamp(0.5rem, 0.7vw, 1rem);
+  top: max(clamp(0.5rem, 0.7vw, 1rem),var(--hand-minimum-inset,0px));
   transform: translateX(-50%) rotate(var(--hand-rotation));
   transform-origin: 50% calc(0% - var(--hand-fan-radius));
 }
@@ -128,8 +128,10 @@
 :global([data-replay-viewer]) .opponentHandLayer{top:var(--replay-header-height,44px)}
 :global([data-replay-viewer]) .playerHandLayer{bottom:var(--replay-footer-height,68px)}
 
-:global(html:has([data-persistent-gameplay-hud])) .opponentHandLayer{top:max(calc(var(--hud-top-space) + var(--game-top,0px)),var(--hand-anchor-offset))}
-:global(html:has([data-persistent-gameplay-hud])) .playerHandLayer{bottom:max(calc(var(--hud-bottom-space) + var(--game-bottom,0px) + var(--hud-context-overflow,0px)),var(--hand-anchor-offset))}
+/* Live offsets are measured from the actual progression/action panel edges.
+   The foreground identities and Context overlay never displace either fan. */
+:global(html:has([data-persistent-gameplay-hud])) .opponentHandLayer{top:var(--hand-anchor-offset)}
+:global(html:has([data-persistent-gameplay-hud])) .playerHandLayer{bottom:var(--hand-anchor-offset)}
 
 /* Only legal, live hand sources opt out of native touch scrolling. The source
    keeps its original fan slot throughout the gesture and return animation. */

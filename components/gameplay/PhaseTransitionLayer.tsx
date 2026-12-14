@@ -57,9 +57,9 @@ export function PhaseTransitionLayer({match,playerId,mode="live",portalRoot}:Pro
       panel.current.style.left=(center-left)+"px";
       // On portrait the opponent identity and utility buttons form another
       // persistent row directly below progression. Keep that row readable.
-      const screen=root?.querySelector('[data-presentation-mode]')?.getBoundingClientRect();
-      const anchor=root?.querySelector("[data-persistent-gameplay-hud]")&&window.matchMedia("(max-width:760px) and (orientation:portrait)").matches
-        ?Math.max(rect.bottom,screen?.top??0):rect.bottom;
+      const portraitHud=root?.querySelector('[data-persistent-gameplay-hud][data-hud-layout="portrait"]');
+      const opponent=portraitHud?.querySelector('[data-hud-region="opponent"]')?.getBoundingClientRect();
+      const anchor=Math.max(rect.bottom,opponent?.bottom??0);
       panel.current.style.top=(anchor+6-top)+"px";
     }
   };

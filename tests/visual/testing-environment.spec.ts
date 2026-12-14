@@ -68,15 +68,29 @@ test("testing uses the regular match HUD, logical countdown and native Draw acti
      const rect=region(name).getBoundingClientRect();
      return top?rect.top-frame.top:frame.bottom-rect.bottom;
    };
-   return {stacked:matchMedia("(max-width:760px) and (orientation:portrait)").matches,
+   const action=region("action"),progression=region("progression");
+   return {stacked:root.getAttribute("data-hud-layout")==="portrait",
+     compact:root.getAttribute("data-hud-density")==="compact",
+     narrowTracker:root.hasAttribute("data-hud-narrow-tracker"),
      players:[gap("opponent",true),gap("player",false)],utilities:[gap("upper",true),gap("lower",false)],
-     background:getComputedStyle(region("action")).backgroundColor};
+     actionHeight:action.getBoundingClientRect().height,progressionHeight:progression.getBoundingClientRect().height,
+     playerHeight:region("player").getBoundingClientRect().height,
+     background:getComputedStyle(action).backgroundColor,border:getComputedStyle(action).borderTopWidth};
  });
  expect(geometry.background).not.toBe("rgba(0, 0, 0, 0)");
+ expect(geometry.border).toBe("1px");
+ expect(geometry.actionHeight).toBe(geometry.compact?46:56);
+ expect(geometry.playerHeight).toBe(geometry.compact?44:48);
+ expect(geometry.progressionHeight).toBe(geometry.stacked&&!geometry.narrowTracker?56:64);
  if(!geometry.stacked){
-   expect(geometry.players).toEqual([4,4]);
-   expect(geometry.utilities).toEqual([6,6]);
+   const edge=geometry.compact?4:6;
+   expect(geometry.players).toEqual([edge,edge]);
+   expect(geometry.utilities).toEqual([edge,edge]);
  }
+ const contextHud=workspace.locator('[data-hud-region="context"]');
+ await expect(contextHud).toHaveCSS("pointer-events","none");
+ await expect(hud.locator('[data-action="draw-card"]')).toHaveCSS("height","44px");
+
  await expect(hud.locator('[data-clock-source="logical"] strong')).toHaveText(/^\d{2}:\d{2}$/);
  await expect(hud.locator('[data-action="draw-card"]')).toBeVisible();
  const session=workspace.locator("[data-test-session]");
@@ -87,6 +101,14 @@ test("testing uses the regular match HUD, logical countdown and native Draw acti
  await expect(hud.locator('[data-action="draw-card"]')).toBeVisible();
  await hud.locator('[data-action="draw-card"]').click();
  await expect(session).toHaveAttribute("data-test-phase","energize",{timeout:45000});
+ await expect.poll(()=>workspace.evaluate(root=>{
+   const player=root.querySelector('[data-zone-kind="hand"][data-zone-owner="player"]')?.getBoundingClientRect();
+   const opponent=root.querySelector('[data-zone-kind="hand"][data-zone-owner="opponent"]')?.getBoundingClientRect();
+   const action=root.querySelector('[data-hud-region="action"]')?.getBoundingClientRect();
+   const progression=root.querySelector('[data-hud-region="progression"]')?.getBoundingClientRect();
+   if(!player||!opponent||!action||!progression)return false;
+   return Math.abs(player.bottom-action.top)<1&&Math.abs(opponent.top-progression.bottom)<1;
+ })).toBe(true);
  const card=workspace.locator('[data-zone-owner="player"] [data-hand-drag-source=true]').last();
  await expect(card).toBeVisible();
  if(!test.info().project.use.hasTouch){

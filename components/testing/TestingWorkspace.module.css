@@ -59,8 +59,8 @@
   bottom:calc(var(--replay-footer-height) + var(--hud-bottom-space));
 }
 .board:has([data-test-hud]) [data-hud-region=context]{
-  max-width:100%;
+  max-width:min(440px,calc(100% - 16px));
   position:absolute;
-  bottom:calc(var(--replay-footer-height) + var(--hud-bottom-space) - var(--hud-context-height));
+  bottom:calc(var(--replay-footer-height) + var(--hud-context-bottom));
   z-index:20021;
 }

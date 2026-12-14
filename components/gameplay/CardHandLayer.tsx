@@ -33,6 +33,7 @@ type HandViewportBounds = {
   centerX: number;
   safeWidth: number;
   edgeOffset: number;
+  minimumCardInset: number;
   geometry: HandFanGeometry;
 };
 
@@ -52,6 +53,7 @@ function sameBounds(
   return approximatelyEqual(previous.centerX, next.centerX)
     && approximatelyEqual(previous.safeWidth, next.safeWidth)
     && approximatelyEqual(previous.edgeOffset, next.edgeOffset)
+    && approximatelyEqual(previous.minimumCardInset, next.minimumCardInset)
     && approximatelyEqual(previous.geometry.cardWidth, next.geometry.cardWidth)
     && approximatelyEqual(previous.geometry.fanRadius, next.geometry.fanRadius)
     && approximatelyEqual(previous.geometry.spanDegrees, next.geometry.spanDegrees);
@@ -74,6 +76,7 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
       const viewport=document.querySelector<HTMLElement>("[data-persistent-gameplay-hud]");
       const width=viewport?.clientWidth||window.innerWidth;
       const compact = width <= 760;
+      const anchor=viewport?.querySelector<HTMLElement>(`[data-hud-region="${owner==="player"?"action":"progression"}"]`)?.getBoundingClientRect();
 
       const characterArea = playArea.querySelector<HTMLElement>(
         `[data-zone-owner="${owner}"][data-zone-group="character-cards"]`,
@@ -135,15 +138,24 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
         radiusRatio: compact ? 5.4 : 8.35,
         renderedWidthScale: portraitFanScale,
       });
+      // In very short portrait lanes, retain an exposed hit region even
+      // when the fan is smaller than the foreground identity row. The fan
+      // still references the central HUD edge; only its internal inset grows.
+      const identity=viewport?.dataset.hudLayout==="portrait"
+        ?viewport.querySelector<HTMLElement>(`[data-hud-region="${owner}"]`)?.getBoundingClientRect():null;
+      const overlayDepth=anchor&&identity?Math.max(0,owner==="player"?anchor.top-identity.top:identity.bottom-anchor.bottom):0;
+      const cardHeight=geometry.cardWidth*7/5;
+      const halfAngle=geometry.spanDegrees*Math.PI/360;
+      const fanSag=(cardHeight+geometry.fanRadius)*(1-Math.cos(halfAngle))+geometry.cardWidth/2*Math.sin(halfAngle);
+      const exposedHeight=Math.min(cardHeight,Math.max(28,cardHeight*.6));
+      const minimumCardInset=overlayDepth?Math.max(0,overlayDepth+exposedHeight-cardHeight+fanSag):0;
       const nextBounds: HandViewportBounds = {
         centerX: (safeLeft + safeRight) / 2,
         safeWidth: geometrySafeWidth,
-        edgeOffset: handViewportEdgeOffset(
-          window.innerHeight,
-          playRect.top,
-          playRect.bottom,
-          owner,
-        ),
+        edgeOffset: anchor
+          ? Math.max(0,owner==="player"?window.innerHeight-anchor.top:anchor.bottom)
+          : handViewportEdgeOffset(window.innerHeight,playRect.top,playRect.bottom,owner),
+        minimumCardInset,
         geometry,
       };
 
@@ -160,6 +172,8 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
       observer = new ResizeObserver(measure);
       const elements = [
         document.querySelector<HTMLElement>("[data-persistent-gameplay-hud]"),
+        document.querySelector<HTMLElement>('[data-persistent-gameplay-hud] [data-hud-region="action"]'),
+        document.querySelector<HTMLElement>('[data-persistent-gameplay-hud] [data-hud-region="progression"]'),
         playArea,
         playArea?.querySelector<HTMLElement>(
           `[data-zone-owner="${owner}"][data-zone-group="character-cards"]`,
@@ -211,6 +225,7 @@ function handLayerStyle(bounds: HandViewportBounds | null) {
     "--hand-card-width": `${bounds.geometry.cardWidth}px`,
     "--hand-fan-radius": `${bounds.geometry.fanRadius}px`,
     "--hand-anchor-offset": `${bounds.edgeOffset}px`,
+    "--hand-minimum-inset": `${bounds.minimumCardInset}px`,
   } as CSSProperties;
 }
 

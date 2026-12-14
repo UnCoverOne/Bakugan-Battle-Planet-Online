@@ -6,7 +6,7 @@ import { ProfileAvatar } from "../profile/ProfileAvatar";
 import { useHudProfiles } from "./useHudProfiles";
 import { useAppFields } from "../application/AppProvider";
 import { PhaseTransitionStepIcon } from "./PhaseTransitionStepIcon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { fusionActivationRequirements, type CardChoices, type MatchState, type PlayerState } from "../../lib/game";
 import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import { drawStepIsPending } from "../../lib/turnStart";
@@ -150,15 +150,7 @@ export function MatchHudLayer({
   const { profile } = useAppFields(["profile"]);
   const hudProfiles=useHudProfiles(match?.id);
   const [mounted,setMounted]=useState(false);
-  const contextRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{setMounted(true);},[]);
-  useEffect(()=>{
-    const element=contextRef.current;
-    if(!mounted||!element)return;
-    const update=()=>document.documentElement.style.setProperty("--hud-context-overflow",`${Math.max(0,element.offsetHeight-(element.parentElement?.offsetHeight??32))}px`);
-    const observer=new ResizeObserver(update);observer.observe(element);update();
-    return()=>{observer.disconnect();document.documentElement.style.removeProperty("--hud-context-overflow");};
-  },[mounted,match?.id]);
   const [abilityZones, setAbilityZones] = useState<HTMLElement[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -389,7 +381,7 @@ export function MatchHudLayer({
     <PlayerStatusHud match={match} player={opponent} position="opponent" avatar={hudProfiles[opponent.id]?.avatar} rank={hudProfiles[opponent.id]?.rank}/>
     <PlayerStatusHud match={match} player={player} position="player" avatar={hudProfiles[player.id]?.avatar??profile?.avatar} rank={hudProfiles[player.id]?.rank}/>
     {mounted&&createPortal(<section className={styles.contextHud} data-hud-region="context" aria-label="Gameplay context">
-      <div ref={contextRef} className={styles.contextMessage} data-error={Boolean(displayedError)} role={displayedError?"alert":"status"}>{displayedError&&<span className={styles.decisionError}>{displayedError}</span>}{activeBoardChoice?<div className={styles.targetContext}>{activeBoardChoice.sourceCard&&<span data-target-source-proxy={activeBoardChoice.sourceId} data-zone-kind="target-source" data-card-id={activeBoardChoice.sourceCard.id} tabIndex={0} className={styles.targetSource}><CardToken card={activeBoardChoice.sourceCard}/></span>}<span><strong>{activeBoardChoice.sourceName}</strong><br/>{prompt}</span>{activeBoardChoice.canBack&&<button type="button" onClick={activeBoardChoice.back} disabled={interactionLocked||activeBoardChoice.busy}>Back</button>}{activeBoardChoice.canDecline&&<button type="button" onClick={activeBoardChoice.decline} disabled={interactionLocked||activeBoardChoice.busy}>Skip</button>}{activeBoardChoice.secondary&&activeBoardChoice.canCancel&&<button type="button" onClick={activeBoardChoice.cancel} disabled={interactionLocked||activeBoardChoice.busy}>Cancel Card</button>}{activeBoardChoice.controls&&<div className={styles.decisionControls}>{activeBoardChoice.controls}</div>}</div>:!displayedError?prompt:null}</div>
+      <div className={styles.contextMessage} data-error={Boolean(displayedError)} role={displayedError?"alert":"status"}>{displayedError&&<span className={styles.decisionError}>{displayedError}</span>}{activeBoardChoice?<div className={styles.targetContext}>{activeBoardChoice.sourceCard&&<span data-target-source-proxy={activeBoardChoice.sourceId} data-zone-kind="target-source" data-card-id={activeBoardChoice.sourceCard.id} tabIndex={0} className={styles.targetSource}><CardToken card={activeBoardChoice.sourceCard}/></span>}<span><strong>{activeBoardChoice.sourceName}</strong><br/>{prompt}</span>{activeBoardChoice.canBack&&<button type="button" onClick={activeBoardChoice.back} disabled={interactionLocked||activeBoardChoice.busy}>Back</button>}{activeBoardChoice.canDecline&&<button type="button" onClick={activeBoardChoice.decline} disabled={interactionLocked||activeBoardChoice.busy}>Skip</button>}{activeBoardChoice.secondary&&activeBoardChoice.canCancel&&<button type="button" onClick={activeBoardChoice.cancel} disabled={interactionLocked||activeBoardChoice.busy}>Cancel Card</button>}{activeBoardChoice.controls&&<div className={styles.decisionControls}>{activeBoardChoice.controls}</div>}</div>:!displayedError?prompt:null}</div>
     </section>,contextRoot??document.body)}
     <section className={styles.actionHud} data-hud-region="action" aria-label="Available player actions">
       <div className={styles.actionGrid}>
