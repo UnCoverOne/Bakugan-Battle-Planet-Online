@@ -141,5 +141,6 @@ test("historical Training records show Cubbo BOT without renaming human opponent
   await expect(page.getByRole("dialog",{name:"Match Record"}).getByText("vs Cubbo BOT")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("navigation",{name:"Match modes"}).getByRole("link",{name:"Casual"}).click();
-  await expect(list.getByRole("listitem")).toContainText("Recorded Alpha");
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByRole("listitem").first()).toContainText("Recorded Alpha");
 });
