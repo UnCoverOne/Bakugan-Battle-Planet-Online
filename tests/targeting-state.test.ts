@@ -48,3 +48,11 @@ test("native field BakuCores use a single hexagonal focus and selection indicato
   }
   assert.match(core,/\.placementCell:is\(:hover,:focus-visible,/);
 });
+
+
+test("valid targets use the standard interactive cursor without a crosshair",()=>{
+  const css=read("components/gameplay/TargetingLayer.module.css");
+  assert.doesNotMatch(css,/cursor:\s*crosshair/);
+  assert.match(css,/\[data-target-valid=true\]\)\{cursor:pointer!important;pointer-events:auto!important\}/);
+  assert.match(css,/\[data-target-valid=false\]\)\{[^}]*cursor:default!important/);
+});
