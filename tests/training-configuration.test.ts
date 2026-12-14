@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { STARTER_DECKS, validateDeck } from "../lib/data";
 import { DEFAULT_META, deckAllowedInMeta } from "../lib/meta-formats";
-import { createTrainingLobbyState } from "../lib/training-lobby";
+import { createTrainingLobbyState, selectTrainingPlayerDeck, trainingPlayerDeckForLobby } from "../lib/training-lobby";
+import { setLobbyReady, lobbyCanStart } from "../lib/lobby";
 import { resolveTrainingConfiguration, TRAINING_CONFIGURATION_CACHE_KEY } from "../lib/training-configuration";
 
 function memoryStorage() {
@@ -72,4 +73,28 @@ test("both Training entry points use the shared fallback and keep replay initial
   assert.match(screen, /const result = await loadTrainingConfiguration\(\)/);
   assert.match(screen, /initializeLocalReplayJournal\(state/);
   assert.match(screen, /router\.push\("\/play\/lobby"\)/);
+});
+
+test("a guest with no saved decks can create and ready a Training lobby without bindings", async () => {
+  const result = await resolveTrainingConfiguration({ fetcher: missingBindings, storage: memoryStorage() });
+  const saved: typeof STARTER_DECKS = [];
+  const practice = selectTrainingPlayerDeck(null, saved, result.deck);
+  assert.equal(saved.length, 0);
+  assert.match(practice.id, /^training-practice:/);
+  assert.equal(validateDeck(practice).isLegal, true);
+  assert.ok(deckAllowedInMeta(DEFAULT_META, practice));
+  for (const structure of ["bo1", "bo3"] as const) {
+    const state = createTrainingLobbyState("LOCAL2", structure, "human", "Guest", practice, result.deck, result.availableDecks);
+    assert.deepEqual(trainingPlayerDeckForLobby(structuredClone(state))?.cardIds, practice.cardIds);
+    assert.equal(lobbyCanStart(setLobbyReady(state, "human", true)), true);
+  }
+  assert.equal(selectTrainingPlayerDeck(bundled, [bundled], result.deck).id, bundled.id);
+});
+
+test("Training launch is not disabled just because the saved deck list is empty", async () => {
+  const screen = await readFile(new URL("../components/routes/MatchCreationScreen.tsx", import.meta.url), "utf8");
+  const lobby = await readFile(new URL("../components/routes/StreamlinedLobbyRoomScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /mode === "casual" && !preferredDeck/);
+  assert.match(screen, /launchDeck = selectTrainingPlayerDeck\(/);
+  assert.match(lobby, /trainingPlayerDeckForLobby\(match\)/);
 });

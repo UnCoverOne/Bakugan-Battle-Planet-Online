@@ -6,7 +6,7 @@ import { deckIsLegalForFormat, type DeckRecord } from "../../lib/data";
 import type { DeckRestriction } from "../../lib/deck-validation";
 import { normalizeRoomCode } from "../../lib/play-setup-machine";
 import { initializeLocalReplayJournal } from "../../lib/replay-journal";
-import { createTrainingLobbyState } from "../../lib/training-lobby";
+import { createTrainingLobbyState, selectTrainingPlayerDeck } from "../../lib/training-lobby";
 import { primeMatchStore } from "../game-screen-v2/matchStore";
 import { useAppFields } from "../application/AppProvider";
 import styles from "./MatchCreationScreen.module.css";
@@ -181,32 +181,31 @@ export function MatchCreationScreen() {
       setError("Select exactly three legal Competitive decks.");
       return;
     }
-    const launchDeck = mode === "ranked" ? rankedDecks[0] : preferredDeck;
-    if (!launchDeck) {
+    let launchDeck = mode === "ranked" ? rankedDecks[0] : preferredDeck;
+    if (mode !== "training" && !launchDeck) {
       setError("Create a legal deck before entering a lobby.");
       return;
     }
     const normalizedCode = normalizeRoomCode(roomCode);
-    if (action === "join" && normalizedCode.length !== 6) {
+    if (mode !== "training" && action === "join" && normalizedCode.length !== 6) {
       setError("Enter the complete six-character lobby code.");
       return;
     }
     setError("");
     setFormat(structure);
-    setSelectedDeckId(launchDeck.id);
-    resetPreviousSession();
-
     if (mode === "training") {
       setTrainingPending(true);
       setMatchMode("solo");
       setJoinCode("");
       try {
         const result = await loadTrainingConfiguration();
-        if (!deckIsLegalForFormat(launchDeck, "standard")) throw new Error("Select a legal Standard deck for Training.");
+        launchDeck = selectTrainingPlayerDeck(selectedDeck as DeckRecord | null, decks as DeckRecord[], result.deck);
         const availableAiDecks = result.availableDecks;
         const code = crypto.randomUUID().replaceAll("-", "").slice(0, 6).toUpperCase();
         const state = createTrainingLobbyState(code, structure, playerId, profile.name, launchDeck, result.deck, availableAiDecks);
         initializeLocalReplayJournal(state, authUser?.id ?? playerId);
+        resetPreviousSession();
+        if ((decks as DeckRecord[]).some((deck) => deck.id === launchDeck!.id)) setSelectedDeckId(launchDeck.id);
         setOnline(false);
         setMatch(state);
         primeMatchStore({ route: "lobby", match: state, online: false, playerId, capability: "", controllerId: "" });
@@ -219,6 +218,9 @@ export function MatchCreationScreen() {
       return;
     }
 
+    if (!launchDeck) return;
+    setSelectedDeckId(launchDeck.id);
+    resetPreviousSession();
     const providerMode = action === "join" ? "join" : "online";
     setMatchMode(providerMode);
     setJoinCode(action === "join" ? normalizedCode : "");
@@ -338,11 +340,12 @@ export function MatchCreationScreen() {
               <div><span>STRUCTURE</span><strong>{structure === "bo3" ? "BEST OF THREE" : "BEST OF ONE"}</strong></div>
               <div><span>ACTION</span><strong>{mode === "training" || action === "create" ? "CREATE" : "JOIN"}</strong></div>
             </div>
-            <button className={styles.launchButton} disabled={busy || (mode === "ranked" ? !rankedRulesReady || rankedDecks.length !== 3 || !authUser : !preferredDeck)} onClick={() => void launch()}>
+            <button className={styles.launchButton} disabled={busy || (mode === "ranked" ? !rankedRulesReady || rankedDecks.length !== 3 || !authUser : mode === "casual" && !preferredDeck)} onClick={() => void launch()}>
               <span>{busy ? "OPENING LOBBY…" : actionLabel}</span><ChevronArrow />
             </button>
           </footer>
 
+          {mode === "training" && !preferredDeck ? <p role="status">No legal saved deck is available. Training will use a temporary practice deck.</p> : null}
           {error ? <p className={styles.error} role="alert">{error}</p> : null}
         </section>
       </main>

@@ -29,7 +29,7 @@ import {
 } from "../../lib/lobby-config";
 import { lobbyCanStart, roomOwnerId, seriesMatchOptionsLocked } from "../../lib/lobby";
 import { deckAllowedInMeta, LOBBY_METAS, metaName, type LobbyMeta } from "../../lib/meta-formats";
-import { trainingBotLobbyCommands } from "../../lib/training-lobby";
+import { trainingBotLobbyCommands, trainingPlayerDeckForLobby } from "../../lib/training-lobby";
 import { dispatchLocalGameAction, dispatchLocalGameCommand } from "../../lib/engine/local-command-dispatcher";
 import { eligibleRankedDecks, rankedSeries } from "../../lib/ranked-lobby";
 import { useAppFields } from "../application/AppProvider";
@@ -177,7 +177,11 @@ export function LobbyRoomScreen() {
   const bothReady = Boolean(match && lobbyCanStart(match));
   const requiredFormat = config ? requiredDeckFormat(config.rulesFormat) : "standard";
   const selectedMeta = config?.meta ?? "battle-brawlers";
-  const playerDecks = decks as DeckRecord[];
+  const savedDecks = decks as DeckRecord[];
+  const practiceDeck = room.online ? undefined : trainingPlayerDeckForLobby(match);
+  const playerDecks = practiceDeck && !savedDecks.some((deck) => deckMatchesPlayer(deck, me) || deck.id === practiceDeck.id)
+    ? [...savedDecks, practiceDeck]
+    : savedDecks;
   const compatibleDecks = playerDecks.filter((deck) => (
     deckIsLegalForFormat(deck, requiredFormat, ranked?.restrictions ?? [], ranked?.deckSize ?? 50)
       && deckAllowedInMeta(selectedMeta, deck)

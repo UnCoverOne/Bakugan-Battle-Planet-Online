@@ -4,6 +4,7 @@ import {
   STARTER_DECKS,
   makePlayer,
   validateDeck,
+  deckIsLegalForFormat,
   type DeckRecord,
 } from "./data";
 import { selectAiDeckForMeta } from "./ai-meta-selection";
@@ -15,13 +16,14 @@ import {
   tagLobbyPlayerDeck,
   type LobbyDeckFormat,
 } from "./lobby-config";
-import { DEFAULT_META, metaAllowsCatalogId, type LobbyMeta } from "./meta-formats";
+import { DEFAULT_META, deckAllowedInMeta, metaAllowsCatalogId, type LobbyMeta } from "./meta-formats";
 import { replaceLobbyDeck, seriesMatchOptionsLocked, setLobbyReady } from "./lobby";
 import type { GameCommand } from "./engine/types";
 
 type TrainingMatchState = MatchState & {
   trainingAiDeck?: DeckRecord;
   trainingAiDeckPool?: DeckRecord[];
+  trainingPlayerDeck?: DeckRecord;
 };
 
 function cloneDeck(deck: DeckRecord): DeckRecord {
@@ -33,6 +35,38 @@ function cloneDeck(deck: DeckRecord): DeckRecord {
     cardIds: [...deck.cardIds],
     tags: [...(deck.tags ?? [])],
   };
+}
+
+/** Choose a usable local player loadout without writing to the saved deck collection. */
+export function selectTrainingPlayerDeck(
+  preferred: DeckRecord | null | undefined,
+  saved: readonly DeckRecord[],
+  opponent: DeckRecord,
+): DeckRecord {
+  const legal = (deck: DeckRecord | null | undefined): deck is DeckRecord =>
+    Boolean(deck && deckIsLegalForFormat(deck, "standard"));
+  if (legal(preferred)) return preferred;
+  const savedDeck = saved.find(legal);
+  if (savedDeck) return savedDeck;
+  const practice = STARTER_DECKS.find((deck) => legal(deck) && deckAllowedInMeta(DEFAULT_META, deck))
+    ?? (legal(opponent) && deckAllowedInMeta(DEFAULT_META, opponent) ? opponent : undefined);
+  if (!practice) throw new Error("No legal local practice deck is available.");
+  return {
+    ...cloneDeck(practice),
+    id: `training-practice:${practice.id}`,
+    name: `${practice.name} (Practice)`,
+    format: "standard",
+    visibility: "Private",
+    creator: undefined,
+    publishedAt: undefined,
+  };
+}
+
+/** A temporary practice deck travels with its lobby, not the player's account or collection. */
+export function trainingPlayerDeckForLobby(state: MatchState | null | undefined): DeckRecord | undefined {
+  if (!state || lobbyConfig(state).mode !== "training") return undefined;
+  const deck = (state as TrainingMatchState).trainingPlayerDeck;
+  return deck ? cloneDeck(deck) : undefined;
 }
 
 function singletonTrainingDeck(base: DeckRecord, meta: LobbyMeta): DeckRecord {
@@ -116,6 +150,7 @@ export function createTrainingLobbyState(
   bot.ready = true;
   const state = createMatch(code, structure, [human, bot]);
   const trainingState = state as TrainingMatchState;
+  trainingState.trainingPlayerDeck = cloneDeck(normalizedDeck);
   trainingState.trainingAiDeck = trainingAiDeck;
   trainingState.trainingAiDeckPool = availableAiDecks.map(cloneDeck);
   applyLobbyConfig(state, {

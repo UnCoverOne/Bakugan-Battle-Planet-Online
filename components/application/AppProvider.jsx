@@ -1411,17 +1411,18 @@ export function AppProvider({ children }) {
     return configuration;
   }, [notify]);
   const startSolo = useCallback(async () => {
-    if (!selectedDeck) { router.push("/decks"); return { ok: false, error: "Select a deck before starting a match." }; }
     setMatchError("");
     try {
       const [data, engine, replayJournal, localDispatcher] = await Promise.all([
         import("../../lib/data"), import("../../lib/engine"), import("../../lib/replay-journal"), import("../../lib/engine/local-command-dispatcher"),
       ]);
       const aiSelection = await loadTrainingConfiguration();
-      if (!data.deckIsLegal(selectedDeck)) throw new Error("Select a legal deck first.");
+      const { selectTrainingPlayerDeck } = await import("../../lib/training-lobby");
+      const launchDeck = selectTrainingPlayerDeck(selectedDeck, decks, aiSelection.deck);
+      if (!data.deckIsLegalForFormat(launchDeck, "standard")) throw new Error("Select a legal deck first.");
       const code = crypto.randomUUID().replaceAll("-", "").slice(0, 6).toUpperCase();
       const issuedAt = Date.now();
-      const players = [data.makePlayer(playerId, profile.name, selectedDeck), data.makePlayer("training-bot", "Mira Nova • Training AI", aiSelection.deck)];
+      const players = [data.makePlayer(playerId, profile.name, { ...launchDeck, format: "standard" }), data.makePlayer("training-bot", "Mira Nova • Training AI", aiSelection.deck)];
       let state = engine.initializeMatch(code, format, players, { commandId: `training-create-${crypto.randomUUID()}`, actorId: playerId, issuedAt, randomSeed: crypto.randomUUID(), requestHash: `training-create:${code}` }).state;
       state = structuredClone(state);
       state.trainingAiDeck = { resourceId: aiSelection.resourceId, configurationRevision: aiSelection.configurationRevision };
@@ -1438,7 +1439,7 @@ export function AppProvider({ children }) {
       setMatchError(message);
       return { ok: false, error: message };
     }
-  }, [authUser?.id, format, loadTrainingConfiguration, playerId, profile.name, router, selectedDeck, setMatch, setOnline]);
+  }, [authUser?.id, decks, format, loadTrainingConfiguration, playerId, profile.name, router, selectedDeck, setMatch, setOnline]);
   const createOnline = useCallback(async (options = {}) => { const activeDeck = options.decks?.[0] ?? selectedDeck; if (!activeDeck) { router.push("/decks"); return { ok: false, error: "Select a deck before creating a room." }; } try { clearBrowserMatchCredentials(); setMatchCapability(""); setMatchControllerId(""); const rankedSelections = options.mode === "ranked" ? options.decks.map((deck) => selection(deck, "competitive")) : undefined; const state = await api("create", options.mode === "ranked" ? { lobbyMode: "ranked" } : undefined, undefined, selection(activeDeck), rankedSelections); setOnline(true); setMatch(state); router.push("/play/lobby"); return { ok: true }; } catch (error) { const message = error instanceof Error ? error.message : "The private room could not be created."; setMatchError(message); return { ok: false, error: message }; } }, [api, router, selectedDeck, selection, setMatch, setMatchCapability, setMatchControllerId, setOnline]);
   const joinOnline = useCallback(async (options = {}) => {
     const activeDeck = options.decks?.[0] ?? selectedDeck;
