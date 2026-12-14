@@ -7,8 +7,8 @@ const definitions=[
   {id:"online-five",name:"Ranked Debut",description:"Win your first Ranked game.",category:"Arena",metric:"rankedWins",target:1},
   {id:"publisher",name:"Share the Strategy",description:"Publish one distinct legal Standard deck.",category:"Brawler Network",metric:"publishedDecks",target:1},
 ];
-async function mock(page:Page){
-  const user={id:"achievement-fixture",email:"fixture@example.invalid",displayName:"AchievementTester",faction:"Pyrus",createdAt:1700000000000,roles:[]};
+async function mock(page:Page,roles:string[]=[]){
+  const user={id:"achievement-fixture",email:"fixture@example.invalid",displayName:"AchievementTester",faction:"Pyrus",createdAt:1700000000000,roles};
   const completed=["first-deck","first-brawl","first-win","publisher"];
   const data={schemaVersion:1,profile:{name:user.displayName,faction:user.faction,avatar:"",titleId:"battle-planet-brawler",signedIn:true,achievementCompletions:Object.fromEntries(completed.map(id=>["achievement:v1:"+id,"2026-07-01T00:00:00.000Z"])),showcaseAchievementIds:completed.slice(0,3)},decks:[]};
   await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user}}));
@@ -25,6 +25,7 @@ test("category tabs, filtered totals and single-row anchored toolbar",async({pag
   await page.goto("/profile/achievements");
   const categories=page.getByRole("navigation",{name:"Achievement categories"});
   await expect(page.getByRole("button",{name:"View achievement: Battle Ready"})).toBeVisible({timeout:15000});
+  await expect(page.getByRole("button",{name:"Manage Achievements",exact:true})).toHaveCount(0);
   await expect(categories.getByRole("button")).toHaveCount(5);
   await expect(categories.getByRole("button",{name:"Arsenal",exact:true})).toBeVisible();
   await expect(page.getByRole("status",{name:"4 of 6 matching achievements completed"})).toHaveText("4 / 6");
@@ -110,4 +111,47 @@ test("Profile showcase uses the same achievement catalogue with local filters an
   await expect(trigger).toBeFocused();
   await expect(page.getByRole("region",{name:"Showcased Achievements"}).getByText("Share the Strategy")).toBeVisible();
   await expect(page).toHaveURL(/\/profile$/);
+});
+
+test("administrator management action is anchored independently of filtered totals",async({page})=>{
+  await mock(page,["administrator"]);
+  await page.route(url=>url.pathname==="/api/admin/achievement-rewards",route=>route.fulfill({json:{achievements:definitions,assignments:{titles:{},covers:{},avatars:{}}}}));
+  await page.goto("/profile/achievements");
+  const manage=page.getByRole("button",{name:"Manage Achievements",exact:true});
+  const title=page.getByRole("heading",{name:"Achievements",exact:true});
+  const progress=page.getByRole("progressbar",{name:"Filtered achievement completion"});
+  const categories=page.getByRole("navigation",{name:"Achievement categories"});
+  const search=page.getByRole("searchbox",{name:"Search achievements"});
+  await expect(page.getByRole("status",{name:"4 of 6 matching achievements completed"})).toBeVisible({timeout:15000});
+  await expect(manage).toBeVisible();
+  const measure=async()=>{
+    const [button,heading,bar,counter]=await Promise.all([manage.boundingBox(),title.boundingBox(),progress.boundingBox(),page.getByRole("status",{name:/matching achievements completed/}).boundingBox()]);
+    expect(button).not.toBeNull();expect(heading).not.toBeNull();expect(bar).not.toBeNull();expect(counter).not.toBeNull();
+    expect(Math.abs(button!.y+button!.height/2-heading!.y-heading!.height/2)).toBeLessThan(2);
+    expect(bar!.y).toBeGreaterThan(button!.y+button!.height);
+    expect(Math.abs(bar!.y+bar!.height/2-counter!.y-counter!.height/2)).toBeLessThan(2);
+    expect(Math.abs(button!.x+button!.width-counter!.x-counter!.width)).toBeLessThan(2);
+    return {right:button!.x+button!.width,left:button!.x,top:button!.y,width:button!.width,height:button!.height};
+  };
+  const initial=await measure();
+  if(page.viewportSize()!.width<=850){
+    expect(initial.width).toBeCloseTo(44,0);
+    expect(initial.height).toBeGreaterThanOrEqual(44);
+    await expect(manage.locator("span")).toBeHidden();
+  }else{
+    await expect(manage.locator("span")).toBeVisible();
+  }
+  await categories.getByRole("button",{name:"Arsenal",exact:true}).click();
+  await expect(page.getByRole("status",{name:"1 of 2 matching achievements completed"})).toBeVisible();
+  expect(await measure()).toEqual(initial);
+  await search.fill("not found");
+  await expect(page.getByRole("status",{name:"0 of 0 matching achievements completed"})).toBeVisible();
+  expect(await measure()).toEqual(initial);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await manage.click();
+  const dialog=page.getByRole("dialog",{name:"Manage Achievements"});
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button",{name:"Close dialog"}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(manage).toBeFocused();
 });

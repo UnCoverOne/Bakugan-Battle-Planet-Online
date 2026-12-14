@@ -58,10 +58,15 @@ export function AchievementCatalogue({achievements,definitions,assignments,confi
   return <div className={styles.route} data-achievement-catalogue={embedded?"showcase":"page"}>
     <header className={styles.header}>
       <div className={styles.heading}>
-        {embedded?<span>{showcaseIds.length} / {PROFILE_SHOWCASE_LIMIT} showcased</span>:<h1>Achievements</h1>}{!embedded&&authUser?.roles?.includes("administrator")&&<button className="bb-button" type="button" onClick={()=>setManage(true)}>Manage Achievements</button>}
+        {embedded?<span>{showcaseIds.length} / {PROFILE_SHOWCASE_LIMIT} showcased</span>:<h1>Achievements</h1>}
+        {!embedded&&authUser?.roles?.includes("administrator")&&<button className={styles.manageButton} type="button" aria-label="Manage Achievements" title="Manage Achievements" onClick={()=>setManage(true)}>
+          <LucideIcon name="settings" size={20}/><span>Manage Achievements</span>
+        </button>}
+      </div>
+      <div className={styles.completionSummary}>
+        <progress className={styles.overallProgress} aria-label="Filtered achievement completion" max={100} value={totals.percentage}/>
         <span className={styles.counter} role="status" aria-label={totals.completed+" of "+totals.total+" matching achievements completed"}>{totals.completed} / {totals.total}</span>
       </div>
-      <progress className={styles.overallProgress} aria-label="Filtered achievement completion" max={100} value={totals.percentage}/>
     </header>
     <nav className={styles.categories} aria-label="Achievement categories">
       {CATALOGUE_CATEGORIES.map(category=><button type="button" key={category} aria-current={state.category===category?"page":undefined} onClick={()=>update({category})}>{category}</button>)}
