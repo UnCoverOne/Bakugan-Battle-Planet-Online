@@ -50,7 +50,7 @@ test("AI Management exposes the Administrator-only reveal switch", async () => {
     read("components/gameplay/GameMenuHud.tsx"),
     read("components/application/useAdministratorAiVisibility.ts"),
   ]);
-  assert.match(screen, /Reveal Training AI cards/);
+  assert.match(screen, /Reveal \$\{AI_IDENTITY\.name\} cards/);
   assert.match(screen, /aria-pressed=\{reveal\}/);
   assert.match(screen, /action:\s*"ai-visibility"/);
   assert.match(screen, /notifyAdministratorAiVisibilityChanged/);

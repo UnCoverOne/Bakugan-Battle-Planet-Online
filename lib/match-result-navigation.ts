@@ -1,3 +1,4 @@
+import {aiIdentityText,isTrainingBot} from "./ai-identity";
 export type SeriesEnd = { outcome: "winner" | "draw" | "cancelled" | "abandoned" | "unknown"; winnerId?: string; reason?: string; forfeitingPlayerId?: string; forfeitureReason?: "expired" | "left" };
 export type CompletedGame = { number: number; winnerId?: string; outcome: "winner" | "draw" | "cancelled"; reason?: string };
 export type MatchResultSnapshot = {
@@ -89,5 +90,5 @@ export function matchEndView(match:MatchResultSnapshot|null|undefined,playerId:s
   const winner=end?end.winnerId:match.winner;
   const outcome=end&&end.outcome!=="winner"?end.outcome:winner&&playerId&&opponentId&&(winner===playerId||winner===opponentId)?winner===playerId?"victory":"defeat":"unknown";
   const score=(id:string|undefined)=>{const n=id?match.series?.[id]:undefined;return typeof n==="number"&&Number.isInteger(n)&&n>=0?n:null;};
-  return {key:match.id+":"+match.gameNumber,complete,outcome,reason:(end?.reason??match.resultReason??"").trim(),score:[score(playerId),score(opponentId)],gameNumber:match.gameNumber,format:match.format};
+  return {key:match.id+":"+match.gameNumber,complete,outcome,reason:aiIdentityText((end?.reason??match.resultReason??"").trim(),isTrainingBot(playerId)||isTrainingBot(opponentId)),score:[score(playerId),score(opponentId)],gameNumber:match.gameNumber,format:match.format};
 }

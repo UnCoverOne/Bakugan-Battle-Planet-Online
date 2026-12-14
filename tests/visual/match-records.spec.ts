@@ -129,3 +129,17 @@ test("replay transport settles on seeks and preserves paused state through viewp
   await testInfo.attach("replay-"+testInfo.project.name,{body:await page.screenshot(),contentType:"image/png"});
   expect(errors).toEqual([]);
 });
+
+test("historical Training records show Cubbo BOT without renaming human opponents",async({page})=>{
+  await mock(page);
+  await page.goto("/profile/records?mode=training");
+  const list=page.getByRole("list",{name:"Match records",exact:true});
+  await expect(list.getByRole("listitem")).toHaveCount(9,{timeout:15000});
+  const entries=list.getByRole("link",{name:/View match record: Cubbo BOT/});
+  await expect(entries).toHaveCount(9);
+  await entries.first().click();
+  await expect(page.getByRole("dialog",{name:"Match Record"}).getByText("vs Cubbo BOT")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("navigation",{name:"Match modes"}).getByRole("link",{name:"Casual"}).click();
+  await expect(list.getByRole("listitem")).toContainText("Recorded Alpha");
+});

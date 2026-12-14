@@ -1,6 +1,7 @@
+import {AI_IDENTITY} from "./ai-identity";
 import type { MatchState } from "./game";
 
-export const TRAINING_AI_PLAYER_ID = "training-bot";
+export const TRAINING_AI_PLAYER_ID = AI_IDENTITY.id;
 
 export type AdministratorIdentity = {
   id?: string;
