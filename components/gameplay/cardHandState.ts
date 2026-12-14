@@ -62,6 +62,18 @@ export function opponentHandCardIsRevealed(card: GameCard | undefined, now = Dat
   return Boolean(card && Number.isFinite(card.revealedToOpponentsUntil) && Number(card.revealedToOpponentsUntil) > now);
 }
 
+/** Mobile portrait preference; keep the existing vertical reservation cap.
+ * Width is independent of hand count. */
+export function portraitHandCardWidth(viewportWidth: number, handLane: number): number {
+  const preferred = Math.min(100, Math.max(76, finiteNonNegative(viewportWidth) * 0.20));
+  return Math.min(preferred, Math.max(1, (finiteNonNegative(handLane) - 8) / 1.43));
+}
+
+/** The portrait fan may use the full measured board lane, with a small inset. */
+export function portraitHandEdgeGap(boardWidth: number): number {
+  return Math.min(8, Math.max(6, finiteNonNegative(boardWidth) * 0.02));
+}
+
 export function handFanSpanDegrees(cardCount: number): number {
   const count = Math.max(0, Math.floor(Number.isFinite(cardCount) ? cardCount : 0));
   if (count <= 1) return 0;
@@ -131,7 +143,9 @@ export function boundedHandFanGeometry({
 
   if (naturalSpan > 0 && targetRenderedWidth > cardWidth) {
     let low = 0;
-    let high = 179;
+    // The renderer uses the same absolute angular bound. The portrait width
+    // multiplier may extend past the natural span, but never past 42 degrees.
+    let high = requestedScale > 1 ? MAX_FAN_SPAN_DEGREES : naturalSpan;
     for (let iteration = 0; iteration < 40; iteration += 1) {
       const middle = (low + high) / 2;
       if (handFanRenderedWidth(cardWidth, fanRadius, middle) <= targetRenderedWidth) {
@@ -181,7 +195,7 @@ export function handCardLayout(
   if (count === 1) return [{ rotationDegrees: 0, zIndex: 1 }];
 
   const spanDegrees = Math.min(
-    handFanSpanDegrees(count),
+    MAX_FAN_SPAN_DEGREES,
     finiteNonNegative(requestedSpanDegrees),
   );
   const stepDegrees = spanDegrees / (count - 1);

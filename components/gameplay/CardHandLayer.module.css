@@ -116,13 +116,8 @@
   }
 }
 
-@media (max-width: 760px) and (orientation: portrait) {
-  .handLayer {
-    left: 50% !important;
-    width: 96vw !important;
-  }
-
-}
+/* The measured inline centre and width are authoritative in portrait too.
+   The compact defaults above apply only before measurement. */
 
 /* Replay retains its independent header and footer reservation. */
 :global([data-replay-viewer]) .opponentHandLayer{top:var(--replay-header-height,44px)}

@@ -5,6 +5,8 @@ import type { CSSProperties, KeyboardEvent } from "react";
 import type { GameCard, MatchState } from "../../lib/game";
 import {
   boundedHandFanGeometry,
+  portraitHandCardWidth,
+  portraitHandEdgeGap,
   handCardLayout,
   handViewportEdgeOffset,
   opponentHandCardCount,
@@ -94,7 +96,9 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
         .map((element) => element.getBoundingClientRect())
         .sort((left, right) => left.left - right.left);
 
-      const zoneGap = clamp(playRect.width * 0.012, MIN_ZONE_GAP, MAX_ZONE_GAP);
+      const zoneGap = portrait
+        ? portraitHandEdgeGap(playRect.width)
+        : clamp(playRect.width * 0.012, MIN_ZONE_GAP, MAX_ZONE_GAP);
       let safeLeft = playRect.left + zoneGap;
       let safeRight = playRect.right - zoneGap;
 
@@ -118,7 +122,6 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
       }
 
       const safeWidth = Math.max(1, safeRight - safeLeft);
-      const portraitHandScale = portrait ? 1.2 : 1;
       const portraitFanScale = portrait ? 1.4 : 1;
       const geometrySafeWidth = portrait
         ? Math.max(1, Math.min(playRect.width - zoneGap * 2, safeWidth * portraitFanScale))
@@ -129,7 +132,7 @@ function useHandViewportBounds(owner: HandOwner, cardCount: number) {
         ? clamp(width * 0.12, 54.4, 80)
         : clamp(width * 0.072, 75.2, 116);
       const fixedCardWidth = portrait
-        ? Math.min(baseCardWidth * portraitHandScale, Math.max(1, (handLane - 8) / 1.43))
+        ? portraitHandCardWidth(width, handLane)
         : Math.min(baseCardWidth, playRect.height * .36);
       const geometry = boundedHandFanGeometry({
         cardCount,
