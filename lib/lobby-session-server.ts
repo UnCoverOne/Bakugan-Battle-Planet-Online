@@ -70,7 +70,7 @@ export function createLobbySessionService(database: D1Database, clock = Date.now
   const create = async (identity: LobbyIdentity, mode: LobbyMode, code: string, configuration: LobbyConfiguration, admission?: Admission) => {
     if (!/^[A-Z2-9]{6}$/.test(code)) throw new Error("Invalid room code.");
     if (mode === "ranked" && (configuration.structure !== "bo3" || configuration.format !== "competitive")) throw new Error("Invalid Ranked configuration.");
-    if (mode !== "ranked" && configuration.format === "competitive") throw new Error("Competitive format requires Ranked.");
+    if (!["standard", "singleton", "competitive"].includes(configuration.format)) throw new Error("Invalid lobby format.");
     const prior = await receipt(identity, admission);
     if (prior) return prior;
     await expire();

@@ -1,5 +1,5 @@
 import type { MatchState, PlayerState } from "./game";
-import { DEFAULT_META, isLobbyMeta, type LobbyMeta } from "./meta-formats";
+import { DEFAULT_META, RANKED_META, isLobbyMeta, type LobbyMeta } from "./meta-formats";
 
 export type LobbyMode = "training" | "casual" | "ranked";
 export type LobbyRulesFormat = "standard" | "singleton" | "competitive";
@@ -35,7 +35,7 @@ export function lobbyConfig(state: MatchState): LobbyConfig {
   return {
     mode: validMode(configured.lobbyMode) ? configured.lobbyMode : "casual",
     rulesFormat: validRulesFormat(configured.lobbyRulesFormat) ? configured.lobbyRulesFormat : "standard",
-    meta: isLobbyMeta(configured.lobbyMeta) ? configured.lobbyMeta : DEFAULT_META,
+    meta: isLobbyMeta(configured.lobbyMeta) ? configured.lobbyMeta : configured.lobbyMode === "ranked" ? RANKED_META : DEFAULT_META,
   };
 }
 

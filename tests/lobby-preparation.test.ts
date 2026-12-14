@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { STARTER_DECKS } from "../lib/data";
-import { canonicalLobbyDeck, rosterProblem, clearPreparationReadiness, emptyPreparation } from "../lib/lobby-preparation";
-import { projectPreparation, type PreparationState } from "../lib/lobby-preparation-server";
+import { canonicalLobbyDeck, deckProblem, rosterProblem, clearPreparationReadiness, emptyPreparation } from "../lib/lobby-preparation";
+import { eligibleTrainingDecks, projectPreparation, type PreparationState } from "../lib/lobby-preparation-server";
 
 const standard={structure:"bo1",format:"standard",meta:"unlimited"} as const;
 test("canonical snapshots are independent of saved decks and duplicate Ranked lists are rejected",()=>{
@@ -33,4 +33,22 @@ test("Ranked projection contains counts, never opposing deck identities or accou
   const preview=casual.seats[1].decks[0];
   assert.ok("setName" in preview);
   assert.ok(Object.keys(preview.printingPreferences??{}).length<=4);
+});
+
+test("unranked Competitive uses the published rules without requiring a Ranked roster",()=>{
+  const deck={...canonicalLobbyDeck(STARTER_DECKS[0],"a"),format:"competitive" as const};
+  const configuration={...standard,format:"competitive" as const};
+  const ruleset={version:2,deckSize:40,restrictions:[],publishedAt:1};
+  assert.equal(deckProblem(deck,configuration,null),"Rules unavailable");
+  assert.equal(deckProblem(deck,configuration,{...ruleset,deckSize:50}),"Incomplete deck");
+  assert.equal(deckProblem(deck,configuration,ruleset),null);
+  for(const mode of ["training","casual"] as const){
+    assert.equal(rosterProblem([deck],mode,configuration,ruleset),null);
+    assert.equal(rosterProblem([],mode,configuration,ruleset),"Incomplete selection");
+  }
+  assert.equal(rosterProblem([deck],"ranked",configuration,ruleset),"Incomplete selection");
+  const pool=[{enabled:true,deck},{enabled:false,deck:{...deck,id:"disabled"}},{enabled:true,deck:STARTER_DECKS[0]}];
+  assert.deepEqual(eligibleTrainingDecks(pool,configuration,ruleset),[deck]);
+  assert.deepEqual(eligibleTrainingDecks(pool,configuration,{...ruleset,deckSize:50}),[]);
+  assert.deepEqual(eligibleTrainingDecks(pool,configuration,null),[]);
 });

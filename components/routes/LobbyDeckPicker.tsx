@@ -71,7 +71,7 @@ export function LobbyDeckPicker({decks,catalogueRevision,committed,configuration
   const original=useRef([...committed]),[replacement,setReplacement]=useState<string|null>(committed[slot]?.id??null);
   const changed=!sameDeckSelection(draft,original.current,deckSignature);
   const stale=!sameDeckSelection(committed,original.current,deckSignature);
-  const ruleUnavailable=mode==="ranked"&&!ruleset;
+  const ruleUnavailable=configuration.format==="competitive"&&!ruleset;
   const problem=ruleUnavailable?"Rules unavailable":rosterProblem(draft,mode,configuration,ruleset,false);
   const choices=useMemo(()=>{
     void catalogueRevision;

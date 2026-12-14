@@ -418,16 +418,17 @@ export async function updateAiDeck(db: Database, resourceId: string, value: unkn
 
 export async function setAiDeckEnabled(db: Database, resourceId: string, enabled: boolean, administratorId: string) {
   await applyDatabaseCardOverrides(db);
+  const rules=await getActiveRankedRuleset(db);
   const current = (await listAiDecks(db)).find((item) => item.id === resourceId);
   if (!current) throw new Error("The AI deck no longer exists.");
-  if (enabled && !validateDeck(current.deck).isLegal) {
+  if (enabled && !validateDeck(current.deck,rules.restrictions,rules.deckSize).isLegal) {
     throw new Error("The AI deck is no longer legal under the current card catalogue.");
   }
   if (!enabled) {
     const remaining = (await listAiDecks(db)).filter((item) => (
-      item.id !== resourceId && item.enabled && validateDeck(item.deck).isLegal
+      item.id !== resourceId && item.enabled && validateDeck(item.deck,rules.restrictions,rules.deckSize).isLegal
     ));
-    if (current.enabled && validateDeck(current.deck).isLegal && !remaining.length) {
+    if (current.enabled && validateDeck(current.deck,rules.restrictions,rules.deckSize).isLegal && !remaining.length) {
       throw new Error("At least one enabled legal AI deck must remain available.");
     }
   }
@@ -436,12 +437,13 @@ export async function setAiDeckEnabled(db: Database, resourceId: string, enabled
 
 export async function deleteAiDeck(db: Database, resourceId: string, administratorId: string) {
   await applyDatabaseCardOverrides(db);
+  const rules=await getActiveRankedRuleset(db);
   const current = (await listAiDecks(db)).find((item) => item.id === resourceId);
   if (!current) throw new Error("The AI deck no longer exists.");
   const remaining = (await listAiDecks(db)).filter((item) => (
-    item.id !== resourceId && item.enabled && validateDeck(item.deck).isLegal
+    item.id !== resourceId && item.enabled && validateDeck(item.deck,rules.restrictions,rules.deckSize).isLegal
   ));
-  if (current.enabled && validateDeck(current.deck).isLegal && !remaining.length) {
+  if (current.enabled && validateDeck(current.deck,rules.restrictions,rules.deckSize).isLegal && !remaining.length) {
     throw new Error("At least one enabled legal AI deck must remain available.");
   }
   await upsertResource(db,"ai-deck",resourceId,{deleted:true},false,administratorId,{category:"Decks",action:"Deleted AI Deck",resourceId,resourceName:current.deck.name,before:auditDeckSnapshot(current.deck,current.enabled),after:null});
