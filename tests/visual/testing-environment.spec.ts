@@ -61,6 +61,25 @@ test("testing uses the regular match HUD, logical countdown and native Draw acti
  await expect(hud).toBeVisible();
  await expect(hud.locator('[data-hud-region="player"]')).toBeVisible();
  await expect(hud.locator('[data-hud-region="opponent"]')).toBeVisible();
+ // Testing-specific chrome must not paint full-width bars behind the shared
+ // match HUD. Its neutral screen covers the HUD, without expanding the mat.
+ const surround=await workspace.evaluate(root=>{
+   const screen=root.querySelector<HTMLElement>('[data-presentation-mode="replay"]')!;
+   const hud=root.querySelector<HTMLElement>('[data-test-hud]')!;
+   const board=screen.querySelector<HTMLElement>('[data-gameplay-surface="true"]')!;
+   const header=root.querySelector<HTMLElement>(":scope > header")!;
+   const footer=root.querySelector<HTMLElement>(":scope > footer")!;
+   const s=screen.getBoundingClientRect(),h=hud.getBoundingClientRect(),b=board.getBoundingClientRect();
+   const styles=getComputedStyle(screen);
+   const clear=(element:HTMLElement)=>getComputedStyle(element).backgroundColor==="rgba(0, 0, 0, 0)";
+   return {sameSurround:getComputedStyle(root).backgroundColor===styles.backgroundColor,
+     headerClear:clear(header),footerClear:clear(footer),hudClear:clear(hud),
+     headerEdge:getComputedStyle(header).borderBottomColor,footerEdge:getComputedStyle(footer).borderTopColor,
+     screenAligned:Math.abs(s.top-h.top)<=1&&Math.abs(s.bottom-h.bottom)<=1,
+     boardReserved:b.top>=s.top+parseFloat(styles.paddingTop)-1&&b.bottom<=s.bottom-parseFloat(styles.paddingBottom)+1};
+ });
+ expect(surround).toEqual({sameSurround:true,headerClear:true,footerClear:true,hudClear:true,
+   headerEdge:"rgba(0, 0, 0, 0)",footerEdge:"rgba(0, 0, 0, 0)",screenAligned:true,boardReserved:true});
  const geometry=await hud.evaluate(root=>{
    const frame=root.getBoundingClientRect();
    const region=(name:string)=>root.querySelector('[data-hud-region="'+name+'"]')!;

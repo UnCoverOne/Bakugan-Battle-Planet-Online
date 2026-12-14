@@ -49,7 +49,13 @@
 }
 
 /* Test commands share the live match HUD without allowing it to cover the
-   testing workspace navigation, timeline or inspector panels. */
+   testing workspace navigation, timeline or inspector panels.
+   The workspace and gameplay screen share one neutral surround. Navigation
+   and playback retain their reserved space, not a full-width painted bar. */
+.workspace:has([data-test-hud]){background:var(--bb-black)}
+.workspace:has([data-test-hud]) > .header,
+.workspace:has([data-test-hud]) > .footer{background:transparent;border-color:transparent}
+
 .board:has([data-test-hud]){
   --replay-progression-height:var(--hud-top-space);
 }
@@ -57,8 +63,18 @@
   position:absolute;
   inset:var(--replay-header-height) 0 var(--replay-footer-height);
 }
+/* Like live gameplay, reserve HUD clearance inside the neutral screen,
+   not by shortening its painted area. Keep the bounded playmat's usable
+   content rectangle identical to the former external reservations. */
 .board:has([data-test-hud]) [data-presentation-mode=replay]{
-  bottom:calc(var(--replay-footer-height) + var(--hud-bottom-space));
+  top:var(--replay-header-height);
+  bottom:var(--replay-footer-height);
+  padding-block:var(--hud-top-space) var(--hud-bottom-space);
+}
+@media(max-width:760px){
+  .board:has([data-test-hud]) [data-presentation-mode=replay]{
+    padding-block:calc(var(--hud-top-space) + var(--board-perimeter)) calc(var(--hud-bottom-space) + var(--board-perimeter));
+  }
 }
 .board:has([data-test-hud]) [data-hud-region=context]{
   max-width:min(440px,calc(100% - 16px));
