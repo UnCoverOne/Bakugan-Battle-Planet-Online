@@ -7,7 +7,7 @@ img { max-width: 100%; }
 button, input, select, textarea { font: inherit; }
 button, a { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
-:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+:focus-visible:not(:where([data-native-core-outline])) { outline: 2px solid currentColor; outline-offset: 2px; }
 [hidden] { display: none !important; }
 .sr-only, .route-announcer { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .blank-shell main { min-height: 50vh; }
@@ -37,4 +37,4 @@ button, input, select, textarea { color: inherit; }
 
 /* Midnight / Pyrus navigation shell, scoped to the redesign branch. */
 /* Palette defined once in design-system.css. */
-html{background:var(--bb-page);color:var(--bb-text)}body{margin:0;min-width:0;background:var(--bb-page);color:var(--bb-text)}.blank-shell:not(.immersive-shell){padding-top:64px}.blank-shell:not(.immersive-shell)>main{min-width:0}.blank-shell .skip-link{position:fixed;z-index:600;top:-100px;left:12px;padding:12px;background:var(--bb-panel);color:var(--bb-text)}.blank-shell .skip-link:focus{top:68px}.blank-shell:not(.immersive-shell)>button,.blank-shell:not(.immersive-shell)>p[role="status"]{margin:12px}.blank-shell :focus-visible{outline:2px solid var(--bb-focus-warm);outline-offset:2px}@media(max-width:850px){.blank-shell:not(.immersive-shell){padding-top:56px;padding-bottom:calc(68px + env(safe-area-inset-bottom))}}
+html{background:var(--bb-page);color:var(--bb-text)}body{margin:0;min-width:0;background:var(--bb-page);color:var(--bb-text)}.blank-shell:not(.immersive-shell){padding-top:64px}.blank-shell:not(.immersive-shell)>main{min-width:0}.blank-shell .skip-link{position:fixed;z-index:600;top:-100px;left:12px;padding:12px;background:var(--bb-panel);color:var(--bb-text)}.blank-shell .skip-link:focus{top:68px}.blank-shell:not(.immersive-shell)>button,.blank-shell:not(.immersive-shell)>p[role="status"]{margin:12px}.blank-shell :focus-visible:not(:where([data-native-core-outline])){outline:2px solid var(--bb-focus-warm);outline-offset:2px}@media(max-width:850px){.blank-shell:not(.immersive-shell){padding-top:56px;padding-bottom:calc(68px + env(safe-area-inset-bottom))}}

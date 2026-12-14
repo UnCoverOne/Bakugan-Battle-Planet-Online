@@ -157,7 +157,7 @@ body { line-height: 1.5; }
   transition: background-color var(--bb-transition), border-color var(--bb-transition), color var(--bb-transition);
 }
 :where(button, [role="button"], [role="tab"]):active:not(:disabled):not([aria-disabled="true"]) { transition-duration: 0ms; }
-:where(button, input, select, textarea, a, [role="button"], [role="tab"]):focus-visible {
+:where(button, input, select, textarea, a, [role="button"], [role="tab"]):not(:where([data-native-core-outline])):focus-visible {
   outline: 2px solid var(--bb-focus);
   outline-offset: 2px;
 }

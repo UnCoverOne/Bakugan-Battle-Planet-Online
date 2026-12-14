@@ -13,7 +13,11 @@
 .matrixLayer g[data-target-selected=true] .coreSelectionOutline{stroke:var(--bb-aurelus);stroke-width:2.5px}
 .rollPreview{stroke:var(--bb-text);stroke-width:1.5px;stroke-dasharray:5 5;vector-effect:non-scaling-stroke;pointer-events:none}
 .rollPreview[data-selected=true]{stroke:var(--bb-aurelus);stroke-width:2px;stroke-dasharray:none}
-.matrixLayer g[role=button]:focus-visible{outline:2px solid var(--bb-focus);outline-offset:2px}
+/* Native field hexes own their focus indicator. Do not outline the SVG
+   group's rectangular bounding box, including on touch-generated focus. */
+.matrixLayer g[data-native-core-outline]:focus{outline:none}
+.matrixLayer g[data-native-core-outline][data-target-valid=true]:not([data-target-selected=true]):focus-visible .coreSelectionOutline{display:block;stroke:var(--bb-text);stroke-width:2.5px}
+.matrixLayer g[data-native-core-outline][data-target-selected=true]:focus-visible .coreSelectionOutline{display:block;stroke:var(--bb-aurelus);stroke-width:2.5px}
 .matrixCoreLanded{filter:drop-shadow(0 0 3px var(--roll-core-accent))}
 .rollTraceLayer{z-index:46}
 .rollTraceTarget,.rollTraceImpact{fill:none;stroke-width:1.5px;vector-effect:non-scaling-stroke}

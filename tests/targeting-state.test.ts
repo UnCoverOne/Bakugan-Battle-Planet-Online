@@ -32,3 +32,19 @@ import ts from "typescript";
 const read=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("targeting reuses existing surfaces and removes legacy per-kind selection",()=>{const queue=read("components/gameplay/DecisionSessionLayer.tsx"),screen=read("components/gameplay/GameScreen.tsx"),roll=read("components/gameplay/BakuCoreLayer.tsx");assert.doesNotMatch(queue,/function boardSelector|function boardOptionId|data-choice-target-valid/);assert.match(queue,/<TargetingLayer/);assert.match(roll,/<TargetingLayer/);assert.match(screen,/<CardZoneBrowser zone="discard"/);assert.match(screen,/targeting=\{Boolean\(discardTargeting\)\}/);assert.match(screen,/hudControlled=\{Boolean\(discardTargeting\)\}/);assert.match(read("components/gameplay/MatchHudLayer.tsx"),/activeBoardChoice\?\.confirm\(\)/);assert.doesNotMatch(read("components/gameplay/DecisionSessionLayer.module.css"),/legal-target-pulse/);assert.match(read("components/gameplay/TargetingLayer.module.css"),/pointer-events:none/);});
 test("targeting integrations parse",()=>{for(const path of ["components/gameplay/targetingState.ts","components/gameplay/TargetingLayer.tsx","components/gameplay/DecisionSessionLayer.tsx","components/gameplay/GameScreen.tsx","components/gameplay/BakuCoreLayer.tsx","components/gameplay/DeckInspectionLayer.tsx","components/gameplay/MatchHudLayer.tsx"]){const result=ts.transpileModule(read(path),{fileName:path,reportDiagnostics:true,compilerOptions:{jsx:ts.JsxEmit.Preserve,target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext}});assert.deepEqual((result.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>ts.flattenDiagnosticMessageText(d.messageText,"\n")),[],path);}});
+
+test("native field BakuCores use a single hexagonal focus and selection indicator",()=>{
+  const core=read("components/gameplay/BakuCoreLayer.module.css");
+  const targeting=read("components/gameplay/TargetingLayer.module.css");
+  const layer=read("components/gameplay/TargetingLayer.tsx");
+  assert.match(read("components/gameplay/BakuCoreLayer.tsx"),/data-native-core-outline="true"/);
+  assert.match(layer,/if\(!nativeCore\)outline\(/);
+  assert.match(core,/g\[data-native-core-outline\]:focus\{outline:none\}/);
+  assert.match(core,/\[data-target-valid=true\]:not\(\[data-target-selected=true\]\):focus-visible \.coreSelectionOutline\{display:block;stroke:var\(--bb-text\);stroke-width:2\.5px\}/);
+  assert.match(core,/\[data-target-selected=true\]:focus-visible \.coreSelectionOutline\{display:block;stroke:var\(--bb-aurelus\);stroke-width:2\.5px\}/);
+  assert.match(targeting,/\[data-target-valid=true\]:not\(\[data-native-core-outline\]\):focus-visible\)\{outline:2px solid/);
+  for(const path of ["app/foundation.css","app/design-system.css"]){
+    assert.match(read(path),/:not\(:where\(\[data-native-core-outline\]\)\)/);
+  }
+  assert.match(core,/\.placementCell:is\(:hover,:focus-visible,/);
+});
