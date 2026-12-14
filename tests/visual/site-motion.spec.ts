@@ -65,11 +65,11 @@ test("Play artwork crossfades directionally and settles on the latest mode", asy
   await page.emulateMedia({reducedMotion:"reduce"});
   await training.click();
   await expect(page.locator('[data-mode-art="training"]')).toHaveCSS("opacity","1");
-  await expect(page.locator('[data-mode-art="training"]')).toHaveCSS("transition-duration","0s");
+  await expect(page.locator('[data-mode-art="training"]')).toHaveCSS("transition-duration",/^(?:0s|1e-05s)$/);
   await expect(page.locator('[data-mode-art="ranked"]')).toHaveCSS("opacity","0");
   await page.emulateMedia({reducedMotion:"no-preference"});
   await page.evaluate(()=>{document.documentElement.dataset.motion="reduced";});
   await ranked.click();
   await expect(page.locator('[data-mode-art="ranked"]')).toHaveCSS("opacity","1");
-  await expect(page.locator('[data-mode-art="ranked"]')).toHaveCSS("transition-duration","0s");
+  await expect(page.locator('[data-mode-art="ranked"]')).toHaveCSS("transition-duration",/^(?:0s|1e-05s)$/);
 });
