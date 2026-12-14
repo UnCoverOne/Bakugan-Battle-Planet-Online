@@ -290,7 +290,7 @@ html[data-viewport-changing="true"] [data-card-preview-side] {
     & dialog[open]::backdrop {
       animation:battle-in 150ms ease-out;
     }
-    & [data-game-utility], & [data-brawl-scoreboard] {
+    & [data-game-utility], & [data-brawl-scoreboard]:not([data-minimal=true]) {
       --entry-x:16px;
       --entry-y:0px;
       animation:battle-panel 240ms var(--battle-ease);
@@ -301,9 +301,14 @@ html[data-viewport-changing="true"] [data-card-preview-side] {
     & [data-progression-row] [data-tooltip]::before { animation:battle-in 100ms ease-out; }
     & [data-card-preview-side] [data-orientation] { animation:battle-in 90ms ease-out; }
     & [data-game-utility][data-side=left] { --entry-x:-16px; }
-    & [data-brawl-scoreboard][data-compact=true] > aside:last-child,
+    & [data-brawl-scoreboard][data-compact=true]:not([data-minimal=true]) > aside:last-child,
     & [data-batch-presentation][data-collapsed=true] > #batch-token-sequence {
       animation:battle-compact 180ms var(--battle-ease);
+    }
+    /* Minimal is anchored to measured client coordinates. Fade its contents
+       only; translating the dock or scaling the frame invalidates alignment. */
+    & [data-brawl-scoreboard][data-minimal=true] > aside:last-child {
+      animation:var(--battle-reveal);
     }
     & [data-brawl-scoreboard][data-compact=false] > aside:last-child,
     & [data-batch-presentation][data-collapsed=false] > #batch-token-sequence {

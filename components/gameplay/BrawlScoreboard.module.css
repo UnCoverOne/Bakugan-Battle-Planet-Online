@@ -73,9 +73,9 @@
 .coreSource .symbol{width:26px;height:26px}
 .identity:disabled{cursor:default}
 
-:global(html[data-game-constrained]) .dock{max-width:calc(var(--game-width) - 12px)}
+:global(html[data-game-constrained]) .dock:not([data-minimal=true]){max-width:calc(var(--game-width) - 12px)}
 :global(html[data-game-constrained]) .dock[data-compact=true] .breakdown{max-width:calc(var(--game-width) - 12px)}
-:global(html[data-game-constrained]:not(:has([data-test-hud]))) .dock{
+:global(html[data-game-constrained]:not(:has([data-test-hud]))) .dock:not([data-minimal=true]){
   right:calc(var(--game-right) + 6px);
   bottom:calc(var(--game-bottom) + var(--hud-bottom-space) + 6px);
 }
@@ -83,7 +83,11 @@
 /* Narrow collapsed presentation: one readable, accessible expansion target,
    no header, roll/keyword rows or artwork. The binary preference is shared. */
 .minimalScoreboard{display:grid;grid-template-rows:minmax(28px,auto) minmax(24px,auto) minmax(28px,auto);width:max-content;min-width:112px;max-width:min(160px,100%);box-sizing:border-box;flex:none;pointer-events:auto;background:var(--bb-nav);border:1px solid var(--bb-border);border-radius:0;color:var(--bb-text);padding:0;text-align:left;cursor:pointer;font-family:var(--bb-font-interface);font-variant-numeric:tabular-nums}
-.minimalFrame{position:relative;top:var(--minimal-brawl-offset-y,0px);right:var(--minimal-brawl-offset-right,0px);flex:none;min-width:0;max-width:100%;pointer-events:none}
+/* This coordinate surface is never translated or scaled by entry motion.
+   The frame's right edge and vertical centre are the measured anchor. */
+.dock[data-minimal=true]{inset:0;max-width:none;display:block}
+.minimalFrame{position:absolute;top:var(--minimal-brawl-anchor-y,50%);left:var(--minimal-brawl-anchor-x,calc(100% - 6px));transform:translate(-100%,-50%);width:max-content;min-width:0;max-width:100%;pointer-events:none}
+.dock[data-minimal=true]:not([data-minimal-positioned=true]) .minimalFrame{visibility:hidden}
 .minimalScoreboard:disabled{cursor:default;opacity:1}
 .minimalCombatant{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;padding:3px 4px 3px 5px;border-left:3px solid var(--owner-color);--owner-color:var(--bb-link)}
 .minimalCombatant[data-owner=opponent]{--owner-color:var(--bb-pyrus-border)}

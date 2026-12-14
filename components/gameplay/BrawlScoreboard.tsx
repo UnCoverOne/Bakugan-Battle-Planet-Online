@@ -90,40 +90,44 @@ export function BrawlScoreboard({match,playerId,rollPresentationPending,presenta
     window.addEventListener("gameplay-viewport-moved",update);
     return()=>{observer.disconnect();window.removeEventListener("resize",update);window.removeEventListener("gameplay-viewport-moved",update);};
   },[active,portalRoot]);
-  // Only the narrow collapsed presentation follows the actual territory gap.
-  // Read client-space rectangles so Testing, Replay and transformed mats use
-  // the same visual midpoint, not viewport percentages or nominal card sizes.
+  // Minimal owns a stable, non-animated coordinate surface. Position the
+  // frame directly at the visible card-zone midpoint, not relative to a
+  // flex-centred or translated dock. Follow position-only changes as well
+  // as resizes (e.g. embedded workspace movement or viewport transitions).
   useLayoutEffect(()=>{
     const dock=root.current;
     if(!active||!minimal||!dock)return;
     const scopeRoot=portalRoot??dock.closest("[data-testing-workspace]")??document;
-    const board=scopeRoot.querySelector<HTMLElement>('[data-presentation-mode="'+presentationMode+'"] [data-gameplay-surface="true"]');
-    const characters=board?.querySelector<HTMLElement>('[data-zone-owner="opponent"][data-zone-group="character-cards"]');
-    const hero=board?.querySelector<HTMLElement>('[data-zone-owner="player"][data-zone-kind="hero"]');
-    if(!board||!characters||!hero)return;
+    const boardSelector='[data-presentation-mode="'+presentationMode+'"] [data-gameplay-surface="true"]';
+    let board:HTMLElement|null=null,characters:HTMLElement[]=[],hero:HTMLElement|null=null;
+    let previousX=NaN,previousY=NaN,frame=0;
     const update=()=>{
-      const d=dock.getBoundingClientRect(),c=characters.getBoundingClientRect(),h=hero.getBoundingClientRect();
-      if(!d.width||!d.height||!dock.offsetWidth||!dock.offsetHeight||!c.height||!h.height)return;
-      const anchor=minimalBrawlAnchor(c,h);
-      // The unshifted frame is flex-centred against the dock's right edge.
-      // Relative offsets preserve its size, layout slot and expansion focus.
-      const sy=dock.offsetHeight/d.height,sx=dock.offsetWidth/d.width;
-      dock.style.setProperty("--minimal-brawl-offset-y",((anchor.centerY-(d.top+d.bottom)/2)*sy)+"px");
-      dock.style.setProperty("--minimal-brawl-offset-right",((d.right-anchor.right)*sx)+"px");
+      if(!board?.isConnected||!hero?.isConnected||!characters.length||characters.some(c=>!c.isConnected)){
+        board=scopeRoot.querySelector<HTMLElement>(boardSelector);
+        characters=Array.from(board?.querySelectorAll<HTMLElement>('[data-zone-owner="opponent"][data-zone-kind="character-card"]')??[]);
+        hero=board?.querySelector<HTMLElement>('[data-zone-owner="player"][data-zone-kind="hero"]')??null;
+      }
+      if(!board||!hero||!characters.length)return;
+      const surface=dock.getBoundingClientRect(),h=hero.getBoundingClientRect();
+      const cards=characters.map(c=>c.getBoundingClientRect()).filter(c=>c.width>0&&c.height>0);
+      if(!surface.width||!surface.height||!dock.clientWidth||!dock.clientHeight||!h.width||!h.height||!cards.length)return;
+      const anchor=minimalBrawlAnchor(cards,h);
+      const x=(anchor.right-surface.left)*dock.clientWidth/surface.width;
+      const y=(anchor.centerY-surface.top)*dock.clientHeight/surface.height;
+      if(x!==previousX||y!==previousY){
+        previousX=x;previousY=y;
+        dock.style.setProperty("--minimal-brawl-anchor-x",x+"px");
+        dock.style.setProperty("--minimal-brawl-anchor-y",y+"px");
+      }
+      dock.dataset.minimalPositioned="true";
     };
-    const observer=new ResizeObserver(update);
-    [board,characters,hero,dock].forEach(element=>observer.observe(element));
-    window.addEventListener("resize",update);
-    window.addEventListener("gameplay-viewport-moved",update);
-    document.addEventListener("scroll",update,true);
-    update();
+    const tick=()=>{update();frame=requestAnimationFrame(tick);};
+    update();frame=requestAnimationFrame(tick);
     return()=>{
-      observer.disconnect();
-      window.removeEventListener("resize",update);
-      window.removeEventListener("gameplay-viewport-moved",update);
-      document.removeEventListener("scroll",update,true);
-      dock.style.removeProperty("--minimal-brawl-offset-y");
-      dock.style.removeProperty("--minimal-brawl-offset-right");
+      cancelAnimationFrame(frame);
+      dock.style.removeProperty("--minimal-brawl-anchor-x");
+      dock.style.removeProperty("--minimal-brawl-anchor-y");
+      delete dock.dataset.minimalPositioned;
     };
   },[active,minimal,presentationMode,portalRoot,match.id]);
   useEffect(()=>{setSelected(null);},[scope,active,targeting,minimized]);

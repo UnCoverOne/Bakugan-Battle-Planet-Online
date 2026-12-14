@@ -1,6 +1,7 @@
-/** Anchor the Minimal preview on the measured territory gap, including
- * when the panel is taller than the gap or the territories overlap.
- * Its right edge follows the player's Hero zone / playmat inset. */
-export function minimalBrawlAnchor(opponentCharacters:{bottom:number},playerHero:{top:number;right:number}){
-  return {centerY:(opponentCharacters.bottom+playerHero.top)/2,right:playerHero.right};
+/** Use the actual opponent Character Card rectangles, not their parent
+ * group (which includes unused BakuGear reservation). Equal clearance or
+ * overlap is preserved regardless of the panel height. */
+export function minimalBrawlAnchor(opponentCards:readonly {bottom:number}[],playerHero:{top:number;right:number}){
+  const upper=Math.max(...opponentCards.map(card=>card.bottom));
+  return {centerY:(upper+playerHero.top)/2,right:playerHero.right};
 }

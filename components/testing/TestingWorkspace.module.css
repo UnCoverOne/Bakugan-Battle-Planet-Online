@@ -16,7 +16,9 @@
 .more{position:relative;flex:none}.more summary{list-style:none}.more summary::-webkit-details-marker{display:none}.more>div{position:absolute;right:0;top:100%;background:var(--bb-nav);border:1px solid var(--bb-border);min-width:130px;display:grid;z-index:30003}.more>div button{font:inherit;background:transparent;color:var(--bb-text);border:0;text-align:left;min-height:44px;padding:6px 12px;cursor:pointer}.more>div button:hover{background:var(--bb-panel-hover)}.more>div button:disabled{opacity:.4}.header button[aria-expanded=true]{color:var(--bb-focus);background:var(--bb-panel)}
 @media(max-width:760px){.workspace[data-setup-open=true] .board{visibility:hidden}.workspace[data-setup-open=true] .header h1{font-size:.85rem}.header .iconButton{flex-basis:40px;width:40px}.header h1{font-size:.85rem}}
 
-.workspace [data-batch-presentation=true]{position:absolute}.workspace [data-brawl-scoreboard=true]{position:absolute;top:calc(var(--replay-header-height) + 6px);bottom:calc(var(--replay-footer-height) + 6px)}
+.workspace [data-batch-presentation=true]{position:absolute}.workspace [data-brawl-scoreboard=true]{position:absolute}
+.workspace [data-brawl-scoreboard=true]:not([data-minimal=true]){top:calc(var(--replay-header-height) + 6px);bottom:calc(var(--replay-footer-height) + 6px)}
+.workspace [data-brawl-scoreboard=true][data-minimal=true]{inset:0;max-width:none}
 
 .executionControls{display:flex;align-items:center;gap:0;flex:none}.executionControls .iconButton{width:36px;height:40px;flex-basis:36px}.executionControls select{font:inherit;color:var(--bb-text);background:var(--bb-page);border:0;height:36px;max-width:62px;padding:3px}.executionControls button[aria-expanded=true]{background:var(--bb-panel);color:var(--bb-focus)}.executionStatus{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.footer .seed{margin-left:auto}
 @media(max-width:760px){.footer{justify-content:space-between;gap:2px}.footer .seed{display:none}.executionControls .iconButton{width:36px;flex-basis:36px}.executionControls select{max-width:50px}.executionStatus{font-size:.72rem}.footer .bb-button{font-size:.72rem}}
