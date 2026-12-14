@@ -10,8 +10,8 @@ import styles from "./GameMenuHud.module.css";
 import hudStyles from "./PersistentGameplayHud.module.css";
 
 type AsyncAction=()=>void|Promise<void>;
-export function GameMenuHud({completed=false,administrator=false,undoAvailable,onUndo,onConcede,onDownloadLog}:{
-  completed?:boolean;administrator?:boolean;undoAvailable:boolean;onUndo:AsyncAction;onConcede:AsyncAction;onDownloadLog?:AsyncAction;
+export function GameMenuHud({completed=false,administrator=false,undoAvailable,onUndo,onConcede,onReturnToLobby,onDownloadLog}:{
+  completed?:boolean;administrator?:boolean;undoAvailable:boolean;onUndo:AsyncAction;onConcede:AsyncAction;onReturnToLobby?:AsyncAction;onDownloadLog?:AsyncAction;
 }){
   const confirmAction=useConfirmation();
   const {match,playerId,authUser}=useAppFields(["match","playerId","authUser"]);
@@ -73,6 +73,7 @@ export function GameMenuHud({completed=false,administrator=false,undoAvailable,o
       <div className={styles.content}>
         <div className={styles.group} role="group" aria-label="Gameplay">
           <button type="button" className={styles.row} disabled={busy} onClick={close}><LucideIcon name="play"/>{completed?"Close Menu":"Resume Match"}</button>
+          {!completed&&<button type="button" className={styles.row} disabled={busy||!onReturnToLobby} onClick={()=>{if(onReturnToLobby)void action(onReturnToLobby);}}><LucideIcon name="arrow-left"/>Return to Lobby</button>}
           {!completed&&<button ref={concedeButton} type="button" className={styles.row} data-danger="true" disabled={busy} onClick={()=>void action(onConcede,{confirm:true})}><LucideIcon name="flag"/>{busy?"Working…":"Concede"}</button>}
         </div>
         {(trainingAdmin||canDownload)&&<div className={styles.group} role="group" aria-label="Administration">

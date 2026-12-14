@@ -34,6 +34,7 @@ import {
   type TurnStartMatchState,
 } from "../../lib/turnStart";
 import { useAppFields } from "../application/AppProvider";
+import {useLobbySession} from "../application/LobbySessionProvider";
 import { BakuCoreLayer } from "./BakuCoreLayer";
 import { useBakuCorePresentation } from "./BakuCorePresentation";
 import {useBoardChoiceHud} from "./boardChoiceHud";
@@ -147,6 +148,7 @@ function opponentAiFailureMetadata(cause: unknown) {
 
 export function GameplayClient() {
   const router = useRouter();
+  const {returnToLobby}=useLobbySession();
   const { authUser } = useAppFields(["authUser"]);
   const matchEnd=useMatchEndWindow();
   const administrator = accountIsAdministrator(authUser);
@@ -1184,6 +1186,7 @@ export function GameplayClient() {
           undoAvailable={!placementLocked&&!rollPresentationPending&&canUndoLatest(storedState.match, storedState.playerId ?? storedState.match?.players[0]?.id)}
           onUndo={undo}
           onConcede={concede}
+          onReturnToLobby={completed||placementLocked||rollPresentationPending||commandPending||dragActive||boardChoice||choiceBlocked?undefined:returnToLobby}
           onDownloadLog={administrator ? downloadMatchEngineHistory : undefined}
         />
           <MatchCommunicationLayer />
