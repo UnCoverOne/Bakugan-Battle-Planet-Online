@@ -34,3 +34,42 @@ test("route motion leaves navigation usable and excludes immersive surfaces", as
   await page.locator(".blank-shell").evaluate(shell => shell.classList.add("immersive-shell"));
   await expect(art).toHaveCSS("animation-name", "none");
 });
+
+
+test("Play artwork crossfades directionally and settles on the latest mode", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.route(url=>url.pathname==="/api/auth"&&url.search==="",route=>route.fulfill({json:{user:null}}));
+  await page.route(url=>url.pathname==="/api/lobby/session",route=>route.fulfill({json:{status:"none",accountId:null}}));
+  await page.goto("/play");
+  const art=page.locator("[data-mode-art]");
+  const training=page.getByRole("button",{name:"Training",exact:true});
+  const ranked=page.getByRole("button",{name:"Ranked",exact:true});
+  await expect(art).toHaveCount(3);
+  await expect.poll(()=>art.evaluateAll(nodes=>nodes.every(node=>(node as HTMLImageElement).complete&&(node as HTMLImageElement).naturalWidth>0))).toBe(true);
+  await expect(page.locator('[data-mode-art="casual"]')).toHaveCSS("opacity","1");
+  const distance=page.viewportSize()!.width<=720?"8px":"14px";
+  await expect(page.locator('[data-mode-art="training"]')).toHaveCSS("translate",new RegExp("^"+distance+"(?: 0px)?$"));
+  await expect(page.locator('[data-mode-art="casual"]')).toHaveCSS("transition-duration","0.36s, 0.36s");
+  await training.click();
+  await expect(training).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator('[data-mode-art="training"]')).toHaveAttribute("data-artwork-state","active");
+  await ranked.click();
+  await expect(ranked).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator('[data-mode-art="ranked"]')).toHaveAttribute("data-artwork-state","active");
+  await expect(page.locator('[data-mode-art="ranked"]')).toHaveCSS("opacity","1");
+  await expect(page.locator('[data-mode-art="ranked"]')).toHaveCSS("translate",/^0px(?: 0px)?$/);
+  await expect(page.locator('[data-artwork-state="outgoing"]')).toHaveCount(0);
+  await expect(page.locator('[data-mode-art="casual"]')).toHaveCSS("opacity","0");
+  await expect(page.locator('[data-mode-art="training"]')).toHaveCSS("opacity","0");
+
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await training.click();
+  await expect(page.locator('[data-mode-art="training"]')).toHaveCSS("opacity","1");
+  await expect(page.locator('[data-mode-art="training"]')).toHaveCSS("transition-duration","0s");
+  await expect(page.locator('[data-mode-art="ranked"]')).toHaveCSS("opacity","0");
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.evaluate(()=>{document.documentElement.dataset.motion="reduced";});
+  await ranked.click();
+  await expect(page.locator('[data-mode-art="ranked"]')).toHaveCSS("opacity","1");
+  await expect(page.locator('[data-mode-art="ranked"]')).toHaveCSS("transition-duration","0s");
+});
