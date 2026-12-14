@@ -1,4 +1,6 @@
 "use client";
+import { AI_IDENTITY } from "../../lib/ai-identity";
+import { AiOpponentAvatar } from "../profile/AiOpponentAvatar";
 import { MotionValue } from "../design-system/MotionValue";
 import type {DisplayDeck} from "./LobbyDeckPicker";
 import type {MatchState} from "../../lib/game";
@@ -39,10 +41,10 @@ function BrawlerSeat({seat,mode,count,own=false,ai=false,active,busy,onEdit,onRe
   const missing=!seat,hidden=mode==="ranked"&&!own;
   const connected=ai||Boolean(seat?.connected),ready=Boolean(seat?.ready);
   const status=missing?"Waiting for opponent":!connected?"Disconnected":active?"Series in progress":ready?"Ready":ai?"No compatible AI deck":"Not ready";
-  const name=missing?"Opponent":seat.name;
+  const name=ai?AI_IDENTITY.name:missing?"Opponent":seat.name;
   return <section className={styles.seat} data-seat={own?"local":"opponent"} data-mode={mode} aria-label={own?"Your seat":ai?"Training AI":"Opponent seat"}>
     <header className={styles.identity}>
-      {ai?<span className={styles.avatar}><LucideIcon name="bot" size={25}/></span>:missing?<span className={styles.avatar}><LucideIcon name="plus" size={22}/></span>:<ProfileAvatar profile={{name,avatar:avatar??""}} className={styles.avatar}/>}
+      {ai?<AiOpponentAvatar className={styles.avatar}/>:missing?<span className={styles.avatar}><LucideIcon name="plus" size={22}/></span>:<ProfileAvatar profile={{name,avatar:avatar??""}} className={styles.avatar}/>}
       <div className={styles.identityText}><h2 title={name}>{name}</h2><span>{ai?"Training AI":missing?"Open seat":own?"You":seat?.host?"Host":"Brawler"}{own&&seat?.host?" · Host":""}</span></div>
       <div className={styles.status} data-ready={!active&&ready&&connected?"true":"false"}><span className={styles.statusDot}/><MotionValue value={status} kind="status" /></div>
     </header>
@@ -104,7 +106,7 @@ export function ManagedLobby(){
     finally{inFlight.current=false;setPending(null);}
   };
   const configuration=p.configuration,count=p.requiredDeckCount;
-  const opponent=room.mode==="training"?{name:p.ai?.name??"Mira Nova",connected:true,ready:Boolean(p.ai?.ready),deckCount:p.ai?.deck?1:0,decks:p.ai?.deck?[p.ai.deck]:[]}:p.seats.find(s=>!s.own);
+  const opponent=room.mode==="training"?{name:AI_IDENTITY.name,connected:true,ready:Boolean(p.ai?.ready),deckCount:p.ai?.deck?1:0,decks:p.ai?.deck?[p.ai.deck]:[]}:p.seats.find(s=>!s.own);
   const canEdit=host&&!active&&room.mode!=="ranked";
   const updateSettings=(patch:Record<string,string>)=>void send("update-settings",{...configuration,...patch});
   const copy=async(invitation=false)=>{

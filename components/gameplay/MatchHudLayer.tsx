@@ -1,4 +1,6 @@
 "use client";
+import { aiPlayerName, isTrainingBot } from "../../lib/ai-identity";
+import { AiOpponentAvatar } from "../profile/AiOpponentAvatar";
 import {OriginalImage} from "../media/OriginalImage";
 
 import { createPortal } from "react-dom";
@@ -43,13 +45,14 @@ type ActivateFusionHandler = (bakuganId: string, requirementId: string) => void 
 type DiscardCardsHandler = (cardIds: string[]) => void | Promise<void>;
 
 function PlayerStatusHud({match,player,position,avatar,rank}: {match:MatchState;player:PlayerState;position:"player"|"opponent";avatar?:string;rank?:string|null}) {
+  const name=aiPlayerName(player);
   const hasPriority=match.priority===player.id;
   const target=matchRoundTarget(match);
   const wins=match.series[player.id]??0;
   return <section className={styles.playerHud} data-hud-region={position} data-target-player-id={player.id} data-priority={hasPriority}
-    aria-label={`${position==="player"?"Your":"Opponent"} player details: ${player.name}${hasPriority?", has priority":""}`}>
-    <ProfileAvatar profile={{name:player.name,avatar}} className={styles.avatar}/>
-    <div className={styles.playerCopy}><strong title={player.name}>{player.name}</strong><span data-disconnected={!player.connected}>{player.connected?(placementMode(match)?placementRemaining(match,player.id)+" Cores "+(match.phase==="retract"?"to return":"remaining"):(rank??"")):"RECONNECTING"}</span></div>
+    aria-label={`${position==="player"?"Your":"Opponent"} player details: ${name}${hasPriority?", has priority":""}`}>
+    {isTrainingBot(player.id)?<AiOpponentAvatar className={styles.avatar}/>:<ProfileAvatar profile={{name,avatar}} className={styles.avatar}/>}
+    <div className={styles.playerCopy}><strong title={name}>{name}</strong><span data-disconnected={!player.connected}>{player.connected?(placementMode(match)?placementRemaining(match,player.id)+" Cores "+(match.phase==="retract"?"to return":"remaining"):(rank??"")):"RECONNECTING"}</span></div>
     <div className={styles.roundWins} aria-label={match.format==="bo3"?`${wins} of ${target} games won`:undefined}>
       {match.format==="bo3"&&Array.from({length:target},(_,index)=><span key={index} data-won={index<wins} aria-hidden="true"/>)}
     </div>

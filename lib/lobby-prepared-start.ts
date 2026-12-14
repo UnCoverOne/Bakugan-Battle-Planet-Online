@@ -1,3 +1,4 @@
+import { AI_IDENTITY } from "./ai-identity";
 import { requireCurrentSession } from "./session-version";
 import { applyDatabaseCardOverrides } from "./administration-server";
 import { makeCanonicalPlayerWithRestrictions, type CanonicalPlayerSelection } from "./data";
@@ -21,7 +22,7 @@ export function initializePreparedSeries(room:PreparationState,code:string,comma
   const selections=room.members.map(member=>(room.preparation.members[member.id]?.decks??[]).map(deck=>({playerId:member.id,name:member.name,deck}) satisfies CanonicalPlayerSelection));
   if(room.mode==="training"){
     if(!room.preparation.aiDeck)throw new ValidationError("No compatible AI deck");
-    selections.push([{playerId:"training-bot",name:"Mira Nova • Training AI",deck:room.preparation.aiDeck}]);
+    selections.push([{playerId:"training-bot",name:AI_IDENTITY.name,deck:room.preparation.aiDeck}]);
   }
   if(selections.length!==2||selections.some(list=>list.length===0))throw new ConflictError("Incomplete preparation.");
   const players=selections.map(list=>{

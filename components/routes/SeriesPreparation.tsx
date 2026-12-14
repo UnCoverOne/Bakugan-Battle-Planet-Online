@@ -1,4 +1,6 @@
 "use client";
+import { aiPlayerName, isTrainingBot } from "../../lib/ai-identity";
+import { AiOpponentAvatar } from "../profile/AiOpponentAvatar";
 import type {MatchState} from "../../lib/game";
 import {useConfirmation} from "../application/ConfirmationProvider";
 
@@ -143,7 +145,7 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
         <ul className={styles.seriesScore} aria-label="Series score">
           {match.players.map(player => (
             <li key={player.id}>
-              <span title={player.name}>{player.name}</span>
+              <span title={aiPlayerName(player)}>{isTrainingBot(player.id)&&<AiOpponentAvatar/>}{aiPlayerName(player)}</span>
               <strong>{match.series[player.id] ?? 0}</strong>
             </li>
           ))}
@@ -170,7 +172,7 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
           <div className={styles.roundReadiness}>
             {match.players.map(player => (
               <div className={styles.seat} key={player.id}>
-                <h2>{player.name}</h2>
+                <h2>{isTrainingBot(player.id)&&<AiOpponentAvatar/>}{aiPlayerName(player)}</h2>
                 {player.id === playerId ? (
                   <button className={styles.readyButton} data-ready={String(ready)} disabled={pending || !localPlayer?.connected}
                     type="button" onClick={() => void send("lobby-ready", { ready: !ready })}>

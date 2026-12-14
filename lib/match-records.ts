@@ -1,3 +1,4 @@
+import { AI_IDENTITY, aiIdentityText } from "./ai-identity";
 import type { MatchResultRecord } from "./persistence";
 
 export const RECORDS_PATH="/profile/records";
@@ -22,10 +23,10 @@ export function displayMatchRecord(record:MatchResultRecord):MatchResultRecord{
   const text=(value:unknown,fallback="",max=240)=>typeof value==="string"?value.trim().slice(0,max)||fallback:fallback;
   const optionalId=(value:unknown)=>typeof value==="string"&&value.trim()&&value.length<=160?value:undefined;
   const storage=record.replayStorage==="server"||record.replayStorage==="local"||record.replayStorage==="unavailable"?record.replayStorage:undefined;
-  return {...record,result:text(record.result,"Unknown result",40),opponent:text(record.opponent,"Unknown Brawler",80),
-    score:text(record.score,"",40),reason:text(record.reason),opponentUserId:optionalId(record.opponentUserId),
+  return {...record,result:text(record.result,"Unknown result",40),opponent:record.mode==="training"?AI_IDENTITY.name:text(record.opponent,"Unknown Brawler",80),
+    score:text(record.score,"",40),reason:aiIdentityText(text(record.reason),record.mode==="training"),opponentUserId:optionalId(record.opponentUserId),
     replayId:optionalId(record.replayId),replayStorage:storage,
-    log:Array.isArray(record.log)?record.log.filter(entry=>entry&&typeof entry.message==="string"):undefined};
+    log:Array.isArray(record.log)?record.log.filter(entry=>entry&&typeof entry.message==="string").map(entry=>record.mode==="training"&&String(entry.kind)!=="chat"?{...entry,message:aiIdentityText(entry.message,true)}:entry):undefined};
 }
 export function recentMatchRecords(history:readonly MatchResultRecord[],limit:number){
   const unique=new Map<string,MatchResultRecord>();

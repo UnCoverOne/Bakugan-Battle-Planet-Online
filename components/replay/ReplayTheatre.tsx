@@ -1,4 +1,6 @@
 "use client";
+import { AI_IDENTITY, aiIdentityText, isTrainingBot } from "../../lib/ai-identity";
+import { AiOpponentAvatar } from "../profile/AiOpponentAvatar";
 import {LoadingStatus} from "../application/LoadingIndicator";
 
 import { LucideIcon } from "../design-system/LucideIcon";
@@ -287,21 +289,23 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
   }, [frameCount,index,onBack,presentationBlocking,seek,togglePlayback,logOpen,closeLog]);
 
   const participants=useMemo(()=>replayParticipants(bundle?.frames??[],bundle?.perspectivePlayerId),[bundle]);
+  const training=record.mode==="training"||Boolean(bundle?.frames.at(-1)?.state.players.some(p=>isTrainingBot(p.id)));
   const markers=useMemo(()=>{
     // Group coincident major events; the full action log contains every frame.
     const distinct=new Map<number,string>();
     for(const marker of bundle?.markers??[]){
       if(marker.type!=="game"&&marker.type!=="result"&&marker.type!=="start")continue;
       if(marker.index<0||marker.index>=frameCount)continue;
-      distinct.set(marker.index,distinct.has(marker.index)?distinct.get(marker.index)+" · "+marker.label:marker.label);
+      const label=aiIdentityText(marker.label,training);
+      distinct.set(marker.index,distinct.has(marker.index)?distinct.get(marker.index)+" · "+label:label);
     }
     return [...distinct].map(([index,label])=>({index,label}));
-  },[bundle,frameCount]);
+  },[bundle,frameCount,training]);
   const debugDownloadAvailable = administrator
     && (record.replayStorage === "server" || record.replayStorage === "local");
 
-  const logEntries=useMemo(()=>!logOpen?[]:(bundle?.frames??[]).map(entry=>({index:entry.index,label:entry.label})),[logOpen,bundle]);
-  const first=participants.first,second=bundle?participants.second:{name:record.opponent||"Unknown Brawler",score:"—",winner:false};
+  const logEntries=useMemo(()=>!logOpen?[]:(bundle?.frames??[]).map(entry=>({index:entry.index,label:aiIdentityText(entry.label,training)})),[logOpen,bundle,training]);
+  const first=participants.first,second=bundle?participants.second:{name:training?AI_IDENTITY.name:record.opponent||"Unknown Brawler",score:"—",winner:false,isAI:training};
   const canSeek=frameCount>0;
   const position=Math.min(index,Math.max(0,frameCount-1));
   return (
@@ -329,11 +333,11 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
       </div>
       <header className={styles.header}>
         <button ref={backButton} className={styles.iconButton} type="button" onClick={onBack} aria-label="Return to Match Records" title="Return to Match Records"><LucideIcon name="arrow-left" size={20}/></button>
-        <span className={styles.firstName} title={first.name}>{first.name}</span>
+        <span className={styles.firstName} title={first.name}>{first.isAI&&<AiOpponentAvatar/>}{first.name}</span>
         <span className={styles.score} aria-label={bundle?first.name+" "+first.score+", "+second.name+" "+second.score:"Recorded score "+(record.score||"unavailable")}>
           {bundle?<><strong data-winner={first.winner}>{first.score}</strong><span>–</span><strong data-winner={second.winner}>{second.score}</strong></>:<strong>{record.score||"—"}</strong>}
         </span>
-        <span className={styles.secondName} title={second.name}>{second.name}</span>
+        <span className={styles.secondName} title={second.name}>{second.isAI&&<AiOpponentAvatar/>}{second.name}</span>
         <button ref={logTrigger} className={styles.iconButton} type="button" aria-label="Event log" title="Event log" aria-expanded={logOpen} aria-controls={logOpen?logId:undefined} onClick={()=>logOpen?closeLog():setLogOpen(true)}><LucideIcon name="list" size={20}/></button>
       </header>
 
