@@ -37,7 +37,7 @@ export function CardArt({
       {...props}
       className={[styles.image, className].filter(Boolean).join(" ")}
       src={fingerprintedAsset(src)}
-      style={{...style, rotate: isFlip ? `${cardArtworkRotation(cardType)}deg` : undefined}}
+      style={{...style, rotate: isFlip ? `${cardArtworkRotation(cardType, presentation)}deg` : undefined}}
       data-card-art-kind={isFlip ? "flip" : "standard"}
       data-card-art-presentation={presentation}
       onError={(event) => {

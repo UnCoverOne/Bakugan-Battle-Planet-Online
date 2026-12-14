@@ -8,7 +8,9 @@
 }
 
 
-.image[data-card-art-kind="flip"]:not([data-card-art-presentation="crop"]):not([data-card-art-presentation="landscape"]) {
+/* A physical Flip is full-size portrait artwork; only a readable view
+   in a portrait slot needs the compact landscape fallback. */
+.image[data-card-art-kind="flip"][data-card-art-presentation="readable"] {
   scale: 0.7142857143;
 }
 

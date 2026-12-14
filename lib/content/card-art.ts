@@ -32,7 +32,12 @@ export function cardArtSource(
   return source;
 }
 
-/** Canonical readable artwork rotation. Never add orientation in consumer CSS. */
-export function cardArtworkRotation(type: string | null | undefined): 0 | -90 {
-  return isFlipCardType(type) ? -90 : 0;
+/** Physical cards use the original portrait scan. Readable, landscape and
+ * illustration-crop views rotate the Flip family exactly once. Existing crop
+ * geometry and orientation queries default to readable coordinates. */
+export function cardArtworkRotation(
+  type: string | null | undefined,
+  presentation: CardArtPresentation = "readable",
+): 0 | -90 {
+  return presentation !== "physical" && isFlipCardType(type) ? -90 : 0;
 }

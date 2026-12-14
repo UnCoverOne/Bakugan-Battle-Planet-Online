@@ -67,13 +67,14 @@ test("the card browser keeps rows aligned and large piles scroll",()=>{
   assert.match(browserCss,/\.card\{[^}]*aspect-ratio:744\/1039/);
   assert.match(browserCss,/\.card img\{[^}]*object-fit:contain/);
 });
-test("Flip art rotates once within the existing hand slot", () => {
+test("Flip artwork fills its physical hand and board slot without rotation", () => {
   assert.match(cardArt, /presentation\s*=\s*"physical"/);
   assert.match(cardArt, /data-card-art-presentation=\{presentation\}/);
   assert.match(cardArtCss, /data-card-art-presentation="readable"/);
-  assert.ok(cardArt.includes("cardArtworkRotation(cardType)"));
+  assert.ok(cardArt.includes("cardArtworkRotation(cardType, presentation)"));
   assert.doesNotMatch(cardArtCss, /rotate:\s*-90deg/);
-  assert.match(cardArtCss, /scale:\s*0\.7142857143/);
+  assert.match(cardArtCss, /\[data-card-art-presentation="readable"\]\s*\{\s*scale:\s*0\.7142857143/);
+  assert.match(handCss, /\.handCard\s*\{[^}]*aspect-ratio:\s*5\s*\/\s*7/);
   assert.doesNotMatch(css, /data-art-orientation/);
   assert.match(hand, /data-card-type=\{card\.type\}/);
 });
@@ -155,4 +156,18 @@ test("the discard counter uses the shared in-zone position and remains visible a
   assert.match(gameScreenCss,/\.zoneCount \{ right:2px; bottom:2px;/);
   assert.match(gameScreenCss,/\.cardStackZone\[data-zone-kind=discard-pile\] \.zoneCount\{z-index:30\}/);
   assert.doesNotMatch(discardOrientationCss,/\[data-zone-kind="discard-pile"\]\s*\{[^}]*overflow:\s*hidden/);
+});
+
+test("physical and readable artwork consumers retain their respective orientation",()=>{
+  const read=(name:string)=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
+  const physical=read("components/gameplay/ResponsiveCardImage.tsx");
+  assert.match(physical,/presentation\s*=\s*"physical"/);
+  assert.match(physical,/presentation=\{presentation\}/);
+  assert.match(read("components/gameplay/CardDragInteractionLayer.tsx"),/<ResponsiveCardImage[^>]*cardType=/);
+  assert.match(read("components/gameplay/animation/GameplayAnimationProvider.tsx"),/<ResponsiveCardImage[^>]*cardType=\{face.type\}/);
+  assert.match(read("components/gameplay/TieBreakLayer.tsx"),/cardType=\{card.type\} presentation="physical"/);
+  assert.match(read("components/gameplay/GameplayPreviewArtwork.tsx"),/presentation="landscape"/);
+  assert.match(read("components/gameplay/CardZoneBrowser.tsx"),/presentation="readable"/);
+  assert.match(read("components/cards/ResponsiveCardImage.tsx"),/presentation="readable"/);
+  assert.match(read("components/cards/CardToken.tsx"),/presentation="crop"/);
 });

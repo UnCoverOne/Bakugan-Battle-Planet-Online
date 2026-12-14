@@ -201,6 +201,6 @@ function TieBreakCard({side,pose,origin,winner}:{side:TieBreakSide;pose:ReturnTy
   const face=pose.face&&loaded;
   return <div className={styles.card} data-tie-break-card-id={card.id} data-winner={winner} style={{left:pose.left-origin.left,top:pose.top-origin.top,width:pose.width,height:pose.height,transform:"rotate("+pose.rotation+"deg) scaleX("+pose.flipScale+")"}}>
     <OriginalImage className={styles.art} src={CARD_BACK} alt="" draggable={false} style={{visibility:face?"hidden":"visible"}}/>
-    <CardArt className={styles.art} src={card.art} cardType={card.type} presentation="readable" alt={card.displayName||card.name} draggable={false} loading="eager" onLoad={()=>setLoaded(true)} onError={()=>setLoaded(true)} style={{visibility:face?"visible":"hidden"}}/>
+    <CardArt className={styles.art} src={card.art} cardType={card.type} presentation="physical" alt={card.displayName||card.name} draggable={false} loading="eager" onLoad={()=>setLoaded(true)} onError={()=>setLoaded(true)} style={{visibility:face?"visible":"hidden"}}/>
   </div>;
 }

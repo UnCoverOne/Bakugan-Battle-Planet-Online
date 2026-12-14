@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { cardArtSource, isFlipCardType } from "../lib/content/card-art";
+import { cardArtSource, isFlipCardType, cardArtworkRotation } from "../lib/content/card-art";
 import { CARDS } from "../lib/data";
 
 function webpContract(source: string) {
@@ -43,6 +43,21 @@ test("every Flip-family scan uses one transparent portrait asset contract", () =
   }
 });
 
+test("physical Flip-family artwork is portrait and readable views rotate once", () => {
+  for (const type of ["Flip", "Flip Hero"]) {
+    assert.equal(cardArtworkRotation(type, "physical"), 0);
+    for (const presentation of ["readable", "landscape", "crop"] as const) {
+      assert.equal(cardArtworkRotation(type, presentation), -90);
+    }
+    assert.equal(cardArtworkRotation(type), -90);
+  }
+  for (const type of ["Action", "Hero", "Character", null, undefined]) {
+    for (const presentation of ["physical", "readable", "landscape", "crop"] as const) {
+      assert.equal(cardArtworkRotation(type, presentation), 0);
+    }
+  }
+});
+
 test("card-art presentation keeps the compact readable Flip fallback", () => {
   const component = readFileSync(
     new URL("../components/cards/CardArt.tsx", import.meta.url),
@@ -56,9 +71,10 @@ test("card-art presentation keeps the compact readable Flip fallback", () => {
   assert.match(component, /isFlipCardType\(cardType\)/);
   assert.match(css, /data-card-art-presentation="readable"/);
   assert.match(css, /data-card-art-kind="flip"/);
-  assert.match(component, /rotate: isFlip \? `\$\{cardArtworkRotation\(cardType\)\}deg`/);
+  assert.match(component, /rotate: isFlip \? `\$\{cardArtworkRotation\(cardType, presentation\)\}deg`/);
   assert.doesNotMatch(css, /rotate:\s*-90deg|rotate\(-90deg\)/);
-  assert.match(css, /scale:\s*0\.7142857143/);
+  assert.match(css, /\.image\[data-card-art-kind="flip"\]\[data-card-art-presentation="readable"\]\s*\{\s*scale:\s*0\.7142857143/);
+  assert.doesNotMatch(css, /\[data-card-art-presentation="physical"\][^{}]*\{[^}]*scale:/);
 });
 
 test("large responsive card presentations avoid thumbnail upscaling and transform scaling", () => {
