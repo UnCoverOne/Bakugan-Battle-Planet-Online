@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import ts from "typescript";
 import {gameSymbolForToken} from "../lib/reference";
+import {minimalBrawlAnchor} from "../components/gameplay/brawlPreviewLayout";
 const read=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("scoreboard uses source-based inspection and responsive side positioning without old hover presentation",()=>{
   const view=read("components/gameplay/BrawlScoreboard.tsx"),css=read("components/gameplay/BrawlScoreboard.module.css"),layer=read("components/gameplay/BrawlExperienceLayer.tsx");
@@ -43,4 +44,23 @@ test("collapsed preview uses minimal stats only on narrow or short surfaces and 
  assert.match(view,/aria-expanded=\{false\}/);
  assert.match(css,/\.minimalScoreboard\{[^}]*min-width:112px/);
  assert.doesNotMatch(view,/selectedView\.roll\.note|title=\{roll\.note\}/);
+});
+
+test("minimal preview is exactly centred between the actual territory boundaries regardless of available height",()=>{
+  for(const [upper,lower,right,height] of [[100,260,350,82],[100,140,350,82],[160,140,350,82],[200,200,600,120],[78.5,158.25,297.5,90]]){
+    const anchor=minimalBrawlAnchor({bottom:upper},{top:lower,right});
+    assert.equal(anchor.centerY,(upper+lower)/2);
+    assert.equal(anchor.right,right);
+    const top=anchor.centerY-height/2,bottom=anchor.centerY+height/2;
+    assert.ok(Math.abs((upper-top)-(bottom-lower))<1e-8,"clearance or overlap must be equal on both sides");
+  }
+});
+test("only Minimal follows measured territory geometry and retains the original panel dimensions",()=>{
+  const view=read("components/gameplay/BrawlScoreboard.tsx"),css=read("components/gameplay/BrawlScoreboard.module.css");
+  assert.match(view,/if\(!active\|\|!minimal\|\|!dock\)return/);
+  assert.match(view,/\[data-zone-owner="opponent"\]\[data-zone-group="character-cards"\]/);
+  assert.match(view,/\[data-zone-owner="player"\]\[data-zone-kind="hero"\]/);
+  assert.match(view,/minimalBrawlAnchor\(c,h\)/);
+  assert.match(view,/\[board,characters,hero,dock\]\.forEach/);
+  assert.match(css,/\.minimalFrame\{position:relative;top:var\(--minimal-brawl-offset-y,0px\);right:var\(--minimal-brawl-offset-right,0px\)/);
 });

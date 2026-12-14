@@ -7,6 +7,7 @@ import {CardToken} from "../cards/CardToken";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {brawlCombatants,brawlStanding,brawlVictorStat,type BrawlCombatantView,type BrawlContribution,type BrawlSourceRow,type BrawlStanding} from "./brawlState";
 import styles from "./BrawlScoreboard.module.css";
+import {minimalBrawlAnchor} from "./brawlPreviewLayout";
 import {useBoardChoiceHud} from "./boardChoiceHud";
 
 const statTokens={power:"[B]",damage:"[Damage Rating]",frost:"[FrostStrike]",shadow:"[ShadowStrike]",double:"[DoubleStrike]"} as const;
@@ -89,6 +90,42 @@ export function BrawlScoreboard({match,playerId,rollPresentationPending,presenta
     window.addEventListener("gameplay-viewport-moved",update);
     return()=>{observer.disconnect();window.removeEventListener("resize",update);window.removeEventListener("gameplay-viewport-moved",update);};
   },[active,portalRoot]);
+  // Only the narrow collapsed presentation follows the actual territory gap.
+  // Read client-space rectangles so Testing, Replay and transformed mats use
+  // the same visual midpoint, not viewport percentages or nominal card sizes.
+  useLayoutEffect(()=>{
+    const dock=root.current;
+    if(!active||!minimal||!dock)return;
+    const scopeRoot=portalRoot??dock.closest("[data-testing-workspace]")??document;
+    const board=scopeRoot.querySelector<HTMLElement>('[data-presentation-mode="'+presentationMode+'"] [data-gameplay-surface="true"]');
+    const characters=board?.querySelector<HTMLElement>('[data-zone-owner="opponent"][data-zone-group="character-cards"]');
+    const hero=board?.querySelector<HTMLElement>('[data-zone-owner="player"][data-zone-kind="hero"]');
+    if(!board||!characters||!hero)return;
+    const update=()=>{
+      const d=dock.getBoundingClientRect(),c=characters.getBoundingClientRect(),h=hero.getBoundingClientRect();
+      if(!d.width||!d.height||!dock.offsetWidth||!dock.offsetHeight||!c.height||!h.height)return;
+      const anchor=minimalBrawlAnchor(c,h);
+      // The unshifted frame is flex-centred against the dock's right edge.
+      // Relative offsets preserve its size, layout slot and expansion focus.
+      const sy=dock.offsetHeight/d.height,sx=dock.offsetWidth/d.width;
+      dock.style.setProperty("--minimal-brawl-offset-y",((anchor.centerY-(d.top+d.bottom)/2)*sy)+"px");
+      dock.style.setProperty("--minimal-brawl-offset-right",((d.right-anchor.right)*sx)+"px");
+    };
+    const observer=new ResizeObserver(update);
+    [board,characters,hero,dock].forEach(element=>observer.observe(element));
+    window.addEventListener("resize",update);
+    window.addEventListener("gameplay-viewport-moved",update);
+    document.addEventListener("scroll",update,true);
+    update();
+    return()=>{
+      observer.disconnect();
+      window.removeEventListener("resize",update);
+      window.removeEventListener("gameplay-viewport-moved",update);
+      document.removeEventListener("scroll",update,true);
+      dock.style.removeProperty("--minimal-brawl-offset-y");
+      dock.style.removeProperty("--minimal-brawl-offset-right");
+    };
+  },[active,minimal,presentationMode,portalRoot,match.id]);
   useEffect(()=>{setSelected(null);},[scope,active,targeting,minimized]);
   useLayoutEffect(()=>{if(restoreToggleFocus.current){restoreToggleFocus.current=false;toggleRef.current?.focus();}},[minimized,minimal]);
   const selectedView=active&&!targeting?views.find(v=>v.bakuganId===selected):undefined;
