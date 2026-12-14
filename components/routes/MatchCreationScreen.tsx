@@ -18,6 +18,44 @@ const MODES: readonly { id: MatchModeChoice; label: string; icon: LucideIconName
   { id: "ranked", label: "Ranked", icon: "trophy", art: "/assets/darkus.png", description: "Compete for Brawler Points in a three-deck Competitive Conquest series." },
 ];
 
+type ArtworkState = { active: MatchModeChoice; outgoing: MatchModeChoice[] };
+
+function ModeArtwork({ mode }: { mode: MatchModeChoice }) {
+  const [ready, setReady] = useState<MatchModeChoice[]>([]);
+  const [artwork, setArtwork] = useState<ArtworkState>(() => ({ active: mode, outgoing: [] }));
+
+  // Keep the last decoded artwork visible if the next original is still loading.
+  // Persistent layers let CSS reverse an interrupted transition from its current values.
+  if (mode !== artwork.active && ready.includes(mode)) {
+    setArtwork({
+      active: mode,
+      outgoing: [...artwork.outgoing, artwork.active].filter(id => id !== mode),
+    });
+  }
+
+  useEffect(() => {
+    if (!artwork.outgoing.length) return;
+    // Reset fully faded layers to their entrance position. Also works when motion
+    // is disabled (no transitionend event) or the user changes modes repeatedly.
+    const timer = window.setTimeout(() => {
+      setArtwork(current => current === artwork ? { active: current.active, outgoing: [] } : current);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [artwork]);
+
+  return (
+    <div data-site-motion="art" className={styles.artwork} aria-hidden="true">
+      {MODES.map(candidate => (
+        <OriginalImage key={candidate.id} src={candidate.art} alt="" width={1100} height={837}
+          loading="eager" data-mode-art={candidate.id}
+          data-artwork-state={candidate.id === artwork.active ? "active" : artwork.outgoing.includes(candidate.id) ? "outgoing" : "idle"}
+          onLoad={() => setReady(current => current.includes(candidate.id) ? current : [...current, candidate.id])}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function MatchCreationScreen() {
   const router = useRouter();
   const lobbySession=useLobbySession();
@@ -81,9 +119,7 @@ export function MatchCreationScreen() {
     <div className={styles.route}>
       <section className={styles.hero} aria-labelledby="match-mode-heading">
         <div className={styles.heroInner}>
-          <div data-site-motion="art" className={styles.artwork} aria-hidden="true">
-            <OriginalImage src={selectedMode.art} alt="" width={1100} height={837} />
-          </div>
+          <ModeArtwork mode={mode} />
           <div className={styles.controls}>
             <h1 id="match-mode-heading">Choose Your Mode</h1>
             <div className={styles.modeSelector} role="group" aria-label="Battle mode">
