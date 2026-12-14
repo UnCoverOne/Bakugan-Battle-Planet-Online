@@ -39,10 +39,11 @@ export function canonicalLobbyDeck(value: unknown, memberId: string): DeckRecord
 
 export function deckProblem(deck: DeckRecord, configuration: LobbyConfiguration, ruleset: RankedRuleset | null): string | null {
   if ((deck.format ?? "standard") !== configuration.format) return "Wrong format";
-  const size=configuration.format==="competitive" ? ruleset?.deckSize ?? 50 : 40;
+  if (configuration.format==="competitive" && !ruleset) return "Rules unavailable";
+  const size=configuration.format==="competitive" ? ruleset!.deckSize : 40;
   if (deck.bakuganIds.length!==3 || deck.coreIds.length!==6 || deck.cardIds.length!==size) return "Incomplete deck";
   if (!deckAllowedInMeta(configuration.meta,deck)) return "Outside meta";
-  const validation=validateDeck(deck,ruleset?.restrictions ?? [],size);
+  const validation=validateDeck(deck,configuration.format==="competitive" ? ruleset!.restrictions : [],size);
   if (!validation.isLegal) return validation.issues.some(issue=>issue.code==="main_deck.ranked_restriction") ? "Restricted cards" : "Invalid deck";
   return null;
 }

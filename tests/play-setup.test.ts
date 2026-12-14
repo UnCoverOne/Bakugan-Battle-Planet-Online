@@ -33,7 +33,7 @@ test("lobby owns deck and Ranked roster selection", async () => {
   assert.match(preparation, /body.action\s*===\s*"select-decks"/);
 });
 
-test("Play uses exactly two artwork layers and the shared design palette", async () => {
+test("Play uses a static background and shared foreground artwork composition", async () => {
   const [creation, css, page] = await Promise.all([
     read("components/routes/MatchCreationScreen.tsx"),
     read("components/routes/MatchCreationScreen.module.css"),
@@ -41,7 +41,8 @@ test("Play uses exactly two artwork layers and the shared design palette", async
   ]);
   assert.match(creation, /Choose Your Mode/);
   for (const asset of ["aquos.png", "pyrus.png", "darkus.png"]) assert.ok(creation.includes("/assets/" + asset));
-  assert.match(creation, /src=\{selectedMode.art\}/);
+  assert.match(creation, /src=\{candidate.art\}/);
+  assert.match(creation, /data-mode-art=\{candidate.id\}/);
   assert.match(css, /Background%20Art%201\.webp/);
   assert.doesNotMatch(css, /linear-gradient|radial-gradient|Red%20Gradient|::before|::after/);
   assert.match(css, /background:var\(--bb-selection\)/);

@@ -25,7 +25,8 @@ export type MetaDefinition = {
   allowedSets: readonly MetaSetCode[] | "all";
 };
 
-export const DEFAULT_META: LobbyMeta = "battle-brawlers";
+export const DEFAULT_META: LobbyMeta = "unlimited";
+export const RANKED_META: LobbyMeta = "battle-brawlers";
 
 export const META_DEFINITIONS: Readonly<Record<LobbyMeta, MetaDefinition>> = Object.freeze({
   "battle-brawlers": Object.freeze({

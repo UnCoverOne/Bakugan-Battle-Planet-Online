@@ -1,4 +1,6 @@
 import {seedDecks} from "./fixtures/decks";
+import {execFileSync} from "node:child_process";
+import type {DeckRecord} from "../../lib/data";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 const routes = [
@@ -114,3 +116,40 @@ for (const route of routes) {
     await attachViewport(page, testInfo, route.name);
   });
 }
+
+test("public deck creator portraits are circular, faction-coloured and leave room for names", async ({page})=>{
+  const base=JSON.parse(execFileSync(process.execPath,["--import","tsx","--input-type=module","-e","import {STARTER_DECKS} from './lib/data.ts'; console.log(JSON.stringify(STARTER_DECKS[0]))"],{encoding:"utf8"})) as DeckRecord;
+  const decks=[{...base,id:"creator-portrait",name:"Portrait deck",visibility:"Public",creator:"Kai",creatorUserId:"kai"},{...base,id:"creator-initials",name:"Initials deck",visibility:"Public",creator:"Mira",creatorUserId:"mira"}];
+  await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user:null}}));
+  await page.route(url=>url.pathname==="/api/public-decks",route=>route.fulfill({json:{decks,favorites:{}}}));
+  await page.route(url=>url.pathname==="/api/profile",route=>{
+    const id=new URL(route.request().url()).searchParams.get("userId");
+    const profile={userId:id,displayName:id==="kai"?"Kai":"Mira",faction:id==="kai"?"Aquos":"Ventus",avatar:id==="kai"?"preset:shun-kazami":"",stats:{gamesPlayed:0,gamesWon:0,winRate:0},ranked:null};
+    return route.fulfill({json:{profile}});
+  });
+  await page.goto("/decks/public");
+  const check=async(name:string,faction:string,token:string,tag:string)=>{
+    const identity=page.locator('[data-deck-creator-identity]').filter({has:page.getByRole("button",{name,exact:true})});
+    await expect(identity).toHaveAttribute("data-faction",faction,{timeout:15000});
+    const avatar=identity.locator(":scope > "+tag).first();
+    await expect(avatar).toHaveCSS("border-radius","50%");
+    await expect(avatar).toHaveCSS("border-top-width","2px");
+    const metrics=await avatar.evaluate((el,token)=>{
+      const r=el.getBoundingClientRect(),css=getComputedStyle(el);
+      const probe=document.createElement("span");probe.style.color="var("+token+")";el.parentElement!.appendChild(probe);
+      const expected=getComputedStyle(probe).color;probe.remove();
+      return {width:r.width,height:r.height,border:css.borderTopColor,expected};
+    },token);
+    expect(metrics.width).toBeCloseTo(28,0);
+    expect(metrics.height).toBeCloseTo(metrics.width,0);
+    expect(metrics.border).toBe(metrics.expected);
+    const text=identity.getByRole("button",{name,exact:true}).locator("strong");
+    await expect(text).toHaveText(name);
+    expect(await text.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  };
+  await check("Kai","Aquos","--bb-aquos","img");
+  await check("Mira","Ventus","--bb-ventus","span");
+  await page.getByRole("button",{name:"Kai",exact:true}).click();
+  await expect(page.getByRole("dialog",{name:"Kai profile preview"}).getByRole("link",{name:"VIEW PROFILE"})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});

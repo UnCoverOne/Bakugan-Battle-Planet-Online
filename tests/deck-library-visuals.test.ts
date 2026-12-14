@@ -85,3 +85,19 @@ test("below 500px the library artwork remains above the management footer", asyn
   assert.match(gallery, /\.featuredCard img\{[^}]*object-fit:contain!important/);
   assert.match(gallery, /\.portrait img\{[^}]*width:113\.63636%!important;[^}]*transform:translateY\(-15%\)/);
 });
+
+test("shared creator identity owns avatar sizing, faction rings and name truncation",async()=>{
+  const [identity,css,gallery]=await Promise.all([
+    read("components/profile/DeckCreatorIdentity.tsx"),
+    read("components/profile/DeckCreatorIdentity.module.css"),
+    read("components/routes/DeckGalleryCard.module.css"),
+  ]);
+  assert.match(identity,/data-faction=\{profile\?\.faction\}/);
+  for(const faction of ["Pyrus","Aquos","Darkus","Haos","Ventus","Aurelus"]){
+    assert.ok(css.includes("[data-faction="+faction+"]"));
+    assert.ok(css.includes("var(--bb-"+faction.toLowerCase()+")"));
+  }
+  assert.match(css,/border-radius:\s*50%/);
+  assert.match(css,/text-overflow:\s*ellipsis/);
+  assert.doesNotMatch(gallery,/\.creator\s+(img|strong)\s*\{/);
+});

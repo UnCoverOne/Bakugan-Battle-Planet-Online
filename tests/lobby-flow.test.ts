@@ -44,12 +44,12 @@ function deckWithEraCard(id: string, catalogId: string): DeckRecord {
   };
 }
 
-test("lobby configuration defaults to Standard Battle Brawlers and the first player owns the room", () => {
+test("lobby configuration defaults to Standard Unlimited and the first player owns the room", () => {
   const state = createMatch("ABC123", "bo1", [taggedPlayer(0), taggedPlayer(1)]);
   assert.deepEqual(lobbyConfig(state), {
     mode: "casual",
     rulesFormat: "standard",
-    meta: "battle-brawlers",
+    meta: "unlimited",
   });
   assert.equal(roomOwnerId(state), "player-1");
 });
@@ -111,12 +111,16 @@ test("lobby owner can switch among supported metas", () => {
   assert.equal(lobbyConfig(state).meta, "unlimited");
 });
 
-test("competitive lobby format is rejected for Casual rooms", () => {
-  const state = createMatch("ABC123", "bo1", [taggedPlayer(0), taggedPlayer(1)]);
-  assert.throws(
-    () => updateLobbySettings(state, "player-1", "competitive", "battle-brawlers"),
-    /only available in Ranked/,
-  );
+test("Competitive lobby format is available to Casual and Training rooms", () => {
+  const casual = createMatch("ABC123", "bo1", [taggedPlayer(0), taggedPlayer(1)]);
+  const training = createTrainingLobbyState("TRAIN4", "bo3", "player-1", "Player 1", STARTER_DECKS[0]);
+  for (const state of [casual, training]) {
+    const next=updateLobbySettings(state, "player-1", "competitive", "unlimited");
+    assert.equal(lobbyConfig(next).rulesFormat, "competitive");
+    assert.equal(lobbyConfig(next).mode,lobbyConfig(state).mode);
+    assert.equal(next.format,state.format);
+    assert.ok(next.players.every(player=>!player.ready));
+  }
 });
 
 test("deck replacement stays in the lobby and un-readies the player", () => {

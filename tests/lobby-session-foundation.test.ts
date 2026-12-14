@@ -135,3 +135,12 @@ test("refresh preserves a seat but switching accounts or rejoining cannot reuse 
   assert.equal(await service.heartbeat(bob, fresh.membershipId), true);
   sql.close();
 });
+
+test("Competitive configuration is accepted for unranked lobby admission",async()=>{
+  const {service}=fixture();
+  const competitive={structure:"bo1",format:"competitive",meta:"unlimited"} as const;
+  await service.create(alice,"training","ABC234",competitive);
+  await service.create(bob,"casual","ABC235",competitive);
+  assert.deepEqual((await service.read(alice))?.configuration,competitive);
+  assert.deepEqual((await service.read(bob))?.configuration,competitive);
+});

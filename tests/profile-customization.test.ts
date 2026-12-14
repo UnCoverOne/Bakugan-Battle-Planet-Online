@@ -261,7 +261,8 @@ test("redesigned profile keeps three metrics, visible achievement requirements a
   assert.match(owner,/dialog\.showModal\(\)/);
   assert.match(owner,/role="tablist"/);
   assert.match(owner,/Profile Picture","Banner","Title","Faction"/);
-  assert.match(owner,/deck\.visibility==="Public"/);
+  assert.match(owner,/<DeckCatalogue/);
+  assert.match(readFileSync("components/routes/DeckLibraryScreen.tsx","utf8"),/selectionMode \? decks\.filter\(.*deck\.visibility === "Public"/);
   assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
   assert.equal(existsSync("components/profile/BrawlerProfileMobile.module.css"),false);
   assert.equal(existsSync("components/routes/PublicProfileScreen.module.css"),false);
