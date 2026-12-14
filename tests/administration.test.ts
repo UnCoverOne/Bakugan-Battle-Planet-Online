@@ -59,8 +59,9 @@ test("administrator navigation exposes the seven Control Center destinations",as
 test("managed Training draws from enabled legal administrator decks", async () => {
   const preparation = await read("lib/lobby-preparation-server.ts");
   assert.match(preparation, /listAiDecks\(database\)/);
-  assert.match(preparation, /item.enabled/);
-  assert.match(preparation, /validateDeck\(item.deck\).isLegal/);
+  assert.match(preparation, /if\(!enabled\)return false/);
+  assert.match(preparation, /validateDeck\(deck\)\.isLegal/);
+  assert.match(preparation, /configuration\.format==="competitive"\)return !deckProblem\(deck,configuration,ruleset\)/);
   assert.match(preparation, /preferredAiDeckCandidates\(remaining,configuration.meta\)/);
 });
 
