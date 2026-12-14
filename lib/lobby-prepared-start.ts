@@ -17,7 +17,8 @@ const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function engineCode(){return Array.from(crypto.getRandomValues(new Uint8Array(6)),v=>alphabet[v&31]).join("");}
 const validCommandId=(id:unknown):id is string=>typeof id==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(id);
 export function initializePreparedSeries(room:PreparationState,code:string,commandId:string,issuedAt:number,seed:string) {
-  const ruleset=room.preparation.ruleset;
+  const ruleset=room.configuration.format==="competitive"?room.preparation.ruleset:null;
+  if(room.configuration.format==="competitive"&&!ruleset)throw new ConflictError("Competitive rules unavailable.");
   const selections=room.members.map(member=>(room.preparation.members[member.id]?.decks??[]).map(deck=>({playerId:member.id,name:member.name,deck}) satisfies CanonicalPlayerSelection));
   if(room.mode==="training"){
     if(!room.preparation.aiDeck)throw new ValidationError("No compatible AI deck");
@@ -26,7 +27,7 @@ export function initializePreparedSeries(room:PreparationState,code:string,comma
   if(selections.length!==2||selections.some(list=>list.length===0))throw new ConflictError("Incomplete preparation.");
   const players=selections.map(list=>{
     const selected=list[0];
-    const player=tagLobbyPlayerDeck(makeCanonicalPlayerWithRestrictions(selected,ruleset?.restrictions??[],ruleset?.deckSize??50),selected.deck);
+    const player=tagLobbyPlayerDeck(makeCanonicalPlayerWithRestrictions(selected,ruleset?.restrictions??[],ruleset?.deckSize??40),selected.deck);
     player.ready=room.mode!=="ranked";
     return player;
   });

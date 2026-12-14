@@ -121,7 +121,7 @@ export function ManagedLobby(){
     if(!startId.current||startId.current.version!==p.version)startId.current={version:p.version,id:crypto.randomUUID()};
     if(await send("start-series",{commandId:startId.current.id}))startId.current=null;
   };
-  const readyDisabled=!own.ready&&(!own.connected||Boolean(own.problem)||(room.mode==="training"&&!p.ai?.ready)||(room.mode==="ranked"&&!p.ruleset));
+  const readyDisabled=!own.ready&&(!own.connected||Boolean(own.problem)||(room.mode==="training"&&!p.ai?.ready)||(configuration.format==="competitive"&&!p.ruleset));
   return <section className={styles.lobby} data-mode={room.mode}>
     <header className={styles.heading}>
       <div className={styles.titleGroup}><h1>{modes[room.mode].toUpperCase()} LOBBY</h1>
@@ -136,7 +136,7 @@ export function ManagedLobby(){
     <div className={styles.settings}>
       <RuleField label="Structure" value={configuration.structure==="bo3"?"Best of Three":"Best of One"}/>
       <RuleField label="Format" value={canEdit?configuration.format:formatNames[configuration.format]} editable={canEdit} disabled={busy} onChange={format=>updateSettings({format})}>
-        <option value="standard">Standard</option><option value="singleton">Singleton</option>
+        <option value="standard">Standard</option><option value="singleton">Singleton</option><option value="competitive">Competitive</option>
       </RuleField>
       <RuleField label="Meta" value={canEdit?configuration.meta:metaName(configuration.meta)} editable={canEdit} disabled={busy} onChange={meta=>updateSettings({meta})}>
         {LOBBY_METAS.map(meta=><option key={meta.id} value={meta.id}>{meta.name}</option>)}
