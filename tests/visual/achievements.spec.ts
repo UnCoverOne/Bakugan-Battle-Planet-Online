@@ -82,3 +82,32 @@ test("guest achievement deep link preserves filters through the inline sign-in g
   const intent=await page.evaluate(()=>JSON.parse(sessionStorage.getItem("bbp-account-intent-v1")??"null"));
   expect(intent?.returnTo).toBe("/profile/achievements?category=Arena&status=in-progress");
 });
+
+test("Profile showcase uses the same achievement catalogue with local filters and nested details",async({page})=>{
+  await mock(page);
+  await page.goto("/profile");
+  const trigger=page.getByRole("button",{name:"Achievements",exact:true});
+  await trigger.click();
+  const picker=page.getByRole("dialog",{name:"Achievements",exact:true});
+  await expect(picker.locator('[data-achievement-catalogue="showcase"]')).toBeVisible();
+  await expect(picker.getByRole("navigation",{name:"Achievement categories"}).getByRole("button")).toHaveCount(5);
+  await picker.getByRole("searchbox",{name:"Search achievements"}).fill("Share the Strategy");
+  await expect(page).toHaveURL(/\/profile$/);
+  const entry=picker.getByRole("button",{name:"View achievement: Share the Strategy"});
+  await entry.click();
+  const detail=page.getByRole("dialog",{name:"Achievement",exact:true});
+  await expect(detail.getByText("Aquos Hyper Trox Ultra")).toBeVisible();
+  await detail.getByRole("button",{name:"Showcase on Profile"}).click();
+  const replacement=page.getByRole("dialog",{name:"Replace Showcase"});
+  await replacement.getByRole("button",{name:/Battle Ready/}).click();
+  await expect(detail.getByRole("button",{name:"Remove from Showcase"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(detail).toHaveCount(0);
+  await expect(picker).toBeVisible();
+  await expect(entry).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole("region",{name:"Showcased Achievements"}).getByText("Share the Strategy")).toBeVisible();
+  await expect(page).toHaveURL(/\/profile$/);
+});

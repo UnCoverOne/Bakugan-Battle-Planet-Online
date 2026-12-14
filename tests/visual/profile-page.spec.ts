@@ -1,4 +1,6 @@
 import {expect,test} from "@playwright/test";
+import {execFileSync} from "node:child_process";
+import type {DeckRecord} from "../../lib/data";
 
 test("public profile shows the continuous layout and only public information",async({page})=>{
   await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user:null}}));
@@ -21,7 +23,9 @@ test("public profile shows the continuous layout and only public information",as
 
 test("own profile edit menu uses responsive navigation and restores focus",async({page})=>{
   const user={id:"profile-owner-fixture",email:"fixture@example.invalid",displayName:"ProfileTester",faction:"Aquos",createdAt:1700000000000,roles:[]};
-  const data={schemaVersion:1,profile:{name:user.displayName,faction:user.faction,avatar:"",titleId:"battle-planet-brawler",signedIn:true}};
+  const base=JSON.parse(execFileSync(process.execPath,["--import","tsx","--input-type=module","-e","import {STARTER_DECKS} from './lib/data.ts'; console.log(JSON.stringify(STARTER_DECKS[0]))"],{encoding:"utf8"})) as DeckRecord;
+  const decks=[{...base,id:"public-one",name:"Showcase Alpha",visibility:"Public"},{...base,id:"public-two",name:"Showcase Beta",visibility:"Public"},{...base,id:"private-one",name:"Private hidden",visibility:"Private"}];
+  const data={schemaVersion:1,profile:{name:user.displayName,faction:user.faction,avatar:"",titleId:"battle-planet-brawler",signedIn:true},decks};
   await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user}}));
   await page.route(url=>url.pathname==="/api/user-data",route=>route.fulfill({json:{data,updatedAt:1700000000000,revisions:{},resetVersion:0}}));
   await page.route(url=>url.pathname==="/api/lobby/session",route=>route.fulfill({json:{status:"none",accountId:user.id}}));
@@ -54,6 +58,25 @@ test("own profile edit menu uses responsive navigation and restores focus",async
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
-  await page.getByRole("button",{name:"Select Deck",exact:true}).click();
-  await expect(page.getByRole("dialog",{name:"Select Deck"})).toBeVisible();
+  const deckTrigger=page.getByRole("button",{name:"Select Deck",exact:true});
+  await deckTrigger.click();
+  const picker=page.getByRole("dialog",{name:"Select Deck"});
+  await expect(picker.locator('[data-deck-catalogue="showcase"]')).toBeVisible();
+  await expect(picker.locator("[data-deck-library-card]")).toHaveCount(2);
+  await expect(picker.getByText("Private hidden")).toHaveCount(0);
+  await expect(picker.getByRole("button",{name:"Clear showcased deck"})).toBeDisabled();
+  await picker.getByRole("searchbox",{name:"Search decks"}).fill("Beta");
+  await expect(picker.locator("[data-deck-library-card]")).toHaveCount(1);
+  await picker.getByRole("button",{name:"List view"}).click();
+  await expect(picker.getByRole("button",{name:"List view"})).toHaveAttribute("aria-pressed","true");
+  await picker.getByRole("button",{name:"Select deck Showcase Beta"}).click();
+  await expect(picker).toHaveCount(0);
+  await expect(deckTrigger).toBeFocused();
+  await expect(page.getByRole("region",{name:"Showcased Deck"}).getByText("Showcase Beta")).toBeVisible();
+  await deckTrigger.click();
+  await expect(picker.getByRole("button",{name:"Select deck Showcase Beta"})).toHaveAttribute("aria-pressed","true");
+  await picker.getByRole("button",{name:"Clear showcased deck"}).click();
+  await expect(picker).toHaveCount(0);
+  await expect(page.getByText("Choose a Public deck to showcase.")).toBeVisible();
+  await expect(page).toHaveURL(/\/profile$/);
 });

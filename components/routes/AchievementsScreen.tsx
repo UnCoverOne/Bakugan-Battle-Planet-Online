@@ -11,33 +11,40 @@ import {useSearchParams} from "next/navigation";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {ACHIEVEMENT_CATEGORY_DETAILS,type Achievement,type AchievementDefinition} from "../../lib/achievements";
 import type {AchievementRewardAssignments} from "../../lib/achievement-rewards";
-import {CATALOGUE_CATEGORIES,achievementCatalogue,achievementCatalogueHref,catalogueTotals,parseAchievementCatalogue,trainingLabel,type AchievementCatalogueState,type CatalogueEntry} from "../../lib/achievement-catalogue";
+import {CATALOGUE_CATEGORIES,DEFAULT_CATALOGUE_STATE,achievementCatalogue,achievementCatalogueHref,catalogueTotals,parseAchievementCatalogue,trainingLabel,type AchievementCatalogueState,type CatalogueEntry} from "../../lib/achievement-catalogue";
+import {PROFILE_SHOWCASE_LIMIT} from "../../lib/profile-customization";
 import {achievementRewardIndex} from "../../lib/achievement-catalogue-rewards";
 import {AchievementCategoryIcon} from "./AchievementCategoryIcon";
 import {AchievementToolbar} from "./AchievementToolbar";
 import {AchievementDetailsDialog,AchievementProgress} from "./AchievementDetailsDialog";
 import styles from "./AchievementsScreen.module.css";
 
-export function AchievementsScreen({achievements,definitions,assignments,configuration,showcaseIds,onToggleShowcase,onReplaceShowcase}:{
+type CatalogueProps = {
   achievements:Achievement[];definitions:AchievementDefinition[];assignments:AchievementRewardAssignments;
   configuration:"loading"|"ready"|"fallback";showcaseIds:string[];
   onToggleShowcase:(achievement:Achievement)=>void;onReplaceShowcase:(achievementId:string,replaceId:string)=>boolean;
-}){
+};
+export function AchievementsScreen(props:CatalogueProps){
+  return <AchievementCatalogue {...props}/>;
+}
+export function AchievementCatalogue({achievements,definitions,assignments,configuration,showcaseIds,onToggleShowcase,onReplaceShowcase,embedded=false,onNavigate}:CatalogueProps & {embedded?:boolean;onNavigate?:()=>void}){
+
   const searchParams=useSearchParams();
   const urlQuery=searchParams.toString();
-  const [state,setState]=useState(()=>parseAchievementCatalogue(new URLSearchParams(urlQuery)));
+  const [state,setState]=useState(()=>embedded?{...DEFAULT_CATALOGUE_STATE}:parseAchievementCatalogue(new URLSearchParams(urlQuery)));
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const {authUser}=useAppFields(["authUser"]);
   const [manage,setManage]=useState(false);
-  useEffect(()=>{setState(parseAchievementCatalogue(new URLSearchParams(urlQuery)));},[urlQuery]);
+  useEffect(()=>{if(!embedded)setState(parseAchievementCatalogue(new URLSearchParams(urlQuery)));},[urlQuery,embedded]);
   useEffect(()=>{
+    if(embedded)return;
     const pop=()=>{setState(parseAchievementCatalogue(new URLSearchParams(window.location.search)));setSelectedId(null);};
     window.addEventListener("popstate",pop);return()=>window.removeEventListener("popstate",pop);
-  },[]);
+  },[embedded]);
   function update(patch:Partial<AchievementCatalogueState>){
     const next={...state,...patch};
     setState(next);
-    window.history.replaceState(null,"",achievementCatalogueHref(next));
+    if(!embedded)window.history.replaceState(null,"",achievementCatalogueHref(next));
   }
   const entries=useMemo<CatalogueEntry[]>(()=>{
     const activeIds=new Set(achievements.map(a=>a.id));
@@ -48,10 +55,10 @@ export function AchievementsScreen({achievements,definitions,assignments,configu
   const visible=useMemo(()=>achievementCatalogue(entries,state),[entries,state]);
   const totals=catalogueTotals(visible);
   const selected=entries.find(entry=>entry.achievement.id===selectedId);
-  return <div className={styles.route}>
+  return <div className={styles.route} data-achievement-catalogue={embedded?"showcase":"page"}>
     <header className={styles.header}>
       <div className={styles.heading}>
-        <h1>Achievements</h1>{authUser?.roles?.includes("administrator")&&<button className="bb-button" type="button" onClick={()=>setManage(true)}>Manage Achievements</button>}
+        {embedded?<span>{showcaseIds.length} / {PROFILE_SHOWCASE_LIMIT} showcased</span>:<h1>Achievements</h1>}{!embedded&&authUser?.roles?.includes("administrator")&&<button className="bb-button" type="button" onClick={()=>setManage(true)}>Manage Achievements</button>}
         <span className={styles.counter} role="status" aria-label={totals.completed+" of "+totals.total+" matching achievements completed"}>{totals.completed} / {totals.total}</span>
       </div>
       <progress className={styles.overallProgress} aria-label="Filtered achievement completion" max={100} value={totals.percentage}/>
@@ -80,8 +87,8 @@ export function AchievementsScreen({achievements,definitions,assignments,configu
       <p>{state.q||state.status!=="all"?"Change your search or completion filter.":"There are no achievements in this category."}</p>
       {(state.q||state.status!=="all")&&<button type="button" className="bb-button" onClick={()=>update({q:"",status:"all"})}>Clear Filters</button>}
     </div>}
-    {manage&&authUser?.roles?.includes("administrator")&&<AdminModal title="Manage Achievements" wide onClose={()=>setManage(false)}><AchievementRewardManagement/></AdminModal>}
+    {!embedded&&manage&&authUser?.roles?.includes("administrator")&&<AdminModal title="Manage Achievements" wide onClose={()=>setManage(false)}><AchievementRewardManagement/></AdminModal>}
     {selected&&<AchievementDetailsDialog key={selected.achievement.id} entry={selected} achievements={achievements} showcaseIds={showcaseIds} editable={configuration==="ready"}
-      onToggle={onToggleShowcase} onReplace={onReplaceShowcase} onClose={()=>setSelectedId(null)}/>}
+      onToggle={onToggleShowcase} onReplace={onReplaceShowcase} onClose={()=>setSelectedId(null)} onNavigate={onNavigate}/>}
   </div>;
 }

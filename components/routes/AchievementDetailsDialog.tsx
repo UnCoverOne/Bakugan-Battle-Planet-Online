@@ -17,9 +17,9 @@ export function AchievementProgress({achievement:a}:{achievement:Achievement}){
     <span>{current} / {a.target}</span>
   </span>;
 }
-export function AchievementDetailsDialog({entry,achievements,showcaseIds,editable,onToggle,onReplace,onClose}:{
+export function AchievementDetailsDialog({entry,achievements,showcaseIds,editable,onToggle,onReplace,onClose,onNavigate}:{
   entry:CatalogueEntry;achievements:Achievement[];showcaseIds:string[];editable:boolean;
-  onToggle:(achievement:Achievement)=>void;onReplace:(achievementId:string,replaceId:string)=>boolean;onClose:()=>void;
+  onToggle:(achievement:Achievement)=>void;onReplace:(achievementId:string,replaceId:string)=>boolean;onClose:()=>void;onNavigate?:()=>void;
 }){
   const {achievement:a,reward,metric}=entry;
   const [replace,setReplace]=useState(false);
@@ -32,19 +32,26 @@ export function AchievementDetailsDialog({entry,achievements,showcaseIds,editabl
     const dialog=ref.current;
     if(!dialog)return;
     origin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    // A containing profile modal already owns the scroll lock.
+    const parent=dialog.parentElement?.closest("dialog[open]");
     const previous=document.body.style.overflow;
-    document.body.style.overflow="hidden";
+    if(!parent)document.body.style.overflow="hidden";
     dialog.showModal();
     return()=>{
       if(dialog.open)dialog.close();
-      document.body.style.overflow=previous;
-      requestAnimationFrame(()=>{if(origin.current?.isConnected&&!document.querySelector("dialog[open]:modal"))origin.current.focus();});
+      if(!parent)document.body.style.overflow=previous;
+      requestAnimationFrame(()=>{
+        const trigger=origin.current;
+        if(!trigger?.isConnected)return;
+        const open=Array.from(document.querySelectorAll("dialog[open]:modal"));
+        if(!open.length||open.every(item=>item.contains(trigger)))trigger.focus();
+      });
     };
   },[]);
   useEffect(()=>{heading.current?.focus();},[replace]);
   const status=a.unlocked?"Completed":a.status==="in-progress"?"In Progress":"Not Started";
   return <dialog ref={ref} className={styles.dialog} data-achievement-details aria-labelledby={titleId}
-    onCancel={event=>{event.preventDefault();if(replace)setReplace(false);else onClose();}}
+    onCancel={event=>{event.preventDefault();event.stopPropagation();if(replace)setReplace(false);else onClose();}}
     onClick={event=>{
       if(event.target!==event.currentTarget||window.matchMedia("(max-width: 850px)").matches)return;
       const r=event.currentTarget.getBoundingClientRect();
@@ -93,7 +100,7 @@ export function AchievementDetailsDialog({entry,achievements,showcaseIds,editabl
           <button type="button" className="bb-button" aria-pressed={showcased} disabled={!editable} onClick={()=>{
             if(!showcased&&showcaseIds.length>=PROFILE_SHOWCASE_LIMIT)setReplace(true);else onToggle(a);
           }}><LucideIcon name="star" size={20} fill={showcased?"currentColor":"none"}/>{showcased?"Remove from Showcase":"Showcase on Profile"}</button>
-        </div>:destination&&<Link className="bb-button bb-button--primary" href={destination.href} onClick={onClose}>{destination.label}</Link>}
+        </div>:destination&&<Link className="bb-button bb-button--primary" href={destination.href} onClick={()=>{onClose();onNavigate?.();}}>{destination.label}</Link>}
       </>}
     </div>
   </dialog>;
