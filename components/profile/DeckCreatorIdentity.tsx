@@ -35,10 +35,10 @@ export function DeckCreatorIdentity({
         return normalizePublicBrawlerProfile(result.profile);
       })
       .then((nextProfile) => {
-        if (nextProfile) setProfile(nextProfile);
+        if (!controller.signal.aborted && nextProfile) setProfile(nextProfile);
       })
       .catch((error) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
         setProfile(null);
       });
     return () => controller.abort();
@@ -48,17 +48,17 @@ export function DeckCreatorIdentity({
   const avatar = profile?.avatar ?? "";
 
   return (
-    <span className={styles.identity} data-deck-creator-identity="true">
+    <span className={styles.identity} data-deck-creator-identity="true" data-faction={profile?.faction}>
       <ProfileAvatar
         profile={{ name: resolvedDisplayName, avatar }}
         className={styles.avatar}
       />
       {normalizedUserId ? (
         <PlayerPreview userId={normalizedUserId} displayName={resolvedDisplayName}>
-          <strong className={styles.name}>{resolvedDisplayName}</strong>
+          <strong className={styles.name} title={resolvedDisplayName}>{resolvedDisplayName}</strong>
         </PlayerPreview>
       ) : (
-        <strong className={styles.name}>{resolvedDisplayName}</strong>
+        <strong className={styles.name} title={resolvedDisplayName}>{resolvedDisplayName}</strong>
       )}
     </span>
   );

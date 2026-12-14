@@ -1,30 +1,46 @@
-/* Redesign: structural rules only; visual styling intentionally removed. */
+/* Shared creator identity for gallery cards and deck details. */
 .identity {
+  --creator-ring: var(--bb-border);
   display: inline-flex;
   align-items: center;
   gap: .45rem;
   min-width: 0;
+  max-width: 100%;
   vertical-align: middle;
 }
+.identity[data-faction=Pyrus]{--creator-ring:var(--bb-pyrus)}
+.identity[data-faction=Aquos]{--creator-ring:var(--bb-aquos)}
+.identity[data-faction=Darkus]{--creator-ring:var(--bb-darkus)}
+.identity[data-faction=Haos]{--creator-ring:var(--bb-haos)}
+.identity[data-faction=Ventus]{--creator-ring:var(--bb-ventus)}
+.identity[data-faction=Aurelus]{--creator-ring:var(--bb-aurelus)}
 
 .avatar {
-  width: 2rem;
-  height: 2rem;
-  flex: 0 0 2rem;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   display: inline-grid;
   place-items: center;
-
-
-
-
   object-fit: cover;
-
-
-
-  line-height: 1;
+  border: 2px solid var(--creator-ring);
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--bb-panel-inset);
+  color: var(--bb-text);
+  font: 700 12px/1 var(--bb-font-interface);
 }
 
+/* Only the name may shrink; give its preview trigger the remaining space. */
+.identity > :last-child {
+  min-width: 0;
+  flex: 0 1 auto;
+}
 .name {
-
-
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
