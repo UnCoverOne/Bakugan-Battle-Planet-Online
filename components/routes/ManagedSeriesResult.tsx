@@ -1,4 +1,6 @@
 "use client";
+import { aiPlayerName, isTrainingBot } from "../../lib/ai-identity";
+import { AiOpponentAvatar } from "../profile/AiOpponentAvatar";
 import type {SeriesResult} from "../../lib/series-result-model";
 import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
@@ -45,8 +47,8 @@ function Progression({progression:p,seriesId,fresh}:{progression:NonNullable<Ser
   </section>;
 }
 function Participant({player}:{player:SeriesResult["participants"][number]}){
-  const contents=<><span className={styles.portrait} data-faction={player.faction}><ProfileAvatar className={styles.avatar} profile={{name:player.name??"Brawler",avatar:player.avatar??""}}/></span><strong>{player.name??"Brawler"}</strong>{player.faction&&FACTION_SYMBOLS[player.faction]&&<OriginalImage src={FACTION_SYMBOLS[player.faction]} alt={player.faction} width="20" height="20"/>}</>;
-  return player.userId?<Link className={styles.participant} href={"/brawlers/"+encodeURIComponent(player.userId)}>{contents}</Link>:<div className={styles.participant}>{contents}</div>;
+  const contents=<>{isTrainingBot(player.id)?<AiOpponentAvatar className={styles.portrait}/>:<span className={styles.portrait} data-faction={player.faction}><ProfileAvatar className={styles.avatar} profile={{name:player.name??"Brawler",avatar:player.avatar??""}}/></span>}<strong>{aiPlayerName(player)||"Brawler"}</strong>{player.faction&&FACTION_SYMBOLS[player.faction]&&<OriginalImage src={FACTION_SYMBOLS[player.faction]} alt={player.faction} width="20" height="20"/>}</>;
+  return player.userId&&!isTrainingBot(player.id)?<Link className={styles.participant} href={"/brawlers/"+encodeURIComponent(player.userId)}>{contents}</Link>:<div className={styles.participant}>{contents}</div>;
 }
 
 export function ManagedSeriesResult(){

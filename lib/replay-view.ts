@@ -1,3 +1,4 @@
+import { AI_IDENTITY, isTrainingBot } from "./ai-identity";
 import type { ReplayFrame } from "./engine/replay-types";
 
 /** Skip lobby-only setup when a viewer first opens a complete match replay. */
@@ -16,7 +17,8 @@ export function replayParticipants(frames:readonly ReplayFrame[],perspectiveId:s
   const second=players.find(player=>player.id!==first?.id);
   const completed=final?.phase==="result";
   const describe=(player:typeof first|undefined)=>({
-    name:player?.name?.trim()||"Unknown Brawler",
+    name:isTrainingBot(player?.id)?AI_IDENTITY.name:player?.name?.trim()||"Unknown Brawler",
+    ...(isTrainingBot(player?.id)?{isAI:true as const}:{}),
     score:completed&&player&&Number.isFinite(final?.series?.[player.id])?String(final!.series[player.id]):"—",
     winner:Boolean(completed&&player&&final?.winner===player.id),
   });

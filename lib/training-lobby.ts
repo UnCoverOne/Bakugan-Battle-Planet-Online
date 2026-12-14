@@ -1,3 +1,4 @@
+import { AI_IDENTITY } from "./ai-identity";
 import {
   BAKUGAN,
   CARDS,
@@ -108,7 +109,7 @@ export function createTrainingLobbyState(
   const human = tagLobbyPlayerDeck(makePlayer(playerId, playerName, normalizedDeck), normalizedDeck, false);
   const trainingAiDeck = cloneDeck(selectedAiDeck);
   const aiDeck = trainingOpponentDeck(initialRulesFormat, trainingAiDeck, DEFAULT_META);
-  const bot = tagLobbyPlayerDeck(makePlayer("training-bot", "Mira Nova • Training AI", aiDeck), aiDeck);
+  const bot = tagLobbyPlayerDeck(makePlayer("training-bot", AI_IDENTITY.name, aiDeck), aiDeck);
   bot.ready = true;
   const state = createMatch(code, structure, [human, bot]);
   const trainingState = state;

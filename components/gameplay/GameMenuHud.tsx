@@ -1,4 +1,5 @@
 "use client";
+import { AI_IDENTITY } from "../../lib/ai-identity";
 import {useConfirmation} from "../application/ConfirmationProvider";
 import {useLayoutEffect,useRef,useState} from "react";
 import {LucideIcon} from "../design-system/LucideIcon";
@@ -77,7 +78,7 @@ export function GameMenuHud({completed=false,administrator=false,undoAvailable,o
           {!completed&&<button ref={concedeButton} type="button" className={styles.row} data-danger="true" disabled={busy} onClick={()=>void action(onConcede,{confirm:true})}><LucideIcon name="flag"/>{busy?"Working…":"Concede"}</button>}
         </div>
         {(trainingAdmin||canDownload)&&<div className={styles.group} role="group" aria-label="Administration">
-          {trainingAdmin&&<button type="button" className={styles.row} disabled={busy} aria-pressed={reveal} onClick={()=>void action(async()=>{const res=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"ai-visibility",enabled:!reveal})});if(!res.ok)throw Error("Could not change AI visibility.");notifyAdministratorAiVisibilityChanged(!reveal);},{keepOpen:true})}><LucideIcon name={reveal?"eye-off":"eye"}/>{reveal?"Hide Training AI cards":"Reveal Training AI cards"}</button>}
+          {trainingAdmin&&<button type="button" className={styles.row} disabled={busy} aria-pressed={reveal} onClick={()=>void action(async()=>{const res=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"ai-visibility",enabled:!reveal})});if(!res.ok)throw Error("Could not change AI visibility.");notifyAdministratorAiVisibilityChanged(!reveal);},{keepOpen:true})}><LucideIcon name={reveal?"eye-off":"eye"}/>{reveal?`Hide ${AI_IDENTITY.name} cards`:`Reveal ${AI_IDENTITY.name} cards`}</button>}
           {canDownload&&<button type="button" className={styles.row} disabled={busy||downloadingLog} onClick={()=>void download()}><LucideIcon name="download"/>{downloadingLog?"Downloading Log…":"Download Log"}</button>}
         </div>}
       </div>

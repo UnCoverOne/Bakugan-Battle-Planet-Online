@@ -1,4 +1,5 @@
 "use client";
+import { aiPlayerName, isTrainingBot } from "../../lib/ai-identity";
 
 import {BattlefieldReducedMotion} from "../application/useReducedMotion";
 import type {PresentationObserver} from "../gameplay/animation/core/observation";
@@ -58,15 +59,18 @@ export function ReplayBattlefield({
   testInput,
   diagnostics,
 }: ReplayBattlefieldProps) {
+  // Only rename the presentation copy; reconstruction and testing inputs stay authoritative.
+  const presented= !testInput && match.players.some(p=>isTrainingBot(p.id)&&p.name!==aiPlayerName(p))
+    ? {...match,players:match.players.map(p=>isTrainingBot(p.id)?{...p,name:aiPlayerName(p)}:p)} : match;
   return (
     <BattlefieldReducedMotion.Provider value={diagnostics?.reduced??false}>
-    <GameplayAnimationProvider key={`${match.id}:snapshot:${playerId??""}:${presentationEpoch}`} match={match} playerId={playerId} mode="replay" events={testInput?.events} observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange} observe={diagnostics?.observe} cancelRequest={diagnostics?.cancelRequest} layoutWidth={diagnostics?.layoutWidth}>
+    <GameplayAnimationProvider key={`${match.id}:snapshot:${playerId??""}:${presentationEpoch}`} match={presented} playerId={playerId} mode="replay" events={testInput?.events} observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange} observe={diagnostics?.observe} cancelRequest={diagnostics?.cancelRequest} layoutWidth={diagnostics?.layoutWidth}>
     <BakuCorePresentationProvider
-      match={match}
+      match={presented}
       playerId={playerId}
       presentationMode="replay"
     >
-      <ReplayBoardContent match={match} playerId={playerId} portalRoot={portalRoot} snapshotLabel={snapshotLabel} containerLayout={containerLayout} authoredCheckpoint={authoredCheckpoint} testInput={testInput} observedAt={observedAt}/>
+      <ReplayBoardContent match={presented} playerId={playerId} portalRoot={portalRoot} snapshotLabel={snapshotLabel} containerLayout={containerLayout} authoredCheckpoint={authoredCheckpoint} testInput={testInput} observedAt={observedAt}/>
     </BakuCorePresentationProvider>
     </GameplayAnimationProvider>
     </BattlefieldReducedMotion.Provider>

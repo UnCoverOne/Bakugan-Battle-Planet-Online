@@ -1,3 +1,4 @@
+import { AI_IDENTITY } from "./ai-identity";
 import { applyDatabaseCardOverrides, listAiDecks } from "./administration-server";
 import { preferredAiDeckCandidates } from "./ai-meta-selection";
 import { getActiveRankedRuleset } from "./ranked-server";
@@ -105,7 +106,7 @@ export function projectPreparation(room:PreparationState,now=Date.now()) {
     room.members.every(m=>!rosterProblem(room.preparation.members[m.id]?.decks??[],room.mode,room.configuration,room.preparation.ruleset))&&(room.mode!=="training"||aiReady);
   return {version:room.version,configuration:room.configuration,seats,requiredDeckCount:requiredDeckCount(room.mode),
     canStart:canStart&&room.ownId===room.members[0]?.id,
-    ai:room.mode==="training"?{name:"Mira Nova",ready:aiReady,deck:ai?deckPreview(ai):null}:null,
+    ai:room.mode==="training"?{name:AI_IDENTITY.name,ready:aiReady,deck:ai?deckPreview(ai):null}:null,
     ruleset:room.configuration.format==="competitive"&&room.preparation.ruleset?{version:room.preparation.ruleset.version,deckSize:room.preparation.ruleset.deckSize,restrictions:room.preparation.ruleset.restrictions,publishedAt:room.preparation.ruleset.publishedAt}:null};
 }
 export async function prepareRecovery(database:D1Database,identity:LobbyIdentity) {
