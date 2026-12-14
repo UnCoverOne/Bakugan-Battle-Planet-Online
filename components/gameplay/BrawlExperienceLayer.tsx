@@ -13,7 +13,7 @@ export function BrawlExperienceLayer({match,playerId,presentationMode="live",por
   const {rollPresentationPending}=useBakuCorePresentation();
   if(!match)return null;
   return <>
-    <BrawlScoreboard match={match} playerId={playerId} rollPresentationPending={rollPresentationPending} presentationMode={presentationMode} authoredCheckpoint={authoredCheckpoint}/>
+    <BrawlScoreboard match={match} playerId={playerId} rollPresentationPending={rollPresentationPending} presentationMode={presentationMode} authoredCheckpoint={authoredCheckpoint} portalRoot={portalRoot}/>
     <BatchPresentation key={match.id+":"+match.gameNumber+":"+presentationMode} match={match} playerId={playerId} presentationMode={presentationMode}/>
     {(presentationMode==="live"||portalRoot)&&<TargetObservationLayer portalRoot={portalRoot}/>}
   </>;

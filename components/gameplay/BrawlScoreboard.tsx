@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useMemo,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import type {MatchState} from "../../lib/game";
 import {BAKUCORE_SYMBOLS} from "../../lib/reference";
 import {GameEffectText,GameSymbol} from "../cards/GameEffectText";
@@ -30,7 +30,7 @@ function SourceRow({row}:{row:BrawlSourceRow}){
 }
 function RollIndicator({view}:{view:BrawlCombatantView}){
   const roll=view.roll;
-  return <span className={styles.roll} data-status={roll.status} title={roll.note}>
+  return <span className={styles.roll} data-status={roll.status}>
     {roll.status==="closed"?<LucideIcon name="x" size={14}/>:roll.status==="pending"?<LucideIcon name="clock" size={14}/>:roll.coreCount===0?<LucideIcon name="check" size={14}/>:roll.coreTypes.length?roll.coreTypes.map((type,index)=><Symbol key={index} token={BAKUCORE_SYMBOLS[type].token}/>):roll.coreCount===2?<Symbol token="[DoubleCore]"/>:<LucideIcon name="hexagon" size={14}/>}
     <span>{roll.label}</span>{roll.reroll&&<Symbol token="[Reroll]"/>}
   </span>;
@@ -54,24 +54,43 @@ function Combatant({view,owner,compact,selected,onSelect,deciding,standing,disab
     {view.keywords.length>0&&<div className={styles.keywords}>{view.keywords.map(k=><span key={k.name}><Symbol token={"["+k.name+"]"}/>{k.amount??null}</span>)}</div>}
   </article>;
 }
-export function BrawlScoreboard({match,playerId,rollPresentationPending,presentationMode="live",authoredCheckpoint=false}:{match:MatchState;playerId?:string;rollPresentationPending:boolean;presentationMode?:"live"|"replay";authoredCheckpoint?:boolean}){
+function StandingIndicator({standing,local,opponent,label,announce=true}:{standing:BrawlStanding;local:BrawlCombatantView;opponent:BrawlCombatantView;label:string;announce?:boolean}){
+  return <span className={styles.standing} data-owner={standing.playerId===local.playerId?"player":standing.playerId===opponent.playerId?"opponent":"neutral"} role={announce?"status":undefined} aria-label={label}>
+        {standing.kind==="victor"?<Symbol token="[Victor]"/>:standing.kind==="unknown"?<span>—</span>:standing.kind==="tie"?<span>=</span>:<LucideIcon name={standing.playerId===local.playerId?"chevron-down":"chevron-up"} size={announce?20:14}/>}
+        {standing.kind==="ahead"&&<strong>{standing.difference?.toLocaleString()}</strong>}
+        {standing.kind==="automatic"&&<LucideIcon name="check" size={announce?16:12}/>}
+      </span>;
+}
+function MinimalCombatant({view,owner,standing,deciding}:{view:BrawlCombatantView;owner:"player"|"opponent";standing:BrawlStanding;deciding:"power"|"damage"}){
+  return <span className={styles.minimalCombatant} data-owner={owner} data-leading={standing.playerId===view.playerId}>
+    {(["power","damage"] as const).map(stat=><span key={stat} className={styles.minimalStat} data-deciding={deciding===stat}>
+      <Symbol token={statTokens[stat]}/><strong data-brawl-stat={stat}>{view.statsAvailable?view[stat].toLocaleString():"—"}</strong>
+    </span>)}
+  </span>;
+}
+export function BrawlScoreboard({match,playerId,rollPresentationPending,presentationMode="live",authoredCheckpoint=false,portalRoot}:{match:MatchState;playerId?:string;rollPresentationPending:boolean;presentationMode?:"live"|"replay";authoredCheckpoint?:boolean;portalRoot?:HTMLElement|null}){
   const views=useMemo(()=>brawlCombatants(match,playerId,authoredCheckpoint),[match,playerId,authoredCheckpoint]);
-  const [compact,setCompact]=useState(false),[selected,setSelected]=useState<string|null>(null);
-  const root=useRef<HTMLDivElement>(null),detailClose=useRef<HTMLButtonElement>(null);
+  const [narrow,setNarrow]=useState(false),[collapsedPreference,setCollapsedPreference]=useState<boolean|null>(null),[selected,setSelected]=useState<string|null>(null);
+  const root=useRef<HTMLDivElement>(null),detailClose=useRef<HTMLButtonElement>(null),toggleRef=useRef<HTMLButtonElement>(null),restoreToggleFocus=useRef(false);
   const returnFocus=useRef<HTMLElement|null>(null);
   const active=!rollPresentationPending&&views.length===2;
   const scope=match.id+":"+match.gameNumber+":"+match.turn+":"+views.map(v=>v.bakuganId).join("|");
   const targetSession=useBoardChoiceHud();
   const targeting=presentationMode==="live"&&Boolean(match.pendingReroll||targetSession?.matchId===match.id||match.pendingChoice?.schema.fields.some(f=>f.chooserId===(playerId??match.players[0]?.id)&&f.kind==="core"));
-  useEffect(()=>{
-    const viewport=document.querySelector<HTMLElement>("[data-persistent-gameplay-hud]");
-    const update=()=>setCompact((viewport?.clientWidth||innerWidth)<=760||(viewport?.clientHeight||innerHeight)<=500);
+  const minimized=targeting||(collapsedPreference??narrow);
+  const minimal=minimized&&narrow;
+  useLayoutEffect(()=>{
+    const scopeRoot=portalRoot??root.current?.closest("[data-testing-workspace]")??document;
+    const viewport=scopeRoot.querySelector<HTMLElement>("[data-persistent-gameplay-hud]")??portalRoot;
+    const update=()=>setNarrow((viewport?.clientWidth||innerWidth)<=760||(viewport?.clientHeight||innerHeight)<=500);
     const observer=new ResizeObserver(update);
     if(viewport)observer.observe(viewport);
     update();window.addEventListener("resize",update);
-    return()=>{observer.disconnect();window.removeEventListener("resize",update);};
-  },[]);
-  useEffect(()=>{setSelected(null);},[scope,active,targeting,compact]);
+    window.addEventListener("gameplay-viewport-moved",update);
+    return()=>{observer.disconnect();window.removeEventListener("resize",update);window.removeEventListener("gameplay-viewport-moved",update);};
+  },[active,portalRoot]);
+  useEffect(()=>{setSelected(null);},[scope,active,targeting,minimized]);
+  useLayoutEffect(()=>{if(restoreToggleFocus.current){restoreToggleFocus.current=false;toggleRef.current?.focus();}},[minimized,minimal]);
   const selectedView=active&&!targeting?views.find(v=>v.bakuganId===selected):undefined;
   const closeDetails=()=>{setSelected(null);requestAnimationFrame(()=>{if(returnFocus.current?.isConnected)returnFocus.current.focus();});};
   useEffect(()=>{
@@ -85,7 +104,9 @@ export function BrawlScoreboard({match,playerId,rollPresentationPending,presenta
   },[selectedView]);
   if(!active)return null;
   const [local,opponent]=views,standing=brawlStanding(match,views),deciding=brawlVictorStat(match);
-  const minimized=compact||targeting;
+  const standingLabel=standing.kind==="unknown"?"Statistics unavailable":standing.kind==="tie"?"Tied":standing.kind==="victor"?"Victor: "+views.find(v=>v.playerId===standing.playerId)?.bakuganName:standing.kind==="automatic"?"Only one Bakugan opened":`Lead: ${standing.difference} ${deciding==="power"?"B-Power":"Damage Rating"}`;
+  const describe=(view:BrawlCombatantView,owner:string)=>owner+", "+view.bakuganName+": "+(view.statsAvailable?view.power.toLocaleString()+" B-Power, "+view.damage.toLocaleString()+" Damage Rating":"Not participating");
+
   const select=(view:BrawlCombatantView)=>{
     if(targeting)return;
     if(selected===view.bakuganId){closeDetails();return;}
@@ -93,20 +114,20 @@ export function BrawlScoreboard({match,playerId,rollPresentationPending,presenta
     setSelected(view.bakuganId);
     requestAnimationFrame(()=>detailClose.current?.focus());
   };
-  return <div ref={root} className={styles.dock} data-brawl-scoreboard="true" data-compact={minimized} data-targeting={targeting}>
+  return <div ref={root} className={styles.dock} data-brawl-scoreboard="true" data-compact={minimized} data-minimal={minimal} data-narrow={narrow} data-targeting={targeting}>
     {selectedView&&<aside id="brawl-breakdown" className={styles.breakdown} aria-label={selectedView.bakuganName+" effects and modifiers"}>
       <header className={styles.header}><CardToken card={selectedView.card} className={styles.detailPortrait}/><strong>{selectedView.bakuganName}</strong><button ref={detailClose} type="button" className={styles.iconButton} aria-label="Close Brawl breakdown" onClick={closeDetails}><LucideIcon name="x"/></button></header>
-      <div className={styles.ledger}><div className={styles.rollDetail}><RollIndicator view={selectedView}/><small>{selectedView.roll.note}</small></div><ul>{selectedView.sources.map(row=><SourceRow key={row.source.kind+":"+row.source.id} row={row}/>)}</ul></div>
+      <div className={styles.ledger}><div className={styles.rollDetail}><RollIndicator view={selectedView}/></div><ul>{selectedView.sources.map(row=><SourceRow key={row.source.kind+":"+row.source.id} row={row}/>)}</ul></div>
     </aside>}
-    <aside className={styles.scoreboard} aria-label="Brawl Preview">
-      <header className={styles.header}><LucideIcon name="swords" size={18}/>{!minimized&&<strong>Brawl</strong>}<button type="button" className={styles.iconButton} aria-label={minimized?"Expand Brawl Preview":"Collapse Brawl Preview"} aria-expanded={!minimized} disabled={targeting} onClick={()=>{setCompact(c=>!c);setSelected(null);}}><LucideIcon name={minimized?"chevron-left":"chevron-right"}/></button></header>
+    {minimal?<aside className={styles.minimalFrame} aria-label="Brawl Preview"><button ref={toggleRef} type="button" className={styles.minimalScoreboard} aria-expanded={false} aria-label={"Expand Brawl Preview. "+describe(opponent,"Opponent")+". "+standingLabel+". "+describe(local,"You")} disabled={targeting} onClick={()=>{restoreToggleFocus.current=document.activeElement===toggleRef.current;setCollapsedPreference(false);setSelected(null);}}>
+      <MinimalCombatant view={opponent} owner="opponent" standing={standing} deciding={deciding}/>
+      <span className={styles.minimalMiddle}><StandingIndicator standing={standing} local={local} opponent={opponent} label={standingLabel} announce={false}/><LucideIcon name="chevron-left" size={14}/></span>
+      <MinimalCombatant view={local} owner="player" standing={standing} deciding={deciding}/>
+    </button></aside>:<aside className={styles.scoreboard} aria-label="Brawl Preview">
+      <header className={styles.header}><LucideIcon name="swords" size={18}/>{!minimized&&<strong>Brawl</strong>}<button ref={toggleRef} type="button" className={styles.iconButton} aria-label={minimized?"Expand Brawl Preview":"Collapse Brawl Preview"} aria-expanded={!minimized} disabled={targeting} onClick={()=>{restoreToggleFocus.current=document.activeElement===toggleRef.current;setCollapsedPreference(!minimized);setSelected(null);}}><LucideIcon name={minimized?"chevron-left":"chevron-right"}/></button></header>
       <Combatant view={opponent} owner="opponent" compact={minimized} selected={selected===opponent.bakuganId} onSelect={()=>select(opponent)} deciding={deciding} standing={standing} disabled={targeting}/>
-      <div className={styles.standing} data-owner={standing.playerId===local.playerId?"player":standing.playerId===opponent.playerId?"opponent":"neutral"} role="status" aria-label={standing.kind==="unknown"?"Statistics unavailable":standing.kind==="tie"?"Tied":standing.kind==="victor"?"Victor: "+views.find(v=>v.playerId===standing.playerId)?.bakuganName:standing.kind==="automatic"?"Only one Bakugan opened":`Lead: ${standing.difference} ${deciding==="power"?"B-Power":"Damage Rating"}`}>
-        {standing.kind==="victor"?<Symbol token="[Victor]"/>:standing.kind==="unknown"?<span>—</span>:standing.kind==="tie"?<span>=</span>:<LucideIcon name={standing.playerId===local.playerId?"chevron-down":"chevron-up"} size={20}/>}
-        {standing.kind==="ahead"&&<strong>{standing.difference?.toLocaleString()}</strong>}
-        {standing.kind==="automatic"&&<LucideIcon name="check" size={16}/>}
-      </div>
+      <StandingIndicator standing={standing} local={local} opponent={opponent} label={standingLabel}/>
       <Combatant view={local} owner="player" compact={minimized} selected={selected===local.bakuganId} onSelect={()=>select(local)} deciding={deciding} standing={standing} disabled={targeting}/>
-    </aside>
+    </aside>}
   </div>;
 }

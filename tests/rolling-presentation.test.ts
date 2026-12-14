@@ -81,3 +81,33 @@ test("all faction/ownership tokens exist and result markup uses shared assets wi
   assert.match(layer,/rollSnapshot/);
   assert.match(provider,/dispatchPresentation\(runtime,rollDefinition/);
 });
+
+import {rollResultLayout} from "../components/gameplay/rollResultLayout";
+test("roll panels respect hand bounds and use a nonoverlapping HUD-safe fallback",()=>{
+ const panels=[{owner:"player" as const,height:64},{owner:"opponent" as const,height:72}];
+ const regular=rollResultLayout(100,660,180,580,panels);
+ assert.deepEqual(regular.positions,{opponent:180,player:516});
+ assert.equal(regular.stacked,false);
+ const short=rollResultLayout(100,300,190,215,panels);
+ assert.equal(short.stacked,true);
+ assert.equal(short.scale,1);
+ assert.ok(short.positions.opponent!>=100);
+ assert.ok(short.positions.player!>=short.positions.opponent!+72+8);
+ assert.ok(short.positions.player!+64<=300);
+ const tiny=rollResultLayout(100,180,110,170,panels);
+ assert.ok(tiny.scale<1&&tiny.scale>0);
+ assert.ok(tiny.positions.player!+64*tiny.scale<=180+1e-8);
+ const reroll=rollResultLayout(100,660,180,580,[panels[0]]);
+ assert.equal(reroll.positions.player,516);
+});
+test("roll results use a foreground portal, measured hand and HUD bounds, and no skip control",()=>{
+ const panel=readFileSync(new URL("../components/gameplay/RollResultLayer.tsx",import.meta.url),"utf8");
+ const layer=readFileSync(new URL("../components/gameplay/BakuCoreLayer.tsx",import.meta.url),"utf8");
+ const css=readFileSync(new URL("../components/gameplay/RollResultLayer.module.css",import.meta.url),"utf8");
+ assert.match(panel,/data-hand-card-surface/);
+ assert.match(panel,/data-hud-region="context"/);
+ assert.match(panel,/rollResultLayout\(/);
+ assert.doesNotMatch(panel,/onSkip|Skip animation|<button/);
+ assert.match(layer,/readOnly&&portalRoot\?portalRoot:document.body/);
+ assert.match(css,/\.overlay\{position:fixed;inset:0;z-index:10050;pointer-events:none/);
+});

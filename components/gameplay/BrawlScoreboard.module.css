@@ -70,7 +70,6 @@
 
 .rollDetail{display:grid;gap:4px;padding:8px 10px;border-bottom:1px solid var(--bb-border);color:var(--bb-muted);font:12px/1.35 var(--bb-font-content);overflow-wrap:anywhere}
 .rollDetail .roll{font-weight:600}
-.rollDetail small{font-size:11px}
 .coreSource .symbol{width:26px;height:26px}
 .identity:disabled{cursor:default}
 
@@ -80,3 +79,20 @@
   right:calc(var(--game-right) + 6px);
   bottom:calc(var(--game-bottom) + var(--hud-bottom-space) + 6px);
 }
+
+/* Narrow collapsed presentation: one readable, accessible expansion target,
+   no header, roll/keyword rows or artwork. The binary preference is shared. */
+.minimalScoreboard{display:grid;grid-template-rows:minmax(28px,auto) minmax(24px,auto) minmax(28px,auto);width:max-content;min-width:112px;max-width:min(160px,100%);box-sizing:border-box;flex:none;pointer-events:auto;background:var(--bb-nav);border:1px solid var(--bb-border);border-radius:0;color:var(--bb-text);padding:0;text-align:left;cursor:pointer;font-family:var(--bb-font-interface);font-variant-numeric:tabular-nums}
+.minimalFrame{flex:none;min-width:0;max-width:100%;pointer-events:none}
+.minimalScoreboard:disabled{cursor:default;opacity:1}
+.minimalCombatant{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;padding:3px 4px 3px 5px;border-left:3px solid var(--owner-color);--owner-color:var(--bb-link)}
+.minimalCombatant[data-owner=opponent]{--owner-color:var(--bb-pyrus-border)}
+.minimalStat{display:flex;align-items:center;gap:3px;min-width:0}
+.minimalStat+.minimalStat{border-left:1px solid var(--bb-border);padding-left:4px}
+.minimalStat strong{font:700 14px/1.1 var(--bb-font-interface);overflow-wrap:anywhere}
+.minimalScoreboard .symbol{width:14px;height:14px}
+.minimalCombatant[data-leading=true] .minimalStat[data-deciding=true]{color:var(--owner-color)}
+.minimalMiddle{display:flex;align-items:center;background:var(--bb-panel);border-block:1px solid var(--bb-border);padding-right:4px;gap:2px}
+.minimalMiddle .standing{flex:1;min-height:22px;border:0;background:transparent;font-size:13px}
+.dock[data-narrow=true] .breakdown{position:absolute;right:0;width:min(390px,calc(var(--game-width,100vw) - 12px));max-height:100%;z-index:2}
+.dock[data-narrow=true] .scoreboard{max-width:calc(var(--game-width,100vw) - 12px)}

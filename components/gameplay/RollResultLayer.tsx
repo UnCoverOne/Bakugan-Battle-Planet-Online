@@ -1,5 +1,5 @@
 "use client";
-import type {CSSProperties} from "react";
+import {useLayoutEffect,useRef,type CSSProperties} from "react";
 import type {MatchState} from "../../lib/game";
 import {CardToken} from "../cards/CardToken";
 import {GameSymbol} from "../cards/GameEffectText";
@@ -9,13 +9,54 @@ import type {RollPresentationPhase} from "./bakuCorePresentationState";
 import {useRollVisualElapsed} from "./BakuCorePresentation";
 import {unitProgress} from "./animation/primitives/elementMotion";
 import styles from "./RollResultLayer.module.css";
+import {rollResultLayout} from "./rollResultLayout";
 
 /** Non-modal territory annotations following the shared presentation timeline. */
-export function RollResultLayer({match,playerId,phase,onSkip,reducedMotion=false}:{match:MatchState;playerId?:string;phase:RollPresentationPhase;onSkip:()=>void;reducedMotion?:boolean}){
-  const elapsed=useRollVisualElapsed();
-  if(phase==="settled")return null;
+export function RollResultLayer({match,playerId,phase,board,scope,reducedMotion=false}:{match:MatchState;playerId?:string;phase:RollPresentationPhase;board:HTMLElement;scope:HTMLElement|Document;reducedMotion?:boolean}){
+  const elapsed=useRollVisualElapsed(),root=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const overlay=root.current;if(!overlay||phase!=="results")return;
+    const panels=Array.from(overlay.querySelectorAll<HTMLElement>("[data-owner]"));
+    const measure=()=>{
+      const b=board.getBoundingClientRect(),o=overlay.getBoundingClientRect();
+      if(!b.width||!b.height||!o.width||!o.height)return;
+      const sx=overlay.clientWidth/o.width,sy=overlay.clientHeight/o.height;
+      const left=Math.max(b.left,o.left,0),right=Math.min(b.right,o.right,innerWidth);
+      if(right<=left)return;
+      const center=(left+right)/2;
+      overlay.style.setProperty("--roll-center",((center-o.left)*sx)+"px");
+      overlay.style.setProperty("--roll-available-width",((right-left)*sx)+"px");
+      overlay.style.setProperty("--roll-cqw",((right-left)*sx/100)+"px");
+      overlay.dataset.compact=String(right-left<=760);
+      overlay.dataset.short=String(b.height<=500&&b.width>b.height);
+      const half=Math.max(0,...panels.map(p=>p.offsetWidth/sx/2));
+      const rects=(selector:string)=>Array.from(scope.querySelectorAll<HTMLElement>(selector)).filter(e=>getComputedStyle(e).visibility!=="hidden").map(e=>e.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0&&r.left<center+half&&r.right>center-half);
+      const upper=rects('[data-hud-region="opponent"],[data-hud-region="progression"]');
+      const lower=rects('[data-hud-region="player"],[data-hud-region="action"],[data-hud-region="context"]');
+      const safeTop=Math.max(b.top,o.top,0,...upper.map(r=>r.bottom))+8;
+      const safeBottom=Math.min(b.bottom,o.bottom,innerHeight,...lower.map(r=>r.top))-8;
+      const upperCards=rects('[data-zone-kind="hand"][data-zone-owner="opponent"] [data-hand-card-surface]');
+      const lowerCards=rects('[data-zone-kind="hand"][data-zone-owner="player"] [data-hand-card-surface]');
+      const handTop=Math.max(safeTop,...upperCards.map(r=>r.bottom+8));
+      const handBottom=Math.min(safeBottom,...lowerCards.map(r=>r.top-8));
+      const fit=rollResultLayout(safeTop,Math.max(safeTop+1,safeBottom),handTop,handBottom,panels.map(p=>({owner:p.dataset.owner as "opponent"|"player",height:p.offsetHeight/sy})),18);
+      overlay.dataset.stacked=String(fit.stacked);
+      for(const p of panels){
+        const y=fit.positions[p.dataset.owner as "opponent"|"player"];
+        if(y!==undefined)p.style.top=((y-o.top)*sy)+"px";
+        p.style.setProperty("--roll-result-scale",String(fit.scale));
+      }
+      overlay.dataset.positioned="true";
+    };
+    // Hand lifts, HUD wrapping and viewport movement can change during the
+    // short results phase. Measure their live client bounds, not fixed offsets.
+    let frame=0;const tick=()=>{measure();frame=requestAnimationFrame(tick);};
+    measure();frame=requestAnimationFrame(tick);
+    return()=>cancelAnimationFrame(frame);
+  },[board,scope,phase,match,playerId]);
+  if(phase!=="results")return null;
   const views=rollPresentationViews(match,playerId);
-  return <div className={styles.overlay} data-roll-presentation={phase} data-reduced-motion={reducedMotion}>
+  return <div ref={root} className={styles.overlay} data-roll-presentation={phase} data-reduced-motion={reducedMotion}>
     {phase==="results"&&views.map(view=><article key={view.outcome.playerId} className={styles.panel} data-owner={view.owner}
       style={{"--roll-accent":view.colors.at(-1),"--roll-accent-start":view.colors[0],"--roll-panel-progress":reducedMotion?1:unitProgress(elapsed,160)} as CSSProperties}
       role="status" aria-label={[view.owner==="player"?"You":"Opponent",view.name,view.headline,view.secondary,view.contested?"Contested Core lost":null,view.secondaryYielded?"Second Core lost":null,...view.cores.map(p=>p.core.name)].filter(Boolean).join(", ")}>
@@ -32,6 +73,5 @@ export function RollResultLayer({match,playerId,phase,onSkip,reducedMotion=false
       </div>
       {view.cores.length>0&&<div className={styles.cores}>{view.cores.map((p,i)=><BakuCoreArt key={p.cell} core={p.core} className={styles.core} title={p.core.name} style={{"--roll-core-progress":reducedMotion?1:unitProgress(elapsed-i*100,160)} as CSSProperties} draggable={false}/>)}</div>}
     </article>)}
-    <button type="button" className={styles.skip} onClick={onSkip}>Skip animation</button>
   </div>;
 }

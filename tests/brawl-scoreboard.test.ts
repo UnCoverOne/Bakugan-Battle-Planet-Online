@@ -30,3 +30,17 @@ test("printed aliases resolve to shared game and Core symbols",()=>{
   assert.equal(gameSymbolForToken("[SD]")?.asset,"/assets/core-backs/shield.png");
   assert.equal(gameSymbolForToken("[unknown]"),undefined);
 });
+
+test("collapsed preview uses minimal stats only on narrow or short surfaces and retains manual preference",()=>{
+ const view=read("components/gameplay/BrawlScoreboard.tsx"),css=read("components/gameplay/BrawlScoreboard.module.css");
+ assert.match(view,/const minimized=targeting\|\|\(collapsedPreference\?\?narrow\)/);
+ assert.match(view,/const minimal=minimized&&narrow/);
+ assert.match(view,/setCollapsedPreference\(!minimized\)/);
+ assert.match(view,/minimal\?<aside className=\{styles.minimalFrame\}/);
+ assert.match(view,/aria-label="Brawl Preview"/);
+ assert.match(view,/restoreToggleFocus/);
+ assert.match(view,/\["power","damage"\] as const/);
+ assert.match(view,/aria-expanded=\{false\}/);
+ assert.match(css,/\.minimalScoreboard\{[^}]*min-width:112px/);
+ assert.doesNotMatch(view,/selectedView\.roll\.note|title=\{roll\.note\}/);
+});
