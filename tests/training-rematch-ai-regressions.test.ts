@@ -97,12 +97,12 @@ test("the current Training lobby path starts a reconstructable replay when gamep
   assert.equal(replayStateHash(playback.frames.at(-1)!.state), archive.finalStateHash);
 });
 
-test("Match Creation clears completed-session state before opening another lobby and loads AI selection from the server", async () => {
+test("Match Creation clears completed-session state before opening another lobby and loads AI selection through the local-capable configuration resolver", async () => {
   const creation = await readFile(new URL("../components/routes/MatchCreationScreen.tsx", import.meta.url), "utf8");
   assert.match(creation, /resetPreviousSession/);
   assert.match(creation, /primeMatchStore\(\{ route: "play", match: null, online: false/);
   assert.match(creation, /setMatch\(null\)/);
-  assert.match(creation, /fetch\("\/api\/ai-decks", \{ cache: "no-store" \}\)/);
+  assert.match(creation, /await loadTrainingConfiguration\(\)/);
   assert.match(creation, /createTrainingLobbyState\(code, structure, playerId, profile\.name, launchDeck, result\.deck, availableAiDecks\)/);
   assert.doesNotMatch(creation, /matchError/);
 });

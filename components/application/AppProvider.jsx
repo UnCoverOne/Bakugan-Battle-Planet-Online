@@ -41,7 +41,6 @@ import { selectJoinSeatPlayerId } from "../../lib/room-join-session";
 import { readJsonResponse } from "../../lib/json-response";
 import { completedMatchKey, hasRecordableMatchDetails, isCompletedSeriesResult, isFreshCompletedMatchResult } from "../../lib/match-result-navigation";
 import { MATCH_SESSION_REPLACED_EVENT, MATCH_UPDATE_EVENT } from "../../lib/match-state-events";
-import { requireTrainingAiDeckSelection } from "../../lib/training-ai-deck-selection";
 import {
   identityStoredValue,
   normalizeStoredBoolean,
@@ -1392,7 +1391,54 @@ export function AppProvider({ children }) {
     return result.state;
   }, [format, match, matchCapability, matchControllerId, playerId, setMatch, setMatchCapability, setMatchControllerId, setPlayerId]);
   const selection = useCallback((deck, rulesFormat = "standard", seatPlayerId = playerId) => ({ playerId: seatPlayerId, name: profile.name, cosmetics: { avatar: profile.avatar }, deck: { id: deck.id, name: deck.name, bakuganIds: [...deck.bakuganIds], coreIds: [...deck.coreIds], cardIds: [...deck.cardIds], format: rulesFormat, factions: [...(deck.factions ?? [])], leadCardId: deck.leadCardId } }), [playerId, profile.avatar, profile.name]);
-  const startSolo = useCallback(async () => { if (!selectedDeck) { router.push("/decks"); return { ok: false, error: "Select a deck before starting a match." }; } setMatchError(""); try { const [data, engine, replayJournal, localDispatcher] = await Promise.all([import("../../lib/data"), import("../../lib/engine"), import("../../lib/replay-journal"), import("../../lib/engine/local-command-dispatcher")]); if (!data.deckIsLegal(selectedDeck)) throw new Error("Select a legal deck first."); const overridesResponse = await fetch("/api/card-overrides", { cache: "no-store" }); const overridesResult = await readJsonResponse(overridesResponse, "Bakugan configuration is unavailable."); if (!overridesResponse.ok || !Array.isArray(overridesResult.overrides) || !Array.isArray(overridesResult.rollingOverrides)) throw new Error("Bakugan configuration is unavailable."); data.applyCardOverrides(overridesResult.overrides); data.applyBakuganRollingOverrides(overridesResult.rollingOverrides); invalidateResponse("card-overrides"); appliedOverrideSignature = JSON.stringify([overridesResult.overrides, overridesResult.rollingOverrides]); const response = await fetch("/api/ai-decks", { cache: "no-store" }); const result = await readJsonResponse(response, "Training AI deck selection returned an invalid response."); if (!response.ok) throw new Error(result.error ?? "No enabled legal Training AI deck is available."); const aiSelection = requireTrainingAiDeckSelection(result, data.deckIsLegal); const code = crypto.randomUUID().replaceAll("-", "").slice(0, 6).toUpperCase(); const issuedAt = Date.now(); const players = [data.makePlayer(playerId, profile.name, selectedDeck), data.makePlayer("training-bot", "Mira Nova • Training AI", aiSelection.deck)]; let state = engine.initializeMatch(code, format, players, { commandId: `training-create-${crypto.randomUUID()}`, actorId: playerId, issuedAt, randomSeed: crypto.randomUUID(), requestHash: `training-create:${code}` }).state; state = structuredClone(state); state.trainingAiDeck = { resourceId: aiSelection.resourceId, configurationRevision: aiSelection.configurationRevision }; replayJournal.initializeLocalReplayJournal(state, authUser?.id ?? playerId); for (const actorId of [playerId, "training-bot"]) { state = localDispatcher.dispatchLocalGameCommand(state, actorId, { type: "SET_READY" }, authUser?.id ?? playerId); } setOnline(false); setMatch(state); router.push("/play/match"); return { ok: true }; } catch (error) { const message = error instanceof Error ? error.message : "Training match could not be started."; setMatchError(message); return { ok: false, error: message }; } }, [authUser?.id, format, playerId, profile.name, router, selectedDeck, setMatch, setOnline]);
+  const loadTrainingConfiguration = useCallback(async () => {
+    const [data, { resolveTrainingConfiguration }] = await Promise.all([
+      import("../../lib/data"), import("../../lib/training-configuration"),
+    ]);
+    const configuration = await resolveTrainingConfiguration({
+      applyCatalogue: ({ overrides, rollingOverrides }) => {
+        const signature = JSON.stringify([overrides, rollingOverrides]);
+        data.applyCardOverrides(overrides);
+        data.applyBakuganRollingOverrides(rollingOverrides);
+        if (signature !== appliedOverrideSignature) {
+          appliedOverrideSignature = signature;
+          setCatalogueRevision((value) => value + 1);
+        }
+      },
+    });
+    invalidateResponse("card-overrides");
+    if (configuration.source !== "live") notify("Cloud services unavailable. Training is using locally available game data.");
+    return configuration;
+  }, [notify]);
+  const startSolo = useCallback(async () => {
+    if (!selectedDeck) { router.push("/decks"); return { ok: false, error: "Select a deck before starting a match." }; }
+    setMatchError("");
+    try {
+      const [data, engine, replayJournal, localDispatcher] = await Promise.all([
+        import("../../lib/data"), import("../../lib/engine"), import("../../lib/replay-journal"), import("../../lib/engine/local-command-dispatcher"),
+      ]);
+      const aiSelection = await loadTrainingConfiguration();
+      if (!data.deckIsLegal(selectedDeck)) throw new Error("Select a legal deck first.");
+      const code = crypto.randomUUID().replaceAll("-", "").slice(0, 6).toUpperCase();
+      const issuedAt = Date.now();
+      const players = [data.makePlayer(playerId, profile.name, selectedDeck), data.makePlayer("training-bot", "Mira Nova • Training AI", aiSelection.deck)];
+      let state = engine.initializeMatch(code, format, players, { commandId: `training-create-${crypto.randomUUID()}`, actorId: playerId, issuedAt, randomSeed: crypto.randomUUID(), requestHash: `training-create:${code}` }).state;
+      state = structuredClone(state);
+      state.trainingAiDeck = { resourceId: aiSelection.resourceId, configurationRevision: aiSelection.configurationRevision };
+      replayJournal.initializeLocalReplayJournal(state, authUser?.id ?? playerId);
+      for (const actorId of [playerId, "training-bot"]) {
+        state = localDispatcher.dispatchLocalGameCommand(state, actorId, { type: "SET_READY" }, authUser?.id ?? playerId);
+      }
+      setOnline(false);
+      setMatch(state);
+      router.push("/play/match");
+      return { ok: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Training match could not be started.";
+      setMatchError(message);
+      return { ok: false, error: message };
+    }
+  }, [authUser?.id, format, loadTrainingConfiguration, playerId, profile.name, router, selectedDeck, setMatch, setOnline]);
   const createOnline = useCallback(async (options = {}) => { const activeDeck = options.decks?.[0] ?? selectedDeck; if (!activeDeck) { router.push("/decks"); return { ok: false, error: "Select a deck before creating a room." }; } try { clearBrowserMatchCredentials(); setMatchCapability(""); setMatchControllerId(""); const rankedSelections = options.mode === "ranked" ? options.decks.map((deck) => selection(deck, "competitive")) : undefined; const state = await api("create", options.mode === "ranked" ? { lobbyMode: "ranked" } : undefined, undefined, selection(activeDeck), rankedSelections); setOnline(true); setMatch(state); router.push("/play/lobby"); return { ok: true }; } catch (error) { const message = error instanceof Error ? error.message : "The private room could not be created."; setMatchError(message); return { ok: false, error: message }; } }, [api, router, selectedDeck, selection, setMatch, setMatchCapability, setMatchControllerId, setOnline]);
   const joinOnline = useCallback(async (options = {}) => {
     const activeDeck = options.decks?.[0] ?? selectedDeck;
@@ -1530,7 +1576,7 @@ export function AppProvider({ children }) {
     }
   }, [authUser, loadCloud]);
 
-  const value = useMemo(() => ({ ready, route, profile, setProfile, decks, setDecks, history, setHistory, lifetimeStats, setLifetimeStats, settings, setSettings, collection, setCollection, selectedDeckId, setSelectedDeckId, selectedDeck, builderDeck, setBuilderDeck, deckQuery, setDeckQuery, compendiumQuery, setCompendiumQuery, compendiumTab, setCompendiumTab, format, setFormat, matchMode, setMatchMode, joinCode, setJoinCode, match, setMatch, online, setOnline, replay, setReplay, replayIndex, setReplayIndex, playerId, matchCapability, matchControllerId, matchError, toast, notify, authUser, authChecking, accountDataReady, authBusy, authError, syncStatus, storageHealth, guestData, accountPrompt, promptAccount, dismissAccountPrompt, accountAccessMode, requestAccountAccess, closeAccountAccess, authenticate, continueAsGuest, signOutAccount, saveAccountProfile, changePassword, deleteAccount, syncNow, retryCloudLoad, accountMatchSessions, accountMatchSessionsLoading, accountMatchSessionsError, refreshAccountMatchSessions, resumeAccountMatch, resumingMatchCode, resumeCurrentMatch, resumingCurrentMatch, startSolo, createOnline, joinOnline, readyMatch, nextSeriesGame, leaveMatch, catalogueRevision }), [accountAccessMode, accountDataReady, accountMatchSessions, accountMatchSessionsError, accountMatchSessionsLoading, accountPrompt, authBusy, authChecking, authError, authUser, authenticate, builderDeck, catalogueRevision, changePassword, collection, compendiumQuery, closeAccountAccess, compendiumTab, continueAsGuest, createOnline, dismissAccountPrompt, deckQuery, decks, deleteAccount, format, history, joinCode, guestData, joinOnline, leaveMatch, lifetimeStats, match, matchControllerId, matchError, matchMode, nextSeriesGame, notify, online, promptAccount, playerId, matchCapability, refreshAccountMatchSessions, requestAccountAccess, profile, ready, readyMatch, replay, replayIndex, resumeAccountMatch, resumeCurrentMatch, resumingCurrentMatch, resumingMatchCode, retryCloudLoad, route, saveAccountProfile, selectedDeck, selectedDeckId, setBuilderDeck, setCollection, setCompendiumQuery, setCompendiumTab, setDeckQuery, setDecks, setFormat, setHistory, setJoinCode, setMatch, setMatchMode, setOnline, setProfile, setReplay, setReplayIndex, setSelectedDeckId, setSettings, settings, signOutAccount, startSolo, storageHealth, syncNow, syncStatus, toast]);
+  const value = useMemo(() => ({ ready, route, profile, setProfile, decks, setDecks, history, setHistory, lifetimeStats, setLifetimeStats, settings, setSettings, collection, setCollection, selectedDeckId, setSelectedDeckId, selectedDeck, builderDeck, setBuilderDeck, deckQuery, setDeckQuery, compendiumQuery, setCompendiumQuery, compendiumTab, setCompendiumTab, format, setFormat, matchMode, setMatchMode, joinCode, setJoinCode, match, setMatch, online, setOnline, replay, setReplay, replayIndex, setReplayIndex, playerId, matchCapability, matchControllerId, matchError, toast, notify, authUser, authChecking, accountDataReady, authBusy, authError, syncStatus, storageHealth, guestData, accountPrompt, promptAccount, dismissAccountPrompt, accountAccessMode, requestAccountAccess, closeAccountAccess, authenticate, continueAsGuest, signOutAccount, saveAccountProfile, changePassword, deleteAccount, syncNow, retryCloudLoad, accountMatchSessions, accountMatchSessionsLoading, accountMatchSessionsError, refreshAccountMatchSessions, resumeAccountMatch, resumingMatchCode, resumeCurrentMatch, resumingCurrentMatch, loadTrainingConfiguration, startSolo, createOnline, joinOnline, readyMatch, nextSeriesGame, leaveMatch, catalogueRevision }), [accountAccessMode, accountDataReady, accountMatchSessions, accountMatchSessionsError, accountMatchSessionsLoading, accountPrompt, authBusy, authChecking, authError, authUser, authenticate, builderDeck, catalogueRevision, changePassword, collection, compendiumQuery, closeAccountAccess, compendiumTab, continueAsGuest, createOnline, dismissAccountPrompt, deckQuery, decks, deleteAccount, format, history, joinCode, guestData, joinOnline, leaveMatch, lifetimeStats, loadTrainingConfiguration, match, matchControllerId, matchError, matchMode, nextSeriesGame, notify, online, promptAccount, playerId, matchCapability, refreshAccountMatchSessions, requestAccountAccess, profile, ready, readyMatch, replay, replayIndex, resumeAccountMatch, resumeCurrentMatch, resumingCurrentMatch, resumingMatchCode, retryCloudLoad, route, saveAccountProfile, selectedDeck, selectedDeckId, setBuilderDeck, setCollection, setCompendiumQuery, setCompendiumTab, setDeckQuery, setDecks, setFormat, setHistory, setJoinCode, setMatch, setMatchMode, setOnline, setProfile, setReplay, setReplayIndex, setSelectedDeckId, setSettings, settings, signOutAccount, startSolo, storageHealth, syncNow, syncStatus, toast]);
   const [store] = useState(() => createAppStateStore(value));
   useLayoutEffect(() => { store.publish(value); }, [store, value]);
   return <Context.Provider value={store}>{children}</Context.Provider>;

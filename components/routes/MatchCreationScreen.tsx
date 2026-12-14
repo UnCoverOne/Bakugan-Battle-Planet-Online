@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { deckIsLegalForFormat, validateDeck, type DeckRecord } from "../../lib/data";
+import { deckIsLegalForFormat, type DeckRecord } from "../../lib/data";
 import type { DeckRestriction } from "../../lib/deck-validation";
 import { normalizeRoomCode } from "../../lib/play-setup-machine";
 import { initializeLocalReplayJournal } from "../../lib/replay-journal";
@@ -52,7 +52,8 @@ export function MatchCreationScreen() {
     playerId,
     authUser,
     catalogueRevision,
-  } = useAppFields(["format", "setFormat", "matchMode", "setMatchMode", "decks", "selectedDeck", "selectedDeckId", "setSelectedDeckId", "joinCode", "setJoinCode", "createOnline", "joinOnline", "setMatch", "setOnline", "profile", "playerId", "authUser", "catalogueRevision"]);
+    loadTrainingConfiguration,
+  } = useAppFields(["format", "setFormat", "matchMode", "setMatchMode", "decks", "selectedDeck", "selectedDeckId", "setSelectedDeckId", "joinCode", "setJoinCode", "createOnline", "joinOnline", "setMatch", "setOnline", "profile", "playerId", "authUser", "catalogueRevision", "loadTrainingConfiguration"]);
   const [mode, setMode] = useState<MatchModeChoice>(() => modeFromProvider(matchMode));
   const [structure, setStructure] = useState<"bo1" | "bo3">(format === "bo3" ? "bo3" : "bo1");
   const [action, setAction] = useState<LobbyAction>(matchMode === "join" ? "join" : "create");
@@ -200,12 +201,9 @@ export function MatchCreationScreen() {
       setMatchMode("solo");
       setJoinCode("");
       try {
-        const response = await fetch("/api/ai-decks", { cache: "no-store" });
-        const result = await response.json().catch(() => ({})) as { deck?: DeckRecord; availableDecks?: DeckRecord[]; error?: string };
-        if (!response.ok || !result.deck) throw new Error(result.error ?? "No Training AI deck is available.");
-        if (!validateDeck(result.deck).isLegal) throw new Error("The selected Training AI deck is no longer legal.");
-        const availableAiDecks = (result.availableDecks ?? [result.deck]).filter((deck) => validateDeck(deck).isLegal);
-        if (!availableAiDecks.length) throw new Error("No legal Training AI deck is available.");
+        const result = await loadTrainingConfiguration();
+        if (!deckIsLegalForFormat(launchDeck, "standard")) throw new Error("Select a legal Standard deck for Training.");
+        const availableAiDecks = result.availableDecks;
         const code = crypto.randomUUID().replaceAll("-", "").slice(0, 6).toUpperCase();
         const state = createTrainingLobbyState(code, structure, playerId, profile.name, launchDeck, result.deck, availableAiDecks);
         initializeLocalReplayJournal(state, authUser?.id ?? playerId);
