@@ -44,7 +44,7 @@ import { LiveHideMatrix } from "./HideMatrix";
 import coreStyles from "./HeldBakuCoreZone.module.css";
 import characterStyles from "./CharacterCardPresentation.module.css";
 import { ResponsiveCardImage } from "./ResponsiveCardImage";
-import { boardStackPositions, gearOffsets, deckOffsets } from "./boardZoneGeometry";
+import { boardStackPositions, PORTRAIT_BOARD_ZONE, gearOffsets, deckOffsets } from "./boardZoneGeometry";
 import { ZoneCounter } from "./ZoneCounter";
 import {useBoardChoiceHud} from "./boardChoiceHud";
 import {CardZoneBrowser} from "./CardZoneBrowser";
@@ -434,13 +434,15 @@ function HeroStack({
   cards: readonly GameCard[];
 }) {
   if (!cards.length) return null;
-  const positions = boardStackPositions(cards.map(() => false));
+  const upright = cards.map(() => false);
+  const positions = boardStackPositions(upright);
+  const portraitPositions = boardStackPositions(upright,PORTRAIT_BOARD_ZONE);
 
   return (
     <div className={styles.heroCardStack}>
       {cards.map((card, index) => {
         const left = positions[index];
-        const style = { "--hero-left": `${left}%`, "--hero-order": index } as CSSProperties;
+        const style = { "--hero-left": `${left}%`, "--hero-left-portrait": `${portraitPositions[index]}%`, "--hero-order": index } as CSSProperties;
         return (
           <span className={styles.heroSlot} data-card-id={card.id} style={style} key={card.id}>
             <ResponsiveCardImage className={styles.stackArtwork} src={card.art} cardType={card.type}
@@ -498,7 +500,9 @@ function EnergyCardStack({
   const targeting=useBoardChoiceHud()?.targetKind==="energy";
   if (!energy.cards.length) return null;
   const tappedIds = new Set(energy.unchargedEnergyIds);
-  const positions = boardStackPositions(energy.cards.map(card => tappedIds.has(card.id)));
+  const tappedPattern = energy.cards.map(card => tappedIds.has(card.id));
+  const positions = boardStackPositions(tappedPattern);
+  const portraitPositions = boardStackPositions(tappedPattern,PORTRAIT_BOARD_ZONE);
 
   return (
     <div className={styles.energyCardStack}>
@@ -513,6 +517,7 @@ function EnergyCardStack({
         const left = positions[index];
         const style = {
           "--energy-left": `${left}%`,
+          "--energy-left-portrait": `${portraitPositions[index]}%`,
           "--energy-order": index,
         } as CSSProperties;
 

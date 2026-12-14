@@ -24,10 +24,15 @@ test("both perspectives and all aspect ratios use a uniform fit",()=>{
 });
 
 test("portrait fit keeps every occupied hex clear of the mirrored card zones",()=>{
-  for(const [width,height] of [[308,284],[378,560],[418,648],[586,614]]){
-    const card=Math.min(width*.12,height*.073);
-    const stackX=width*.48-card*2.08;
-    const characterY=height*.33-card*2.28;
+  for(const [width,height] of [[308,284],[348,440],[378,560],[378,630],[418,648],[586,614]]){
+    const base=Math.min(width*.12,height*.073);
+    const oldStack=width*.48-base*2.08-5,oldCharacter=height*.33-base*2.28-5;
+    const card=Math.min(width*.145,height*.085,(width*.48-5-.8*oldStack)/2.06,(height*.33-5-.8*oldCharacter)/2.24);
+    const stackX=width*.48-card*2.06;
+    const characterY=height*.33-card*2.24;
+    assert.ok(card>base, "enlargement must be positive");
+    assert.ok(stackX-5>=.8*oldStack-1e-9);
+    assert.ok(characterY-5>=.8*oldCharacter-1e-9);
     for(const {id} of HEX_CELLS){
       const limits=portraitMatrixLimits([{cell:id}]);
       const fit=matrixFit(Math.min(width*.96,(stackX-5)*limits["--matrix-stack-fit"],
@@ -37,8 +42,8 @@ test("portrait fit keeps every occupied hex clear of the mirrored card zones",()
         const x=(point.x-GRID_CENTER_X)*fit.scale,y=(point.y-GRID_CENTER_Y)*fit.scale;
         const radius=HEX_RADIUS*fit.scale;
         for(const sign of [-1,1]){
-          assert.ok(sign*x+radius<stackX || sign*y+radius<height*.33-card*4.36,id);
-          assert.ok(sign*y+radius<characterY || -sign*x+radius<width*.48-card*3.16,id);
+          assert.ok(sign*x+radius<stackX || sign*y+radius<height*.33-card*4.32,id);
+          assert.ok(sign*y+radius<characterY || -sign*x+radius<width*.48-card*3.12,id);
         }
       }
     }

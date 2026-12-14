@@ -42,7 +42,17 @@
 .playArea {
   container: battlefield / size;
   --portrait-hand:17cqh;
-  --portrait-card:min(12cqw,7.3cqh);
+  /* Keep at least 80% of the former matrix clearance on either axis.
+     The same coefficients are consumed by the occupied-hex fit. The cap
+     depends on the mat, not changing match state, so zones stay stationary. */
+  --portrait-base-card:min(12cqw,7.3cqh);
+  --portrait-gap-ratio:.06;
+  --portrait-wide-ratio:2.06;
+  --portrait-character-ratio:2.24;
+  --portrait-art-ratio:.94;
+  --portrait-card:min(14.5cqw,8.5cqh,
+    calc((48cqw - 5px - .8 * (48cqw - 2.08 * var(--portrait-base-card) - 5px)) / var(--portrait-wide-ratio)),
+    calc((33cqh - 5px - .8 * (33cqh - 2.28 * var(--portrait-base-card) - 5px)) / var(--portrait-character-ratio)));
   --board-card-width: min(7.5cqw, 12cqh);
   --board-edge-x: 2.8cqw;
   --board-edge-y: 10cqh;
@@ -131,11 +141,19 @@
   .characterCardArea,.cardStackArea {
     --portrait-zones:1;
     --board-card-width:var(--portrait-card);
+    --board-gap:calc(var(--board-card-width) * var(--portrait-gap-ratio));
+    --board-wide:calc(var(--board-card-width) * var(--portrait-wide-ratio));
+    --board-art-width:calc(var(--board-card-width) * var(--portrait-art-ratio));
+    --board-art-height:calc(var(--board-art-width) * 1.4);
     --board-edge-x:2cqw;
     --board-edge-y:var(--portrait-hand);
     --board-counter-size:clamp(12px,calc(var(--board-card-width)*.35),20px);
   }
   .cardStackArea .zoneLabel {font-size:clamp(6px,calc(var(--board-card-width)*.19),12px)}
+  .heroSlot {left:var(--hero-left-portrait,var(--hero-left))}
+  .energyCard {left:var(--energy-left-portrait,var(--energy-left))}
+  .bakuGearCard {left:calc(var(--board-card-width)*.03)}
+  .deckBackCard {transform:translate(calc(-50% + var(--deck-x) * .75),calc(-50% + var(--deck-y) * .75))}
   .zoneCount,.energyIndicator {font-size:clamp(8px,calc(var(--board-card-width)*.21),12px)}
   .cardStackArea { width:var(--board-wide); grid-template-columns:var(--board-wide); grid-template-rows:repeat(3,var(--board-card-height)); }
   .cardStackMain,.opponentCardStackArea .cardStackMain { display:contents; }

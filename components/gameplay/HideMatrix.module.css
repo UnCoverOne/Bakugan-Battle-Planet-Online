@@ -7,8 +7,8 @@
    the scale, with a small allowance for the interaction outline. */
 @container battlefield (max-width:760px) and (max-aspect-ratio:3/2) {
   .liveRegion {
-    --stack-room:calc(48cqw - 2.08 * var(--portrait-card) - 5px);
-    --character-room:calc(50cqh - var(--portrait-hand) - 2.28 * var(--portrait-card) - 5px);
+    --stack-room:calc(48cqw - var(--portrait-wide-ratio) * var(--portrait-card) - 5px);
+    --character-room:calc(50cqh - var(--portrait-hand) - var(--portrait-character-ratio) * var(--portrait-card) - 5px);
     --matrix-width:min(96cqw,calc(var(--stack-room) * var(--matrix-stack-fit)),calc(var(--character-room) * var(--matrix-character-fit)));
     inset:var(--portrait-hand) calc((100% - var(--matrix-width)) / 2);
   }

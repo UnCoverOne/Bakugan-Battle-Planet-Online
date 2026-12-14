@@ -62,7 +62,10 @@ export function portraitMatrixLimits(placements: readonly {cell:string}[]) {
     if (!point) continue;
     const x = point.x - GRID_CENTER_X;
     const y = point.y - GRID_CENTER_Y;
-    if (x * y >= 0) stackExtent = Math.max(stackExtent, Math.abs(x) + HEX_RADIUS);
+    // Enlarged three-row stacks can extend past the horizontal midline.
+    // Constrain the horizontal extent of every occupied hex, including
+    // those in the adjacent quadrant, to keep their hit regions clear.
+    stackExtent = Math.max(stackExtent, Math.abs(x) + HEX_RADIUS);
     if (x * y <= 0) characterExtent = Math.max(characterExtent, Math.abs(y) + HEX_RADIUS);
   }
   return {

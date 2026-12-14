@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BOARD_ZONE, boardStackPositions, gearOffsets, deckOffsets } from "../components/gameplay/boardZoneGeometry";
+import { BOARD_ZONE, PORTRAIT_BOARD_ZONE, boardStackPositions, gearOffsets, deckOffsets } from "../components/gameplay/boardZoneGeometry";
 test("approved zone proportions",()=>{
- assert.equal(BOARD_ZONE.wide,2+BOARD_ZONE.gap);
- assert.equal(BOARD_ZONE.artworkWidth*1.4,BOARD_ZONE.artworkHeight);
+ for(const zone of [BOARD_ZONE,PORTRAIT_BOARD_ZONE]){
+  assert.equal(zone.wide,2+zone.gap);
+  assert.ok(Math.abs(zone.artworkWidth*1.4-zone.artworkHeight)<1e-9);
+ }
 });
 test("stack footprints fit for upright and tapped cards",()=>{
- for(let n=1;n<=40;n++)for(const pattern of [Array(n).fill(false),Array(n).fill(true),Array.from({length:n},(_,i)=>i%2===0)]){
-  const pos=boardStackPositions(pattern);
+ for(const zone of [BOARD_ZONE,PORTRAIT_BOARD_ZONE])for(let n=1;n<=40;n++)for(const pattern of [Array(n).fill(false),Array(n).fill(true),Array.from({length:n},(_,i)=>i%2===0)]){
+  const pos=boardStackPositions(pattern,zone);
   assert.equal(pos.length,n);
-  for(let i=0;i<n;i++){const center=pos[i]/100*BOARD_ZONE.wide+BOARD_ZONE.artworkWidth/2;const half=(pattern[i]?BOARD_ZONE.artworkHeight:BOARD_ZONE.artworkWidth)/2;assert.ok(center-half>=0);assert.ok(center+half<=BOARD_ZONE.wide);}
+  for(let i=0;i<n;i++){const center=pos[i]/100*zone.wide+zone.artworkWidth/2;const half=(pattern[i]?zone.artworkHeight:zone.artworkWidth)/2;assert.ok(center-half>=-1e-9);assert.ok(center+half<=zone.wide+1e-9);}
  }
 });
 test("deck and gear spread remain bounded",()=>{

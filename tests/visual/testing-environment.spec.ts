@@ -492,7 +492,16 @@ test("portrait matrix extends alongside both three-row stacks",async({page,conte
      const card=rect('[data-zone-kind="character-card"]');
      const upper=rect('[data-zone-group="play-area-cards"][data-zone-owner="opponent"]');
      const lower=rect('[data-zone-group="play-area-cards"][data-zone-owner="player"]');
-     return card.width>area.height*.065 && matrix.height>area.height*.6 &&
+     const base=Math.min(area.width*.12,area.height*.073);
+     const stackRoom=area.width*.48-card.width*2.06-5;
+     const characterRoom=area.height*.33-card.width*2.24-5;
+     const expected=Math.min(area.width*.145,area.height*.085,
+       (area.width*.48-5-.8*(area.width*.48-base*2.08-5))/2.06,
+       (area.height*.33-5-.8*(area.height*.33-base*2.28-5))/2.24);
+     return Math.abs(card.width-expected)<1 && card.width>=base*1.10 &&
+       stackRoom>=.8*(area.width*.48-base*2.08-5)-1 &&
+       characterRoom>=.8*(area.height*.33-base*2.28-5)-1 &&
+       matrix.height>area.height*.6 &&
        upper.height>card.height*3 && lower.height>card.height*3 &&
        matrix.top<upper.bottom-card.height && matrix.bottom>lower.top+card.height;
    })).toBe(true);
