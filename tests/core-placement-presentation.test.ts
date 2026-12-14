@@ -62,6 +62,7 @@ test("reconnect reconstructs the six opening slots from physical local instances
 });
 
 test("camera range is configurable and every occupied/legal hex remains completely visible",()=>{
+  assert.equal(CORE_PLACEMENT_CAMERA.maximumScale,1.4);
   const sizes=[[320,180],[390,420],[844,160],[768,800],[1440,480]];
   const config={...CORE_PLACEMENT_CAMERA,minimumScale:1.04,maximumScale:1.14};
   assert.ok(placementCameraScale({width:390,height:420,cells:[CENTER_CELL]},config)>=1.04);
@@ -198,4 +199,15 @@ test("ability transfers follow public cells and never duplicate a rolling transf
   assert.equal(release.to.kind,"field");
   assert.equal(release.destinationArt,take.sourceArt);
   assert.deepEqual(corePlacementMovements(before,released,"a","live"),[]);
+});
+
+test("placement rail measures Context and actual inventory clearance",()=>{
+ const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
+ const rail=read("CorePlacementRail.tsx"),css=read("CorePlacementRail.module.css"),matrix=read("HideMatrix.module.css");
+ assert.match(rail,/b.bottom-c.top/);
+ assert.match(rail,/offset\+rail.offsetHeight\+6/);
+ assert.match(css,/bottom:var\(--placement-rail-bottom,4px\)/);
+ assert.match(css,/clamp\(44px,calc\(\(100cqw - 31px\) \/ 6\),60px\)/);
+ assert.match(matrix,/--placement-matrix-bottom/);
+ assert.match(rail,/current.scrolling/);
 });

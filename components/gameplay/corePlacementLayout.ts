@@ -3,7 +3,7 @@ import {cellPosition,hexVertices,matrixFit,GRID_CENTER_X,GRID_CENTER_Y} from "./
 /** Single code-level configuration for automatic placement framing.
  * Magnification is relative to the FULL matrix fitted into the expanded
  * placement region. Safety takes precedence over the configured lower bound. */
-export const CORE_PLACEMENT_CAMERA={minimumScale:1,maximumScale:1.2,edgePaddingPx:4,deadband:.025} as const;
+export const CORE_PLACEMENT_CAMERA={minimumScale:1,maximumScale:1.4,edgePaddingPx:4,deadband:.025} as const;
 export type PlacementCameraConfig={minimumScale:number;maximumScale:number;edgePaddingPx:number;deadband:number};
 export type PlacementCameraInput={width:number;height:number;cells:readonly string[];opposite?:boolean;previous?:number};
 export function placementCameraBounds(input:PlacementCameraInput,config:PlacementCameraConfig=CORE_PLACEMENT_CAMERA){

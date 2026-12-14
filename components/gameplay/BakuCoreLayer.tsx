@@ -348,7 +348,7 @@ export function BakuCoreLayer({
 
                 >
                   <title>{revealed ? placement.core.name : `Face-down ${placement.core.type} BakuCore`}</title>
-                  <rect className={styles.coreHit} x={position.x-MATRIX_CORE_SIZE/2} y={position.y-MATRIX_CORE_SIZE/2} width={MATRIX_CORE_SIZE} height={MATRIX_CORE_SIZE}/>
+                  <polygon className={styles.coreHit} points={cellPolygon(placement.cell,oppositePerspective)}/>
                   <g className={styles.corePresentation}>
                   <image
                     className={`${styles.matrixCore} ${canSelect ? styles.matrixCoreSelectable : ""} ${landedColor?styles.matrixCoreLanded:""}`}

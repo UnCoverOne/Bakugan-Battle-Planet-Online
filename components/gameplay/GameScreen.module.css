@@ -42,9 +42,8 @@
 .playArea {
   container: battlefield / size;
   --portrait-hand:17cqh;
-  /* Keep at least 80% of the former matrix clearance on either axis.
-     The same coefficients are consumed by the occupied-hex fit. The cap
-     depends on the mat, not changing match state, so zones stay stationary. */
+  /* Preserve the approved narrow card sizing and its static clearance cap.
+     The matrix itself now fits the actual measured card-group rectangles. */
   --portrait-base-card:min(12cqw,7.3cqh);
   --portrait-gap-ratio:.06;
   --portrait-wide-ratio:2.06;
@@ -145,6 +144,9 @@
     --board-wide:calc(var(--board-card-width) * var(--portrait-wide-ratio));
     --board-art-width:calc(var(--board-card-width) * var(--portrait-art-ratio));
     --board-art-height:calc(var(--board-art-width) * 1.4);
+    --board-core-height:calc(var(--board-card-width) * .38);
+    --held-core-coverage:.9;
+    --held-core-width-multiplier:1.15;
     --board-edge-x:2cqw;
     --board-edge-y:var(--portrait-hand);
     --board-counter-size:clamp(12px,calc(var(--board-card-width)*.35),20px);
@@ -265,4 +267,10 @@
 }
 @container battlefield (min-aspect-ratio:3/1) and (max-height:360px) {
   .characterCardArea,.cardStackArea {--board-card-width:min(7.5cqw,17cqh);--board-edge-y:5cqh}
+}
+
+/* Narrow embedded Testing surfaces use the same placement expansion as
+   phone viewports, without hiding unrelated desktop surfaces. */
+@container battlefield (max-width:760px) and (max-aspect-ratio:3/2){
+  :global([data-core-placement-mode]) :is(.characterCardArea,.cardStackArea){visibility:hidden;pointer-events:none}
 }

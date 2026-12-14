@@ -51,25 +51,51 @@ export function matrixDisplayPoint(point:{x:number;y:number},width:number,height
   return {x:fit.x+(point.x-MATRIX_VIEW_X)*fit.scale,y:fit.y+(point.y-MATRIX_VIEW_Y)*fit.scale};
 }
 
-// The two stacks occupy the upper-left and lower-right corners. A half-turn
-// preserves those quadrants, so both players get the same fit. Include held
-// cells to keep the matrix stationary through pickup, transfer and return.
-export function portraitMatrixLimits(placements: readonly {cell:string}[]) {
-  let stackExtent = HEX_RADIUS;
-  let characterExtent = HEX_RADIUS;
-  for (const {cell} of placements) {
-    const point = cellPosition(cell);
-    if (!point) continue;
-    const x = point.x - GRID_CENTER_X;
-    const y = point.y - GRID_CENTER_Y;
-    // Enlarged three-row stacks can extend past the horizontal midline.
-    // Constrain the horizontal extent of every occupied hex, including
-    // those in the adjacent quadrant, to keep their hit regions clear.
-    stackExtent = Math.max(stackExtent, Math.abs(x) + HEX_RADIUS);
-    if (x * y <= 0) characterExtent = Math.max(characterExtent, Math.abs(y) + HEX_RADIUS);
+export type MatrixObstacle = {left:number;top:number;right:number;bottom:number};
+
+/** Largest centred uniform scale whose occupied hexes avoid the actual
+ * card territories. SAT gives the exact forbidden scale interval for each
+ * hex/rectangle pair, including diagonal corner separation. Empty hexes
+ * may pass behind card zones. Retain attached cells in the caller's set. */
+export function portraitMatrixScale(width:number,height:number,cells:readonly string[],obstacles:readonly MatrixObstacle[],padding=5){
+  const max=matrixFit(width*.96,height*.66).scale;
+  if(!Number.isFinite(max)||max<=0)return 0;
+  const intervals:{lo:number;hi:number}[]=[];
+  const axes=[{x:1,y:0},{x:0,y:1},{x:Math.sqrt(3)/2,y:.5},{x:Math.sqrt(3)/2,y:-.5}];
+  for(const id of new Set(cells)){
+    const p=cellPosition(id);if(!p)continue;
+    for(const opposite of [false,true]){
+      const sign=opposite?-1:1;
+      const vertices=hexVertices(sign*(p.x-GRID_CENTER_X),sign*(p.y-GRID_CENTER_Y));
+      for(const obstacle of obstacles){
+        const l=obstacle.left-width/2-padding,r=obstacle.right-width/2+padding;
+        const t=obstacle.top-height/2-padding,b=obstacle.bottom-height/2+padding;
+        let lo=0,hi=max;
+        for(const axis of axes){
+          const h=vertices.map(v=>v.x*axis.x+v.y*axis.y);
+          const rect=[l*axis.x+t*axis.y,l*axis.x+b*axis.y,r*axis.x+t*axis.y,r*axis.x+b*axis.y];
+          // Collision requires max(hex)*scale >= min(rect) and
+          // min(hex)*scale <= max(rect) on every separating axis.
+          const constraints=[[Math.max(...h),Math.min(...rect)],[-Math.min(...h),-Math.max(...rect)]];
+          for(const [coefficient,limit] of constraints){
+            if(coefficient>1e-9)lo=Math.max(lo,limit/coefficient);
+            else if(coefficient< -1e-9)hi=Math.min(hi,limit/coefficient);
+            else if(limit>0){lo=1;hi=0;}
+          }
+          if(lo>hi)break;
+        }
+        if(lo<=hi&&hi>=0&&lo<=max)intervals.push({lo:Math.max(0,lo),hi});
+      }
+    }
   }
-  return {
-    "--matrix-stack-fit": MATRIX_VIEW_WIDTH / stackExtent,
-    "--matrix-character-fit": MATRIX_VIEW_WIDTH / characterExtent,
-  };
+  // Start at the full preferred fit and back off only through forbidden
+  // intervals. Overlapping intervals are handled by repeated descent.
+  let scale=max;
+  for(let i=0;i<=intervals.length;i++){
+    const collisions=intervals.filter(({lo,hi})=>scale>=lo-1e-9&&scale<=hi+1e-9);
+    if(!collisions.length)return Math.max(0,scale);
+    scale=Math.min(...collisions.map(i=>i.lo))-1e-7;
+    if(scale<=0)return 0;
+  }
+  return Math.max(0,scale);
 }

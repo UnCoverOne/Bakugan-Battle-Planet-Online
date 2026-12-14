@@ -489,6 +489,8 @@ test("portrait matrix extends alongside both three-row stacks",async({page,conte
      const area=mat.getBoundingClientRect();
      const rect=(selector:string)=>mat.querySelector(selector)!.getBoundingClientRect();
      const matrix=rect("[data-hide-matrix-region]");
+     const matrixElement=mat.querySelector<HTMLElement>("[data-hide-matrix-region]")!;
+     const fittedWidth=parseFloat(matrixElement.style.getPropertyValue("--portrait-matrix-width"));
      const card=rect('[data-zone-kind="character-card"]');
      const upper=rect('[data-zone-group="play-area-cards"][data-zone-owner="opponent"]');
      const lower=rect('[data-zone-group="play-area-cards"][data-zone-owner="player"]');
@@ -498,7 +500,8 @@ test("portrait matrix extends alongside both three-row stacks",async({page,conte
      const expected=Math.min(area.width*.145,area.height*.085,
        (area.width*.48-5-.8*(area.width*.48-base*2.08-5))/2.06,
        (area.height*.33-5-.8*(area.height*.33-base*2.28-5))/2.24);
-     return Math.abs(card.width-expected)<1 && card.width>=base*1.10 &&
+     return Number.isFinite(fittedWidth) && fittedWidth>0 && Math.abs(matrix.width-fittedWidth)<1.5 &&
+       Math.abs(card.width-expected)<1 && card.width>=base*1.10 &&
        stackRoom>=.8*(area.width*.48-base*2.08-5)-1 &&
        characterRoom>=.8*(area.height*.33-base*2.28-5)-1 &&
        matrix.height>area.height*.6 &&

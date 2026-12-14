@@ -14,7 +14,8 @@ export function measureCoreTransfer(playArea:HTMLElement,match:MatchState,cell:s
   if(index<0)return null;
   const fan=heldCoreFanSlot(placements.length,index),mapped=matrixDisplayPoint(source,region.clientWidth,region.clientHeight);
   const sx=playArea.clientWidth/board.width,sy=playArea.clientHeight/board.height;
+  const style=getComputedStyle(target),coverage=Number(style.getPropertyValue("--held-core-coverage"))||.84,multiplier=Number(style.getPropertyValue("--held-core-width-multiplier"))||1;
   return {sourceX:region.offsetLeft+mapped.x,sourceY:region.offsetTop+mapped.y,sourceSize:MATRIX_CORE_SIZE*matrixFit(region.clientWidth,region.clientHeight).scale,
     destinationX:(destination.left+destination.width*fan.leftPercent/100-board.left)*sx,destinationY:(destination.top+destination.height/2-board.top)*sy,
-    destinationSize:Math.min(destination.width*fan.widthPercent/100*sx,destination.height*.84*sy),destinationRotation:fan.rotationDegrees};
+    destinationSize:Math.min(destination.width*fan.widthPercent/100*multiplier*sx,destination.height*coverage*sy),destinationRotation:fan.rotationDegrees};
 }

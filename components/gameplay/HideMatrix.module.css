@@ -7,17 +7,23 @@
    the scale, with a small allowance for the interaction outline. */
 @container battlefield (max-width:760px) and (max-aspect-ratio:3/2) {
   .liveRegion {
-    --stack-room:calc(48cqw - var(--portrait-wide-ratio) * var(--portrait-card) - 5px);
-    --character-room:calc(50cqh - var(--portrait-hand) - var(--portrait-character-ratio) * var(--portrait-card) - 5px);
-    --matrix-width:min(96cqw,calc(var(--stack-room) * var(--matrix-stack-fit)),calc(var(--character-room) * var(--matrix-character-fit)));
+    --portrait-matrix-enabled:1;
+    --matrix-width:var(--portrait-matrix-width,96cqw);
     inset:var(--portrait-hand) calc((100% - var(--matrix-width)) / 2);
   }
 }
 
-:global([data-core-placement-mode]) .liveRegion{bottom:max(5%,var(--placement-rail-height,78px));}
+:global([data-core-placement-mode]) .liveRegion{bottom:max(5%,var(--placement-matrix-bottom,var(--placement-rail-height,78px)));}
 @media(max-width:760px),(max-height:520px) and (orientation:landscape){
   :global([data-core-placement-mode]) .liveRegion{
-    left:6px;right:6px;top:6px;bottom:calc(var(--placement-rail-height,78px) + 6px);
+    left:6px;right:6px;top:6px;bottom:var(--placement-matrix-bottom,calc(var(--placement-rail-height,78px) + 6px));
+    --placement-camera-enabled:1;transform-origin:center;transform:scale(var(--placement-zoom,1));
+  }
+}
+
+@container battlefield (max-width:760px) and (max-aspect-ratio:3/2){
+  :global([data-core-placement-mode]) .liveRegion{
+    left:6px;right:6px;top:6px;bottom:var(--placement-matrix-bottom,calc(var(--placement-rail-height,78px) + 6px));
     --placement-camera-enabled:1;transform-origin:center;transform:scale(var(--placement-zoom,1));
   }
 }
