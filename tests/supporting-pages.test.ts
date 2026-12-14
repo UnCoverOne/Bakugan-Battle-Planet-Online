@@ -29,7 +29,8 @@ test("Profile presents customizable identity, reliable statistics, and selected 
   for (const label of ["Edit Profile","Win Rate","Victories","Showcased Achievements","Showcased Deck"]) assert.ok(shared.includes(label));
   assert.match(owner, /profile\.showcaseAchievementIds/);
   assert.match(owner, /showcaseDeckIds/);
-  assert.match(owner, /deck\.visibility==="Public"/);
+  assert.match(owner, /<DeckCatalogue/);
+  assert.match(source("components/routes/DeckLibraryScreen.tsx"), /selectionMode \? decks\.filter\(.*deck\.visibility === "Public"/);
   assert.match(shared, /<DeckPreview/);
   assert.match(publicProfile, /showcaseDecks/);
 });
