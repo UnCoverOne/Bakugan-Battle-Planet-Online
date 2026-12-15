@@ -1,12 +1,12 @@
 "use client";
-import {useId,useMemo,type CSSProperties} from "react";
+import {useId,useMemo,useLayoutEffect,useRef,type CSSProperties} from "react";
 import type {MatchState} from "../../lib/game";
 import {useRollVisualElapsed} from "./BakuCorePresentation";
 import type {RollPresentationPhase} from "./bakuCorePresentationState";
 import {rollPresentationViews} from "./rollPresentationView";
 import {cellPosition,GRID_WIDTH,GRID_HEIGHT,MATRIX_VIEW_BOX,MATRIX_CORE_SIZE} from "./hideMatrixGeometry";
 import {orientMatrixPath} from "./matrixPerspectiveState";
-import {buildRollMagneticPath,rollRibbon,rollTrajectoryPose,rollTargetPose,rollImpactPose,rollContactPlan,rollHasSecondaryContact,rollVisualTime,rollScrimOpacity,rollCorePose,type RollContact,type RollPoint} from "./rollMagneticMotion";
+import {buildRollMagneticPath,rollRibbon,rollTrajectoryPose,rollTargetPose,rollImpactPose,rollContactPlan,rollHasSecondaryContact,rollVisualTime,rollScrimOpacity,rollCorePose,ROLL_MOTION,clamp01,type RollContact,type RollPoint} from "./rollMagneticMotion";
 import styles from "./BakuCoreLayer.module.css";
 
 const hex=(radius:number)=>Array.from({length:6},(_,i)=>Math.cos(i*Math.PI/3)*radius+","+Math.sin(i*Math.PI/3)*radius).join(" ");
@@ -16,14 +16,18 @@ type TraceProps={match:MatchState;localPlayerId:string;oppositePerspective:boole
 /** Non-interactive, battlefield-local emphasis below effects and HUD. */
 export function RollEmphasisLayer({phase,reducedMotion,secondary}:{phase:RollPresentationPhase;reducedMotion:boolean;secondary:boolean}){
   const elapsed=useRollVisualElapsed();
-  return <div className={styles.rollScrim} data-roll-emphasis aria-hidden="true" style={{opacity:rollScrimOpacity(phase,elapsed,reducedMotion,secondary)}}/>;
+  const previousResultOpacity=useRef(0);
+  const opacity=phase==="transfer"&&!reducedMotion?previousResultOpacity.current*(1-clamp01(elapsed/ROLL_MOTION.resultExit)):rollScrimOpacity(phase,elapsed,reducedMotion,secondary);
+  useLayoutEffect(()=>{if(phase==="results")previousResultOpacity.current=opacity;},[phase,opacity]);
+  return <div className={styles.rollScrim} data-roll-emphasis aria-hidden="true" style={{opacity}}/>;
 }
-function ContactPulse({contact,point,color,time}:{contact:RollContact;point:RollPoint;color:string;time:number}){
+function ContactPulse({contact,point,color,time,gradient}:{contact:RollContact;point:RollPoint;color:string;time:number;gradient:string}){
   const pose=rollImpactPose(time,contact);
   if(!pose.active)return null;
   const miss=contact.kind==="miss",radius=MATRIX_CORE_SIZE*(miss?.24:.48);
   return <g transform={"translate("+point.x+" "+point.y+")"} data-roll-contact={contact.kind} data-roll-beat={contact.beat} style={{"--contact-color":color} as CSSProperties}>
-    <circle className={styles.rollContactFlash} r={radius*pose.flashScale} opacity={Math.min(1,pose.flash)}/>
+    <defs><radialGradient id={gradient}><stop offset="0" stopColor="var(--bb-text)"/><stop offset=".25" stopColor={color}/><stop offset="1" stopColor={color} stopOpacity="0"/></radialGradient></defs>
+    <circle r={radius*1.35*pose.flashScale} fill={"url(#"+gradient+")"} opacity={Math.min(1,pose.flash)}/>
     <g transform={"scale("+pose.expansion+")"}>
       <circle className={styles.rollContactRing} r={radius*1.12} opacity={pose.ring}/>
       {!miss&&<polygon className={styles.rollContactHex} points={hex(radius)} opacity={Math.min(1,pose.hex)}/>}
@@ -73,10 +77,10 @@ export function RollMagneticLayer({match,localPlayerId,oppositePerspective,phase
     })}
     {scene.contacts.map((contact,index)=>{
       const view=scene.views.find(v=>v.outcome.playerId===contact.playerId);
-      const point=contact.cell?cellPosition(contact.cell,oppositePerspective):view?.points.at(contact.beat==="secondary"?-1:Math.min(2,view.points.length-1));
+      const point=contact.cell?cellPosition(contact.cell,oppositePerspective):view?view.points.at(contact.beat==="secondary"?-1:Math.min(2,view.points.length-1)):undefined;
       if(!point)return null;
       const color=view?.colors.at(-1)??"var(--bb-text)";
-      return <ContactPulse key={contact.playerId+":"+contact.beat+":"+contact.kind+":"+index} contact={contact} point={point} color={color} time={time}/>;
+      return <ContactPulse key={contact.playerId+":"+contact.beat+":"+contact.kind+":"+index} contact={contact} point={point} color={color} time={time} gradient={id+"-contact-"+index}/>;
     })}
   </svg>;
 }

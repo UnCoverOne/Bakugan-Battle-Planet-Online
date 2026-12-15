@@ -1,8 +1,35 @@
-# Rolling presentation (clean-slate gameplay)
-The existing authoritative rolling and targeting rules are unchanged. The shared BakuCorePresentation provider owns a 200 ms target reveal, 1000 ms trace, 4000 ms result hold and 550 ms transfer, skipping transfer when no Cores were collected. Reduced motion shows the results immediately and settles Cores without movement. In live gameplay, a click/tap on the battlefield or gameplay HUD, or Escape, after a 250 ms result guard advances directly to transfer (or settlement when no transfer is needed). This is local to the viewer and does not change rules state. There is no full-sequence skip control or separate skip function. Replay pauses until the presentation settles, including transfer, and respects playback rate.
-The playmat is never dimmed or resized. The trace is an SVG trajectory using the existing matrix perspective and geometry. Twelve dedicated faction/ownership tokens preserve the six faction hues, and multiple effective factions use a gradient. The result uses the existing hexagonal CardToken, faction symbols and revealed physical BakuCore artwork. Double Core is the headline only when two Cores were actually collected; the trajectory outcome remains visible as a qualifier. Collision and reroll information is compact. No result modal, sprites, explanation sentences, duplicate Core count or combat stats.
-The live presentation record is keyed by match/player; legacy dismissed records are treated as settled. The current reroll participants alone are presented and transferred. Uncollected Cores remain on the matrix. Replay seeking mounts a settled snapshot; adjacent playback animates a new result.
+# Magnetic roll presentation
 
-The first resolved snapshot supplies the rolling identity and result, while current attachments determine transfer destinations. The HUD, effect choices and match-end window defer new gameplay actions until settling; Chat, Event Log and match utilities remain available. Exact ownership colours are applied to the trace and panel accent; opposing title text is mixed with the standard text token for contrast. Focused checks run with `npm run test:rolling-presentation` and in the existing preview CI suite.
+The approved Magnetic Impact treatment uses the existing authoritative roll outcomes, Hide Matrix coordinates, faction/ownership colours and actual held-Core art. It adds no physics, game commands, dependencies or independent animation clocks.
 
-The shared Gameplay Animation Runtime owns the roll timeline and all trace, result and transfer progress. No independent roll stage timer or CSS animation clock remains. The semantic roll provider preserves the existing rules-facing handover and replay callbacks.
+## Choreography at 1x
+
+| Beat | Time |
+| --- | ---: |
+| Target brackets lock | 0–200 ms |
+| Primary travel and contact | 200–833 ms |
+| Secondary contact (Double Core or yielded secondary) | 1000 ms, when applicable |
+| Result panel begins | 1050 ms (1217 ms with secondary contact) |
+| Panel entrance | 300 ms |
+| Readable result hold | 4000 ms |
+| Trail decay from each contact | 1000 ms |
+| Magnetic shockwave decay | 717 ms |
+| Core transfer | 750 ms (117 lift, 500 travel, 133 snap) |
+| Panel exit | 167 ms, overlapping transfer; after hold for no-Core result |
+
+The tapered SVG ribbon follows the stored quadratic path and optional secondary leg. It retains up to 92% of the trajectory (or the full short path) and fades continuously; effective faction colours are distributed along the ribbon with a transparent tail. Each actual capture has a hexagonal pulse and a brief physical Core lift. Misses use a weaker circular pulse without a capture flash; primary collisions are deduplicated and yielded secondaries accent the contested cell without inventing a capture or path. Only current reroll participants are animated. Dual-faction colours come from the existing effective faction and ownership tokens. Audio uses the existing mixer and is scheduled at the same contact/transfer beats.
+
+A single non-interactive scrim inside the gameplay surface darkens board art to a maximum of 16%, below the trail and transfer and outside HUD/result layers. It releases during early results; early dismissal with transfer fades the remaining emphasis during the panel exit. Reduced motion skips launch, impact and transfer, immediately exposes results for four seconds with static 8% board emphasis.
+
+## Ownership and maintenance
+
+- `rollMagneticMotion.ts`: timing, contact plan, pure visual curves and sampled geometry.
+- `RollMagneticLayer.tsx`: SVG ribbon and pulses, battlefield-local emphasis, captured artwork pose. No timer or DOM trajectory queries.
+- `bakuCorePresentationState.ts` and `BakuCorePresentation.tsx`: the shared phase clock, local dismissal, retained resolved snapshot, recovery and settlement. Recovery records use v3 keys; earlier timing records are not replayed.
+- `presentationEvents.ts` / `presentationDefinitions.ts`: semantic contact beats and audio schedule; only the shared MotionRuntime owns time and blocking resources.
+- `RollResultLayer.tsx`: non-modal, HUD-safe measured placement and shared-clock entrance/exit. Resize observers keep paused replay geometry valid. Dismissal is viewer-local, available after 250 ms via click/tap or Escape, never through a Skip button; it preserves any transfer. Chat and Event Log remain available.
+- `BakuCoreLayer.tsx`: measured transfer to the exact final fan slot. Current attachments determine actual destination and hidden-Core leases; no extra copies remain after settlement.
+
+No-Core results settle without transfer. Early dismissal without a Core settles immediately. Replay seeking displays settled snapshots; adjacent playback uses the same presentation and respects playback rate. Existing game rules, deadlines, match state and faction palette are unchanged. Authoritative action deadlines continue during the visual presentation.
+
+Run `npm run test:rolling-presentation`, `npm run test:gameplay-animation` and the existing preview and browser CI suites. Visual review should cover single/dual faction, every deviation, both misses, primary and secondary collisions, rerolls, live/replay, compact and wide board layouts, refresh, dismissal and reduced motion.

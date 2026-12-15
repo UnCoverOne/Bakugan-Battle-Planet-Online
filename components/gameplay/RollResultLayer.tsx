@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useLayoutEffect,useRef,type CSSProperties} from "react";
+import {useEffect,useLayoutEffect,useMemo,useRef,type CSSProperties} from "react";
 import type {MatchState} from "../../lib/game";
 import {CardToken} from "../cards/CardToken";
 import {GameSymbol} from "../cards/GameEffectText";
@@ -16,7 +16,11 @@ export function RollResultLayer({match,playerId,phase,hasTransfer=true,board,sco
   const elapsed=useRollVisualElapsed(),root=useRef<HTMLDivElement>(null);
   const visible=phase==="results"||phase==="transfer"&&!reducedMotion&&elapsed<ROLL_MOTION.resultExit;
   const measureRef=useRef<(()=>void)|null>(null);
-  const pose=rollPanelPose(phase,elapsed,hasTransfer,reducedMotion);
+  const lastResultElapsed=useRef(ROLL_MOTION.resultReveal+ROLL_MOTION.resultHold);
+  const shownAt=phase==="transfer"?lastResultElapsed.current:elapsed;
+  const pose=rollPanelPose(phase,elapsed,hasTransfer,reducedMotion,lastResultElapsed.current);
+  const views=useMemo(()=>rollPresentationViews(match,playerId),[match,playerId]);
+  useLayoutEffect(()=>{if(phase==="results")lastResultElapsed.current=elapsed;},[phase,elapsed]);
   useLayoutEffect(()=>{
     const overlay=root.current;if(!overlay||!visible)return;
     const panels=Array.from(overlay.querySelectorAll<HTMLElement>("[data-owner]"));
@@ -77,7 +81,6 @@ export function RollResultLayer({match,playerId,phase,hasTransfer=true,board,sco
     return()=>{window.removeEventListener("click",click,true);window.removeEventListener("keydown",key,true);};
   },[phase,board,dismissResults]);
   if(!visible)return null;
-  const views=rollPresentationViews(match,playerId);
   return <div ref={root} className={styles.overlay} data-roll-presentation={phase} data-roll-dismissible={phase==="results"&&Boolean(dismissResults)} aria-hidden={phase==="transfer"||undefined} data-reduced-motion={reducedMotion}>
     {views.map(view=><article key={view.outcome.playerId} className={styles.panel} data-owner={view.owner}
       style={{"--roll-accent":view.colors.at(-1),"--roll-accent-start":view.colors[0],"--roll-panel-progress":pose.opacity,"--roll-panel-entry":pose.entry,"--roll-outcome-progress":pose.outcome,"--roll-accent-flash":view.cores.length?pose.accent:0} as CSSProperties}
@@ -93,7 +96,7 @@ export function RollResultLayer({match,playerId,phase,hasTransfer=true,board,sco
           {view.outcome.rerollSource&&<span>Reroll</span>}
         </div>}
       </div>
-      {view.cores.length>0&&<div className={styles.cores}>{view.cores.map((p,i)=><BakuCoreArt key={p.cell} core={p.core} className={styles.core} title={p.core.name} style={{"--roll-core-progress":phase==="transfer"?1:rollPanelCorePose(elapsed,i,reducedMotion).opacity,"--roll-core-scale":phase==="transfer"?1:rollPanelCorePose(elapsed,i,reducedMotion).scale} as CSSProperties} draggable={false}/>)}</div>}
+      {view.cores.length>0&&<div className={styles.cores}>{view.cores.map((p,i)=><BakuCoreArt key={p.cell} core={p.core} className={styles.core} title={p.core.name} style={{"--roll-core-progress":rollPanelCorePose(shownAt,i,reducedMotion).opacity,"--roll-core-scale":rollPanelCorePose(shownAt,i,reducedMotion).scale} as CSSProperties} draggable={false}/>)}</div>}
     </article>)}
   </div>;
 }

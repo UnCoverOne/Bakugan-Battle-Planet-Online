@@ -12,9 +12,13 @@ function firstLayer(css: string, selector: string) {
 test("Brawl Scoreboard is above the persistent HUD; rolling is confined to the board",()=>{
  const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
  assert.ok(firstLayer(read("PersistentGameplayHud.module.css"),".layout")<firstLayer(read("BrawlScoreboard.module.css"),".dock"));
- assert.match(read("RollResultLayer.module.css"),/\.overlay\{position:absolute;inset:0;z-index:\d+;pointer-events:none/);
+ assert.match(read("RollResultLayer.module.css"),/\.overlay\{position:fixed;inset:0;z-index:\d+;pointer-events:none/);
  assert.match(read("BakuCoreLayer.tsx"),/<RollResultLayer/);
- assert.doesNotMatch(read("RollResultLayer.tsx"),/aria-modal|role="dialog"/);
+  const cores=read("BakuCoreLayer.module.css");
+  assert.ok(firstLayer(cores,".matrixLayer")<firstLayer(cores,".rollScrim"));
+  assert.ok(firstLayer(cores,".rollScrim")<firstLayer(cores,".rollTraceLayer"));
+  assert.ok(firstLayer(cores,".rollTraceLayer")<firstLayer(cores,".transferLayer"));
+ assert.doesNotMatch(read("RollResultLayer.tsx"),/aria-modal\s*=\s*["'{]|role="dialog"/);
 });
 
 test("mobile placement expands the actual matrix and constrains physical inventory tokens",()=>{

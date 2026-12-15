@@ -80,11 +80,12 @@ export function rollCorePose(time:number,beat:RollContact["beat"],reduced=false)
   const lift=elapsed>=0&&elapsed<ROLL_MOTION.coreReaction?Math.sin(progress(elapsed,0,ROLL_MOTION.coreReaction)*Math.PI):0;
   return {revealed:elapsed>=0,lift,scale:1+.14*lift};
 }
-export function rollPanelPose(phase:RollPresentationPhase,elapsed:number,hasTransfer:boolean,reduced=false) {
+export function rollPanelPose(phase:RollPresentationPhase,elapsed:number,hasTransfer:boolean,reduced=false,exitFrom=ROLL_MOTION.resultReveal+ROLL_MOTION.resultHold) {
   if(reduced)return {opacity:phase==="results"?1:0,entry:1,outcome:1,accent:0};
-  const entry=phase==="transfer"?1:easeOut(progress(elapsed,0,ROLL_MOTION.resultReveal));
+  const shownAt=phase==="transfer"?exitFrom:elapsed;
+  const entry=easeOut(progress(shownAt,0,ROLL_MOTION.resultReveal));
   const exit=phase==="transfer"?progress(elapsed,0,ROLL_MOTION.resultExit):hasTransfer?0:progress(elapsed,ROLL_MOTION.resultReveal+ROLL_MOTION.resultHold,ROLL_MOTION.resultExit);
-  return {opacity:entry*(1-exit),entry,outcome:phase==="transfer"?1:easeOut(progress(elapsed,50,200)),accent:phase==="transfer"?0:1-progress(elapsed,0,420)};
+  return {opacity:entry*(1-exit),entry,outcome:easeOut(progress(shownAt,50,200)),accent:phase==="transfer"?0:1-progress(elapsed,0,420)};
 }
 export function rollPanelCorePose(elapsed:number,index:number,reduced=false) {
   const p=progress(elapsed,50+index*167,250);
@@ -130,6 +131,7 @@ export function rollTrajectoryPose(path:RollMagneticPath,time:number) {
   return {distance,opacity:time>=ROLL_MOTION.target&&distance>.001?opacity:0,tipOpacity:distance>.001?.82*(1-progress(time,contactAt,267)):0};
 }
 export function rollRibbon(path:RollMagneticPath,distance:number,spread=1) {
+  distance=Math.max(0,Math.min(path.length,distance));
   const tailDistance=Math.max(0,distance-Math.max(220,path.length*.92));
   const tail=sample(path,tailDistance),tip=sample(path,distance),left:string[]=[],right:string[]=[];
   for(let i=0;i<=24;i++) {

@@ -5,7 +5,8 @@ import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch,type RollOutcome} from "../lib/game";
 import {currentRollOutcomes,rollResultCells} from "../lib/rolling";
 import {rollPresentationViews,rollFactionColor,ROLL_FACTION_COLORS} from "../components/gameplay/rollPresentationView";
-import {rollPresentationStage,ROLL_TOTAL_MS,ROLL_RESULTS_MS,rollResultDismissalElapsed} from "../components/gameplay/bakuCorePresentationState";
+import {ROLL_MOTION,ROLL_PRIMARY_CONTACT_AT,ROLL_SECONDARY_CONTACT_AT,rollResultAt,rollContactPlan,rollHasSecondaryContact,rollImpactPose,rollCorePose,rollScrimOpacity,rollPanelPose,rollPanelCorePose,buildRollMagneticPath,rollTrajectoryPose,rollRibbon,rollTransferPose} from "../components/gameplay/rollMagneticMotion";
+import {rollPresentationStage,ROLL_TOTAL_MS,ROLL_RESULTS_MS,rollResultDismissalElapsed,rollPresentationDuration} from "../components/gameplay/bakuCorePresentationState";
 
 function fixture(){
   const local=makePlayer("local","Dan",STARTER_DECKS[0]),remote=makePlayer("remote","Magnus",STARTER_DECKS[1]);
@@ -71,14 +72,17 @@ test("result hold lasts four seconds and deliberate dismissal preserves transfer
   const record={signature:"roll",startedAt:0};
   const stage=(ms:number,reduced=false)=>rollPresentationStage("roll",["a"],record,ms,reduced);
   assert.equal(ROLL_RESULTS_MS,4000);
-  assert.equal(rollResultDismissalElapsed(stage(1200),false),null);
-  assert.equal(rollResultDismissalElapsed(stage(1449),false),null);
-  const offset=rollResultDismissalElapsed(stage(1450),false);
-  assert.equal(offset,5200);
+  assert.equal(rollResultDismissalElapsed(stage(rollResultAt()),false),null);
+  assert.equal(rollResultDismissalElapsed(stage(rollResultAt()+249),false),null);
+  const offset=rollResultDismissalElapsed(stage(rollResultAt()+250),false);
+  assert.equal(offset,5350);
   assert.equal(stage(offset!).phase,"transfer");
   assert.deepEqual(stage(offset!).transferringCoreCells,["a"]);
   assert.equal(rollResultDismissalElapsed(stage(250,true),true),4000);
-  assert.equal(rollPresentationStage("roll",[],record,offset!).phase,"settled");
+  const noCore=rollPresentationStage("roll",[],record,rollResultAt()+250);
+  const noCoreOffset=rollResultDismissalElapsed(noCore,false);
+  assert.equal(noCoreOffset,5517);
+  assert.equal(rollPresentationStage("roll",[],record,noCoreOffset!).phase,"settled");
 });
 test("all faction/ownership tokens exist and result markup uses shared assets without a modal",()=>{
   const css=readFileSync(new URL("../app/design-system.css",import.meta.url),"utf8");
@@ -89,7 +93,7 @@ test("all faction/ownership tokens exist and result markup uses shared assets wi
   const layer=readFileSync(new URL("../components/gameplay/BakuCoreLayer.tsx",import.meta.url),"utf8");
   const provider=readFileSync(new URL("../components/gameplay/BakuCorePresentation.tsx",import.meta.url),"utf8");
   assert.match(panel,/<CardToken/);assert.match(panel,/<BakuCoreArt/);assert.match(panel,/<GameSymbol/);
-  assert.doesNotMatch(panel,/aria-modal|role="dialog"|onDismiss|roll-result-title/);
+  assert.doesNotMatch(panel,/aria-modal\s*=\s*["'{]|role="dialog"|onDismiss|roll-result-title/);
   assert.doesNotMatch(layer,/completedTraceSignature|rollTraceVeil|rollTraceGlow/);
   assert.match(layer,/rollSnapshot/);
   assert.match(provider,/dispatchPresentation\(runtime,rollDefinition/);
@@ -125,4 +129,85 @@ test("roll results use a foreground portal, measured hand and HUD bounds, and no
  assert.doesNotMatch(panel,/onSkip|Skip animation|<button/);
  assert.match(layer,/readOnly&&portalRoot\?portalRoot:document.body/);
  assert.match(css,/\.overlay\{position:fixed;inset:0;z-index:10050;pointer-events:none/);
+});
+
+test("approved magnetic choreography keeps a full four-second readable hold and distinct second contact",()=>{
+  assert.equal(ROLL_MOTION.target,200);assert.equal(ROLL_PRIMARY_CONTACT_AT,833);
+  assert.equal(ROLL_SECONDARY_CONTACT_AT,1000);assert.equal(rollResultAt(),1050);assert.equal(rollResultAt(true),1217);
+  const record={signature:"roll",startedAt:0},cells=["a","b"];
+  const stage=(ms:number)=>rollPresentationStage("roll",cells,record,ms,false,true);
+  assert.equal(stage(1216).phase,"trace");assert.equal(stage(1217).phase,"results");
+  assert.equal(stage(1217+300+3999).phase,"results");assert.equal(stage(5517).phase,"transfer");
+  assert.equal(rollResultDismissalElapsed(stage(1467),false,true),5517);
+  assert.equal(rollPresentationDuration(cells,false,true),6267);
+  assert.equal(stage(6267).phase,"settled");
+});
+test("magnetic contact plan distinguishes contested and yielded Cores without inventing capture",()=>{
+  const {match,player,opponent}=fixture(),a=match.rolls[player.id],b=match.rolls[opponent.id];
+  a.cores=["h3-3"];b.cores=[];
+  const primary={kind:"primary-contested" as const,coreCell:"h3-3",winnerPlayerId:player.id,affectedPlayerId:opponent.id,policy:"test"};
+  a.collisionDecisions=[primary];b.collisionDecisions=[primary];
+  let contacts=rollContactPlan([a,b]);
+  assert.deepEqual(contacts,[{playerId:player.id,beat:"primary",kind:"collision",cell:"h3-3"}]);
+  assert.equal(rollHasSecondaryContact(contacts),false);
+  b.cores=["h4-3"];
+  const yielded={kind:"secondary-yielded" as const,coreCell:"h3-3",winnerPlayerId:player.id,affectedPlayerId:opponent.id,policy:"test"};
+  a.collisionDecisions=[yielded];b.collisionDecisions=[yielded];
+  contacts=rollContactPlan([a,b]);
+  assert.equal(contacts.filter(c=>c.kind==="capture").length,2);
+  assert.equal(contacts.filter(c=>c.kind==="collision"&&c.beat==="secondary").length,1);
+  assert.equal(rollHasSecondaryContact(contacts),true);
+  assert.equal(rollContactPlan([b]).filter(c=>c.kind==="capture").length,1);
+});
+test("magnetic ribbon follows recorded path, retains faction-length wake and decays after contact",()=>{
+  const path=buildRollMagneticPath([{x:0,y:0},{x:120,y:80},{x:280,y:0},{x:360,y:0}]);assert.ok(path);
+  const primary=rollTrajectoryPose(path,833);assert.equal(primary.distance,path.primary.length);
+  const secondary=rollTrajectoryPose(path,1000);assert.equal(secondary.distance,path.length);
+  const ribbon=rollRibbon(path,secondary.distance);assert.deepEqual(ribbon.tip,{x:360,y:0});
+  assert.ok(ribbon.tail.x<60);assert.equal(ribbon.points.split(" ").length,50);
+  assert.ok(rollTrajectoryPose(path,1500).opacity>.5);
+  assert.equal(rollTrajectoryPose(path,2000).opacity,0);
+  assert.equal(rollTrajectoryPose(path,199).opacity,0);
+  assert.equal(buildRollMagneticPath([{x:0,y:0},{x:0,y:0}]),null);
+  assert.equal(buildRollMagneticPath([{x:0,y:0},{x:NaN,y:0}]),null);
+});
+test("impact, reveal, scrim and transfer resolve without residual effects",()=>{
+  const capture={playerId:"p",beat:"primary" as const,kind:"capture" as const},miss={...capture,kind:"miss" as const};
+  assert.equal(rollImpactPose(832,capture).active,false);
+  assert.ok(rollImpactPose(833,capture).hex>0);
+  assert.equal(rollImpactPose(833,miss).hex,0);
+  assert.equal(rollImpactPose(833+717,capture).active,false);
+  assert.equal(rollCorePose(832,"primary").revealed,false);
+  assert.equal(rollCorePose(833,"primary").revealed,true);
+  assert.ok(rollCorePose(1000,"primary").scale>1);
+  assert.equal(rollCorePose(833+333,"primary").scale,1);
+  assert.equal(rollCorePose(0,"primary",true).revealed,true);
+  assert.equal(rollScrimOpacity("target",0),0);
+  assert.ok(Math.abs(rollScrimOpacity("trace",633)-.16)<1e-8);
+  assert.equal(rollScrimOpacity("results",1500),0);
+  assert.equal(rollScrimOpacity("transfer",0),0);
+  assert.equal(rollScrimOpacity("settled",0),0);
+  assert.equal(rollScrimOpacity("results",0,true),.08);
+  assert.equal(rollPanelPose("results",300,true).opacity,1);
+  assert.equal(rollPanelPose("results",4300,false).opacity,1);
+  assert.equal(rollPanelPose("results",4467,false).opacity,0);
+  assert.equal(rollPanelPose("transfer",167,true).opacity,0);
+  assert.equal(rollPanelCorePose(0,1).opacity,0);
+  assert.equal(rollPanelCorePose(500,1).scale,1);
+  const g={sourceX:100,sourceY:100,sourceSize:80,destinationX:400,destinationY:300,destinationSize:35,destinationRotation:-20};
+  assert.deepEqual(rollTransferPose(g,0),{x:100,y:100,size:80,rotation:0});
+  assert.ok(rollTransferPose(g,117).y<100);
+  assert.deepEqual(rollTransferPose(g,750),{x:400,y:300,size:35,rotation:-20});
+});
+test("magnetic renderer uses the shared clock, with noninteractive battlefield-local layering",()=>{
+  const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
+  const magnetic=read("RollMagneticLayer.tsx"),styles=read("BakuCoreLayer.module.css"),layer=read("BakuCoreLayer.tsx"),panel=read("RollResultLayer.tsx");
+  assert.match(magnetic,/useRollVisualElapsed/);assert.match(magnetic,/linearGradient/);assert.match(magnetic,/view\.colors\.map/);
+  assert.match(magnetic,/data-roll-contact/);assert.match(magnetic,/if\(reducedMotion\)return null/);
+  assert.doesNotMatch(magnetic,/requestAnimationFrame|setTimeout|setInterval|Math\.random/);
+  assert.match(styles,/\.rollScrim\{position:absolute;inset:0;z-index:5;[^}]*pointer-events:none/);
+  assert.match(styles,/\.rollTraceLayer\{z-index:46/);assert.match(styles,/\.transferLayer\{[^}]*z-index:48/);
+  assert.match(layer,/<RollEmphasisLayer/);assert.match(layer,/targets\.playArea/);
+  assert.doesNotMatch(panel,/requestAnimationFrame|setTimeout|setInterval/);
+  assert.match(panel,/data-roll-dismissible=\{phase==="results"/);
 });

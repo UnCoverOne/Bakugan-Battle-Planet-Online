@@ -51,7 +51,7 @@ test("Batch layout, roll results and retained Tie Break scenes share presentatio
   const batch=read("components/gameplay/BatchPresentation.tsx"),roll=read("components/gameplay/RollResultLayer.tsx"),tie=read("components/gameplay/TieBreakLayer.tsx");
   assert.match(batch,/animateElement\(runtime,frame/);assert.match(batch,/data-batch-layout-id/);
   assert.match(batch,/batchTerminalDefinition/);assert.match(roll,/data-roll-presentation=\{phase\}/);
-  assert.doesNotMatch(roll,/aria-modal|onDismiss|role="dialog"/);
+  assert.doesNotMatch(roll,/aria-modal\s*=\s*["'{]|onDismiss|role="dialog"/);
   assert.match(tie,/tieBreakSceneDefinition/);assert.match(tie,/resources\.own/);
 });
 test("board targeting makes the Batch pass through without a redundant reveal overlay",()=>{

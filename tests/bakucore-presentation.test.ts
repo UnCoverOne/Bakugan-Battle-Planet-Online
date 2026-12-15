@@ -16,7 +16,9 @@ import {
   coreTransferDestination,
   rollPresentationIsPending,
   rollPresentationStage,
+  rollPresentationDuration,
 } from "../components/gameplay/bakuCorePresentationState";
+import {rollResultDuration} from "../components/gameplay/rollMagneticMotion";
 
 test("all six permanent BakuCore zones exist before any Core is collected", () => {
   const player = makePlayer("player-a", "Dan", STARTER_DECKS[0]);
@@ -85,7 +87,7 @@ test("one roll timeline reveals results before transferring only collected Cores
   const result=stage(ROLL_TARGET_MS+ROLL_TRACE_MS);
   assert.equal(result.phase,"results");
   assert.deepEqual(result.deferredCoreCells,cells);
-  const transfer=stage(ROLL_TARGET_MS+ROLL_TRACE_MS+ROLL_RESULTS_MS);
+  const transfer=stage(ROLL_TARGET_MS+ROLL_TRACE_MS+rollResultDuration(true));
   assert.equal(transfer.phase,"transfer");
   assert.deepEqual(transfer.transferringCoreCells,cells);
   assert.equal(transfer.nextMs,CORE_TRANSFER_DURATION_MS);
@@ -94,7 +96,7 @@ test("one roll timeline reveals results before transferring only collected Cores
 });
 test("no-Core and reduced-motion rolls omit unnecessary transfer and movement",()=>{
   const record={signature:"roll",startedAt:0};
-  assert.equal(rollPresentationStage("roll",[],record,ROLL_TOTAL_MS-CORE_TRANSFER_DURATION_MS).phase,"settled");
+  assert.equal(rollPresentationStage("roll",[],record,rollPresentationDuration([])).phase,"settled");
   assert.equal(rollPresentationStage("roll",["a"],record,0,true).phase,"results");
   assert.equal(rollPresentationStage("roll",["a"],record,ROLL_RESULTS_MS,true).phase,"settled");
 });

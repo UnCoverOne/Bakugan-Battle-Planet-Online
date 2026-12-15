@@ -179,7 +179,7 @@ export function BakuCoreLayer({
     !placement.attachedTo || deferredSet.has(placement.cell)
   )) ?? [];
   const rollViews=useMemo(()=>rollSnapshot&&showPresentation?rollPresentationViews(rollSnapshot,playerId):[],[rollSnapshot,showPresentation,playerId]);
-  const secondaryContact=rollHasSecondaryContact(rollContactPlan(rollViews.map(view=>view.outcome)));
+  const secondaryContact=useMemo(()=>rollHasSecondaryContact(rollContactPlan(rollViews.map(view=>view.outcome))),[rollViews]);
   const landedCores=new Map<string,{color:string;beat:RollContact["beat"]}>();
   if(showTrace)for(const view of rollViews){
     for(const placement of view.cores)if(deferredSet.has(placement.cell))landedCores.set(placement.cell,{color:view.colors.at(-1)??"var(--bb-muted)",beat:view.outcome.cores.indexOf(placement.cell)===1?"secondary":"primary"});
@@ -339,7 +339,7 @@ export function BakuCoreLayer({
       )}
       {targets.playArea && createPortal(
         <>
-          {showPresentation&&rollPresentationPending&&<RollEmphasisLayer phase={phase} secondary={secondaryContact} reducedMotion={reducedMotion}/>}
+          {showPresentation&&rollPresentationPending&&<RollEmphasisLayer key={resultSignature} phase={phase} secondary={secondaryContact} reducedMotion={reducedMotion}/>}
           {match && preparedTransferCells.length ? (
             <div className={styles.transferLayer} aria-hidden="true">
               {preparedTransferCells.map((cell) => (
