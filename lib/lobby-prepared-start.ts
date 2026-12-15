@@ -37,6 +37,7 @@ export function initializePreparedSeries(room:PreparationState,code:string,comma
     commandId,actorId:room.ownId,issuedAt,randomSeed:seed,requestHash:`prepared:${room.id}:${room.version}`,
     configureInitialState: initial=>{
       let state=applyLobbyConfig(initial,configuration);
+      state.openingReadinessRequired=true;
       if(room.mode==="ranked"){
         if(!ruleset||room.members.some(m=>!m.identity_key.startsWith("account:")))throw new ConflictError("Ranked account or ruleset unavailable.");
         const [host,guest]=room.members;

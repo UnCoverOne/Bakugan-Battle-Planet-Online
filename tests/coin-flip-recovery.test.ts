@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CARDS, STARTER_DECKS, makePlayer } from "../lib/data";
-import { beginCorePlacement, concedeMatch, createMatch, setReady, startNextSeriesGame, type GameCard } from "../lib/game";
+import { acknowledgeOpeningGameplay, beginCorePlacement, concedeMatch, createMatch, setReady, startNextSeriesGame, type GameCard } from "../lib/game";
 import {
   COIN_FLIP_RECOVERY_GRACE_MS,
   coinFlipRecoveryAt,
@@ -115,6 +115,42 @@ test("opening toss projects the same seat assignment and outcome to both players
     assert.equal(resolveExpiredDeadline(legacy, toss.resolveAt).priority, placement.priority);
   }
   assert.deepEqual([...seen].sort(), ["heads", "tails"]);
+});
+
+test("managed opening waits for gameplay readiness, expires old acknowledgements, and starts once",()=>{
+  const initial=createMatch("COINWAIT","bo3",[makePlayer("alpha","Alpha",STARTER_DECKS[0]),makePlayer("beta","Beta",STARTER_DECKS[1])]);
+  initial.openingReadinessRequired=true;
+  const waiting=setReady(setReady(initial,"alpha"),"beta");
+  assert.equal(waiting.phase,"startingPlayer");
+  assert.deepEqual(waiting.openingGameplayReady,{});
+  assert.equal(waiting.startingPlayerCoinFlip,undefined);
+  assert.throws(()=>beginCorePlacement(waiting),/Waiting/);
+  assert.equal(resolveExpiredDeadline(waiting,waiting.deadline+60_000),waiting);
+  const base=1_900_000_000_000;
+  const ack=(state:typeof waiting,actor:string,now:number,gameNumber=state.gameNumber)=>withDeterministicRuntime({now,randomSeed:"ready"},()=>acknowledgeOpeningGameplay(state,actor,gameNumber));
+  const one=ack(waiting,"alpha",base);
+  assert.equal(one.startingPlayerCoinFlip,undefined);
+  const stale=ack(one,"beta",base+13_000);
+  assert.equal(stale.startingPlayerCoinFlip,undefined);
+  assert.throws(()=>ack(stale,"alpha",base+13_100,99),/not waiting/);
+  const started=ack(stale,"alpha",base+13_100);
+  assert.equal(started.openingGameplayReady,undefined);
+  assert.equal(started.startingPlayerCoinFlip?.createdAt,base+13_850);
+  assert.equal(started.startingPlayerCoinFlip?.resolveAt,base+16_350);
+  assert.throws(()=>ack(started,"beta",base+14_000),/not waiting/);
+  assert.equal(resolveExpiredDeadline(started,base+16_349),started);
+  assert.equal(resolveExpiredDeadline(started,base+16_350).phase,"placement");
+  const next=startNextSeriesGame(concedeMatch(started,"beta"));
+  assert.equal(next.gameNumber,2);
+  assert.deepEqual(next.openingGameplayReady,{});
+  assert.equal(next.startingPlayerCoinFlip,undefined);
+});
+
+test("managed Training opening needs only the human seat",()=>{
+  const initial=createMatch("COINAI","bo1",[makePlayer("alpha","Alpha",STARTER_DECKS[0]),makePlayer("training-bot","AI",STARTER_DECKS[1])]);
+  initial.openingReadinessRequired=true;
+  const waiting=setReady(setReady(initial,"alpha"),"training-bot");
+  assert.ok(acknowledgeOpeningGameplay(waiting,"alpha",1).startingPlayerCoinFlip);
 });
 
 test("series games get a fresh opening toss and forfeits remove it", () => {

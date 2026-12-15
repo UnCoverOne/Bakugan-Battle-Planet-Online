@@ -9,6 +9,7 @@ const STRICT_COMMAND_PHASES: Partial<Record<GameCommand["type"], readonly Phase[
   UPDATE_LOBBY_DECK: ["lobby"],
   RANKED_BAN_DECK: ["lobby"],
   RANKED_SELECT_DECK: ["lobby", "result"],
+  GAMEPLAY_READY: ["startingPlayer"],
   BEGIN_CORE_PLACEMENT: ["startingPlayer"],
   PLACE_CORE: ["placement", "retract"],
   ENERGIZE: ["energize"],

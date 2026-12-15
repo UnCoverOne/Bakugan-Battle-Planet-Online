@@ -12,6 +12,7 @@ export type ApiAction =
   | "ranked-roster"
   | "ranked-ban"
   | "ranked-select"
+  | "gameplay-ready"
   | "begin-placement"
   | "place"
   | "draw"
@@ -69,6 +70,7 @@ export function apiActionToCommand(
       deckId: stringValue(payload.deckId),
       restrictions: Array.isArray(payload.restrictions) ? payload.restrictions as never : [],
     };
+    case "gameplay-ready": return { type: "GAMEPLAY_READY", gameNumber: Number(payload.gameNumber) };
     case "begin-placement": return { type: "BEGIN_CORE_PLACEMENT" };
     case "place": return { type: "PLACE_CORE", coreId: stringValue(payload.coreId), cell: stringValue(payload.cell) };
     case "draw": return { type: "DRAW_TURN_CARD" };

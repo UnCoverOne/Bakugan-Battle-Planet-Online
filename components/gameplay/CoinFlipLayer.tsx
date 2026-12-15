@@ -3,6 +3,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useReducedMotion} from "../application/useReducedMotion";
 import type {CoinFlip, MatchState} from "../../lib/game";
+import {openingSeatReady} from "../../lib/game";
 import {GameplayFocusLayer} from "./GameplayFocusLayer";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
@@ -36,7 +37,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
   const replayAllowed=useRef(animateReplay);replayAllowed.current=animateReplay;
   const cancelMotion=useRef<(()=>void)|null>(null);
   const coin = useRef<HTMLDivElement>(null);
-  const [revealed, setRevealed] = useState(() => !flip || reducedMotion || initialElapsed >= COIN_FLIP_ANIMATION_MS);
+  const [revealed, setRevealed] = useState(() => !flip || (reducedMotion && (mode!=="live"||Date.now()>=flip.createdAt)) || initialElapsed >= COIN_FLIP_ANIMATION_MS);
   const [completionError, setCompletionError] = useState(false);
   const result = flip ? COIN_FACES[flip.result] : undefined;
   const flipResult = flip?.result;
@@ -46,25 +47,29 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
   useLayoutEffect(() => {
     if (!flipResult||!event) return;
     let disposed = false;
-    const start = elapsed.current;
     const paint = (time: number, settle = false) => {
       elapsed.current = time;
       const pose = coinFlipPose(flipResult, time, reducedMotion || settle);
       if (coin.current) coin.current.style.transform = pose.transform;
       if (pose.revealed) setRevealed(true);
     };
-    if (start >= total || document.hidden || mode==="replay"&&!replayAllowed.current) { paint(total, true); return; }
-    paint(start);
-    const cancel = dispatchPresentation(runtime,coinDefinition,event,{reduced:reducedMotion,elapsed:start,attemptId:runtime.nextId(event.id),audio:audioAllowed.current},{
-      onFrame: progress => paint(start + progress * (total - start)),
-      onSettle: () => {
-        if (disposed) return;
-        paint(total, true);
-      },
-    });
-    cancelMotion.current=cancel;
-    return () => { disposed = true; cancelMotion.current=null; cancel(); };
-  }, [runtime, event, flipResult, total, reducedMotion, mode]);
+    let cancel:(()=>void)|undefined;
+    const startMotion=()=>{
+      if(disposed)return;
+      const start=mode==="live"&&flip?Math.max(elapsed.current,liveCoinElapsed(flip,Date.now())):elapsed.current;
+      if (start >= total || document.hidden || mode==="replay"&&!replayAllowed.current) { paint(total, true); return; }
+      paint(start);
+      cancel=dispatchPresentation(runtime,coinDefinition,event,{reduced:reducedMotion,elapsed:start,attemptId:runtime.nextId(event.id),audio:audioAllowed.current},{
+        onFrame: progress => paint(start + progress * (total - start)),
+        onSettle: () => { if (!disposed) paint(total, true); },
+      });
+      cancelMotion.current=cancel;
+    };
+    const delay=mode==="live"&&flip?Math.max(0,flip.createdAt-Date.now()):0;
+    const timer=delay>0?window.setTimeout(startMotion,delay):undefined;
+    if(timer===undefined)startMotion();
+    return () => { disposed = true; if(timer!==undefined)window.clearTimeout(timer); cancelMotion.current=null; cancel?.(); };
+  }, [runtime, event, flip, flipResult, total, reducedMotion, mode]);
 
   // This is a rules-liveness acknowledgement, NOT a visual animation clock.
   // Never run it in replay or send a command before the authoritative deadline.
@@ -94,7 +99,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
     };
   }, [mode, completionId, onComplete, resolveAt]);
 
-  const settled = revealed || reducedMotion;
+  const settled = revealed;
   return (
     <GameplayFocusLayer label={title}>
       <section className={styles.presentation} data-coin-flip-id={flip?.id}>
@@ -150,6 +155,13 @@ export function CoinFlipLayer({match, playerId, onCompleteCoinFlip, onBeginPlace
   if (!match || !key) return null;
   const actorId = playerId ?? match.players[0]?.id;
 
+  if (opening && match.openingGameplayReady) {
+    return <GameplayFocusLayer label="Waiting for players"><section className={styles.presentation} data-opening-waiting="true">
+      <h2 className={styles.title}>First BakuCore placement</h2>
+      <div className={styles.assignments} aria-label="Gameplay readiness">{match.players.map(player=><p key={player.id} className={styles.assignment}><strong>{player.name}</strong><span>{openingSeatReady(match,player.id)?"Ready":"Loading…"}</span></p>)}</div>
+      <p className={styles.result} role="status">Waiting for both players to enter the battlefield…</p>
+    </section></GameplayFocusLayer>;
+  }
   if (opening) {
     const openingFlip = match.startingPlayerCoinFlip;
     const winner = match.players.find(player => player.id === match.initialStartingPlayer);

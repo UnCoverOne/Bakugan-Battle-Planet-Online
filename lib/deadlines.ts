@@ -40,6 +40,7 @@ export function coinFlipRecoveryAt(match: MatchState) {
 
 /** Deterministic timeout policy shared by HTTP recovery and Durable Object alarms. */
 export function resolveExpiredDeadline(input: MatchState, now = Date.now()) {
+  if (input.phase === "startingPlayer" && input.openingGameplayReady) return input;
   if (input.phase === "startingPlayer" && now >= input.startingPlayerRevealedAt) return beginCorePlacement(input, now);
 
   // A coin flip is a suspended rules effect rather than a player decision. It
@@ -127,6 +128,7 @@ export function resolveExpiredDeadline(input: MatchState, now = Date.now()) {
 export function nextMatchAlarmAt(match: MatchState, now = Date.now()) {
   const twoHours = now + 2 * 60 * 60 * 1_000;
   if (match.phase === "lobby" || match.phase === "result") return twoHours;
+  if (match.phase === "startingPlayer" && match.openingGameplayReady) return now + 10_000;
   let deadline = match.phase === "startingPlayer"
     ? Math.min(match.deadline, match.startingPlayerRevealedAt)
     : match.deadline;

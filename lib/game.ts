@@ -456,6 +456,10 @@ export type MatchState = {
   initialStartingPlayer: string;
   startingPlayerRevealedAt: number;
   startingPlayerCoinFlip?: StartingPlayerCoinFlip;
+  /** Opt-in for managed games; old snapshots and engine simulations retain their original semantics. */
+  openingReadinessRequired?: boolean;
+  /** Server-clock leases scoped to the current game. Present only while awaiting the battlefield. */
+  openingGameplayReady?: Record<string, number>;
   drawPreparedTurn?: number;
   drawReadyAt?: number;
   drawDeadline?: number;
@@ -706,11 +710,15 @@ export const createMatch = (code: string, format: "bo1" | "bo3", players: Player
 
 const flipCoin = (): CoinFlipResult => secureRandomInt(2) === 0 ? "heads" : "tails";
 
-function startOpeningCoinFlip(state: MatchState, result: CoinFlipResult) {
+export const OPENING_READY_LEASE_MS = 12_000;
+export const OPENING_COIN_START_LEAD_MS = 750;
+
+function startOpeningCoinFlip(state: MatchState, result: CoinFlipResult, leadMs = 0) {
   const [heads, tails] = state.players;
   const sides = { heads: heads.id, tails: tails.id };
-  const createdAt = Date.now();
+  const createdAt = Date.now() + leadMs;
   const resolveAt = createdAt + 2_500;
+  delete state.openingGameplayReady;
   const firstPlacer = sides[result];
 
   state.startingPlayerCoinFlip = {
@@ -729,6 +737,36 @@ function startOpeningCoinFlip(state: MatchState, result: CoinFlipResult) {
   entry(state, "random", `Opening coin flip (starting-player selection): ${result}. ${playerById(state, firstPlacer).name} places the first BakuCore.`);
 }
 
+function prepareOpeningCoinFlip(state: MatchState, legacyResult?: CoinFlipResult) {
+  if (!state.openingReadinessRequired) { startOpeningCoinFlip(state, legacyResult ?? flipCoin()); return; }
+  state.startingPlayerCoinFlip = undefined;
+  state.startingPlayerRevealedAt = 0;
+  state.openingGameplayReady = {};
+  setPhase(state, "startingPlayer", "Waiting for both players to enter the battlefield", state.players[0]?.id);
+  // This is a presence wait, not a rules decision deadline. Recovery/abandonment
+  // remains owned by the managed lobby and match coordinators.
+  state.deadline = Date.now() + 120_000;
+}
+
+export function openingSeatReady(state: MatchState, playerId: string, now = Date.now()) {
+  if (playerId === "training-bot") return true;
+  const at = state.openingGameplayReady?.[playerId];
+  return typeof at === "number" && now - at < OPENING_READY_LEASE_MS;
+}
+
+export function acknowledgeOpeningGameplay(input: MatchState, playerId: string, gameNumber: number) {
+  if (input.phase !== "startingPlayer" || !input.openingGameplayReady || gameNumber !== input.gameNumber || !input.players.some(player => player.id === playerId)) {
+    throw new Error("This game is not waiting for gameplay readiness.");
+  }
+  const state = cloneMatch(input);
+  const now = Date.now();
+  state.openingGameplayReady![playerId] = now;
+  if (state.players.length === 2 && state.players.every(player => openingSeatReady(state, player.id, now))) {
+    startOpeningCoinFlip(state, flipCoin(), OPENING_COIN_START_LEAD_MS);
+  }
+  return withVersion(state);
+}
+
 export const setReady = (input: MatchState, playerId: string) => {
   const state = cloneMatch(input); const player = playerById(state, playerId);
   if (!player || state.phase !== "lobby") throw new Error("Ready is not legal now.");
@@ -738,7 +776,7 @@ export const setReady = (input: MatchState, playerId: string) => {
   if (player.bakugan.length !== 3 || player.cores.length !== 6 || player.deckCards.length !== expectedSize - expectedHand || player.hand.length !== expectedHand) throw new Error(`Lock a legal ${expectedSize}-card deck, three Bakugan, and six matching BakuCores.`);
   player.ready = true; player.lastSeen = Date.now(); entry(state, "system", `${player.name} locked a legal deck.`);
   if (state.players.length === 2 && state.players.every((candidate) => candidate.ready)) {
-    startOpeningCoinFlip(state, flipCoin());
+    prepareOpeningCoinFlip(state);
   }
   return withVersion(state);
 };
@@ -746,6 +784,7 @@ export const setReady = (input: MatchState, playerId: string) => {
 export const beginCorePlacement = (input: MatchState, now = Date.now()) => {
   const state = cloneMatch(input);
   if (state.phase !== "startingPlayer") throw new Error("Starting-player selection is not active.");
+  if (state.openingGameplayReady) throw new Error("Waiting for both players to enter the battlefield.");
   if (now < state.startingPlayerRevealedAt) throw new Error("The starting-player reveal animation is still running.");
   state.startingPlayerCoinFlip = undefined;
   setPhase(state, "placement", "BakuCore placement 1 / 12", state.initialStartingPlayer);
@@ -4771,7 +4810,7 @@ export function completeMatch(state: MatchState, winnerId: string, reason: strin
   if (state.series[winnerId] >= (state.format === "bo3" ? 2 : 1)) state.seriesEnd = { outcome: "winner", winnerId, reason }; state.deadline = deadlineFor("result"); entry(state, "system", `${playerById(state, winnerId).name} wins game ${state.gameNumber}: ${reason}.`);
   state.priority = ""; state.passes = []; state.batch = []; state.triggerOrders = [];
   state.pendingChoice = undefined; state.pendingReroll = undefined; state.revealedFlip = undefined;
-  state.pendingCoinFlip = undefined; state.startingPlayerCoinFlip = undefined; state.coinFlipResults = {};
+  state.pendingCoinFlip = undefined; state.startingPlayerCoinFlip = undefined; delete state.openingGameplayReady; state.coinFlipResults = {};
   state.pendingEffectDamageResume = undefined; state.pendingRerollOpenEvent = undefined;
   state.undoWindow = undefined;
 }
@@ -4811,6 +4850,7 @@ export const nextTurn = (input: MatchState) => {
 /** Clear runtime-only effects when advancing a series. The deck and series
  * score survive, but no game-scoped rules or transient combat state may. */
 function resetSeriesGameTransientState(state: MatchState) {
+  delete state.openingGameplayReady;
   resetRulesStateForNextGame(state);
   state.coinFlipResults = {};
   state.pendingCoinFlip = undefined;
@@ -4939,7 +4979,7 @@ export const startNextSeriesGame = (input: MatchState) => {
   state.pendingReroll = undefined; state.pendingEffectDamageResume = undefined; state.pendingRerollOpenEvent = undefined; state.rerollOpenedByEffect = {}; state.rerollTargetByEffect = {}; state.rerollUsage = {}; state.rerollSequence = 0; state.repeatRollAfterReroll = false; state.nextCardCostReduction = {}; state.nextCardEmpowerReduction = {}; state.nextCardEmpowerFree = {}; state.temporaryVictorDiscards = {};
   state.brawlWinner = ""; state.winner = ""; state.resultReason = "";
   resetSeriesGameTransientState(state);
-  const openingResult = flipCoin();
+  const openingResult = state.openingReadinessRequired ? undefined : flipCoin();
   for (const player of state.players) {
     const attachedCards = player.bakugan.flatMap((bakugan) => [...bakugan.evoStack, ...(bakugan.bakuGear ?? [])]);
     const all = [...player.deckCards, ...player.hand, ...player.discard, ...player.energyZone, ...player.heroes, ...attachedCards];
@@ -4971,7 +5011,7 @@ export const startNextSeriesGame = (input: MatchState) => {
     });
     drawCards(state, player, 5);
   }
-  startOpeningCoinFlip(state, openingResult);
+  prepareOpeningCoinFlip(state, openingResult);
   entry(state, "system", `Game ${state.gameNumber} begins with cryptographically shuffled decks and a fresh Hide Matrix.`);
   return withVersion(state);
 };

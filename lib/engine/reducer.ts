@@ -1,4 +1,5 @@
 import {
+  acknowledgeOpeningGameplay,
   activateIntrinsicReroll,
   activateFusion,
   beginCorePlacement,
@@ -134,6 +135,7 @@ function dispatchCommand(input: MatchState, actorId: string, command: GameComman
     case "RANKED_SUBMIT_ROSTER": return submitRankedRoster(input, actorId, command.selections);
     case "RANKED_BAN_DECK": return submitRankedBan(input, actorId, command.deckId);
     case "RANKED_SELECT_DECK": return selectRankedDeck(input, actorId, command.deckId, command.restrictions);
+    case "GAMEPLAY_READY": return acknowledgeOpeningGameplay(input, actorId, command.gameNumber);
     case "BEGIN_CORE_PLACEMENT": return beginCorePlacement(input, issuedAt);
     case "PLACE_CORE": return placeCoreOrReturnCore(input, actorId, command.coreId, command.cell);
     case "DRAW_TURN_CARD": return drawTurnCard(input, actorId);

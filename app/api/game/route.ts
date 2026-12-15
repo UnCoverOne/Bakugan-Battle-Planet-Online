@@ -166,7 +166,7 @@ const COMMAND_ID_HEADER = "x-command-id";
 const ACTIONS = new Set([
   "get", "ready", "lobby-ready", "start-match",
   "ranked-ban", "ranked-select",
-  "begin-placement", "place", "draw", "energize", "tap-energy", "select", "target", "roll", "reroll",
+  "gameplay-ready", "begin-placement", "place", "draw", "energize", "tap-energy", "select", "target", "roll", "reroll",
   "prepare-play", "play", "choice", "cancel-choice", "order-triggers", "pass", "complete-coin-flip", "flip-damage", "damage",
   "hand-limit", "concede", "next-turn", "ack-game-result", "undo",
 ]);

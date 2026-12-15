@@ -22,6 +22,7 @@ export type GameCommand =
   | { type: "RANKED_SUBMIT_ROSTER"; selections: CanonicalPlayerSelection[] }
   | { type: "RANKED_BAN_DECK"; deckId: string }
   | { type: "RANKED_SELECT_DECK"; deckId: string; restrictions: DeckRestriction[] }
+  | { type: "GAMEPLAY_READY"; gameNumber: number }
   | { type: "BEGIN_CORE_PLACEMENT" }
   | { type: "PLACE_CORE"; coreId: string; cell: string }
   | { type: "DRAW_TURN_CARD" }

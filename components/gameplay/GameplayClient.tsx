@@ -581,9 +581,31 @@ export function GameplayClient() {
     { cardId },
   );
 
+  // The actual gameplay tree, not the lobby or transport, acknowledges arrival.
+  const openingWaitKey=storedState.route==="match"&&storedState.match?.phase==="startingPlayer"&&storedState.match.openingGameplayReady
+    ? `${storedState.match.id}:${storedState.match.gameNumber}` : "";
+  useEffect(()=>{
+    if(!openingWaitKey)return;
+    let disposed=false,inFlight=false,lastSuccess=0;
+    const report=async()=>{
+      if(disposed||inFlight||document.hidden||Date.now()-lastSuccess<5000||!document.querySelector('[data-gameplay-surface="true"]'))return;
+      const current=readMatchStore(),match=current.match;
+      if(current.route!=="match"||match?.phase!=="startingPlayer"||!match.openingGameplayReady||`${match.id}:${match.gameNumber}`!==openingWaitKey||current.online&&!current.playerId)return;
+      inFlight=true;
+      try{await submitMatchAction("gameplay-ready",{gameNumber:match.gameNumber});lastSuccess=Date.now();}
+      catch{/* Version races, loading and transient transport failures are retried while waiting. */}
+      finally{inFlight=false;}
+    };
+    void report();
+    const timer=window.setInterval(()=>void report(),1000);
+    const visible=()=>{if(!document.hidden){lastSuccess=0;void report();}};
+    document.addEventListener("visibilitychange",visible);
+    return()=>{disposed=true;window.clearInterval(timer);document.removeEventListener("visibilitychange",visible);};
+  },[openingWaitKey,submitMatchAction]);
+
   const beginPlacement = useCallback(async (openingId: string) => {
     const current = readMatchStore().match;
-    if (current?.phase !== "startingPlayer" || (current.startingPlayerCoinFlip?.id ?? current.id) !== openingId) return;
+    if (current?.phase !== "startingPlayer" || current.openingGameplayReady || (current.startingPlayerCoinFlip?.id ?? current.id) !== openingId) return;
     await submitMatchAction("begin-placement", {});
   }, [submitMatchAction]);
 
