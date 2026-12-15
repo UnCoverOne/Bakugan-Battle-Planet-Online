@@ -1,18 +1,20 @@
 import type { MatchState } from "../../lib/game";
 import type { ZoneOwner } from "./gameScreenState";
+import {ROLL_MOTION,ROLL_TRANSFER_MS,rollTraceDuration,rollResultDuration,rollResultAt} from "./rollMagneticMotion";
 
-export const ROLL_TARGET_MS = 200;
-export const ROLL_TRACE_MS = 1000;
-export const ROLL_RESULTS_MS = 4000;
-export const CORE_TRANSFER_DURATION_MS = 550;
-export const ROLL_TOTAL_MS = ROLL_TARGET_MS + ROLL_TRACE_MS + ROLL_RESULTS_MS + CORE_TRANSFER_DURATION_MS;
+export const ROLL_TARGET_MS = ROLL_MOTION.target;
+export const ROLL_TRACE_MS = rollTraceDuration();
+export const ROLL_RESULTS_MS = ROLL_MOTION.resultHold;
+export const CORE_TRANSFER_DURATION_MS = ROLL_TRANSFER_MS;
+export const ROLL_TOTAL_MS = rollPresentationDuration(["core"]);
+export const ROLL_MAX_TOTAL_MS = rollPresentationDuration(["core"],false,true);
 
-export const ROLL_RESULT_DISMISS_GUARD_MS = 250;
+export const ROLL_RESULT_DISMISS_GUARD_MS = ROLL_MOTION.dismissGuard;
 
 /** A deliberate dismissal advances only the result hold, not the Core transfer. */
-export function rollResultDismissalElapsed(stage: RollPresentationStage, reducedMotion: boolean): number | null {
+export function rollResultDismissalElapsed(stage: RollPresentationStage, reducedMotion: boolean, secondary=false): number | null {
   if (stage.phase !== "results" || stage.elapsedInPhase < ROLL_RESULT_DISMISS_GUARD_MS) return null;
-  return (reducedMotion ? 0 : ROLL_TARGET_MS + ROLL_TRACE_MS) + ROLL_RESULTS_MS;
+  return (reducedMotion ? 0 : rollResultAt(secondary)) + stage.elapsedInPhase + (stage.nextMs??0);
 }
 
 export type RollPresentationRecord = {
@@ -39,7 +41,7 @@ const EMPTY_STAGE: RollPresentationStage = {
 };
 
 export function rollPresentationStorageKey(matchId: string, playerId?: string) {
-  return `bbp-roll-presentation-v2:${matchId}:${playerId ?? "local"}`;
+  return `bbp-roll-presentation-v3:${matchId}:${playerId ?? "local"}`;
 }
 
 export function restoreRollPresentationRecord(raw: unknown, signature: string, now: number): RollPresentationRecord {
@@ -54,14 +56,14 @@ export function restoreRollPresentationRecord(raw: unknown, signature: string, n
 /** One absolute timeline for trace, results and transfer. Remounts resume or settle. */
 export function rollPresentationStage(
   signature: string, cells: readonly string[], record: RollPresentationRecord | null,
-  now: number, reducedMotion = false,
+  now: number, reducedMotion = false, secondary=false,
 ): RollPresentationStage {
   if (!signature) return EMPTY_STAGE;
   const unique = [...new Set(cells)];
   const elapsed = record?.signature === signature ? Math.max(0, now - record.startedAt) : 0;
   const targetEnd = reducedMotion ? 0 : ROLL_TARGET_MS;
-  const traceEnd = targetEnd + (reducedMotion ? 0 : ROLL_TRACE_MS);
-  const resultsEnd = traceEnd + ROLL_RESULTS_MS;
+  const traceEnd = reducedMotion ? 0 : rollResultAt(secondary);
+  const resultsEnd = traceEnd + rollResultDuration(unique.length>0,reducedMotion);
   const transferEnd = resultsEnd + (reducedMotion || !unique.length ? 0 : CORE_TRANSFER_DURATION_MS);
   if (elapsed < targetEnd) return {phase:"target", deferredCoreCells:unique, transferringCoreCells:[], nextMs:targetEnd-elapsed, elapsedInPhase:elapsed};
   if (elapsed < traceEnd) return {phase:"trace", deferredCoreCells:unique, transferringCoreCells:[], nextMs:traceEnd-elapsed, elapsedInPhase:elapsed-targetEnd};
@@ -70,8 +72,8 @@ export function rollPresentationStage(
   return EMPTY_STAGE;
 }
 
-export function rollPresentationDuration(cells:readonly string[],reducedMotion=false){
-  return (reducedMotion?0:ROLL_TARGET_MS+ROLL_TRACE_MS)+ROLL_RESULTS_MS+(reducedMotion||!cells.length?0:CORE_TRANSFER_DURATION_MS);
+export function rollPresentationDuration(cells:readonly string[],reducedMotion=false,secondary=false){
+  return (reducedMotion?0:rollResultAt(secondary))+rollResultDuration(cells.length>0,reducedMotion)+(reducedMotion||!cells.length?0:CORE_TRANSFER_DURATION_MS);
 }
 
 export function rollPresentationIsPending(stage: RollPresentationStage) {

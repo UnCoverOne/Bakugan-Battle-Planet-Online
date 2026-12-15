@@ -4,7 +4,8 @@ import {CORE_PLACEMENT_MOTION} from "../../corePlacementState";
 import type {CorePlacementMovement} from "../../corePlacementMovements";
 import {cardResourceKey,coreCellResourceKey} from "../core/resourceKeys";
 import {alternateWinDefinitions} from "../../alternateWinPresentation";
-import {ROLL_TARGET_MS,ROLL_TRACE_MS,ROLL_RESULTS_MS,rollPresentationDuration} from "../../bakuCorePresentationState";
+import {ROLL_TARGET_MS,rollPresentationDuration} from "../../bakuCorePresentationState";
+import {rollHasSecondaryContact,rollContactKind,rollContactAt,rollResultAt,rollResultDuration,ROLL_MOTION} from "../../rollMagneticMotion";
 import {FOCUS_FADE_OUT_MS} from "../../gameplayFocusState";
 import {DAMAGE_PRESENTATION_TIMING as DAMAGE} from "../../damagePresentationState";
 import {PROGRESSION_TIMING as PROGRESSION,PROGRESSION_RESOURCES,announcementPlan} from "../../progressionPresentationState";
@@ -74,9 +75,18 @@ export const targetObservationDefinition:PresentationDefinition<"targets-observe
 export const rollDefinition:PresentationDefinition<"roll-resolved">={
   event:"roll-resolved",
   plan:(event,{reduced,elapsed=0})=>{
-    const duration=rollPresentationDuration(event.payload.cells,reduced)-elapsed;
-    const resultAt=reduced?0:ROLL_TARGET_MS+ROLL_TRACE_MS;
-    const cues:TimedCue[]=[...(reduced?[]:cue("roll",ROLL_TARGET_MS)),...cue("roll-result",resultAt),...(!reduced&&event.payload.cells.length?cue("core-transfer",resultAt+ROLL_RESULTS_MS):[])];
+    const contacts=event.payload.contacts??[],secondary=rollHasSecondaryContact(contacts),hasTransfer=event.payload.cells.length>0;
+    const duration=rollPresentationDuration(event.payload.cells,reduced,secondary)-elapsed;
+    const resultAt=reduced?0:rollResultAt(secondary),transferAt=resultAt+rollResultDuration(hasTransfer,reduced);
+    const cues:TimedCue[]=reduced?cue("roll-result",0):[...cue("roll",ROLL_TARGET_MS)];
+    if(!reduced){
+      for(const beat of ["primary","secondary"] as const){
+        const kind=rollContactKind(contacts,beat);
+        if(kind)cues.push(...cue(kind==="miss"?"roll-miss":kind==="collision"?"roll-collision":"roll-contact",rollContactAt(beat)));
+      }
+      cues.push(...cue("roll-result",resultAt));
+      if(hasTransfer)cues.push(...cue("core-transfer",transferAt),...cue("core-land",transferAt+ROLL_MOTION.transferLift+ROLL_MOTION.transferTravel));
+    }
     return duration>0?{id:event.id,resource:"battle:roll",resources:event.payload.resources,policy:"replace",duration,essential:true,blocking:true,cues:remainingCues(cues,elapsed,duration)}:null;
   },
 };

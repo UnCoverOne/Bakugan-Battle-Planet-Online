@@ -2,7 +2,8 @@
 import {createContext,useCallback,useContext,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type ReactNode} from "react";
 import type {MatchState} from "../../lib/game";
 import {rollResultCells} from "../../lib/rolling";
-import {ROLL_TOTAL_MS,restoreRollPresentationRecord,rollPresentationIsPending,rollPresentationStage,rollPresentationStorageKey,rollPresentationDuration,rollResultDismissalElapsed,type RollPresentationRecord,type RollPresentationStage,type RollPresentationPhase} from "./bakuCorePresentationState";
+import {ROLL_MAX_TOTAL_MS,restoreRollPresentationRecord,rollPresentationIsPending,rollPresentationStage,rollPresentationStorageKey,rollPresentationDuration,rollResultDismissalElapsed,type RollPresentationRecord,type RollPresentationStage,type RollPresentationPhase} from "./bakuCorePresentationState";
+import {rollHasSecondaryContact} from "./rollMagneticMotion";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
 import {rollDefinition,dispatchPresentation} from "./animation/definitions/presentationDefinitions";
@@ -41,25 +42,26 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
     if(!signature){completedKey.current="";clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});return;}
     if(!roll||completedKey.current===key){clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});return;}
     const snapshot=latest.current,cells=roll.payload.cells,now=Date.now();
+    const secondary=rollHasSecondaryContact(roll.payload.contacts??[]);
     const fresh=latestTransition.current.events.some(event=>event.kind==="roll-resolved"&&event.id===key);
     const raw=storageKey?recovery?.read(storageKey):null;
     const resumable=Boolean(raw&&typeof raw==="object"&&"signature" in raw&&raw.signature===signature&&(("startedAt" in raw&&typeof raw.startedAt==="number"&&Number.isFinite(raw.startedAt))||("dismissedAt" in raw&&typeof raw.dismissedAt==="number")));
     if(latestTransition.current.continuity==="discontinuous"||!fresh&&!resumable){completedKey.current=key;clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});return;}
     const record=restoreRollPresentationRecord(raw,signature,now);
     if(storageKey)recovery?.write(storageKey,record);
-    const total=rollPresentationDuration(cells,reducedMotion),elapsed=Math.max(0,Math.min(total,now-record.startedAt));
+    const total=rollPresentationDuration(cells,reducedMotion,secondary),elapsed=Math.max(0,Math.min(total,now-record.startedAt));
     let disposed=false,previousPhase:RollPresentationPhase|undefined,attempt=0;
     let currentStage=EMPTY_STAGE;
     const publish=(time:number)=>{
       if(disposed)return;
-      const stage=rollPresentationStage(signature,cells,{signature,startedAt:0},time,reducedMotion);
+      const stage=rollPresentationStage(signature,cells,{signature,startedAt:0},time,reducedMotion,secondary);
       currentStage=stage;clock.publish(stage.elapsedInPhase);
       if(stage.phase!==previousPhase){previousPhase=stage.phase;setEntry({key,stage,snapshot:stage.phase==="settled"?null:snapshot});}
     };
     const finish=()=>{
       if(disposed)return;
       completedKey.current=key;dismissRef.current=null;clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});
-      if(storageKey)recovery?.write(storageKey,{signature,startedAt:Date.now()-ROLL_TOTAL_MS-1});
+      if(storageKey)recovery?.write(storageKey,{signature,startedAt:Date.now()-ROLL_MAX_TOTAL_MS-1});
     };
     if(document.hidden||document.documentElement.dataset.viewportChanging==="true"||elapsed>=total){finish();return;}
     const run=(offset:number)=>{
@@ -70,7 +72,7 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
     };
     dismissRef.current=()=>{
       if(disposed||presentationMode!=="live")return false;
-      const offset=rollResultDismissalElapsed(currentStage,reducedMotion);
+      const offset=rollResultDismissalElapsed(currentStage,reducedMotion,secondary);
       if(offset===null)return false;
       // Retire the old attempt before cancelling so its settlement cannot clear the retained snapshot.
       ++attempt;activeCancel.current?.("skipped");activeCancel.current=null;

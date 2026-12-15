@@ -4,11 +4,9 @@ import { OriginalImage } from "@/components/media/OriginalImage";
 
 import {
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useState,
-  type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
 import type { MatchState } from "../../lib/game";
@@ -31,8 +29,9 @@ import {
 import { dispatchLocalGameAction } from "../../lib/engine/local-command-dispatcher";
 import { useBakuCorePresentation,useRollVisualElapsed } from "./BakuCorePresentation";
 import {measureCoreTransfer,type CoreTransferGeometry} from "./animation/geometry/coreAnchors";
-import {easeInOut,unitProgress} from "./animation/primitives/elementMotion";
-import { coreTransferDestination, CORE_TRANSFER_DURATION_MS, ROLL_TRACE_MS } from "./bakuCorePresentationState";
+import { coreTransferDestination } from "./bakuCorePresentationState";
+import {RollMagneticLayer,RollEmphasisLayer,RollCapturedCore} from "./RollMagneticLayer";
+import {rollContactPlan,rollHasSecondaryContact,rollTransferPose,type RollContact} from "./rollMagneticMotion";
 import { rollPresentationViews } from "./rollPresentationView";
 import { writeCoordinatedMatch } from "./MatchStateCoordinator";
 import { RollResultLayer } from "./RollResultLayer";
@@ -43,7 +42,6 @@ import {useBoardChoiceHud} from "./boardChoiceHud";
 import actionStyles from "./MatchHudLayer.module.css";
 import { matchCommandHeaders, readMatchStore } from "./matchStore";
 import {
-  orientMatrixPath,
   orientMatrixPoint,
   playerUsesOppositeMatrixPerspective,
 } from "./matrixPerspectiveState";
@@ -61,54 +59,6 @@ const EMPTY_TARGETS: PortalTargets = {
   actionSlot: null,
 };
 
-function rollTracePath(points: readonly { x: number; y: number }[]) {
-  if (points.length < 2) return "";
-  if (points.length === 2) return `M ${points[0].x} ${points[0].y} L ${points[1].x} ${points[1].y}`;
-  const [start, control, end, secondary] = points;
-  return `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`
-    + (secondary ? ` L ${secondary.x} ${secondary.y}` : "");
-}
-
-function RollTraceLayer({match,localPlayerId,signature,oppositePerspective,phase,reducedMotion}:{
-  match:MatchState;localPlayerId:string;signature:string;oppositePerspective:boolean;
-  phase:"target"|"trace"|"results";reducedMotion:boolean;
-}){
-  const elapsedInPhase=useRollVisualElapsed();
-  const id=useId();
-  const views=rollPresentationViews(match,localPlayerId);
-  const traceStyle={"--roll-trace-progress":phase==="trace"?easeInOut(unitProgress(elapsedInPhase,ROLL_TRACE_MS)):1,"--roll-impact-progress":reducedMotion?1:unitProgress(elapsedInPhase,220)} as CSSProperties;
-  return <svg className={styles.rollTraceLayer} viewBox={MATRIX_VIEW_BOX} preserveAspectRatio="xMidYMid meet" role="img"
-    aria-label="Bakugan roll trajectories" data-phase={phase} data-reduced-motion={reducedMotion} style={traceStyle}>
-    {views.map((view,index)=>{
-      const roll=view.outcome;
-      const target=cellPosition(roll.target,oppositePerspective);
-      const path=orientMatrixPath(roll.path??[],oppositePerspective,GRID_WIDTH,GRID_HEIGHT);
-      const endpoint=path.at(-1);
-      const gradientId=id+"-roll-"+index;
-      const multi=view.colors.length>1;
-      const stroke=multi?`url(#${gradientId})`:view.colors[0];
-      const endColor=view.colors.at(-1);
-      return <g key={signature+":"+roll.playerId} data-owner={view.owner}
-        style={{"--trace-color":view.colors[0],"--trace-end-color":endColor,"--trace-stroke":stroke} as CSSProperties}>
-        {multi&&path.length>=2&&<defs><linearGradient id={gradientId} gradientUnits="userSpaceOnUse"
-          x1={path[0].x} y1={path[0].y} x2={endpoint!.x} y2={endpoint!.y}>
-          {view.colors.map((color,i)=><stop key={i} offset={i/(view.colors.length-1)} stopColor={color}/>)}
-        </linearGradient></defs>}
-        {target&&<circle className={styles.rollTraceTarget} cx={target.x} cy={target.y} r={MATRIX_CORE_SIZE*.62}/>}
-        {phase!=="target"&&path.length>=2&&<g key={phase==="trace"?"drawing":"complete"}>
-          <path className={styles.rollTraceOutline} d={rollTracePath(path)} pathLength={1}/>
-          <path className={styles.rollTracePath} d={rollTracePath(path)} pathLength={1}/>
-        </g>}
-        {phase==="results"&&endpoint&&<circle className={styles.rollTraceEndpoint} cx={endpoint.x} cy={endpoint.y} r={9}/>}
-        {phase==="results"&&view.cores.map(p=>{
-          const point=cellPosition(p.cell,oppositePerspective);
-          return point?<circle key={p.cell} className={styles.rollTraceImpact} cx={point.x} cy={point.y} r={MATRIX_CORE_SIZE*.63}/>:null;
-        })}
-      </g>;
-    })}
-  </svg>;
-}
-
 function samePortalTargets(previous: PortalTargets, next: PortalTargets) {
   return previous.playArea === next.playArea && previous.matrixRegion === next.matrixRegion && previous.actionSlot === next.actionSlot;
 }
@@ -118,12 +68,22 @@ function CoreTransferSprite({match,playerId,playArea,cell,oppositePerspective,ac
   const [geometry,setGeometry]=useState<CoreTransferGeometry|null>(null);
   const placement=match.placements.find(candidate=>candidate.cell===cell);
   const destination=coreTransferDestination(match,playerId,cell),owner=destination?.owner,slot=destination?.slot,bakuganId=destination?.bakuganId;
-  useLayoutEffect(()=>{setGeometry(owner&&slot&&bakuganId?measureCoreTransfer(playArea,match,cell,oppositePerspective,owner,slot,bakuganId):null);},[playArea,match,cell,oppositePerspective,owner,slot,bakuganId,active]);
+  useLayoutEffect(()=>{
+    const measure=()=>setGeometry(owner&&slot&&bakuganId?measureCoreTransfer(playArea,match,cell,oppositePerspective,owner,slot,bakuganId):null);
+    measure();
+    if(!active)return;
+    const observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(measure):null;
+    observer?.observe(playArea);
+    const region=playArea.querySelector('[data-hide-matrix-region="true"]');
+    const zone=owner&&slot?playArea.querySelector('[data-core-zone-id="'+owner+'-bakucore-'+slot+'"]'):null;
+    if(region)observer?.observe(region);if(zone)observer?.observe(zone);
+    window.addEventListener("resize",measure);
+    return()=>{observer?.disconnect();window.removeEventListener("resize",measure);};
+  },[playArea,match,cell,oppositePerspective,owner,slot,bakuganId,active]);
   if(!placement||!geometry||!active)return null;
-  const progress=easeInOut(unitProgress(elapsedInPhase,CORE_TRANSFER_DURATION_MS));
-  const x=geometry.sourceX+(geometry.destinationX-geometry.sourceX)*progress,y=geometry.sourceY+(geometry.destinationY-geometry.sourceY)*progress;
+  const pose=rollTransferPose(geometry,elapsedInPhase);
   return <OriginalImage className={styles.transferCore} src={placement.core.art} alt="" aria-hidden="true" draggable={false}
-    data-core-cell={cell} style={{width:geometry.sourceSize+(geometry.destinationSize-geometry.sourceSize)*progress,transform:`translate(calc(${x}px - 50%),calc(${y}px - 50%)) rotate(${geometry.destinationRotation*progress}deg)`}}/>;
+    data-core-cell={cell} style={{width:pose.size,transform:`translate(calc(${pose.x}px - 50%),calc(${pose.y}px - 50%)) rotate(${pose.rotation}deg)`}}/>;
 }
 
 export function BakuCoreLayer({
@@ -218,11 +178,11 @@ export function BakuCoreLayer({
   const visiblePlacements = match?.placements.filter((placement) => (
     !placement.attachedTo || deferredSet.has(placement.cell)
   )) ?? [];
-  const landedColors=new Map<string,string>();
-  if(rollSnapshot&&showPresentation&&phase==="results"){
-    for(const view of rollPresentationViews(rollSnapshot,playerId)){
-      for(const placement of view.cores)if(deferredSet.has(placement.cell))landedColors.set(placement.cell,view.colors.at(-1)??"var(--bb-muted)");
-    }
+  const rollViews=useMemo(()=>rollSnapshot&&showPresentation?rollPresentationViews(rollSnapshot,playerId):[],[rollSnapshot,showPresentation,playerId]);
+  const secondaryContact=rollHasSecondaryContact(rollContactPlan(rollViews.map(view=>view.outcome)));
+  const landedCores=new Map<string,{color:string;beat:RollContact["beat"]}>();
+  if(showTrace)for(const view of rollViews){
+    for(const placement of view.cores)if(deferredSet.has(placement.cell))landedCores.set(placement.cell,{color:view.colors.at(-1)??"var(--bb-muted)",beat:view.outcome.cores.indexOf(placement.cell)===1?"secondary":"primary"});
   }
 
   const submit = async (
@@ -327,9 +287,9 @@ export function BakuCoreLayer({
               if (!position) return null;
               const canSelect = selectable && availableCells.has(placement.cell);
               const selected = selectedCoreCell === placement.cell && canSelect;
-              const landedColor=landedColors.get(placement.cell);
+              const landed=landedCores.get(placement.cell);
               const awaitingReveal=showPresentation&&deferredSet.has(placement.cell)&&(phase==="target"||phase==="trace");
-              const revealed=!awaitingReveal&&(Boolean(placement.revealed)||Boolean(landedColor)||deferredSet.has(placement.cell));
+              const revealed=!awaitingReveal&&(Boolean(placement.revealed)||Boolean(landed)||deferredSet.has(placement.cell));
               return (
                 <g
                   key={placement.cell}
@@ -350,16 +310,15 @@ export function BakuCoreLayer({
                   <title>{revealed ? placement.core.name : `Face-down ${placement.core.type} BakuCore`}</title>
                   <polygon className={styles.coreHit} points={cellPolygon(placement.cell,oppositePerspective)}/>
                   <g className={styles.corePresentation}>
-                  <image
-                    className={`${styles.matrixCore} ${canSelect ? styles.matrixCoreSelectable : ""} ${landedColor?styles.matrixCoreLanded:""}`}
-                    style={landedColor?{"--roll-core-accent":landedColor} as CSSProperties:undefined}
+                  {landed?<RollCapturedCore x={position.x-MATRIX_CORE_SIZE/2} y={position.y-MATRIX_CORE_SIZE/2} front={placement.core.art} back={CORE_BACK_ART[placement.core.type]} color={landed.color} beat={landed.beat} phase={phase} secondary={secondaryContact} reducedMotion={reducedMotion}/>:<image
+                    className={`${styles.matrixCore} ${canSelect ? styles.matrixCoreSelectable : ""}`}
                     href={revealed ? placement.core.art : CORE_BACK_ART[placement.core.type]}
                     x={position.x - MATRIX_CORE_SIZE / 2}
                     y={position.y - MATRIX_CORE_SIZE / 2}
                     width={MATRIX_CORE_SIZE}
                     height={MATRIX_CORE_SIZE}
                     preserveAspectRatio="xMidYMid meet"
-                  />
+                  />}
                   <polygon className={styles.coreSelectionOutline} points={Array.from({length:6},(_,i)=>{const a=i*Math.PI/3;return `${position.x+MATRIX_CORE_SIZE/2*Math.cos(a)},${position.y+MATRIX_CORE_SIZE/2*Math.sin(a)}`;}).join(" ")}/>
                   </g>
                 </g>
@@ -367,10 +326,9 @@ export function BakuCoreLayer({
             })}
           </svg>
           {rollSnapshot && showTrace && (phase==="target"||phase==="trace"||phase==="results") ? (
-            <RollTraceLayer
+            <RollMagneticLayer
               match={rollSnapshot}
               localPlayerId={playerId ?? rollSnapshot.players[0]?.id}
-              signature={resultSignature}
               oppositePerspective={oppositePerspective}
               phase={phase}
               reducedMotion={reducedMotion}
@@ -381,6 +339,7 @@ export function BakuCoreLayer({
       )}
       {targets.playArea && createPortal(
         <>
+          {showPresentation&&rollPresentationPending&&<RollEmphasisLayer phase={phase} secondary={secondaryContact} reducedMotion={reducedMotion}/>}
           {match && preparedTransferCells.length ? (
             <div className={styles.transferLayer} aria-hidden="true">
               {preparedTransferCells.map((cell) => (
@@ -414,8 +373,8 @@ export function BakuCoreLayer({
         targets.actionSlot,
       ) : null}
 
-      {targets.playArea&&rollSnapshot&&showPresentation&&phase==="results"&&createPortal(
-        <RollResultLayer match={rollSnapshot} playerId={playerId} phase={phase} board={targets.playArea} scope={readOnly&&portalRoot?portalRoot:document} reducedMotion={reducedMotion} dismissResults={readOnly?undefined:dismissRollResults}/>,
+      {targets.playArea&&rollSnapshot&&showPresentation&&(phase==="results"||phase==="transfer")&&createPortal(
+        <RollResultLayer match={rollSnapshot} playerId={playerId} phase={phase} hasTransfer={rollViews.some(view=>view.cores.length>0)} board={targets.playArea} scope={readOnly&&portalRoot?portalRoot:document} reducedMotion={reducedMotion} dismissResults={readOnly?undefined:dismissRollResults}/>,
         readOnly&&portalRoot?portalRoot:document.body,
       )}
       {error ? <p className={styles.visuallyHidden} role="alert">{error}</p> : null}

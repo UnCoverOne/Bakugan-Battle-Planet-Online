@@ -7,15 +7,18 @@ import {BakuCoreArt} from "../bakucore/BakuCoreArt";
 import {rollPresentationViews} from "./rollPresentationView";
 import type {RollPresentationPhase} from "./bakuCorePresentationState";
 import {useRollVisualElapsed} from "./BakuCorePresentation";
-import {unitProgress} from "./animation/primitives/elementMotion";
+import {ROLL_MOTION,rollPanelPose,rollPanelCorePose} from "./rollMagneticMotion";
 import styles from "./RollResultLayer.module.css";
 import {rollResultLayout} from "./rollResultLayout";
 
 /** Non-modal territory annotations following the shared presentation timeline. */
-export function RollResultLayer({match,playerId,phase,board,scope,reducedMotion=false,dismissResults}:{match:MatchState;playerId?:string;phase:RollPresentationPhase;board:HTMLElement;scope:HTMLElement|Document;reducedMotion?:boolean;dismissResults?:()=>boolean}){
+export function RollResultLayer({match,playerId,phase,hasTransfer=true,board,scope,reducedMotion=false,dismissResults}:{match:MatchState;playerId?:string;phase:RollPresentationPhase;hasTransfer?:boolean;board:HTMLElement;scope:HTMLElement|Document;reducedMotion?:boolean;dismissResults?:()=>boolean}){
   const elapsed=useRollVisualElapsed(),root=useRef<HTMLDivElement>(null);
+  const visible=phase==="results"||phase==="transfer"&&!reducedMotion&&elapsed<ROLL_MOTION.resultExit;
+  const measureRef=useRef<(()=>void)|null>(null);
+  const pose=rollPanelPose(phase,elapsed,hasTransfer,reducedMotion);
   useLayoutEffect(()=>{
-    const overlay=root.current;if(!overlay||phase!=="results")return;
+    const overlay=root.current;if(!overlay||!visible)return;
     const panels=Array.from(overlay.querySelectorAll<HTMLElement>("[data-owner]"));
     const measure=()=>{
       const b=board.getBoundingClientRect(),o=overlay.getBoundingClientRect();
@@ -48,12 +51,15 @@ export function RollResultLayer({match,playerId,phase,board,scope,reducedMotion=
       }
       overlay.dataset.positioned="true";
     };
-    // Hand lifts, HUD wrapping and viewport movement can change during the
-    // short results phase. Measure their live client bounds, not fixed offsets.
-    let frame=0;const tick=()=>{measure();frame=requestAnimationFrame(tick);};
-    measure();frame=requestAnimationFrame(tick);
-    return()=>cancelAnimationFrame(frame);
-  },[board,scope,phase,match,playerId]);
+    // The shared frame clock updates live geometry while the presentation runs.
+    // ResizeObserver also keeps a paused replay correctly laid out.
+    measureRef.current=measure;measure();
+    const observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(measure):null;
+    observer?.observe(board);observer?.observe(overlay);panels.forEach(p=>observer?.observe(p));
+    window.addEventListener("resize",measure);
+    return()=>{measureRef.current=null;observer?.disconnect();window.removeEventListener("resize",measure);};
+  },[board,scope,visible,match,playerId]);
+  useLayoutEffect(()=>{measureRef.current?.();},[elapsed]);
   useEffect(()=>{
     if(phase!=="results"||!dismissResults)return;
     const utility=(target:EventTarget|null)=>target instanceof Element&&Boolean(target.closest('#match-chat-panel,#match-event-log-panel,[aria-label="Match communication controls"],input,textarea,select,[contenteditable=true],dialog,[role=dialog]'));
@@ -70,11 +76,11 @@ export function RollResultLayer({match,playerId,phase,board,scope,reducedMotion=
     window.addEventListener("click",click,true);window.addEventListener("keydown",key,true);
     return()=>{window.removeEventListener("click",click,true);window.removeEventListener("keydown",key,true);};
   },[phase,board,dismissResults]);
-  if(phase!=="results")return null;
+  if(!visible)return null;
   const views=rollPresentationViews(match,playerId);
-  return <div ref={root} className={styles.overlay} data-roll-presentation={phase} data-roll-dismissible={Boolean(dismissResults)} data-reduced-motion={reducedMotion}>
-    {phase==="results"&&views.map(view=><article key={view.outcome.playerId} className={styles.panel} data-owner={view.owner}
-      style={{"--roll-accent":view.colors.at(-1),"--roll-accent-start":view.colors[0],"--roll-panel-progress":reducedMotion?1:unitProgress(elapsed,160)} as CSSProperties}
+  return <div ref={root} className={styles.overlay} data-roll-presentation={phase} data-roll-dismissible={phase==="results"&&Boolean(dismissResults)} aria-hidden={phase==="transfer"||undefined} data-reduced-motion={reducedMotion}>
+    {views.map(view=><article key={view.outcome.playerId} className={styles.panel} data-owner={view.owner}
+      style={{"--roll-accent":view.colors.at(-1),"--roll-accent-start":view.colors[0],"--roll-panel-progress":pose.opacity,"--roll-panel-entry":pose.entry,"--roll-outcome-progress":pose.outcome,"--roll-accent-flash":view.cores.length?pose.accent:0} as CSSProperties}
       role="status" aria-label={[view.owner==="player"?"You":"Opponent",view.name,view.headline,view.secondary,view.contested?"Contested Core lost":null,view.secondaryYielded?"Second Core lost":null,...view.cores.map(p=>p.core.name)].filter(Boolean).join(", ")}>
       {view.card?<CardToken card={view.card} className={styles.token}/>:null}
       <div className={styles.copy}>
@@ -87,7 +93,7 @@ export function RollResultLayer({match,playerId,phase,board,scope,reducedMotion=
           {view.outcome.rerollSource&&<span>Reroll</span>}
         </div>}
       </div>
-      {view.cores.length>0&&<div className={styles.cores}>{view.cores.map((p,i)=><BakuCoreArt key={p.cell} core={p.core} className={styles.core} title={p.core.name} style={{"--roll-core-progress":reducedMotion?1:unitProgress(elapsed-i*100,160)} as CSSProperties} draggable={false}/>)}</div>}
+      {view.cores.length>0&&<div className={styles.cores}>{view.cores.map((p,i)=><BakuCoreArt key={p.cell} core={p.core} className={styles.core} title={p.core.name} style={{"--roll-core-progress":phase==="transfer"?1:rollPanelCorePose(elapsed,i,reducedMotion).opacity,"--roll-core-scale":phase==="transfer"?1:rollPanelCorePose(elapsed,i,reducedMotion).scale} as CSSProperties} draggable={false}/>)}</div>}
     </article>)}
   </div>;
 }
