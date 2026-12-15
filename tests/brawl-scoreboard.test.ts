@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import ts from "typescript";
 import {gameSymbolForToken} from "../lib/reference";
 import {minimalBrawlAnchor} from "../components/gameplay/brawlPreviewLayout";
+import {BRAWL_STAT_TWEEN_MS,BRAWL_STAT_MAX_TINT,canTweenStat,sampleStatTween} from "../components/gameplay/brawlStatTween";
 const read=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("scoreboard uses source-based inspection and responsive side positioning without old hover presentation",()=>{
   const view=read("components/gameplay/BrawlScoreboard.tsx"),css=read("components/gameplay/BrawlScoreboard.module.css"),layer=read("components/gameplay/BrawlExperienceLayer.tsx");
@@ -17,7 +18,7 @@ test("scoreboard uses source-based inspection and responsive side positioning wi
   assert.ok(read("components/gameplay/cardPreviewController.ts").includes('publicBrawlCards(match).find'));
 });
 test("new scoreboard and integrations parse",()=>{
-  for(const path of ["components/cards/GameEffectText.tsx","components/gameplay/BrawlScoreboard.tsx","components/gameplay/BrawlExperienceLayer.tsx","components/gameplay/brawlState.ts","components/gameplay/cardPreviewController.ts","lib/rules/modifiers.ts","lib/game.ts"]){
+  for(const path of ["components/cards/GameEffectText.tsx","components/gameplay/BrawlScoreboard.tsx","components/gameplay/TweenedStatValue.tsx","components/gameplay/brawlStatTween.ts","components/gameplay/BrawlExperienceLayer.tsx","components/gameplay/brawlState.ts","components/gameplay/cardPreviewController.ts","lib/rules/modifiers.ts","lib/game.ts"]){
     const result=ts.transpileModule(read(path),{fileName:path,reportDiagnostics:true,compilerOptions:{jsx:ts.JsxEmit.Preserve,target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext}});
     assert.deepEqual((result.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>ts.flattenDiagnosticMessageText(d.messageText,"\n")),[],path);
   }
@@ -70,4 +71,37 @@ test("only Minimal follows actual card zones using a stable independent anchor",
   assert.match(motion,/\[data-brawl-scoreboard\]\[data-compact=true\]:not\(\[data-minimal=true\]\)/);
   assert.match(motion,/\[data-brawl-scoreboard\]\[data-minimal=true\] > aside:last-child \{\s*animation:var\(--battle-reveal\)/);
   assert.match(testing,/\[data-brawl-scoreboard=true\]\[data-minimal=true\]\{inset:0;max-width:none\}/);
+});
+
+test("Brawl stat tween is one second, monotonic, eased and settles exactly",()=>{
+  assert.equal(BRAWL_STAT_TWEEN_MS,1000);
+  for(const [from,to] of [[500,900],[900,500],[5,8],[8,5],[0,10000]]){
+    let last=from;
+    for(let i=0;i<=100;i++){
+      const frame=sampleStatTween({value:from,tint:0},to,i/100);
+      assert.ok(Number.isInteger(frame.value));
+      assert.ok(to>from?frame.value!>=last&&frame.value!<=to:frame.value!<=last&&frame.value!>=to);
+      assert.ok(Math.abs(frame.tint)<=BRAWL_STAT_MAX_TINT+1e-10);
+      assert.ok(to>from?frame.tint>=0:frame.tint<=0);
+      last=frame.value!;
+    }
+    assert.deepEqual(sampleStatTween({value:from,tint:0},to,1),{value:to,tint:0});
+  }
+  assert.equal(sampleStatTween({value:500,tint:0},900,.5).value,850);
+});
+test("Brawl stat retargeting starts from the visible number and tint",()=>{
+  const midway=sampleStatTween({value:500,tint:0},1000,.25);
+  assert.deepEqual(sampleStatTween(midway,300,0),midway);
+  assert.deepEqual(sampleStatTween(midway,300,1),{value:300,tint:0});
+  assert.deepEqual(sampleStatTween({value:null,tint:0},500,.2),{value:500,tint:0});
+});
+test("Brawl tween only animates adjacent available values and respects reduced motion",()=>{
+  assert.equal(canTweenStat(500,900,2,3,true,false),true);
+  for(const args of [[500,900,2,3,true,true],[500,900,2,4,false,false],[500,900,3,2,false,false],[null,900,2,3,true,false],[500,null,2,3,true,false],[500,500,2,3,true,false]] as const)assert.equal(canTweenStat(args[0],args[1],args[2],args[3],args[4],args[5]),false);
+  const view=read("components/gameplay/BrawlScoreboard.tsx"),feedback=read("components/gameplay/animation/BoardFeedback.tsx"),counter=read("components/gameplay/TweenedStatValue.tsx");
+  assert.equal(view.match(/<TweenedStatValue /g)?.length,2);
+  assert.doesNotMatch(feedback,/data-brawl-stat/);
+  assert.match(counter,/runtime\.schedule/);
+  assert.doesNotMatch(counter,/requestAnimationFrame|setTimeout/);
+  assert.match(counter,/aria-hidden="true"/);
 });

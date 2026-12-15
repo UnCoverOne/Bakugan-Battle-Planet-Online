@@ -8,7 +8,7 @@ import {cardMovementTiming} from "./definitions/presentationDefinitions";
 import {motionTime as time,playAccents,type Accent} from "./primitives/elementMotion";
 
 type Root=Document|HTMLElement;
-const values="[data-counter-shape],[data-brawl-stat],[data-damage-value],[data-progression-round],[data-won],[data-evo-stack],[data-hud-region=context] [role], [data-slot] button[data-action]";
+const values="[data-counter-shape],[data-damage-value],[data-progression-round],[data-won],[data-evo-stack],[data-hud-region=context] [role], [data-slot] button[data-action]";
 const layout="[data-zone-kind=hero] [data-card-id],[data-zone-kind=energy] [data-card-id],[data-zone-kind=baku-gear] [data-card-id],[data-evo-stack] img,[data-placement-core-id],[data-core-zone-id] [data-core-cell]";
 const zoneSelector="[data-zone-kind=character-card]";
 
@@ -50,10 +50,8 @@ function feedback(previous:Snapshot,next:Snapshot){
       items.push({target,duration:120,frames:[{opacity:.55},{opacity:1}]});
       continue;
     }
-    const stat=target.hasAttribute("data-brawl-stat");
-    const loss=Number(value.replaceAll(",",""))<Number(was.replaceAll(",",""));
-    items.push({target,duration:stat?time.panel:time.settle,frames:[
-      {scale:"1"},{scale:stat?"1.06":"1.1",offset:.32,...(stat?{color:loss?"var(--bb-pyrus)":"var(--bb-aurelus)"}:{})},{scale:"1"},
+    items.push({target,duration:time.settle,frames:[
+      {scale:"1"},{scale:"1.1",offset:.32},{scale:"1"},
     ]});
   }
   for(const [row,marker] of next.markers){
