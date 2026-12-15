@@ -12,8 +12,8 @@ import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 type PresentationMode="live"|"replay";
 type RollRecovery={read:(key:string)=>unknown;write:(key:string,record:RollPresentationRecord)=>void};
 type Props={children:ReactNode;match:MatchState|null;playerId?:string;presentationMode?:PresentationMode;recovery?:RollRecovery};
-type Value={presentationMode:PresentationMode;phase:RollPresentationPhase;presentationMatch:MatchState|null;reducedMotion:boolean;rollPresentationPending:boolean;deferredCoreCells:readonly string[];transferringCoreCells:readonly string[];hiddenCoreCells:ReadonlySet<string>;skipRollPresentation:()=>void;dismissRollResults:()=>boolean};
-const EMPTY:Value={presentationMode:"live",phase:"settled",presentationMatch:null,reducedMotion:false,rollPresentationPending:false,deferredCoreCells:[],transferringCoreCells:[],hiddenCoreCells:new Set(),skipRollPresentation:()=>undefined,dismissRollResults:()=>false};
+type Value={presentationMode:PresentationMode;phase:RollPresentationPhase;presentationMatch:MatchState|null;reducedMotion:boolean;rollPresentationPending:boolean;deferredCoreCells:readonly string[];transferringCoreCells:readonly string[];hiddenCoreCells:ReadonlySet<string>;dismissRollResults:()=>boolean};
+const EMPTY:Value={presentationMode:"live",phase:"settled",presentationMatch:null,reducedMotion:false,rollPresentationPending:false,deferredCoreCells:[],transferringCoreCells:[],hiddenCoreCells:new Set(),dismissRollResults:()=>false};
 const Context=createContext<Value>(EMPTY);
 const EMPTY_STAGE=rollPresentationStage("",[],null,0);
 function makeVisualClock(){
@@ -82,14 +82,13 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
     return()=>{disposed=true;dismissRef.current=null;activeCancel.current?.();activeCancel.current=null;};
   },[runtime,key,signature,roll,storageKey,recovery,reducedMotion,clock,presentationMode]);
   const stage=entry.key===key?entry.stage:EMPTY_STAGE,pending=rollPresentationIsPending(stage);
-  const skipRollPresentation=useCallback(()=>activeCancel.current?.("skipped"),[]);
   const dismissRollResults=useCallback(()=>dismissRef.current?.()??false,[]);
   const currentCellsKey=rollResultCells(match).join("|");
   const currentCells=useMemo(()=>new Set(currentCellsKey?currentCellsKey.split("|"):[]),[currentCellsKey]);
   const deferredCoreCells=useMemo(()=>stage.deferredCoreCells.filter(cell=>currentCells.has(cell)),[stage.deferredCoreCells,currentCells]);
   const transferringCoreCells=useMemo(()=>stage.transferringCoreCells.filter(cell=>currentCells.has(cell)),[stage.transferringCoreCells,currentCells]);
   const hiddenCoreCells=useMemo(()=>new Set([...deferredCoreCells,...transferringCoreCells]),[deferredCoreCells,transferringCoreCells]);
-  const value=useMemo<Value>(()=>({presentationMode,phase:stage.phase,presentationMatch:pending?entry.snapshot:null,reducedMotion,rollPresentationPending:pending,deferredCoreCells,transferringCoreCells,hiddenCoreCells,skipRollPresentation,dismissRollResults}),[presentationMode,stage,entry.snapshot,reducedMotion,pending,deferredCoreCells,transferringCoreCells,hiddenCoreCells,skipRollPresentation,dismissRollResults]);
+  const value=useMemo<Value>(()=>({presentationMode,phase:stage.phase,presentationMatch:pending?entry.snapshot:null,reducedMotion,rollPresentationPending:pending,deferredCoreCells,transferringCoreCells,hiddenCoreCells,dismissRollResults}),[presentationMode,stage,entry.snapshot,reducedMotion,pending,deferredCoreCells,transferringCoreCells,hiddenCoreCells,dismissRollResults]);
   return <Context.Provider value={value}><VisualClockContext.Provider value={clock}>{children}</VisualClockContext.Provider></Context.Provider>;
 }
 export function useBakuCorePresentation(){return useContext(Context);}

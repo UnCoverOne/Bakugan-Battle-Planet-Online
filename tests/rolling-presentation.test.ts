@@ -93,6 +93,8 @@ test("all faction/ownership tokens exist and result markup uses shared assets wi
   assert.doesNotMatch(layer,/completedTraceSignature|rollTraceVeil|rollTraceGlow/);
   assert.match(layer,/rollSnapshot/);
   assert.match(provider,/dispatchPresentation\(runtime,rollDefinition/);
+  assert.doesNotMatch(provider,/skipRollPresentation/);
+  assert.match(provider,/dismissRollResults/);
 });
 
 import {rollResultLayout} from "../components/gameplay/rollResultLayout";
