@@ -88,22 +88,28 @@
   gap: 16px;
   margin-top: 20px;
 }
-.comparisons a {
+.comparisons .imageTrigger {
   display: grid;
   gap: 8px;
   color: inherit;
+  font: inherit;
   font-weight: 700;
+  text-align: left;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
 }
 .comparisons img {
   width: 100%;
   height: auto;
   cursor: zoom-in;
 }
-.comparisons a:hover img,
-.comparisons a:focus-visible img {
+.comparisons .imageTrigger:hover img,
+.comparisons .imageTrigger:focus-visible img {
   outline: 2px solid currentColor;
 }
 .prose {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:0}
 .prose a {color:#81d6ff;text-decoration:underline}
 ul.prose {padding-left:1.4em;list-style:disc}
-.comparisons a {align-content:start;min-width:0;overflow-wrap:anywhere}
+.comparisons .imageTrigger {align-content:start;min-width:0;overflow-wrap:anywhere}

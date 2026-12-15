@@ -1,4 +1,4 @@
-import { OriginalImage } from "../media/OriginalImage";
+import { ImageViewerTrigger, type ImageViewerItem } from "../media/ImageViewer";
 import Link from "next/link";
 import type { PatchChange } from "../../lib/patch-notes-server";
 import { patchElement } from "../../lib/patch-notes-catalogue";
@@ -32,22 +32,17 @@ function Inline({ text }: { text: string }) {
     </>
   );
 }
-export function PatchArticleChange({ change, preview }: { change: PatchChange; preview?: boolean }) {
+export function patchArticleImages(change:PatchChange,groupId:string):ImageViewerItem[]{
+  return (change.images??[]).map((image,index)=>({...image,id:groupId+":"+index,
+    caption:image.caption||(change.type==="comparison"?(index?"After":"Before"):"")}));
+}
+export function PatchArticleChange({ change, preview, imageGroupId=change.id }: { change: PatchChange; preview?: boolean; imageGroupId?:string }) {
   const id = preview ? undefined : "change-" + change.id;
   if (change.images)
     return (
       <div id={id} className={styles.comparisons}>
-        {change.images.map((img, i) =>
-          img.src ? (
-            <a key={i} href={img.src} target="_blank" rel="noopener noreferrer">
-              {(img.caption || change.type === "comparison") && (
-                <span>{img.caption || (i ? "After" : "Before")}</span>
-              )}
-              <OriginalImage loading="lazy" src={img.src} alt={img.alt} />
-            </a>
-          ) : (
-            <span key={i}>Choose an image</span>
-          ),
+        {patchArticleImages(change,imageGroupId).map(image=>
+          image.src?<ImageViewerTrigger key={image.id} image={image} className={styles.imageTrigger}/>:<span key={image.id}>Choose an image</span>
         )}
       </div>
     );

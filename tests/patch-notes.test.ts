@@ -81,3 +81,17 @@ test("numeric comparisons only interpret matching scalar values", () => {
   assert.equal(numericPatchComparison("400 B", "4 damage"), null);
   assert.equal(numericPatchComparison("400", ""), null);
 });
+
+import {constrainView,fitScale,zoomImage,swipeDirection} from "../components/media/imageViewerGeometry";
+test("image viewer fits original pixels, bounds pan, zooms around the cursor and detects horizontal swipes",()=>{
+  const image={width:1600,height:900},viewport={width:800,height:450};
+  assert.equal(fitScale(image,viewport),.5);
+  assert.equal(fitScale({width:10,height:10},viewport),1);
+  assert.deepEqual(constrainView({scale:.1,x:100,y:-100},image,viewport),{scale:.5,x:0,y:0});
+  assert.deepEqual(constrainView({scale:1,x:900,y:-900},image,viewport),{scale:1,x:400,y:-225});
+  assert.deepEqual(zoomImage({scale:.5,x:0,y:0},1,{x:100,y:50},image,viewport),{scale:1,x:-100,y:-50});
+  assert.equal(constrainView({scale:12,x:0,y:0},image,viewport).scale,4);
+  assert.equal(swipeDirection({x:100,y:0},{x:20,y:10}),1);
+  assert.equal(swipeDirection({x:20,y:0},{x:100,y:10}),-1);
+  assert.equal(swipeDirection({x:20,y:0},{x:100,y:100}),0);
+});

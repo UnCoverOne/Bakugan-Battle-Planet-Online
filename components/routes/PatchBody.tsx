@@ -1,6 +1,7 @@
 import type { ManagedPatch } from "../../lib/patch-notes-server";
 import { patchDate } from "../../lib/patch-notes-presentation";
-import { PatchArticleChange } from "./PatchArticleChange";
+import { PatchArticleChange, patchArticleImages } from "./PatchArticleChange";
+import { ImageViewerGallery } from "../media/ImageViewer";
 import styles from "../../app/(workspace)/updates/page.module.css";
 
 export function PatchHeading({ patch, children }: { patch: ManagedPatch; children?: React.ReactNode }) {
@@ -24,9 +25,10 @@ export function PatchHeading({ patch, children }: { patch: ManagedPatch; childre
 }
 export function PatchBody({ patch, preview = false }: { patch: ManagedPatch; preview?: boolean }) {
   const sections = patch.sections.filter((s) => s.changes.length);
+  const images=sections.flatMap((section,sectionIndex)=>section.changes.flatMap((change,changeIndex)=>patchArticleImages(change,sectionIndex+":"+changeIndex)));
   return (
-    <>
-      {sections.map((section) => (
+    <ImageViewerGallery images={images}>
+      {sections.map((section,sectionIndex) => (
         <section
           key={section.id}
           id={preview ? undefined : "section-" + section.id}
@@ -34,8 +36,8 @@ export function PatchBody({ patch, preview = false }: { patch: ManagedPatch; pre
         >
           <h2>{section.title}</h2>
           <div className={styles.sectionChanges}>
-            {section.changes.map((change) => (
-              <PatchArticleChange key={change.id} change={change} preview={preview} />
+            {section.changes.map((change,changeIndex) => (
+              <PatchArticleChange key={change.id} change={change} preview={preview} imageGroupId={sectionIndex+":"+changeIndex} />
             ))}
           </div>
         </section>
@@ -43,6 +45,6 @@ export function PatchBody({ patch, preview = false }: { patch: ManagedPatch; pre
       {!sections.length && (
         <p className={styles.notice}>No detailed changes have been published for this patch.</p>
       )}
-    </>
+    </ImageViewerGallery>
   );
 }

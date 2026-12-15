@@ -40,3 +40,30 @@ test("patch article shares the Compendium desktop rail and mobile contents dialo
   await expect.poll(() => new URL(page.url()).hash).toBe(hash);
   if (mobile) await expect(panel).not.toBeVisible();
 });
+
+test("article image viewer stays in place, navigates and returns focus",async({page})=>{
+  await page.goto("/updates/1.0.0");
+  const trigger=page.locator("[data-image-viewer-trigger]").first();
+  await expect(trigger).toBeVisible();
+  await trigger.scrollIntoViewIfNeeded();
+  const url=page.url(),tabs=page.context().pages().length;
+  await trigger.click();
+  const dialog=page.getByRole("dialog",{name:"Image viewer"});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("img")).toBeVisible();
+  const firstSrc=await dialog.getByRole("img").getAttribute("src");
+  await expect(dialog.getByRole("button",{name:"Zoom in",exact:true})).toBeEnabled();
+  await dialog.getByRole("button",{name:"Zoom in",exact:true}).click();
+  await expect(dialog.locator("[data-image-viewport]")).toHaveAttribute("data-zoomed","true");
+  await dialog.getByRole("button",{name:"Fit",exact:true}).click();
+  await expect(dialog.locator("[data-image-viewport]")).not.toHaveAttribute("data-zoomed","true");
+  await dialog.getByRole("button",{name:"Next image",exact:true}).click();
+  await expect(dialog.getByRole("img")).not.toHaveAttribute("src",firstSrc!);
+  await page.keyboard.press("ArrowLeft");
+  await expect(dialog.getByRole("img")).toHaveAttribute("src",firstSrc!);
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+  expect(page.url()).toBe(url);
+  expect(page.context().pages()).toHaveLength(tabs);
+});
