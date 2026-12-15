@@ -1,4 +1,4 @@
-import { BAKUGAN, CARD_BY_ID, canonicalDeckRecord, deckLeadCard, validateDeck, type DeckRecord } from "./data";
+import { BAKUGAN, CARD_BY_ID, canonicalDeckRecord, deckLeadCard, validateDeckForFormat, type DeckRecord } from "./data";
 import { deckSetName } from "./deck-set";
 import { cardPrintingKey, preferredCardPrinting } from "./deck-printings";
 import { deckAllowedInMeta } from "./meta-formats";
@@ -38,12 +38,12 @@ export function canonicalLobbyDeck(value: unknown, memberId: string): DeckRecord
 }
 
 export function deckProblem(deck: DeckRecord, configuration: LobbyConfiguration, ruleset: RankedRuleset | null): string | null {
-  if ((deck.format ?? "standard") !== configuration.format) return "Wrong format";
+  // The saved format is a builder preference, not a lobby eligibility rule.
   if (configuration.format==="competitive" && !ruleset) return "Rules unavailable";
   const size=configuration.format==="competitive" ? ruleset!.deckSize : 40;
   if (deck.bakuganIds.length!==3 || deck.coreIds.length!==6 || deck.cardIds.length!==size) return "Incomplete deck";
   if (!deckAllowedInMeta(configuration.meta,deck)) return "Outside meta";
-  const validation=validateDeck(deck,configuration.format==="competitive" ? ruleset!.restrictions : [],size);
+  const validation=validateDeckForFormat(deck,configuration.format,configuration.format==="competitive" ? ruleset!.restrictions : [],size);
   if (!validation.isLegal) return validation.issues.some(issue=>issue.code==="main_deck.ranked_restriction") ? "Restricted cards" : "Invalid deck";
   return null;
 }

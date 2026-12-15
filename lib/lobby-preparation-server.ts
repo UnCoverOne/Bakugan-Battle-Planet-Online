@@ -3,7 +3,7 @@ import { applyDatabaseCardOverrides, listAiDecks } from "./administration-server
 import { preferredAiDeckCandidates } from "./ai-meta-selection";
 import { getActiveRankedRuleset } from "./ranked-server";
 import { trainingOpponentDeck } from "./training-lobby";
-import { validateDeck, type DeckRecord } from "./data";
+import { type DeckRecord } from "./data";
 import type { RankedRuleset } from "./ranked";
 import { RANKED_META, isLobbyMeta } from "./meta-formats";
 import { createLobbySessionService } from "./lobby-session-server";
@@ -36,28 +36,35 @@ export async function writePreparation(database:D1Database,identity:LobbyIdentit
     .bind(JSON.stringify(preparation),JSON.stringify(configuration),room.id,room.version,room.ownId,identityKey(identity),now,hostOnly?1:0).first<{ id: string }>();
   if(!result)throw new ConflictError("Lobby changed. Refresh and retry.");
 }
-export function eligibleTrainingDecks(items:readonly {enabled:boolean;deck:DeckRecord}[],configuration:LobbyConfiguration,ruleset:RankedRuleset|null):DeckRecord[] {
-  return items.filter(({enabled,deck})=>{
-    if(!enabled)return false;
-    if(configuration.format==="competitive")return !deckProblem(deck,configuration,ruleset);
-    const format=deck.format??"standard";
-    return (format==="standard"||(configuration.format==="singleton"&&format==="singleton"))&&validateDeck(deck).isLegal;
-  }).map(item=>item.deck);
+type AiDeckCandidate={enabled:boolean;deck:DeckRecord};
+export function eligibleTrainingDecks(items:readonly AiDeckCandidate[],configuration:LobbyConfiguration,ruleset:RankedRuleset|null):DeckRecord[] {
+  return items.filter(({enabled,deck})=>enabled&&!deckProblem(deck,configuration,ruleset)).map(item=>item.deck);
+}
+
+/** Prefer unchanged legal lists. Only the existing Singleton training generator
+ * may build a different list, as a fallback when no direct candidate works. */
+export function selectTrainingDeck(items:readonly AiDeckCandidate[],configuration:LobbyConfiguration,ruleset:RankedRuleset|null):DeckRecord|null {
+  const tryPool=(pool:readonly DeckRecord[],generateSingleton:boolean)=>{
+    const remaining=[...pool];
+    while(remaining.length){
+      const preferred=preferredAiDeckCandidates(remaining,configuration.meta);
+      if(!preferred.length)break;
+      const candidate=preferred[crypto.getRandomValues(new Uint32Array(1))[0]%preferred.length];
+      remaining.splice(remaining.indexOf(candidate),1);
+      try {
+        const source=generateSingleton?trainingOpponentDeck("singleton",{...candidate,format:"standard"},configuration.meta):candidate;
+        const deck=canonicalLobbyDeck({...source,format:configuration.format},"training-bot");
+        if(!deckProblem(deck,configuration,ruleset))return deck;
+      } catch { /* try another enabled deck, never an illegal fallback */ }
+    }
+    return null;
+  };
+  const direct=tryPool(eligibleTrainingDecks(items,configuration,ruleset),false);
+  if(direct||configuration.format!=="singleton")return direct;
+  return tryPool(eligibleTrainingDecks(items,{...configuration,format:"standard"},null),true);
 }
 async function automaticTrainingDeck(database:D1Database,configuration:LobbyConfiguration,ruleset:RankedRuleset|null):Promise<DeckRecord|null> {
-  const pool=eligibleTrainingDecks(await listAiDecks(database),configuration,ruleset);
-  const remaining=[...pool];
-  while(remaining.length){
-    const preferred=preferredAiDeckCandidates(remaining,configuration.meta);
-    if(!preferred.length)break;
-    const candidate=preferred[crypto.getRandomValues(new Uint32Array(1))[0]%preferred.length];
-    remaining.splice(remaining.indexOf(candidate),1);
-    try {
-      const deck=canonicalLobbyDeck(trainingOpponentDeck(configuration.format,candidate,configuration.meta),"training-bot");
-      if(!deckProblem(deck,configuration,ruleset))return deck;
-    } catch { /* try another enabled deck, never an illegal fallback */ }
-  }
-  return null;
+  return selectTrainingDeck(await listAiDecks(database),configuration,ruleset);
 }
 /** Initialize bot/rules automatically, with no public bot-selection command.
  * Ruleset updates clear readiness; decks remain selected for revalidation. */

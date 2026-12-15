@@ -1,7 +1,8 @@
 import { AI_IDENTITY } from "./ai-identity";
 import { requireCurrentSession } from "./session-version";
 import { applyDatabaseCardOverrides } from "./administration-server";
-import { makeCanonicalPlayerWithRestrictions, type CanonicalPlayerSelection } from "./data";
+import { canonicalSelectionForFormat, makeCanonicalPlayerWithRestrictions, type CanonicalPlayerSelection } from "./data";
+import { deckProblem, rosterProblem } from "./lobby-preparation";
 import { initializeMatch } from "./engine/reducer";
 import type { EngineBackedMatchState } from "./engine/types";
 import { applyLobbyConfig, lobbyConfig, tagLobbyPlayerDeck, type LobbyConfig } from "./lobby-config";
@@ -20,10 +21,18 @@ const validCommandId=(id:unknown):id is string=>typeof id==="string"&&/^[A-Za-z0
 export function initializePreparedSeries(room:PreparationState,code:string,commandId:string,issuedAt:number,seed:string) {
   const ruleset=room.configuration.format==="competitive"?room.preparation.ruleset:null;
   if(room.configuration.format==="competitive"&&!ruleset)throw new ConflictError("Competitive rules unavailable.");
-  const selections=room.members.map(member=>(room.preparation.members[member.id]?.decks??[]).map(deck=>({playerId:member.id,name:member.name,deck}) satisfies CanonicalPlayerSelection));
+  // Validate the immutable lobby snapshots in the requested format, then
+  // normalize only match copies. Never modify saved deck metadata or contents.
+  const forMatch=(selection:CanonicalPlayerSelection)=>canonicalSelectionForFormat(selection,room.configuration.format);
+  const selections=room.members.map(member=>{
+    const decks=room.preparation.members[member.id]?.decks??[];
+    const problem=rosterProblem(decks,room.mode,room.configuration,ruleset);
+    if(problem)throw new ValidationError(problem);
+    return decks.map(deck=>forMatch({playerId:member.id,name:member.name,deck}));
+  });
   if(room.mode==="training"){
-    if(!room.preparation.aiDeck)throw new ValidationError("No compatible AI deck");
-    selections.push([{playerId:"training-bot",name:AI_IDENTITY.name,deck:room.preparation.aiDeck}]);
+    if(!room.preparation.aiDeck||deckProblem(room.preparation.aiDeck,room.configuration,ruleset))throw new ValidationError("No compatible AI deck");
+    selections.push([forMatch({playerId:"training-bot",name:AI_IDENTITY.name,deck:room.preparation.aiDeck})]);
   }
   if(selections.length!==2||selections.some(list=>list.length===0))throw new ConflictError("Incomplete preparation.");
   const players=selections.map(list=>{
