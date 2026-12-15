@@ -1,0 +1,7 @@
+# Opening gameplay readiness
+
+New managed Casual, Ranked and Training games enter the existing starting-player phase without a generated toss. Lobby deck readiness and application presence do not certify that the battlefield has mounted. Live GameplayClient sends an authenticated `gameplay-ready` command for the current game number after the board exists and the tab is visible; while waiting it refreshes its server-clock acknowledgement every five seconds. Readiness expires after twelve seconds, so a stale acknowledgement does not release a later arrival. Training considers the bot ready automatically.
+
+The second valid acknowledgement creates a single authoritative coin outcome, starts its 2.5-second timeline 750 ms in the future, and clears the waiting record. Placement acknowledgements and deadline recovery cannot advance a waiting game. Once scheduled, reconnects recover the original toss and deadline. Managed membership departure and reconnect expiry continue to settle abandoned games. A readiness lease is not an instantaneous disconnect signal; a client that leaves immediately after acknowledging can still appear ready briefly. Legacy snapshots and independent engine/testing simulations retain their original opening semantics.
+
+Regression coverage: `tests/coin-flip-recovery.test.ts` exercises late arrival, lease expiry, wrong game number, repeated arrival, placement guard, next game reset and Training. `tests/presentation-semantic-events.test.ts` and `tests/gameplay-animation-runtime.test.ts` cover animation timing.

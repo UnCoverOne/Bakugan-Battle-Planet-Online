@@ -1,6 +1,7 @@
 /* Territory-anchored, non-modal roll results. Never reflow the board. */
 .overlay{position:fixed;inset:0;z-index:10050;pointer-events:none;color:var(--bb-text);font-family:var(--bb-font-interface)}
 .panel{position:absolute;left:var(--roll-center,50%);top:0;translate:-50% 0;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:max-content;max-width:min(440px,calc(var(--roll-available-width,100vw) - 20px));min-width:min(300px,calc(var(--roll-available-width,100vw) - 20px));min-height:84px;padding:8px 10px 8px 12px;background:var(--bb-panel);border:1px solid var(--bb-border);border-radius:0;isolation:isolate;opacity:var(--roll-panel-progress,1);transform-origin:top center;transform:translateY(calc(var(--result-offset,0px) * (1 - var(--roll-panel-progress,1)))) scale(var(--roll-result-scale,1))}
+.overlay[data-roll-dismissible=true] .panel{pointer-events:auto;cursor:pointer}
 .panel::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:linear-gradient(var(--roll-accent-start),var(--roll-accent));pointer-events:none}
 .overlay:not([data-positioned=true]){visibility:hidden}
 .panel[data-owner=opponent]{--result-offset:5px}

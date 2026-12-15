@@ -72,7 +72,7 @@ export function RollResultLayer({match,playerId,phase,board,scope,reducedMotion=
   },[phase,board,dismissResults]);
   if(phase!=="results")return null;
   const views=rollPresentationViews(match,playerId);
-  return <div ref={root} className={styles.overlay} data-roll-presentation={phase} data-reduced-motion={reducedMotion}>
+  return <div ref={root} className={styles.overlay} data-roll-presentation={phase} data-roll-dismissible={Boolean(dismissResults)} data-reduced-motion={reducedMotion}>
     {phase==="results"&&views.map(view=><article key={view.outcome.playerId} className={styles.panel} data-owner={view.owner}
       style={{"--roll-accent":view.colors.at(-1),"--roll-accent-start":view.colors[0],"--roll-panel-progress":reducedMotion?1:unitProgress(elapsed,160)} as CSSProperties}
       role="status" aria-label={[view.owner==="player"?"You":"Opponent",view.name,view.headline,view.secondary,view.contested?"Contested Core lost":null,view.secondaryYielded?"Second Core lost":null,...view.cores.map(p=>p.core.name)].filter(Boolean).join(", ")}>

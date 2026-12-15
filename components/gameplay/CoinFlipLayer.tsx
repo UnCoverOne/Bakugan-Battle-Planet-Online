@@ -41,6 +41,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
   const [completionError, setCompletionError] = useState(false);
   const result = flip ? COIN_FACES[flip.result] : undefined;
   const flipResult = flip?.result;
+  const flipCreatedAt = flip?.createdAt;
 
   // MotionRuntime owns the toss AND result hold. Wall time is only a live
   // reconnect seed; recorded timestamps never drive replay presentation.
@@ -56,7 +57,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
     let cancel:(()=>void)|undefined;
     const startMotion=()=>{
       if(disposed)return;
-      const start=mode==="live"&&flip?Math.max(elapsed.current,liveCoinElapsed(flip,Date.now())):elapsed.current;
+      const start=mode==="live"&&flipCreatedAt!==undefined?Math.max(elapsed.current,Math.min(total,Math.max(0,Date.now()-flipCreatedAt))):elapsed.current;
       if (start >= total || document.hidden || mode==="replay"&&!replayAllowed.current) { paint(total, true); return; }
       paint(start);
       cancel=dispatchPresentation(runtime,coinDefinition,event,{reduced:reducedMotion,elapsed:start,attemptId:runtime.nextId(event.id),audio:audioAllowed.current},{
@@ -65,11 +66,11 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
       });
       cancelMotion.current=cancel;
     };
-    const delay=mode==="live"&&flip?Math.max(0,flip.createdAt-Date.now()):0;
+    const delay=mode==="live"&&flipCreatedAt!==undefined?Math.max(0,flipCreatedAt-Date.now()):0;
     const timer=delay>0?window.setTimeout(startMotion,delay):undefined;
     if(timer===undefined)startMotion();
     return () => { disposed = true; if(timer!==undefined)window.clearTimeout(timer); cancelMotion.current=null; cancel?.(); };
-  }, [runtime, event, flip, flipResult, total, reducedMotion, mode]);
+  }, [runtime, event, flipCreatedAt, flipResult, total, reducedMotion, mode]);
 
   // This is a rules-liveness acknowledgement, NOT a visual animation clock.
   // Never run it in replay or send a command before the authoritative deadline.

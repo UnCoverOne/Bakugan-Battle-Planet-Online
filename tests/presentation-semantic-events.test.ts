@@ -180,11 +180,11 @@ test("rolling and setup progress definitions retain approved durations, resource
  b.rolls=Object.fromEntries(["p","q"].map(id=>[id,{playerId:id,bakuganId:id+"-bakugan",result:"open-no-core",cores:[],accuracyRoll:10,deviationRoll:0,doubleRoll:0,secondCoreRoll:0}])) as unknown as MatchState["rolls"];
  const transition=resolve(a,b),roll=eventsOf(transition,"roll-resolved")[0];
  assert.ok(roll);assert.equal(roll.payload.cells.length,0);
- assert.equal(rollDefinition.plan(roll,{reduced:false})?.duration,2300);
+ assert.equal(rollDefinition.plan(roll,{reduced:false})?.duration,5200);
  assert.deepEqual(rollDefinition.plan(roll,{reduced:false})?.cues?.map(c=>[c.at,c.sound]),[[200,"roll"],[1200,"roll-result"]]);
  assert.deepEqual(rollDefinition.plan(roll,{reduced:true})?.cues?.map(c=>[c.at,c.sound]),[[0,"roll-result"]]);
- assert.equal(rollDefinition.plan(roll,{reduced:true})?.duration,1100);
- assert.equal(rollDefinition.plan(roll,{reduced:false,elapsed:100})?.duration,2200);
+ assert.equal(rollDefinition.plan(roll,{reduced:true})?.duration,4000);
+ assert.equal(rollDefinition.plan(roll,{reduced:false,elapsed:100})?.duration,5100);
  assert.equal(rollDefinition.plan(roll,{reduced:false})?.blocking,true);
  assert.equal(resolve(null,b).roll?.id,roll.id);
  assert.equal(resolve(null,b).events.length,0);
