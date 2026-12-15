@@ -12,7 +12,12 @@ export function patchDate(value: string | null) {
     : null;
 }
 
-export const patchHref = (version: string) => "/updates/" + encodeURIComponent(version);
+export type ArticleType="patch"|"release";
+export const articleTypeLabel=(type?:ArticleType)=>type==="release"?"Release Notes":"Patch Notes";
+/** Legacy patch identifiers remain bare semantic versions. */
+export const articleKey=(article:{version:string;articleType?:ArticleType})=>article.articleType==="release"?"release-"+article.version:article.version;
+export const patchHref = (key: string) => "/updates/" + encodeURIComponent(key);
+export const articleHref=(article:{version:string;articleType?:ArticleType})=>patchHref(articleKey(article));
 
 export function patchSearchText(
   patch: ManagedPatch,
@@ -20,6 +25,8 @@ export function patchSearchText(
 ) {
   return [
     patch.version,
+    articleTypeLabel(patch.articleType),
+    patch.cover?.alt, patch.cover?.caption,
     "v" + patch.version,
     patch.title,
     patch.summary,
@@ -52,7 +59,7 @@ export function matchesPatch(searchText: string, query: string) {
 }
 
 export function adjacentPatches(patches: readonly ManagedPatch[], version: string) {
-  const index = patches.findIndex((patch) => patch.version === version);
+  const index = patches.findIndex((patch) => articleKey(patch) === version);
   return index < 0 ? {} : { newer: patches[index - 1], older: patches[index + 1] };
 }
 

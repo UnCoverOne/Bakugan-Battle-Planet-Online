@@ -1,5 +1,5 @@
 import { getDatabase, requireAdministrator } from "../../../../lib/account-server";
-import { patchHistory, listManagedPatches, saveManagedPatch } from "../../../../lib/patch-notes-server";
+import { patchHistory, listManagedPatches, saveManagedPatch, deleteManagedArticle } from "../../../../lib/patch-notes-server";
 import { CARDS, BAKUGAN, CORES } from "../../../../lib/data";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../../lib/request-security";
 import { serverErrorResponse, ValidationError } from "../../../../lib/server-errors";
@@ -66,5 +66,19 @@ export async function POST(request: Request) {
       route: "/api/admin/patch-notes",
       method: "POST",
     });
+  }
+}
+
+export async function DELETE(request:Request){
+  const correlationId=request.headers.get("x-correlation-id")||crypto.randomUUID();
+  try{
+    assertSameOrigin(request);
+    const administrator=await requireAdministrator(request),db=await getDatabase();
+    await enforceD1RateLimit(db,`admin-patches:${administrator.id}:${requestClientKey(request)}`,60,60_000);
+    const params=new URL(request.url).searchParams;
+    await deleteManagedArticle(db,params.get("id")??"",Number(params.get("revision")),administrator.id);
+    return json({ok:true});
+  }catch(error){
+    return serverErrorResponse(error,correlationId,"Article could not be deleted.",{route:"/api/admin/patch-notes",method:"DELETE"});
   }
 }

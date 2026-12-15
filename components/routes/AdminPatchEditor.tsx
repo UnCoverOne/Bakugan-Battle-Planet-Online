@@ -8,6 +8,7 @@ import { LucideIcon } from "../design-system/LucideIcon";
 import { useEffectEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ManagedPatch, PatchChange, PatchElement, PatchSection } from "../../lib/patch-notes-server";
 import styles from "./AdminPatchEditor.module.css";
+import {articleKey,articleTypeLabel,type ArticleType} from "../../lib/patch-notes-presentation";
 
 const TYPES: { value: PatchChange["type"]; label: string }[] = [
   { value: "card", label: "Card" },
@@ -36,9 +37,10 @@ function newChange(type: PatchChange["type"]): PatchChange {
   };
 }
 const newSection = (): PatchSection => ({ id: newId(), title: "New section", changes: [] });
-function newPatch(): ManagedPatch {
+function newPatch(articleType:ArticleType="patch"): ManagedPatch {
   return {
     format: 1,
+    articleType,
     version: "",
     title: "",
     summary: "",
@@ -57,8 +59,8 @@ type Listing = { patches: ManagedPatch[]; elements: PatchElement[] };
 
 export function AdminPatchEditor({
   initialVersion,
-  onState,
-}: { initialVersion?: string; onState?: (state: { dirty: boolean; busy: boolean }) => void } = {}) {
+  onState,onPublicChange,
+}: { initialVersion?: string; onState?: (state: { dirty: boolean; busy: boolean }) => void; onPublicChange?: (key:string,removed:boolean)=>void } = {}) {
   const confirmAction = useConfirmation();
   const [listing, setListing] = useState<Listing>({ patches: [], elements: [] });
   const [patch, setPatch] = useState<ManagedPatch | null>(null);
@@ -99,7 +101,7 @@ export function AdminPatchEditor({
     if (loading || initialOpened.current || !initialVersion) return;
     initialOpened.current = true;
     const item =
-      initialVersion === "new" ? newPatch() : listing.patches.find((p) => p.version === initialVersion);
+      initialVersion === "new" ? newPatch() : listing.patches.find((p) => articleKey(p) === initialVersion);
     if (item) setPatch(structuredClone(item));
   }, [loading, initialVersion, listing.patches]);
   useEffect(() => {
@@ -167,22 +169,22 @@ export function AdminPatchEditor({
       return;
     }
     if (!patch.title.trim()) {
-      setError("Give the patch a title.");
+      setError("Give the article a title.");
       return;
     }
     if (
       !patch.revision &&
       patch.status === "draft" &&
-      listing.patches.some((p) => p.version === patch.version)
+      listing.patches.some((p) => articleKey(p) === articleKey(patch))
     ) {
-      setError("That version exists. Open the existing patch instead.");
+      setError("An article of this type already exists for that version. Open it instead.");
       return;
     }
     const generationBeforePrompt = edits.current;
     if (
       mode === "published" &&
       !(await confirmAction({
-        title: "Publish patch",
+        title: "Publish article",
         consequence: `Publish v${patch.version} to all visitors?`,
         confirmLabel: "Publish",
         danger: false,
@@ -192,7 +194,7 @@ export function AdminPatchEditor({
     if (
       mode === "archived" &&
       !(await confirmAction({
-        title: "Archive patch",
+        title: "Archive article",
         consequence: `Archive v${patch.version} and remove it from public history?`,
         confirmLabel: "Archive",
       }))
@@ -225,16 +227,17 @@ export function AdminPatchEditor({
               }
             : current,
         );
+      if(mode==="published"||mode==="archived")onPublicChange?.(articleKey(result.patch),mode==="archived");
       setMessage(
         mode === "published"
           ? "Published changes saved."
           : mode === "archived"
-            ? "Patch archived."
+            ? "Article archived."
             : "Draft saved.",
       );
       setListing((old) => ({
         ...old,
-        patches: [result.patch, ...old.patches.filter((p) => p.version !== result.patch.version)],
+        patches: [result.patch, ...old.patches.filter((p) => articleKey(p) !== articleKey(result.patch))],
       }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed.");
@@ -242,6 +245,24 @@ export function AdminPatchEditor({
       saveLock.current = false;
       setBusy(false);
     }
+  };
+  const removeArticle=async()=>{
+    if(!patch||saveLock.current||!patch.revision||patch.hasLive||patch.status==="published")return;
+    const generation=edits.current;
+    // Lock before the confirmation to prevent draft autosave racing deletion.
+    saveLock.current=true;setBusy(true);
+    try{
+      if(!(await confirmAction({title:"Permanently delete article",objectName:articleTypeLabel(patch.articleType)+" · v"+patch.version,consequence:"Delete this article and its revision history permanently? This cannot be undone. Unsaved changes will also be lost.",confirmLabel:"Delete article",danger:true})))return;
+      if(generation!==edits.current)return;
+      const response=await fetch("/api/admin/patch-notes?id="+encodeURIComponent(articleKey(patch))+"&revision="+patch.revision,{method:"DELETE"});
+      const result=await response.json() as {error?:string};
+      if(!response.ok)throw new Error(result.error||"Unable to delete article.");
+      edits.current++;
+      setListing(old=>({...old,patches:old.patches.filter(item=>articleKey(item)!==articleKey(patch))}));
+      setPatch(null);setSelected("");setDirty(false);setError("");setMessage("Article permanently deleted.");
+      onPublicChange?.(articleKey(patch),true);
+    }catch(error){setError(error instanceof Error?error.message:"Unable to delete article.");}
+    finally{saveLock.current=false;setBusy(false);}
   };
   async function upload(file: File, sid: string, id: string, index: number) {
     if (saveLock.current) return;
@@ -256,7 +277,8 @@ export function AdminPatchEditor({
       const res = await fetch("/api/admin/patch-media", { method: "POST", body: file });
       const result = (await res.json()) as { src: string; error?: string };
       if (!res.ok) throw Error(result.error || "Upload failed.");
-      editChange(sid, id, (c) => ({
+      if(sid==="cover")update(p=>({...p,cover:{alt:p.cover?.alt??"",caption:p.cover?.caption??"",src:result.src}}));
+      else editChange(sid, id, (c) => ({
         ...c,
         images: c.images?.map((img, i) => (i === index ? { ...img, src: result.src } : img)),
       }));
@@ -292,7 +314,7 @@ export function AdminPatchEditor({
   const filtered = useMemo(
     () =>
       listing.patches.filter((p) =>
-        `${p.version} ${p.title} ${p.status}`.toLowerCase().includes(query.toLowerCase()),
+        `${p.version} ${p.title} ${p.status} ${articleTypeLabel(p.articleType)}`.toLowerCase().includes(query.toLowerCase()),
       ),
     [listing.patches, query],
   );
@@ -334,33 +356,34 @@ export function AdminPatchEditor({
           <div className={styles.toolbar}>
             <div>
               <span className={styles.eyebrow}>CONTENT MANAGEMENT</span>
-              <h2>Patch Notes</h2>
-              <p>Create and publish structured game updates.</p>
+              <h2>Website Updates</h2>
+              <p>Create and publish Release Notes and Patch Notes.</p>
             </div>
-            <button className={styles.primary} onClick={() => begin(newPatch())}>
-              + New Patch
-            </button>
+            <div className={styles.creationActions}>
+              <button className={styles.primary} onClick={()=>begin(newPatch("release"))}>+ Release Notes</button>
+              <button onClick={()=>begin(newPatch("patch"))}>+ Patch Notes</button>
+            </div>
           </div>
           <label className={styles.searchLabel}>
-            Search patches
+            Search articles
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search versions, titles, status…"
             />
           </label>
-          {loading ? <LoadingStatus label="Loading patches…" /> : null}
+          {loading ? <LoadingStatus label="Loading articles…" /> : null}
           <div className={styles.patchList}>
             {filtered.map((p) => (
-              <button key={p.version} className={styles.patchRow} onClick={() => begin(p)}>
+              <button key={articleKey(p)} className={styles.patchRow} onClick={() => begin(p)}>
                 <strong>v{p.version}</strong>
                 <span>{p.title}</span>
-                <small>{p.status}</small>
+                <small>{articleTypeLabel(p.articleType)} · {p.status}</small>
                 <LucideIcon name="chevron-right" size={16} />
               </button>
             ))}
             {!loading && !filtered.length ? (
-              <p>No saved patches found. Create a new draft to get started.</p>
+              <p>No saved articles found. Create a new draft to get started.</p>
             ) : null}
           </div>
         </>
@@ -387,10 +410,10 @@ export function AdminPatchEditor({
                   void load();
                 }}
               >
-                <LucideIcon name="arrow-left" size={16} /> Patches
+                <LucideIcon name="arrow-left" size={16} /> Articles
               </button>
               <div>
-                <strong>{patch.version ? `v${patch.version}` : "New patch"}</strong>
+                <strong>{patch.version ? `v${patch.version}` : "New article"}</strong>
                 <small>
                   {dirty
                     ? "Unsaved changes"
@@ -421,7 +444,7 @@ export function AdminPatchEditor({
           </div>
           <div className={styles.editorLayout} aria-busy={busy}>
             <aside className={`${styles.outline} ${outlineOpen ? styles.outlineVisible : ""}`}>
-              <strong className={styles.eyebrow}>PATCH OUTLINE</strong>
+              <strong className={styles.eyebrow}>ARTICLE OUTLINE</strong>
               <button
                 className={selected === "" ? styles.selected : ""}
                 onClick={() => {
@@ -478,8 +501,8 @@ export function AdminPatchEditor({
                 + Add section · {patch.sections.length}/30
               </button>
               {patch.status !== "archived" && (patch.revision > 0 || patch.status === "published") ? (
-                <button className={styles.archive} onClick={() => void save("archived")}>
-                  Archive patch
+                <button className={styles.archive} disabled={busy} onClick={() => void save("archived")}>
+                  Archive article
                 </button>
               ) : null}
             </aside>
@@ -488,7 +511,8 @@ export function AdminPatchEditor({
                 <ArticlePreview patch={patch} />
               ) : selected === "" ? (
                 <div className={styles.form}>
-                  <h2>Patch Details</h2>
+                  <h2>Article Details</h2>
+                  <label>Article type<select value={patch.articleType??"patch"} disabled={busy||patch.revision>0||patch.status==="published"} onChange={event=>update(p=>({...p,articleType:event.target.value as ArticleType}))}><option value="patch">Patch Notes</option><option value="release">Release Notes</option></select></label>
                   <label>
                     Version{" "}
                     <input
@@ -514,7 +538,7 @@ export function AdminPatchEditor({
                       maxLength={160}
                       value={patch.title}
                       onChange={(e) => update((p) => ({ ...p, title: e.target.value }))}
-                      placeholder="Patch title"
+                      placeholder="Article title"
                     />
                   </label>
                   <label>
@@ -527,8 +551,15 @@ export function AdminPatchEditor({
                       placeholder="What should players know about this update?"
                     />
                   </label>
+                  <div className={styles.media}>
+                    <strong>Cover artwork (optional)</strong>
+                    {patch.cover?.src&&<><OriginalImage src={patch.cover.src} alt={patch.cover.alt}/><button type="button" disabled={busy} onClick={()=>update(p=>({...p,cover:undefined}))}>Remove cover</button>
+                    <label>Alternative text (required)<input maxLength={250} value={patch.cover.alt} onChange={event=>update(p=>({...p,cover:{...p.cover!,alt:event.target.value}}))}/></label>
+                    <label>Caption<input maxLength={250} value={patch.cover.caption} onChange={event=>update(p=>({...p,cover:{...p.cover!,caption:event.target.value}}))}/></label></>}
+                    <label>{patch.cover?.src?"Replace":"Upload"} cover · PNG, JPEG or WebP up to 5 MB<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void upload(file,"cover","",0);}}/></label>
+                  </div>
                   <p className={styles.hint}>
-                    Version IDs cannot be changed after the first save, so existing links remain stable.
+                    Article type and version cannot be changed after the first save, so existing links remain stable.
                     Publishing does not change the deployed software version.
                   </p>
                   {patch.revision > 0 && (
@@ -552,12 +583,14 @@ export function AdminPatchEditor({
                           title: old.title,
                           summary: old.summary,
                           sections: old.sections,
+                          cover: old.cover,
                           publishedAt: old.publishedAt,
                           status: "draft",
                         });
                       }}
                     />
                   )}
+                  {patch.revision>0&&!patch.hasLive&&patch.status!=="published"&&<button type="button" className={styles.danger} disabled={busy} onClick={()=>void removeArticle()}>Delete article permanently</button>}
                   <button
                     onClick={() => setSelected(patch.sections[0]?.id || "")}
                     disabled={!patch.sections.length}

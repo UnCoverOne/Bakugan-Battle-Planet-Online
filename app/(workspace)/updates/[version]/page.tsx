@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { publicWebsitePatches } from "../../../../lib/patch-notes-public";
-import { adjacentPatches, patchHref } from "../../../../lib/patch-notes-presentation";
+import { adjacentPatches, articleHref, articleKey, articleTypeLabel } from "../../../../lib/patch-notes-presentation";
 import { PatchManagementAction } from "../../../../components/routes/PatchManagementAction";
 import { PatchArticleContents } from "../../../../components/routes/PatchArticleContents";
 import { PatchHeading, PatchBody } from "../../../../components/routes/PatchBody";
@@ -14,45 +14,47 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { version } = await params;
-  const patch = (await publicWebsitePatches()).find((item) => item.version === version);
-  return { title: patch ? `v${patch.version} — ${patch.title}` : "Patch Not Found" };
+  const patch = (await publicWebsitePatches()).find((item) => articleKey(item) === version);
+  return { title: patch ? `v${patch.version} — ${patch.title}` : "Article Not Found" };
 }
 
 export default async function WebsitePatchDetailPage({ params }: Props) {
   const { version } = await params;
   const patches = await publicWebsitePatches();
-  const patch = patches.find((item) => item.version === version);
+  const patch = patches.find((item) => articleKey(item) === version);
   if (!patch) notFound();
 
   const sections = patch.sections.filter((section) => section.changes.length);
   const { older, newer } = adjacentPatches(patches, version);
+  const companion=patches.find(item=>item.version===patch.version&&articleKey(item)!==articleKey(patch));
   return (
     <main className={`${styles.page} ${styles.detailPage}`}>
       <Link className={styles.back} href="/updates">
-        <LucideIcon name="arrow-left" size={16} /> All patch notes
+        <LucideIcon name="arrow-left" size={16} /> All updates
       </Link>
       <PatchHeading patch={patch}>
-        <PatchManagementAction version={patch.version} />
+        <PatchManagementAction version={articleKey(patch)} />
+        {companion&&<Link className={styles.elementRef} href={articleHref(companion)}>View accompanying {articleTypeLabel(companion.articleType)}</Link>}
       </PatchHeading>
       <PatchArticleContents
-        key={patch.version}
+        key={articleKey(patch)}
         items={sections.map((section) => ({ id: `section-${section.id}`, label: section.title }))}
       >
         <PatchBody patch={patch} />
       </PatchArticleContents>
-      <nav className={styles.articleNavigation} aria-label="Patch navigation">
+      <nav className={styles.articleNavigation} aria-label="Update navigation">
         <div className={styles.adjacent}>
           {older && (
-            <Link href={patchHref(older.version)} className={styles.older}>
-              <span>Older patch</span>
+            <Link href={articleHref(older)} className={styles.older}>
+              <span>Older update</span>
               <strong>
                 <LucideIcon name="arrow-left" size={16} /> v{older.version} — {older.title}
               </strong>
             </Link>
           )}
           {newer && (
-            <Link href={patchHref(newer.version)} className={styles.newer}>
-              <span>Newer patch</span>
+            <Link href={articleHref(newer)} className={styles.newer}>
+              <span>Newer update</span>
               <strong>
                 v{newer.version} — {newer.title} <LucideIcon name="arrow-up-right" size={16} />
               </strong>
@@ -60,7 +62,7 @@ export default async function WebsitePatchDetailPage({ params }: Props) {
           )}
         </div>
         <Link href="/updates" className={styles.back}>
-          Return to all patch notes
+          Return to all updates
         </Link>
       </nav>
     </main>

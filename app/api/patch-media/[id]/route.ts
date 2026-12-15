@@ -10,8 +10,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     .prepare(
       `SELECT 1 FROM admin_resources
  WHERE resource_type='website-patch' AND enabled=1 AND instr(
- CASE json_extract(data_json,'$.status') WHEN 'published' THEN json_extract(data_json,'$.sections')
- WHEN 'draft' THEN json_extract(data_json,'$.live.sections') END,?)>0 LIMIT 1`,
+ CASE json_extract(data_json,'$.status') WHEN 'published' THEN COALESCE(json_extract(data_json,'$.sections'),'') || COALESCE(json_extract(data_json,'$.cover'),'')
+ WHEN 'draft' THEN COALESCE(json_extract(data_json,'$.live.sections'),'') || COALESCE(json_extract(data_json,'$.live.cover'),'') END,?)>0 LIMIT 1`,
     )
     .bind('"/api/patch-media/' + id + '"')
     .first();

@@ -1,11 +1,8 @@
 import { getDatabase } from "./account-server";
-import { defaultAsManaged, listPublishedPatches, type ManagedPatch } from "./patch-notes-server";
-import { WEBSITE_PATCHES } from "./content/website-updates";
+import { listPublishedPatches, type ManagedPatch } from "./patch-notes-server";
 
 export async function publicWebsitePatches(): Promise<ManagedPatch[]> {
-  try {
-    return await listPublishedPatches(await getDatabase());
-  } catch {
-    return WEBSITE_PATCHES.map(defaultAsManaged);
-  }
+  // Never fall back to bundled articles on a database failure: their deletion
+  // or archival state can only be established from the authoritative store.
+  return listPublishedPatches(await getDatabase());
 }

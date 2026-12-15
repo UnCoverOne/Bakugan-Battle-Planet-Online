@@ -113,3 +113,5 @@
 .prose a {color:#81d6ff;text-decoration:underline}
 ul.prose {padding-left:1.4em;list-style:disc}
 .comparisons .imageTrigger {align-content:start;min-width:0;overflow-wrap:anywhere}
+
+.articleFilters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.articleFilters button{border:1px solid var(--bb-border);background:var(--bb-panel);color:var(--bb-text);padding:10px 14px;font:600 14px var(--bb-font-interface);cursor:pointer}.articleFilters button[aria-pressed=true]{border-color:var(--bb-link);color:var(--bb-link);background:var(--bb-panel-hover)}.articleFilters button:focus-visible{outline:2px solid var(--bb-focus)}.articleCover{margin-bottom:24px}.articleCover .imageTrigger{width:100%;display:grid;gap:8px;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:zoom-in}.articleCover img{display:block;width:100%;max-height:520px;object-fit:contain;background:var(--bb-panel)}

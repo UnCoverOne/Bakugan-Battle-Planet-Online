@@ -69,3 +69,5 @@
 .revisions .two>div,.two>*{min-width:0}
 .changeHeader,.miniActions{flex-wrap:wrap}
 @media(max-width:600px){.root,.editorLayout,.canvas,.form,.changeEditor,.media,.two{min-width:0;grid-template-columns:minmax(0,1fr)}.mobileActions{bottom:0}}
+
+.creationActions{display:flex;flex-wrap:wrap;gap:8px}.creationActions>button{padding:9px 13px;border:1px solid var(--bb-border);background:var(--bb-panel-hover);color:var(--bb-text);font-weight:700;font-size:13px}

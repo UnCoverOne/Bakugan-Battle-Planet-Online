@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("patch archive uses one non-wrapping preview per release and opens a separate article", async ({ page }) => {
   await page.goto("/updates");
-  await expect(page.getByRole("heading", { name: "Patch Notes", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Website Updates", exact: true })).toBeVisible();
   const previews = page.locator("a[data-latest]");
   await expect(previews.first()).toBeVisible();
   await expect(page.locator('a[data-latest="true"]')).toHaveCount(1);
@@ -12,7 +12,7 @@ test("patch archive uses one non-wrapping preview per release and opens a separa
   expect(href).toMatch(/^\/updates\/[^/]+$/);
   await previews.first().click();
   await expect(page).toHaveURL(url => url.pathname === href);
-  await expect(page.getByRole("link", { name: "All patch notes", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "All updates", exact: true })).toBeVisible();
   await expect(page.locator("article")).toBeVisible();
 });
 
@@ -66,4 +66,14 @@ test("article image viewer stays in place, navigates and returns focus",async({p
   await expect(trigger).toBeFocused();
   expect(page.url()).toBe(url);
   expect(page.context().pages()).toHaveLength(tabs);
+});
+
+test("update archive offers independent article type filters",async({page})=>{
+  await page.goto("/updates");
+  const release=page.getByRole("button",{name:"Release Notes",exact:true});
+  const patch=page.getByRole("button",{name:"Patch Notes",exact:true});
+  await release.click();await expect(release).toHaveAttribute("aria-pressed","true");
+  await patch.click();await expect(patch).toHaveAttribute("aria-pressed","true");
+  await page.getByRole("button",{name:"All Updates",exact:true}).click();
+  await expect(page.getByRole("button",{name:"All Updates",exact:true})).toHaveAttribute("aria-pressed","true");
 });

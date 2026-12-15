@@ -1,7 +1,7 @@
 import type { ManagedPatch } from "../../lib/patch-notes-server";
-import { patchDate } from "../../lib/patch-notes-presentation";
+import { patchDate, articleTypeLabel } from "../../lib/patch-notes-presentation";
 import { PatchArticleChange, patchArticleImages } from "./PatchArticleChange";
-import { ImageViewerGallery } from "../media/ImageViewer";
+import { ImageViewerGallery, ImageViewerTrigger } from "../media/ImageViewer";
 import styles from "../../app/(workspace)/updates/page.module.css";
 
 export function PatchHeading({ patch, children }: { patch: ManagedPatch; children?: React.ReactNode }) {
@@ -9,7 +9,7 @@ export function PatchHeading({ patch, children }: { patch: ManagedPatch; childre
   return (
     <header className={styles.heading}>
       <div className={styles.metadata}>
-        <span>Patch v{patch.version}</span>
+        <span>{articleTypeLabel(patch.articleType)} · v{patch.version}</span>
         <span>{date ?? "Development update"}</span>
       </div>
       <h1>{patch.title}</h1>
@@ -25,9 +25,11 @@ export function PatchHeading({ patch, children }: { patch: ManagedPatch; childre
 }
 export function PatchBody({ patch, preview = false }: { patch: ManagedPatch; preview?: boolean }) {
   const sections = patch.sections.filter((s) => s.changes.length);
+  const cover=patch.cover?.src?{...patch.cover,id:"article-cover"}:null;
   const images=sections.flatMap((section,sectionIndex)=>section.changes.flatMap((change,changeIndex)=>patchArticleImages(change,sectionIndex+":"+changeIndex)));
   return (
-    <ImageViewerGallery images={images}>
+    <ImageViewerGallery images={cover?[cover,...images]:images}>
+      {cover&&<div className={styles.articleCover}><ImageViewerTrigger image={cover} className={styles.imageTrigger}/></div>}
       {sections.map((section,sectionIndex) => (
         <section
           key={section.id}
@@ -43,7 +45,7 @@ export function PatchBody({ patch, preview = false }: { patch: ManagedPatch; pre
         </section>
       ))}
       {!sections.length && (
-        <p className={styles.notice}>No detailed changes have been published for this patch.</p>
+        <p className={styles.notice}>No detailed changes have been published for this article.</p>
       )}
     </ImageViewerGallery>
   );

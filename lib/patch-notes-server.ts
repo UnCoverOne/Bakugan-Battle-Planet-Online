@@ -2,6 +2,7 @@ import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
 import { ensureAdministrationSchema, type AccountDatabase } from "./account-server";
 import { ValidationError, ConflictError } from "./server-errors";
 import { WEBSITE_PATCHES, type WebsitePatch } from "./content/website-updates";
+import {articleKey,articleTypeLabel,type ArticleType} from "./patch-notes-presentation";
 
 export type PatchElement = { id: string; name: string; kind: "card" | "bakugan" | "core"; art?: string };
 export type PatchImage = { src: string; alt: string; caption: string };
@@ -31,6 +32,8 @@ export type PatchChange = {
 };
 export type PatchSection = { id: string; title: string; changes: PatchChange[] };
 export type ManagedPatch = {
+  articleType?: ArticleType;
+  cover?: PatchImage;
   version: string;
   title: string;
   summary: string;
@@ -67,20 +70,15 @@ const text = (value: unknown, max: number) => {
     throw new ValidationError(`Text exceeds the ${max} character limit. Shorten “${result.slice(0, 32)}…”`);
   return result;
 };
+function cleanImage(value:unknown):PatchImage {
+  const img=value&&typeof value==="object"?value as Record<string,unknown>:{};
+  const src=text(img.src,250);
+  if(src&&!/^\/(?:updates\/1\.0\.0\/(?:home|play|compendium)-(?:legacy|redesign)\.webp|api\/patch-media\/[a-f0-9-]{36})$/.test(src))throw new ValidationError("Invalid patch image.");
+  return {src,alt:text(img.alt,250),caption:text(img.caption,250)};
+}
 function cleanImages(x: Record<string, unknown>): PatchImage[] | undefined {
   if (x.type !== "image" && x.type !== "comparison") return;
-  return Array.from({ length: x.type === "image" ? 1 : 2 }, (_, i) => {
-    const img = Array.isArray(x.images) ? x.images[i] : null;
-    const src = text(img?.src, 250);
-    if (
-      src &&
-      !/^\/(?:updates\/1\.0\.0\/(?:home|play|compendium)-(?:legacy|redesign)\.webp|api\/patch-media\/[a-f0-9-]{36})$/.test(
-        src,
-      )
-    )
-      throw new ValidationError("Invalid patch image.");
-    return { src, alt: text(img?.alt, 250), caption: text(img?.caption, 250) };
-  });
+  return Array.from({length:x.type==="image"?1:2},(_,i)=>cleanImage(Array.isArray(x.images)?x.images[i]:null));
 }
 
 // Import original comparison assets once. Subsequent edits own the blocks, including removals.
@@ -120,12 +118,15 @@ function cleanChange(value: unknown, i: number): PatchChange {
 
 export function normalizePatch(raw: unknown): ManagedPatch {
   const x = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  if(x.articleType!==undefined&&x.articleType!=="patch"&&x.articleType!=="release")throw new ValidationError("Invalid article type.");
+  const articleType:ArticleType=x.articleType==="release"?"release":"patch";
+  const cover=x.cover?cleanImage(x.cover):undefined;
   const version = text(x.version, 40);
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
     throw new ValidationError("Use a semantic version such as 0.4.1.");
   }
   const title = text(x.title, 160);
-  if (!title) throw new ValidationError("A patch title is required.");
+  if (!title) throw new ValidationError("An article title is required.");
   if (Array.isArray(x.sections) && x.sections.length > 30) throw new ValidationError("Maximum 30 sections.");
   const sections = Array.isArray(x.sections)
     ? x.sections.slice(0, 30).map((section, i) => {
@@ -140,7 +141,8 @@ export function normalizePatch(raw: unknown): ManagedPatch {
       })
     : [];
   const status = x.status === "published" || x.status === "archived" ? x.status : "draft";
-  if (!x.format) importComparisons(version, sections);
+  if (!x.format&&articleType==="patch") importComparisons(version, sections);
+  if(status==="published"&&cover&&(!cover.src||!cover.alt))throw new ValidationError("Add cover artwork and its alternative text before publishing.");
   if (status === "published")
     for (const block of sections.flatMap((s) => s.changes)) {
       if (block.images?.some((img) => !img.src || !img.alt))
@@ -153,7 +155,7 @@ export function normalizePatch(raw: unknown): ManagedPatch {
     }
   if (x.publishedAt && (typeof x.publishedAt !== "string" || !Number.isFinite(Date.parse(x.publishedAt))))
     throw new ValidationError("Invalid publication date.");
-  const bundled = WEBSITE_PATCHES.some((p) => p.version === version);
+  const bundled = articleType==="patch"&&WEBSITE_PATCHES.some((p) => p.version === version);
   if (
     status === "published" &&
     !sections.some((s) =>
@@ -171,6 +173,8 @@ export function normalizePatch(raw: unknown): ManagedPatch {
   }
   return {
     format: 1,
+    articleType,
+    cover,
     version,
     title,
     summary: text(x.summary, 1000),
@@ -202,17 +206,20 @@ async function rows(db: AccountDatabase, includeDrafts: boolean): Promise<Row[]>
 }
 function parseRow(row: Row): ManagedPatch | null {
   try {
-    const patch = normalizePatch(JSON.parse(row.data_json));
+    const stored=JSON.parse(row.data_json);
+    if(stored.deleted===true)return null;
+    const patch = normalizePatch(stored);
     return { ...patch, hasLive: !!row.enabled, updatedAt: row.updated_at, updatedBy: row.updated_by };
   } catch {
     return null;
   }
 }
 export async function listManagedPatches(db: AccountDatabase) {
-  const saved = (await rows(db, true)).map(parseRow).filter((x): x is ManagedPatch => Boolean(x));
-  const existing = new Set(saved.map((p) => p.version));
+  const all=await rows(db,true);
+  const saved=all.map(parseRow).filter((x):x is ManagedPatch=>Boolean(x));
+  const existing=new Set(all.map(row=>row.resource_id));
   return [...saved, ...WEBSITE_PATCHES.filter((p) => !existing.has(p.version)).map(defaultAsManaged)].sort(
-    (a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }),
+    (a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }) || articleKey(a).localeCompare(articleKey(b)),
   );
 }
 export function defaultAsManaged(p: WebsitePatch): ManagedPatch {
@@ -247,6 +254,7 @@ export async function listPublishedPatches(db: AccountDatabase): Promise<Managed
     if (!row.enabled) return [];
     try {
       const stored = JSON.parse(row.data_json);
+      if(stored.deleted===true)return [];
       const live = normalizePatch(stored.status === "draft" ? stored.live : stored);
       return live.status === "published" ? [live] : [];
     } catch {
@@ -256,7 +264,7 @@ export async function listPublishedPatches(db: AccountDatabase): Promise<Managed
   });
   const ids = new Set(all.map((r) => r.resource_id));
   return [...managed, ...WEBSITE_PATCHES.filter((p) => !ids.has(p.version)).map(defaultAsManaged)].sort(
-    (a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }),
+    (a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }) || articleKey(a).localeCompare(articleKey(b)),
   );
 }
 export async function saveManagedPatch(
@@ -266,20 +274,21 @@ export async function saveManagedPatch(
   expectedRevision: number,
 ) {
   const patch = normalizePatch(input);
+  const key=articleKey(patch);
   if (!Number.isInteger(expectedRevision) || expectedRevision < 0)
     throw new ValidationError("Revision is invalid.");
   await ensureAdministrationSchema(db);
   const prior = await db
     .prepare("SELECT data_json FROM admin_resources WHERE resource_type=? AND resource_id=?")
-    .bind(RESOURCE, patch.version)
+    .bind(RESOURCE, key)
     .first<{ data_json: string }>();
-  const oldRevision = prior ? Number(JSON.parse(prior.data_json).revision) || 0 : 0;
-  if (oldRevision !== expectedRevision)
-    throw new ConflictError("This patch was changed elsewhere. Reload before saving.");
-  if (!prior && expectedRevision !== 0) throw new ConflictError("Patch no longer exists.");
-  const bundled = WEBSITE_PATCHES.find((p) => p.version === patch.version);
-  const stored = prior ? JSON.parse(prior.data_json) : null;
-  const priorPatch = stored ? normalizePatch(stored) : bundled ? defaultAsManaged(bundled) : null;
+  const stored=prior?JSON.parse(prior.data_json):null;
+  const deleted=stored?.deleted===true;
+  const oldRevision=stored?Number(stored.revision)||0:0;
+  // A new draft may reuse a deleted identifier, but stale editors cannot.
+  if((deleted?0:oldRevision)!==expectedRevision)throw new ConflictError("This article was changed elsewhere. Reload before saving.");
+  const bundled=patch.articleType!=="release"?WEBSITE_PATCHES.find(p=>p.version===patch.version):undefined;
+  const priorPatch=deleted?null:stored?normalizePatch(stored):bundled?defaultAsManaged(bundled):null;
   const publicCopy = priorPatch?.status === "published" ? priorPatch : stored?.live;
   const live = patch.status === "draft" ? publicCopy : undefined;
   const now = Date.now();
@@ -295,6 +304,8 @@ export async function saveManagedPatch(
   const data = JSON.stringify({ ...next, live });
   if (new TextEncoder().encode(data).length > 600000) throw new ValidationError("Article is too large.");
   const snapshot = (item: ManagedPatch) => ({
+    articleType:item.articleType,
+    cover:item.cover,
     title: item.title,
     summary: item.summary,
     status: item.status,
@@ -305,9 +316,9 @@ export async function saveManagedPatch(
   await ensureAuditSchema(db);
   const event = {
     actorId: administratorId,
-    category: "Patch Notes",
-    action: priorPatch ? "Updated patch" : "Created patch",
-    resourceId: next.version,
+    category: articleTypeLabel(next.articleType),
+    action: priorPatch ? "Updated article" : "Created article",
+    resourceId: key,
     resourceName: next.title,
     before: priorPatch ? snapshot(priorPatch) : null,
     after: snapshot(next),
@@ -320,7 +331,7 @@ export async function saveManagedPatch(
             "INSERT INTO admin_resources (resource_type,resource_id,data_json,enabled,updated_by,updated_at) SELECT ?,?,?,0,?,? WHERE changes()>0",
           )
           .bind(
-            "patch-history:" + patch.version,
+            "patch-history:" + key,
             String(oldRevision),
             JSON.stringify(priorPatch),
             stored?.updatedBy || "",
@@ -334,7 +345,7 @@ export async function saveManagedPatch(
         .prepare(
           "UPDATE admin_resources SET data_json=?,enabled=?,updated_by=?,updated_at=? WHERE resource_type=? AND resource_id=? AND json_extract(data_json,'$.revision')=?",
         )
-        .bind(data, next.hasLive ? 1 : 0, administratorId, now, RESOURCE, patch.version, oldRevision),
+        .bind(data, next.hasLive ? 1 : 0, administratorId, now, RESOURCE, key, oldRevision),
       ...history,
       auditStatement(db, event, true),
     ]);
@@ -345,7 +356,7 @@ export async function saveManagedPatch(
         .prepare(
           "INSERT INTO admin_resources (resource_type,resource_id,data_json,enabled,updated_by,updated_at) VALUES (?,?,?,?,?,?)",
         )
-        .bind(RESOURCE, patch.version, data, next.hasLive ? 1 : 0, administratorId, now),
+        .bind(RESOURCE, key, data, next.hasLive ? 1 : 0, administratorId, now),
       ...history,
       auditStatement(db, event),
     ]);
@@ -353,6 +364,24 @@ export async function saveManagedPatch(
   return next;
 }
 
+/** Tombstones prevent bundled articles from silently returning and keep stale
+ * editors from recreating deleted content. Article data and revisions are removed. */
+export async function deleteManagedArticle(db:AccountDatabase,key:string,expectedRevision:number,administratorId:string){
+  if(!/^(?:release-)?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(key)||key.length>48||!Number.isSafeInteger(expectedRevision)||expectedRevision<1)throw new ValidationError("Invalid article or revision.");
+  await ensureAdministrationSchema(db);
+  const row=await db.prepare("SELECT resource_id,data_json,enabled,updated_at,updated_by FROM admin_resources WHERE resource_type=? AND resource_id=?").bind(RESOURCE,key).first<Row>();
+  const article=row?parseRow(row):null;
+  if(!article||article.revision!==expectedRevision)throw new ConflictError("This article changed or no longer exists. Reload before deleting.");
+  if(row!.enabled||article.status==="published")throw new ValidationError("Archive the published article before deleting it.");
+  const tombstone=JSON.stringify({deleted:true,revision:expectedRevision+1});
+  await ensureAuditSchema(db);
+  const [result]=await db.batch([
+    db.prepare("UPDATE admin_resources SET data_json=?,enabled=0,updated_by=?,updated_at=? WHERE resource_type=? AND resource_id=? AND enabled=0 AND json_extract(data_json,'$.revision')=? AND json_extract(data_json,'$.status') IN ('draft','archived')").bind(tombstone,administratorId,Date.now(),RESOURCE,key,expectedRevision),
+    auditStatement(db,{actorId:administratorId,category:articleTypeLabel(article.articleType),action:"Deleted article",resourceId:key,resourceName:article.title,before:{version:article.version,articleType:article.articleType,status:article.status,revision:article.revision},after:null},true),
+    db.prepare("DELETE FROM admin_resources WHERE resource_type=? AND changes()>0").bind("patch-history:"+key),
+  ]);
+  if(!result.meta.changes)throw new ConflictError("This article changed elsewhere. Reload before deleting.");
+}
 export async function patchHistory(db: AccountDatabase, version: string, revision?: number) {
   await ensureAdministrationSchema(db);
   const type = "patch-history:" + version;

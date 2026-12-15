@@ -1,6 +1,7 @@
 import { OriginalImage } from "../media/OriginalImage";
 import type { PatchChange, PatchImage, ManagedPatch } from "../../lib/patch-notes-server";
 import { useState } from "react";
+import {articleKey} from "../../lib/patch-notes-presentation";
 import { PatchHeading, PatchBody } from "./PatchBody";
 import styles from "./AdminPatchEditor.module.css";
 
@@ -130,7 +131,7 @@ export function History({ patch, restore }: { patch: ManagedPatch; restore: (val
     try {
       const res = await fetch(
         "/api/admin/patch-notes?history=" +
-          encodeURIComponent(patch.version) +
+          encodeURIComponent(articleKey(patch)) +
           (revision === undefined ? "" : "&revision=" + revision),
         { cache: "no-store" },
       );

@@ -95,3 +95,16 @@ test("image viewer fits original pixels, bounds pan, zooms around the cursor and
   assert.equal(swipeDirection({x:20,y:0},{x:100,y:10}),-1);
   assert.equal(swipeDirection({x:20,y:0},{x:100,y:100}),0);
 });
+
+import {articleKey,articleHref,articleTypeLabel} from "../lib/patch-notes-presentation";
+test("release and patch notes have independent identities and stable legacy URLs",()=>{
+  const base={version:"1.2.0",title:"New release"};
+  const patch=normalizePatch(base),release=normalizePatch({...base,articleType:"release"});
+  assert.equal(articleKey(patch),"1.2.0");
+  assert.equal(articleHref(patch),"/updates/1.2.0");
+  assert.equal(articleKey(release),"release-1.2.0");
+  assert.equal(articleHref(release),"/updates/release-1.2.0");
+  assert.equal(articleTypeLabel(release.articleType),"Release Notes");
+  assert.throws(()=>normalizePatch({...base,articleType:"other"}),/Invalid article type/);
+  assert.throws(()=>normalizePatch({...base,cover:{src:"javascript:alert(1)"}}),/Invalid patch image/);
+});

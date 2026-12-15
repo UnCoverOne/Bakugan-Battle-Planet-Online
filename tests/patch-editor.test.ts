@@ -9,6 +9,7 @@ import {
   saveManagedPatch,
   patchHistory,
   listManagedPatches,
+  deleteManagedArticle,
 } from "../lib/patch-notes-server";
 import { WEBSITE_PATCHES } from "../lib/content/website-updates";
 import { APPLICATION_VERSION } from "../lib/content/versions";
@@ -84,5 +85,26 @@ test("draft isolation, optimistic revisions, archive and restoration use real SQ
   await save({ ...restored, status: "archived" });
   assert.equal(await live(), undefined);
   assert.equal((await patchHistory(db, original.version)).history?.length, 6);
+  const archived=(await listManagedPatches(db)).find(p=>p.version===original.version)!;
+  await deleteManagedArticle(db,original.version,archived.revision,"admin");
+  assert.equal((await listManagedPatches(db)).find(p=>p.version===original.version),undefined);
+  assert.equal(await live(),undefined);
+  assert.equal((await patchHistory(db,original.version)).history?.length,0);
+  await assert.rejects(save(archived),/changed elsewhere/);
+  const release=await saveManagedPatch(db,{...original,articleType:"release",title:"Release",status:"draft",version:"1.0.1"},"admin",0);
+  const published=await saveManagedPatch(db,{...release,status:"published"},"admin",release.revision);
+  assert.equal((await listPublishedPatches(db)).filter(p=>p.version==="1.0.1").length,2);
+  await assert.rejects(deleteManagedArticle(db,"release-1.0.1",published.revision,"admin"),/Archive/);
+  const liveDraft=await saveManagedPatch(db,{...published,status:"draft"},"admin",published.revision);
+  await assert.rejects(deleteManagedArticle(db,"release-1.0.1",liveDraft.revision,"admin"),/Archive/);
+  const releaseArchive=await saveManagedPatch(db,{...liveDraft,status:"archived"},"admin",liveDraft.revision);
+  await assert.rejects(deleteManagedArticle(db,"release-1.0.1",liveDraft.revision,"admin"),/changed/);
+  await deleteManagedArticle(db,"release-1.0.1",releaseArchive.revision,"admin");
+  assert.equal((await listPublishedPatches(db)).filter(p=>p.version==="1.0.1").length,1);
+  assert.equal((await patchHistory(db,"release-1.0.1")).history?.length,0);
+  const recreated=await saveManagedPatch(db,{...release,status:"draft"},"admin",0);
+  assert.ok(recreated.revision>releaseArchive.revision);
+  await deleteManagedArticle(db,"release-1.0.1",recreated.revision,"admin");
+  assert.equal(sql.prepare("SELECT COUNT(*) AS count FROM admin_audit_events WHERE action='Deleted article'").get()?.count,3);
   sql.close();
 });
