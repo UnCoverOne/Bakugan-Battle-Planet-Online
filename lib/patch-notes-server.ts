@@ -48,6 +48,9 @@ export type ManagedPatch = {
 };
 
 const RESOURCE = "website-patch";
+const SETTINGS_RESOURCE = "website-updates-settings";
+const SHOWCASE_ID = "home-showcase";
+const ARTICLE_KEY = /^(?:release-)?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const types = new Set([
   "card",
   "bakugan",
@@ -194,11 +197,11 @@ type Row = {
   updated_at: number;
   updated_by: string;
 };
-async function rows(db: AccountDatabase, includeDrafts: boolean): Promise<Row[]> {
+async function rows(db: AccountDatabase): Promise<Row[]> {
   await ensureAdministrationSchema(db);
   const r = await db
     .prepare(
-      `SELECT resource_id,data_json,enabled,updated_at,updated_by FROM admin_resources WHERE resource_type = ? ${includeDrafts ? "" : "AND enabled = 1"} ORDER BY updated_at DESC`,
+      "SELECT resource_id,data_json,enabled,updated_at,updated_by FROM admin_resources WHERE resource_type = ? ORDER BY updated_at DESC",
     )
     .bind(RESOURCE)
     .all<Row>();
@@ -215,7 +218,9 @@ function parseRow(row: Row): ManagedPatch | null {
   }
 }
 export async function listManagedPatches(db: AccountDatabase) {
-  const all=await rows(db,true);
+  return managedPatches(await rows(db));
+}
+function managedPatches(all: Row[]) {
   const saved=all.map(parseRow).filter((x):x is ManagedPatch=>Boolean(x));
   const existing=new Set(all.map(row=>row.resource_id));
   return [...saved, ...WEBSITE_PATCHES.filter((p) => !existing.has(p.version)).map(defaultAsManaged)].sort(
@@ -249,7 +254,9 @@ export function defaultAsManaged(p: WebsitePatch): ManagedPatch {
   });
 }
 export async function listPublishedPatches(db: AccountDatabase): Promise<ManagedPatch[]> {
-  const all = await rows(db, true);
+  return publishedPatches(await rows(db));
+}
+function publishedPatches(all: Row[]): ManagedPatch[] {
   const managed = all.flatMap((row) => {
     if (!row.enabled) return [];
     try {
@@ -267,6 +274,75 @@ export async function listPublishedPatches(db: AccountDatabase): Promise<Managed
     (a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }) || articleKey(a).localeCompare(articleKey(b)),
   );
 }
+
+async function homeShowcaseKey(db: AccountDatabase): Promise<string | null> {
+  const row = await db.prepare(
+    "SELECT json_extract(data_json, '$.articleKey') AS articleKey FROM admin_resources WHERE resource_type=? AND resource_id=? AND enabled=1",
+  ).bind(SETTINGS_RESOURCE, SHOWCASE_ID).first<{ articleKey: string }>();
+  return row?.articleKey ?? null;
+}
+
+export async function listArticleAdministration(db: AccountDatabase) {
+  const all = await rows(db);
+  const published = publishedPatches(all);
+  const selected = await homeShowcaseKey(db);
+  return {
+    patches: managedPatches(all),
+    showcaseOptions: published.map(({ version, title, articleType }) => ({ version, title, articleType })),
+    homeShowcaseArticleKey: published.some((patch) => articleKey(patch) === selected) ? selected : null,
+  };
+}
+
+export async function getHomeUpdateArticles(db: AccountDatabase) {
+  const published = await listPublishedPatches(db);
+  const selected = await homeShowcaseKey(db);
+  const latest = published[0] ?? null;
+  return { latest, showcase: published.find((patch) => articleKey(patch) === selected) ?? latest };
+}
+
+export async function setHomeShowcase(db: AccountDatabase, key: unknown, administratorId: string) {
+  if (key !== null && (typeof key !== "string" || key.length > 48 || !ARTICLE_KEY.test(key)))
+    throw new ValidationError("Choose a published article or automatic selection.");
+  await ensureAdministrationSchema(db);
+  const selected = key === null ? null : (await listPublishedPatches(db)).find((patch) => articleKey(patch) === key);
+  if (key !== null && !selected) throw new ValidationError("Choose a published article.");
+  const previous = await homeShowcaseKey(db);
+  await ensureAuditSchema(db);
+  // An article may be archived between validation and this write.
+  const bundled = WEBSITE_PATCHES.some((patch) => patch.version === key);
+  const [result] = await db.batch([
+    db.prepare(`
+      INSERT INTO admin_resources (resource_type,resource_id,data_json,enabled,updated_by,updated_at)
+      SELECT ?,?,?,?,?,?
+      WHERE ? IS NULL OR COALESCE(
+        (SELECT enabled FROM admin_resources WHERE resource_type=? AND resource_id=?), ?
+      ) = 1
+      ON CONFLICT(resource_type,resource_id) DO UPDATE SET
+        data_json=excluded.data_json,enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=excluded.updated_at
+    `).bind(
+      SETTINGS_RESOURCE, SHOWCASE_ID, JSON.stringify({ articleKey: key }), key === null ? 0 : 1,
+      administratorId, Date.now(), key, RESOURCE, key, Number(bundled),
+    ),
+    auditStatement(db, {
+      actorId: administratorId,
+      category: "Website Updates",
+      action: "Changed Home article showcase",
+      resourceId: SHOWCASE_ID,
+      resourceName: selected?.title ?? "Automatic (latest article)",
+      before: { articleKey: previous },
+      after: { articleKey: key },
+    }, true),
+  ]);
+  if (!result.meta.changes) throw new ConflictError("This article is no longer published.");
+  return key;
+}
+
+function clearArchivedShowcase(db: AccountDatabase, key: string) {
+  return db.prepare(
+    "DELETE FROM admin_resources WHERE changes()>0 AND resource_type=? AND resource_id=? AND json_extract(data_json, '$.articleKey')=?",
+  ).bind(SETTINGS_RESOURCE, SHOWCASE_ID, key);
+}
+
 export async function saveManagedPatch(
   db: AccountDatabase,
   input: unknown,
@@ -348,6 +424,7 @@ export async function saveManagedPatch(
         .bind(data, next.hasLive ? 1 : 0, administratorId, now, RESOURCE, key, oldRevision),
       ...history,
       auditStatement(db, event, true),
+      ...(next.status === "archived" ? [clearArchivedShowcase(db, key)] : []),
     ]);
     if (!result.meta.changes) throw new ConflictError("A newer revision exists. Reload before saving.");
   } else {
@@ -359,6 +436,7 @@ export async function saveManagedPatch(
         .bind(RESOURCE, key, data, next.hasLive ? 1 : 0, administratorId, now),
       ...history,
       auditStatement(db, event),
+      ...(next.status === "archived" ? [clearArchivedShowcase(db, key)] : []),
     ]);
   }
   return next;
@@ -367,7 +445,7 @@ export async function saveManagedPatch(
 /** Tombstones prevent bundled articles from silently returning and keep stale
  * editors from recreating deleted content. Article data and revisions are removed. */
 export async function deleteManagedArticle(db:AccountDatabase,key:string,expectedRevision:number,administratorId:string){
-  if(!/^(?:release-)?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(key)||key.length>48||!Number.isSafeInteger(expectedRevision)||expectedRevision<1)throw new ValidationError("Invalid article or revision.");
+  if(!ARTICLE_KEY.test(key)||key.length>48||!Number.isSafeInteger(expectedRevision)||expectedRevision<1)throw new ValidationError("Invalid article or revision.");
   await ensureAdministrationSchema(db);
   const row=await db.prepare("SELECT resource_id,data_json,enabled,updated_at,updated_by FROM admin_resources WHERE resource_type=? AND resource_id=?").bind(RESOURCE,key).first<Row>();
   const article=row?parseRow(row):null;
