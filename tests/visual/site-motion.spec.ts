@@ -45,6 +45,12 @@ test("Play artwork crossfades directionally and settles on the latest mode", asy
   const training=page.getByRole("button",{name:"Training",exact:true});
   const ranked=page.getByRole("button",{name:"Ranked",exact:true});
   await expect(art).toHaveCount(3);
+  const artworkLayer=page.locator('[data-site-motion="art"]:has([data-mode-art])');
+  const controls=page.getByRole("heading",{name:"Choose Your Mode"}).locator("..");
+  await expect(artworkLayer.locator("..")).toHaveCSS("isolation","isolate");
+  await expect(artworkLayer).toHaveCSS("z-index","0");
+  await expect(artworkLayer).toHaveCSS("pointer-events","none");
+  await expect(controls).toHaveCSS("z-index","1");
   await expect.poll(()=>art.evaluateAll(nodes=>nodes.every(node=>(node as HTMLImageElement).complete&&(node as HTMLImageElement).naturalWidth>0))).toBe(true);
   await expect(page.locator('[data-mode-art="casual"]')).toHaveCSS("opacity","1");
   const distance=page.viewportSize()!.width<=720?"8px":"14px";
@@ -58,6 +64,9 @@ test("Play artwork crossfades directionally and settles on the latest mode", asy
   await expect(page.locator('[data-mode-art="ranked"]')).toHaveAttribute("data-artwork-state","active");
   await expect(page.locator('[data-mode-art="ranked"]')).toHaveCSS("opacity","1");
   await expect(page.locator('[data-mode-art="ranked"]')).toHaveCSS("translate",/^0px(?: 0px)?$/);
+  await expect(artworkLayer).toHaveCSS("z-index","0");
+  await expect(controls).toHaveCSS("z-index","1");
+  await expect.poll(()=>artworkLayer.evaluate(layer=>Array.from(layer.querySelectorAll("img")).every(img=>img.getBoundingClientRect().width<=layer.getBoundingClientRect().width+1))).toBe(true);
   await expect(page.locator('[data-artwork-state="outgoing"]')).toHaveCount(0);
   await expect(page.locator('[data-mode-art="casual"]')).toHaveCSS("opacity","0");
   await expect(page.locator('[data-mode-art="training"]')).toHaveCSS("opacity","0");

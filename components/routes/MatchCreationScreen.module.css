@@ -1,8 +1,8 @@
 /* The Play hero retains a static background and one foreground artwork composition. */
 .route{width:100%;min-width:0;min-height:100%;padding-bottom:48px;background:var(--bb-page);color:var(--bb-text)}
 .hero{background:var(--bb-page) url("/assets/home/Background%20Art%201.webp") center center / cover no-repeat;overflow:hidden}
-.heroInner{width:min(1440px,calc(100% - 2 * clamp(16px,3vw,32px)));min-height:440px;margin-inline:auto;display:grid;grid-template-columns:minmax(0,48fr) minmax(0,52fr);grid-template-areas:"controls artwork";align-items:center;gap:24px}
-.artwork{--mode-art-distance:14px;grid-area:artwork;min-width:0;align-self:stretch;display:grid;place-items:center end;isolation:isolate}
+.heroInner{isolation:isolate;width:min(1440px,calc(100% - 2 * clamp(16px,3vw,32px)));min-height:440px;margin-inline:auto;display:grid;grid-template-columns:minmax(0,48fr) minmax(0,52fr);grid-template-areas:"controls artwork";align-items:center;gap:24px}
+.artwork{--mode-art-distance:14px;grid-area:artwork;min-width:0;align-self:stretch;display:grid;grid-template-columns:minmax(0,1fr);place-items:center end;position:relative;z-index:0;isolation:isolate;pointer-events:none}
 .artwork img{grid-area:1/1;display:block;width:100%;height:auto;max-height:440px;object-fit:contain;object-position:center right;pointer-events:none;opacity:0}
 .artwork img[data-artwork-state="active"]{opacity:1;z-index:1}
 @media (prefers-reduced-motion:no-preference){
@@ -11,7 +11,7 @@
   :global(:root:not([data-motion="reduced"])) .artwork img[data-artwork-state="active"]{translate:0 0}
   :global(:root:not([data-motion="reduced"])) .artwork img[data-artwork-state="outgoing"]{translate:calc(-1 * var(--mode-art-distance)) 0}
 }
-.controls{grid-area:controls;min-width:0;max-width:520px;display:flex;flex-direction:column;align-items:flex-start;gap:18px;padding-block:28px}
+.controls{grid-area:controls;position:relative;z-index:1;min-width:0;max-width:520px;display:flex;flex-direction:column;align-items:flex-start;gap:18px;padding-block:28px}
 .controls h1{margin:0;color:var(--bb-white);font:italic 800 clamp(32px,3.7vw,48px)/1.05 var(--bb-font-display);text-transform:uppercase}
 .modeSelector{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,340px);gap:8px}
 .modeSelector .modeButton{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:88px;padding:10px 4px;color:var(--bb-text);background:var(--bb-panel);border:1px solid var(--bb-border);border-radius:var(--bb-radius);font:700 16px/1.15 var(--bb-font-interface);text-transform:uppercase}
