@@ -66,8 +66,9 @@ export function resolveAnchor(anchor:CardAnchor,viewerId:string,root:AnchorRoot=
   if(!zone)return null;
   // Do not conceal a generic zone, only an exact card representation.
   const tapped=anchor.zone==="energy"&&element?.dataset.tapped==="true";
-  // Both players' public Hero and discard faces are upright for the viewer.
-  const uprightFace=anchor.zone==="discard"||anchor.zone==="hero";
+  // Both deck backs and public Hero/discard faces are rendered upright.
+  // Match their actual board orientation so a deck reveal does not also spin.
+  const uprightFace=anchor.zone==="deck"||anchor.zone==="discard"||anchor.zone==="hero";
   const rotation=owner==="opponent"&&!uprightFace?180:0;
   const bounds=rect(element??zone,rotation+(tapped?90:0));
   if(bounds&&tapped){const centerX=bounds.left+bounds.width/2,centerY=bounds.top+bounds.height/2;const upright=fitted({left:centerX-bounds.height/2,top:centerY-bounds.width/2,width:bounds.height,height:bounds.width,rotation:bounds.rotation},bounds.rotation);return {rect:upright,element};}

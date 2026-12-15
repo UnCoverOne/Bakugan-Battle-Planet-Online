@@ -5,6 +5,7 @@ import {VisibilityLeases} from "../components/gameplay/animation/core/visibility
 import {cardMovementTiming} from "../components/gameplay/animation/definitions/presentationDefinitions";
 import {cardMovements} from "../components/gameplay/animation/events/cardMovement";
 import {flightPose} from "../components/gameplay/animation/primitives/cardFlight";
+import {resolveAnchor} from "../components/gameplay/animation/geometry/boardAnchors";
 import type {GameCard,MatchState} from "../lib/game";
 const job=(id:string,resource:string,settle:(reason:string)=>void,duration=400)=>({id,resource,duration,payload:id,settle});
 test("clock preserves remaining progress across speed and pause changes",()=>{
@@ -176,4 +177,33 @@ test("damage reveal hands off from exact pose and edge-on scale to the next phys
   const pose=flightPose({movement:move,from,to},.5);
   const next=flightPose({movement:{...move,kind:undefined,sourceFace:pose.face,to:{ownerId:"local",zone:"batch"}},from:{left:pose.x,top:pose.y,width:pose.width,height:pose.height,rotation:pose.rotation},to:{...to,left:200},initialFlipScale:pose.flipScale},0);
   assert.ok(Math.abs(next.x-pose.x)<1e-8);assert.ok(Math.abs(next.y-pose.y)<1e-8);assert.ok(Math.abs(next.flipScale-pose.flipScale)<1e-8);assert.equal(next.face,pose.face);
+});
+
+test("both deck backs and discard piles stay upright throughout a single damage reveal",()=>{
+  const deck={getBoundingClientRect:()=>({left:10,top:20,width:50,height:70})};
+  const discard={getBoundingClientRect:()=>({left:110,top:20,width:50,height:70})};
+  const energy={getBoundingClientRect:()=>({left:210,top:20,width:50,height:70})};
+  const board={querySelector:(selector:string)=>selector.endsWith('-deck"]')?deck:selector.endsWith('-discard-pile"]')?discard:selector.endsWith('-energy"]')?energy:null};
+  const root={querySelector:(selector:string)=>selector==='[data-gameplay-surface="true"]'?board:null} as unknown as Document;
+  for(const ownerId of ["local","remote"]){
+    const from=resolveAnchor({ownerId,zone:"deck"},"local",root);
+    const to=resolveAnchor({ownerId,zone:"discard"},"local",root);
+    assert.ok(from&&to);
+    assert.equal(from.rect.rotation,0);
+    assert.equal(to.rect.rotation,0);
+    const before=state(1);before.phase="damage";before.pendingLoser=ownerId;before.pendingDamage=2;
+    const after=structuredClone(before);after.version++;
+    const player=after.players.find(p=>p.id===ownerId)!;
+    const revealed=player.deckCards.shift()!;player.discard.push(revealed);player.deck--;
+    const movement=cardMovements(before,after,"local")[0];assert.ok(movement);
+    assert.equal(movement.kind,"damage-reveal");
+    const flight={movement,from:from.rect,to:to.rect};
+    for(let i=0;i<=100;i++)assert.equal(flightPose(flight,i/100).rotation,0);
+    assert.equal(flightPose(flight,.49).face,null);
+    assert.ok(flightPose(flight,.5).flipScale<.1);
+    assert.equal(flightPose(flight,.5).face?.art,revealed.art);
+    assert.equal(flightPose(flight,1).flipScale,1);
+    assert.equal(cardMovementTiming(movement).duration,500);
+    assert.equal(resolveAnchor({ownerId,zone:"energy"},"local",root)?.rect.rotation,ownerId==="remote"?180:0);
+  }
 });
