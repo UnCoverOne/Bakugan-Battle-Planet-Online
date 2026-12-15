@@ -2,7 +2,7 @@
 import {createContext,useCallback,useContext,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type ReactNode} from "react";
 import type {MatchState} from "../../lib/game";
 import {rollResultCells} from "../../lib/rolling";
-import {ROLL_TOTAL_MS,restoreRollPresentationRecord,rollPresentationIsPending,rollPresentationStage,rollPresentationStorageKey,rollPresentationDuration,type RollPresentationRecord,type RollPresentationStage,type RollPresentationPhase} from "./bakuCorePresentationState";
+import {ROLL_TOTAL_MS,restoreRollPresentationRecord,rollPresentationIsPending,rollPresentationStage,rollPresentationStorageKey,rollPresentationDuration,rollResultDismissalElapsed,type RollPresentationRecord,type RollPresentationStage,type RollPresentationPhase} from "./bakuCorePresentationState";
 import {useReducedMotion} from "../application/useReducedMotion";
 import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
 import {rollDefinition,dispatchPresentation} from "./animation/definitions/presentationDefinitions";
@@ -12,8 +12,8 @@ import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 type PresentationMode="live"|"replay";
 type RollRecovery={read:(key:string)=>unknown;write:(key:string,record:RollPresentationRecord)=>void};
 type Props={children:ReactNode;match:MatchState|null;playerId?:string;presentationMode?:PresentationMode;recovery?:RollRecovery};
-type Value={presentationMode:PresentationMode;phase:RollPresentationPhase;presentationMatch:MatchState|null;reducedMotion:boolean;rollPresentationPending:boolean;deferredCoreCells:readonly string[];transferringCoreCells:readonly string[];hiddenCoreCells:ReadonlySet<string>;skipRollPresentation:()=>void};
-const EMPTY:Value={presentationMode:"live",phase:"settled",presentationMatch:null,reducedMotion:false,rollPresentationPending:false,deferredCoreCells:[],transferringCoreCells:[],hiddenCoreCells:new Set(),skipRollPresentation:()=>undefined};
+type Value={presentationMode:PresentationMode;phase:RollPresentationPhase;presentationMatch:MatchState|null;reducedMotion:boolean;rollPresentationPending:boolean;deferredCoreCells:readonly string[];transferringCoreCells:readonly string[];hiddenCoreCells:ReadonlySet<string>;skipRollPresentation:()=>void;dismissRollResults:()=>boolean};
+const EMPTY:Value={presentationMode:"live",phase:"settled",presentationMatch:null,reducedMotion:false,rollPresentationPending:false,deferredCoreCells:[],transferringCoreCells:[],hiddenCoreCells:new Set(),skipRollPresentation:()=>undefined,dismissRollResults:()=>false};
 const Context=createContext<Value>(EMPTY);
 const EMPTY_STAGE=rollPresentationStage("",[],null,0);
 function makeVisualClock(){
@@ -36,6 +36,7 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
   const latestTransition=useRef(transition);latestTransition.current=transition;
   const latest=useRef(match);latest.current=match;
   const activeCancel=useRef<PresentationCancel|null>(null);
+  const dismissRef=useRef<(()=>boolean)|null>(null);
   useLayoutEffect(()=>{
     if(!signature){completedKey.current="";clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});return;}
     if(!roll||completedKey.current===key){clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});return;}
@@ -47,32 +48,48 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
     const record=restoreRollPresentationRecord(raw,signature,now);
     if(storageKey)recovery?.write(storageKey,record);
     const total=rollPresentationDuration(cells,reducedMotion),elapsed=Math.max(0,Math.min(total,now-record.startedAt));
-    let disposed=false,previousPhase:RollPresentationPhase|undefined;
+    let disposed=false,previousPhase:RollPresentationPhase|undefined,attempt=0;
+    let currentStage=EMPTY_STAGE;
     const publish=(time:number)=>{
       if(disposed)return;
       const stage=rollPresentationStage(signature,cells,{signature,startedAt:0},time,reducedMotion);
-      clock.publish(stage.elapsedInPhase);
+      currentStage=stage;clock.publish(stage.elapsedInPhase);
       if(stage.phase!==previousPhase){previousPhase=stage.phase;setEntry({key,stage,snapshot:stage.phase==="settled"?null:snapshot});}
     };
     const finish=()=>{
       if(disposed)return;
-      completedKey.current=key;clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});
+      completedKey.current=key;dismissRef.current=null;clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});
       if(storageKey)recovery?.write(storageKey,{signature,startedAt:Date.now()-ROLL_TOTAL_MS-1});
     };
     if(document.hidden||document.documentElement.dataset.viewportChanging==="true"||elapsed>=total){finish();return;}
-    publish(elapsed);
-    const cancel=dispatchPresentation(runtime,rollDefinition,roll,{reduced:reducedMotion,elapsed,attemptId:runtime.nextId(roll.id),audio:fresh},{onFrame:progress=>publish(elapsed+progress*(total-elapsed)),onSettle:finish});
-    activeCancel.current=cancel;
-    return()=>{disposed=true;activeCancel.current=null;cancel();};
-  },[runtime,key,signature,roll,storageKey,recovery,reducedMotion,clock]);
+    const run=(offset:number)=>{
+      const token=++attempt;
+      publish(offset);
+      if(offset>=total){finish();return;}
+      activeCancel.current=dispatchPresentation(runtime,rollDefinition,roll,{reduced:reducedMotion,elapsed:offset,attemptId:runtime.nextId(roll.id),audio:fresh},{onFrame:progress=>{if(token===attempt)publish(offset+progress*(total-offset));},onSettle:()=>{if(token===attempt)finish();}});
+    };
+    dismissRef.current=()=>{
+      if(disposed||presentationMode!=="live")return false;
+      const offset=rollResultDismissalElapsed(currentStage,reducedMotion);
+      if(offset===null)return false;
+      // Retire the old attempt before cancelling so its settlement cannot clear the retained snapshot.
+      ++attempt;activeCancel.current?.("skipped");activeCancel.current=null;
+      if(storageKey)recovery?.write(storageKey,{signature,startedAt:Date.now()-offset});
+      run(offset);
+      return true;
+    };
+    run(elapsed);
+    return()=>{disposed=true;dismissRef.current=null;activeCancel.current?.();activeCancel.current=null;};
+  },[runtime,key,signature,roll,storageKey,recovery,reducedMotion,clock,presentationMode]);
   const stage=entry.key===key?entry.stage:EMPTY_STAGE,pending=rollPresentationIsPending(stage);
   const skipRollPresentation=useCallback(()=>activeCancel.current?.("skipped"),[]);
+  const dismissRollResults=useCallback(()=>dismissRef.current?.()??false,[]);
   const currentCellsKey=rollResultCells(match).join("|");
   const currentCells=useMemo(()=>new Set(currentCellsKey?currentCellsKey.split("|"):[]),[currentCellsKey]);
   const deferredCoreCells=useMemo(()=>stage.deferredCoreCells.filter(cell=>currentCells.has(cell)),[stage.deferredCoreCells,currentCells]);
   const transferringCoreCells=useMemo(()=>stage.transferringCoreCells.filter(cell=>currentCells.has(cell)),[stage.transferringCoreCells,currentCells]);
   const hiddenCoreCells=useMemo(()=>new Set([...deferredCoreCells,...transferringCoreCells]),[deferredCoreCells,transferringCoreCells]);
-  const value=useMemo<Value>(()=>({presentationMode,phase:stage.phase,presentationMatch:pending?entry.snapshot:null,reducedMotion,rollPresentationPending:pending,deferredCoreCells,transferringCoreCells,hiddenCoreCells,skipRollPresentation}),[presentationMode,stage,entry.snapshot,reducedMotion,pending,deferredCoreCells,transferringCoreCells,hiddenCoreCells,skipRollPresentation]);
+  const value=useMemo<Value>(()=>({presentationMode,phase:stage.phase,presentationMatch:pending?entry.snapshot:null,reducedMotion,rollPresentationPending:pending,deferredCoreCells,transferringCoreCells,hiddenCoreCells,skipRollPresentation,dismissRollResults}),[presentationMode,stage,entry.snapshot,reducedMotion,pending,deferredCoreCells,transferringCoreCells,hiddenCoreCells,skipRollPresentation,dismissRollResults]);
   return <Context.Provider value={value}><VisualClockContext.Provider value={clock}>{children}</VisualClockContext.Provider></Context.Provider>;
 }
 export function useBakuCorePresentation(){return useContext(Context);}

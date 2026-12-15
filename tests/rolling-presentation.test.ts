@@ -5,7 +5,7 @@ import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch,type RollOutcome} from "../lib/game";
 import {currentRollOutcomes,rollResultCells} from "../lib/rolling";
 import {rollPresentationViews,rollFactionColor,ROLL_FACTION_COLORS} from "../components/gameplay/rollPresentationView";
-import {rollPresentationStage,ROLL_TOTAL_MS} from "../components/gameplay/bakuCorePresentationState";
+import {rollPresentationStage,ROLL_TOTAL_MS,ROLL_RESULTS_MS,rollResultDismissalElapsed} from "../components/gameplay/bakuCorePresentationState";
 
 function fixture(){
   const local=makePlayer("local","Dan",STARTER_DECKS[0]),remote=makePlayer("remote","Magnus",STARTER_DECKS[1]);
@@ -66,6 +66,19 @@ test("closed and open-without-Core outcomes are distinct, with no transfer",()=>
   assert.deepEqual(rollPresentationViews(match,player.id).map(v=>v.headline),["Missed","Opened — No Core"]);
   assert.deepEqual(rollResultCells(match),[]);
   assert.equal(rollPresentationStage("roll",[],{signature:"roll",startedAt:0},ROLL_TOTAL_MS+1).phase,"settled");
+});
+test("result hold lasts four seconds and deliberate dismissal preserves transfer",()=>{
+  const record={signature:"roll",startedAt:0};
+  const stage=(ms:number,reduced=false)=>rollPresentationStage("roll",["a"],record,ms,reduced);
+  assert.equal(ROLL_RESULTS_MS,4000);
+  assert.equal(rollResultDismissalElapsed(stage(1200),false),null);
+  assert.equal(rollResultDismissalElapsed(stage(1449),false),null);
+  const offset=rollResultDismissalElapsed(stage(1450),false);
+  assert.equal(offset,5200);
+  assert.equal(stage(offset!).phase,"transfer");
+  assert.deepEqual(stage(offset!).transferringCoreCells,["a"]);
+  assert.equal(rollResultDismissalElapsed(stage(250,true),true),4000);
+  assert.equal(rollPresentationStage("roll",[],record,offset!).phase,"settled");
 });
 test("all faction/ownership tokens exist and result markup uses shared assets without a modal",()=>{
   const css=readFileSync(new URL("../app/design-system.css",import.meta.url),"utf8");

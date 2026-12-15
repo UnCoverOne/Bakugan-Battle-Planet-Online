@@ -147,7 +147,7 @@ export function BakuCoreLayer({
   const [selectedCoreCell, setSelectedCoreCell] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const {phase,presentationMatch,reducedMotion,rollPresentationPending,deferredCoreCells,transferringCoreCells}=useBakuCorePresentation();
+  const {phase,presentationMatch,reducedMotion,rollPresentationPending,deferredCoreCells,transferringCoreCells,dismissRollResults}=useBakuCorePresentation();
   const resultSignature=rollResultSignature(match);
   const showPresentation=(!readOnly||allowReadOnlyRollPresentation)&&Boolean(resultSignature);
   const showTrace=showPresentation&&(phase==="target"||phase==="trace"||phase==="results");
@@ -415,7 +415,7 @@ export function BakuCoreLayer({
       ) : null}
 
       {targets.playArea&&rollSnapshot&&showPresentation&&phase==="results"&&createPortal(
-        <RollResultLayer match={rollSnapshot} playerId={playerId} phase={phase} board={targets.playArea} scope={readOnly&&portalRoot?portalRoot:document} reducedMotion={reducedMotion}/>,
+        <RollResultLayer match={rollSnapshot} playerId={playerId} phase={phase} board={targets.playArea} scope={readOnly&&portalRoot?portalRoot:document} reducedMotion={reducedMotion} dismissResults={readOnly?undefined:dismissRollResults}/>,
         readOnly&&portalRoot?portalRoot:document.body,
       )}
       {error ? <p className={styles.visuallyHidden} role="alert">{error}</p> : null}

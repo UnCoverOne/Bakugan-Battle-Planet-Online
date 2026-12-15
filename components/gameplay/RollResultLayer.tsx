@@ -1,5 +1,5 @@
 "use client";
-import {useLayoutEffect,useRef,type CSSProperties} from "react";
+import {useEffect,useLayoutEffect,useRef,type CSSProperties} from "react";
 import type {MatchState} from "../../lib/game";
 import {CardToken} from "../cards/CardToken";
 import {GameSymbol} from "../cards/GameEffectText";
@@ -12,7 +12,7 @@ import styles from "./RollResultLayer.module.css";
 import {rollResultLayout} from "./rollResultLayout";
 
 /** Non-modal territory annotations following the shared presentation timeline. */
-export function RollResultLayer({match,playerId,phase,board,scope,reducedMotion=false}:{match:MatchState;playerId?:string;phase:RollPresentationPhase;board:HTMLElement;scope:HTMLElement|Document;reducedMotion?:boolean}){
+export function RollResultLayer({match,playerId,phase,board,scope,reducedMotion=false,dismissResults}:{match:MatchState;playerId?:string;phase:RollPresentationPhase;board:HTMLElement;scope:HTMLElement|Document;reducedMotion?:boolean;dismissResults?:()=>boolean}){
   const elapsed=useRollVisualElapsed(),root=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
     const overlay=root.current;if(!overlay||phase!=="results")return;
@@ -54,6 +54,22 @@ export function RollResultLayer({match,playerId,phase,board,scope,reducedMotion=
     measure();frame=requestAnimationFrame(tick);
     return()=>cancelAnimationFrame(frame);
   },[board,scope,phase,match,playerId]);
+  useEffect(()=>{
+    if(phase!=="results"||!dismissResults)return;
+    const utility=(target:EventTarget|null)=>target instanceof Element&&Boolean(target.closest('#match-chat-panel,#match-event-log-panel,[aria-label="Match communication controls"],input,textarea,select,[contenteditable=true],dialog,[role=dialog]'));
+    const click=(event:MouseEvent)=>{
+      const target=event.target;
+      if(event.button!==0||utility(target)||!(target instanceof Element))return;
+      if(!board.contains(target)&&!target.closest('[data-hud-region="player"],[data-hud-region="opponent"],[data-hud-region="action"],[data-hud-region="context"],[data-roll-presentation="results"]'))return;
+      if(dismissResults()){event.preventDefault();event.stopImmediatePropagation();}
+    };
+    const key=(event:KeyboardEvent)=>{
+      if(event.key!=="Escape"||event.repeat||utility(event.target)||document.querySelector('dialog[open],[role=dialog][aria-modal=true]'))return;
+      if(dismissResults()){event.preventDefault();event.stopImmediatePropagation();}
+    };
+    window.addEventListener("click",click,true);window.addEventListener("keydown",key,true);
+    return()=>{window.removeEventListener("click",click,true);window.removeEventListener("keydown",key,true);};
+  },[phase,board,dismissResults]);
   if(phase!=="results")return null;
   const views=rollPresentationViews(match,playerId);
   return <div ref={root} className={styles.overlay} data-roll-presentation={phase} data-reduced-motion={reducedMotion}>
