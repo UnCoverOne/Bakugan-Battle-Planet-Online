@@ -374,7 +374,7 @@ export function BakuCoreLayer({
       ) : null}
 
       {targets.playArea&&rollSnapshot&&showPresentation&&(phase==="results"||phase==="transfer")&&createPortal(
-        <RollResultLayer match={rollSnapshot} playerId={playerId} phase={phase} hasTransfer={rollViews.some(view=>view.cores.length>0)} board={targets.playArea} scope={readOnly&&portalRoot?portalRoot:document} reducedMotion={reducedMotion} dismissResults={readOnly?undefined:dismissRollResults}/>,
+        <RollResultLayer key={resultSignature} match={rollSnapshot} playerId={playerId} phase={phase} hasTransfer={rollViews.some(view=>view.cores.length>0)} board={targets.playArea} scope={readOnly&&portalRoot?portalRoot:document} reducedMotion={reducedMotion} dismissResults={readOnly?undefined:dismissRollResults}/>,
         readOnly&&portalRoot?portalRoot:document.body,
       )}
       {error ? <p className={styles.visuallyHidden} role="alert">{error}</p> : null}

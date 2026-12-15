@@ -188,6 +188,7 @@ test("rolling and setup progress definitions retain approved durations, resource
  assert.equal(rollDefinition.plan(roll,{reduced:false})?.blocking,true);
   const double={...roll,payload:{...roll.payload,cells:["a","b"],contacts:[{playerId:"p",beat:"primary" as const,kind:"capture" as const,cell:"a"},{playerId:"p",beat:"secondary" as const,kind:"capture" as const,cell:"b"}]}};
   assert.equal(rollDefinition.plan(double,{reduced:false})?.duration,6267);
+   assert.deepEqual(rollDefinition.plan(double,{reduced:false})?.cues?.filter(c=>c.sound==="roll-contact").map(c=>c.key),["roll-contact:primary","roll-contact:secondary"]);
   assert.deepEqual(rollDefinition.plan(double,{reduced:false})?.cues?.map(c=>[c.at,c.sound]),[[200,"roll"],[833,"roll-contact"],[1000,"roll-contact"],[1217,"roll-result"],[5517,"core-transfer"],[6134,"core-land"]]);
   assert.deepEqual(rollDefinition.plan(double,{reduced:false,elapsed:5517})?.cues?.map(c=>[c.at,c.sound]),[[0,"core-transfer"],[617,"core-land"]]);
  assert.equal(resolve(null,b).roll?.id,roll.id);

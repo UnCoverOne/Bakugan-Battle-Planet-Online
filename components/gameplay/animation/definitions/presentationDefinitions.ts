@@ -82,7 +82,7 @@ export const rollDefinition:PresentationDefinition<"roll-resolved">={
     if(!reduced){
       for(const beat of ["primary","secondary"] as const){
         const kind=rollContactKind(contacts,beat);
-        if(kind)cues.push(...cue(kind==="miss"?"roll-miss":kind==="collision"?"roll-collision":"roll-contact",rollContactAt(beat)));
+        if(kind)cues.push({sound:kind==="miss"?"roll-miss":kind==="collision"?"roll-collision":"roll-contact",at:rollContactAt(beat),key:"roll-contact:"+beat});
       }
       cues.push(...cue("roll-result",resultAt));
       if(hasTransfer)cues.push(...cue("core-transfer",transferAt),...cue("core-land",transferAt+ROLL_MOTION.transferLift+ROLL_MOTION.transferTravel));

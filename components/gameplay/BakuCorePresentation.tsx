@@ -45,7 +45,7 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
     const secondary=rollHasSecondaryContact(roll.payload.contacts??[]);
     const fresh=latestTransition.current.events.some(event=>event.kind==="roll-resolved"&&event.id===key);
     const raw=storageKey?recovery?.read(storageKey):null;
-    const resumable=Boolean(raw&&typeof raw==="object"&&"signature" in raw&&raw.signature===signature&&(("startedAt" in raw&&typeof raw.startedAt==="number"&&Number.isFinite(raw.startedAt))||("dismissedAt" in raw&&typeof raw.dismissedAt==="number")));
+    const resumable=Boolean(raw&&typeof raw==="object"&&"signature" in raw&&raw.signature===signature&&"startedAt" in raw&&typeof raw.startedAt==="number"&&Number.isFinite(raw.startedAt));
     if(latestTransition.current.continuity==="discontinuous"||!fresh&&!resumable){completedKey.current=key;clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});return;}
     const record=restoreRollPresentationRecord(raw,signature,now);
     if(storageKey)recovery?.write(storageKey,record);
