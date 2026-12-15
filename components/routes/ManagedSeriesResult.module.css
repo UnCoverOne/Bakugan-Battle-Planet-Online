@@ -9,9 +9,10 @@
 .participant{display:grid;justify-items:center;gap:8px;min-width:0;text-align:center;text-decoration:none;color:var(--bb-text)}
 .participant strong{font:700 clamp(.85rem,2vw,1.2rem) var(--bb-font-interface);overflow-wrap:anywhere;max-width:100%}
 a.participant:hover strong{color:var(--bb-link)}
-.portrait{width:clamp(48px,12vw,96px);aspect-ratio:1;display:grid;place-items:center;border:2px solid var(--bb-border);background:var(--bb-panel);overflow:hidden}
+.portrait{width:clamp(48px,12vw,96px);aspect-ratio:1;box-sizing:border-box;display:grid;place-items:center;border:2px solid var(--bb-border);border-radius:50%;background:var(--bb-panel);overflow:hidden}
+.portrait:not([data-ai-avatar]){padding:clamp(3px,.65vw,6px);grid-template: minmax(0,1fr) / minmax(0,1fr)}
 .portrait[data-faction=Pyrus]{border-color:var(--bb-pyrus)}.portrait[data-faction=Aquos]{border-color:var(--bb-aquos)}.portrait[data-faction=Darkus]{border-color:var(--bb-darkus)}.portrait[data-faction=Haos]{border-color:var(--bb-haos)}.portrait[data-faction=Ventus]{border-color:var(--bb-ventus)}.portrait[data-faction=Aurelus]{border-color:var(--bb-aurelus)}
-.avatar{width:100%;height:100%;object-fit:cover;display:grid;place-items:center;font:800 clamp(1.3rem,4vw,2.4rem) var(--bb-font-display)}
+.avatar{width:100%;height:100%;min-width:0;min-height:0;border-radius:50%;overflow:hidden;object-fit:cover;display:grid;place-items:center;background:var(--bb-panel-inset);font:800 clamp(1.3rem,4vw,2.4rem) var(--bb-font-display)}
 .score{display:grid;gap:6px;justify-items:center;min-width:0;text-align:center}
 .score strong{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:clamp(4px,1vw,12px);font:800 clamp(1.8rem,6vw,4.4rem)/1 var(--bb-font-display);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .score strong span{color:var(--bb-muted);font-size:.65em}.score small{color:var(--bb-muted)}
