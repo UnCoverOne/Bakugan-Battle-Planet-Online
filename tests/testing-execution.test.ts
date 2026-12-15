@@ -1,5 +1,5 @@
 import { temporaryAmount } from "../lib/rules/temporary";
-import {testAiDecision} from "../lib/testing/ai";
+import {nextControlledTestDecision,testAiDecision} from "../lib/testing/ai";
 import {runSimulation} from "../lib/testing/simulation";
 import {regressionTestSource} from "../lib/testing/regression-model";
 import {verifyTestRegression} from "../lib/testing/regression";
@@ -430,4 +430,36 @@ test("presentation observations capture timing, cancellation and scoped cleanup"
  assert.equal(diagnostics[2].detail?.cleanups,1);
  assert.equal(diagnostics[3].detail?.active,0);
  assert.equal(diagnostics[3].detail?.blocking,0);
+});
+
+test("interactive AI plans only for enabled seats, journals commands and restores deterministically",()=>{
+ const timeline=new TestTimeline(recipe),before=timeline.view();
+ assert.equal(timeline.planAi([],nextControlledTestDecision),null);
+ assert.throws(()=>timeline.planAi(["test-b","test-b"],nextControlledTestDecision),/Invalid AI controllers/);
+ const first=timeline.planAi(["test-b"],nextControlledTestDecision);
+ assert.deepEqual(first,{actor:"test-b",command:{type:"DRAW_TURN_CARD"}});
+ assert.deepEqual(timeline.view(),before);
+ const drawn=command(timeline,first!.actor,first!.command!);
+ assert.equal(drawn.history.nodes[0].actor,"test-b");
+ assert.equal(timeline.planAi(["test-b"],nextControlledTestDecision),null);
+ const restored=new TestTimeline(recipe,drawn.history,timeline.opening.fingerprint);
+ assert.equal(restored.view().frame.fingerprint,drawn.frame.fingerprint);
+ const next=restored.planAi(["test-a","test-b"],nextControlledTestDecision);
+ assert.deepEqual(next,{actor:"test-a",command:{type:"DRAW_TURN_CARD"}});
+ command(restored,next!.actor,next!.command!);
+ assert.equal(restored.view().frame.match.phase,"energize");
+ seek(restored,0);
+ assert.deepEqual(restored.planAi(["test-b"],nextControlledTestDecision),first);
+});
+
+test("interactive AI leaves a manual priority decision untouched",()=>{
+ const base=new TestTimeline(recipe);
+ const config=changeScenarioPhase(scenarioFromOpening(base.opening.match),"power");
+ config.priority="A";config.players.A.energy=10;
+ const timeline=new TestTimeline(createTestRecipe(recipe.sessionId,recipe.seed,config)),before=timeline.view();
+ assert.equal(timeline.planAi(["test-b"],nextControlledTestDecision),null);
+ const plan=timeline.planAi(["test-a","test-b"],nextControlledTestDecision);
+ assert.equal(plan?.actor,"test-a");
+ assert.ok(plan?.command);
+ assert.deepEqual(timeline.view(),before);
 });

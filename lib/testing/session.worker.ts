@@ -28,6 +28,9 @@ scope.onmessage=async({data})=>{
    if(data.query.kind==="ai"){
     const {testAiDecision}=await import("./ai");
     scope.postMessage({type:"analysis",requestId:data.requestId,result:{kind:"ai",inspection:timeline.inspectAi(data.query.actor,testAiDecision)}});
+   }else if(data.query.kind==="ai-next"){
+    const {nextControlledTestDecision}=await import("./ai");
+    scope.postMessage({type:"analysis",requestId:data.requestId,result:{kind:"ai-next",decision:timeline.planAi(data.query.seats,nextControlledTestDecision)}});
    }else if(data.query.kind==="assertions"){
     scope.postMessage({type:"analysis",requestId:data.requestId,result:{kind:"assertions",results:timeline.checkAssertions(data.query.assertions)}});
    }else throw Error("Unknown test analysis.");

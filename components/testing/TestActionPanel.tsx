@@ -42,7 +42,7 @@ function TriggerOrder({match,actor,submit}:{match:MatchState;actor:"test-a"|"tes
  const labels=Object.fromEntries(trigger.triggers.map(t=>[t.id,t.card.displayName]));
  return <><h3>Trigger resolution order</h3><Order ids={ordered} labels={labels} move={(id,target)=>setOrdered(v=>moveDecisionId(v,id,target))}/><button type="button" className="bb-button bb-button--primary" onClick={()=>{const ids=orderedTriggerIdsForSubmission(ordered,trigger.triggerIds);if(ids)submit(actor,{type:"ORDER_TRIGGERS",requestId:trigger.id,orderedIds:ids});}}>Confirm order</button></>;
 }
-export function TestActionPanel({match,clock,actor,busy,fault,selectedCard,onClose,onSelectActor,onSubmit,error}:{match:MatchState;clock:number;actor:"test-a"|"test-b";busy:boolean;fault?:string;selectedCard:string;onClose:()=>void;onSelectActor:(id:"test-a"|"test-b")=>void;onSubmit:Submit;error:string}){
+export function TestActionPanel({match,clock,actor,busy,controllerLocked=false,fault,selectedCard,onClose,onSelectActor,onSubmit,error}:{match:MatchState;clock:number;actor:"test-a"|"test-b";busy:boolean;controllerLocked?:boolean;fault?:string;selectedCard:string;onClose:()=>void;onSelectActor:(id:"test-a"|"test-b")=>void;onSubmit:Submit;error:string}){
  const [group,setGroup]=useState(""),[selected,setSelected]=useState(""),[core,setCore]=useState(""),[cell,setCell]=useState(""),[discards,setDiscards]=useState<string[]>([]);
  const p=match.players[actor==="test-a"?0:1];
  const actions=useMemo(()=>fault?[]:testActions(structuredClone(match),actor,clock),[match,actor,clock,fault]);
@@ -58,7 +58,8 @@ export function TestActionPanel({match,clock,actor,busy,fault,selectedCard,onClo
  return <aside className={styles.panel} aria-label="Test gameplay actions">
  <header><h2>Actions</h2><button className={styles.icon} type="button" aria-label="Close actions" onClick={onClose}><LucideIcon name="x"/></button></header>
  <div className={styles.seats}>{match.players.map((player,i)=><button type="button" key={player.id} disabled={busy} aria-pressed={p.id===player.id} onClick={()=>onSelectActor(i===0?"test-a":"test-b")}>{player.name}{match.priority===player.id?" · Priority":""}</button>)}</div>
- <fieldset disabled={busy||Boolean(fault)} className={styles.body}>
+ {controllerLocked&&<p className={styles.muted}>Cubbo Bot controls this player. Pause AI to act manually.</p>}
+ <fieldset disabled={busy||controllerLocked||Boolean(fault)} className={styles.body}>
  {fault?<p role="alert">Engine suspended: {fault}. Seek to an earlier step.</p>:match.triggerOrders.some(r=>!r.orderedIds)?<TriggerOrder match={match} actor={actor} submit={onSubmit}/>:match.pendingChoice?<Decision match={match} actor={actor} submit={onSubmit}/>:placement?.mine?<>
  <label>BakuCore<select aria-label="BakuCore to place" value={core||placement.items[0]?.core.id||""} onChange={e=>setCore(e.target.value)}>{placement.items.map(i=><option key={i.key} value={i.core.id}>{i.core.type} · {i.core.bonus} B / {i.core.damageBonus} D</option>)}</select></label>
  <label>Cell<select aria-label="Placement cell" value={cell||placement.legalCells[0]||""} onChange={e=>setCell(e.target.value)}>{placement.legalCells.map(c=><option key={c} value={c}>{c}</option>)}</select></label>

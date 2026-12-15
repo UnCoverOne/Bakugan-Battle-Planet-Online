@@ -529,3 +529,39 @@ test("portrait matrix extends alongside both three-row stacks",async({page,conte
    })).toBe(true);
  }
 });
+
+test("interactive Cubbo Bot controls only the assigned seat and can be paused, stepped and disengaged",async({page,context,baseURL})=>{
+ test.setTimeout(100000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
+ await hydrateAdministrator(page);
+ const forbidden:string[]=[];
+ page.on("request",request=>{if(request.method()!=="GET"&&/\/api\/(?:game|match|lobby|replays?|ranked)(?:\/|\?|$)/.test(request.url()))forbidden.push(request.url());});
+ await page.goto("/admin/testing");
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ const session=workspace.locator("[data-test-session]");
+ await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});
+ const menu=workspace.locator('summary[aria-label="AI controllers"]');
+ await menu.click();
+ const a=workspace.getByLabel("Player 1 controller"),b=workspace.getByLabel("Player 2 controller");
+ await expect(a).toHaveValue("manual");
+ await b.selectOption("ai");
+ await expect(session).toHaveAttribute("data-test-node","1",{timeout:45000});
+ await expect(workspace.getByText("Waiting for a manual action or supported transition.",{exact:true})).toBeVisible({timeout:45000});
+ await workspace.getByRole("button",{name:"Pause AI",exact:true}).click();
+ await a.selectOption("ai");
+ const step=workspace.getByRole("button",{name:"Step AI",exact:true});
+ await expect(step).toBeEnabled({timeout:45000});
+ await step.click();
+ await expect(session).toHaveAttribute("data-test-node","2",{timeout:45000});
+ await expect(workspace.getByRole("button",{name:"Resume AI",exact:true})).toBeEnabled({timeout:45000});
+ await expect(session).toHaveAttribute("data-test-phase","energize");
+ await b.selectOption("manual");
+ await a.selectOption("manual");
+ await expect(session).toHaveAttribute("data-test-node","2");
+ await page.reload();
+ await expect(session).toHaveAttribute("data-test-node","2",{timeout:45000});
+ await menu.click();
+ await expect(a).toHaveValue("manual");
+ await expect(b).toHaveValue("manual");
+ expect(forbidden).toEqual([]);
+});

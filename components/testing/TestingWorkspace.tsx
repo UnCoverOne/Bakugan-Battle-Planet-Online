@@ -16,6 +16,10 @@ import {TestTimelinePanel} from "./TestTimelinePanel";
 import {historyChildren,type TestActor,type TestHistory} from "../../lib/testing/history";
 import type {TestIntent,TestRuntimeView} from "../../lib/testing/timeline";
 import type {GameCommand} from "../../lib/engine/types";
+import type {TestSeat} from "../../lib/testing/ai";
+import {TEST_HISTORY_LIMIT} from "../../lib/testing/history";
+import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
+import {TestAiControls} from "./TestAiControls";
 import {useSearchParams} from "next/navigation";
 import {ScenarioEditor} from "./ScenarioEditor";
 import {scenarioFromOpening} from "../../lib/testing/scenario-model";
@@ -60,6 +64,9 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   const applied=useRef<TestOpening|null>(null),runtime=useRef<TestRuntimeHandle|null>(null),currentView=useRef<TestRuntimeView|null>(null),inFlight=useRef(false);
   const [view,setView]=useState<TestRuntimeView|null>(null),[operating,setOperating]=useState(false),[workerLost,setWorkerLost]=useState(false),[executionError,setExecutionError]=useState("");
   const [panel,setPanel]=useState<"actions"|"timeline"|"diagnostics"|null>(null),[selectedCard,setSelectedCard]=useState(""),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[blocking,setBlocking]=useState(false),[epoch,setEpoch]=useState(0);
+  const [aiSeats,setAiSeats]=useState<TestSeat[]>([]),[aiPaused,setAiPaused]=useState(true),[aiMessage,setAiMessage]=useState(""),[aiWaitRevision,setAiWaitRevision]=useState<number>();
+  const aiGeneration=useRef(0);
+  const pauseAi=useCallback(()=>{aiGeneration.current++;setAiPaused(true);},[]);
   const [rejections,setRejections]=useState<TestRejection[]>([]);
   const [breakpoints,setBreakpoints]=useState<TraceBoundary[]>([]);
   const [stoppedAt,setStoppedAt]=useState<TraceBoundary>();
@@ -116,7 +123,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   useEffect(()=>{
     if(!launch)return;
     const controller=new AbortController();let installed=false;
-    setBusy(true);setError("");setSetupError("");setExecutionError("");setPlaying(false);
+    setBusy(true);setError("");setSetupError("");setExecutionError("");setPlaying(false);pauseAi();setAiSeats([]);setAiMessage("");setAiWaitRevision(undefined);
     const open=async()=>{
       const checkpoint=launch.recipe.replay?await (await import("../../lib/replay-testing-client")).readReplayTestingSource(launch.recipe.replay,accountId,controller.signal):undefined;
       const verified=launch.recipe.drafts?testDraftRuntime(launch.recipe.sessionId,launch.recipe.drafts.cards):undefined;
@@ -139,35 +146,55 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       if(openNew.current){setSetup(true);setPanel(null);openNew.current=false;}
     }).catch(cause=>{if(!controller.signal.aborted){const message=cause instanceof Error?cause.message:"Test session failed.";if(applied.current){setSetupError(message);setExecutionError(message);setWorkerLost(Boolean(runtime.current?.isClosed()));setOpening(applied.current);if(!launch.history)setSetup(true);}else setError(message);setBusy(false);}});
     return()=>{if(!installed)controller.abort();};
-  },[launch,persist,accountId,recording]);
-  const operate=useCallback(async(intent:TestIntent,playback=false)=>{
+  },[launch,persist,accountId,recording,pauseAi]);
+  // Planning and execution share one single-flight lease. Pause invalidates
+  // a pending plan before it can enter the authoritative command journal.
+  const operate=useCallback(async(request:TestIntent|{type:"ai";seats:TestSeat[]},playback=false)=>{
     const handle=runtime.current,previous=currentView.current,root=applied.current;
+    const ai=request.type==="ai",generation=aiGeneration.current;
     if(inFlight.current||!handle||!previous||!root)return;
-    if(handle.isClosed()){setWorkerLost(true);setPlaying(false);return;}
+    if(handle.isClosed()){setWorkerLost(true);setPlaying(false);pauseAi();return;}
     inFlight.current=true;setOperating(true);setExecutionError("");
     try{
+      let intent:TestIntent;
+      if(request.type==="ai"){
+        setAiMessage("Thinking…");
+        const answer=await handle.analyze({kind:"ai-next",seats:request.seats},previous.revision);
+        if(runtime.current!==handle||generation!==aiGeneration.current)return;
+        if(answer.kind!=="ai-next")throw Error("Invalid AI decision response.");
+        const decision=answer.decision;
+        if(!decision){
+          if(request.seats.length===2)throw Error("Neither bot has a legal planned action. Inspect diagnostics or continue manually.");
+          setAiWaitRevision(previous.revision);setAiMessage("Waiting for a manual action or supported transition.");return;
+        }
+        if(!decision.command)throw Error("Cubbo Bot has no command for the active decision. Inspect diagnostics or continue manually.");
+        if(decision.actor!=="system"&&!request.seats.includes(decision.actor))throw Error("AI attempted to control a manual player.");
+        intent={type:"command",actor:decision.actor,command:decision.command};
+      }else intent=request;
       const next=await handle.operate(intent,previous.revision);
       if(runtime.current!==handle)return;
       if(intent.type==="seek"&&next.history.cursor!==previous.history.cursor&&next.history.nodes[next.history.cursor-1]?.parent!==previous.history.cursor){setBlocking(false);setEpoch(e=>e+1);}
       currentView.current=next;setView(next);persist(root,next);
       if(intent.type==="command"||intent.type==="seek"){
-        const hit=playback?hitTestBreakpoint(next.diagnostics?.trace,activeBreakpoints.current):undefined;
+        const hit=playback||ai?hitTestBreakpoint(next.diagnostics?.trace,activeBreakpoints.current):undefined;
         setStoppedAt(hit);
-        if(hit)setPlaying(false);
+        if(hit){setPlaying(false);pauseAi();}
       }
       if(intent.type==="command"||intent.type==="seek")setSelectedCard("");
-      if(next.frame.fault)setPlaying(false);
+      if(ai&&intent.type==="command")setAiMessage((intent.actor==="system"?"System":intent.actor==="test-a"?"Player 1":"Player 2")+" · "+intent.command.type.toLowerCase().replaceAll("_"," "));
+      if(next.frame.fault){setPlaying(false);pauseAi();}
+      else if(isCompletedSeriesResult(next.frame.match)||next.history.nodes.length>=TEST_HISTORY_LIMIT)pauseAi();
     }catch(cause){
       if(runtime.current===handle){
         if(cause instanceof TestCommandRejected)setRejections(attempts=>[...attempts,cause.diagnostic].slice(-REJECTION_LIMIT));
-        setExecutionError(cause instanceof Error?cause.message:"Test operation failed.");setPlaying(false);setWorkerLost(handle.isClosed());
+        setExecutionError(cause instanceof Error?cause.message:"Test operation failed.");setPlaying(false);pauseAi();if(ai)setAiMessage("AI stopped — inspect the error or continue manually.");setWorkerLost(handle.isClosed());
       }
     }finally{inFlight.current=false;if(runtime.current===handle)setOperating(false);}
-  },[persist]);
+  },[persist,pauseAi]);
   const analyze=useCallback<AnalyzeTest>(async query=>{
     const handle=runtime.current,previous=currentView.current;
     if(inFlight.current||!handle||!previous||handle.isClosed())throw Error("The test worker is busy or unavailable.");
-    inFlight.current=true;setOperating(true);setPlaying(false);
+    inFlight.current=true;setOperating(true);setPlaying(false);pauseAi();
     try{
       const answer=await handle.analyze(query,previous.revision);
       if(runtime.current!==handle)throw Error("The test session changed.");
@@ -176,7 +203,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       inFlight.current=false;
       if(runtime.current===handle){setOperating(false);setWorkerLost(handle.isClosed());}
     }
-  },[]);
+  },[pauseAi]);
   const simulate=useCallback<SimulateTest>((options,signal,report)=>{
     const source=applied.current;
     if(!source)throw Error("Open a test session before simulating.");
@@ -204,6 +231,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   };
   const retry=()=>{
     if(!launch||busy||operating)return;
+    pauseAi();
     if(view&&!workerLost){setPlaying(false);void operate({type:"seek",node:0});return;}
     setBusy(true);setLaunch({recipe:applied.current?.recipe??launch.recipe,expectedFingerprint:applied.current?.fingerprint??launch.expectedFingerprint,history:currentView.current?.history??launch.history,assertions:applied.current?storedAssertions.current:launch.assertions,attempt:launch.attempt+1});
   };
@@ -215,6 +243,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     return()=>window.clearTimeout(timer);
   },[playing,view,busy,operating,blocking,workerLost,setup,presentation.paused,rate,operate]);
   const restart=async()=>{
+    pauseAi();
     if(!await confirmAction({title:"Start a new test?",consequence:"Replace the local test session and any unapplied setup. Live matches and Training are not affected.",confirmLabel:"New test"}))return;
     try{
       // Do not delete the previous recovery record until the replacement opens successfully.
@@ -222,6 +251,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     }catch(cause){setError(cause instanceof Error?cause.message:"New test could not be created.");}
   };
   const discard=async()=>{
+    pauseAi();
     if(!await confirmAction({title:"Discard local test?",consequence:"Remove this account’s test recovery from this browser tab.",confirmLabel:"Discard"}))return;
     try{
       if(pendingHandoff.current!==null)retireTestingHandoff(window.sessionStorage,accountId,pendingHandoff.current);
@@ -261,44 +291,72 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   };
   const closeSetup=()=>{setSetup(false);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-testing-workspace] button[aria-label="Scenario setup"], [data-testing-workspace] button[aria-label="Draft presets"]')?.focus());};
   const locked=busy||operating||workerLost||Boolean(view?.frame.fault)||setup||dirty||playing||blocking;
+  const aiAvailable=Boolean(view&&!locked&&!presentation.paused&&!isCompletedSeriesResult(view.frame.match)&&view.history.nodes.length<TEST_HISTORY_LIMIT);
+  const aiOwns=(actor:TestActor)=>!aiPaused&&actor!=="system"&&aiSeats.includes(actor);
+  const changeController=(seat:TestSeat,enabled:boolean)=>{
+    if(inFlight.current)return;
+    const next=enabled?[...new Set([...aiSeats,seat])]:aiSeats.filter(item=>item!==seat);
+    aiGeneration.current++;setAiSeats(next);setAiWaitRevision(undefined);setAiMessage("");
+    setPlaying(false);setStoppedAt(undefined);
+    if(!next.length)setAiPaused(true);
+    else if(!aiSeats.length)setAiPaused(Boolean(!view||view.frame.fault||isCompletedSeriesResult(view.frame.match)||view.history.nodes.length>=TEST_HISTORY_LIMIT));
+  };
+  const resumeAi=()=>{
+    if(!aiAvailable||!aiSeats.length)return;
+    aiGeneration.current++;setAiWaitRevision(undefined);setAiMessage("");setStoppedAt(undefined);setAiPaused(false);
+  };
+  const stepAi=()=>{
+    if(!aiAvailable||!aiSeats.length||inFlight.current)return;
+    pauseAi();setAiWaitRevision(undefined);setStoppedAt(undefined);
+    void operate({type:"ai",seats:aiSeats});
+  };
+  useEffect(()=>{
+    if(aiPaused||!aiAvailable||!view||!aiSeats.length||aiWaitRevision===view.revision)return;
+    const generation=aiGeneration.current;
+    const timer=window.setTimeout(()=>{
+      if(generation===aiGeneration.current)void operate({type:"ai",seats:aiSeats});
+    },Math.round(600/rate));
+    return()=>window.clearTimeout(timer);
+  },[aiPaused,aiAvailable,view,aiSeats,aiWaitRevision,rate,operate]);
   const changeViewer=(id:"test-a"|"test-b")=>{setViewer(id);setSelectedCard("");setBlocking(false);};
-  const togglePanel=(next:"actions"|"timeline"|"diagnostics")=>{if(next!=="diagnostics")setPlaying(false);setSetup(false);setPanel(current=>current===next?null:next);};
+  const togglePanel=(next:"actions"|"timeline"|"diagnostics")=>{if(next!=="actions")pauseAi();if(next!=="diagnostics")setPlaying(false);setSetup(false);setPanel(current=>current===next?null:next);};
   const closeDiagnostics=()=>{setPanel(null);requestAnimationFrame(()=>diagnosticsButton.current?.focus());};
   const toggleBreakpoint=(boundary:TraceBoundary)=>{
     const current=activeBreakpoints.current;
     const updated=current.includes(boundary)?current.filter(item=>item!==boundary):[...current,boundary];
     activeBreakpoints.current=updated;setBreakpoints(updated);
   };
-  const submit=(actor:TestActor,command:GameCommand)=>{if(!locked)void operate({type:"command",actor,command});};
-  const seek=(node:number)=>{setPlaying(false);if(!busy&&!operating&&!workerLost)void operate({type:"seek",node});};
+  const submit=(actor:TestActor,command:GameCommand)=>{if(!locked&&!aiOwns(actor))void operate({type:"command",actor,command});};
+  const seek=(node:number)=>{pauseAi();setPlaying(false);if(!busy&&!operating&&!workerLost)void operate({type:"seek",node});};
   const children=view?historyChildren(view.history):[],parent=view?.history.nodes[view.history.cursor-1]?.parent??0;
   const visiblePlayer=view?.frame.match.players[viewer==="test-a"?0:1]?.id??viewer;
   const isDraft=Boolean(opening?.recipe.drafts);
-  const executeBoard=async(actor:TestActor,command:GameCommand)=>{if(!locked)await operate({type:"command",actor,command});};
+  const executeBoard=async(actor:TestActor,command:GameCommand)=>{if(!locked&&!aiOwns(actor))await operate({type:"command",actor,command});};
   return <section className={styles.workspace} data-setup-open={setup||undefined} data-execution-open={Boolean(panel)||undefined} data-diagnostics-open={panel==="diagnostics"||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
     <header className={styles.header}>
-      <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing" onClick={async e=>{if(!dirty)return;e.preventDefault();if(await confirmAction({title:"Leave setup?",consequence:"Unapplied setup changes will be lost.",confirmLabel:"Leave"}))window.location.assign(back);}}><LucideIcon name="arrow-left"/></Link>
+      <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing" onClick={async e=>{pauseAi();if(!dirty)return;e.preventDefault();if(await confirmAction({title:"Leave setup?",consequence:"Unapplied setup changes will be lost.",confirmLabel:"Leave"}))window.location.assign(back);}}><LucideIcon name="arrow-left"/></Link>
       <h1>{testRecipeTitle(opening?.recipe)}</h1>
-      <button type="button" className={styles.iconButton} disabled={busy||operating||!opening||Boolean(opening.recipe.replay)} aria-label={isDraft?"Draft presets":"Scenario setup"} title={isDraft?"Draft presets":"Scenario setup"} aria-expanded={setup} onClick={()=>{setPlaying(false);setPanel(null);if(setup)closeSetup();else setSetup(true);}}><LucideIcon name="sliders-horizontal"/></button>
+      <button type="button" className={styles.iconButton} disabled={busy||operating||!opening||Boolean(opening.recipe.replay)} aria-label={isDraft?"Draft presets":"Scenario setup"} title={isDraft?"Draft presets":"Scenario setup"} aria-expanded={setup} onClick={()=>{pauseAi();setPlaying(false);setPanel(null);if(setup)closeSetup();else setSetup(true);}}><LucideIcon name="sliders-horizontal"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||operating||!opening?.recipe.scenario||dirty} aria-label="Save scenario" title="Save scenario" onClick={()=>save(Date.now())}><LucideIcon name="download"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||operating||!opening||dirty} aria-label="Reset test opening" title="Reset test opening" onClick={retry}><LucideIcon name="refresh-cw"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||operating||playing||!opening} aria-label="Switch player perspective" title={viewer==="test-a"?"Viewing Player A — switch to B":"Viewing Player B — switch to A"} aria-pressed={viewer==="test-b"} onClick={()=>changeViewer(viewer==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
-      <details className={styles.more}><summary className={styles.iconButton} aria-label="Test actions" title="Test actions"><LucideIcon name="ellipsis"/></summary><div><button type="button" disabled={busy||operating||!opening?.recipe.scenario||dirty} onClick={()=>save(Date.now(),true)}>Save a copy</button><button type="button" disabled={busy||operating||!opening} onClick={()=>void restart()}>New test</button><button type="button" disabled={locked||!view||["lobby","result"].includes(view.frame.match.phase)} onClick={async()=>{if(await confirmAction({title:"Resolve deadline?",consequence:"Advance the logical clock and apply the engine’s normal timeout behavior, including automatic decisions and timeout penalties.",confirmLabel:"Resolve deadline"}))submit("system",{type:"RESOLVE_DEADLINE"});}}>Resolve deadline</button><button type="button" disabled={busy||operating} onClick={()=>void discard()}>Discard test</button></div></details>
+      <TestAiControls seats={aiSeats} paused={aiPaused} message={aiMessage} canRun={aiAvailable} canConfigure={Boolean(view&&!busy&&!operating&&!setup&&!dirty&&!workerLost&&!playing)} onChange={changeController} onPause={pauseAi} onResume={resumeAi} onStep={stepAi}/>
+      <details className={styles.more}><summary className={styles.iconButton} aria-label="Test actions" title="Test actions"><LucideIcon name="ellipsis"/></summary><div><button type="button" disabled={busy||operating||!opening?.recipe.scenario||dirty} onClick={()=>save(Date.now(),true)}>Save a copy</button><button type="button" disabled={busy||operating||!opening} onClick={()=>void restart()}>New test</button><button type="button" disabled={locked||!view||["lobby","result"].includes(view.frame.match.phase)} onClick={async()=>{pauseAi();if(await confirmAction({title:"Resolve deadline?",consequence:"Advance the logical clock and apply the engine’s normal timeout behavior, including automatic decisions and timeout penalties.",confirmLabel:"Resolve deadline"}))submit("system",{type:"RESOLVE_DEADLINE"});}}>Resolve deadline</button><button type="button" disabled={busy||operating} onClick={()=>void discard()}>Discard test</button></div></details>
     </header>
     <div className={styles.board} ref={setPortalRoot} aria-busy={busy||operating} style={presentation.width?{"--test-board-width":presentation.width+"px"} as CSSProperties:undefined} data-test-session={opening?.recipe.sessionId} data-test-fingerprint={view?.frame.fingerprint} data-test-perspective={viewer} data-test-node={view?.history.cursor} data-test-phase={view?.frame.match.phase}>
-      {opening&&view&&portalRoot&&<ReplayBattlefield match={view.frame.match} playerId={visiblePlayer} playbackRate={rate} observedAt={view.frame.clock} paused={presentation.paused} presentationEpoch={epoch} portalRoot={portalRoot} snapshotLabel="Test" containerLayout authoredCheckpoint={Boolean(opening.recipe.scenario||opening.recipe.drafts)} onBlockingChange={setBlocking} diagnostics={{observe:recording.observe,cancelRequest:cancelPresentation,layoutWidth:presentation.width,reduced:presentation.reduced}} testInput={{locked,onCommand:command=>executeBoard(viewer,command),onOpenActions:()=>togglePanel("actions"),onOpenTimeline:()=>togglePanel("timeline"),onSelectedCardChange:setSelectedCard,selectedCardId:selectedCard,events:view.frame.eventsBySeat?.[visiblePlayer]}}/>}
+      {opening&&view&&portalRoot&&<ReplayBattlefield match={view.frame.match} playerId={visiblePlayer} playbackRate={rate} observedAt={view.frame.clock} paused={presentation.paused} presentationEpoch={epoch} portalRoot={portalRoot} snapshotLabel="Test" containerLayout authoredCheckpoint={Boolean(opening.recipe.scenario||opening.recipe.drafts)} onBlockingChange={setBlocking} diagnostics={{observe:recording.observe,cancelRequest:cancelPresentation,layoutWidth:presentation.width,reduced:presentation.reduced}} testInput={{locked:locked||aiOwns(viewer),onCommand:command=>executeBoard(viewer,command),onOpenActions:()=>togglePanel("actions"),onOpenTimeline:()=>togglePanel("timeline"),onSelectedCardChange:setSelectedCard,selectedCardId:selectedCard,events:view.frame.eventsBySeat?.[visiblePlayer]}}/>}
       {busy&&!opening&&<div className={styles.state}><LoadingScreen variant="section" label="Preparing test session…"/></div>}
       {!busy&&error&&<div className={styles.state}><SystemState variant="section" tone="error" title="Test unavailable" description={error} actions={<>{launch&&<button type="button" className="bb-button" onClick={retry}>Retry</button>}<button type="button" className="bb-button bb-button--primary" onClick={()=>void restart()}>New test</button></>}/></div>}
     </div>
     {setup&&opening?.recipe.drafts&&<DraftPresetPanel key={opening.recipe.sessionId} value={opening.recipe.drafts} busy={busy} error={setupError} onApply={value=>void applyDraftPreset(value)} onClose={closeSetup}/>}
     {setup&&draft&&<ScenarioEditor value={draft} seed={draftSeed} busy={busy} dirty={dirty} error={setupError} onChange={v=>{setDraft(v);setSetupError("");setSaveNotice("");}} onSeed={v=>{setDraftSeed(v);setSetupError("");setSaveNotice("");}} onApply={()=>void applySetup()} onRevert={revertSetup} onClose={closeSetup}/>}
-    {!setup&&view&&panel==="actions"&&<TestActionPanel key={epoch+":"+view.history.cursor+":"+viewer} match={view.frame.match} clock={view.frame.clock} actor={viewer} busy={locked} fault={view.frame.fault} selectedCard={selectedCard} onClose={()=>setPanel(null)} onSelectActor={changeViewer} onSubmit={submit} error={executionError}/>}
-    {!setup&&view&&panel==="timeline"&&<TestTimelinePanel history={view.history} busy={busy||operating||workerLost} onClose={()=>setPanel(null)} onOperate={intent=>{setPlaying(false);void operate(intent);}}/>}
-    {!setup&&view&&panel==="diagnostics"&&<TestDiagnosticsPanel view={view} rejections={rejections.filter(attempt=>attempt.cursor===view.history.cursor)} breakpoints={breakpoints} stoppedAt={stoppedAt} error={executionError} onToggleBreakpoint={toggleBreakpoint} onClose={closeDiagnostics} busy={busy||operating||workerLost} seed={opening?.recipe.seed??""} hasReplay={Boolean(opening?.recipe.replay)} analyze={analyze} simulate={simulate} assertions={assertions} onAssertions={saveAssertions} onExport={(source,checkpoint)=>void exportRegression(source,checkpoint)} recording={recording} presentation={presentation} onPresentation={setPresentation} onCancelPresentation={()=>setCancelPresentation(value=>value+1)}/>}
+    {!setup&&view&&panel==="actions"&&<TestActionPanel key={epoch+":"+view.history.cursor+":"+viewer} match={view.frame.match} clock={view.frame.clock} actor={viewer} busy={locked} controllerLocked={aiOwns(viewer)} fault={view.frame.fault} selectedCard={selectedCard} onClose={()=>setPanel(null)} onSelectActor={changeViewer} onSubmit={submit} error={executionError}/>}
+    {!setup&&view&&panel==="timeline"&&<TestTimelinePanel history={view.history} busy={busy||operating||workerLost} onClose={()=>setPanel(null)} onOperate={intent=>{pauseAi();setPlaying(false);void operate(intent);}}/>}
+    {!setup&&view&&panel==="diagnostics"&&<TestDiagnosticsPanel view={view} rejections={rejections.filter(attempt=>attempt.cursor===view.history.cursor)} breakpoints={breakpoints} stoppedAt={stoppedAt} error={executionError} onToggleBreakpoint={toggleBreakpoint} onClose={closeDiagnostics} busy={busy||operating||workerLost} seed={opening?.recipe.seed??""} hasReplay={Boolean(opening?.recipe.replay)} analyze={analyze} simulate={simulate} assertions={assertions} onAssertions={saveAssertions} onExport={(source,checkpoint)=>void exportRegression(source,checkpoint)} recording={recording} presentation={presentation} onPresentation={options=>{if(options.paused)pauseAi();setPresentation(options);}} onCancelPresentation={()=>setCancelPresentation(value=>value+1)}/>}
     <footer className={styles.footer}>
       <div className={styles.executionControls}>
         <button type="button" className={styles.iconButton} aria-label="Previous test step" title="Previous step" disabled={busy||operating||workerLost||setup||dirty||!view?.history.cursor} onClick={()=>seek(parent)}><LucideIcon name="chevron-left"/></button>
-        <button type="button" className={styles.iconButton} aria-label={playing?"Pause playback":"Play timeline"} title={playing?"Pause":"Play timeline"} disabled={!playing&&(busy||operating||workerLost||!children.length||setup||dirty)} onClick={()=>{if(!playing)setStoppedAt(undefined);setPlaying(v=>!v);}}><LucideIcon name={playing?"pause":"play"}/></button>
+        <button type="button" className={styles.iconButton} aria-label={playing?"Pause playback":"Play timeline"} title={playing?"Pause":"Play timeline"} disabled={!playing&&(busy||operating||workerLost||!children.length||setup||dirty)} onClick={()=>{pauseAi();if(!playing)setStoppedAt(undefined);setPlaying(v=>!v);}}><LucideIcon name={playing?"pause":"play"}/></button>
         <button type="button" className={styles.iconButton} aria-label="Next test step" title="Next step" disabled={busy||operating||workerLost||setup||dirty||!children.length} onClick={()=>children.length===1?seek(children[0].id):togglePanel("timeline")}><LucideIcon name="chevron-right"/></button>
         <select aria-label="Playback speed" value={rate} onChange={e=>setRate(Number(e.target.value))}>{[.5,1,2,4].map(v=><option key={v} value={v}>{v}×</option>)}</select>
         <button type="button" className={styles.iconButton} aria-label="Test timeline" title="Timeline" aria-expanded={panel==="timeline"} disabled={!view||busy||operating||dirty} onClick={()=>togglePanel("timeline")}><LucideIcon name="history"/></button>

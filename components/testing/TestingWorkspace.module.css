@@ -82,3 +82,16 @@
   bottom:calc(var(--replay-footer-height) + var(--hud-context-bottom));
   z-index:20021;
 }
+/* Controller menu occupies the reserved header, never resizes the battlefield. */
+.aiMenu{position:relative;flex:none}
+.aiMenu summary{list-style:none}
+.aiMenu summary::-webkit-details-marker{display:none}
+.aiMenu[data-engaged=true] summary{background:var(--bb-panel)}
+.aiMenu[data-running=true] summary{color:var(--bb-focus)}
+.aiMenuPanel{position:absolute;right:0;top:100%;width:min(270px,calc(100vw - 56px));z-index:30004;display:grid;gap:10px;padding:12px;background:var(--bb-nav);border:1px solid var(--bb-border);color:var(--bb-text);font:400 13px/1.35 var(--bb-font-interface)}
+.aiMenuPanel label{display:grid;grid-template-columns:1fr minmax(0,1.4fr);gap:8px;align-items:center}
+.aiMenuPanel select{min-width:0;min-height:36px;background:var(--bb-panel);color:var(--bb-text);border:1px solid var(--bb-border);font:inherit;padding:4px}
+.aiMenuPanel p{margin:0;color:var(--bb-muted);overflow-wrap:anywhere}
+.aiMenuActions{display:flex;flex-wrap:wrap;gap:6px}
+.aiMenuActions button{flex:1;min-height:36px}
+@media(max-width:360px){.header .iconButton{width:36px;flex-basis:36px}}

@@ -4,7 +4,7 @@ import { chooseOpponentAiCommandWithMetrics } from "../opponentAi";
 import { opponentAiCanAct } from "../opponentAiCanAct";
 import { withDeterministicRuntime } from "../engine/runtime";
 import type { GameCommand } from "../engine/types";
-import { isSeriesIntermissionResult } from "../match-result-navigation";
+import { isCompletedSeriesResult, isSeriesIntermissionResult } from "../match-result-navigation";
 import type { MatchState } from "../game";
 import { withIsolatedTestRules, type IsolatedDefinitions } from "../rules/isolated-definitions";
 import type { TestActor } from "./history";
@@ -48,18 +48,28 @@ export function testAiDecision(
   return { actor: seat, player: player.name, ...decision, ...(diagnostics ? { durationMs: performance.now() - started } : {}) };
 }
 
-export function nextSimulationDecision(position: TestPosition, recipe: TestRecipe, definitions: IsolatedDefinitions) {
+export type TestAiDecision = { actor: TestActor; command: GameCommand | null };
+
+/** Shared deterministic policy. Never submit decisions for a manual seat. */
+export function nextControlledTestDecision(position: TestPosition, recipe: TestRecipe, definitions: IsolatedDefinitions, enabled: readonly TestSeat[]): TestAiDecision | null {
+  if (!Array.isArray(enabled) || enabled.length > 2 || enabled.some(seat => seat !== "test-a" && seat !== "test-b") || new Set(enabled).size !== enabled.length) throw Error("Invalid AI controllers.");
+  if (!enabled.length || isCompletedSeriesResult(position.match)) return null;
   const automatic = automaticTestCommand(position.match);
-  if (automatic) return automatic;
+  if (automatic) return automatic.actor === "system" || enabled.includes(automatic.actor) ? automatic : null;
   const { match } = position;
   const first: TestSeat = match.priority === match.players[1].id ? "test-b" : "test-a";
   const seats: TestSeat[] = [first, first === "test-a" ? "test-b" : "test-a"];
   for (const actor of seats) {
+    if (!enabled.includes(actor)) continue;
     const plan = testAiDecision(position, recipe, definitions, actor);
     if (plan.command) return { actor, command: plan.command };
     if (plan.ready) return { actor, command: null };
   }
   return null;
+}
+
+export function nextSimulationDecision(position: TestPosition, recipe: TestRecipe, definitions: IsolatedDefinitions) {
+  return nextControlledTestDecision(position, recipe, definitions, ["test-a", "test-b"]);
 }
 
 function ownsActiveDecision(match:MatchState,id:string){

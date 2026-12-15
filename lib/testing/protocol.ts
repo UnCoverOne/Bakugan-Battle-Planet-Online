@@ -1,4 +1,4 @@
-import type {TestAiInspection,TestSeat} from "./ai";
+import type {TestAiDecision,TestAiInspection,TestSeat} from "./ai";
 import type {TestAssertion,TestAssertionResult} from "./assertions";
 import type {SimulationOptions,SimulationRun} from "./simulation-model";
 import type {ReplayTestCheckpoint} from "./replay-checkpoint";
@@ -7,8 +7,8 @@ import type {TestRecipe} from "./session";
 import type {TestOpening} from "./opening";
 import type {TestHistory} from "./history";
 import type {TestIntent,TestRuntimeView} from "./timeline";
-export type TestQuery={kind:"ai";actor:TestSeat}|{kind:"assertions";assertions:TestAssertion[]};
-export type TestAnalysis={kind:"ai";inspection:TestAiInspection}|{kind:"assertions";results:TestAssertionResult[]};
+export type TestQuery={kind:"ai";actor:TestSeat}|{kind:"ai-next";seats:TestSeat[]}|{kind:"assertions";assertions:TestAssertion[]};
+export type TestAnalysis={kind:"ai";inspection:TestAiInspection}|{kind:"ai-next";decision:TestAiDecision|null}|{kind:"assertions";results:TestAssertionResult[]};
 export type TestWorkerRequest=
  |{type:"open";requestId:string;recipe:TestRecipe;history?:TestHistory;expectedFingerprint?:string;checkpoint?:ReplayTestCheckpoint}
  |{type:"operate";requestId:string;expectedRevision:number;intent:TestIntent}
