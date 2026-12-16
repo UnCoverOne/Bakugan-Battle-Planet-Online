@@ -5,9 +5,7 @@ import { SkeletonRows } from "../design-system/Skeleton";
 
 import {useEffect,useMemo,useState} from "react";
 import {useAppFields} from "../application/AppProvider";
-import {AdminModal} from "./AdminModal";
-import {AchievementRewardManagement} from "./AchievementRewardManagement";
-import {useSearchParams} from "next/navigation";
+import {useRouter,useSearchParams} from "next/navigation";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {ACHIEVEMENT_CATEGORY_DETAILS,type Achievement,type AchievementDefinition} from "../../lib/achievements";
 import type {AchievementRewardAssignments} from "../../lib/achievement-rewards";
@@ -34,7 +32,7 @@ export function AchievementCatalogue({achievements,definitions,assignments,confi
   const [state,setState]=useState(()=>embedded?{...DEFAULT_CATALOGUE_STATE}:parseAchievementCatalogue(new URLSearchParams(urlQuery)));
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const {authUser}=useAppFields(["authUser"]);
-  const [manage,setManage]=useState(false);
+  const router=useRouter();
   useEffect(()=>{if(!embedded)setState(parseAchievementCatalogue(new URLSearchParams(urlQuery)));},[urlQuery,embedded]);
   useEffect(()=>{
     if(embedded)return;
@@ -59,7 +57,7 @@ export function AchievementCatalogue({achievements,definitions,assignments,confi
     <header className={styles.header}>
       <div className={styles.heading}>
         {embedded?<span>{showcaseIds.length} / {PROFILE_SHOWCASE_LIMIT} showcased</span>:<h1>Achievements</h1>}
-        {!embedded&&authUser?.roles?.includes("administrator")&&<button className={styles.manageButton} type="button" aria-label="Manage Achievements" title="Manage Achievements" onClick={()=>setManage(true)}>
+        {!embedded&&authUser?.roles?.includes("administrator")&&<button className={styles.manageButton} type="button" aria-label="Manage Achievements" title="Manage Achievements" onClick={()=>router.push(achievementCatalogueHref(state).replace("/profile/achievements","/profile/achievements/manage"))}>
           <LucideIcon name="settings" size={20}/><span>Manage Achievements</span>
         </button>}
       </div>
@@ -92,7 +90,6 @@ export function AchievementCatalogue({achievements,definitions,assignments,confi
       <p>{state.q||state.status!=="all"?"Change your search or completion filter.":"There are no achievements in this category."}</p>
       {(state.q||state.status!=="all")&&<button type="button" className="bb-button" onClick={()=>update({q:"",status:"all"})}>Clear Filters</button>}
     </div>}
-    {!embedded&&manage&&authUser?.roles?.includes("administrator")&&<AdminModal title="Manage Achievements" wide onClose={()=>setManage(false)}><AchievementRewardManagement/></AdminModal>}
     {selected&&<AchievementDetailsDialog key={selected.achievement.id} entry={selected} achievements={achievements} showcaseIds={showcaseIds} editable={configuration==="ready"}
       onToggle={onToggleShowcase} onReplace={onReplaceShowcase} onClose={()=>setSelectedId(null)} onNavigate={onNavigate}/>}
   </div>;

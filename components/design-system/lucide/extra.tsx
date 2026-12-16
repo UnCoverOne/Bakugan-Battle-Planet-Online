@@ -64,4 +64,17 @@ export const extraGlyphs = {
   <polygon points="10,4 20,12 10,20" /></>,
   // upstream blob b011f77212616bf402f6b7686ce8476f28b0edd2
   "chevron-up": <><path d="m18 15-6-6-6 6" /></>,
+  // upstream blob ad15ed11e69d27736cd4085a36e08d34e2f46398
+  "gift": <><rect x="3" y="8" width="18" height="4" rx="1" />
+  <path d="M12 8v13" />
+  <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+  <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" /></>,
+  // upstream blob 273dac52b9a6a5e79c90267d09ba72464832a8de
+  "bot-off": <><path d="M13.67 8H18a2 2 0 0 1 2 2v4.33" />
+  <path d="M2 14h2" />
+  <path d="M20 14h2" />
+  <path d="M22 22 2 2" />
+  <path d="M8 8H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 1.414-.586" />
+  <path d="M9 13v2" />
+  <path d="M9.67 4H12v2.33" /></>,
 };

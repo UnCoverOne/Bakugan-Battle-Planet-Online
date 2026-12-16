@@ -26,6 +26,12 @@ const json = (value: unknown, status = 200) => Response.json(value, {
   headers: { "cache-control": "no-store" },
 });
 
+async function configurationRevision(achievements:unknown,assignments:unknown){
+  const bytes=new TextEncoder().encode(JSON.stringify({achievements,assignments}));
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+}
+
 export async function GET(request: Request) {
   const correlationId = request.headers.get("x-correlation-id") ?? crypto.randomUUID();
   try {
@@ -34,9 +40,11 @@ export async function GET(request: Request) {
     await ensureAdministrationSchema(db);
     const achievements = await loadAchievementDefinitions(db);
     const activeAchievementIds = new Set(achievements.map((item) => item.id));
+    const assignments=await loadAchievementRewardAssignments(db, activeAchievementIds);
     return json({
       achievements,
-      assignments: await loadAchievementRewardAssignments(db, activeAchievementIds),
+      assignments,
+      revision:await configurationRevision(achievements,assignments),
       correlationId,
     });
   } catch (error) {
@@ -74,6 +82,7 @@ export async function POST(request: Request) {
     }
     const beforeDefinitions=await loadAchievementDefinitions(db);
     const beforeAssignments=await loadAchievementRewardAssignments(db,new Set(beforeDefinitions.map(item=>item.id)));
+    if(body.revision!==undefined&&body.revision!==await configurationRevision(beforeDefinitions,beforeAssignments))return json({error:"Achievement configuration changed. Reload before saving.",correlationId},409);
     await ensureAuditSchema(db);
     const definitions=body.achievements===undefined?null:prepareAchievementDefinitions(db,body.achievements,administrator.id);
     const achievements=definitions?.definitions??beforeDefinitions;
@@ -85,7 +94,7 @@ export async function POST(request: Request) {
       ...(rewards?[rewards.statement]:[]),
       auditStatement(db,{actorId:administrator.id,category:"Achievements",action:"Updated achievements",resourceId:"configuration",resourceName:"Achievement definitions and rewards",before:{achievements:beforeDefinitions,assignments:beforeAssignments},after:{achievements,assignments}}),
     ]);
-    return json({ achievements, assignments, correlationId });
+    return json({ achievements, assignments, revision:await configurationRevision(achievements,assignments), correlationId });
   } catch (error) {
     return serverErrorResponse(
       error,

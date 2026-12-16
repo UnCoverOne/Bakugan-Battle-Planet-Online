@@ -18,6 +18,7 @@ import { jsonObject } from "../../lib/json-response";
 import { useAppFields } from "../application/AppProvider";
 import { BrawlerProfileView } from "../profile/BrawlerProfileView";
 import { AchievementCatalogue, AchievementsScreen } from "./AchievementsScreen";
+import { AchievementRewardManagement } from "./AchievementRewardManagement";
 import { MatchRecordsScreen } from "./MatchRecordsScreen";
 import { DeckCatalogue } from "./DeckLibraryScreen";
 import styles from "./ProfileScreen.module.css";
@@ -31,6 +32,10 @@ export function ProfileScreen({segments=[]}:{segments?:string[]}){
   const {authUser,accountDataReady}=useAppFields(["authUser","accountDataReady"]);
   if(!authUser)return <AccountRequired feature={profileAccountFeature(segments)}/>;
   if(!accountDataReady)return <LoadingScreen label="Loading account data…"/>;
+  if(segments[0]==="achievements"&&segments[1]==="manage"){
+    if(!authUser.roles?.includes("administrator"))return <section className="bb-panel" style={{padding:24}}><h1>Access denied</h1><p>Administrator access is required.</p><Link className="bb-button" href="/profile/achievements">Back to Achievements</Link></section>;
+    return <AchievementRewardManagement key={authUser.id}/>;
+  }
   return <ProfileRewardRuntimeProvider>{segments[0]==="records"?<MatchRecordsScreen recordId={segments[1]??""} playback={segments[2]==="replay"}/>:<ProfileOwner achievementPage={segments[0]==="achievements"}/>}</ProfileRewardRuntimeProvider>;
 }
 

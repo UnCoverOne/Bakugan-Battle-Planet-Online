@@ -149,9 +149,64 @@ test("administrator management action is anchored independently of filtered tota
   expect(await measure()).toEqual(initial);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await manage.click();
-  const dialog=page.getByRole("dialog",{name:"Manage Achievements"});
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button",{name:"Close dialog"}).click();
+  await expect(page).toHaveURL(/\/profile\/achievements\/manage/);
+  await expect(page.getByRole("heading",{name:"Achievements Management"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Edit achievement: Battle Ready"})).toBeVisible();
+  await page.getByRole("link",{name:"Back to achievements"}).click();
+  await expect(manage).toBeVisible();
+  await expect(search).toHaveValue("not found");
+});
+
+test("achievement administration refuses fallback writes and supports retry",async({page})=>{
+  await mock(page,["administrator"]);
+  let fail=true;
+  await page.route(url=>url.pathname==="/api/admin/achievement-rewards",route=>route.fulfill(fail?{status:503,json:{error:"Configuration unavailable"}}:{json:{achievements:definitions,assignments:{titles:{"battle-ready":"first-deck"},covers:{},avatars:{}}}}));
+  await page.goto("/profile/achievements/manage");
+  await expect(page.getByRole("alert")).toContainText("Configuration unavailable");
+  await expect(page.getByRole("button",{name:"Edit achievement: Battle Ready"})).toHaveCount(0);
+  fail=false;
+  await page.getByRole("button",{name:"Retry"}).click();
+  await expect(page.getByRole("button",{name:"Edit achievement: Battle Ready"})).toBeVisible();
+  await page.getByRole("button",{name:"Manage Profile Rewards"}).click();
+  await expect(page.getByRole("heading",{name:"Profile Rewards"})).toBeVisible();
+  await expect(page.getByRole("navigation",{name:"Reward types"}).getByRole("button")).toHaveCount(3);
+  await expect(page.getByRole("navigation",{name:"Achievement categories"})).toHaveCount(0);
+  await page.getByRole("button",{name:/Battle Ready: Achievement rewards/}).click();
+  await expect(page.getByRole("dialog",{name:"Battle Ready"})).toBeVisible();
+  await page.getByRole("button",{name:"Close dialog"}).click();
+  await expect(page.getByRole("heading",{name:"Profile Rewards"})).toBeVisible();
+});
+test("non-administrators cannot open the management workspace",async({page})=>{
+  await mock(page);
+  await page.goto("/profile/achievements/manage");
+  await expect(page.getByRole("heading",{name:"Access denied"})).toBeVisible({timeout:15000});
+  await expect(page.getByRole("button",{name:"Edit achievement: Battle Ready"})).toHaveCount(0);
+});
+
+test("reward selection is staged, cancelled drafts do not write, and save commits once",async({page})=>{
+  await mock(page,["administrator"]);
+  let writes=0;
+  let configuration={achievements:definitions,assignments:{titles:{"battle-ready":"first-deck"},covers:{},avatars:{}}};
+  await page.route(url=>url.pathname==="/api/admin/achievement-rewards",async route=>{
+    if(route.request().method()==="POST"){writes++;configuration=route.request().postDataJSON();}
+    await route.fulfill({json:configuration});
+  });
+  await page.goto("/profile/achievements/manage");
+  const entry=page.getByRole("button",{name:"Edit achievement: Battle Ready"});
+  await entry.click();
+  let dialog=page.getByRole("dialog",{name:"Battle Ready",exact:true});
+  await dialog.getByRole("button",{name:"Remove reward"}).click();
+  expect(writes).toBe(0);
+  await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
+  await page.getByRole("button",{name:"Discard Changes"}).click();
   await expect(dialog).toHaveCount(0);
-  await expect(manage).toBeFocused();
+  expect(writes).toBe(0);
+  await entry.click();
+  dialog=page.getByRole("dialog",{name:"Battle Ready",exact:true});
+  await dialog.getByRole("button",{name:"Remove reward"}).click();
+  await dialog.getByRole("button",{name:"Save Changes",exact:true}).click();
+  await page.getByRole("dialog",{name:"Update progression configuration"}).getByRole("button",{name:"Save Changes"}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toBe(1);
+  expect(configuration.assignments.titles["battle-ready"]).toBeNull();
 });
