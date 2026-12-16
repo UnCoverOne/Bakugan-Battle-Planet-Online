@@ -1,5 +1,6 @@
 "use client";
 
+import {unpackSocialSnapshot,type CompactSocialSnapshot} from "../../lib/social-snapshot-transport";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -63,9 +64,10 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     notify,
     requestAccountAccess,
   } = useAppFields(["authUser", "notify", "requestAccountAccess"]);
+  const userId=authUser?.id;
   const router = useRouter();
   const [snapshot, setSnapshot] = useState<SocialSnapshot>(EMPTY_SNAPSHOT);
-  const { invitations, invitationError, refreshInvitations } = useInvitationInbox(authUser?.id);
+  const { invitations, invitationError, refreshInvitations } = useInvitationInbox(userId);
   const lobbySession=useLobbySession();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -83,7 +85,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const snapshotRef=useRef(snapshot);
   snapshotRef.current=snapshot;
   const refreshInbox=useCallback(()=>{
-    if(!authUser){setInbox(EMPTY_INBOX);return Promise.resolve();}
+    if(!userId){setInbox(EMPTY_INBOX);return Promise.resolve();}
     if(inboxPending.current){inboxQueued.current=true;return inboxPending.current;}
     const generation=++inboxGeneration.current;
     const run=async()=>{
@@ -100,16 +102,19 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     const pending=run().finally(()=>{if(inboxPending.current===pending)inboxPending.current=null;});
     inboxPending.current=pending;
     return pending;
-  },[authUser]);
+  },[userId]);
   useEffect(()=>()=>{inboxGeneration.current++;inboxPending.current=null;inboxQueued.current=false;},[]);
+  const directory=useRef(new Map<string,SocialAccountSummary>());
+  const directoryRevision=useRef<number|null>(null);
   const requestId = useRef(0);
   const refreshing = useRef(false);
   const refreshQueued = useRef(false);
   const refreshLatest = useRef<() => Promise<void>>(async () => {});
+  const refreshTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
 
 
   const refresh = useCallback(async () => {
-    if (!authUser) {
+    if (!userId) {
       setSnapshot(EMPTY_SNAPSHOT);
       return;
     }
@@ -118,31 +123,38 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     const current = ++requestId.current;
     setLoading(true);
     try {
-      const response = await fetch("/api/social?action=snapshot", { cache: "no-store", signal: AbortSignal.timeout(12_000) });
-      const result = await readJsonResponse(response, "Social data returned an invalid response.") as { snapshot?: SocialSnapshot; error?: string };
-      if (!response.ok || !result.snapshot) throw new Error(result.error ?? "Social data is unavailable.");
-      if (current === requestId.current) { setSnapshot(result.snapshot); setSocialError(""); }
+      const response = await fetch("/api/social?action=snapshot&compact=1"+(directoryRevision.current===null?"":"&directory="+directoryRevision.current), { cache: "no-store", signal: AbortSignal.timeout(12_000) });
+      const result = await readJsonResponse(response, "Social data returned an invalid response.") as { snapshot?: SocialSnapshot; compact?:CompactSocialSnapshot; error?: string };
+      if (!response.ok || !result.compact) throw new Error(result.error ?? "Social data is unavailable.");
+      if (current === requestId.current) {
+        const decoded=unpackSocialSnapshot(result.compact,directory.current);
+        directory.current=decoded.accounts;directoryRevision.current=result.compact.revision;
+        setSnapshot(decoded.snapshot);setSocialError("");
+      }
     } catch (error) {
+      if(current===requestId.current)directoryRevision.current=null;
       if (current === requestId.current) setSocialError(error instanceof Error ? error.message : "Social data is unavailable.");
     } finally {
       if (current === requestId.current) setLoading(false);
       refreshing.current = false;
       if (refreshQueued.current) {
         refreshQueued.current = false;
-        void refreshLatest.current();
+        if(refreshTimer.current===null)refreshTimer.current=setTimeout(()=>{refreshTimer.current=null;void refreshLatest.current();},100);
       }
     }
-  }, [authUser]);
+  }, [userId]);
   useEffect(() => {
+    if(refreshTimer.current!==null){clearTimeout(refreshTimer.current);refreshTimer.current=null;}
     refreshLatest.current = refresh;
+    directory.current=new Map();directoryRevision.current=null;
     requestId.current += 1;
     setSnapshot(EMPTY_SNAPSHOT);
     setLoading(false);
     setSocialError("");
-  }, [authUser, refresh]);
+  }, [userId, refresh]);
 
   useEffect(() => {
-    if (!authUser) return;
+    if (!userId) return;
     void refresh(); void refreshInbox(); void refreshInvitations();
     const refreshVisible = () => {
       if (document.visibilityState === "visible" && navigator.onLine) { void refresh(); void refreshInbox(); void refreshInvitations(); }
@@ -151,11 +163,13 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", refreshVisible);
     window.addEventListener("online",refreshVisible);
     return () => { window.clearInterval(interval); document.removeEventListener("visibilitychange", refreshVisible); window.removeEventListener("online",refreshVisible); };
-  }, [authUser, open, refresh, refreshInbox, refreshInvitations]);
+  }, [userId, open, refresh, refreshInbox, refreshInvitations]);
 
   useEffect(() => {
-    if (!authUser) return;
+    if (!userId) return;
     let socket: WebSocket | null = null;
+    let invalidationTimer:ReturnType<typeof setTimeout>|undefined;
+    const invalidate=()=>{if(invalidationTimer===undefined)invalidationTimer=setTimeout(()=>{invalidationTimer=undefined;void refresh();},50);};
     let retry: number | undefined;
     let attempts = 0;
     let disposed = false;
@@ -190,6 +204,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         if (disposed) return;
         let message: { type?: string; actorId?: string } = {};
         try { message = JSON.parse(String(event.data)) as { type?: string; actorId?: string }; } catch { return; }
+        if(message.type==="lobby.chat-changed"){window.dispatchEvent(new Event("bbp:lobby-chat-changed"));return;}
         if (message.type === "lobby.invite-declined") {
           notify("Lobby invitation declined.");
           return;
@@ -202,15 +217,15 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         if (message.type === "message.changed") {
           void refreshInbox();
           const current=snapshotRef.current;
-          if(message.actorId&&message.actorId!==authUser.id&&![...current.friends,...current.onlineBrawlers,...current.offlineBrawlers].some(account=>account.userId===message.actorId)) void refresh();
+          if(message.actorId&&message.actorId!==userId&&![...current.friends,...current.onlineBrawlers,...current.offlineBrawlers].some(account=>account.userId===message.actorId)) void refresh();
         } else if (message.type !== "pong") {
-          void refresh();
+          invalidate();
           if(message.type==="presence.snapshot"){ void refreshInbox(); void refreshInvitations(); }
         }
       });
       socket.addEventListener("close", () => {
         if (disposed) return;
-        const delay = Math.min(30_000, 1_000 * 2 ** Math.min(attempts, 5));
+        const delay = Math.min(30_000, 1_000 * 2 ** Math.min(attempts, 5))*(0.8+Math.random()*0.4);
         attempts += 1;
         retry = window.setTimeout(connect, delay);
       });
@@ -223,23 +238,24 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     window.addEventListener("online", reconnect);
     return () => {
       disposed = true;
+      if(invalidationTimer!==undefined)clearTimeout(invalidationTimer);
       if (retry) window.clearTimeout(retry);
       window.removeEventListener("online", reconnect);
       window.clearInterval(activityTimer);
       for (const event of activityEvents) window.removeEventListener(event, interact);
       socket?.close(1000, "Page closed");
     };
-  }, [authUser, notify, refresh, refreshInbox, refreshInvitations]);
+  }, [userId, notify, refresh, refreshInbox, refreshInvitations]);
 
   // Lobby membership and eligibility change independently of the Social menu.
   const recovery=lobbySession.recovery;
   const lobbyKey=recovery.status==="member"
     ? [recovery.lobby.id,recovery.lobby.mode,recovery.lobby.currentSeriesId,recovery.lobby.members.length,recovery.lobby.configuration.format,recovery.lobby.configuration.structure].join(":")
     : recovery.status;
-  useEffect(()=>{if(authUser)void refresh();},[authUser,lobbyKey,refresh]);
+  useEffect(()=>{if(userId)void refresh();},[userId,lobbyKey,refresh]);
 
   const perform = useCallback(async (action: string, account?: SocialAccountSummary, inviteId?: string) => {
-    if (!authUser) {
+    if (!userId) {
       setOpen(false);
       requestAccountAccess("login");
       return;
@@ -278,7 +294,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     };
     if (success[action]) notify(success[action]);
     if (!inviteId) await refresh();
-  }, [authUser, notify, refresh, refreshInvitations, requestAccountAccess, router, snapshot.activeLobby?.code, lobbySession]);
+  }, [userId, notify, refresh, refreshInvitations, requestAccountAccess, router, snapshot.activeLobby?.code, lobbySession]);
 
   const openConversation=useCallback((account:SocialAccountSummary)=>{setPeer(account);setTab("Messages");setOpen(true);},[]);
   const value = useMemo(() => ({ invitations, invitationError, refreshInvitations, snapshot, inbox, inboxRevision, messageError, socialError, tab, setTab, peer, setPeer, openConversation, refreshInbox, open, setOpen, loading, refresh, perform }), [invitations, invitationError, refreshInvitations, snapshot, inbox, inboxRevision, messageError, socialError, tab, peer, openConversation, refreshInbox, open, loading, refresh, perform]);

@@ -140,10 +140,10 @@ test("the server match archive is complete and account-scoped", () => {
     .split("export async function loadAccountMatchHistory")[1]
     ?.split("export async function saveAccountMatchRecord")[0] ?? "";
 
-  assert.match(route, /loadAccountMatchHistory\(db, user\.id\)/);
+  assert.match(route, /loadAccountHistoryChanges\(db,user\.id,since\)/);
   assert.match(route, /saveAccountMatchRecord\([\s\S]*user\.id/);
   assert.match(route, /assertSameOrigin\(request\)/);
-  assert.match(accountData, /PRIMARY KEY \(user_id, event_id\)/);
+  assert.match(source("migrations/0004_account_entities.sql"), /PRIMARY KEY \(user_id, event_id\)/);
   assert.match(fullHistoryLoader, /FROM user_match_history WHERE user_id = \? ORDER BY occurred_at DESC/);
   assert.doesNotMatch(fullHistoryLoader, /LIMIT/);
   assert.doesNotMatch(
@@ -185,7 +185,7 @@ test("account switches cannot seed the new account archive from stale in-memory 
     .split("const refreshHistory = useCallback")[1]
     ?.split("const pushPendingHistory = useCallback")[0] ?? "";
   const accountSwitch = sync
-    .split("if (activeUserId.current !== authUser.id)")[1]
+    .split("if (activeUserId.current !== accountId)")[1]
     ?.split("void refreshHistory()")[0] ?? "";
 
   assert.doesNotMatch(refreshHistory, /for \(const record of historyRef\.current\)/);

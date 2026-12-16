@@ -173,7 +173,7 @@ test("Lobby deck selection memoizes legality and refreshes after catalogue edits
   assert.match(picker, /deckProblem\(deck,configuration,ruleset\)/);
   assert.match(picker, /rosterProblem\(candidate,mode,configuration,ruleset,false\)/);
   assert.match(picker, /\[decks,draft,replacement,configuration,ruleset,mode,limit,sort,ruleUnavailable,catalogueRevision\]/);
-  assert.match(rules, /const validation=validateDeck\(/);
+  assert.match(rules, /const validation=validateDeckForFormat\(/);
   assert.match(rules, /mode === "ranked" \? 3 : 1/);
 });
 

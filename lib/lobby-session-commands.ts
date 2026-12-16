@@ -27,7 +27,7 @@ export async function lobbyRecovery(database: D1Database, identities: Identities
   const membership = await service.activeMembership(identity);
   const identityDetails={identityKind:identity.kind,accountId:identity.kind==="account"?identity.id:null};
   if(!membership)return {status:"none" as const,...identityDetails};
-  const lobby=await service.read(identity);
+  const lobby=await service.read(identity, false);
   if(!lobby)return {status:"none" as const,...identityDetails};
   return {status:"member" as const,...identityDetails,membership,lobby,preparation:await prepareRecovery(database,identity),
     controller:lobby.mode!=="training"&&lobby.currentSeriesId?await controllerOffer(database,identity,membership.id,lobby.currentSeriesId):null};
@@ -38,7 +38,6 @@ export async function executeLobbyCommand(database: D1Database, identities: Iden
   if (!identity) throw new AuthenticationError("Establish a lobby identity first.");
   const action = body.action;
   if (body.scope !== undefined) throw new ValidationError("Lobby identity is determined by authentication.");
-  const current = await lobbyRecovery(database, identities);
   if (action === "heartbeat" || action === "leave") {
     const id = stringId(body.membershipId);
     const ok = action === "heartbeat" ? await service.heartbeat(identity, id) : await service.leave(identity, id);
@@ -85,7 +84,7 @@ export async function executeLobbyCommand(database: D1Database, identities: Iden
   try {
     const prior = await service.receipt(identity, { commandId, requestKey });
     if (prior) return { ...await lobbyRecovery(database, identities), admission: prior };
-    if (current.status === "member") throw new ConflictError("You already belong to a lobby.");
+    if (await service.activeMembership(identity)) throw new ConflictError("You already belong to a lobby.");
     const admission = action === "join" ? await service.joinByCode(identity, code, commandId)
       : await (async () => {
         for (let attempt = 0; attempt < 12; attempt++) {

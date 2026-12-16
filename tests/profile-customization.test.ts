@@ -138,11 +138,11 @@ test("achievement administrator UI and APIs are wired into the profile runtime",
   for (const contract of [
     "Achievements",
     "Search achievements",
-    "Unassigned Rewards",
+    "No reward",
     "Titles",
-    "Covers",
+    "Banners",
     "Avatars",
-    "Clear reward",
+    "Remove reward",
     "Delete Achievement",
   ]) {
     assert.match(`${router}\n${management}`, new RegExp(contract));
@@ -228,11 +228,11 @@ test("public profile server uses canonical profile fields and exposes only selec
   const rankedRoute = readFileSync("app/api/ranked/route.ts", "utf8");
   assert.match(server, /profile\.avatar/);
   assert.doesNotMatch(server, /profile\.avatarId/);
-  assert.match(server, /loadAccountDataPayload/);
-  assert.match(server, /const \[payload, history\] = await Promise\.all\(\[/);
-  assert.match(server, /loadAccountDataPayload\(db, userId\)/);
+  assert.match(server, /loadProfileAccountData/);
+  assert.match(server, /const \[snapshot, history\] = await Promise\.all\(\[/);
+  assert.match(server, /loadProfileAccountData\(db, userId\)/);
   assert.match(server, /loadAccountMatchHistory\(db, userId\)/);
-  assert.match(server, /const snapshot = payload\.data/);
+  assert.match(server, /const \[snapshot, history\]/);
   assert.doesNotMatch(server, /user_data\.data_json/);
   assert.doesNotMatch(server, /LEFT JOIN user_data/);
   assert.match(contract, /deck\.visibility === "Public"/);

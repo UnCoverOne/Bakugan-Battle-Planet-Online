@@ -47,6 +47,7 @@ export function useLobbySession(){const session=useContext(Context);if(!session)
 function useSessionState(){
   const app=useAppFields(["ready","authChecking","authUser","accountDataReady","match","matchCapability","matchControllerId","playerId","installManagedMatch","clearManagedMatch","notify","invalidateAccountSession"]);
   const router=useRouter(),pathname=usePathname();
+  const routerRef=useRef(router);routerRef.current=router;
   const appRef=useRef(app),pathRef=useRef(pathname);
   appRef.current=app;pathRef.current=pathname;
   const [recovery,setRecovery]=useState<Recovery>(initial),[error,setError]=useState(""),[unavailable,setUnavailable]=useState(false),[busy,setBusy]=useState(false);
@@ -89,10 +90,10 @@ function useSessionState(){
     const retainFinal=pathRef.current==="/play/match"&&prior?.membership.id===next?.membership.id&&!next?.lobby.currentSeriesId&&(canRetainCompletedBattlefield(appRef.current.match,next?.lobby.previousSeriesId)||Boolean(appRef.current.match?.id===ended&&canRetainCompletedBattlefield(readMatchStore().match,next?.lobby.previousSeriesId)));
     // Do not navigate away from an observed final battlefield. If recovery
     // has no matching final snapshot, the durable result route remains the fallback.
-    if(!retainFinal&&ended && (result.status==="none" || next?.lobby.previousSeriesId===ended && !next.lobby.currentSeriesId) && ["/play/match","/play/lobby"].includes(pathRef.current))router.replace("/play/result?seriesId="+encodeURIComponent(ended)+"&fresh=1");
-    else if(shouldEnterStartedSeries(pathRef.current,seriesOf(old),seriesOf(result)))router.push("/play/match");
+    if(!retainFinal&&ended && (result.status==="none" || next?.lobby.previousSeriesId===ended && !next.lobby.currentSeriesId) && ["/play/match","/play/lobby"].includes(pathRef.current))routerRef.current.replace("/play/result?seriesId="+encodeURIComponent(ended)+"&fresh=1");
+    else if(shouldEnterStartedSeries(pathRef.current,seriesOf(old),seriesOf(result)))routerRef.current.push("/play/match");
     return result;
-  },[router]);
+  },[]);
   const enqueue=useCallback(<T,>(operation:(generation:number,signal:AbortSignal|undefined,request:Requester)=>Promise<T>)=>{
     const generation=epoch.current,signal=abort.current?.signal,expectedIdentity=identityRef.current;
     const run=async()=>{
@@ -136,7 +137,8 @@ function useSessionState(){
     if(!authenticatedReady)return ()=>abort.current?.abort();
     void refresh();
     const timer=window.setInterval(()=>void refresh(),HEARTBEAT_MS);
-    const wake=()=>void refresh();
+    let lastWake=0;
+    const wake=()=>{if(document.visibilityState!=="visible"||!navigator.onLine||Date.now()-lastWake<1000)return;lastWake=Date.now();void refresh();};
     window.addEventListener("online",wake);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);
     return ()=>{epoch.current+=1;abort.current?.abort();clearInterval(timer);window.removeEventListener("online",wake);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
   },[identity,authenticatedReady,refresh]);

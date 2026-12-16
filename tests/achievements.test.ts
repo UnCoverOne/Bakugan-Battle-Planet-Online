@@ -296,5 +296,5 @@ test("achievement identity and Training rules remain visible across player and A
   for (const contract of ["Training matches count", "Training matches do not count", "Ranked matches only"]) assert.match(catalogue, new RegExp(contract));
   assert.match(profile, /ACHIEVEMENT_CATEGORY_DETAILS/);
   assert.match(admin, /achievementTrainingConfigurable/);
-  assert.match(admin, /Training progress/);
+  assert.match(admin, /Allow progress through Training/);
 });

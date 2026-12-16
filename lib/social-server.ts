@@ -1,7 +1,6 @@
 import { enrichSocialPresence } from "./social-presence-state";
 import { managedInvitableLobby, acceptManagedInvitation } from "./lobby-social-server";
 import { ensureAdministrationSchema, type AccountDatabase } from "./account-server";
-import { ensureAccountDataSchema } from "./account-data-server";
 import { rankForBp } from "./ranked";
 import { ensureReplayArchiveSchema } from "./replay-archive-server";
 import { AuthorizationError, ConflictError, ValidationError } from "./server-errors";
@@ -44,24 +43,6 @@ type InviteRow = {
   inviter_membership_id?: string | null;
 };
 
-export async function ensureSocialVisibilitySchema(db: AccountDatabase) {
-  await db.prepare("CREATE TABLE IF NOT EXISTS social_hidden_accounts (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, updated_at INTEGER NOT NULL)").run();
-}
-
-export async function ensureSocialSchema(db: AccountDatabase) {
-  await ensureSocialVisibilitySchema(db);
-  await db.batch([
-    db.prepare("CREATE TABLE IF NOT EXISTS social_relationships (user_low TEXT NOT NULL, user_high TEXT NOT NULL, requested_by TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('pending', 'accepted')), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (user_low, user_high), CHECK (user_low < user_high), CHECK (requested_by = user_low OR requested_by = user_high), FOREIGN KEY (user_low) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (user_high) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE CASCADE)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS social_relationships_low_status_idx ON social_relationships(user_low, status, updated_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS social_relationships_high_status_idx ON social_relationships(user_high, status, updated_at DESC)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS lobby_invitations (id TEXT PRIMARY KEY, lobby_code TEXT NOT NULL, inviter_user_id TEXT NOT NULL, recipient_user_id TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled', 'expired')), created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, responded_at INTEGER, CHECK (inviter_user_id <> recipient_user_id), FOREIGN KEY (inviter_user_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE)"),
-    db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS lobby_invitations_pending_pair_idx ON lobby_invitations(lobby_code, inviter_user_id, recipient_user_id) WHERE status = 'pending'"),
-    db.prepare("CREATE INDEX IF NOT EXISTS lobby_invitations_recipient_idx ON lobby_invitations(recipient_user_id, status, expires_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS lobby_invitations_expiry_idx ON lobby_invitations(status, expires_at)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS social_preferences (user_id TEXT PRIMARY KEY, presence_visibility TEXT NOT NULL DEFAULT 'online' CHECK (presence_visibility IN ('online', 'friends', 'offline')), allow_lobby_invites INTEGER NOT NULL DEFAULT 1 CHECK (allow_lobby_invites IN (0, 1)), updated_at INTEGER NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)"),
-  ]);
-}
-
 function parsedObject(value: string | null) {
   if (!value) return {} as Record<string, unknown>;
   try {
@@ -98,7 +79,6 @@ function accountFromRow(row: ProfileRow): SocialAccountSummary {
 async function prepareProfileTables(db: AccountDatabase) {
   await Promise.all([
     ensureAdministrationSchema(db),
-    ensureAccountDataSchema(db),
     ensureReplayArchiveSchema(db),
   ]);
 }
@@ -154,12 +134,10 @@ export function relationshipFor(row: RelationshipRow | null, viewerId: string): 
 }
 
 export async function socialRelationship(db: AccountDatabase, actorId: string, targetId: string) {
-  await ensureSocialSchema(db);
   return relationshipFor(await relationshipRow(db, actorId, targetId), actorId);
 }
 
 export async function requestFriend(db: AccountDatabase, actorId: string, targetId: string) {
-  await ensureSocialSchema(db);
   await requireSocialTarget(db, actorId, targetId);
   const [low, high] = canonicalSocialPair(actorId, targetId);
   const existing = await relationshipRow(db, actorId, targetId);
@@ -177,7 +155,6 @@ export async function requestFriend(db: AccountDatabase, actorId: string, target
 }
 
 export async function acceptFriend(db: AccountDatabase, actorId: string, targetId: string) {
-  await ensureSocialSchema(db);
   await requireSocialTarget(db, actorId, targetId);
   const [low, high] = canonicalSocialPair(actorId, targetId);
   const result = await db.prepare("UPDATE social_relationships SET status = 'accepted', updated_at = ? WHERE user_low = ? AND user_high = ? AND status = 'pending' AND requested_by = ?")
@@ -187,7 +164,6 @@ export async function acceptFriend(db: AccountDatabase, actorId: string, targetI
 }
 
 async function deletePendingRequest(db: AccountDatabase, actorId: string, targetId: string, requestedBy: string) {
-  await ensureSocialSchema(db);
   const [low, high] = canonicalSocialPair(actorId, targetId);
   const result = await db.prepare("DELETE FROM social_relationships WHERE user_low = ? AND user_high = ? AND status = 'pending' AND requested_by = ?")
     .bind(low, high, requestedBy).run();
@@ -204,7 +180,6 @@ export function cancelFriend(db: AccountDatabase, actorId: string, targetId: str
 }
 
 export async function removeFriend(db: AccountDatabase, actorId: string, targetId: string) {
-  await ensureSocialSchema(db);
   const [low, high] = canonicalSocialPair(actorId, targetId);
   const result = await db.prepare("DELETE FROM social_relationships WHERE user_low = ? AND user_high = ? AND status = 'accepted'")
     .bind(low, high).run();
@@ -228,7 +203,6 @@ async function expireInvitations(db: AccountDatabase, now = Date.now()) {
 }
 
 export async function createLobbyInvitation(db: AccountDatabase, inviterId: string, recipientId: string, lobbyCode: string) {
-  await ensureSocialSchema(db);
   await requireSocialTarget(db, inviterId, recipientId);
   const lobby = await requireInvitableLobby(db, inviterId, lobbyCode);
   const preferences = await db.prepare("SELECT allow_lobby_invites FROM social_preferences WHERE user_id = ?")
@@ -258,7 +232,6 @@ export async function createLobbyInvitation(db: AccountDatabase, inviterId: stri
 }
 
 async function requirePendingInvite(db: AccountDatabase, inviteId: string, recipientId: string) {
-  await ensureSocialSchema(db);
   await expireInvitations(db);
   const invite = await db.prepare("SELECT id, lobby_code, inviter_user_id, recipient_user_id, status, created_at, expires_at FROM lobby_invitations WHERE id = ? AND recipient_user_id = ? AND status = 'pending'")
     .bind(inviteId, recipientId).first<InviteRow>();
@@ -315,12 +288,24 @@ function relationshipTarget(row: RelationshipRow, viewerId: string) {
   return row.user_low === viewerId ? row.user_high : row.user_low;
 }
 
+const directoryCache=new WeakMap<AccountDatabase,{revision:number;accounts:SocialAccountSummary[]}>();
+async function socialDirectory(db:AccountDatabase) {
+  const revision=Number((await db.prepare("SELECT revision FROM public_directory_revision WHERE id=1").first<{revision:number}>())?.revision??0);
+  const cached=directoryCache.get(db);
+  if(cached?.revision===revision)return cached.accounts;
+  const rows=await db.prepare(`SELECT users.id FROM users
+    WHERE NOT EXISTS(SELECT 1 FROM account_bans WHERE user_id=users.id)
+      AND NOT EXISTS(SELECT 1 FROM social_hidden_accounts WHERE user_id=users.id)`).all<{id:string}>();
+  const accounts=await loadSocialAccounts(db,(rows.results??[]).map(row=>row.id));
+  directoryCache.set(db,{revision,accounts});
+  return accounts;
+}
+
 export async function buildSocialSnapshot(
   db: AccountDatabase,
   viewerId: string,
   onlineAccounts: SocialAccountSummary[],
 ): Promise<SocialSnapshot> {
-  await ensureSocialSchema(db);
   await expireInvitations(db);
   onlineAccounts = await enrichSocialPresence(db, onlineAccounts);
   const [relationships, lobby] = await Promise.all([
@@ -357,14 +342,14 @@ export async function buildSocialSnapshot(
     }
   }
   const onlineIds = new Set(onlineAccounts.map((account) => account.userId));
-  const directory = await db.prepare("SELECT users.id FROM users LEFT JOIN account_bans ON account_bans.user_id = users.id LEFT JOIN social_hidden_accounts hidden ON hidden.user_id = users.id WHERE account_bans.user_id IS NULL AND hidden.user_id IS NULL AND users.id <> ? ORDER BY users.display_name COLLATE NOCASE")
-    .bind(viewerId).all<{ id: string }>();
-  const offlineIds = (directory.results ?? []).map((row) => row.id).filter((id) => !onlineIds.has(id) && !friendIds.has(id));
-  const offlineBrawlers = (await loadSocialAccounts(db, offlineIds)).map((account) => ({ ...account, online: false, relationship: relationshipFor(relationshipRows.find((row) => relationshipTarget(row, viewerId) === account.userId) ?? null, viewerId) }));
+  const relationshipsById=new Map(relationshipRows.map(row=>[relationshipTarget(row,viewerId),row]));
+  const directory=await socialDirectory(db);
+  const offlineBrawlers = directory.filter(account=>account.userId!==viewerId&&!onlineIds.has(account.userId)&&!friendIds.has(account.userId)&&!hiddenIds.has(account.userId))
+    .map(account=>({...account,online:false,relationship:relationshipFor(relationshipsById.get(account.userId)??null,viewerId)}));
   const onlineBrawlers = onlineAccounts
     .filter((account) => account.userId !== viewerId && !friendIds.has(account.userId) && !hiddenIds.has(account.userId))
     .map((account) => {
-      const row = relationshipRows.find((candidate) => relationshipTarget(candidate, viewerId) === account.userId) ?? null;
+      const row = relationshipsById.get(account.userId) ?? null;
       return { ...account, online: true, relationship: relationshipFor(row, viewerId) };
     });
   return {
@@ -380,7 +365,6 @@ export async function buildSocialSnapshot(
 }
 
 export async function socialMatchOpponent(db: AccountDatabase, viewerId: string, code: string) {
-  await ensureSocialSchema(db);
   await ensureReplayArchiveSchema(db);
   const seats = await db.prepare("SELECT player_id, user_id FROM match_seat_accounts WHERE code = ?")
     .bind(code.toUpperCase()).all<{ player_id: string; user_id: string }>();

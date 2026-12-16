@@ -36,11 +36,9 @@ export async function enforceD1RateLimit(
 ) {
   const now = Date.now();
   const windowStart = Math.floor(now / windowMs) * windowMs;
-  await database.prepare(
-    "INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, 1) ON CONFLICT(key, window_start) DO UPDATE SET count = count + 1",
-  ).bind(key, windowStart).run();
-  const row = await database.prepare("SELECT count FROM rate_limits WHERE key = ? AND window_start = ?")
-    .bind(key, windowStart).first<{ count: number }>();
+  const row = await database.prepare(
+    "INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, 1) ON CONFLICT(key, window_start) DO UPDATE SET count = count + 1 RETURNING count",
+  ).bind(key, windowStart).first<{ count: number }>();
   if (Number(row?.count ?? 0) > maximum) {
     throw new RateLimitError(Math.max(1, Math.ceil((windowStart + windowMs - now) / 1000)));
   }

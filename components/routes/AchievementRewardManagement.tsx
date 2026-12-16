@@ -86,7 +86,7 @@ function Search({value,onChange,label}:{value:string;onChange:(s:string)=>void;l
   return <div className={styles.search}><LucideIcon name="search" size={20}/><input type="search" aria-label={label} placeholder="Search…" value={value} maxLength={200} onChange={e=>onChange(e.target.value)}/>{value&&<IconButton icon="x" label="Clear search" onClick={()=>onChange("")}/>}</div>;
 }
 function Glyph({category,size=28}:{category:AchievementDefinition["category"];size?:number}){
-  return <span className={styles.glyph} style={{color:ACHIEVEMENT_CATEGORY_DETAILS[category].color}} title={category}><AchievementCategoryIcon category={category} size={size}/></span>;
+  return <span className={styles.glyph} style={{color:ACHIEVEMENT_CATEGORY_DETAILS[category].color}} title={category}><AchievementCategoryIcon category={category} width={size} height={size}/></span>;
 }
 function Eligibility({achievement}:{achievement:AchievementDefinition}){
   const rule=achievementTrainingRule(achievement);
@@ -157,7 +157,7 @@ export function AchievementRewardManagement(){
       <nav className={styles.tabs} aria-label="Achievement categories">{CATALOGUE_CATEGORIES.map(c=><button type="button" key={c} title={c} aria-label={c} aria-current={category===c?"page":undefined} onClick={()=>setCategory(c)}>{c==="All"?<LucideIcon name="layout-grid" size={24}/>:<Glyph category={c} size={24}/>}</button>)}</nav>
       <div className={styles.toolbar}><Search value={query} onChange={setQuery} label="Search achievements"/><IconMenu icon="list-filter" label="Reward filter" options={FILTERS} value={filter} onChange={setFilter}/><IconMenu icon={sort==="za"?"arrow-up-narrow-wide":"arrow-down-wide-narrow"} label="Sort achievements" options={SORTS} value={sort} onChange={setSort}/></div>
       <p className={styles.count} role="status">{visible.length} {visible.length===1?"achievement":"achievements"}</p>
-      {visible.length?<OrderedList as="ul" className={styles.list} aria-label="Manage achievements">{visible.map(a=>{const reward=rewardFor(config,a.id);return <li key={a.id}><button type="button" className={styles.row} aria-label={"Edit achievement: "+a.name} aria-description={[a.category,a.description,trainingLabel(achievementTrainingRule(a)),reward?.label??"No reward"].filter(Boolean).join(". ")} disabled={saving||conflict} onClick={()=>{setError("");setSelected(a.id);}}>
+      {visible.length?<OrderedList as="ul" className={styles.list} aria-label="Manage achievements">{visible.map(a=>{const reward=rewardFor(config,a.id);return <li key={a.id}><button type="button" className={styles.row} aria-label={"Edit achievement: "+a.name} title={[a.category,a.description,trainingLabel(achievementTrainingRule(a)),reward?.label??"No reward"].filter(Boolean).join(". ")} disabled={saving||conflict} onClick={()=>{setError("");setSelected(a.id);}}>
         <Glyph category={a.category}/><span className={styles.copy}><strong>{a.name}</strong><span>{a.description}</span></span><Eligibility achievement={a}/><span className={styles.rewardSummary} title={reward?.label??"No reward"}>{reward?<><RewardArt reward={reward}/><span>{reward.label}</span></>:<LucideIcon name="minus" size={16}/>}</span><LucideIcon className={styles.chevron} name="chevron-right" size={18}/>
       </button></li>;})}</OrderedList>:<Empty>No matching achievements <button type="button" className="bb-button" onClick={()=>{setQuery("");setFilter("all");setCategory("All");}}>Clear Filters</button></Empty>}
     </>:config&&view==="rewards"?<>

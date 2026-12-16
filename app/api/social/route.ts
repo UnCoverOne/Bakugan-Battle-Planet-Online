@@ -1,3 +1,4 @@
+import {packSocialSnapshot} from "../../../lib/social-snapshot-transport";
 import { resolveGuestIdentity } from "../../../lib/lobby-identity-server";
 import { getDatabase, getSessionUser } from "../../../lib/account-server";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
@@ -79,7 +80,12 @@ export async function GET(request: Request) {
       return json({ invitations: await lobbyInvitationInbox(db, user.id), accountId: user.id, correlationId });
     }
     if (action === "snapshot") {
+      const revision=Number((await db.prepare("SELECT revision FROM public_directory_revision WHERE id=1").first<{revision:number}>())?.revision??0);
       const snapshot = await buildSocialSnapshot(db, user.id, await onlineSocialAccounts());
+      if(url.searchParams.get("compact")==="1") {
+        const known=url.searchParams.get("directory");
+        return json({compact:packSocialSnapshot(snapshot,revision,known===null?null:Number(known)),correlationId});
+      }
       return json({ snapshot, correlationId });
     }
     if (action === "profile") {

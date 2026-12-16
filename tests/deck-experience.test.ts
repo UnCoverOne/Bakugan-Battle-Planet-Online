@@ -79,7 +79,7 @@ test("all legality boundaries delegate to the centralized engine", async () => {
     deckRouteSource(),
   ]);
   assert.match(data, /validateDeckConstruction/);
-  assert.match(play, /validateDeck\(/);
+  assert.match(play, /validateDeckForFormat\(/);
   assert.match(server, /validateDeck\(deck as unknown as DeckRecord\)/);
   assert.match(server, /firstIssue\.code/);
   assert.match(decks, /const report = useMemo\(\(\) => validateDeck\(\{ \.\.\.deck, name: saveName \}/);

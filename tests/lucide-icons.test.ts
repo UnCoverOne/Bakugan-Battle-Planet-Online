@@ -40,5 +40,5 @@ test("general-purpose interface icon consumers use the shared adapter",async()=>
     assert.deepEqual((parsed.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>ts.flattenDiagnosticMessageText(d.messageText,"\n")),[],path);
   }
   // Bakugan-specific game board artwork is deliberately independent of the UI icon catalogue.
-  assert.match(await read("components/gameplay/GameScreen.tsx"),/<LiveHideMatrix\s*\/>/);
+  assert.match(await read("components/gameplay/GameScreen.tsx"),/<LiveHideMatrix\b[^>]*cells=/);
 });

@@ -8,8 +8,8 @@ import { AuthorizationError, ConflictError, ValidationError } from "./server-err
 
 type ActiveSeat = { code:string; series_id:string; player_id:string; capability_version:number; state_json:string };
 const identityKey=(identity:LobbyIdentity)=>`${identity.kind}:${identity.id}`;
-export async function activeManagedSeat(database:D1Database,identity:LobbyIdentity,membershipId:string,seriesId?:string,now=Date.now()) {
-  return database.prepare(`SELECT b.match_code AS code,b.id AS series_id,s.player_id,c.capability_version,g.state_json
+export async function activeManagedSeat(database:D1Database,identity:LobbyIdentity,membershipId:string,seriesId?:string,now=Date.now(), includeState=true) {
+  return database.prepare(`SELECT b.match_code AS code,b.id AS series_id,s.player_id,c.capability_version,${includeState ? "g.state_json" : "NULL AS state_json"}
     FROM lobby_memberships m JOIN lobby_sessions l ON l.id=m.lobby_id
     JOIN lobby_series_bindings b ON b.id=l.current_series_id AND b.status='active'
     JOIN lobby_series_seats s ON s.series_id=b.id AND s.membership_id=m.id
@@ -21,7 +21,7 @@ export async function activeManagedSeat(database:D1Database,identity:LobbyIdenti
     .bind(membershipId,identityKey(identity),now,seriesId??null,seriesId??null).first<ActiveSeat>();
 }
 export async function controllerOffer(database:D1Database,identity:LobbyIdentity,membershipId:string,seriesId:string) {
-  const seat=await activeManagedSeat(database,identity,membershipId,seriesId);
+  const seat=await activeManagedSeat(database,identity,membershipId,seriesId,Date.now(),false);
   return seat?{seriesId:seat.series_id,capabilityVersion:seat.capability_version}:null;
 }
 /** Call within the room coordinator's serialized mutation. Never rotate

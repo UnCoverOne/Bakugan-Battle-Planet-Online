@@ -28,7 +28,7 @@ import { getSessionUserFromDatabase } from "../lib/account-server";
 import { MAX_MUSIC_TRACK_BYTES, storeMusicUploadObject } from "../lib/music-server";
 import { assertSameOrigin } from "../lib/request-security";
 import { AuthorizationError, ValidationError, serverErrorResponse } from "../lib/server-errors";
-import { ensureSocialSchema, loadSocialAccount } from "../lib/social-server";
+import { loadSocialAccount } from "../lib/social-server";
 import { ensureMatchSessionSchema } from "../lib/match-session-schema";
 import { SOCIAL_AWAY_MS, socialIsAway, resolveSocialPresence, socialPresenceShard, type SocialAccountSummary } from "../lib/social";
 
@@ -213,6 +213,7 @@ export class MatchRoom {
   }
 
   private async publish(match: MatchState) {
+    const projected=new Map<string,string>();
     await this.state.storage.put("snapshot", match);
     await this.state.storage.setAlarm(nextMatchAlarmAt(match));
     const managed = await managedSeriesForCode(this.env.DB, match.code);
@@ -227,10 +228,9 @@ export class MatchRoom {
           }
         }
         if (attachment?.playerId) {
-          socket.send(JSON.stringify({
-            type: "state",
-            state: projectMatchForPlayer(match, attachment.playerId),
-          }));
+          let payload=projected.get(attachment.playerId);
+          if(!payload){payload=JSON.stringify({type:"state",state:projectMatchForPlayer(match,attachment.playerId)});projected.set(attachment.playerId,payload);}
+          socket.send(payload);
         }
       } catch (error) {
         console.error(JSON.stringify({
@@ -277,8 +277,14 @@ export class MatchRoom {
         context,
         () => handler.fetch(internalRequest, this.env, context),
       );
-      const row = await this.env.DB.prepare("SELECT state_json FROM matches WHERE code = ?").bind(code).first<{ state_json: string }>();
-      if (row?.state_json) await this.publish(JSON.parse(row.state_json) as MatchState);
+      const published=await this.state.storage.get<number>("publishedVersion");
+      const row = await this.env.DB.prepare("SELECT state_json FROM matches WHERE code = ? AND (? IS NULL OR json_extract(state_json,'$.version')<>?)")
+        .bind(code,published??null,published??null).first<{ state_json: string }>();
+      if (row?.state_json) {
+        const match=JSON.parse(row.state_json) as MatchState;
+        await this.publish(match);
+        await this.state.storage.put("publishedVersion",match.version);
+      }
       return response;
       });
     }
@@ -687,8 +693,6 @@ const worker = {
   },
   async scheduled(controller: ScheduledController, env: Env) {
     if (controller.cron === "* * * * *") {
-      const schema = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'lobby_series_bindings'").first();
-      if (!schema) return;
       await createLobbySessionService(env.DB).expire();
       for (const code of await managedSeriesMaintenanceCodes(env.DB)) {
         try {
@@ -704,11 +708,9 @@ const worker = {
 
 async function runScheduled(_controller: ScheduledController, env: Env) {
   const cutoff = Date.now();
-  const managedSchema = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'lobby_series_bindings'").first();
-  const preserveManaged = managedSchema ? " AND code NOT IN (SELECT match_code FROM lobby_series_bindings WHERE status = 'active')" : "";
+  const preserveManaged = " AND code NOT IN (SELECT match_code FROM lobby_series_bindings WHERE status = 'active')";
   const preserveReplay = " AND code NOT IN (SELECT match_code FROM match_replays WHERE json_extract(archive_json, '$.kind') = 'pending-engine-history')";
   const preserveUnfinished = " AND code NOT IN (SELECT code FROM lobby_legacy_room_inventory WHERE status<>'completed')";
-  await ensureSocialSchema(env.DB);
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS rum_events (id TEXT PRIMARY KEY, route TEXT NOT NULL, metric TEXT NOT NULL, value REAL NOT NULL, device TEXT NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(cutoff),

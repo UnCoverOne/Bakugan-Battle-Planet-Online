@@ -1,3 +1,5 @@
+import {getRequestExecutionContext} from "vinext/shims/request-context";
+import {notifySocialUsers} from "../../../../lib/social-presence-server";
 import { getDatabase } from "../../../../lib/account-server";
 import { resolveLobbyIdentities } from "../../../../lib/lobby-identity-server";
 import { createLobbySessionService } from "../../../../lib/lobby-session-server";
@@ -29,7 +31,17 @@ export async function POST(request:Request){
       await markLobbyChatRead(database,identities.primary,member.id,body.through);
     }else if(body.action!=="history")throw new ValidationError("Unknown chat command.");
     if(body.before!==undefined&&(!Number.isSafeInteger(body.before)||Number(body.before)<1||body.action!=="history"))throw new ValidationError("Invalid history cursor.");
-    const page=await readLobbyChat(database,identities.primary,member.id,typeof body.before==="number"?body.before:undefined);
+    if(body.after!==undefined&&(!Number.isSafeInteger(body.after)||Number(body.after)<0||body.before!==undefined))throw new ValidationError("Invalid chat revision.");
+    const page=await readLobbyChat(database,identities.primary,member.id,typeof body.before==="number"?body.before:undefined,Date.now(),typeof body.after==="number"?body.after:undefined);
+    if(sent||body.action==="read") {
+      const notify=async()=>{
+        const members=await database.prepare("SELECT substr(identity_key,9) AS userId FROM lobby_memberships WHERE lobby_id=? AND left_at IS NULL AND expires_at>? AND identity_key LIKE 'account:%'")
+          .bind(page.lobbyId,Date.now()).all<{userId:string}>();
+        await notifySocialUsers((members.results??[]).map(member=>member.userId),{type:"lobby.chat-changed"});
+      };
+      const task=notify().catch(()=>{console.warn("Lobby chat notification unavailable; polling will recover.");});
+      const context=getRequestExecutionContext();if(context)context.waitUntil(task);else await task;
+    }
     return Response.json({...page,sent},{headers:{"cache-control":"no-store, max-age=0"}});
   }catch(error){return serverErrorResponse(error,crypto.randomUUID(),"Lobby chat unavailable.",{route:"/api/lobby/chat",method:"POST"});}
 }

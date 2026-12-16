@@ -73,31 +73,7 @@ async function runBatches(
   }
 }
 
-export async function ensureAccountDataSchema(db: AccountDatabase) {
-  await db.batch([
-    db.prepare(
-      "CREATE TABLE IF NOT EXISTS user_data_entities (user_id TEXT NOT NULL, entity_type TEXT NOT NULL CHECK (entity_type IN ('profile', 'settings', 'preferences', 'collection', 'deck', 'draft')), entity_id TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0, data_json TEXT, deleted_at TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, entity_type, entity_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)",
-    ),
-    db.prepare(
-      "CREATE INDEX IF NOT EXISTS user_data_entities_user_updated_idx ON user_data_entities(user_id, updated_at)",
-    ),
-    db.prepare(
-      "CREATE TABLE IF NOT EXISTS user_match_history (user_id TEXT NOT NULL, event_id TEXT NOT NULL, data_json TEXT NOT NULL, occurred_at TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, event_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)",
-    ),
-    db.prepare(
-      "CREATE INDEX IF NOT EXISTS user_match_history_user_occurred_idx ON user_match_history(user_id, occurred_at DESC)",
-    ),
-    db.prepare(
-      "CREATE TABLE IF NOT EXISTS account_data_reset_versions (user_id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)",
-    ),
-    db.prepare(
-      "CREATE TABLE IF NOT EXISTS user_match_history_reset_ids (user_id TEXT NOT NULL, event_id TEXT NOT NULL, reset_at INTEGER NOT NULL, PRIMARY KEY (user_id, event_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)",
-    ),
-  ]);
-}
-
 export async function getAccountResetVersion(db: AccountDatabase, userId: string) {
-  await ensureAccountDataSchema(db);
   const row = await db.prepare(
     "SELECT version FROM account_data_reset_versions WHERE user_id = ?",
   ).bind(userId).first<{ version: number }>();
@@ -125,23 +101,25 @@ export async function readAccountDataRows(db: AccountDatabase, userId: string) {
   return { rows, historyRows, records };
 }
 
-async function readAccountEntityRows(db: AccountDatabase, userId: string) {
-  const result = await db.prepare(
-    "SELECT entity_type, entity_id, revision, data_json, deleted_at, updated_at FROM user_data_entities WHERE user_id = ? ORDER BY entity_type, entity_id",
-  ).bind(userId).all<UserDataEntityRow>();
-  return (result.results ?? []) as UserDataEntityRow[];
+async function readAccountEntityRows(db:AccountDatabase,userId:string,keys:readonly PreparedEntity[]) {
+  const rows:UserDataEntityRow[]=[];
+  for(let offset=0;offset<keys.length;offset+=40){
+    const batch=keys.slice(offset,offset+40);
+    const result=await db.prepare(`SELECT entity_type,entity_id,revision,data_json,deleted_at,updated_at FROM user_data_entities
+      WHERE user_id=? AND (${batch.map(()=>"(entity_type=? AND entity_id=?)").join(" OR ")})`)
+      .bind(userId,...batch.flatMap(item=>[item.type,item.id])).all<UserDataEntityRow>();
+    rows.push(...result.results??[]);
+  }
+  return rows;
 }
-
-async function readAccountSyncState(db: AccountDatabase, userId: string) {
-  const entities = await db.prepare(
-    "SELECT entity_type, entity_id, revision, data_json, deleted_at, updated_at FROM user_data_entities WHERE user_id = ? ORDER BY entity_type, entity_id",
-  ).bind(userId).all<UserDataEntityRow>();
-  return {
-    rows: (entities.results ?? []) as UserDataEntityRow[],
-    // Match history is append-only and owned by its dedicated endpoint. Avoid
-    // scanning the full archive during every unrelated entity write.
-    historyBytes: 0,
-  };
+async function readAccountSyncState(db:AccountDatabase,userId:string,keys:readonly PreparedEntity[]) {
+  const [rows,totals]=await Promise.all([
+    readAccountEntityRows(db,userId,keys),
+    db.prepare(`SELECT COALESCE(SUM(length(CAST(data_json AS BLOB))),0) AS bytes,
+      COALESCE(SUM(entity_type='deck'),0) AS decks FROM user_data_entities WHERE user_id=?`)
+      .bind(userId).first<{bytes:number;decks:number}>(),
+  ]);
+  return {rows,bytes:Number(totals?.bytes??0),decks:Number(totals?.decks??0)};
 }
 
 export function initialAccountStatements(db: AccountDatabase, userId: string, snapshot: UserSnapshot) {
@@ -308,15 +286,12 @@ export async function syncAccountData(
     }
   }
 
-  const { rows: currentRows, historyBytes } = await readAccountSyncState(db, userId);
+  const { rows: currentRows, bytes, decks } = await readAccountSyncState(db, userId,preparedEntities);
   const currentByKey = new Map(
     currentRows.map((row) => [entityKey(row.entity_type, row.entity_id), row]),
   );
-  let estimatedBytes = currentRows.reduce(
-    (sum, row) => sum + textBytes(row.data_json),
-    0,
-  ) + historyBytes;
-  let deckRows = currentRows.filter((row) => row.entity_type === "deck").length;
+  let estimatedBytes = bytes;
+  let deckRows = decks;
   const conflicts = new Set<string>();
   const mutations: D1PreparedStatement[] = [];
   const deletedDeckIds = new Set<string>();
@@ -434,7 +409,7 @@ export async function syncAccountData(
   }
 
   const latestRows = mutations.length
-    ? await readAccountEntityRows(db, userId)
+    ? await readAccountEntityRows(db, userId,preparedEntities)
     : currentRows;
   const latestByKey = new Map(
     latestRows.map((row) => [entityKey(row.entity_type, row.entity_id), row]),
@@ -521,7 +496,6 @@ export async function resetAccountData(
   profile?: { displayName: string; faction: string },
   additionalStatements: D1PreparedStatement[] = [],
 ) {
-  await ensureAccountDataSchema(db);
   const now = Date.now();
   const bumpResetVersion = db.prepare(
     "INSERT INTO account_data_reset_versions (user_id, version, updated_at) VALUES (?, 1, ?) ON CONFLICT(user_id) DO UPDATE SET version = version + 1, updated_at = excluded.updated_at",
@@ -627,7 +601,6 @@ export async function resetAccountData(
 }
 
 export async function deleteAccountData(db: AccountDatabase, userId: string, additionalStatements: D1PreparedStatement[] = []) {
-  await ensureAccountDataSchema(db);
   await db.batch([
     db.prepare("DELETE FROM user_data_entities WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM user_match_history WHERE user_id = ?").bind(userId),
@@ -637,7 +610,6 @@ export async function deleteAccountData(db: AccountDatabase, userId: string, add
 }
 
 export async function accountDataStatsByUser(db: AccountDatabase) {
-  await ensureAccountDataSchema(db);
   const [entities, history] = await db.batch([
     db.prepare(
       "SELECT user_id, SUM(CASE WHEN entity_type = 'deck' AND deleted_at IS NULL THEN 1 ELSE 0 END) AS deck_count, MAX(updated_at) AS updated_at FROM user_data_entities GROUP BY user_id",
@@ -673,4 +645,31 @@ export async function accountDataStatsByUser(db: AccountDatabase) {
     stats.set(row.user_id, current);
   }
   return stats;
+}
+
+export async function loadAccountHistoryChanges(db: AccountDatabase,userId:string,since:number|null) {
+  const result=await db.batch([
+    db.prepare("SELECT revision FROM account_history_revisions WHERE user_id=?").bind(userId),
+    db.prepare("SELECT version FROM account_data_reset_versions WHERE user_id=?").bind(userId),
+    db.prepare(`SELECT c.event_id,c.deleted,h.data_json FROM account_history_changes c
+      LEFT JOIN user_match_history h ON h.user_id=c.user_id AND h.event_id=c.event_id
+      WHERE c.user_id=? AND (c.revision>? OR ?>COALESCE((SELECT revision FROM account_history_revisions WHERE user_id=c.user_id),0)) ORDER BY c.revision,c.event_id`).bind(userId,since??-1,since??-1),
+  ]);
+  const revision=Number((result[0].results?.[0] as {revision?:number}|undefined)?.revision??0);
+  const resetVersion=Number((result[1].results?.[0] as {version?:number}|undefined)?.version??0);
+  const history:MatchResultRecord[]=[],removed:string[]=[];
+  for(const row of (result[2].results??[]) as {event_id:string;deleted:number;data_json:string}[]) {
+    if(row.deleted){removed.push(String(row.event_id));continue;}
+    try {
+      const record=JSON.parse(String(row.data_json)) as MatchResultRecord;
+      validateHistoryRecord(record);history.push(record);
+    } catch { removed.push(String(row.event_id)); }
+  }
+  return {history,removed,revision,resetVersion,incremental:since!==null&&since<=revision};
+}
+
+export async function loadProfileAccountData(db:AccountDatabase,userId:string) {
+  const result=await db.prepare(`SELECT entity_type,entity_id,revision,data_json,deleted_at,updated_at
+    FROM user_data_entities WHERE user_id=? AND entity_type IN ('profile','deck')`).bind(userId).all<UserDataEntityRow>();
+  return assembleEntitySnapshot(result.results??[],[]);
 }

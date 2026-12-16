@@ -1,5 +1,4 @@
 import { auditStatement, ensureAuditSchema } from "../../../lib/admin-audit-server";
-import { ensureSocialVisibilitySchema } from "../../../lib/social-server";
 import {
   ACCOUNT_ROLES,
   ensureAdministrationSchema,
@@ -67,7 +66,6 @@ const json = (value: unknown, status = 200) => Response.json(value, {
 });
 
 async function listUsers(db: AccountDatabase, params: URLSearchParams) {
-  await ensureSocialVisibilitySchema(db);
   const bootstrap=await getBootstrapAdministratorUserId();
   const filters:string[]=[], values:(string|number)[]=[];
   const id=params.get("id"), query=params.get("q")?.trim().toLowerCase().slice(0,200);
@@ -186,7 +184,6 @@ export async function POST(request: Request) {
       const userId = String(body.userId ?? "");
       if (typeof body.hidden !== "boolean") throw new ValidationError("Social visibility must be true or false.");
       const target = await assertMutableUser(db, userId);
-      await ensureSocialVisibilitySchema(db);
       const before=Boolean(await db.prepare("SELECT user_id FROM social_hidden_accounts WHERE user_id=?").bind(userId).first());
       if(before!==body.hidden) await db.batch([
         body.hidden ? db.prepare("INSERT INTO social_hidden_accounts (user_id, updated_at) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET updated_at = excluded.updated_at").bind(userId,Date.now()) : db.prepare("DELETE FROM social_hidden_accounts WHERE user_id=?").bind(userId),

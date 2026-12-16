@@ -15,7 +15,7 @@ async function seatFor(database:D1Database,identity:LobbyIdentity,membershipId:s
   if(!seat)throw new AuthorizationError("Active lobby membership required.");
   return seat;
 }
-export async function readLobbyChat(database:D1Database,identity:LobbyIdentity,membershipId:string,before?:number,now=Date.now()) {
+export async function readLobbyChat(database:D1Database,identity:LobbyIdentity,membershipId:string,before?:number,now=Date.now(),after?:number) {
   const seat=await seatFor(database,identity,membershipId,now);
   // Observe another member's absence once. Heartbeats restore the connection
   // flag transactionally; a page or gameplay socket change does not do so.
@@ -25,8 +25,8 @@ export async function readLobbyChat(database:D1Database,identity:LobbyIdentity,m
     .bind(now,seat.lobby_id,now-LOBBY_DISCONNECTED_AFTER_MS,now).run();
   const results=await database.batch([
     database.prepare(`SELECT sequence,membership_id,kind,author,message,created_at FROM lobby_chat_messages
-      WHERE lobby_id=? AND sequence>=? AND (? IS NULL OR sequence<?) ORDER BY sequence DESC LIMIT ?`)
-      .bind(seat.lobby_id,seat.visible_from,before??null,before??null,PAGE_SIZE+1),
+      WHERE lobby_id=? AND sequence>=? AND (? IS NULL OR sequence<?) AND (? IS NULL OR sequence>=?) ORDER BY sequence DESC LIMIT ?`)
+      .bind(seat.lobby_id,seat.visible_from,before??null,before??null,after??null,after??null,PAGE_SIZE+1),
     database.prepare(`SELECT c.read_through AS readThrough,
       COALESCE((SELECT MAX(sequence) FROM lobby_chat_messages WHERE lobby_id=m.lobby_id AND sequence>=c.visible_from),0) AS latest,
       (SELECT COUNT(*) FROM lobby_chat_messages msg WHERE msg.lobby_id=m.lobby_id AND msg.sequence>MAX(c.read_through,c.visible_from-1)

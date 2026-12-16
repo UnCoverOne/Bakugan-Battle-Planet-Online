@@ -9,7 +9,7 @@ import {
 import { emailCodeHash, emailCodeSecret, validEmailCode } from "../../../lib/account-email";
 import { consumeEmailChallenge, issueEmailChallenge, verifiedEmailAt } from "../../../lib/account-email-store";
 import type { UserSnapshot } from "../../../lib/persistence";
-import { initialAccountStatements, ensureAccountDataSchema } from "../../../lib/account-data-server";
+import { initialAccountStatements } from "../../../lib/account-data-server";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
 import {
   AuthenticationError,
@@ -105,7 +105,6 @@ export async function POST(request: Request) {
       const password = await createPasswordRecord(String(body.password));
       const id = crypto.randomUUID();
       const now = Date.now();
-      await ensureAccountDataSchema(db);
       await db.batch([
         db.prepare("INSERT INTO users (id, email, password_hash, password_salt, password_iterations, display_name, faction, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
           .bind(id, email, password.hash, password.salt, password.iterations, displayName, faction, now, now),
@@ -244,7 +243,6 @@ export async function POST(request: Request) {
       if (String(body.confirmation ?? "").trim().toUpperCase() !== "DELETE") {
         throw new ValidationError("Type DELETE to confirm account removal.");
       }
-      await ensureAccountDataSchema(db);
       // Account deletion and its membership trigger must be in the same
       // transaction; never delete decks/history before a rejected deletion.
       try { await db.batch([

@@ -169,6 +169,6 @@ test("each local player sees and interacts with the Hide Matrix from their own s
   assert.deepEqual(orientMatrixPoint({ x: 240, y: 180 }, false, 1800, 1000), { x: 240, y: 180 });
   assert.deepEqual(orientMatrixPoint({ x: 240, y: 180 }, true, 1800, 1000), { x: 1560, y: 820 });
   assert.match(rollLayer, /playerUsesOppositeMatrixPerspective/);
-  assert.match(rollLayer, /orientMatrixPath/);
+  assert.match(readFileSync("components/gameplay/RollMagneticLayer.tsx","utf8"), /orientMatrixPath/);
   assert.match(rollLayer, /cellPolygon\(cell,oppositePerspective\)/);
 });

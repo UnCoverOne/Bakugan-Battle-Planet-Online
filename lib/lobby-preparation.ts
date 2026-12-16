@@ -1,4 +1,4 @@
-import { BAKUGAN, CARD_BY_ID, canonicalDeckRecord, deckLeadCard, validateDeckForFormat, type DeckRecord } from "./data";
+import { cardCatalogueGeneration, BAKUGAN, CARD_BY_ID, canonicalDeckRecord, deckLeadCard, validateDeckForFormat, type DeckRecord } from "./data";
 import { deckSetName } from "./deck-set";
 import { cardPrintingKey, preferredCardPrinting } from "./deck-printings";
 import { deckAllowedInMeta } from "./meta-formats";
@@ -37,7 +37,18 @@ export function canonicalLobbyDeck(value: unknown, memberId: string): DeckRecord
   return deck;
 }
 
+const deckValidationCache=new Map<string,string|null>();
+let validationGeneration=-1;
 export function deckProblem(deck: DeckRecord, configuration: LobbyConfiguration, ruleset: RankedRuleset | null): string | null {
+  const generation=cardCatalogueGeneration();
+  if(generation!==validationGeneration){deckValidationCache.clear();validationGeneration=generation;}
+  const key=JSON.stringify([deck,configuration,ruleset]);
+  if(deckValidationCache.has(key))return deckValidationCache.get(key)!;
+  const result=uncachedDeckProblem(deck,configuration,ruleset);
+  if(deckValidationCache.size>=256)deckValidationCache.delete(deckValidationCache.keys().next().value!);
+  deckValidationCache.set(key,result);return result;
+}
+function uncachedDeckProblem(deck: DeckRecord, configuration: LobbyConfiguration, ruleset: RankedRuleset | null): string | null {
   // The saved format is a builder preference, not a lobby eligibility rule.
   if (configuration.format==="competitive" && !ruleset) return "Rules unavailable";
   const size=configuration.format==="competitive" ? ruleset!.deckSize : 40;
@@ -51,10 +62,10 @@ function fingerprint(deck: DeckRecord) {
   const identities=deck.cardIds.map(id=>{const card=CARD_BY_ID.get(id);return card ? deckConstructionIdentity(card) : id;});
   return JSON.stringify([ [...deck.bakuganIds].sort(), [...deck.coreIds].sort(), identities.sort() ]);
 }
-export function rosterProblem(decks: readonly DeckRecord[], mode: LobbyMode, configuration: LobbyConfiguration, ruleset: RankedRuleset | null, requireComplete=true): string | null {
+export function rosterProblem(decks: readonly DeckRecord[], mode: LobbyMode, configuration: LobbyConfiguration, ruleset: RankedRuleset | null, requireComplete=true, checkDeck: (deck: DeckRecord) => string | null = deck => deckProblem(deck,configuration,ruleset)): string | null {
   if (decks.length>requiredDeckCount(mode) || (requireComplete && decks.length!==requiredDeckCount(mode))) return "Incomplete selection";
   if (new Set(decks.map(d=>d.id)).size!==decks.length || new Set(decks.map(fingerprint)).size!==decks.length) return "Already selected";
-  for (const deck of decks) { const problem=deckProblem(deck,configuration,ruleset);if(problem)return problem; }
+  for (const deck of decks) { const problem=checkDeck(deck);if(problem)return problem; }
   return null;
 }
 

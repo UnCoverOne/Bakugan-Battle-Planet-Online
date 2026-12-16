@@ -217,7 +217,10 @@ export type CardOverrideRecord = {
   card: Partial<GameCard> & Record<string, unknown>;
 };
 
+let catalogueGeneration=0;
+export const cardCatalogueGeneration=()=>catalogueGeneration;
 export function applyCardOverrides(overrides: CardOverrideRecord[]) {
+  catalogueGeneration++;
   const next = new Map(BASE_CARD_BY_ID);
   for (const override of overrides) {
     const base = next.get(override.catalogId);

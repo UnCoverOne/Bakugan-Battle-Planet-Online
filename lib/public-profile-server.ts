@@ -2,7 +2,7 @@ import { normalizeAchievementProgress } from "./achievement-state";
 import { achievementsForProfile } from "./achievements";
 import { loadAchievementDefinitions } from "./achievement-configuration-server";
 import { loadAchievementRewardAssignments } from "./achievement-rewards-server";
-import { loadAccountDataPayload, loadAccountMatchHistory } from "./account-data-server";
+import { loadProfileAccountData, loadAccountMatchHistory } from "./account-data-server";
 import type { AccountDatabase } from "./account-server";
 import { lifetimeMatchStatsFromHistory, playerMatchSummary } from "./match-statistics";
 import {
@@ -74,7 +74,7 @@ function snapshotProfile(
   };
 }
 
-export async function publicBrawlerProfile(
+async function buildBrawlerProfile(
   db: AccountDatabase,
   userId: string,
 ): Promise<PublicBrawlerProfile | null> {
@@ -94,11 +94,10 @@ export async function publicBrawlerProfile(
     .first<Record<string, unknown>>();
   if (!row) return null;
 
-  const [payload, history] = await Promise.all([
-    loadAccountDataPayload(db, userId),
+  const [snapshot, history] = await Promise.all([
+    loadProfileAccountData(db, userId),
     loadAccountMatchHistory(db, userId),
   ]);
-  const snapshot = payload.data;
   const decks = snapshot?.decks ?? [];
   const lifetimeStats = lifetimeMatchStatsFromHistory(history);
   const profile = snapshotProfile(snapshot?.profile, {
@@ -156,4 +155,17 @@ export async function publicBrawlerProfile(
         }
       : null,
   });
+}
+
+const profileCache=new WeakMap<AccountDatabase,Map<string,{revision:string;value:PublicBrawlerProfile|null}>>();
+export async function publicBrawlerProfile(db:AccountDatabase,userId:string):Promise<PublicBrawlerProfile|null> {
+  const row=await db.prepare(`SELECT d.revision AS directory,COALESCE(h.revision,0) AS history
+    FROM public_directory_revision d LEFT JOIN account_history_revisions h ON h.user_id=? WHERE d.id=1`)
+    .bind(userId).first<{directory:number;history:number}>();
+  const revision=`${row?.directory??0}:${row?.history??0}`;
+  let cache=profileCache.get(db);if(!cache){cache=new Map();profileCache.set(db,cache);}
+  const cached=cache.get(userId);if(cached?.revision===revision)return cached.value;
+  const value=await buildBrawlerProfile(db,userId);
+  if(cache.size>=128)cache.delete(cache.keys().next().value!);
+  cache.set(userId,{revision,value});return value;
 }

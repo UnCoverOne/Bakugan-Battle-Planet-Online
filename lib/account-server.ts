@@ -251,3 +251,13 @@ export function publicUser(
 ): AccountUser {
   return { id: row.id, email: row.email, displayName: row.display_name, faction: row.faction, createdAt: row.created_at, roles };
 }
+
+/** Minimal request-scoped identity; expiry and bans remain authoritative. */
+export async function getSessionIdentity(request: Request, db: AccountDatabase): Promise<{id:string} | null> {
+  const token = parseCookie(request.headers.get("cookie"), SESSION_COOKIE);
+  if (!token) return null;
+  return db.prepare(`SELECT users.id FROM sessions JOIN users ON users.id=sessions.user_id
+    WHERE sessions.token_hash=? AND sessions.expires_at>?
+      AND NOT EXISTS (SELECT 1 FROM account_bans WHERE user_id=users.id)`)
+    .bind(await sha256(token),Date.now()).first<{id:string}>();
+}

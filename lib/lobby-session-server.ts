@@ -16,12 +16,12 @@ function member(row: MemberRow): LobbyMembership {
 }
 export function createLobbySessionService(database: D1Database, clock = Date.now, newId: () => string = () => crypto.randomUUID()) {
   const now = () => clock();
-  const expire = async () => {
+  const expire = async (identity?: LobbyIdentity) => {
     const at = now();
     const result = await database.prepare(`UPDATE lobby_memberships SET left_at = ?, departure_reason = 'expired'
-      WHERE left_at IS NULL AND expires_at <= ? AND EXISTS (
+      WHERE left_at IS NULL AND expires_at <= ? ${identity ? `AND lobby_id IN (SELECT lobby_id FROM lobby_memberships WHERE identity_key = ? AND left_at IS NULL)` : ''} AND EXISTS (
         SELECT 1 FROM lobby_sessions WHERE id = lobby_memberships.lobby_id AND (current_series_id IS NULL OR mode = 'training')
-      )`).bind(at, at).run();
+      )`).bind(at, at, ...(identity ? [identityKey(identity)] : [])).run();
     return Number(result.meta?.changes ?? 0);
   };
   // A scoped membership heartbeat cannot resurrect an expired or departed seat.
@@ -33,13 +33,13 @@ export function createLobbySessionService(database: D1Database, clock = Date.now
     return Boolean(result);
   };
   const activeMembership = async (identity: LobbyIdentity) => {
-    await expire();
+    await expire(identity);
     const row = await database.prepare(`SELECT id, lobby_id, joined_at, last_seen_at, expires_at
       FROM lobby_memberships WHERE identity_key = ? AND left_at IS NULL`).bind(identityKey(identity)).first<MemberRow>();
     return row ? member(row) : null;
   };
-  const read = async (identity: LobbyIdentity): Promise<LobbySession | null> => {
-    await expire();
+  const read = async (identity: LobbyIdentity, cleanExpired = true): Promise<LobbySession | null> => {
+    if (cleanExpired) await expire(identity);
     // A single statement gives a consistent view of membership and its lobby.
     const row = await database.prepare(`SELECT s.*, (SELECT json_group_array(json_object(
       'id', m.id, 'lobby_id', m.lobby_id, 'joined_at', m.joined_at, 'last_seen_at', m.last_seen_at, 'expires_at', m.expires_at))

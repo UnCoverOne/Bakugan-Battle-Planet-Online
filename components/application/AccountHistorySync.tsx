@@ -37,6 +37,7 @@ function historyFingerprints(history: MatchResultRecord[]) {
 
 export function AccountHistorySync() {
   const { authUser, accountDataReady, history, setHistory, setLifetimeStats, invalidateAccountSession } = useAppFields(["authUser", "accountDataReady", "history", "setHistory", "setLifetimeStats", "invalidateAccountSession"]);
+  const accountId=authUser?.id;
   const historyRef = useRef<MatchResultRecord[]>(history);
   const observedHistory = useRef<Map<string, string> | null>(null);
   const pendingHistory = useRef<Map<string, MatchResultRecord>>(new Map());
@@ -45,20 +46,25 @@ export function AccountHistorySync() {
   const pushTimer = useRef<number | null>(null);
   const pushing = useRef(false);
   const requestSequence = useRef(0);
+  const historyPending=useRef<{userId:string;requestId:number}|null>(null);
   const activeUserId = useRef("");
   const resetVersion = useRef(0);
+  const historyRevision = useRef<number|null>(null);
+  const acknowledgedHistory = useRef<MatchResultRecord[]>([]);
 
   useEffect(() => {
     historyRef.current = history;
   }, [history]);
 
   const refreshHistory = useCallback(async () => {
-    if (!authUser || !accountDataReady) return false;
-    const userId = authUser.id;
+    if (!accountId || !accountDataReady) return false;
+    const userId = accountId;
     if (!navigator.onLine) {publishArchiveStatus(userId,"unavailable");return false;}
+    if(historyPending.current?.userId===userId&&historyPending.current.requestId===requestSequence.current)return false;
     const requestId = ++requestSequence.current;
+    historyPending.current={userId,requestId};
     try {
-      const response = await fetch("/api/user-data/history", {
+      const response = await fetch("/api/user-data/history"+(historyRevision.current===null?"":"?since="+historyRevision.current), {
         cache: "no-store",
         headers:{"x-account-id":userId},
         credentials: "same-origin",
@@ -80,6 +86,10 @@ export function AccountHistorySync() {
         return false;
       }
 
+      if(result.incremental && result.revision===historyRevision.current && result.resetVersion===resetVersion.current
+        && pendingHistory.current.size===0 && matchHistoriesEqual(historyRef.current,acknowledgedHistory.current)) {
+        publishArchiveStatus(userId,"ready");return true;
+      }
       const remoteVersion = Number(result.resetVersion ?? 0);
       if (resetVersion.current !== remoteVersion) {
         // An administrator reset invalidates pending history written under
@@ -89,7 +99,12 @@ export function AccountHistorySync() {
         rejectedHistory.current.clear();
         pushAttempts.current.clear();
       }
-      const remoteHistory = result.history as MatchResultRecord[];
+      const removed=new Set(Array.isArray(result.removed)?result.removed:[]);
+      const updates=result.history as MatchResultRecord[];
+      const base=result.incremental?acknowledgedHistory.current.filter(record=>!removed.has(record.id)):[];
+      const remoteHistory=mergeMatchHistories(updates,base,base.length+updates.length);
+      acknowledgedHistory.current=remoteHistory;
+      historyRevision.current=typeof result.revision==="number"?result.revision:null;
 
       // The dedicated history endpoint is the source of truth for a signed-in
       // account. Only records explicitly observed as new while this account is
@@ -121,12 +136,12 @@ export function AccountHistorySync() {
       // The account sync surface already owns user-facing connectivity state.
       // Keep the last in-memory archive until the server can be reached again.
       return false;
-    }
-  }, [accountDataReady, authUser, setHistory, setLifetimeStats,invalidateAccountSession]);
+    } finally { if(historyPending.current?.requestId===requestId)historyPending.current=null; }
+  }, [accountDataReady, accountId, setHistory, setLifetimeStats,invalidateAccountSession]);
 
   const pushPendingHistory = useCallback(async () => {
     if (
-      !authUser
+      !accountId
       || !accountDataReady
       || !navigator.onLine
       || pushing.current
@@ -134,7 +149,7 @@ export function AccountHistorySync() {
     ) {
       return;
     }
-    const userId = authUser.id;
+    const userId = accountId;
     pushing.current = true;
     try {
       for (const [id, record] of [...pendingHistory.current.entries()]) {
@@ -219,10 +234,10 @@ export function AccountHistorySync() {
     if (activeUserId.current === userId && pendingHistory.current.size > 0 && pushTimer.current === null) {
       void pushPendingHistory();
     }
-  }, [accountDataReady, authUser, refreshHistory,invalidateAccountSession]);
+  }, [accountDataReady, accountId, refreshHistory,invalidateAccountSession]);
 
   useEffect(() => {
-    if (!authUser || !accountDataReady) {
+    if (!accountId || !accountDataReady) {
       activeUserId.current = "";
       publishArchiveStatus("","loading");
       resetVersion.current = 0;
@@ -238,9 +253,10 @@ export function AccountHistorySync() {
       return;
     }
 
-    if (activeUserId.current !== authUser.id) {
-      activeUserId.current = authUser.id;
-      publishArchiveStatus(authUser.id,"loading");
+    if (activeUserId.current !== accountId) {
+      activeUserId.current = accountId;
+      historyRevision.current=null;acknowledgedHistory.current=[];
+      publishArchiveStatus(accountId,"loading");
       resetVersion.current = 0;
       observedHistory.current = historyFingerprints(historyRef.current);
       pendingHistory.current.clear();
@@ -252,10 +268,10 @@ export function AccountHistorySync() {
     void refreshHistory().then(() => {
       if (pendingHistory.current.size > 0) void pushPendingHistory();
     });
-  }, [accountDataReady, authUser, pushPendingHistory, refreshHistory]);
+  }, [accountDataReady, accountId, pushPendingHistory, refreshHistory]);
 
   useEffect(() => {
-    if (!authUser || !accountDataReady) return;
+    if (!accountId || !accountDataReady) return;
     const previous = observedHistory.current;
     const next = historyFingerprints(history);
     observedHistory.current = next;
@@ -286,10 +302,10 @@ export function AccountHistorySync() {
       pushTimer.current = null;
       void pushPendingHistory();
     }, 0);
-  }, [accountDataReady, authUser, history, pushPendingHistory, refreshHistory]);
+  }, [accountDataReady, accountId, history, pushPendingHistory, refreshHistory]);
 
   useEffect(() => {
-    if (!authUser || !accountDataReady) return;
+    if (!accountId || !accountDataReady) return;
     let lastRefreshAt = 0;
     const refreshWhenUsable = () => {
       if (document.visibilityState === "visible" && navigator.onLine && Date.now() - lastRefreshAt >= HISTORY_REFRESH_INTERVAL_MS) {
@@ -304,7 +320,7 @@ export function AccountHistorySync() {
       HISTORY_REFRESH_INTERVAL_MS,
     );
     addEventListener("focus", refreshWhenUsable);
-    const offline=()=>publishArchiveStatus(authUser.id,"unavailable");
+    const offline=()=>publishArchiveStatus(accountId,"unavailable");
     addEventListener("online", refreshWhenUsable);
     addEventListener("offline",offline);
     document.addEventListener("visibilitychange", refreshWhenUsable);
@@ -316,7 +332,7 @@ export function AccountHistorySync() {
       removeEventListener("offline",offline);
       document.removeEventListener("visibilitychange", refreshWhenUsable);
     };
-  }, [accountDataReady, authUser, pushPendingHistory, refreshHistory]);
+  }, [accountDataReady, accountId, pushPendingHistory, refreshHistory]);
 
   useEffect(() => () => {
     if (pushTimer.current !== null) window.clearTimeout(pushTimer.current);

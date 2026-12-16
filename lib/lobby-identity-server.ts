@@ -1,4 +1,4 @@
-import { getSessionUserFromDatabase } from "./account-server";
+import { getSessionIdentity } from "./account-server";
 import { digestMatchCapability, secureMatchCapability } from "./match-seat-auth";
 import type { LobbyIdentity } from "./lobby-session";
 
@@ -31,7 +31,7 @@ export async function issueGuestIdentity(database: D1Database, request: Request,
   return `${LOBBY_GUEST_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${GUEST_TTL_MS / 1000}${secure}`;
 }
 export async function resolveLobbyIdentities(database: D1Database, request: Request) {
-  const user = await getSessionUserFromDatabase(request, database);
+  const user = await getSessionIdentity(request, database);
   // An authenticated request never resolves the browser guest credential.
   const primary: LobbyIdentity | null = user ? { kind: "account", id: user.id } : await resolveGuestIdentity(database, request);
   return { primary };

@@ -94,23 +94,28 @@ export async function synchronizePreparation(database:D1Database,identity:LobbyI
   return room;
 }
 export function projectPreparation(room:PreparationState,now=Date.now()) {
+  const checked = new Map<DeckRecord, string | null>();
+  const checkDeck = (deck: DeckRecord) => {
+    if (!checked.has(deck)) checked.set(deck, deckProblem(deck,room.configuration,room.preparation.ruleset));
+    return checked.get(deck)!;
+  };
   const ranked=room.mode==="ranked";
   const seats=room.members.map(member=>{
     const own=member.id===room.ownId;
     const prepared=room.preparation.members[member.id]??emptyPreparedMember();
     const connected=member.expires_at>now && now-member.last_seen_at<LOBBY_DISCONNECTED_AFTER_MS;
-    const problem=own ? rosterProblem(prepared.decks,room.mode,room.configuration,room.preparation.ruleset) : null;
+    const problem=own ? rosterProblem(prepared.decks,room.mode,room.configuration,room.preparation.ruleset,true,checkDeck) : null;
     return {membershipId:member.id,name:member.name,own,host:member.id===room.members[0]?.id,connected,
       ready:connected&&prepared.ready,deckCount:prepared.decks.length,
       decks:own ? prepared.decks : ranked ? [] : prepared.decks.map(deckPreview),
-      ...(own?{problem,deckProblems:prepared.decks.map(d=>deckProblem(d,room.configuration,room.preparation.ruleset))}:{}),
+      ...(own?{problem,deckProblems:prepared.decks.map(checkDeck)}:{}),
     };
   });
   const ai=room.preparation.aiDeck;
-  const aiReady=room.mode==="training" && Boolean(ai&&!deckProblem(ai,room.configuration,room.preparation.ruleset));
+  const aiReady=room.mode==="training" && Boolean(ai&&!checkDeck(ai));
   const required=room.mode==="training"?1:2;
   const canStart=!room.currentSeriesId&&room.members.length===required&&seats.every(s=>s.ready&&s.deckCount===requiredDeckCount(room.mode))&&
-    room.members.every(m=>!rosterProblem(room.preparation.members[m.id]?.decks??[],room.mode,room.configuration,room.preparation.ruleset))&&(room.mode!=="training"||aiReady);
+    room.members.every(m=>!rosterProblem(room.preparation.members[m.id]?.decks??[],room.mode,room.configuration,room.preparation.ruleset,true,checkDeck))&&(room.mode!=="training"||aiReady);
   return {version:room.version,configuration:room.configuration,seats,requiredDeckCount:requiredDeckCount(room.mode),
     canStart:canStart&&room.ownId===room.members[0]?.id,
     ai:room.mode==="training"?{name:AI_IDENTITY.name,ready:aiReady,deck:ai?deckPreview(ai):null}:null,
@@ -124,7 +129,7 @@ export async function prepareRecovery(database:D1Database,identity:LobbyIdentity
   return projectPreparation(room);
 }
 export async function executePreparationCommand(database:D1Database,identity:LobbyIdentity,body:Record<string,unknown>) {
-  await createLobbySessionService(database).expire();
+  await createLobbySessionService(database).expire(identity);
   await applyDatabaseCardOverrides(database);
   const room=await loadPreparation(database,identity);
   if(!room||body.membershipId!==room.ownId)throw new AuthorizationError("Verified lobby membership required.");

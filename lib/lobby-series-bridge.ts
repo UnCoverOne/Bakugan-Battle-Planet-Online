@@ -145,8 +145,6 @@ export async function reconcileManagedSeries(database: D1Database, code: string,
 }
 
 export async function managedSeriesMaintenanceCodes(database: D1Database, now = Date.now()) {
-  const table = await database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'lobby_series_bindings'").first();
-  if (!table) return [];
   const rows = await database.prepare(`SELECT b.match_code FROM lobby_series_bindings b
     JOIN matches g ON g.code = b.match_code WHERE b.status = 'active' AND (
       EXISTS (SELECT 1 FROM lobby_series_departures d WHERE d.series_id = b.id)

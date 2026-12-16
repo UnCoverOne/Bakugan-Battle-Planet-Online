@@ -457,8 +457,8 @@ test("registration creates its initial account snapshot atomically and shared sy
   assert.match(accountData, /validateEntityUpdate\(candidate\)/);
   assert.match(accountData, /user_data_entities/);
   assert.match(accountData, /user_match_history/);
-  assert.match(accountData, /ensureAccountDataSchema\(db\)/);
-  assert.match(accountData, /CREATE TABLE IF NOT EXISTS user_data_entities/);
+  assert.doesNotMatch(accountData, /ensureAccountDataSchema\(db\)/);
+  assert.doesNotMatch(accountData, /CREATE TABLE IF NOT EXISTS user_data_entities/);
   assert.match(userDataRoute, /const json = .*Response\.json/);
 });
 

@@ -5,7 +5,7 @@ import {
 } from "./social";
 
 type SocialPresenceEvent = {
-  type: "social.changed" | "message.changed" | "lobby.invited" | "lobby.invite-declined" | "lobby.invite-responded";
+  type: "lobby.chat-changed" | "social.changed" | "message.changed" | "lobby.invited" | "lobby.invite-declined" | "lobby.invite-responded";
   actorId?: string;
   inviteId?: string;
 };
@@ -15,7 +15,12 @@ async function namespace() {
   return env.SOCIAL_PRESENCE as DurableObjectNamespace;
 }
 
-export async function onlineSocialAccounts() {
+let onlinePending:Promise<SocialAccountSummary[]>|undefined;
+export function onlineSocialAccounts() {
+  if(!onlinePending)onlinePending=readOnlineSocialAccounts().finally(()=>{onlinePending=undefined;});
+  return onlinePending;
+}
+async function readOnlineSocialAccounts() {
   const socialPresence = await namespace();
   const responses = await Promise.all(Array.from({ length: SOCIAL_SHARD_COUNT }, async (_, index) => {
     const shard = `social-${index}`;

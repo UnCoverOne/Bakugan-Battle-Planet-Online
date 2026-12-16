@@ -23,7 +23,7 @@ function useChatState(member:import("../../lib/lobby-session").LobbyMembership|n
     const run=async()=>{
       if(!memberId||!controller||controller.signal.aborted)throw new Error("Chat membership changed.");
       const response=await fetch("/api/lobby/chat",{method:"POST",cache:"no-store",credentials:"same-origin",
-        headers:{"content-type":"application/json"},body:JSON.stringify({...body,membershipId:memberId}),
+        headers:{"content-type":"application/json"},body:JSON.stringify({...body,...(!older&&pageRef.current?{after:pageRef.current.latest}:{}),membershipId:memberId}),
         signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
       const data=await response.json().catch(()=>null) as (LobbyChatPage & {error?:string;sent?:boolean})|null;
       if(!response.ok||!data)throw new Error(data?.error||"Lobby chat unavailable.");
@@ -56,8 +56,9 @@ function useChatState(member:import("../../lib/lobby-session").LobbyMembership|n
     tick(true);
     const timer=window.setInterval(tick,1000);
     const wake=()=>tick(true);
+    window.addEventListener("bbp:lobby-chat-changed",wake);
     window.addEventListener("online",wake);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);
-    return ()=>{controller.abort();clearInterval(timer);window.removeEventListener("online",wake);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
+    return ()=>{window.removeEventListener("bbp:lobby-chat-changed",wake);controller.abort();clearInterval(timer);window.removeEventListener("online",wake);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
   },[refresh,memberId,lobbyId]);
   const openView=useCallback(()=>{
     views.current+=1;

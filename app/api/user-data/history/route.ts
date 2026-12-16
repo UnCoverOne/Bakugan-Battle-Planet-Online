@@ -2,7 +2,7 @@ import {accountRequestIdentityMatches} from "../../../../lib/identity-transition
 import { getDatabase, getSessionUser } from "../../../../lib/account-server";
 import {
   getAccountResetVersion,
-  loadAccountMatchHistory,
+  loadAccountHistoryChanges,
   saveAccountMatchRecord,
 } from "../../../../lib/account-data-server";
 import {
@@ -56,11 +56,10 @@ export async function GET(request: Request) {
     if (!user) throw new AuthenticationError();
     if(!accountRequestIdentityMatches(request.headers.get("x-account-id"),user.id))return json({error:"Account session changed.",identityChanged:true,correlationId},409);
     const db = await getDatabase();
-    const [history, resetVersion] = await Promise.all([
-      loadAccountMatchHistory(db, user.id),
-      getAccountResetVersion(db, user.id),
-    ]);
-    return json({ history, resetVersion, correlationId });
+    const cursor=new URL(request.url).searchParams.get("since");
+    const since=cursor===null?null:Number(cursor);
+    if(since!==null&&(!Number.isSafeInteger(since)||since<0))throw new ValidationError("Invalid history revision.");
+    return json({ ...await loadAccountHistoryChanges(db,user.id,since), correlationId });
   } catch (error) {
     return serverErrorResponse(
       error,
