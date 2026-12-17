@@ -159,7 +159,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
    <label>Intervention label<input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>
    <strong>Staged edits ({pending.length} / 32)</strong>
    <div style={{maxHeight:125,overflow:"auto"}}>
-    {pending.map((e,i)=><div key={i} className={styles.row} style={{borderBottom:"1px solid var(--bb-border)"}}><small style={{flex:1,overflowWrap:"anywhere"}}>{i+1}. {e.type}{e.type==="set"?" · "+e.scope+"."+e.field+" = "+JSON.stringify(e.value).slice(0,100):e.type==="adjust"?" · "+e.stat+" = "+e.amount:""}</small><button type="button" className={styles.icon} aria-label={"Remove staged edit "+(i+1)} onClick={()=>setPending(old=>old.filter((_,j)=>j!==i))}><LucideIcon name="x" size={15}/></button></div>)}
+    {pending.map((e,i)=><div key={i} className={styles.row} style={{borderBottom:"1px solid var(--bb-border)"}}><small style={{flex:1,overflowWrap:"anywhere"}}>{i+1}. {e.type}{e.type==="set"?" · "+e.scope+"."+e.field+" = "+(JSON.stringify(e.value)??"undefined").slice(0,100):e.type==="adjust"?" · "+e.stat+" = "+e.amount:""}</small><button type="button" className={styles.icon} aria-label={"Remove staged edit "+(i+1)} onClick={()=>setPending(old=>old.filter((_,j)=>j!==i))}><LucideIcon name="x" size={15}/></button></div>)}
     {!pending.length&&<p className={styles.muted}>No edits staged.</p>}
    </div>
    {(message||error)&&<p role="alert" className={styles.error}>{message||error}</p>}
