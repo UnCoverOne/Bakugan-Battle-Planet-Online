@@ -1,4 +1,5 @@
 import {expect,test,type Page} from "@playwright/test";
+import {packSocialSnapshot} from "../../lib/social-snapshot-transport";
 
 const trigger=(page:Page)=>page.getByRole("button",{name:"Open profile menu"});
 const menu=(page:Page)=>page.getByRole("dialog",{name:"Profile menu",exact:true});
@@ -9,9 +10,9 @@ async function mockAccount(page:Page,administrator:boolean){
   await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user}}));
   await page.route(url=>url.pathname==="/api/user-data",route=>route.fulfill({json:{data,updatedAt:1700000000000,revisions:{},resetVersion:0}}));
   await page.route(url=>url.pathname==="/api/lobby/session",route=>route.fulfill({json:{status:"none",accountId:user.id}}));
-  await page.route(url=>url.pathname==="/api/social",route=>route.fulfill({json:{snapshot:{
-    selfPresence:{kind:"lobby",mode:"ranked",away:false},friends:[],incomingRequests:[],outgoingRequests:[],onlineBrawlers:[],offlineBrawlers:[],invitations:[],activeLobby:null,unreadCount:0,
-  }}}));
+  await page.route(url=>url.pathname==="/api/social",route=>route.fulfill({json:{compact:packSocialSnapshot({
+    selfPresence:{kind:"lobby",mode:"ranked",away:false},friends:[],incomingRequests:[],outgoingRequests:[],onlineBrawlers:[],offlineBrawlers:[],activeLobby:null,unreadCount:0,
+  },1,null)}}));
   await page.route(url=>url.pathname==="/api/social/messages",route=>route.fulfill({json:{inbox:{conversations:[],blockedIds:[],unreadCount:0}}}));
   await page.routeWebSocket("**/api/social/socket",ws=>ws.send(JSON.stringify({type:"presence.snapshot"})));
 }
