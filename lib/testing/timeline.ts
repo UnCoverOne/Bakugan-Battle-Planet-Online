@@ -9,14 +9,15 @@ import {replayStateHash} from "../engine/replay-codec";
 import {projectEventsForPlayer,type PublicGameEvent} from "../engine/projection";
 import {EngineCommandError,EngineInvariantError,type GameCommand,type GameEvent} from "../engine/types";
 import {executeTestTransition,testCommandTime,testFault} from "./transition";
-import type {MatchState} from "../game";
+import type {GameCard,MatchState} from "../game";
+import {applyTestIntervention,normalizeTestIntervention,type TestIntervention} from "./intervention";
 import {createTestOpening,type TestOpening} from "./opening";
 import {validateTestRecipe,type TestRecipe} from "./session";
 import {checkpointName,emptyTestHistory,historyPath,normalizeTestActor,normalizeTestCommand,validateTestHistory,TEST_HISTORY_LIMIT,TEST_CHECKPOINT_LIMIT,type TestActor,type TestHistory,type TestHistoryNode} from "./history";
 
 export type TestFrame={match:MatchState;clock:number;fingerprint:string;fault?:string;eventsBySeat?:Record<string,PublicGameEvent[]>};
 export type TestRuntimeView={revision:number;history:TestHistory;frame:TestFrame;diagnostics?:TestStepDiagnostics};
-export type TestIntent={type:"command";actor:TestActor;command:GameCommand}|{type:"seek";node:number}|{type:"checkpoint";name:string}|{type:"remove-checkpoint";node:number};
+export type TestIntent={type:"command";actor:TestActor;command:GameCommand}|{type:"seek";node:number}|{type:"checkpoint";name:string}|{type:"remove-checkpoint";node:number}|{type:"intervene";edit:TestIntervention};
 const MAX_CACHE=8;
 function frameFrom(match:MatchState,clock:number,events?:readonly GameEvent[]):TestFrame{
  const fault=testFault(match);
@@ -31,10 +32,11 @@ export class TestTimeline{
  private diagnostics:TestStepDiagnostics|undefined;
  private cache=new Map<number,TestFrame>();
  private readonly definitions:IsolatedDefinitions;
+ private readonly cards:ReadonlyMap<string,GameCard>;
  constructor(recipe:TestRecipe,recovery?:TestHistory,expectedFingerprint?:string,checkpoint?:ReplayTestCheckpoint){
   const validated=validateTestRecipe(recipe);
   const runtime=testDraftRuntime(validated.sessionId,validated.drafts?.cards);
-  this.definitions=runtime.definitions;
+  this.definitions=runtime.definitions;this.cards=runtime.cards;
   this.opening=createTestOpening(validated,checkpoint,runtime);
   if(expectedFingerprint&&expectedFingerprint!==this.opening.fingerprint)throw Error("Saved test opening no longer matches the engine or catalogue.");
   this.history=recovery?validateTestHistory(recovery):emptyTestHistory();
@@ -63,12 +65,27 @@ export class TestTimeline{
   }
   return frameFrom(result.state,clock,result.events);
  }
+ private executeNode(parent:TestFrame,node:TestHistoryNode,depth:number,emit?:EngineTraceSink):TestFrame{
+  if(node.command.type==="TEST_INTERVENTION"){
+   if(!node.intervention)throw Error("Missing test intervention at step "+node.id+".");
+   return this.executeIntervention(parent,node.intervention,emit);
+  }
+  return this.execute(parent,node.actor,node.command,depth,emit);
+ }
+ private executeIntervention(parent:TestFrame,edit:TestIntervention,emit?:EngineTraceSink):TestFrame{
+  const clock=parent.clock+1000;
+  if(!Number.isSafeInteger(clock)||clock>1900000000000)throw Error("Test logical clock exceeds its limit.");
+  emit?.({kind:"command",label:"Administrator intervention",detail:{label:edit.label,edits:edit.edits.length,clock}},"command");
+  const match=applyTestIntervention(parent.match,edit,this.cards);
+  emit?.({kind:"command",label:"Administrator intervention",outcome:"completed",detail:{phase:match.phase,version:match.version}},"command");
+  return frameFrom(match,clock);
+ }
  private reconstruct(id:number):TestFrame{
   const hit=this.cache.get(id);if(hit)return hit;
   const path=historyPath(this.history,id);let parent=this.cache.get(0)!;let start=0;
   for(let i=path.length-1;i>=0;i--){const cached=this.cache.get(path[i].id);if(cached){parent=cached;start=i+1;break;}}
   for(let i=start;i<path.length;i++){
-   const node=path[i],next=this.execute(parent,node.actor,node.command,i+1);
+   const node=path[i],next=this.executeNode(parent,node,i+1);
    this.verify(node,next);
    this.remember(node.id,next);parent=next;
   }
@@ -84,7 +101,7 @@ export class TestTimeline{
    return;
   }
   const parent=this.reconstruct(node.parent),{trace,emit}=recordTestTrace();
-  const next=this.execute(parent,node.actor,node.command,historyPath(this.history,id).length,emit);
+  const next=this.executeNode(parent,node,historyPath(this.history,id).length,emit);
   this.verify(node,next);
   const diff=diffTestState(node.parent,parent,next);
   if(next.fault)trace.boundaries=["command"];
@@ -117,6 +134,18 @@ export class TestTimeline{
   }else if(intent.type==="remove-checkpoint"){
    if(!this.history.checkpoints.some(c=>c.node===intent.node))throw Error("Checkpoint not found.");
    this.history={...this.history,checkpoints:this.history.checkpoints.filter(c=>c.node!==intent.node)};
+  }else if(intent.type==="intervene"){
+   if(this.frame.fault)throw Error("Seek before the engine fault to edit this test.");
+   if(this.history.nodes.length>=TEST_HISTORY_LIMIT)throw Error("Timeline limit reached. Reset the test to continue.");
+   const edit=normalizeTestIntervention(intent.edit);
+   const {trace,emit}=recordTestTrace();
+   const next=this.executeIntervention(this.frame,edit,emit);
+   if(next.fingerprint===this.frame.fingerprint)throw Error("Intervention produced no state change.");
+   const node:TestHistoryNode={id:this.history.nodes.length+1,parent:this.history.cursor,actor:"system",command:{type:"TEST_INTERVENTION"},intervention:edit,
+    fingerprint:next.fingerprint,clock:next.clock,phase:next.match.phase,turn:next.match.turn,...(next.fault?{fault:next.fault}:{})};
+   const history=validateTestHistory({...this.history,schema:2,cursor:node.id,nodes:[...this.history.nodes,node]});
+   const diff=diffTestState(node.parent,this.frame,next);
+   this.history=history;this.frame=next;this.diagnostics={trace,diff};this.remember(node.id,next);
   }else if(intent.type==="command"){
    if(this.frame.fault)throw Error("Engine suspended. Seek to an earlier step or reset.");
    if(this.history.nodes.length>=TEST_HISTORY_LIMIT)throw Error("Timeline limit reached. Reset the test to continue.");

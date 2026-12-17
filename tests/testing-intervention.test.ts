@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createTestRecipe,writeTestSession,readTestSession} from "../lib/testing/session";
+import {TestTimeline} from "../lib/testing/timeline";
+import {normalizeTestIntervention} from "../lib/testing/intervention";
+import {validateTestHistory,emptyTestHistory,historyChildren} from "../lib/testing/history";
+import {CARDS} from "../lib/data";
+import {temporaryAmount} from "../lib/rules/temporary";
+
+const recipe=createTestRecipe("24681357-1234-4234-8234-246813572468","paused-edits");
+const timeline=()=>new TestTimeline(recipe);
+const edit=(t:TestTimeline,label:string,edits:ReturnType<typeof normalizeTestIntervention>["edits"])=>t.apply({type:"intervene",edit:{label,edits}},t.view().revision);
+
+test("administrator edits are atomic, replayable and do not replace the original opening",()=>{
+ const t=timeline(),first=t.view(),id=first.frame.match.players[0].hand[0].id;
+ const second=edit(t,"Prepare test resources",[
+  {type:"set",scope:"player",seat:"A",field:"energy",value:12},
+  {type:"move-card",seat:"A",cardId:id,to:{zone:"deck"},index:0},
+  {type:"set",scope:"player",seat:"A",field:"energizedThisTurn",value:true},
+ ]);
+ assert.equal(second.history.nodes.length,1);
+ assert.equal(second.history.nodes[0].command.type,"TEST_INTERVENTION");
+ assert.equal(second.frame.match.players[0].energy,12);
+ assert.equal(second.frame.match.players[0].deckCards[0].id,id);
+ assert.equal(first.frame.match.players[0].hand[0].id,id);
+ assert.equal(first.frame.match.players[0].energy,0);
+ assert.equal(second.frame.match.players[0].deck,second.frame.match.players[0].deckCards.length);
+ const restored=new TestTimeline(recipe,second.history,t.opening.fingerprint);
+ assert.equal(restored.view().frame.fingerprint,second.frame.fingerprint);
+ assert.deepEqual(restored.view().frame.match,second.frame.match);
+ const opening=t.apply({type:"seek",node:0},second.revision);
+ assert.equal(opening.frame.fingerprint,t.opening.fingerprint);
+});
+test("edits branch without deleting earlier commands or checkpoints",()=>{
+ const t=timeline();
+ const first=edit(t,"Energy first",[{type:"set",scope:"player",seat:"A",field:"energy",value:5}]);
+ t.apply({type:"checkpoint",name:"Control"},first.revision);
+ const second=edit(t,"Energy second",[{type:"set",scope:"player",seat:"A",field:"energy",value:10}]);
+ t.apply({type:"seek",node:1},second.revision);
+ const branch=edit(t,"Alternative",[{type:"set",scope:"player",seat:"B",field:"energy",value:9}]);
+ assert.equal(branch.history.nodes.length,3);
+ assert.deepEqual(historyChildren(branch.history,1).map(node=>node.id),[2,3]);
+ assert.equal(branch.history.checkpoints.length,1);
+ assert.equal(branch.frame.match.players[0].energy,5);
+ assert.equal(branch.frame.match.players[1].energy,9);
+ assert.equal(new TestTimeline(recipe,branch.history,t.opening.fingerprint).view().frame.fingerprint,branch.frame.fingerprint);
+});
+test("advanced phase and rule interventions survive replay at transient positions",()=>{
+ const t=timeline(),start=t.view().frame.match;
+ const actor=start.players[0].id,attacker=start.players[1].bakugan[0].id;
+ const result=edit(t,"Damage investigation",[
+  {type:"set",scope:"match",field:"phase",value:"damage"},
+  {type:"set",scope:"match",field:"pendingDamage",value:3},
+  {type:"set",scope:"match",field:"pendingLoser",value:actor},
+  {type:"set",scope:"match",field:"damageOrigin",value:attacker},
+  {type:"adjust",bakuganId:attacker,stat:"FrostStrike",amount:2},
+ ]);
+ assert.equal(result.frame.match.phase,"damage");
+ assert.equal(result.frame.match.pendingDamage,3);
+ assert.equal(temporaryAmount(result.frame.match,attacker,"FrostStrike"),2);
+ const recovered=new TestTimeline(recipe,result.history,t.opening.fingerprint);
+ assert.equal(recovered.view().frame.fingerprint,result.frame.fingerprint);
+});
+test("BakuCore attachment and replacement preserve physical IDs",()=>{
+ const t=timeline(),match=t.view().frame.match,core=match.placements[0],bakugan=match.players[0].bakugan[0];
+ const after=edit(t,"Test attached Core",[
+  {type:"set",scope:"bakugan",seat:"A",slot:0,field:"open",value:true},
+  {type:"attach-core",coreId:core.core.id,bakuganId:bakugan.id},
+ ]);
+ assert.equal(after.frame.match.placements[0].core.id,core.core.id);
+ assert.equal(after.frame.match.placements[0].attachedTo,bakugan.id);
+ assert.deepEqual(after.frame.match.players[0].bakugan[0].heldCoreCells,[core.cell]);
+ assert.notEqual(after.frame.fingerprint,t.opening.fingerprint);
+});
+test("invalid interventions reject without incrementing revision or corrupting state",()=>{
+ const t=timeline(),original=t.view();
+ const fail=(edits:ReturnType<typeof normalizeTestIntervention>["edits"])=>{
+  assert.throws(()=>edit(t,"Invalid",edits));
+  assert.deepEqual(t.view(),original);
+ };
+ fail([{type:"set",scope:"player",seat:"A",field:"energy",value:-1}]);
+ fail([{type:"set",scope:"match",field:"priority",value:"nobody"}]);
+ fail([{type:"set",scope:"bakugan",seat:"A",slot:0,field:"open",value:"true"}]);
+ fail([{type:"set",scope:"match",field:"pendingChoice",value:{id:"malformed"}}]);
+ fail([{type:"move-card",seat:"A",cardId:"missing",to:{zone:"hand"}}]);
+ fail([{type:"set",scope:"match",field:"phase",value:"unrecognized"}]);
+ assert.throws(()=>normalizeTestIntervention({label:"bad",edits:[{type:"set",scope:"match",field:"id",value:"forged"}]}),/not editable/);
+ assert.throws(()=>normalizeTestIntervention({label:"bad",edits:[{type:"set",scope:"match",field:"rules",value:{}}]}),/not editable/);
+});
+test("history schema one restores; schema two enforces explicit intervention records",()=>{
+ const legacy={schema:1 as const,cursor:0,nodes:[],checkpoints:[]};
+ assert.deepEqual(validateTestHistory(legacy),legacy);
+ assert.equal(emptyTestHistory().schema,2);
+ const t=timeline();const v=edit(t,"History",[{type:"set",scope:"player",seat:"A",field:"energy",value:4}]);
+ assert.equal(v.history.schema,2);
+ assert.throws(()=>validateTestHistory({...v.history,schema:1}),/schema 2/);
+ assert.throws(()=>validateTestHistory({...v.history,nodes:[{...v.history.nodes[0],actor:"test-a"}]}),/system/);
+});
+test("session recovery and generated regression fixtures include intervention history",()=>{
+ const t=timeline();const v=edit(t,"Energy",[{type:"set",scope:"player",seat:"B",field:"energy",value:13}]);
+ const m=new Map<string,string>(),storage={getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v);},removeItem:(k:string)=>{m.delete(k);}};
+ assert.ok(writeTestSession(storage,"test-admin",{recipe,fingerprint:t.opening.fingerprint,history:v.history}));
+ const record=readTestSession(storage,"test-admin");
+ assert.equal(record.kind,"ready");
+ if(record.kind==="ready"){
+  const restored=new TestTimeline(record.record.recipe,record.record.history,record.record.fingerprint);
+  assert.equal(restored.view().frame.match.players[1].energy,13);
+ }
+});
+test("a replacement printing uses the original instance ID",()=>{
+ const t=timeline(),match=t.view().frame.match,original=match.players[0].hand[0];
+ const candidate=CARDS.find(c=>c.type==="Action"&&c.catalogId!==original.catalogId);
+ assert.ok(candidate);
+ const view=edit(t,"Alternate printing",[{type:"replace-card",seat:"A",cardId:original.id,catalogId:candidate.catalogId}]);
+ const replacement=view.frame.match.players[0].hand[0];
+ assert.equal(replacement.id,original.id);assert.equal(replacement.catalogId,candidate.catalogId);
+});
