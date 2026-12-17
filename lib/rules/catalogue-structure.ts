@@ -78,8 +78,16 @@ function chooseOneBranches(text: string): BattleMasteryBranch[] | null {
 }
 
 function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
-  // Keep a comparative payoff attached to the reveal that supplies both costs.
   const normalized = source.replace(
+    // Whole-hand replacement must finish shuffling before "that many" is read.
+    // The coordinated "and draw" printing has the same order as "then draw".
+    /(shuffle your (?:entire )?hand into your deck)\s+and\s+(draw that many cards?)/gi,
+    "$1, then $2",
+  ).replace(
+    /(\[(?:B|Damage(?: Rating)?)\])\s*\n\s*(?=Shuffle your (?:entire )?hand into your deck)/gi,
+    "$1. ",
+  ).replace(
+    // Keep a comparative payoff attached to the reveal that supplies both costs.
     /(each (?:Bakugan|player) reveals the top card of\s+their deck)\.\s*(?=If yours costs more,)/i,
     "$1; ",
   ).replace(

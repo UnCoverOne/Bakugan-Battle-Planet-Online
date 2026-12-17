@@ -3526,10 +3526,10 @@ case "swap-bakucore": {
           owner.hand.push({ ...card, revealedToOpponentsUntil: undefined });
         }
       } else if (action.verb === "shuffle" && action.object === "card") {
-        const ids = choices.handCardIds ?? choices.discardCardIds ?? [];
-        const fromHand = /from your hand into your deck/i.test(text);
+        const fromHand = action.sourceZone === "hand";
+        const ids = (fromHand ? choices.handCardIds : choices.discardCardIds) ?? [];
         const source = fromHand ? player.hand : player.discard;
-        const moved = source.filter((candidate) => ids.includes(candidate.id)).slice(0, actionAmount);
+        const moved = action.all ? [...source] : source.filter((candidate) => ids.includes(candidate.id)).slice(0, actionAmount);
         const movedIds = new Set(moved.map((candidate) => candidate.id));
         if (fromHand) player.hand = player.hand.filter((candidate) => !movedIds.has(candidate.id));
         else player.discard = player.discard.filter((candidate) => !movedIds.has(candidate.id));

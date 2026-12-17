@@ -694,7 +694,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     [/destroy .*hero/i, "destroy", "hero"], [/destroy .*evo/i, "destroy", "evo"], [/destroy .*energy/i, "destroy", "energy"], [/destroy .*Baku-Gear/i, "destroy", "baku-gear"],
     [/return (?:one of )?(?:your )?Baku-Gear .*hand/i, "return", "baku-gear"], [/return (?!.*Baku-Gear).*hand/i, "return", "card"], [/retract .*bakugan/i, "retract", "bakugan"], [/attach .*bakucore/i, "attach", "bakucore"], [/attach (?:this|a|an|one) .*Bakugan/i, "attach", "baku-gear"],
     [/remove .*bakucore/i, "remove", "bakucore"], [/(?:return|place) .*bakucore.*field face down/i, "return", "bakucore"],
-    [/shuffle .*?(?:discard|from your hand into your deck)/i, "shuffle", "card"], [/take control and attach .*Baku-Gear/i, "control", "baku-gear"], [/take control .*hero/i, "control", "hero"], [/put this(?: card)? into .*hand/i, "return", "card"],
+    [/shuffle .*?(?:discard|(?:from your hand|your (?:entire )?hand) into your deck)/i, "shuffle", "card"], [/take control and attach .*Baku-Gear/i, "control", "baku-gear"], [/take control .*hero/i, "control", "hero"], [/put this(?: card)? into .*hand/i, "return", "card"],
   ];
   if (/(?:return|put|place)\s+this\s+(?:to|on)\s+the\s+bottom\s+of\s+(?:your|its owner['’]s)\s+deck/i.test(text)) {
     actions.push({
@@ -710,7 +710,10 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     if (!pattern.test(text)) continue;
     if (verb === "shuffle" && /shuffle your discard pile,? then randomly reveal/i.test(text)) continue;
     if (verb === "destroy" && object === "energy" && /destroy all but/i.test(text)) continue;
-    const amount: NumberValue = /any number/i.test(text)
+    const wholeHand = verb === "shuffle" && /shuffle your (?:entire )?hand into your deck/i.test(text);
+    const amount: NumberValue = wholeHand
+      ? { kind: "property", subject: { kind: "player", owner: "controller" }, property: "hand-size" }
+      : /any number/i.test(text)
       ? { kind: "choice-count", choiceId: /from your hand/i.test(text) ? "handCardIds" : "discardCardIds" }
       : /\bthree\b|\btwo\b|\ball\b/i.test(text) ? (/\bthree\b/i.test(text) ? 3 : /\btwo\b/i.test(text) ? 2 : 99) : 1;
     const playerScope = verb === "destroy" && object === "hero" && /destroy all Hero cards? in play/i.test(text)
@@ -724,6 +727,10 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
       object,
       amount,
       ...(playerScope ? { playerScope } : {}),
+      ...(verb === "shuffle" ? {
+        sourceZone: wholeHand || /from your hand into your deck/i.test(text) ? "hand" as const : "discard" as const,
+        ...(wholeHand ? { all: true } : {}),
+      } : {}),
       ...(/(?:return|put|place)\s+this(?:\s+card)?\s+(?:to|into)\s+(?:your|its owner['’]s)\s+hand/i.test(text)
         ? { subject: "self" as const, destination: "owner-hand" as const }
         : {}),
