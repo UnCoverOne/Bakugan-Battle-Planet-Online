@@ -9,9 +9,9 @@ test("one coin lands on the authoritative symbol, with a settled reduced-motion 
   assert.equal(COIN_FACES.heads.symbol, "B-Power");
   assert.equal(COIN_FACES.tails.symbol, "Damage");
   assert.equal(coinFlipPose("heads", 0).revealed, false);
-  assert.equal(coinFlipPose("heads", 1449).revealed, false);
-  assert.match(coinFlipPose("heads", COIN_FLIP_ANIMATION_MS).transform, /rotateY\(1440deg\)/);
-  assert.match(coinFlipPose("tails", COIN_FLIP_ANIMATION_MS).transform, /rotateY\(1620deg\)/);
+  assert.equal(coinFlipPose("heads", 2599).revealed, false);
+  assert.match(coinFlipPose("heads", COIN_FLIP_ANIMATION_MS).transform, /rotateX\(1800deg\)/);
+  assert.match(coinFlipPose("tails", COIN_FLIP_ANIMATION_MS).transform, /rotateX\(1980deg\)/);
   assert.deepEqual(coinFlipPose("tails", 0, true), coinFlipPose("tails", COIN_FLIP_ANIMATION_MS));
   assert.equal(coinFlipPose("heads", Number.NaN).revealed, true);
 });
@@ -21,7 +21,7 @@ test("live reconnect seeds elapsed time without replaying an already settled tos
   assert.equal(liveCoinElapsed(flip, 900), 0);
   assert.equal(liveCoinElapsed(flip, 1900), 900);
   assert.equal(liveCoinElapsed(flip, 9000), 2500);
-  assert.equal(coinFlipPose(flip.result, liveCoinElapsed(flip, 9000)).revealed, true);
+  assert.equal(coinFlipPose(flip.result, liveCoinElapsed(flip, 9000), false, coinFlipDuration(flip)).revealed, true);
 });
 test("opening assignments are text-only, seat-stable and include both names", () => {
   const assignments = openingCoinAssignments({heads:"a", tails:"b"}, [{id:"b",name:"Beta"},{id:"a",name:"Alpha"}]);
@@ -56,8 +56,8 @@ test("coin toss and hold use logical elapsed time across replay pause and rate c
   scheduler.advance(2000);
   assert.equal(scheduler.frames()[0].progress,700/2200);
   scheduler.setPaused(false,2000); scheduler.setRate(2,2000);
-  scheduler.advance(2375);
-  assert.equal(coinFlipPose("tails",scheduler.frames()[0].progress*2200).revealed,true);
+  scheduler.advance(2500);
+  assert.equal(coinFlipPose("tails",scheduler.frames()[0].progress*2200, false, 2200).revealed,true);
   assert.equal(settled,0);
   scheduler.advance(2750); scheduler.cancelAll();
   assert.equal(settled,1);
@@ -80,4 +80,13 @@ test("visual focus is scoped and pointer-through; replay never submits live ackn
   assert.match(coin,/if \(mode !== "live" \|\| !onComplete\) return/);
   assert.match(replay,/<CoinFlipLayer[^>]*mode="replay"/);
   assert.match(theatre,/onBlockingChange=\{handlePresentationBlocking\}/);
+});
+
+test("silver coin holds, lifts in place, and settles deterministically", () => {
+  assert.deepEqual(coinFlipPose("heads", 0), coinFlipPose("tails", 800));
+  assert.equal(coinFlipPose("heads", 1550).scale, 1.6);
+  assert.equal(coinFlipPose("tails", 2300).rotation, 1980);
+  assert.equal(coinFlipPose("heads", 2600).scale, 1);
+  assert.equal(coinFlipPose("heads", 2600).revealed, true);
+  assert.doesNotMatch(coinFlipPose("heads", 1550).transform, /translate/);
 });

@@ -1,0 +1,58 @@
+.root {
+  --diameter: clamp(3rem, 19vmin, 8rem);
+  --depth: calc(var(--diameter) * .06);
+  --radius: calc(var(--diameter) * .499);
+  position: relative;
+  width: var(--diameter);
+  aspect-ratio: 1;
+}
+.shadow {
+  position: absolute;
+  inset: 3%;
+  border-radius: 50%;
+  background: #000;
+  opacity: calc(.42 - (var(--coin-scale) - 1) * .35);
+  filter: blur(calc(2px + (var(--coin-scale) - 1) * 12px));
+  transform: scale(calc(1 + (var(--coin-scale) - 1) * .5));
+}
+.lift, .body { position: absolute; inset: 0; transform-style: preserve-3d; }
+.lift { transform: scale(var(--coin-scale)); }
+.body { transform: rotateX(var(--coin-angle)); }
+.root[data-settled="false"] .lift, .root[data-settled="false"] .body { will-change: transform; }
+.face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  backface-visibility: hidden;
+  transform: translateZ(calc(var(--depth) / 2));
+  background: conic-gradient(from 25deg, #e9ebed, #777d84, #d9dde0, #f8f9fa, #858b92, #d5d9dd, #e9ebed);
+  box-shadow: inset 0 0 0 1px #e4e6e8, inset 0 0 0 3px #8d9298;
+}
+.face[data-side="tails"] { transform: rotateX(180deg) translateZ(calc(var(--depth) / 2)); }
+.field {
+  width: 88%; aspect-ratio: 1; border-radius: 50%;
+  display: grid; place-items: center;
+  background: linear-gradient(135deg, #d8dce0, #a5abb1 48%, #cbd0d5 80%);
+  box-shadow: inset 1px 2px 3px #626971, inset -1px -1px 2px #f4f5f6;
+}
+.relief {
+  width: 68%; aspect-ratio: 1;
+  filter: drop-shadow(1px 2px 1px #555c63) drop-shadow(-1px -1px 0 #f7f8fa);
+}
+.symbol {
+  width: 100%; height: 100%;
+  mask: var(--symbol) center / contain no-repeat;
+  background: linear-gradient(135deg, #f6f7f8, #a4aab0 48%, #e9ecef 75%, #b4bac0);
+  filter: brightness(calc(.88 + var(--coin-light) * .18));
+}
+.edge {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: calc(var(--diameter) * .066);
+  height: var(--depth);
+  background: linear-gradient(90deg, #777d83, #d9dde0 35%, #a1a7ad 65%, #656b72);
+  transform: translate(-50%, -50%) rotateZ(var(--edge-angle)) translateY(calc(-1 * var(--radius))) rotateX(90deg);
+  backface-visibility: hidden;
+}

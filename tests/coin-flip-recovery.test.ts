@@ -136,10 +136,10 @@ test("managed opening waits for gameplay readiness, expires old acknowledgements
   const started=ack(stale,"alpha",base+13_100);
   assert.equal(started.openingGameplayReady,undefined);
   assert.equal(started.startingPlayerCoinFlip?.createdAt,base+13_850);
-  assert.equal(started.startingPlayerCoinFlip?.resolveAt,base+16_350);
+  assert.equal(started.startingPlayerCoinFlip?.resolveAt,base+17_350);
   assert.throws(()=>ack(started,"beta",base+14_000),/not waiting/);
-  assert.equal(resolveExpiredDeadline(started,base+16_349),started);
-  assert.equal(resolveExpiredDeadline(started,base+16_350).phase,"placement");
+  assert.equal(resolveExpiredDeadline(started,base+17_349),started);
+  assert.equal(resolveExpiredDeadline(started,base+17_350).phase,"placement");
   const next=startNextSeriesGame(concedeMatch(started,"beta"));
   assert.equal(next.gameNumber,2);
   assert.deepEqual(next.openingGameplayReady,{});

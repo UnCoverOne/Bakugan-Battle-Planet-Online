@@ -1,3 +1,4 @@
+import {COIN_PRESENTATION_MS} from "./coinTiming";
 import {recordTemporaryCardStatModifier} from "./rules/temporary-modifiers";
 import {cloneMatch} from "./engine/match-snapshot";
 export {cloneMatch,normalizeMatchState} from "./engine/match-snapshot";
@@ -717,7 +718,7 @@ function startOpeningCoinFlip(state: MatchState, result: CoinFlipResult, leadMs 
   const [heads, tails] = state.players;
   const sides = { heads: heads.id, tails: tails.id };
   const createdAt = Date.now() + leadMs;
-  const resolveAt = createdAt + 2_500;
+  const resolveAt = createdAt + COIN_PRESENTATION_MS;
   delete state.openingGameplayReady;
   const firstPlacer = sides[result];
 
@@ -2913,7 +2914,7 @@ const executeRuleAction = (
         sourceName: card.displayName || card.name,
         result,
         createdAt: now,
-        resolveAt: now + 2_200,
+        resolveAt: now + COIN_PRESENTATION_MS,
         resumePriority: state.priority,
         resumeDeadline: state.deadline,
         resumeStepLabel: state.stepLabel,

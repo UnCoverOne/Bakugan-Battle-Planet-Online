@@ -10,7 +10,7 @@ import {FOCUS_FADE_OUT_MS} from "../../gameplayFocusState";
 import {DAMAGE_PRESENTATION_TIMING as DAMAGE} from "../../damagePresentationState";
 import {PROGRESSION_TIMING as PROGRESSION,PROGRESSION_RESOURCES,announcementPlan} from "../../progressionPresentationState";
 import {TIE_BREAK_MOTION as TIE} from "../../tieBreakPresentationState";
-import {COIN_FLIP_ANIMATION_MS} from "../../coinFlipPresentationState";
+import {coinTimeline} from "../../../../lib/coinTiming";
 import type {SoundName,TimedCue} from "../../../application/audio/soundLibrary";
 import {cardMovementSound,coreMovementSound} from "./soundCues";
 import type {PresentationEvent,PresentationEventKind} from "../events/presentationEvents";
@@ -94,7 +94,7 @@ export const coinDefinition:PresentationDefinition<"coin-flip">={
   event:"coin-flip",
   plan:(event,{reduced,elapsed=0})=>{
     const duration=event.payload.duration-elapsed;
-    return duration>0?{id:event.id,resource:"gameplay:coin-flip",policy:"replace",duration,essential:true,blocking:true,focus:"standard",focusReleaseBeforeEnd:reduced?0:FOCUS_FADE_OUT_MS,cues:remainingCues(reduced?cue("coin-land"): [...cue("coin-toss"),...cue("coin-land",Math.min(COIN_FLIP_ANIMATION_MS,Math.max(0,event.payload.duration-80)))],elapsed,duration,180)}:null;
+    return duration>0?{id:event.id,resource:"gameplay:coin-flip",policy:"replace",duration,essential:true,blocking:true,focus:"standard",focusReleaseBeforeEnd:reduced?0:FOCUS_FADE_OUT_MS,cues:remainingCues(reduced?cue("coin-land"): [...cue("coin-toss",coinTimeline(event.payload.duration).intro),...cue("coin-land",coinTimeline(event.payload.duration).impact)],elapsed,duration,180)}:null;
   },
 };
 export function tieBreakTimeline(outcome:"waiting"|"equal"|"resolved",arrival:number,announce:boolean,animate:boolean,remaining:number,adjacent:boolean){

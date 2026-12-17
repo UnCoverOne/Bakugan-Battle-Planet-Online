@@ -9,7 +9,9 @@ import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {usePresentationTransition} from "./animation/events/PresentationEventsProvider";
 import type {PresentationEvent} from "./animation/events/presentationEvents";
 import {coinDefinition,dispatchPresentation} from "./animation/definitions/presentationDefinitions";
-import {COIN_FACES, COIN_FLIP_ANIMATION_MS, coinFlipPose, liveCoinElapsed, openingCoinAssignments} from "./coinFlipPresentationState";
+import {COIN_FACES, coinFlipPose, liveCoinElapsed, openingCoinAssignments} from "./coinFlipPresentationState";
+import {coinTimeline} from "../../lib/coinTiming";
+import {SilverCoin} from "./SilverCoin";
 import styles from "./CoinFlipLayer.module.css";
 
 const COIN_FLIP_COMPLETION_RETRY_MS = 900;
@@ -37,7 +39,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
   const replayAllowed=useRef(animateReplay);replayAllowed.current=animateReplay;
   const cancelMotion=useRef<(()=>void)|null>(null);
   const coin = useRef<HTMLDivElement>(null);
-  const [revealed, setRevealed] = useState(() => !flip || (reducedMotion && (mode!=="live"||Date.now()>=flip.createdAt)) || initialElapsed >= COIN_FLIP_ANIMATION_MS);
+  const [revealed, setRevealed] = useState(() => !flip || (reducedMotion && (mode!=="live"||Date.now()>=flip.createdAt)) || initialElapsed >= coinTimeline(total).reveal);
   const [completionError, setCompletionError] = useState(false);
   const result = flip ? COIN_FACES[flip.result] : undefined;
   const flipResult = flip?.result;
@@ -50,8 +52,12 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
     let disposed = false;
     const paint = (time: number, settle = false) => {
       elapsed.current = time;
-      const pose = coinFlipPose(flipResult, time, reducedMotion || settle);
-      if (coin.current) coin.current.style.transform = pose.transform;
+      const pose = coinFlipPose(flipResult, time, reducedMotion || settle, total);
+      if (coin.current) {
+        coin.current.style.setProperty("--coin-scale", String(pose.scale));
+        coin.current.style.setProperty("--coin-angle", `${pose.rotation}deg`);
+        coin.current.style.setProperty("--coin-light", String(pose.light));
+      }
       if (pose.revealed) setRevealed(true);
     };
     let cancel:(()=>void)|undefined;
@@ -112,15 +118,7 @@ function CoinFlipPresentation({flip, resolveAt, title, assignments, outcome, onC
         </div>}
         {flip && (
           <div className={styles.stage} aria-hidden="true">
-            <div ref={coin} className={styles.coin} data-result={flip.result} data-settled={settled}
-              style={{transform: coinFlipPose(flip.result, initialElapsed, settled).transform}}>
-              {Object.entries(COIN_FACES).map(([side, face]) => (
-                <div className={styles.face} data-side={side} key={side}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- Original catalogue symbol. */}
-                  <img src={face.asset} alt="" draggable={false} />
-                </div>
-              ))}
-            </div>
+            <SilverCoin coinRef={coin} pose={coinFlipPose(flip.result, initialElapsed, settled, total)} settled={settled} />
           </div>
         )}
         <div className={styles.result} role="status" aria-atomic="true">
