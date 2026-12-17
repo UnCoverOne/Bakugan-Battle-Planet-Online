@@ -320,7 +320,7 @@ function DiscardStackFace({card,index}:{card:GameCard;index:number}){
     image.addEventListener("load",loaded);if(image.complete)loaded();
     return()=>{active=false;image.removeEventListener("load",loaded);};
   },[card.art]);
-  return <span ref={wrapper} className={styles.discardFace} style={{zIndex:20-index,visibility:ready?"visible":"hidden"}}>
+  return <span ref={wrapper} className={styles.discardFace} style={{zIndex:20-index,visibility:ready?undefined:"hidden"}}>
     <span className={styles.discardSlot} data-card-id={card.id}>
       <ResponsiveCardImage eager={index===0} className={styles.stackArtwork}
         src={card.art} cardType={card.type} alt={index===0?card.displayName||card.name:""}
