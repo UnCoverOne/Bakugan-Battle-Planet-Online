@@ -153,6 +153,17 @@ test("placement movement resources coexist with other physical and progression a
   assert.deepEqual(scheduler.frames().map(f=>f.id),["card","other","placed","camera"]);
 });
 
+test("loaded Discard pile faces inherit parent visibility during core placement",()=>{
+  const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
+  const board=read("GameScreen.tsx"),css=read("GameScreen.module.css");
+  // An explicit 'visible' on a child overrides an ancestor's visibility:hidden.
+  // Loaded artwork must therefore inherit the zone-group visibility instead.
+  assert.match(board,/visibility:ready\?undefined:"hidden"/);
+  assert.doesNotMatch(board,/visibility:ready\?"visible":"hidden"/);
+  assert.match(board,/data-zone-group="play-area-cards"/);
+  assert.match(css,/\[data-core-placement-mode\][^\n]*\[data-zone-group="play-area-cards"\][^\n]*visibility:hidden/);
+});
+
 test("one board owns placement interactions and obsolete full-screen files are retired",()=>{
   const read=(name:string)=>readFileSync(new URL("../components/gameplay/"+name,import.meta.url),"utf8");
   for(const path of ["CorePlacementLayer.tsx","CorePlacementLayer.module.css","CoreReturnPlacementLayer.tsx","CorePlacementMatrix.tsx","MatrixPlacementCell.tsx"]){
