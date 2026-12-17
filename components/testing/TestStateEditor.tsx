@@ -21,7 +21,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
  const [seat,setSeat]=useState<Seat>("A"),[slot,setSlot]=useState(0);
  const [pending,setPending]=useState<TestEdit[]>([]);
  const [name,setName]=useState("Administrator adjustment");
- const [zone,setZone]=useState<ScenarioZone>("hand"),[cardId,setCardId]=useState("");
+ const [zone,setZone]=useState<ScenarioZone|"evo"|"gear">("hand"),[cardId,setCardId]=useState("");
  const [destination,setDestination]=useState<ScenarioZone|"evo"|"gear">("hand"),[destinationIndex,setDestinationIndex]=useState("");
  const [search,setSearch]=useState(""),[replacement,setReplacement]=useState("");
  const [coreId,setCoreId]=useState(match.placements[0]?.core.id??"");
@@ -36,7 +36,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
  const [modifierInputs,setModifierInputs]=useState<Record<string,string>>({});
  const p=match.players[seat==="A"?0:1],bakugan=p.bakugan[slot];
  const owned=zones(match,seat);
- const cards=owned[zone];
+ const cards=zone==="evo"?bakugan.evoStack:zone==="gear"?bakugan.bakuGear??[]:owned[zone];
  const catalog=useMemo(()=>CARDS.filter(c=>c.type!=="Character"&&(!search.trim()||[c.displayName,c.name,c.catalogId,c.type].join(" ").toLowerCase().includes(search.toLowerCase()))).slice(0,80),[search]);
  const selected=cards.find(card=>card.id===cardId)??cards[0];
  const selectedCore=match.placements.find(c=>c.core.id===coreId)??match.placements[0];
@@ -61,7 +61,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
  };
  const stageSet=(scope:"match"|"player"|"bakugan"|"rules",field:string,value:unknown)=>stage({type:"set",scope,field,value,...(scope==="player"||scope==="bakugan"?{seat}:{}),...(scope==="bakugan"?{slot}:{})});
  useEffect(()=>{setJson(JSON.stringify(currentField(fields.includes(field as never)?field:fields[0]),null,2)??"null");},[scope,field,seat,slot,match]); // eslint-disable-line react-hooks/exhaustive-deps
- useEffect(()=>{setCardId("");setReplacement("");setSearch("");},[seat,zone]);
+ useEffect(()=>{setCardId("");setReplacement("");setSearch("");},[seat,zone,slot]);
  useEffect(()=>{setCell(selectedCore?.cell??"");setCoreReplacement("");setHolder(selectedCore?.attachedTo??"");},[coreId,match]); // eslint-disable-line react-hooks/exhaustive-deps
  const apply=async()=>{
   if(!pending.length||busy)return;
@@ -102,9 +102,14 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
     <p className={styles.muted}>Deck order and energy-card orientation are editable under Cards and Advanced.</p>
    </>}
    {section==="Cards"&&<>
-    <div className={styles.seats}>{ZONES.map(z=><button type="button" key={z} aria-pressed={zone===z} onClick={()=>setZone(z)}>{ZONE_LABELS[z]} ({owned[z].length})</button>)}</div>
+    <div className={styles.seats} style={{flexWrap:"wrap"}}>{ZONES.map(z=><button type="button" key={z} aria-pressed={zone===z} onClick={()=>setZone(z)}>{ZONE_LABELS[z]} ({owned[z].length})</button>)}{(["evo","gear"] as const).map(z=><button type="button" key={z} aria-pressed={zone===z} onClick={()=>setZone(z)}>{z==="evo"?"Evolutions":"Baku-Gear"} ({z==="evo"?bakugan.evoStack.length:bakugan.bakuGear?.length??0})</button>)}</div>
+    {(zone==="evo"||zone==="gear"||destination==="evo"||destination==="gear")&&<label>Attachment Bakugan<select aria-label="Attachment Bakugan" value={slot} onChange={e=>setSlot(Number(e.target.value))}>{p.bakugan.map((b,i)=><option key={b.id} value={i}>{i+1}. {b.name}</option>)}</select></label>}
     <label>Physical card<select aria-label="Physical card" value={selected?.id??""} onChange={e=>setCardId(e.target.value)}>{cards.map((c,i)=><option key={c.id} value={c.id}>{i+1}. {c.displayName} · {c.id}</option>)}</select></label>
     {selected&&<>
+     {zone==="energy"&&<label className={styles.row}>Uncharged Energy card<input aria-label="Uncharged Energy card" type="checkbox" checked={stagedValue("player","unchargedEnergyIds",p.unchargedEnergyIds??[]).includes(selected.id)} onChange={e=>{
+       const old=stagedValue("player","unchargedEnergyIds",p.unchargedEnergyIds??[]);
+       stageSet("player","unchargedEnergyIds",e.target.checked?[...new Set([...old,selected.id])]:old.filter(id=>id!==selected.id));
+      }}/></label>}
      <label>Destination<select aria-label="Card destination" value={destination} onChange={e=>setDestination(e.target.value as ScenarioZone|"evo"|"gear")}>{ZONES.map(z=><option key={z} value={z}>{ZONE_LABELS[z]}</option>)}<option value="evo">Evolution (selected Bakugan)</option><option value="gear">Baku-Gear (selected Bakugan)</option></select></label>
      <label>Insert at index (0 = top/front)<input type="number" min={0} max={100} placeholder="End of zone" value={destinationIndex} onChange={e=>setDestinationIndex(e.target.value)}/></label>
      <button type="button" className="bb-button" onClick={()=>stage({type:"move-card",seat,cardId:selected.id,to:destination==="evo"||destination==="gear"?{zone:destination,slot}:{zone:destination},...(destinationIndex.trim()?{index:Number(destinationIndex)}:{})})}>Stage move / reorder</button>

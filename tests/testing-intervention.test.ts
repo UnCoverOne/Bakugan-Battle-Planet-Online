@@ -107,6 +107,38 @@ test("session recovery and generated regression fixtures include intervention hi
   assert.equal(restored.view().frame.match.players[1].energy,13);
  }
 });
+test("Energy orientation follows physical cards and clears on zone exit",()=>{
+ const t=timeline(),source=t.view().frame.match.players[0].hand[0];
+ const intoEnergy=edit(t,"Energize exact card",[
+  {type:"move-card",seat:"A",cardId:source.id,to:{zone:"energy"}},
+  {type:"set",scope:"player",seat:"A",field:"unchargedEnergyIds",value:[source.id]},
+ ]);
+ assert.equal(intoEnergy.frame.match.players[0].energyZone[0].id,source.id);
+ assert.deepEqual(intoEnergy.frame.match.players[0].unchargedEnergyIds,[source.id]);
+ const intoHand=edit(t,"Return card to hand",[
+  {type:"move-card",seat:"A",cardId:source.id,to:{zone:"hand"},index:0},
+ ]);
+ assert.equal(intoHand.frame.match.players[0].hand[0].id,source.id);
+ assert.deepEqual(intoHand.frame.match.players[0].unchargedEnergyIds,[]);
+ assert.equal(new TestTimeline(recipe,intoHand.history,t.opening.fingerprint).view().frame.fingerprint,intoHand.frame.fingerprint);
+});
+test("Baku-Gear attachments can be moved to and from an existing Bakugan",()=>{
+ const t=timeline(),source=t.view().frame.match.players[0].hand[0];
+ const gear=CARDS.find(c=>c.type==="Baku-Gear");
+ assert.ok(gear);
+ const attached=edit(t,"Equip Gear",[
+  {type:"replace-card",seat:"A",cardId:source.id,catalogId:gear.catalogId},
+  {type:"move-card",seat:"A",cardId:source.id,to:{zone:"gear",slot:0}},
+ ]);
+ assert.equal(attached.frame.match.players[0].bakugan[0].bakuGear?.[0]?.id,source.id);
+ const returned=edit(t,"Unequip Gear",[
+  {type:"move-card",seat:"A",cardId:source.id,to:{zone:"discard"}},
+ ]);
+ assert.equal(returned.frame.match.players[0].bakugan[0].bakuGear?.length,0);
+ assert.equal(returned.frame.match.players[0].discard.at(-1)?.id,source.id);
+ assert.equal(new TestTimeline(recipe,returned.history,t.opening.fingerprint).view().frame.fingerprint,returned.frame.fingerprint);
+});
+
 test("a replacement printing uses the original instance ID",()=>{
  const t=timeline(),match=t.view().frame.match,original=match.players[0].hand[0];
  const candidate=CARDS.find(c=>c.type==="Action"&&c.catalogId!==original.catalogId);
