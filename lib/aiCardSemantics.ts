@@ -68,7 +68,7 @@ export function aiConditionActive(
 
 export function isTemporaryCombatAction(action: RuleAction) {
   if (action.kind === "set-stat" || action.kind === "set-rule") return true;
-  return (action.kind === "modify-stat" || action.kind === "grant-keyword" || action.kind === "ignore-armor-rating")
+  return (action.kind === "modify-stat" || action.kind === "modify-attack-damage" || action.kind === "grant-keyword" || action.kind === "ignore-armor-rating")
     && action.duration !== "while-source-active"
     && action.duration !== "next-card";
 }
@@ -175,6 +175,7 @@ export function activeCardActionEntries(
 export function estimateRuleActionValue(action: RuleAction, match: MatchState, controllerId?: string, card?: GameCard, choices: CardChoices = {}, observerId = controllerId): number {
   const numeric = (value: NumberValue) => forecastNumberValue(match, value, controllerId, card, choices, observerId);
   switch (action.kind) {
+    case "modify-attack-damage": return numeric(action.amount) * 0.9;
     case "modify-stat":
       return numeric(action.amount) * (
         action.stat === "power" ? 0.012 : action.stat === "damage" ? 0.9 : 0.65
@@ -235,6 +236,7 @@ function temporaryActionPotential(action: RuleAction, numeric: (value: NumberVal
     );
   }
   if (!isTemporaryCombatAction(action)) return 0;
+  if (action.kind === "modify-attack-damage") return Math.abs(numeric(action.amount)) * 0.9;
   if (action.kind === "modify-stat") {
     return Math.abs(numeric(action.amount)) * (
       action.stat === "power" ? 0.012 : action.stat === "damage" ? 0.9 : 0.65

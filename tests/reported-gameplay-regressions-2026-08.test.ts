@@ -29,7 +29,7 @@ import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { activeUnchargedEnergyIds } from "../lib/rules/costs";
 import { conditionFor } from "../lib/rules/catalogue-primitives";
 import { compileCardEffect } from "../lib/rules/effects";
-import { evaluateBakuganCharacteristics } from "../lib/rules/modifiers";
+import { evaluateBakuganCharacteristics, prospectiveAttackDamage } from "../lib/rules/modifiers";
 import { createRuleObject } from "../lib/rules/objects";
 import { dispatchRulesCommand } from "../lib/rules/runtime";
 import { emitRuleEvent } from "../lib/rules/triggers";
@@ -1219,9 +1219,11 @@ test("Group 9 scaling reads live stats, team factions, Heroes, and the chosen pl
   state.players[0].heroes = [benton, card("bb-199", "second-hero")];
   const bentonBakugan = state.players[0].bakugan[0];
   const baseDamage = bentonBakugan.character.damage ?? bentonBakugan.damage;
-  assert.equal(evaluateBakuganCharacteristics(state, bentonBakugan, state.players[0]).damage, baseDamage + 2);
+  assert.equal(evaluateBakuganCharacteristics(state, bentonBakugan, state.players[0]).damage, baseDamage);
+  assert.equal(prospectiveAttackDamage(state, state.players[0], bentonBakugan), baseDamage + 2);
   state.players[0].heroes.pop();
-  assert.equal(evaluateBakuganCharacteristics(state, bentonBakugan, state.players[0]).damage, baseDamage + 1);
+  assert.equal(evaluateBakuganCharacteristics(state, bentonBakugan, state.players[0]).damage, baseDamage);
+  assert.equal(prospectiveAttackDamage(state, state.players[0], bentonBakugan), baseDamage + 1);
 
   const ritePlayer = makePlayer("rite-player", "Rite Player", STARTER_DECKS[0]);
   const riteOpponent = makePlayer("rite-opponent", "Rite Opponent", STARTER_DECKS[1]);

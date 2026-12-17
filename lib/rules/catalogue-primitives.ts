@@ -22,6 +22,7 @@ export function durationFor(text: string): RulesDuration {
   if (/for the\s+first turn/i.test(text)) return "turn";
   if (/next (?:Action|card|Gear)/i.test(text)) return "next-card";
   if (/this turn|until end of turn|rest of the turn/i.test(text)) return "turn";
+  if (/your (?:Bakugan )?attacks (?:get|have)/i.test(text)) return "while-source-active";
   if (/your (?:\[[^\]]+\](?:\s*(?:&|and|or|,)\s*\[[^\]]+\])*\s+)?Bakugan (?:have|get)|opposing Bakugan|to your (?:\[[^\]]+\](?:\s*(?:&|and|or|,)\s*\[[^\]]+\])*\s+)?Bakugan|to your attacks|your attacks have|\bthis (?:has|gets)\b|while|as long as|Treat all BakuCores/i.test(text)) return "while-source-active";
   return "instant";
 }
@@ -465,10 +466,15 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     });
   }
   for (const match of text.matchAll(/([+-]\d+)\s*\[Damage(?: (?:Rating|Power))?\]/gi)) {
-    actions.push({
+    const amount = numberValueForDynamicAmount(text, Number(match[1]), dynamicSourceForStat(text, match));
+    // Attack bonuses are not Damage Rating. In particular, a Team Attack gets
+    // this amount once, rather than once for every contributing Bakugan.
+    const attackBonus = /^\s+to your (?:Bakugan\s+)?attacks\b/i.test(text.slice(match.index! + match[0].length))
+      || /\byour (?:Bakugan\s+)?attacks (?:get|have)\s*$/i.test(text.slice(0, match.index));
+    actions.push(attackBonus ? { kind: "modify-attack-damage", amount, duration } : {
       kind: "modify-stat",
       stat: "damage",
-      amount: numberValueForDynamicAmount(text, Number(match[1]), dynamicSourceForStat(text, match)),
+      amount,
       duration,
       scope,
       targetChoiceId: ruleCardId(card) === "aa-50" ? "secondaryTargetBakuganId" : undefined,

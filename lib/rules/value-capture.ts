@@ -147,6 +147,7 @@ export function captureRuleActionValues(
   snapshots: Record<string, number>,
 ): Record<string, number> {
   switch (action.kind) {
+    case "modify-attack-damage":
     case "modify-stat":
     case "draw":
     case "energize":

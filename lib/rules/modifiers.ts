@@ -215,7 +215,8 @@ function targetMatches(state: MatchState, modifier: ContinuousModifier, bakugan:
   return ["active-enemy", "all-enemy"].includes(modifier.target);
 }
 
-function printedTarget(sourceText: string, action: Extract<RuleAction, { kind: "modify-stat" | "grant-keyword" }>) {
+function printedTarget(sourceText: string, action: Extract<RuleAction, { kind: "modify-stat" | "modify-attack-damage" | "grant-keyword" }>) {
+  if (action.kind === "modify-attack-damage") return "all-friendly" as const;
   if (action.kind === "modify-stat" && action.scope) {
     return action.scope === "target" ? "chosen-bakugan" as const : action.scope;
   }
@@ -247,7 +248,7 @@ function printedActionModifier(
   sourceText: string,
   intrinsicCharacteristic: boolean,
 ): ContinuousModifier | undefined {
-  if (action.kind !== "modify-stat" && action.kind !== "grant-keyword") return undefined;
+  if (action.kind !== "modify-stat" && action.kind !== "modify-attack-damage" && action.kind !== "grant-keyword") return undefined;
   // Vestroyer's unconditional keywords stay active while its Gear is attached.
   const vestroyerStatic = catalogId === "di-5" && (
     (action.kind === "modify-stat" && action.stat === "frost")
@@ -279,6 +280,7 @@ function printedActionModifier(
     createdTurn: state.turn,
     sourceCategory: "continuous" as const,
   };
+  if (action.kind === "modify-attack-damage") return { ...base, attackDamage: true };
   if (action.kind === "modify-stat") {
     if (action.stat === "frost") return { ...base, keyword: "FrostStrike" };
     return { ...base, stat: action.stat };
@@ -373,7 +375,7 @@ export function evaluateBakuganCharacteristics(
     capturedValues: modifier.valueSnapshots,
   });
   const modifiers = [...coreModifiers, ...gearModifiers, ...activePrintedModifiers(state, owner, bakugan), ...storedModifiers]
-    .filter((modifier) => targetMatches(state, modifier, bakugan, owner) && ruleConditionActive(state, owner, modifier.condition, bakugan))
+    .filter((modifier) => !modifier.attackDamage && targetMatches(state, modifier, bakugan, owner) && ruleConditionActive(state, owner, modifier.condition, bakugan))
     .map((modifier) => ({ ...modifier, amount: liveModifierAmount(modifier) }))
     .sort((left, right) => LAYER_ORDER[left.layer] - LAYER_ORDER[right.layer] || left.id.localeCompare(right.id));
 
@@ -424,6 +426,29 @@ export function evaluateBakuganCharacteristics(
   return result;
 }
 
+/** Attack-level bonuses, evaluated once for the attacking Bakugan, not its teammates. */
+export function activeAttackDamageModifiers(state: MatchState, player: PlayerState, attacking: Bakugan) {
+  const stored = ensureRulesState(state).modifiers.filter((modifier) => (
+    modifier.duration !== "while-source-active" || modifier.source.kind !== "card"
+  ));
+  return [...activePrintedModifiers(state, player, attacking), ...stored]
+    .filter((modifier) => modifier.attackDamage
+      && targetMatches(state, modifier, attacking, player)
+      && ruleConditionActive(state, player, modifier.condition, attacking))
+    .map((modifier) => ({
+      ...modifier,
+      amount: evaluateNumberValue(state, modifier.amount, {
+        controllerId: modifier.controllerId,
+        chosenPlayerId: player.id,
+        choices: { ...(modifier.choices ?? {}), targetBakuganId: attacking.id },
+        sourceBakuganId: modifier.source.kind === "bakugan" ? modifier.source.id : modifier.choices?.sourceBakuganId,
+        sourceCardId: "instanceId" in modifier.source ? modifier.source.instanceId : undefined,
+        moment: "continuous",
+        capturedValues: modifier.valueSnapshots,
+      }),
+    }));
+}
+
 /** Effective damage the active Bakugan is about to attack for, including Team Attack and DoubleStrike. */
 export function prospectiveAttackDamage(state: MatchState, player: PlayerState, attacking: Bakugan) {
   const stats = evaluateBakuganCharacteristics(state, attacking, player);
@@ -432,6 +457,8 @@ export function prospectiveAttackDamage(state: MatchState, player: PlayerState, 
     ? openTeam.reduce((sum, bakugan) => sum + evaluateBakuganCharacteristics(state, bakugan, player).damage, 0)
     : stats.damage;
   if (stats.doubleStrike) damage *= 2;
+  // DoubleStrike doubles damage based on Damage Rating; attack bonuses are separate.
+  damage += activeAttackDamageModifiers(state, player, attacking).reduce((sum, modifier) => sum + modifier.amount, 0);
   return Math.max(0, damage);
 }
 

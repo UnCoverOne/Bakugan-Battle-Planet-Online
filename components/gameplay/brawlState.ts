@@ -1,5 +1,5 @@
 import type { Bakugan, Core, GameCard, MatchState, PendingEffect, PlayerState, RollOutcome } from "../../lib/game";
-import { evaluateBakuganCharacteristics, type AppliedModifier } from "../../lib/rules/modifiers";
+import { activeAttackDamageModifiers, evaluateBakuganCharacteristics, type AppliedModifier } from "../../lib/rules/modifiers";
 import { effectiveBakucoreCells, effectiveBakuganFactions } from "../../lib/rules/derived-characteristics";
 import { ruleDefinitionForCard } from "../../lib/rules/catalogue";
 import type { RulesBackedMatchState } from "../../lib/rules/state";
@@ -130,6 +130,12 @@ export function brawlCombatantView(match:MatchState,player:PlayerState,publicCar
     return c?cardSource(c):{kind:"system",id:m.sourceId,label:"Unattributed effect"};
   };
   if(participating){
+    for (const modifier of activeAttackDamageModifiers(match, player, bakugan)) {
+      const sourceId = "instanceId" in modifier.source ? modifier.source.instanceId : modifier.source.id;
+      const source = cards.get(sourceId);
+      if (modifier.amount) row(source ? cardSource(source) : {kind:"system",id:sourceId,label:"Attack effect"})
+        .contributions.push({kind:"note",id:modifier.id,text:`${modifier.amount > 0 ? "+" : ""}${modifier.amount} [Damage] to attacks`});
+    }
     for(const [kind,modifiers] of [["modifier",evaluated.applied],["prevented",evaluated.prevented]] as const){
       for(const m of modifiers){
         if(!m.amount)continue;

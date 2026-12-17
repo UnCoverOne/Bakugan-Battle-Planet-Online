@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { BAKUGAN, CARDS, CARD_BY_ID, STARTER_DECKS, makePlayer } from "../lib/data";
 import { alternateWinEffectPending, createMatch, emitGameEvent, passPriority, playCard, resolveStructuredEffect, submitCardChoice, totalDamage } from "../lib/game";
+import { prospectiveAttackDamage } from "../lib/rules/modifiers";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import type { RuleObject } from "../lib/rules/model";
 import { createRuleObject } from "../lib/rules/objects";
@@ -214,7 +215,7 @@ test("Dan Kouzo applies a revealed Dragonoid Maximus Evo to Titan Dragonoid", ()
   assert.equal(resolvedPlayer.discard.some((card) => card.id === maximus.id), false);
 });
 
-test("Lia Venegas searches for a Hero when played and grants +10 Damage with five Heroes", () => {
+test("Lia Venegas searches for a Hero when played and adds +10 attack damage with five Heroes", () => {
   const first = makePlayer("first", "First", STARTER_DECKS[0]);
   const second = makePlayer("second", "Second", STARTER_DECKS[1]);
   const state = createMatch("LIA202", "bo1", [first, second]);
@@ -270,5 +271,6 @@ test("Lia Venegas searches for a Hero when played and grants +10 Damage with fiv
   next = passPriority(next, next.priority);
   assert.equal(next.players[0].heroes.some((hero) => hero.id === lia.id), true);
   assert.equal(next.players[0].heroes.length, 5);
-  assert.equal(totalDamage(next, first.id), baseDamage + 10);
+  assert.equal(totalDamage(next, first.id), baseDamage);
+  assert.equal(prospectiveAttackDamage(next, next.players[0], next.players[0].bakugan[0]), baseDamage + 10);
 });

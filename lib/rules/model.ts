@@ -186,6 +186,7 @@ export type SwapBakucoreEffect = {
 };
 
 export type RuleAction =
+  | { kind: "modify-attack-damage"; amount: NumberValue; duration: RulesDuration }
   | { kind: "modify-stat"; stat: "power" | "damage" | "frost"; amount: NumberValue; duration: RulesDuration; scope?: "target" | "all-enemy" | "all-friendly" | "all-bakugan"; targetChoiceId?: keyof CardChoices; condition?: RuleCondition }
   | { kind: "ignore-armor-rating"; duration: RulesDuration }
   | { kind: "grant-keyword"; keyword: "DoubleStrike" | "ShadowStrike" | "FrostStrike" | "Victor" | "Stop"; value?: NumberValue; duration: RulesDuration }
@@ -334,6 +335,8 @@ export type ContinuousModifier = {
   /** Any-of faction restriction for multi-faction printed targets. */
   targetFactions?: Faction[];
   excludedTargetFaction?: Faction;
+  /** Adds to the attack once, independently of Bakugan characteristics. */
+  attackDamage?: boolean;
   stat?: "power" | "damage";
   keyword?: "DoubleStrike" | "ShadowStrike" | "FrostStrike";
   amount: NumberValue;

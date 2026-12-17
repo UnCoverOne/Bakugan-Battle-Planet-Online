@@ -2972,6 +2972,20 @@ const executeRuleAction = (
         effect: action,
       });
       return;
+    case "modify-attack-damage": {
+      // Printed static effects are derived from their live source, never stored.
+      if (action.duration === "while-source-active") return;
+      const rules = ensureRulesState(state);
+      const key = `${pending.id}:attack-damage:${instructionIndex}:${actionIndex}`;
+      let id = key;
+      for (let occurrence = 2; rules.modifiers.some((modifier) => modifier.id === id); occurrence++) id = `${key}:${occurrence}`;
+      rules.modifiers.push({
+        id, source: { kind: "card", instanceId: pending.sourceId ?? card.id, catalogId: card.catalogId as RulesCardId },
+        controllerId, target: "all-friendly", attackDamage: true, amount: resolveNumber(action.amount),
+        layer: "temporary", duration: "turn", createdTurn: state.turn, sourceCategory: "card",
+      });
+      return;
+    }
     case "modify-stat": {
       if (pending.kind === "card" && ["Hero", "Evo"].includes(card.type) && action.duration === "while-source-active") return;
       if (card.name === "Gravity Shift" && (

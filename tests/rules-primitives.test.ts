@@ -440,7 +440,7 @@ test("Group 9 live scaling cards compile typed board-state expressions", () => {
     const actions = ruleDefinitionForCard(CARDS.find((card) => card.catalogId === catalogId)!)
       .abilities.flatMap((ability) => ability.instructions)
       .flatMap((instruction) => instruction.actions)
-      .filter((action) => action.kind === "modify-stat");
+      .filter((action) => action.kind === "modify-stat" || action.kind === "modify-attack-damage");
     return actions[actionIndex]?.amount;
   };
   assert.deepEqual(amountFor("bb-31"), {

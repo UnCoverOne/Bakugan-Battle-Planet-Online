@@ -75,6 +75,7 @@ export function cardProgramIsExecutable(program: RuleProgram) {
 function actionValue(action: TypedRuleAction, match: MatchState, context: ValueEvaluationContext): number {
   const numeric = (value: NumberValue) => evaluateNumberValue(match, value, context);
   switch (action.kind) {
+    case "modify-attack-damage": return numeric(action.amount) * 0.9;
     case "modify-stat": return numeric(action.amount) * (action.stat === "power" ? 0.012 : action.stat === "damage" ? 0.9 : 0.65);
     case "draw": return numeric(action.amount) * 2.4;
     case "discard": return -numeric(action.amount) * 1.4;
