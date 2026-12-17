@@ -33,6 +33,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
  const [field,setField]=useState<string>("pendingDamage");
  const [json,setJson]=useState("0");
  const [message,setMessage]=useState("");
+ const [modifierInputs,setModifierInputs]=useState<Record<string,string>>({});
  const p=match.players[seat==="A"?0:1],bakugan=p.bakugan[slot];
  const owned=zones(match,seat);
  const cards=owned[zone];
@@ -45,7 +46,19 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
   const target=whichScope==="match"?match:whichScope==="rules"?match.rules:whichScope==="player"?p:bakugan;
   return (target as unknown as Record<string,unknown>|undefined)?.[fieldName]??null;
  };
- const stage=(edit:TestEdit)=>{setPending(current=>[...current,edit]);setMessage("");};
+ function stagedValue<T>(scope:"match"|"player"|"bakugan"|"rules",field:string,base:T,targetSeat=seat,targetSlot=slot):T{
+  for(let i=pending.length-1;i>=0;i--){
+   const edit=pending[i];
+   if(edit.type==="set"&&edit.scope===scope&&edit.field===field
+    &&(scope==="match"||scope==="rules"||edit.seat===targetSeat)
+    &&(scope!=="bakugan"||edit.slot===targetSlot))return edit.value as T;
+  }
+  return base;
+ }
+ const stage=(edit:TestEdit)=>{
+  if(pending.length>=32){setMessage("Apply or clear the current 32 edits before staging more.");return;}
+  setPending(current=>[...current,edit]);setMessage("");
+ };
  const stageSet=(scope:"match"|"player"|"bakugan"|"rules",field:string,value:unknown)=>stage({type:"set",scope,field,value,...(scope==="player"||scope==="bakugan"?{seat}:{}),...(scope==="bakugan"?{slot}:{})});
  useEffect(()=>{setJson(JSON.stringify(currentField(fields.includes(field as never)?field:fields[0]),null,2)??"null");},[scope,field,seat,slot,match]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{setCardId("");setReplacement("");setSearch("");},[seat,zone]);
@@ -57,8 +70,15 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
    if(success){setPending([]);setMessage("Intervention applied and recorded as a new timeline branch.");onClose();}
   }catch(cause){setMessage(cause instanceof Error?cause.message:"Intervention rejected.");}
  };
- const number=(field:string,value:number,min:number,max:number,scope:"match"|"player"|"bakugan")=><input aria-label={label(field)} type="number" min={min} max={max} defaultValue={value} key={field+seat+slot+":"+cursor} onBlur={e=>{const n=e.currentTarget.valueAsNumber;if(Number.isSafeInteger(n)&&n>=min&&n<=max&&n!==value)stageSet(scope,field,n);else e.currentTarget.value=String(value);}}/>;
- const bool=(field:string,value:boolean,scope:"player"|"bakugan")=><input aria-label={label(field)} type="checkbox" checked={value} onChange={e=>stageSet(scope,field,e.target.checked)}/>;
+ const number=(field:string,value:number,min:number,max:number,scope:"match"|"player"|"bakugan")=>{
+  const displayed=stagedValue(scope,field,value);
+  return <input aria-label={label(field)} type="number" min={min} max={max} defaultValue={displayed} key={field+seat+slot+":"+cursor+":"+displayed} onBlur={e=>{
+   const n=e.currentTarget.valueAsNumber;
+   if(Number.isSafeInteger(n)&&n>=min&&n<=max&&n!==displayed)stageSet(scope,field,n);
+   else e.currentTarget.value=String(displayed);
+  }}/>;
+ };
+ const bool=(field:string,value:boolean,scope:"player"|"bakugan")=><input aria-label={label(field)} type="checkbox" checked={stagedValue(scope,field,value)} onChange={e=>stageSet(scope,field,e.target.checked)}/>;
  return <aside className={styles.panel} aria-label="Edit current test state">
   <header><h2>Edit current state</h2><button type="button" className={styles.icon} aria-label="Close state editor" onClick={onClose}><LucideIcon name="x"/></button></header>
   <div className={styles.muted}>Paused at step {cursor} · Stage changes, review them, then apply atomically. The current branch and all checkpoints are preserved. Editing never affects Live or Training.</div>
@@ -68,9 +88,9 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
   <div className={styles.body}>
    {section==="Match"&&<>
     <label>Turn {number("turn",match.turn,0,100000,"match")}</label>
-    <label>Phase<select aria-label="Game phase" value={match.phase} onChange={e=>stageSet("match","phase",e.target.value)}>{TEST_PHASES.map(phase=><option key={phase} value={phase}>{label(phase)}</option>)}</select></label>
-    <label>Priority<select aria-label="Priority player" value={match.priority} onChange={e=>stageSet("match","priority",e.target.value)}>{match.players.map((p,i)=><option key={p.id} value={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
-    <label>Starting player<select aria-label="Starting player" value={match.startingPlayer} onChange={e=>stageSet("match","startingPlayer",e.target.value)}>{match.players.map((p,i)=><option key={p.id} value={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
+    <label>Phase<select aria-label="Game phase" value={stagedValue("match","phase",match.phase)} onChange={e=>stageSet("match","phase",e.target.value)}>{TEST_PHASES.map(phase=><option key={phase} value={phase}>{label(phase)}</option>)}</select></label>
+    <label>Priority<select aria-label="Priority player" value={stagedValue("match","priority",match.priority)} onChange={e=>stageSet("match","priority",e.target.value)}>{match.players.map((p,i)=><option key={p.id} value={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
+    <label>Starting player<select aria-label="Starting player" value={stagedValue("match","startingPlayer",match.startingPlayer)} onChange={e=>stageSet("match","startingPlayer",e.target.value)}>{match.players.map((p,i)=><option key={p.id} value={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
     <label>Pending damage {number("pendingDamage",match.pendingDamage,0,100000,"match")}</label>
     <p className={styles.muted}>Complex phases, pending choices, and damage-resolution details are editable under Advanced.</p>
    </>}
@@ -78,7 +98,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
    {section==="Players"&&<>
     <label>Floating Energy {number("energy",p.energy,0,1000,"player")}</label>
     <label className={styles.row}>Energized this turn {bool("energizedThisTurn",p.energizedThisTurn,"player")}</label>
-    <label>Selected Bakugan<select aria-label="Selected Bakugan" value={match.selected[p.id]??""} onChange={e=>stageSet("match","selected",{...match.selected,[p.id]:e.target.value})}><option value="">None</option>{p.bakugan.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+    <label>Selected Bakugan<select aria-label="Selected Bakugan" value={stagedValue("match","selected",match.selected)[p.id]??""} onChange={e=>stageSet("match","selected",{...stagedValue("match","selected",match.selected),[p.id]:e.target.value})}><option value="">None</option>{p.bakugan.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
     <p className={styles.muted}>Deck order and energy-card orientation are editable under Cards and Advanced.</p>
    </>}
    {section==="Cards"&&<>
@@ -102,7 +122,11 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
     <label className={styles.row}>Fused {bool("fused",Boolean(bakugan.fused),"bakugan")}</label>
     <label>Roll accuracy % {number("rollAccuracy",bakugan.rollAccuracy,0,100,"bakugan")}</label>
     <label>Double Core chance % {number("doubleCoreChance",bakugan.doubleCoreChance,0,100,"bakugan")}</label>
-    {(["power","damage","FrostStrike","DoubleStrike","ShadowStrike"] as const).map(stat=><div key={stat} className={styles.row}><label>{label(stat)}</label><input aria-label={stat+" modifier"} type="number" min={-10000} max={10000} defaultValue={0} key={stat+bakugan.id+":"+cursor} id={"test-edit-"+stat} style={{width:86}}/><button className="bb-button" type="button" onClick={()=>{const input=document.getElementById("test-edit-"+stat) as HTMLInputElement|null;const value=input?.valueAsNumber;if(Number.isSafeInteger(value))stage({type:"adjust",bakuganId:bakugan.id,stat,amount:value!});}}>Stage</button></div>)}
+    {(["power","damage","FrostStrike","DoubleStrike","ShadowStrike"] as const).map(stat=><div key={stat} className={styles.row}><label>{label(stat)}</label><input aria-label={stat+" modifier"} type="number" min={-10000} max={10000} value={modifierInputs[stat]??"0"} onChange={e=>setModifierInputs(old=>({...old,[stat]:e.target.value}))} style={{width:86}}/><button className="bb-button" type="button" onClick={()=>{
+     const value=Number(modifierInputs[stat]??"0");
+     if(Number.isSafeInteger(value)&&value>=-10000&&value<=10000)stage({type:"adjust",bakuganId:bakugan.id,stat,amount:value});
+     else setMessage("Enter an integer modifier between -10000 and 10000.");
+    }}>Stage</button></div>)}
     <p className={styles.muted}>Modifiers have an independent Administrator source, leaving ordinary card effects intact.</p>
    </>}
    {section==="BakuCores"&&<>
@@ -130,11 +154,11 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
    <label>Intervention label<input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>
    <strong>Staged edits ({pending.length} / 32)</strong>
    <div style={{maxHeight:125,overflow:"auto"}}>
-    {pending.map((e,i)=><div key={i} className={styles.row} style={{borderBottom:"1px solid var(--bb-border)"}}><small style={{flex:1,overflowWrap:"anywhere"}}>{i+1}. {e.type}{e.type==="set"?" · "+e.scope+"."+e.field:e.type==="adjust"?" · "+e.stat:""}</small><button type="button" className={styles.icon} aria-label={"Remove staged edit "+(i+1)} onClick={()=>setPending(old=>old.filter((_,j)=>j!==i))}><LucideIcon name="x" size={15}/></button></div>)}
+    {pending.map((e,i)=><div key={i} className={styles.row} style={{borderBottom:"1px solid var(--bb-border)"}}><small style={{flex:1,overflowWrap:"anywhere"}}>{i+1}. {e.type}{e.type==="set"?" · "+e.scope+"."+e.field+" = "+JSON.stringify(e.value).slice(0,100):e.type==="adjust"?" · "+e.stat+" = "+e.amount:""}</small><button type="button" className={styles.icon} aria-label={"Remove staged edit "+(i+1)} onClick={()=>setPending(old=>old.filter((_,j)=>j!==i))}><LucideIcon name="x" size={15}/></button></div>)}
     {!pending.length&&<p className={styles.muted}>No edits staged.</p>}
    </div>
    {(message||error)&&<p role="alert" className={styles.error}>{message||error}</p>}
-   <div className={styles.row}><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending([]);setMessage("");}}>Clear</button><button type="button" className="bb-button bb-button--primary" disabled={!pending.length||busy||pending.length>32} onClick={()=>void apply()}>{busy?"Applying…":"Apply "+pending.length+" edits"}</button></div>
+   <div className={styles.row}><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending([]);setMessage("");}}>Clear</button><button type="button" className="bb-button bb-button--primary" disabled={!pending.length||busy||pending.length>32} onClick={()=>void apply()}>{busy?"Applying…":"Apply "+pending.length+(pending.length===1?" edit":" edits")}</button></div>
   </div>
  </aside>;
 }
