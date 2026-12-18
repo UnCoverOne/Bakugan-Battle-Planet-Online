@@ -46,7 +46,8 @@ export function deadlineResolutionMayBeDue(match: MatchState, now = Date.now()) 
   }
   const recovery = coinFlipRecoveryAt(match);
   if (match.pendingCoinFlip && recovery != null && now >= recovery) return true;
-  return !["lobby", "result"].includes(match.phase) && now > match.deadline;
+  return !["lobby", "result"].includes(match.phase)
+    && (!Number.isFinite(match.deadline) || now > match.deadline);
 }
 
 /** Deterministic timeout policy shared by HTTP recovery and Durable Object alarms. */

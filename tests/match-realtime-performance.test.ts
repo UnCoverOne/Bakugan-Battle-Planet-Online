@@ -5,6 +5,7 @@ import {createMatch} from "../lib/game";
 import {makePlayer,STARTER_DECKS} from "../lib/data";
 import {projectMatchForPlayer} from "../lib/engine/projection";
 import {applyCompactMatchPatch,createCompactMatchPatch,parseMatchCommandFrame} from "../lib/match-realtime-protocol";
+import {COIN_FLIP_RECOVERY_GRACE_MS,deadlineResolutionMayBeDue} from "../lib/deadlines";
 
 function sample(){
   return createMatch("LIVE01","bo1",[
@@ -101,4 +102,43 @@ test("internal compact receipts never relax the public security boundary",()=>{
   assert.match(worker,/markInternalCompactMatchReceipt\(headers\)/);
   assert.match(worker,/reconcileCommittedVersion/);
   assert.match(route,/x-bbp-duplicate-version/);
+});
+
+test("deadline fast path respects regular, setup and coin-flip recovery timers",()=>{
+  const state=sample();
+  state.phase="preRoll";
+  state.deadline=10_000;
+  assert.equal(deadlineResolutionMayBeDue(state,10_000),false,"deadline comparison is strict");
+  assert.equal(deadlineResolutionMayBeDue(state,10_001),true);
+  state.deadline=Number.NaN;
+  assert.equal(deadlineResolutionMayBeDue(state,10_001),true,"invalid timers should defer to authoritative reducer");
+  state.deadline=10_000;
+  state.phase="lobby";
+  assert.equal(deadlineResolutionMayBeDue(state,10_001),false);
+  state.phase="startingPlayer";
+  state.openingGameplayReady=false;
+  state.startingPlayerRevealedAt=9_000;
+  assert.equal(deadlineResolutionMayBeDue(state,8_999),false);
+  assert.equal(deadlineResolutionMayBeDue(state,9_000),true);
+  state.openingGameplayReady=true;
+  assert.equal(deadlineResolutionMayBeDue(state,50_000),false);
+  state.openingGameplayReady=false;
+  state.phase="preRoll";
+  state.deadline=50_000;
+  state.pendingCoinFlip={resolveAt:10_000,controllerId:"alice"} as NonNullable<typeof state.pendingCoinFlip>;
+  assert.equal(deadlineResolutionMayBeDue(state,10_000+COIN_FLIP_RECOVERY_GRACE_MS-1),false);
+  assert.equal(deadlineResolutionMayBeDue(state,10_000+COIN_FLIP_RECOVERY_GRACE_MS),true);
+});
+test("latency stages and render proxy preserve authoritative state flow",()=>{
+  const worker=readFileSync("worker/index.ts","utf8");
+  const store=readFileSync("components/gameplay/matchStore.ts","utf8");
+  const eventStore=readFileSync("lib/engine/event-store.ts","utf8");
+  assert.match(worker,/event:"match_realtime_latency"/);
+  assert.match(worker,/queueMs: Math\.round\(queueMs\)/);
+  assert.match(worker,/loadAuthorizedMatchSocketSeat/);
+  assert.match(store,/bbp-match-frame-ready/);
+  assert.match(store,/serverPhases:data\.phases/);
+  assert.match(eventStore,/const nextJson = JSON\.stringify\(options\.next\)/);
+  assert.match(worker,/publishedVersion/);
+  assert.match(worker,/reconcileCommittedVersion/);
 });

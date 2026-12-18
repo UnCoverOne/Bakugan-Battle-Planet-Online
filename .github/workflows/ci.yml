@@ -49,6 +49,9 @@ jobs:
       - name: Match realtime payload benchmark
         if: always()
         run: node --import tsx scripts/benchmark-match-realtime.mts
+      - name: Match persistence serialization benchmark
+        if: always()
+        run: node --import tsx scripts/benchmark-match-persistence.mts
       - name: Social invitation regression tests
         if: always()
         run: npm run test:social
@@ -93,6 +96,8 @@ jobs:
         run: node --import tsx --test tests/match-realtime-performance.test.ts tests/match-seat-query.test.ts tests/match-socket-auth.test.ts
       - name: Realtime payload benchmark
         run: node --import tsx scripts/benchmark-match-realtime.mts
+      - name: Persistence serialization benchmark
+        run: node --import tsx scripts/benchmark-match-persistence.mts
       - name: Realtime TypeScript diagnostics
         run: npx tsc --noEmit --pretty false
       - name: Realtime changed-file lint
