@@ -64,8 +64,10 @@ test("email recovery prevents duplicate sends, verifies a six-digit code and ret
   const send=reset.getByRole("button",{name:"Send Reset Code",exact:true});
   await send.click();
   await expect(reset.getByRole("button",{name:"Close account window"})).toBeDisabled();
-  await expect(send).toBeDisabled();
+  // After completion the submit action changes from Send Reset Code to
+  // Reset Password; the old button must no longer appear.
   await expect(reset.getByLabel("Six-digit email code")).toBeVisible();
+  await expect(reset.getByRole("button",{name:"Send Reset Code",exact:true})).toHaveCount(0);
   expect(requests).toBe(1);
   await expect(reset.getByText(/six-digit code has been emailed/i)).toBeVisible();
   // Keep the malformed input within the native six-character maximum;
