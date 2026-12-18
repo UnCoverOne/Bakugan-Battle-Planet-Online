@@ -554,7 +554,14 @@ export async function sendMatchCommand(action: string, payload: Record<string,un
   const body={action,code:match.code,playerId,expectedVersion,payload,commandId};
   const started=performance.now();
   const identity=`${match.code}:${playerId}:${state.capability??""}:${state.controllerId??""}`;
-  if(transport?.readyState===WebSocket.OPEN&&transportIdentity===identity){
+  const frame=JSON.stringify({type:"command",requestId:commandId,action,expectedVersion,payload} satisfies MatchCommandFrame);
+  const controllerIsCurrent=()=>{
+    const current=readMatchStore();
+    return current.match?.id===match.id && current.playerId===playerId && current.controllerId===state.controllerId && current.capability===state.capability;
+  };
+  // Oversized commands are sent directly through HTTP rather than waiting
+  // for a socket frame that the bounded server protocol correctly rejects.
+  if(frame.length<=16_384&&transport?.readyState===WebSocket.OPEN&&transportIdentity===identity){
     const socket=transport;
     try{
       const data=await new Promise<CommandResult>((resolve,reject)=>{
@@ -563,11 +570,18 @@ export async function sendMatchCommand(action: string, payload: Record<string,un
           reject(new Error("Match acknowledgement timed out."));
         },5_000);
         pendingCommands.set(commandId,{resolve,reject,timer});
-        try{socket.send(JSON.stringify({type:"command",requestId:commandId,action,expectedVersion,payload} satisfies MatchCommandFrame));}
+        try{socket.send(frame);}
         catch(error){pendingCommands.delete(commandId);window.clearTimeout(timer);reject(error instanceof Error?error:new Error("Socket unavailable."));}
       });
+      if(!controllerIsCurrent())throw Object.assign(new Error("Match session changed."),{serverRejected:true});
       if(data.state)publishMatch(data.state,true,data.events);
-      if(data.status>=400)throw Object.assign(new Error(data.error??"Match command rejected."),{serverRejected:true});
+      if(data.status>=400){
+        const error=new Error(data.error??"Match command rejected.");
+        // A 5xx acknowledgement can follow a persisted command whose socket
+        // delivery failed. Reconcile over HTTP using the SAME command ID.
+        if(data.status<500)throw Object.assign(error,{serverRejected:true});
+        throw error;
+      }
       if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"websocket",elapsedMs:performance.now()-started,serverMs:data.durationMs}}));
       return data;
     }catch(error){
@@ -580,6 +594,7 @@ export async function sendMatchCommand(action: string, payload: Record<string,un
     method:"POST",cache:"no-store",headers:matchCommandHeaders(state),body:JSON.stringify(body),
   });
   const data=await response.json().catch(()=>({error:"Match command returned an invalid response."})) as {state?:MatchState;events?:PublicGameEvent[];error?:string};
+  if(!controllerIsCurrent())throw new Error("Match session changed.");
   if(data.state)publishMatch(data.state,true,data.events);
   if(!response.ok)throw new Error(data.error??"Match action could not be completed.");
   if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"http",elapsedMs:performance.now()-started}}));
