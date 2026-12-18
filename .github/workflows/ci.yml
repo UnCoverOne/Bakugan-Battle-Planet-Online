@@ -43,6 +43,9 @@ jobs:
       - name: TypeScript diagnostics
         if: always()
         run: npx tsc --noEmit --pretty false
+      - name: Match realtime protocol and performance regression tests
+        if: always()
+        run: node --import tsx --test tests/match-realtime-performance.test.ts
       - name: Social invitation regression tests
         if: always()
         run: npm run test:social

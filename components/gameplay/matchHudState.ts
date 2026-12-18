@@ -495,4 +495,6 @@ export function defaultCardChoices(
   return choices;
 }
 
-export const AUTOMATIC_PASS_DELAY_MS = 1_500;
+// Delay only when the rules engine confirms no legal response exists. Retain a
+// short visual handoff instead of a full 1.5-second idle wait each priority.
+export const AUTOMATIC_PASS_DELAY_MS = 650;

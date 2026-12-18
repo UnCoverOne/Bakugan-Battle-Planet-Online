@@ -1183,6 +1183,7 @@ export function GameplayClient() {
           onExit={matchEnd.reopen}
           resultReady={matchEnd.ready}
           interactionLocked={dragActive||commandPending||placementLocked}
+          submissionPending={commandPending}
            tieBreakPending={Boolean(manualTieBreakState(storedState.match)&&commandPending)}
           corePlacement={placementActive?corePlacement:null}
           setupLocked={placementLocked}

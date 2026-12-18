@@ -115,7 +115,7 @@ export function MatchHudLayer({
   onPlayFlip,
   onSkipFlip,
   onSelectCharacter,
-  onExit,resultReady=true,interactionLocked=false,externalActionError="",corePlacement=null,setupLocked=false,tieBreakPending=false,logicalClock,contextRoot,
+  onExit,resultReady=true,interactionLocked=false,submissionPending=false,externalActionError="",corePlacement=null,setupLocked=false,tieBreakPending=false,logicalClock,contextRoot,
 }: {
   match: MatchState | null;
   playerId?: string;
@@ -143,6 +143,7 @@ export function MatchHudLayer({
   onExit: MatchActionHandler;
   resultReady?:boolean;
   interactionLocked?:boolean;
+  submissionPending?:boolean;
   tieBreakPending?:boolean;
   externalActionError?:string;
   corePlacement?:CorePlacementController|null;
@@ -376,7 +377,7 @@ export function MatchHudLayer({
     },
   };
 
-  const prompt = rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `${optionalHandEnergize?"Energize":"Discard"} ${discardRequirement.minimum===discardRequirement.maximum?discardRequirement.maximum:discardRequirement.minimum+"–"+discardRequirement.maximum} card(s) from your Hand · ${selectedDiscardCardIds.length}/${discardRequirement.maximum} selected` : decisionWaiting(match,player.id)||damage?.prompt||tieBreakPrompt(match,player.id,tieBreakPending)||playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now:logicalClock??now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
+  const prompt = submissionPending?"Confirming action…":rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `${optionalHandEnergize?"Energize":"Discard"} ${discardRequirement.minimum===discardRequirement.maximum?discardRequirement.maximum:discardRequirement.minimum+"–"+discardRequirement.maximum} card(s) from your Hand · ${selectedDiscardCardIds.length}/${discardRequirement.maximum} selected` : decisionWaiting(match,player.id)||damage?.prompt||tieBreakPrompt(match,player.id,tieBreakPending)||playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now:logicalClock??now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
   const abilityLocked=Boolean(interactionLocked||rollPresentationPending||match.phase==="result"||activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
   const fusionIds=new Set(abilityLocked?[]:fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
   const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;
