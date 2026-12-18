@@ -101,6 +101,8 @@ test("internal compact receipts never relax the public security boundary",()=>{
   assert.match(route,/isInternalCompactMatchReceipt\(request,body\.playerId\)/);
   assert.match(worker,/markInternalCompactMatchReceipt\(headers\)/);
   assert.match(worker,/reconcileCommittedVersion/);
+  assert.match(worker,/reconcileCommittedVersion\(String\(url\.searchParams\.get\("code"\)/);
+  assert.doesNotMatch(worker,/new URL\(originalUrl\)\.searchParams\.get\("code"\)/);
   assert.match(route,/x-bbp-duplicate-version/);
 });
 
