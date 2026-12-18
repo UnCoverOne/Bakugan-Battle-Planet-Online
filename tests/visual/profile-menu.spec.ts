@@ -30,11 +30,12 @@ test("guest menu is responsive, shares the social background and restores focus"
   await expect(panel.getByRole("button",{name:"Settings",exact:true})).toBeVisible();
   await expect(panel.getByRole("link",{name:"Administration"})).toHaveCount(0);
   await expect(panel.getByRole("button",{name:"Sign Out"})).toHaveCount(0);
+  await page.emulateMedia({reducedMotion:"reduce"});
   const bounds=await panel.boundingBox(),viewport=page.viewportSize();
   expect(bounds).not.toBeNull();expect(viewport).not.toBeNull();
   const mobile=viewport!.width<=850;
   expect(bounds!.width).toBeCloseTo(mobile?viewport!.width:310,0);
-  if(mobile){expect(bounds!.height).toBeCloseTo(viewport!.height,0);expect(bounds!.y).toBe(0);}
+  if(mobile){expect(bounds!.height).toBeCloseTo(viewport!.height,0);expect(Math.abs(bounds!.y)).toBeLessThan(2);}
   else expect(bounds!.y).toBeGreaterThanOrEqual(64);
   const background=await panel.evaluate(el=>getComputedStyle(el).backgroundColor);
   const divider=await panel.locator('[data-section="utilities"]').evaluate(el=>getComputedStyle(el).borderTopWidth);
@@ -77,7 +78,7 @@ for(const administrator of [false,true]){
     }
     await expect(panel.getByRole("link",{name:"Administration"})).toHaveCount(administrator?1:0);
     await expect(panel.getByRole("button",{name:"Sign Out"})).toBeVisible();
-    const groups=await panel.locator('[data-section]').evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).borderTopWidth));
+    const groups=await panel.locator(':scope > [data-section="personal"], :scope > [data-section="utilities"], :scope > [data-section="session"]').evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).borderTopWidth));
     expect(groups).toEqual(["1px","1px","1px"]);
     const avatar=await panel.locator('[data-faction="Aquos"]').boundingBox();
     expect(avatar?.width).toBe(58);

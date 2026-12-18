@@ -36,7 +36,7 @@ test("invitations recover independently during a presence outage and expire loca
   await page.route(url=>url.pathname==="/api/social",route=>{
     const action=new URL(route.request().url()).searchParams.get("action");
     if(action==="snapshot")return route.fulfill({json:{compact:packSocialSnapshot({
-      selfPresence:{kind:"offline",away:false},friends:[],incomingRequests:[],outgoingRequests:[],
+      selfPresence:{kind:"offline"},friends:[],incomingRequests:[],outgoingRequests:[],
       onlineBrawlers:[],offlineBrawlers:[],activeLobby:null,unreadCount:0,
     },1,null)}});
     if(action!=="invitations")return route.fulfill({status:503,json:{error:"Presence unavailable"}});
