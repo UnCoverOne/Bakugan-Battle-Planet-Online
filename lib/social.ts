@@ -58,7 +58,7 @@ export type LobbyInviteSummary = {
   inviter: SocialAccountSummary;
   mode: "casual" | "ranked";
   meta: string;
-  availability: "open" | "full" | "started" | "closed";
+  availability: "open" | "full" | "started" | "closed" | "busy";
   format: "bo1" | "bo3";
   rulesFormat: "standard" | "singleton" | "competitive";
   createdAt: number;

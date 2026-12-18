@@ -85,14 +85,14 @@ function Requests(){
    {invitationError&&<div role="status">{invitationError} <button type="button" className="bb-button" onClick={()=>void refreshInvitations()}>Retry</button></div>}
    {invitations.map(invite=><article key={invite.id} className={styles.request}>
     <div className={styles.requestIdentity}><SocialAvatar account={invite.inviter}/><button type="button" className={styles.identity} onClick={()=>openConversation(invite.inviter)}><strong>{invite.inviter.displayName}</strong><small>{invite.mode} · {invite.meta} · {invite.rulesFormat} · {invite.format==="bo3"?"Best of 3":"Best of 1"}</small></button></div>
-    {invite.availability!=="open" ? <span>{{full:"Lobby full",closed:"Lobby closed",started:"Match started"}[invite.availability]}</span> :
+    {invite.availability!=="open" ? <span>{{full:"Lobby full",closed:"Lobby closed",started:"Match started",busy:"Already in a lobby"}[invite.availability]}</span> :
     <div className={styles.requestActions}><button type="button" disabled={Boolean(busy)} className="bb-button bb-button--primary" onClick={()=>void act("accept-invite",undefined,invite)}>Join lobby</button><ActionButton disabled={Boolean(busy)} onClick={()=>void act("decline-invite",undefined,invite)}>Decline</ActionButton></div>}
    </article>)}
    {!invitationError&&!invitations.length&&<p className={styles.empty}>No incoming lobby invitations.</p>}
   </section>
   <section><h3 className={styles.groupLabel}>Outgoing lobby invitations <small>{outgoingInvitations.length}</small></h3>
    {outgoingInvitations.map(invite=><article key={invite.id} className={styles.request}>
-    <div className={styles.requestIdentity}><SocialAvatar account={invite.recipient}/><button type="button" className={styles.identity} onClick={()=>openConversation(invite.recipient)}><strong>{invite.recipient.displayName}</strong><small>{invite.mode} · {invite.meta} · {invite.availability==="open"?"Awaiting response":invite.availability==="full"?"Lobby full":"Lobby unavailable"}</small></button></div>
+    <div className={styles.requestIdentity}><SocialAvatar account={invite.recipient}/><button type="button" className={styles.identity} onClick={()=>openConversation(invite.recipient)}><strong>{invite.recipient.displayName}</strong><small>{invite.mode} · {invite.meta} · {invite.availability==="open"?"Awaiting response":invite.availability==="full"?"Lobby full":invite.availability==="busy"?"Brawler in lobby":"Lobby unavailable"}</small></button></div>
     <div className={styles.requestActions}><ActionButton disabled={Boolean(busy)} onClick={()=>void act("cancel-invite",undefined,invite)}>Cancel invitation</ActionButton></div>
    </article>)}
    {!invitationError&&!outgoingInvitations.length&&<p className={styles.empty}>No outgoing lobby invitations.</p>}

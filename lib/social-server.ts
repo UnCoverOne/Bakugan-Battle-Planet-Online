@@ -278,14 +278,16 @@ export async function lobbyInvitationInbox(db: AccountDatabase, viewerId: string
              OR h.expires_at<=? THEN 'closed'
            WHEN EXISTS (SELECT 1 FROM lobby_memberships m WHERE m.lobby_id=l.id
              AND m.id<>h.id AND m.left_at IS NULL AND m.expires_at>?) THEN 'full'
-           ELSE 'open' END AS availability
+           WHEN EXISTS (SELECT 1 FROM lobby_memberships guest WHERE guest.identity_key='account:'||i.recipient_user_id AND guest.left_at IS NULL AND guest.expires_at>?) THEN 'busy'
+           WHEN EXISTS (SELECT 1 FROM lobby_memberships guest WHERE guest.identity_key='account:'||i.recipient_user_id AND guest.left_at IS NULL AND guest.expires_at>?) THEN 'busy'
+         ELSE 'open' END AS availability
     FROM lobby_invitations i JOIN lobby_sessions l ON l.id=i.managed_lobby_id
     JOIN lobby_memberships h ON h.id=i.inviter_membership_id AND h.lobby_id=l.id
     WHERE i.recipient_user_id=? AND i.expires_at>?
       AND (i.status='pending' OR (i.status='cancelled' AND i.responded_at>?))
       AND NOT EXISTS (SELECT 1 FROM social_hidden_accounts WHERE user_id IN (i.inviter_user_id,i.recipient_user_id))
     ORDER BY i.created_at DESC, i.id LIMIT 100`)
-    .bind(now, now, viewerId, now, now - 30_000)
+    .bind(now, now, now, viewerId, now, now - 30_000)
     .all<InviteRow & { configuration_json: string; mode: "casual" | "ranked"; availability: LobbyInviteSummary["availability"] }>();
   const invites = rows.results ?? [];
   const accounts = await loadSocialAccounts(db, invites.map(row => row.inviter_user_id));
@@ -310,7 +312,7 @@ export async function outgoingLobbyInvitations(db: AccountDatabase, viewerId: st
     JOIN lobby_memberships h ON h.id=i.inviter_membership_id AND h.lobby_id=l.id
     WHERE i.inviter_user_id=? AND i.status='pending' AND i.expires_at>?
       AND NOT EXISTS(SELECT 1 FROM social_hidden_accounts WHERE user_id IN (i.inviter_user_id,i.recipient_user_id))
-    ORDER BY i.created_at DESC,i.id LIMIT 100`).bind(now,now,viewerId,now)
+    ORDER BY i.created_at DESC,i.id LIMIT 100`).bind(now,now,now,viewerId,now)
     .all<InviteRow & {configuration_json:string;mode:"casual"|"ranked";availability:OutgoingLobbyInviteSummary["availability"]}>();
   const accounts=await loadSocialAccounts(db,(rows.results??[]).map(row=>row.recipient_user_id));
   const byId=new Map(accounts.map(account=>[account.userId,account]));

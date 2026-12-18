@@ -220,6 +220,16 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         let message: { type?: string; actorId?: string } = {};
         try { message = JSON.parse(String(event.data)) as { type?: string; actorId?: string }; } catch { return; }
         if(message.type==="lobby.chat-changed"){window.dispatchEvent(new Event("bbp:lobby-chat-changed"));return;}
+        if (message.type === "lobby.invite-accepted") {
+          notify("Lobby invitation accepted.");
+          void refreshInvitations();void refresh();
+          return;
+        }
+        if (message.type === "lobby.invite-cancelled") {
+          notify("Lobby invitation cancelled.");
+          void refreshInvitations();
+          return;
+        }
         if (message.type === "lobby.invite-declined") {
           notify("Lobby invitation declined.");
           return;

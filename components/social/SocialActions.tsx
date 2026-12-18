@@ -33,7 +33,7 @@ export function SocialOptions({account,includeMessage=false}:{account:SocialAcco
  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
  const [position,setPosition]=useState({top:0,right:0});
  const blocked=inbox.blockedIds.includes(account.userId);
- const pendingInvite=outgoingInvitations.find(invite=>invite.recipient.userId===current.userId&&invite.availability==="open");
+ const pendingInvite=outgoingInvitations.find(invite=>invite.recipient.userId===current.userId);
  const close=()=>{setOpen(false);setReport(false);setError("");};
  useEffect(()=>{
   if(!open)return;

@@ -5,7 +5,7 @@ import {
 } from "./social";
 
 type SocialPresenceEvent = {
-  type: "lobby.chat-changed" | "social.changed" | "message.changed" | "lobby.invited" | "lobby.invite-declined" | "lobby.invite-responded";
+  type: "lobby.chat-changed" | "social.changed" | "message.changed" | "lobby.invited" | "lobby.invite-declined" | "lobby.invite-responded" | "lobby.invite-accepted" | "lobby.invite-cancelled";
   actorId?: string;
   inviteId?: string;
 };

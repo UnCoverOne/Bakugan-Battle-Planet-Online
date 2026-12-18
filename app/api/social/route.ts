@@ -163,13 +163,15 @@ export async function POST(request: Request) {
       const guest=await resolveGuestIdentity(db,request);
       const lobby = await acceptLobbyInvitation(db, user.id, inviteId,guest?.id);
       const sender=await invitationSender(db,user.id,inviteId);
-      await notifySafely(sender?[user.id,sender]:[user.id], { type: "lobby.invite-responded", actorId: user.id, inviteId }, correlationId);
+      await notifySafely([user.id], { type: "lobby.invite-responded", actorId: user.id, inviteId }, correlationId);
+      if(sender)await notifySafely([sender], {type:"lobby.invite-accepted",actorId:user.id,inviteId},correlationId);
       return json({ lobby, correlationId });
     }
     if (action === "cancel-invite") {
       const inviteId=text(body.inviteId,"Invitation",100);
       const recipient=await cancelLobbyInvitation(db,user.id,inviteId);
-      await notifySafely([recipient,user.id],{type:"lobby.invite-responded",actorId:user.id,inviteId},correlationId);
+      await notifySafely([recipient],{type:"lobby.invite-cancelled",actorId:user.id,inviteId},correlationId);
+      await notifySafely([user.id],{type:"lobby.invite-responded",actorId:user.id,inviteId},correlationId);
       return json({ok:true,correlationId});
     }
     if (action === "decline-invite") {

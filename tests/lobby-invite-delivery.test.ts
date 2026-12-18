@@ -51,7 +51,9 @@ test("invitations use bounded authoritative inbox reads, targeted invalidations 
   assert.match(api,/invite\.created\)await notifySafely/);
   assert.match(api,/cancel-invite/);
   assert.match(api,/invitationSender\(db,user\.id,inviteId\)/);
-  assert.match(api,/\[user\.id,sender\]/);
+  assert.match(api,/lobby\.invite-accepted/);
+  assert.match(api,/lobby\.invite-cancelled/);
+  assert.match(server,/THEN 'busy'/);
   assert.match(provider,/SOCIAL_INVITE_POLL_MS/);
   assert.match(provider,/socket\.addEventListener\("open", \(\) => \{ attempts = 0; reportActivity\(true\); void refreshInvitations\(\); \}\)/);
   assert.match(provider,/knownInvitations/);
