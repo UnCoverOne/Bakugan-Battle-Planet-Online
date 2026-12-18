@@ -317,7 +317,7 @@ export class MatchRoom {
       if (committed) await this.publish(committed.state,committed.events);
       else if (response.ok) {
         const version = response.headers.get("x-bbp-duplicate-version");
-        if (version !== null) await this.reconcileCommittedVersion(new URL(originalUrl).searchParams.get("code") ?? String(new URL(request.url).searchParams.get("code") ?? ""), Number(version));
+        if (version !== null) await this.reconcileCommittedVersion(String(url.searchParams.get("code") ?? "").toUpperCase(), Number(version));
       }
       return response;
       });
