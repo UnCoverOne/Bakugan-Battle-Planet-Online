@@ -9,6 +9,7 @@ async function mockAccount(page:Page,administrator:boolean){
   const data={schemaVersion:1,profile:{name:user.displayName,faction:user.faction,avatar:"",titleId:"battle-ready",signedIn:true}};
   await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user}}));
   await page.route(url=>url.pathname==="/api/user-data",route=>route.fulfill({json:{data,updatedAt:1700000000000,revisions:{},resetVersion:0}}));
+  await page.route(url=>url.pathname==="/api/user-data/history",route=>route.fulfill({json:{history:[],resetVersion:0}}));
   await page.route(url=>url.pathname==="/api/lobby/session",route=>route.fulfill({json:{status:"none",accountId:user.id}}));
   await page.route(url=>url.pathname==="/api/social",route=>route.fulfill({json:{compact:packSocialSnapshot({
     selfPresence:{kind:"lobby",mode:"ranked",away:false},friends:[],incomingRequests:[],outgoingRequests:[],onlineBrawlers:[],offlineBrawlers:[],activeLobby:null,unreadCount:0,

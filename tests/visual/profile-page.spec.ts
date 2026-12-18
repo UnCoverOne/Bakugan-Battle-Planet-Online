@@ -31,11 +31,13 @@ test("own profile edit menu uses responsive navigation and restores focus",async
   const data={schemaVersion:1,profile:{name:user.displayName,faction:user.faction,avatar:"",titleId:"battle-planet-brawler",signedIn:true},decks};
   await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user}}));
   await page.route(url=>url.pathname==="/api/user-data",route=>route.fulfill({json:{data,updatedAt:1700000000000,revisions:{},resetVersion:0}}));
+  await page.route(url=>url.pathname==="/api/user-data/history",route=>route.fulfill({json:{history:[],resetVersion:0}}));
   await page.route(url=>url.pathname==="/api/lobby/session",route=>route.fulfill({json:{status:"none",accountId:user.id}}));
   await page.route(url=>url.pathname==="/api/social",route=>route.fulfill({json:{snapshot:{selfPresence:{kind:"lobby",mode:"ranked",away:false},friends:[],incomingRequests:[],outgoingRequests:[],onlineBrawlers:[],offlineBrawlers:[],invitations:[],activeLobby:null,unreadCount:0}}}));
   await page.route(url=>url.pathname==="/api/social/messages",route=>route.fulfill({json:{inbox:{conversations:[],blockedIds:[],unreadCount:0}}}));
   await page.routeWebSocket("**/api/social/socket",ws=>ws.send(JSON.stringify({type:"presence.snapshot"})));
   await page.route(url=>url.pathname==="/api/profile",route=>route.fulfill({json:{profile:{userId:user.id,displayName:user.displayName,faction:user.faction,stats:{gamesPlayed:0,gamesWon:0,winRate:0},ranked:null}}}));
+  await page.route(url=>url.pathname==="/api/profile-rewards",route=>route.fulfill({json:{achievements:[],assignments:{titles:{},covers:{},avatars:{}}}}));
   await page.goto("/profile");
   const trigger=page.getByRole("button",{name:"Edit Profile",exact:true});
   await expect(trigger).toBeVisible({timeout:15000});
