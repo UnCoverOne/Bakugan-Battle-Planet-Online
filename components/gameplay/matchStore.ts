@@ -305,7 +305,8 @@ let pollController: AbortController | null = null;
 let reconnectAttempt = 0;
 let pollFailureCount = 0;
 let lastPollFailureLogAt = 0;
-type CommandResult = { status:number; requestId?:string; state?:MatchState; events?:PublicGameEvent[]; error?:string; durationMs?:number };
+type CommandPhases = {queueMs:number;authMs:number;handlerMs:number;publishMs:number;receiptMs:number};
+type CommandResult = { status:number; requestId?:string; state?:MatchState; events?:PublicGameEvent[]; error?:string; durationMs?:number; phases?:CommandPhases };
 const pendingCommands = new Map<string,{resolve:(value:CommandResult)=>void;reject:(error:Error)=>void;timer:number}>();
 function rejectPendingCommands(reason:string){
   for(const [id,pending] of pendingCommands){
@@ -513,14 +514,25 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
           }
           if (message.state) stateApplied=publishMatch(message.state, false,message.events)||stateApplied;
           if(stateApplied){
-            // Correlate sender and recipient publications by the same committed
-            // command ID without logging private cards, user IDs or deck data.
-            window.dispatchEvent(new CustomEvent("bbp-match-state-applied",{detail:{
+            // Correlate both seats without recording private card or account data.
+            const version=message.version??message.state?.version;
+            const observation={
               commandId:message.commandId??null,
-              version:message.version??message.state?.version,
+              version,
               frameType:message.type==="patch"?"patch":"snapshot",
               receivedAt,appliedAt:performance.now(),frameChars:String(event.data).length,
-            }}));
+            };
+            window.dispatchEvent(new CustomEvent("bbp-match-state-applied",{detail:observation}));
+            // Two animation frames after store publication approximate visible
+            // presentation; this is a paint proxy, not a browser paint timestamp.
+            if(!document.hidden && typeof version==="number"){
+              window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
+                if(generation!==transportGeneration||readMatchStore().match?.version!==version)return;
+                window.dispatchEvent(new CustomEvent("bbp-match-frame-ready",{detail:{
+                  ...observation,frameReadyAt:performance.now(),
+                }}));
+              }));
+            }
           }
         } catch { /* Ignore malformed transport frames. */ }
       }) as EventListener,
@@ -599,7 +611,7 @@ export async function sendMatchCommand(action: string, payload: Record<string,un
         if(data.status<500)throw Object.assign(error,{serverRejected:true});
         throw error;
       }
-      if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"websocket",commandId,elapsedMs:performance.now()-started,serverMs:data.durationMs}}));
+      if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"websocket",commandId,elapsedMs:performance.now()-started,serverMs:data.durationMs,serverPhases:data.phases}}));
       return data;
     }catch(error){
       if((error as {serverRejected?:boolean}).serverRejected)throw error;

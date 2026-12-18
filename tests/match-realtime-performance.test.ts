@@ -91,3 +91,14 @@ test("socket actions preserve D1 receipts, authenticated seats, fallback and set
   assert.match(store,/body:JSON\.stringify\(body\)/);
   assert.match(store,/socket\.send\("sync"\)/);
 });
+
+test("internal compact receipts never relax the public security boundary",()=>{
+  const worker=readFileSync("worker/index.ts","utf8");
+  const internal=readFileSync("lib/internal-request.ts","utf8");
+  const route=readFileSync("app/api/game/route.ts","utf8");
+  assert.match(internal,/headers\.delete\(COMPACT_RECEIPT_HEADER\)/);
+  assert.match(route,/isInternalCompactMatchReceipt\(request,body\.playerId\)/);
+  assert.match(worker,/markInternalCompactMatchReceipt\(headers\)/);
+  assert.match(worker,/reconcileCommittedVersion/);
+  assert.match(route,/x-bbp-duplicate-version/);
+});

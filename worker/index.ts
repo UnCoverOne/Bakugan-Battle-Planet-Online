@@ -480,7 +480,10 @@ export class MatchRoom {
     if (typeof message !== "string") return;
     const command = parseMatchCommandFrame(message);
     if (!command) return;
+    const enqueuedAt = performance.now();
     await this.withSessionMutation(async () => {
+      const queueMs = performance.now() - enqueuedAt;
+      const authStartedAt = performance.now();
       const attachment = socket.deserializeAttachment?.() as MatchSocketAttachment | undefined;
       if (!attachment || socket.readyState !== WebSocket.OPEN) return;
       const stored = await this.state.storage.get<MatchState>("snapshot");
@@ -497,6 +500,7 @@ export class MatchRoom {
         socket.send(JSON.stringify({type:"state",state:projectMatchForPlayer(stored,attachment.playerId)}));
         return;
       }
+      const authMs = performance.now() - authStartedAt;
       const started = performance.now();
       const origin = attachment.origin;
       const url = new URL("/api/game",origin).toString();
@@ -513,18 +517,31 @@ export class MatchRoom {
       try {
         const response = await withMatchPublication((match,events)=>{committed={state:match,events};},()=>
           runWithExecutionContext(context,()=>handler.fetch(internal,this.env,context)));
+        const handlerMs = performance.now() - started;
+        const publishStartedAt = performance.now();
         if(committed)await this.publish(committed.state,committed.events);
         else if(response.ok){
           const version=response.headers.get("x-bbp-duplicate-version");
           if(version!==null)await this.reconcileCommittedVersion(stored.code,Number(version));
         }
+        const publishMs = performance.now() - publishStartedAt;
+        const receiptStartedAt = performance.now();
         const result = await response.json().catch(()=>({error:"Unable to process match command."})) as Record<string,unknown>;
         // Successful publication has reached the client through state/patch.
         // Do not return an additional full snapshot in the command receipt.
         const details = response.ok ? {...result,state:undefined,statePatch:undefined} : result;
+        const phases = {
+          queueMs: Math.round(queueMs),
+          authMs: Math.round(authMs),
+          handlerMs: Math.round(handlerMs),
+          publishMs: Math.round(publishMs),
+          receiptMs: Math.round(performance.now() - receiptStartedAt),
+        };
+        const durationMs = Math.round(performance.now() - enqueuedAt);
+        console.info(JSON.stringify({event:"match_realtime_latency",action:command.action,status:response.status,durationMs,...phases}));
         if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({
           type:"command.result",requestId:command.requestId,status:response.status,
-          durationMs:Math.round(performance.now()-started),...details,
+          durationMs,phases,...details,
         }));
       } catch(error) {
         console.error("Match socket action failed",String(error));
