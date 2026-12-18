@@ -86,7 +86,7 @@ export function SocialOptions({account,includeMessage=false}:{account:SocialAcco
     {current.relationship==="incoming"&&<><button type="button" disabled={busy} onClick={()=>void run("accept-friend")}>Accept friend request</button><button type="button" disabled={busy} onClick={()=>void run("decline-friend")}>Decline friend request</button></>}
     {current.relationship==="outgoing"&&<button type="button" disabled={busy} onClick={()=>void run("cancel-friend")}>Cancel friend request</button>}
     {current.relationship==="friend"&&<button type="button" disabled={busy} onClick={()=>void run("remove-friend")}>Remove friend</button>}
-    <button type="button" disabled={busy||(!snapshot.activeLobby&&!pendingInvite)} title={pendingInvite?"Cancel pending invitation":snapshot.activeLobby?"Invite to your lobby":"Host a lobby with an open slot first."} onClick={()=>void (pendingInvite?cancelInvitation():run("invite"))}>{pendingInvite?"Cancel invitation":"Invite to lobby"</button>
+    <button type="button" disabled={busy||(!snapshot.activeLobby&&!pendingInvite)} title={pendingInvite?"Cancel pending invitation":snapshot.activeLobby?"Invite to your lobby":"Host a lobby with an open slot first."} onClick={()=>void (pendingInvite?cancelInvitation():run("invite"))}>{pendingInvite?"Cancel invitation":"Invite to lobby"}</button>
     <button type="button" disabled={busy} onClick={()=>void run(blocked?"unblock":"block")}>{blocked?"Unblock messages":"Block messages"}</button>
     <button type="button" disabled={busy} onClick={()=>setReport(true)}>Report Brawler</button>
    </>}
