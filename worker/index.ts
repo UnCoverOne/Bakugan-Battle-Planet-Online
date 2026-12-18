@@ -223,12 +223,23 @@ export class MatchRoom {
     const projected=new Map<string,string>();
     await this.state.storage.put("snapshot", match);
     await this.state.storage.setAlarm(nextMatchAlarmAt(match));
-    // Every command and socket admission verifies the current controller,
-    // session and lobby membership; do not make a per-peer D1 round trip
-    // before each broadcast, which penalizes both players.
-    for (const socket of this.state.getWebSockets()) {
+    // Revalidate delivery recipients. An expired or revoked controller must
+    // never receive another player's private projected state. Validate peers
+    // in parallel so checks do not accumulate sequential network latency.
+    const recipients = this.state.getWebSockets().map(socket=>({
+      socket,attachment:socket.deserializeAttachment?.() as MatchSocketAttachment|undefined,
+    }));
+    const authorizations = await Promise.all(recipients.map(async ({attachment})=>{
+      if(!attachment?.playerId || !attachment.identity || !attachment.sessionProof)return false;
+      const [seat,active]=await Promise.all([
+        loadMatchSeatCredential(this.env.DB,match.code,attachment.playerId),
+        lobbySocketSessionActive(this.env.DB,attachment.identity,attachment.sessionProof),
+      ]);
+      return Boolean(seat && active && seat.capability_version===attachment.capabilityVersion && seat.controller_id===attachment.controllerId);
+    }));
+    for (const [index,{socket,attachment}] of recipients.entries()) {
       try {
-        const attachment = socket.deserializeAttachment?.() as MatchSocketAttachment | undefined;
+        if(!authorizations[index]){try{socket.close(SESSION_REPLACED_CLOSE_CODE,SESSION_REPLACED_REASON);}catch{}continue;}
         if (attachment?.playerId) {
           let payload=projected.get(attachment.playerId);
           if(!payload){
@@ -258,11 +269,8 @@ export class MatchRoom {
       }
     }
     if (isCompletedSeriesResult(match)) {
-      // Once D1 has committed the finished state, settlement can be reconciled
-      // outside the client-facing state delivery path.
-      this.state.waitUntil(finalizeManagedSeries(this.env.DB, match.code).catch(error=>{
-        console.error("Match series finalization retry required",String(error));
-      }));
+      // A completed-series response must not outrun lobby/result finalization.
+      await finalizeManagedSeries(this.env.DB,match.code);
     }
   }
 
