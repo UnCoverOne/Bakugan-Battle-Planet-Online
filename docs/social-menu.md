@@ -15,4 +15,4 @@ The Requests tab shows incoming and outgoing invitations. Invite records remain 
 
 Social socket notifications invalidate client state rather than carrying authoritative invitation data. A dedicated visible-tab 15-second reconciliation cycle and refresh on reconnect recover missed socket events. The inbox deduplicates concurrent requests rather than aborting them; account changes invalidate the previous generation. Incoming/outgoing reads are bounded. The server determines expiration and availability; live admission remains transactional and rechecked on acceptance.
 
-Apply additive migration `0023_social_invitation_delivery.sql` before deploying the updated outgoing-invitation queries. Run `npm run test:social` and verify invitation delivery with two authenticated browsers (including reconnect and cancellation).
+Apply additive migration `0032_social_invitation_delivery.sql` before deploying the updated outgoing-invitation queries. Run `npm run test:social` and verify invitation delivery with two authenticated browsers (including reconnect and cancellation).

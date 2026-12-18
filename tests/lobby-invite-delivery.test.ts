@@ -64,7 +64,7 @@ test("invitations use bounded authoritative inbox reads, targeted invalidations 
 });
 
 test("outgoing lookup has a dedicated index in additive migration",async()=>{
-  const sql=await source("migrations/0023_social_invitation_delivery.sql");
+  const sql=await source("migrations/0032_social_invitation_delivery.sql");
   assert.match(sql,/lobby_invitations_sender_pending_idx/);
   assert.match(sql,/inviter_user_id,status,expires_at/);
 });
