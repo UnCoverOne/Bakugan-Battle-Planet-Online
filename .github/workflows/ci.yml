@@ -45,7 +45,10 @@ jobs:
         run: npx tsc --noEmit --pretty false
       - name: Match realtime protocol and performance regression tests
         if: always()
-        run: node --import tsx --test tests/match-realtime-performance.test.ts tests/match-seat-query.test.ts
+        run: node --import tsx --test tests/match-realtime-performance.test.ts tests/match-seat-query.test.ts tests/match-socket-auth.test.ts
+      - name: Match realtime payload benchmark
+        if: always()
+        run: node --import tsx scripts/benchmark-match-realtime.mts
       - name: Social invitation regression tests
         if: always()
         run: npm run test:social
