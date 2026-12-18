@@ -285,7 +285,6 @@ export class MatchRoom {
 
     if (request.method === "POST" && url.pathname === "/action") {
       return this.withSessionMutation(async () => {
-      const code = String(url.searchParams.get("code") ?? "").toUpperCase();
       const originalUrl = request.headers.get(FORWARDED_MATCH_URL_HEADER) ?? "https://match.invalid/api/game";
       const headers = new Headers(request.headers);
       headers.delete(FORWARDED_MATCH_URL_HEADER);

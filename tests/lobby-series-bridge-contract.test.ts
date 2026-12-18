@@ -28,7 +28,12 @@ test("managed seats are fenced and maintenance is serialized", () => {
   const auth = source("lib/match-seat-auth.ts");
   const access = source("lib/lobby-series-access.ts");
   const worker = source("worker/index.ts");
-  assert.match(auth, /managedSeatAllowed\(database, code, playerId\)/);
+  // Seat, active binding, membership lease and departure exclusion are now
+  // checked in one D1 query; populated SQLite tests cover the behaviour.
+  assert.match(auth, /JOIN lobby_series_bindings binding/);
+  assert.match(auth, /binding.status = 'active'/);
+  assert.match(auth, /membership.expires_at > \?/);
+  assert.match(auth, /lobby_series_departures/);
   assert.match(access, /m.expires_at > \?/);
   assert.match(access, /lobby_series_departures/);
   assert.match(worker, /url.pathname === "\/lobby-maintenance"[\s\S]*withSessionMutation/);

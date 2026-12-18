@@ -13,7 +13,6 @@ import { AdminFeedbackManagement } from "./AdminFeedbackManagement";
 import {
   ActionButton,
   Field,
-  StatusChip,
   Surface,
   Tabs,
 } from "../design-system/primitives";

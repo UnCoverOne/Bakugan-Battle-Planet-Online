@@ -81,7 +81,7 @@ test("socket actions preserve D1 receipts, authenticated seats, fallback and set
   assert.match(worker,/managedIdentityOwnsSeat\(this\.env\.DB/);
   assert.match(worker,/markInternalMatchSocketSeat\(headers,attachment\.playerId\)/);
   assert.match(worker,/withMatchPublication/);
-  assert.match(route,/recordCommittedMatch\(result\.state\)/);
+  assert.match(route,/recordCommittedMatch\(result\.state, result\.events\)/);
   assert.match(route,/persistTransition\(database/);
   assert.match(route,/settleCompletedRankedState\(database/);
   assert.match(store,/sendMatchCommand\(action:/);

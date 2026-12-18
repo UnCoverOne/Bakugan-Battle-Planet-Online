@@ -12,8 +12,9 @@ export function useInvitationInbox(accountId?:string){
   const active=useRef(accountId);active.current=accountId;
   const current=accountId&&state?.accountId===accountId?state:undefined;
   useEffect(()=>{
-    generation.current++;pending.current=null;queued.current=false;retryAt.current=0;setState(undefined);
-    return()=>{generation.current++;};
+    const epoch=generation.current+1;
+    generation.current=epoch;pending.current=null;queued.current=false;retryAt.current=0;setState(undefined);
+    return()=>{generation.current=epoch+1;};
   },[accountId]);
   const refreshInvitations=useCallback(()=>{
     if(!accountId||active.current!==accountId||Date.now()<retryAt.current)return Promise.resolve();
