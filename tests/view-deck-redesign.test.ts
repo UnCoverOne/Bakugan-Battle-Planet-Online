@@ -43,7 +43,7 @@ test("Statistics uses composition, energy analysis and format legality, not comp
   }
   assert.ok(!view.includes("Deck Completion"));
   assert.ok(view.includes("deckEnergyCurve(deck)"));
-  assert.ok(view.includes("legalDeckFormats(deck, restrictions, competitiveSize)"));
+  assert.ok(view.includes("legalDeckFormats(deck, restrictions, competitiveSize, competitive.copyLimit)"));
   assert.ok(view.includes('format !== "competitive"'));
   assert.ok(view.includes("report.issues.map"));
 });

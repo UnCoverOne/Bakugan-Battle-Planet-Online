@@ -8,6 +8,7 @@ import {presentationContinuity} from "../components/gameplay/presentationContinu
 import {eventsOf,resolvePresentationTransition} from "../components/gameplay/animation/events/presentationEvents";
 import {alternateWinDefinition,cardMovementDefinition,cardMovementTiming,dispatchPresentation,coinDefinition,rollDefinition,batchTerminalDefinition,damageCompletionDefinition,placementProgressDefinition,resultHoldDefinition,resultRecoveryDefinition,progressionDefinition,tieBreakTimeline} from "../components/gameplay/animation/definitions/presentationDefinitions";
 import {semanticImmediateCues} from "../components/gameplay/animation/definitions/soundCues";
+import {coinTimeline} from "../lib/coinTiming";
 import {MotionRuntime,type MotionDriver} from "../components/gameplay/animation/core/motionRuntime";
 
 const card=(id:string)=>({id,catalogId:id,name:id,type:"Action",art:"/assets/"+id+".png"} as GameCard);
@@ -115,7 +116,7 @@ test("coin and result descriptors distinguish static baselines from new events",
  const coin=observed.transition.coin!;
  assert.ok(coin);assert.equal(eventsOf(observed.transition,"coin-flip")[0]?.id,coin.id);
  assert.equal(coinDefinition.plan(coin,{reduced:false,elapsed:100})?.duration,2100);
- assert.deepEqual(coinDefinition.plan(coin,{reduced:false,elapsed:100})?.cues?.map(c=>[c.at,c.sound]),[[0,"coin-toss"],[1350,"coin-land"]]);
+ assert.deepEqual(coinDefinition.plan(coin,{reduced:false,elapsed:100})?.cues?.map(c=>[c.at,c.sound]),[[coinTimeline(2200).intro-100,"coin-toss"],[coinTimeline(2200).impact-100,"coin-land"]]);
  assert.deepEqual(coinDefinition.plan(coin,{reduced:false,elapsed:1600})?.cues,[]);
  assert.equal(coinDefinition.plan(coin,{reduced:false})?.focus,"standard");
  assert.equal(coinDefinition.plan(coin,{reduced:false})?.blocking,true);

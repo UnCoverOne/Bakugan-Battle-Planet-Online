@@ -1,7 +1,6 @@
 "use client";
-import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
+import {lazy,Suspense,useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import {TestActionPanel} from "./TestActionPanel";
-import {TestStateEditor} from "./TestStateEditor";
 import {DraftPresetPanel} from "./DraftPresetPanel";
 import {testDraftRuntime} from "../../lib/testing/draft-input";
 import {readTestingHandoff,retireTestingHandoff} from "../../lib/testing/testing-handoff";
@@ -10,7 +9,6 @@ import {PresentationRecording} from "./PresentationRecording";
 import type {AnalyzeTest,PresentationOptions,SimulateTest} from "./TestAdvancedDiagnostics";
 import type {TestAssertion} from "../../lib/testing/assertions";
 import {regressionTestSource,validateTestRegression} from "../../lib/testing/regression-model";
-import {TestDiagnosticsPanel} from "./TestDiagnosticsPanel";
 import {hitTestBreakpoint,REJECTION_LIMIT,TestCommandRejected,type TestRejection} from "../../lib/testing/diagnostics";
 import type {TraceBoundary} from "../../lib/engine/execution-trace";
 import {TestTimelinePanel} from "./TestTimelinePanel";
@@ -22,7 +20,6 @@ import {TEST_HISTORY_LIMIT} from "../../lib/testing/history";
 import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import {TestAiControls} from "./TestAiControls";
 import {useSearchParams} from "next/navigation";
-import {ScenarioEditor} from "./ScenarioEditor";
 import {scenarioFromOpening} from "../../lib/testing/scenario-model";
 import {validateScenarioConfig,type ScenarioConfig} from "../../lib/testing/scenario";
 import {loadSavedScenarios,persistSavedScenario} from "../../lib/testing/browser-library";
@@ -37,6 +34,10 @@ import {createTestRecipe,readTestSession,writeTestSession,removeTestSession,test
 import {openTestSession,simulateTestGames,type TestWorkerPort,type TestRuntimeHandle} from "../../lib/testing/transport";
 import type {TestOpening} from "../../lib/testing/opening";
 import styles from "./TestingWorkspace.module.css";
+
+const ScenarioEditor=lazy(()=>import("./ScenarioEditor").then(module=>({default:module.ScenarioEditor})));
+const TestStateEditor=lazy(()=>import("./TestStateEditor").then(module=>({default:module.TestStateEditor})));
+const TestDiagnosticsPanel=lazy(()=>import("./TestDiagnosticsPanel").then(module=>({default:module.TestDiagnosticsPanel})));
 
 type Launch={recipe:TestRecipe;expectedFingerprint?:string;history?:TestHistory;assertions?:TestAssertion[];attempt:number};
 const back="/admin?tab=testing";
@@ -357,12 +358,14 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       {busy&&!opening&&<div className={styles.state}><LoadingScreen variant="section" label="Preparing test session…"/></div>}
       {!busy&&error&&<div className={styles.state}><SystemState variant="section" tone="error" title="Test unavailable" description={error} actions={<>{launch&&<button type="button" className="bb-button" onClick={retry}>Retry</button>}<button type="button" className="bb-button bb-button--primary" onClick={()=>void restart()}>New test</button></>}/></div>}
     </div>
+    <Suspense fallback={<LoadingScreen variant="section" label="Loading test tools…"/>}>
     {setup&&opening?.recipe.drafts&&<DraftPresetPanel key={opening.recipe.sessionId} value={opening.recipe.drafts} busy={busy} error={setupError} onApply={value=>void applyDraftPreset(value)} onClose={closeSetup}/>}
     {setup&&draft&&<ScenarioEditor value={draft} seed={draftSeed} busy={busy} dirty={dirty} error={setupError} onChange={v=>{setDraft(v);setSetupError("");setSaveNotice("");}} onSeed={v=>{setDraftSeed(v);setSetupError("");setSaveNotice("");}} onApply={()=>void applySetup()} onRevert={revertSetup} onClose={closeSetup}/>}
     {!setup&&view&&panel==="editor"&&<TestStateEditor key={epoch+":"+view.history.cursor} match={view.frame.match} cursor={view.history.cursor} busy={busy||operating||workerLost} error={executionError} onClose={()=>setPanel(null)} onApply={applyIntervention}/>}
     {!setup&&view&&panel==="actions"&&<TestActionPanel key={epoch+":"+view.history.cursor+":"+viewer} match={view.frame.match} clock={view.frame.clock} actor={viewer} busy={locked} controllerLocked={aiOwns(viewer)} fault={view.frame.fault} selectedCard={selectedCard} onClose={()=>setPanel(null)} onSelectActor={changeViewer} onSubmit={submit} error={executionError}/>}
     {!setup&&view&&panel==="timeline"&&<TestTimelinePanel history={view.history} busy={busy||operating||workerLost} onClose={()=>setPanel(null)} onOperate={intent=>{pauseAi();setPlaying(false);void operate(intent);}}/>}
     {!setup&&view&&panel==="diagnostics"&&<TestDiagnosticsPanel view={view} rejections={rejections.filter(attempt=>attempt.cursor===view.history.cursor)} breakpoints={breakpoints} stoppedAt={stoppedAt} error={executionError} onToggleBreakpoint={toggleBreakpoint} onClose={closeDiagnostics} busy={busy||operating||workerLost} seed={opening?.recipe.seed??""} hasReplay={Boolean(opening?.recipe.replay)} analyze={analyze} simulate={simulate} assertions={assertions} onAssertions={saveAssertions} onExport={(source,checkpoint)=>void exportRegression(source,checkpoint)} recording={recording} presentation={presentation} onPresentation={options=>{if(options.paused)pauseAi();setPresentation(options);}} onCancelPresentation={()=>setCancelPresentation(value=>value+1)}/>}
+    </Suspense>
     <footer className={styles.footer}>
       <div className={styles.executionControls}>
         <button type="button" className={styles.iconButton} aria-label="Previous test step" title="Previous step" disabled={busy||operating||workerLost||setup||dirty||!view?.history.cursor} onClick={()=>seek(parent)}><LucideIcon name="chevron-left"/></button>
