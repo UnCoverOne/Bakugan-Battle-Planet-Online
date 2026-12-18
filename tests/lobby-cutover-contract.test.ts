@@ -6,7 +6,7 @@ test("legacy rooms cannot issue game commands or accept controller connections",
   const game = source("app/api/game/route.ts");
   const actions = game.split("const ACTIONS = new Set(")[1].split("]);")[0];
   assert.doesNotMatch(actions, /"(create|join|chat|lobby-settings|lobby-deck|ranked-roster)"/);
-  assert.match(game, /if \(!managed\) throw new ConflictError/);
+  assert.match(game, /if \(!await hydrateManagedPresence\(await getDatabase\(\), record\.state\)\) \{\s*throw new ConflictError/);
   assert.match(source("lib/lobby-series-access.ts"), /if \(!binding \|\| binding.status !== "active"\) return false/);
 });
 
