@@ -272,7 +272,7 @@ test("paused administrator edits preserve current play, branches and browser rec
  await editor.getByRole("button",{name:"Match",exact:true}).click();
  await editor.getByRole("button",{name:"Apply 1 edit"}).click();
  await expect(session).toHaveAttribute("data-test-node","3",{timeout:45000});
- await workspace.getByRole("button",{name:"Test timeline"}).click();
+ await workspace.locator(':scope > footer button[aria-label="Test timeline"]').click();
  const timeline=workspace.getByRole("complementary",{name:"Test timeline"});
  await expect(timeline.getByRole("button",{name:"Go to step 2"})).toBeVisible();
  await expect(timeline.getByRole("button",{name:"Go to step 3"})).toBeVisible();

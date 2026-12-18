@@ -1,17 +1,19 @@
 import {test,expect} from "@playwright/test";
 import {hydrateAdministrator} from "./fixtures/admin-hydration";
+import {CARDS} from "../../lib/data";
 
 test("Ranked administration keeps compact responsive controls, shared card inspection and neutral activity",async({page,context,baseURL})=>{
   test.setTimeout(90_000);
-  await context.addCookies([{name:"bbp_session",value:"ranked-control-center-fixture",url:baseURL!}]);
+  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
   await hydrateAdministrator(page);
-  const restriction={catalogId:"bb-1",constructionIdentity:"fixture:bb-1",limit:1,reason:"Test restriction"};
+  const card=CARDS.find(item=>item.type==="Action")??CARDS[0];
+  const restriction={catalogId:card.catalogId,constructionIdentity:"fixture:"+card.catalogId,limit:1,reason:"Test restriction"};
   const active={version:2,deckSize:40,copyLimit:3,restrictions:[restriction],publishedAt:1734000000000};
   await page.route(url=>url.pathname==="/api/admin"&&url.searchParams.get("section")==="ranked",
     route=>route.fulfill({json:{
       active,draft:active,draftUpdatedAt:1734000000000,
       history:[active,{...active,version:1,restrictions:[],publishedAt:0}],
-      cards:[{catalogId:"bb-1",name:"Fixture Card",constructionIdentity:restriction.constructionIdentity}],
+      cards:[{catalogId:card.catalogId,name:card.displayName,constructionIdentity:restriction.constructionIdentity}],
       indicators:[{firstName:"Alpha",secondName:"Beta",seriesCount:5,lastSeen:1734000000000,reason:"Repeated opponents"}],
     }}));
   await page.goto("/admin?tab=ranked");

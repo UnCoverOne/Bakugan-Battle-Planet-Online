@@ -42,8 +42,8 @@ export function CardArt({
       data-card-art-presentation={presentation}
       onError={(event) => {
         if (!event.currentTarget.src.includes(CARD_ART_PLACEHOLDER)) {
-          event.currentTarget.style.rotate="0deg";
-          event.currentTarget.dataset.cardArtKind="standard";
+          // Preserve the card's physical orientation when its scan fails to load.
+          // A missing image must not change Flip geometry or rotate the board.
           event.currentTarget.src = fingerprintedAsset(CARD_ART_PLACEHOLDER);
         }
         onError?.(event);

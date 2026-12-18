@@ -132,7 +132,7 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
       {<button type="button" className={styles.iconButton} aria-label="Close account window" disabled={busy||authBusy} onClick={requestClose}><LucideIcon name="x" size={24}/></button>}
     </header>
     <div ref={content} className={styles.content}>
-      {view==="recovery"?<EmailRecoveryPanel email={email} onEmailChange={setEmail} onSuccess={()=>switchView("login")}/>:<form className={styles.form} onSubmit={event=>void submit(event)} aria-busy={busy||authBusy}>
+      {view==="recovery"?<EmailRecoveryPanel email={email} onEmailChange={setEmail} onBusyChange={setBusy} onSuccess={()=>switchView("login")}/>:<form className={styles.form} onSubmit={event=>void submit(event)} aria-busy={busy||authBusy}>
         {context&&<p className={styles.help}>{context}</p>}
         <fieldset className={styles.fields} disabled={disabled}>
           {view==="signup"&&<div className={styles.field}>

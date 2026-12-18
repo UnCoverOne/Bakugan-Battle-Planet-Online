@@ -12,14 +12,14 @@ async function send(action:string,body:Record<string,string>):Promise<Reply> {
   return result;
 }
 
-export function EmailRecoveryPanel({email,onEmailChange,onSuccess}:{email:string;onEmailChange:(value:string)=>void;onSuccess:()=>void}) {
+export function EmailRecoveryPanel({email,onEmailChange,onBusyChange,onSuccess}:{email:string;onEmailChange:(value:string)=>void;onBusyChange?:(busy:boolean)=>void;onSuccess:()=>void}) {
   const [sent,setSent]=useState(false),[code,setCode]=useState(""),[password,setPassword]=useState(""),[confirm,setConfirm]=useState("");
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const [resendAt,setResendAt]=useState(0),[retryAt,setRetryAt]=useState(0),[now,setNow]=useState(()=>Date.now());
   useEffect(()=>{if(!resendAt&&!retryAt)return;const tick=()=>setNow(Date.now());const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer);},[resendAt,retryAt]);
   const retry=retryAt>now, canResend=resendAt<=now;
   const request=async()=>{
-    setBusy(true);setError("");
+    setBusy(true);onBusyChange?.(true);setError("");
     try {
       await send("request-password-reset",{email:email.trim()});
       setSent(true);setResendAt(Date.now()+60_000);
@@ -28,13 +28,13 @@ export function EmailRecoveryPanel({email,onEmailChange,onSuccess}:{email:string
       setError(error instanceof Error?error.message:"Could not send code.");
       const seconds=Number((error as {retryAfter?:number})?.retryAfter);
       if(Number.isFinite(seconds)&&seconds>0)setRetryAt(Date.now()+seconds*1000);
-    } finally {setBusy(false);}
+    } finally {setBusy(false);onBusyChange?.(false);}
   };
   const submit=async(event:FormEvent)=> {
     event.preventDefault();
     if(busy||retry)return;
     if(!sent){await request();return;}
-    setBusy(true);setError("");
+    setBusy(true);onBusyChange?.(true);setError("");
     try {
       await send("reset-password-with-email-code",{email:email.trim(),code,newPassword:password});
       onSuccess();
@@ -42,7 +42,7 @@ export function EmailRecoveryPanel({email,onEmailChange,onSuccess}:{email:string
       setError(error instanceof Error?error.message:"Could not reset password.");
       const seconds=Number((error as {retryAfter?:number})?.retryAfter);
       if(Number.isFinite(seconds)&&seconds>0)setRetryAt(Date.now()+seconds*1000);
-    } finally {setBusy(false);}
+    } finally {setBusy(false);onBusyChange?.(false);}
   };
   return <form className={styles.form} onSubmit={event=>void submit(event)} aria-busy={busy}>
     <p className={styles.help}>{sent?"Enter the code we emailed you, then choose a new password. Codes expire after 10 minutes and can only be used once.":"Enter your account email address to receive a temporary password reset code."}</p>

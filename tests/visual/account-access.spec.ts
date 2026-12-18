@@ -39,14 +39,21 @@ test("login and registration share a modal with independent inset reveals and no
   await expect(registration).toHaveCount(0);
   await expect(trigger).toBeFocused();
 });
-test("password recovery prevents duplicate requests and acknowledges replacement code before login",async({page})=>{
-  let count=0;
+test("email recovery prevents duplicate sends, verifies a six-digit code and returns to login",async({page})=>{
+  let requests=0,resets=0;
   await page.route(url=>url.pathname==="/api/auth",async route=>{
     if(route.request().method()!=="POST")return route.fallback();
-    const body=route.request().postDataJSON();
-    expect(body.action).toBe("recover-password");expect(body.recoveryCode).toBe("ABCD-EFGH-JKLM-NPQR-STUV");
-    count++;
-    await new Promise(resolve=>setTimeout(resolve,300));
+    const body=route.request().postDataJSON() as {action:string;email?:string;code?:string;newPassword?:string};
+    expect(body.email).toBe("fixture@example.invalid");
+    if(body.action==="request-password-reset"){
+      requests++;
+      await new Promise(resolve=>setTimeout(resolve,300));
+    }else if(body.action==="reset-password-with-email-code"){
+      resets++;
+      expect(body.code).toBe("123456");
+      expect(body.newPassword).toBe("new-password-123");
+      await new Promise(resolve=>setTimeout(resolve,300));
+    }else throw new Error("Unexpected authentication action: "+body.action);
     await route.fulfill({json:{ok:true}});
   });
   const {dialog}=await open(page);
@@ -54,16 +61,21 @@ test("password recovery prevents duplicate requests and acknowledges replacement
   await dialog.getByRole("button",{name:"Forgot password?"}).click();
   const reset=page.getByRole("dialog",{name:"Reset Password",exact:true});
   await expect(reset.getByLabel("Email address")).toHaveValue("fixture@example.invalid");
-  await reset.getByLabel("Recovery code").fill("abcdefghjklmnpqrstuv");
-  await reset.getByLabel("New password",{exact:true}).fill("new-password");
-  await reset.getByLabel("Confirm new password",{exact:true}).fill("new-password");
+  const send=reset.getByRole("button",{name:"Send Reset Code",exact:true});
+  await send.click();
+  await expect(reset.getByRole("button",{name:"Close account window"})).toBeDisabled();
+  await expect(send).toBeDisabled();
+  await expect(reset.getByLabel("Six-digit email code")).toBeVisible();
+  expect(requests).toBe(1);
+  await expect(reset.getByText(/six-digit code has been emailed/i)).toBeVisible();
+  await reset.getByLabel("Six-digit email code").fill("12abc3456");
+  await expect(reset.getByLabel("Six-digit email code")).toHaveValue("123456");
+  await reset.getByLabel("New password",{exact:true}).fill("new-password-123");
+  await reset.getByLabel("Confirm new password",{exact:true}).fill("new-password-123");
   await reset.getByRole("button",{name:"Reset Password",exact:true}).click();
   await expect(reset.getByRole("button",{name:"Close account window"})).toBeDisabled();
-  const saved=page.getByRole("dialog",{name:"Save Recovery Code",exact:true});
-  await expect(saved).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(saved).toBeVisible();
-  expect(count).toBe(1);
-  await saved.getByRole("button",{name:"I Have Saved It"}).click();
+  await expect(page.getByRole("dialog",{name:"Log In",exact:true})).toBeVisible();
   await expect(dialog.getByLabel("Password",{exact:true})).toHaveValue("");
+  expect(requests).toBe(1);
+  expect(resets).toBe(1);
 });

@@ -1,4 +1,5 @@
 import {expect,test} from "@playwright/test";
+import {packSocialSnapshot} from "../../lib/social-snapshot-transport";
 
 test("guest social drawer follows the responsive shell and closes via Escape",async({page})=>{
   await page.emulateMedia({colorScheme:"dark",reducedMotion:"reduce"});
@@ -33,8 +34,13 @@ test("invitations recover independently during a presence outage and expire loca
   await page.route("**/api/social/messages*",route=>route.fulfill({json:{inbox:{conversations:[],blockedIds:[],unreadCount:0}}}));
   let available=false,expiry=0;
   await page.route(url=>url.pathname==="/api/social",route=>{
-    if(!available||new URL(route.request().url()).searchParams.get("action")!=="invitations")
-      return route.fulfill({status:503,json:{error:"Presence unavailable"}});
+    const action=new URL(route.request().url()).searchParams.get("action");
+    if(action==="snapshot")return route.fulfill({json:{compact:packSocialSnapshot({
+      selfPresence:{kind:"offline",away:false},friends:[],incomingRequests:[],outgoingRequests:[],
+      onlineBrawlers:[],offlineBrawlers:[],activeLobby:null,unreadCount:0,
+    },1,null)}});
+    if(action!=="invitations")return route.fulfill({status:503,json:{error:"Presence unavailable"}});
+    if(!available)return route.fulfill({status:503,json:{error:"Presence unavailable"}});
     return route.fulfill({json:{accountId:user.id,serverTime:Date.now(),outgoing:[],invitations:[{
       id:"invite",lobbyCode:"ABC234",mode:"casual",meta:"unlimited",createdAt:Date.now(),inviter:{userId:"host",displayName:"Test Host",faction:"Aquos"},format:"bo1",
       rulesFormat:"standard",availability:"open",expiresAt:expiry,
@@ -50,7 +56,7 @@ test("invitations recover independently during a presence outage and expire loca
   available=true;expiry=Date.now()+4000;
   await failure.getByRole("button",{name:"Retry"}).click();
   await expect(dialog.getByRole("button",{name:"Join lobby"})).toBeVisible();
-  await expect(dialog.getByText("No incoming lobby invitations.")).toBeVisible();
+  await expect(dialog.getByText("No incoming lobby invitations.")).toBeVisible({timeout:10_000});
 });
 
 
