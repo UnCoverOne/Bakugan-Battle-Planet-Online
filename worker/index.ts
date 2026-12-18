@@ -9,7 +9,7 @@ import { normalizeEngineState, persistTransition, projectMatchForPlayer, reduceM
 import { claimManagedController, publicControllerClaim } from "../lib/lobby-controller-server";
 import { managedSeriesForCode, hydrateManagedPresence, managedIdentityOwnsSeat } from "../lib/lobby-series-access";
 import { finalizeManagedSeries, managedSeriesMaintenanceCodes, reconcileManagedSeries, requestManagedDeparture } from "../lib/lobby-series-bridge";
-import { resolveLobbyIdentities } from "../lib/lobby-identity-server";
+import { resolveLobbyIdentities, lobbySocketSessionProof, lobbySocketSessionActive } from "../lib/lobby-identity-server";
 import { createLobbySessionService } from "../lib/lobby-session-server";
 import { nextMatchAlarmAt } from "../lib/deadlines";
 import { markInternalMatchRequest, markInternalMatchSocketSeat, stripInternalMatchHeaders } from "../lib/internal-request";
@@ -185,6 +185,7 @@ function alarmSeed() {
 type MatchSocketAttachment = {
   playerId: string;
   identity: {kind:"account"|"guest";id:string};
+  sessionProof: string;
   origin: string;
   capabilityVersion: number;
   controllerId: string;
@@ -392,12 +393,15 @@ export class MatchRoom {
       try { existing.close(SESSION_REPLACED_CLOSE_CODE, SESSION_REPLACED_REASON); } catch {}
     }
 
+    const sessionProof=await lobbySocketSessionProof(request,identity);
+    if(!sessionProof)return new Response("Session authentication required", {status:403});
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     server.serializeAttachment?.({
       playerId,
       identity,
+      sessionProof,
       origin:new URL(request.url).origin,
       capabilityVersion: seat.capability_version,
       controllerId,
@@ -449,7 +453,8 @@ export class MatchRoom {
       // A stale or rotated socket must not authorize further commands.
       const seat = await loadMatchSeatCredential(this.env.DB,stored.code,attachment.playerId);
       if (!seat || seat.capability_version !== attachment.capabilityVersion || seat.controller_id !== attachment.controllerId
-        || !attachment.identity || !await managedIdentityOwnsSeat(this.env.DB,stored.code,attachment.playerId,attachment.identity)) {
+        || !attachment.identity || !await lobbySocketSessionActive(this.env.DB,attachment.identity,attachment.sessionProof)
+        || !await managedIdentityOwnsSeat(this.env.DB,stored.code,attachment.playerId,attachment.identity)) {
         try{socket.close(SESSION_REPLACED_CLOSE_CODE,SESSION_REPLACED_REASON);}catch{}
         return;
       }

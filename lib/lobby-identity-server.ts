@@ -1,4 +1,4 @@
-import { getSessionIdentity } from "./account-server";
+import { getSessionIdentity, accountSessionProof } from "./account-server";
 import { digestMatchCapability, secureMatchCapability } from "./match-seat-auth";
 import type { LobbyIdentity } from "./lobby-session";
 
@@ -35,4 +35,27 @@ export async function resolveLobbyIdentities(database: D1Database, request: Requ
   // An authenticated request never resolves the browser guest credential.
   const primary: LobbyIdentity | null = user ? { kind: "account", id: user.id } : await resolveGuestIdentity(database, request);
   return { primary };
+}
+
+/**
+ * A hibernating MatchRoom socket retains only an opaque hashed session proof,
+ * never the original HttpOnly cookie. Verify revocation, bans and expiry on
+ * every command, including after the browser has logged out.
+ */
+export async function lobbySocketSessionProof(request: Request, identity: LobbyIdentity) {
+  return identity.kind==="account" ? await accountSessionProof(request)
+    : guestCredential(request) ? await digestMatchCapability(guestCredential(request)!) : null;
+}
+export async function lobbySocketSessionActive(database:D1Database,identity:LobbyIdentity,proof:string,now=Date.now()){
+  if(!proof)return false;
+  if(identity.kind==="guest"){
+    const row=await database.prepare("SELECT 1 AS allowed FROM lobby_guest_identities WHERE id=? AND token_hash=? AND expires_at>?")
+      .bind(identity.id,proof,now).first<{allowed:number}>();
+    return Boolean(row);
+  }
+  const row=await database.prepare(`SELECT 1 AS allowed FROM sessions s JOIN users u ON u.id=s.user_id
+    WHERE s.user_id=? AND s.token_hash=? AND s.expires_at>?
+      AND NOT EXISTS (SELECT 1 FROM account_bans b WHERE b.user_id=s.user_id)`)
+    .bind(identity.id,proof,now).first<{allowed:number}>();
+  return Boolean(row);
 }

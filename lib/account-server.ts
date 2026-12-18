@@ -252,6 +252,12 @@ export function publicUser(
   return { id: row.id, email: row.email, displayName: row.display_name, faction: row.faction, createdAt: row.created_at, roles };
 }
 
+/** Only a digest of a browser session is stored in a hibernating socket attachment. */
+export async function accountSessionProof(request: Request) {
+  const token=parseCookie(request.headers.get("cookie"),SESSION_COOKIE);
+  return token?await sha256(token):null;
+}
+
 /** Minimal request-scoped identity; expiry and bans remain authoritative. */
 export async function getSessionIdentity(request: Request, db: AccountDatabase): Promise<{id:string} | null> {
   const token = parseCookie(request.headers.get("cookie"), SESSION_COOKIE);
