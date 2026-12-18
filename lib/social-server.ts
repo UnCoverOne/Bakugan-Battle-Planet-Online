@@ -279,7 +279,6 @@ export async function lobbyInvitationInbox(db: AccountDatabase, viewerId: string
            WHEN EXISTS (SELECT 1 FROM lobby_memberships m WHERE m.lobby_id=l.id
              AND m.id<>h.id AND m.left_at IS NULL AND m.expires_at>?) THEN 'full'
            WHEN EXISTS (SELECT 1 FROM lobby_memberships guest WHERE guest.identity_key='account:'||i.recipient_user_id AND guest.left_at IS NULL AND guest.expires_at>?) THEN 'busy'
-           WHEN EXISTS (SELECT 1 FROM lobby_memberships guest WHERE guest.identity_key='account:'||i.recipient_user_id AND guest.left_at IS NULL AND guest.expires_at>?) THEN 'busy'
          ELSE 'open' END AS availability
     FROM lobby_invitations i JOIN lobby_sessions l ON l.id=i.managed_lobby_id
     JOIN lobby_memberships h ON h.id=i.inviter_membership_id AND h.lobby_id=l.id
@@ -307,6 +306,7 @@ export async function outgoingLobbyInvitations(db: AccountDatabase, viewerId: st
     CASE WHEN l.current_series_id IS NOT NULL THEN 'started'
          WHEN l.closed_at IS NOT NULL OR h.left_at IS NOT NULL OR h.expires_at<=? THEN 'closed'
          WHEN EXISTS(SELECT 1 FROM lobby_memberships m WHERE m.lobby_id=l.id AND m.id<>h.id AND m.left_at IS NULL AND m.expires_at>?) THEN 'full'
+         WHEN EXISTS (SELECT 1 FROM lobby_memberships guest WHERE guest.identity_key='account:'||i.recipient_user_id AND guest.left_at IS NULL AND guest.expires_at>?) THEN 'busy'
          ELSE 'open' END AS availability
     FROM lobby_invitations i JOIN lobby_sessions l ON l.id=i.managed_lobby_id
     JOIN lobby_memberships h ON h.id=i.inviter_membership_id AND h.lobby_id=l.id

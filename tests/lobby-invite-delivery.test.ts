@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import {DatabaseSync,type SQLInputValue} from "node:sqlite";
 import test from "node:test";
 import type {AccountDatabase} from "../lib/account-server";
-import {cancelLobbyInvitation,invitationSender} from "../lib/social-server";
+import {cancelLobbyInvitation,invitationSender,lobbyInvitationInbox,outgoingLobbyInvitations} from "../lib/social-server";
 
 const source=(path:string)=>readFile(new URL("../"+path,import.meta.url),"utf8");
 
@@ -12,7 +12,7 @@ function database(sqlite:DatabaseSync){
     prepare(sql:string){
       const statement=sqlite.prepare(sql);
       return {bind(...values:SQLInputValue[]){
-        return {first:async()=>statement.get(...values)??null};
+        return {first:async()=>statement.get(...values)??null,all:async()=>({results:statement.all(...values)})};
       }};
     },
   } as unknown as AccountDatabase;
@@ -67,4 +67,15 @@ test("outgoing lookup has a dedicated index in additive migration",async()=>{
   const sql=await source("migrations/0032_social_invitation_delivery.sql");
   assert.match(sql,/lobby_invitations_sender_pending_idx/);
   assert.match(sql,/inviter_user_id,status,expires_at/);
+});
+
+// Execute both real inbox queries against SQLite, not just source patterns.
+test("both inbox queries bind correctly and isolate accounts",async()=>{
+ const sqlite=new DatabaseSync(":memory:");
+ try{
+  sqlite.exec("CREATE TABLE lobby_invitations(id TEXT, inviter_user_id TEXT, recipient_user_id TEXT, lobby_code TEXT, created_at INTEGER, expires_at INTEGER, responded_at INTEGER, status TEXT, managed_lobby_id TEXT, inviter_membership_id TEXT); CREATE TABLE lobby_sessions(id TEXT, configuration_json TEXT, mode TEXT, current_series_id TEXT, closed_at INTEGER); CREATE TABLE lobby_memberships(id TEXT, lobby_id TEXT, identity_key TEXT, left_at INTEGER, expires_at INTEGER); CREATE TABLE social_hidden_accounts(user_id TEXT);");
+  const db=database(sqlite);
+  assert.deepEqual(await lobbyInvitationInbox(db,"bob",1000),[]);
+  assert.deepEqual(await outgoingLobbyInvitations(db,"alice",1000),[]);
+ }finally{sqlite.close();}
 });

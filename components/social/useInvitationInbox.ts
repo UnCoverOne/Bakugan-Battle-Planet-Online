@@ -45,5 +45,5 @@ export function useInvitationInbox(accountId?:string) {
     return promise;
   },[accountId]);
   return {invitations:current?.incoming??emptyIncoming,outgoingInvitations:current?.outgoing??emptyOutgoing,
-    invitationError:current?.error??"",invitationsLoaded:Boolean(current),refreshInvitations};
+    invitationError:current?.error??"",invitationsLoaded:Boolean(current&&!current.error),refreshInvitations};
 }

@@ -75,7 +75,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     if(!invitationsLoaded||!userId)return;
     const next=knownInvitations.current;
     if(next.initialized&&invitations.some(item=>item.availability==="open"&&!next.ids.has(item.id)))notify("New lobby invitation received.");
-    for(const item of invitations)next.ids.add(item.id);
+    next.ids=new Set(invitations.map(item=>item.id));
     next.initialized=true;
   },[userId,invitations,invitationsLoaded,notify]);
   const lobbySession=useLobbySession();
@@ -231,6 +231,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
           return;
         }
         if (message.type === "lobby.invite-declined") {
+          void refreshInvitations();
           notify("Lobby invitation declined.");
           return;
         }
@@ -277,7 +278,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const lobbyKey=recovery.status==="member"
     ? [recovery.lobby.id,recovery.lobby.mode,recovery.lobby.currentSeriesId,recovery.lobby.members.length,recovery.lobby.configuration.format,recovery.lobby.configuration.structure].join(":")
     : recovery.status;
-  useEffect(()=>{if(userId)void refresh();},[userId,lobbyKey,refresh]);
+  useEffect(()=>{if(userId){void refresh();void refreshInvitations();}},[userId,lobbyKey,refresh,refreshInvitations]);
 
   const perform = useCallback(async (action: string, account?: SocialAccountSummary, inviteId?: string) => {
     if (!userId) {
