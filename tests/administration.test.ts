@@ -309,3 +309,28 @@ test("card editing is contextual and Ranked reuses the Compendium gallery",async
  assert.match(compendium,/AdminCardEditor/);assert.match(editor,/label:"Properties"/);assert.match(editor,/label:"Printed Text"/);assert.match(editor,/label:"Rules"/);assert.doesNotMatch(editor,/Card record \(JSON\)/);assert.doesNotMatch(editor,/administrator-panel-ranked/);
  assert.match(ranked,/CardsGallery/);assert.match(ranked,/CompendiumPagination/);assert.match(modal,/showModal/);
 });
+
+test("Ranked administration uses the shared catalogue inspector and a compact responsive directory",async()=>{
+ const [screen,css,gallery]=await Promise.all([
+  read("components/routes/AdminScreen.tsx"),
+  read("components/routes/AdminScreen.module.css"),
+  read("components/routes/RankedRestrictionGallery.tsx"),
+ ]);
+ for(const tab of ["Ruleset","History","Activity"])assert.ok(screen.includes('"'+tab+'"'));
+ for(const label of ["Ranked Meta","Main Deck size","Default card copy limit","Restricted Cards"])assert.ok((screen+gallery).includes(label),label);
+ assert.match(screen,/draftMatchesActive/);
+ assert.match(screen,/Unsaved changes/);
+ assert.match(screen,/Saved draft/);
+ assert.match(screen,/rankedHistorySummary/);
+ assert.match(screen,/rankedActivityRows/);
+ assert.match(screen,/view==="Activity"&&state\.data/);
+ assert.doesNotMatch(screen,/tone="warning">REVIEW/);
+ assert.match(gallery,/<CardInspector/);
+ assert.match(gallery,/onManageRestriction/);
+ assert.match(gallery,/<CardsGallery/);
+ assert.match(gallery,/<FilterControls/);
+ assert.match(gallery,/<CompendiumPagination/);
+ assert.match(css,/@media\(max-width:760px\)/);
+ assert.match(css,/\.rankedActivityItem/);
+ assert.match(css,/\.restrictionStatus\[data-banned="true"\]/);
+});

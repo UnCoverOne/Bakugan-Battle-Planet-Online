@@ -142,6 +142,7 @@ function RankedManagement() {
     JSON.stringify([rules.deckSize, rankedMeta(rules), rankedCopyLimit(rules), rules.restrictions.map(x=>[x.constructionIdentity,x.limit,x.reason??""]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
   const working = { deckSize, meta, copyLimit, restrictions };
   const dirty = state.data && signature(working) !== signature(state.data.draft);
+  const draftMatchesActive = state.data ? signature(state.data.draft) === signature(state.data.active) : true;
   const changed = state.data && signature(working) !== signature(state.data.active);
   const valid = Number.isInteger(deckSize) && deckSize >= 1 && deckSize <= RANKED_MAX_DECK_SIZE
     && Number.isInteger(copyLimit) && copyLimit >= 1 && copyLimit <= RANKED_MAX_COPY_LIMIT
@@ -171,63 +172,104 @@ function RankedManagement() {
       notify(error instanceof Error ? error.message : "Ranked rules could not be updated.");
     } finally {setSaving(false);setReview(false);}
   };
+
   return (
-    <section className={styles.section}>
-      <Tabs label="Ranked sections">{(["Ruleset","History","Activity"] as const).map(item=><button type="button" className={view===item?"active":""} aria-current={view===item?"page":undefined} key={item} onClick={()=>setView(item)}>{item}</button>)}</Tabs>
+    <section className={styles.section} aria-label="Ranked management">
+      <Tabs label="Ranked sections" className={styles.rankedTabs}>
+        {(["Ruleset","History","Activity"] as const).map(item=><button type="button" className={view===item?"active":""} aria-current={view===item?"page":undefined} key={item} onClick={()=>setView(item)}>{item}</button>)}
+      </Tabs>
       <AdminState loading={state.loading} error={state.error} label="Ranked rules" />
       {view==="Ruleset" && state.data && <>
-      <Surface className={styles.rankedToolbar}>
-        <div className={styles.inlineHeading}><h2>Ruleset</h2><StatusChip tone="neutral">Active v{state.data.active.version}</StatusChip></div>
-        <div className={styles.rankedFields}>
-          <Field label="Ranked Meta"><select disabled={saving} value={meta} onChange={event => setMeta(event.target.value as LobbyMeta)}>
-            {LOBBY_METAS.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-          </select></Field>
-          <Field label="Main Deck size"><input disabled={saving} type="number" min={1} max={RANKED_MAX_DECK_SIZE} step={1} value={deckSize} onChange={event => setDeckSize(Number(event.target.value))}/></Field>
-          <Field label="Default card copy limit"><input disabled={saving} type="number" min={1} max={RANKED_MAX_COPY_LIMIT} step={1} value={copyLimit} onChange={event => setCopyLimit(Number(event.target.value))}/></Field>
-        </div>
-        {restrictions.some(item => item.limit >= copyLimit) && <div role="status">Some restrictions are no lower than the default copy limit. <ActionButton tone="secondary" onClick={()=>setRestrictions(items=>items.filter(item=>item.limit<copyLimit))}>Remove redundant restrictions</ActionButton></div>}
-        <div className={styles.rowActions}>
-          <ActionButton tone="quiet" disabled={saving||state.loading} onClick={async()=>{if(!dirty||await confirmAction({title:"Reload ruleset",consequence:"Discard unsaved changes and reload the current rules?",confirmLabel:"Reload",danger:false}))setRefresh(value=>value+1)}}>Reload</ActionButton>
-          {dirty&&<ActionButton tone="quiet" disabled={saving} onClick={()=>loadRules(state.data!.draft)}>Discard</ActionButton>}
-          <ActionButton tone="secondary" disabled={!dirty||!valid||saving||state.loading} onClick={()=>void mutate({action:"ranked-save-draft",...working},"Draft saved.")}>Save Draft</ActionButton>
-          <ActionButton disabled={!changed||!valid||saving||state.loading} onClick={()=>setReview(true)}>Review &amp; Publish</ActionButton>
-        </div>
-      </Surface>
-      <RankedRestrictionGallery eligible={state.data.cards} active={state.data.active.restrictions} working={restrictions} copyLimit={rankedCopyLimit(working)} onChange={setRestrictions}/>
-      {review&&<AdminModal title="Review ruleset changes" busy={saving} onClose={()=>setReview(false)}>
-        <div className={styles.accountDetails}>
-          <p>Version {state.data.active.version} → {state.data.active.version+1}</p>
-          {meta!==rankedMeta(state.data.active)&&<p>Ranked Meta: {metaName(rankedMeta(state.data.active))} → {metaName(meta)}</p>}
-          {deckSize!==state.data.active.deckSize&&<p>Main Deck size: {state.data.active.deckSize} → {deckSize} cards</p>}
-          {copyLimit!==rankedCopyLimit(state.data.active)&&<p>Default card copy limit: {rankedCopyLimit(state.data.active)} → {copyLimit}</p>}
-          {changes(state.data.active,working).map(({identity,previous,next,beforeLimit,afterLimit})=><div key={identity}>
-            <strong>{state.data!.cards.find(x=>x.constructionIdentity===identity)?.name??identity}</strong>
-            <p>{previous?.limit??beforeLimit} → {next?.limit??afterLimit} copies</p>
-            {(previous?.reason??"")!==(next?.reason??"")&&<p>Reason: {previous?.reason||"None"} → {next?.reason||"None"}</p>}
-          </div>)}
-          <p>New and unstarted matches use the published rules. Ongoing Ranked series keep their locked ruleset.</p>
-          <ActionButton disabled={saving||!valid||state.loading} onClick={()=>void mutate({action:"ranked-publish",...working},"Ruleset published.")}>Publish Version {state.data.active.version+1}</ActionButton>
-        </div>
-      </AdminModal>}</>}
-      {view==="Activity" && <Surface className={styles.rankedHistory}>
-        <h3>Activity indicators</h3>
-        <p>Informational only. Ranked play is never blocked or rating-limited automatically.</p>
-        {state.data?.indicators.length ? state.data.indicators.map((indicator) => <div key={`${indicator.firstName}:${indicator.secondName}`}>
-          <span>{indicator.firstName} ↔ {indicator.secondName}</span>
-          <small>{indicator.seriesCount} series · {indicator.reason} · {new Date(indicator.lastSeen).toLocaleString()}</small>
-          <StatusChip tone="warning">REVIEW</StatusChip>
-        </div>) : <p>No repeated-opponent indicators in the last 24 hours.</p>}
+        <Surface elevation="flat" className={styles.rankedToolbar}>
+          <div className={styles.rankedHeading}>
+            <h2>Ruleset</h2>
+            <div className={styles.rankedVersion}>
+              <span>Active v{state.data.active.version}</span>
+              <span className={styles.rankedStatus} data-status={dirty?"unsaved":draftMatchesActive?"published":"draft"} aria-live="polite">
+                {dirty?"Unsaved changes":draftMatchesActive?"Matches published rules":"Saved draft"}
+              </span>
+            </div>
+          </div>
+          <div className={styles.rankedFields}>
+            <Field label="Ranked Meta"><select disabled={saving} value={meta} onChange={event=>setMeta(event.target.value as LobbyMeta)}>
+              {LOBBY_METAS.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}
+            </select></Field>
+            <Field label="Main Deck size"><input disabled={saving} type="number" min={1} max={RANKED_MAX_DECK_SIZE} step={1} value={deckSize} onChange={event=>setDeckSize(Number(event.target.value))}/></Field>
+            <Field label="Default card copy limit"><input disabled={saving} type="number" min={1} max={RANKED_MAX_COPY_LIMIT} step={1} value={copyLimit} onChange={event=>setCopyLimit(Number(event.target.value))}/></Field>
+          </div>
+          {restrictions.some(item=>item.limit>=copyLimit)&&<div className={styles.rankedWarning} role="status">Some restrictions exceed the new copy limit. <ActionButton tone="quiet" onClick={()=>setRestrictions(items=>items.filter(item=>item.limit<copyLimit))}>Remove redundant restrictions</ActionButton></div>}
+          <div className={styles.rankedActions}>
+            <ActionButton tone="quiet" disabled={saving||state.loading} onClick={async()=>{if(!dirty||await confirmAction({title:"Reload ruleset",consequence:"Discard unsaved changes and reload the current rules?",confirmLabel:"Reload",danger:false}))setRefresh(value=>value+1)}}>Reload</ActionButton>
+            {dirty&&<ActionButton tone="quiet" disabled={saving} onClick={()=>loadRules(state.data!.draft)}>Discard</ActionButton>}
+            <ActionButton tone="secondary" disabled={!dirty||!valid||saving||state.loading} onClick={()=>void mutate({action:"ranked-save-draft",...working},"Draft saved.")}>Save Draft</ActionButton>
+            <ActionButton disabled={!changed||!valid||saving||state.loading} onClick={()=>setReview(true)}>Review &amp; Publish</ActionButton>
+          </div>
+        </Surface>
+        <RankedRestrictionGallery eligible={state.data.cards} active={state.data.active.restrictions} working={restrictions} copyLimit={rankedCopyLimit(working)} onChange={setRestrictions}/>
+        {review&&<AdminModal title="Review ruleset changes" busy={saving} onClose={()=>setReview(false)}>
+          <div className={styles.rankedReview}>
+            <p className={styles.rankedReviewVersion}>Version {state.data.active.version} → {state.data.active.version+1}</p>
+            <div className={styles.rankedReviewChanges}>
+              {meta!==rankedMeta(state.data.active)&&<p>Ranked Meta: {metaName(rankedMeta(state.data.active))} → {metaName(meta)}</p>}
+              {deckSize!==state.data.active.deckSize&&<p>Main Deck size: {state.data.active.deckSize} → {deckSize} cards</p>}
+              {copyLimit!==rankedCopyLimit(state.data.active)&&<p>Default card copy limit: {rankedCopyLimit(state.data.active)} → {copyLimit}</p>}
+              {changes(state.data.active,working).map(({identity,previous,next,beforeLimit,afterLimit})=><div key={identity}>
+                <strong>{state.data!.cards.find(x=>x.constructionIdentity===identity)?.name??identity}</strong>
+                <p>{previous?.limit??beforeLimit} → {next?.limit??afterLimit} copies</p>
+                {(previous?.reason??"")!==(next?.reason??"")&&<p>Reason: {previous?.reason||"None"} → {next?.reason||"None"}</p>}
+              </div>)}
+            </div>
+            <p className={styles.rankedHelp}>New and unstarted matches use the published rules. Ongoing Ranked series keep their locked ruleset.</p>
+            <ActionButton disabled={saving||!valid||state.loading} onClick={()=>void mutate({action:"ranked-publish",...working},"Ruleset published.")}>Publish Version {state.data.active.version+1}</ActionButton>
+          </div>
+        </AdminModal>}
+      </>}
+      {view==="History"&&state.data&&<Surface elevation="flat" className={styles.rankedList}>
+        <h2>Version history</h2>
+        {state.data.history.length===0?<p className={styles.rankedEmpty}>No published versions yet.</p>:<>
+          <div className={styles.rankedHistoryColumns} aria-hidden="true"><span>Version</span><span>Configuration</span><span>Published</span><span/></div>
+          <div className={styles.rankedHistoryRows}>
+            {state.data.history.map(version=>{
+              const prior=state.data!.history.find(item=>item.version===version.version-1);
+              const versionChanges=prior?changes(prior,version):[];
+              return <details className={styles.rankedHistoryItem} key={version.version}>
+                <summary className={styles.rankedHistorySummary}>
+                  <span className={styles.rankedHistoryVersion}><strong>Version {version.version}</strong>{version.version===state.data!.active.version&&<span className={styles.rankedActive}>Active</span>}</span>
+                  <span className={styles.rankedSummaryConfig}><strong>{metaName(rankedMeta(version))}</strong><small>{version.deckSize} cards · {rankedCopyLimit(version)} copies · {version.restrictions.length} restrictions</small></span>
+                  <time className={styles.rankedSummaryDate} dateTime={version.publishedAt?new Date(version.publishedAt).toISOString():undefined}>{version.publishedAt?new Date(version.publishedAt).toLocaleString():"Initial ruleset"}</time>
+                  <LucideIcon name="chevron-right" className={styles.rankedDisclosureIcon} size={18}/>
+                </summary>
+                <div className={styles.rankedHistoryDetails}>
+                  {!prior?<p>Initial ruleset.</p>:<>
+                    {rankedMeta(prior)!==rankedMeta(version)&&<p>Meta: {metaName(rankedMeta(prior))} → {metaName(rankedMeta(version))}</p>}
+                    {prior.deckSize!==version.deckSize&&<p>Main Deck: {prior.deckSize} → {version.deckSize}</p>}
+                    {rankedCopyLimit(prior)!==rankedCopyLimit(version)&&<p>Default copies: {rankedCopyLimit(prior)} → {rankedCopyLimit(version)}</p>}
+                    {versionChanges.map(({identity,previous,next,beforeLimit,afterLimit})=><p key={identity}>{state.data!.cards.find(card=>card.constructionIdentity===identity)?.name??identity}: {previous?.limit??beforeLimit} → {next?.limit??afterLimit} copies{previous?.reason!==next?.reason&&" · Reason: "+(previous?.reason||"None")+" → "+(next?.reason||"None")}</p>)}
+                    {rankedMeta(prior)===rankedMeta(version)&&prior.deckSize===version.deckSize&&rankedCopyLimit(prior)===rankedCopyLimit(version)&&!versionChanges.length&&<p>No configuration changes.</p>}
+                  </>}
+                  <ActionButton tone="secondary" disabled={saving||state.loading} onClick={async()=>{
+                    if(await confirmAction({title:"Load historical ruleset",consequence:"Replace the working configuration with version "+version.version+"? Nothing is published until you explicitly publish it.",confirmLabel:"Use as Draft",danger:false})){loadRules(version);setView("Ruleset");}
+                  }}>Use as Draft</ActionButton>
+                </div>
+              </details>;
+            })}
+          </div>
+        </>}
       </Surface>}
-      {view==="History" && state.data ? <Surface className={styles.rankedHistory}>
-        <h3>Version history</h3>
-        {!state.data.history.length && <p>No published versions yet.</p>}
-        {state.data.history.map((version) => {const prior = state.data!.history.find(item=>item.version===version.version-1); return <div key={version.version}>
-          <span>Version {version.version}</span><small>{metaName(rankedMeta(version))} · {version.deckSize} cards · {rankedCopyLimit(version)} copies · {version.restrictions.length} restrictions · {version.publishedAt?new Date(version.publishedAt).toLocaleString():"Initial ruleset"}{prior&&<details><summary>Changes from v{prior.version}</summary>{rankedMeta(prior)!==rankedMeta(version)&&<p>Meta: {metaName(rankedMeta(prior))} → {metaName(rankedMeta(version))}</p>}{prior.deckSize!==version.deckSize&&<p>Main Deck: {prior.deckSize} → {version.deckSize}</p>}{rankedCopyLimit(prior)!==rankedCopyLimit(version)&&<p>Default copies: {rankedCopyLimit(prior)} → {rankedCopyLimit(version)}</p>}{changes(prior,version).map(({identity,previous,next,beforeLimit,afterLimit})=><p key={identity}>{state.data!.cards.find(card=>card.constructionIdentity===identity)?.name??identity}: {previous?.limit??beforeLimit} → {next?.limit??afterLimit}{previous?.reason!==next?.reason&&` · Reason: ${previous?.reason||"None"} → ${next?.reason||"None"}`}</p>)}</details>}</small>
-          <button disabled={saving||state.loading} onClick={async() => {
-            if (await confirmAction({title:"Load historical ruleset",consequence:`Replace the working configuration with version ${version.version}? Nothing is published until you explicitly publish it.`,confirmLabel:"Use as Draft",danger:false})) {loadRules(version);setView("Ruleset");}
-          }}>Use as Draft</button>
-        </div>})}
-      </Surface> : null}
+      {view==="Activity"&&state.data&&<Surface elevation="flat" className={styles.rankedList}>
+        <h2>Activity</h2>
+        <p className={styles.rankedHelp}>Repeated-opponent indicators · Last 24 hours. Informational only; Ranked play is never blocked or rating-limited automatically.</p>
+        {state.data.indicators.length===0?<p className={styles.rankedEmpty}>No repeated-opponent indicators in the last 24 hours.</p>:<>
+          <div className={styles.rankedActivityColumns} aria-hidden="true"><span>Brawlers</span><span>Series</span><span>Last activity</span></div>
+          <ul className={styles.rankedActivityRows} aria-label="Repeated-opponent indicators">
+            {state.data.indicators.map((indicator,index)=><li className={styles.rankedActivityItem} key={indicator.firstName+":"+indicator.secondName+":"+index}>
+              <span className={styles.rankedActivityBrawlers}><strong>{indicator.firstName} ↔ {indicator.secondName}</strong><small>{indicator.reason}</small></span>
+              <span className={styles.rankedActivitySeries}><span className={styles.rankedMobileLabel}>Series: </span>{indicator.seriesCount}</span>
+              <time className={styles.rankedActivityTime} dateTime={new Date(indicator.lastSeen).toISOString()}>{new Date(indicator.lastSeen).toLocaleString()}</time>
+            </li>)}
+          </ul>
+        </>}
+      </Surface>}
     </section>
   );
 }
