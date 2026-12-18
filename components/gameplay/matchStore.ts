@@ -343,6 +343,7 @@ function detachSocketListeners(socket: WebSocket) {
 function closeSocketIntentionally() {
   const socket = transport;
   transport = null;
+  transportSupportsCommands = false;
   if (!socket) return;
   intentionalClose = true;
   detachSocketListeners(socket);
