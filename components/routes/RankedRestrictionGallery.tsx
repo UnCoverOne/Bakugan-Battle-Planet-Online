@@ -70,7 +70,7 @@ export function RankedRestrictionGallery({eligible,active,working,copyLimit,onCh
   const open=(entry:Entry)=>{setSelected(entry);setLimit(String(draftById.get(entry.identity)?.limit??(adding?Math.min(1,copyLimit-1):"unrestricted")));setReason(draftById.get(entry.identity)?.reason??"")};
   const requested=useSearchParams().get("card");
   const handled=useRef<string|null>(null);
-  useEffect(()=>{if(!requested||handled.current===requested)return;const entry=entries.find(x=>x.card.catalogId===requested);if(!entry)return;handled.current=requested;setSelected(entry);const restriction=working.find(x=>x.constructionIdentity===entry.identity);setLimit(String(restriction?.limit??Math.min(1,copyLimit-1)));setReason(restriction?.reason??"");},[requested,entries,working]);
+  useEffect(()=>{if(!requested||handled.current===requested)return;const entry=entries.find(x=>x.card.catalogId===requested);if(!entry)return;handled.current=requested;setSelected(entry);const restriction=working.find(x=>x.constructionIdentity===entry.identity);setLimit(String(restriction?.limit??Math.min(1,copyLimit-1)));setReason(restriction?.reason??"");},[requested,entries,working,copyLimit]);
   const close=()=>{setSelected(null);setAdding(false)};
   const apply=()=>{if(!selected)return;const next=working.filter(item=>item.constructionIdentity!==selected.identity);if(limit!=="unrestricted")next.push({catalogId:selected.card.catalogId,constructionIdentity:selected.identity,limit:Number(limit),reason:reason.trim()});onChange(next);close()};
   const label=(entry:Entry)=>{const item=draftById.get(entry.identity);return !item?"Unrestricted (draft)":item.limit===0?"Banned":item.limit===1?"1 copy":item.limit+" copies"};
