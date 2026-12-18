@@ -18,3 +18,4 @@ export function withMatchPublication<T>(onCommitted: Publication["onCommitted"],
 export function recordCommittedMatch(state: MatchState, events: readonly GameEvent[] = []): void {
   active.getStore()?.onCommitted(state, events);
 }
+

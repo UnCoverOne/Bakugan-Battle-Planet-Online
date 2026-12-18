@@ -25,18 +25,25 @@ export async function managedSeatAllowed(database: D1Database, code: string, pla
  * because the player visits Decks/Compendium must not start a disconnect
  * forfeit timer. Use the authoritative lobby heartbeat instead. */
 export async function hydrateManagedPresence(database: D1Database, state: MatchState, now = Date.now()) {
-  const binding = await managedSeriesForCode(database, state.code);
-  if (!binding) return false;
-  const rows = await database.prepare(`SELECT s.player_id, m.last_seen_at, m.expires_at, m.left_at,
-    EXISTS (SELECT 1 FROM lobby_series_departures d WHERE d.series_id = s.series_id AND d.membership_id = m.id) AS departing
-    FROM lobby_series_seats s JOIN lobby_memberships m ON m.id = s.membership_id WHERE s.series_id = ?`)
-    .bind(binding.id).all<{ player_id: string; last_seen_at: number; expires_at: number; left_at: number | null; departing: number }>();
-  const byPlayer = new Map((rows.results ?? []).map(row => [row.player_id, row]));
+  // Preserve the managed-only boundary while loading membership heartbeats
+  // with one query; the LEFT JOIN also distinguishes an empty series from no series.
+  const response = await database.prepare(`SELECT b.status, s.player_id, m.last_seen_at, m.expires_at, m.left_at,
+    EXISTS (SELECT 1 FROM lobby_series_departures d WHERE d.series_id = b.id AND d.membership_id = m.id) AS departing
+    FROM lobby_series_bindings b
+    LEFT JOIN lobby_series_seats s ON s.series_id = b.id
+    LEFT JOIN lobby_memberships m ON m.id = s.membership_id
+    WHERE b.match_code = ?`)
+    .bind(state.code).all<{ status: ManagedSeriesBinding["status"]; player_id: string | null;
+      last_seen_at: number | null; expires_at: number | null; left_at: number | null; departing: number }>();
+  const rows = response.results ?? [];
+  if (!rows.length) return false;
+  const status = rows[0].status;
+  const byPlayer = new Map(rows.filter((row) => row.player_id != null).map(row => [row.player_id!, row]));
   for (const player of state.players) {
     const row = byPlayer.get(player.id);
-    player.connected = Boolean(row && binding.status === "active" && row.left_at == null && !row.departing &&
-      row.expires_at > now && now - row.last_seen_at < LOBBY_DISCONNECTED_AFTER_MS);
-    if (row) player.lastSeen = row.last_seen_at;
+    player.connected = Boolean(row && status === "active" && row.left_at == null && !row.departing &&
+      Number(row.expires_at) > now && now - Number(row.last_seen_at) < LOBBY_DISCONNECTED_AFTER_MS);
+    if (row?.last_seen_at != null) player.lastSeen = row.last_seen_at;
   }
   return true;
 }

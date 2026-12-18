@@ -1,3 +1,4 @@
+import type { LobbyIdentity } from "./lobby-session";
 import { ensureMatchSessionSchema } from "./match-session-schema";
 
 export const MATCH_CAPABILITY_HEADER = "x-match-capability";
@@ -88,4 +89,42 @@ export async function authenticateMatchSeat(
   const seat = await loadMatchSeatCredential(database, code, playerId);
   if (!seat || seat.controller_id !== controllerId || !capabilityHashesMatch(seat.capability_hash, suppliedHash)) return null;
   return seat;
+}
+
+/**
+ * Atomic, D1-backed authorization for an already-connected match socket.
+ * Combines current claimed controller, active lobby membership, identity
+ * ownership and unexpired/non-banned account or guest session in one query.
+ * Never cache this result across commands or private broadcasts.
+ */
+export async function loadAuthorizedMatchSocketSeat(
+  database: D1Database,
+  code: string,
+  playerId: string,
+  identity: LobbyIdentity,
+  sessionProof: string,
+  now = Date.now(),
+) {
+  if (!sessionProof) return null;
+  await ensureMatchSessionSchema(database);
+  const sessionSql = identity.kind === "account"
+    ? `EXISTS (SELECT 1 FROM sessions session
+        JOIN users account ON account.id = session.user_id
+        WHERE session.user_id = ? AND session.token_hash = ? AND session.expires_at > ?
+          AND NOT EXISTS (SELECT 1 FROM account_bans ban WHERE ban.user_id = session.user_id))`
+    : `EXISTS (SELECT 1 FROM lobby_guest_identities guest
+        WHERE guest.id = ? AND guest.token_hash = ? AND guest.expires_at > ?)`;
+  return database.prepare(`SELECT seat.capability_hash, seat.capability_version, seat.controller_id
+    FROM match_seats seat
+    JOIN lobby_series_bindings binding ON binding.match_code = seat.code AND binding.status = 'active'
+    JOIN lobby_series_seats assignment ON assignment.series_id = binding.id AND assignment.player_id = seat.player_id
+    JOIN lobby_memberships membership ON membership.id = assignment.membership_id
+    JOIN lobby_sessions lobby ON lobby.id = membership.lobby_id AND lobby.current_series_id = binding.id
+    WHERE seat.code = ? AND seat.player_id = ? AND membership.identity_key = ?
+      AND membership.left_at IS NULL AND membership.expires_at > ?
+      AND NOT EXISTS (SELECT 1 FROM lobby_series_departures departure
+        WHERE departure.series_id = binding.id AND departure.membership_id = membership.id)
+      AND ${sessionSql}
+    LIMIT 1`).bind(code, playerId, `${identity.kind}:${identity.id}`, now, identity.id, sessionProof, now)
+    .first<MatchSeatCredential>();
 }

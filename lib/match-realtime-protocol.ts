@@ -11,11 +11,12 @@ export type MatchCommandFrame = {
 };
 
 export type MatchSyncFrame = { type: "sync" };
+export type MatchCommandPhases = {queueMs:number;authMs:number;handlerMs:number;publishMs:number;receiptMs:number};
 export type MatchServerFrame =
   | { type:"capabilities"; commands:boolean; patches:boolean }
   | { type: "state"; commandId?:string; state: MatchState; events?:readonly PublicGameEvent[] }
   | { type: "patch"; commandId?:string; baseVersion: number; version: number; patch: StatePatchOperation[]; events?:readonly PublicGameEvent[] }
-  | { type: "command.result"; requestId: string; status: number; state?: MatchState; error?: string; events?: unknown[]; correlationId?: string };
+  | { type: "command.result"; requestId: string; status: number; state?: MatchState; error?: string; events?: unknown[]; correlationId?: string; durationMs?:number; phases?:MatchCommandPhases };
 
 const VALID_ID = /^[A-Za-z0-9._:-]{8,160}$/;
 export function parseMatchCommandFrame(raw: string): MatchCommandFrame | MatchSyncFrame | null {
