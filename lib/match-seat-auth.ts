@@ -1,5 +1,4 @@
 import { ensureMatchSessionSchema } from "./match-session-schema";
-import { managedSeatAllowed } from "./lobby-series-access";
 
 export const MATCH_CAPABILITY_HEADER = "x-match-capability";
 export const MATCH_CONTROLLER_HEADER = "x-match-controller";
@@ -60,10 +59,19 @@ export function capabilityHashesMatch(left: string, right: string) {
 
 export async function loadMatchSeatCredential(database: D1Database, code: string, playerId: string) {
   await ensureMatchSessionSchema(database);
-  if (!await managedSeatAllowed(database, code, playerId)) return null;
-  return database.prepare(`SELECT capability_hash, capability_version, controller_id
-    FROM match_seats WHERE code = ? AND player_id = ?`)
-    .bind(code, playerId).first<MatchSeatCredential>();
+  // One consistent indexed membership/seat check instead of a binding query,
+  // membership query and separate credential read on every action/broadcast.
+  return database.prepare(`SELECT seat.capability_hash, seat.capability_version, seat.controller_id
+    FROM match_seats seat
+    JOIN lobby_series_bindings binding ON binding.match_code = seat.code AND binding.status = 'active'
+    JOIN lobby_series_seats assignment ON assignment.series_id = binding.id AND assignment.player_id = seat.player_id
+    JOIN lobby_memberships membership ON membership.id = assignment.membership_id
+    JOIN lobby_sessions lobby ON lobby.id = membership.lobby_id AND lobby.current_series_id = binding.id
+    WHERE seat.code = ? AND seat.player_id = ?
+      AND membership.left_at IS NULL AND membership.expires_at > ?
+      AND NOT EXISTS (SELECT 1 FROM lobby_series_departures departure
+        WHERE departure.series_id = binding.id AND departure.membership_id = membership.id)
+    LIMIT 1`).bind(code, playerId, Date.now()).first<MatchSeatCredential>();
 }
 
 export async function authenticateMatchSeat(
