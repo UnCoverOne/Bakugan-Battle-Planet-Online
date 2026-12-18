@@ -41,9 +41,8 @@ export function coinFlipRecoveryAt(match: MatchState) {
 /** Skip deadline reducer work when no timer can possibly resolve yet.
  * Starting-player setup and coin-flip recovery have independent liveness rules. */
 export function deadlineResolutionMayBeDue(match: MatchState, now = Date.now()) {
-  if (match.phase === "startingPlayer") {
-    return !match.openingGameplayReady && now >= match.startingPlayerRevealedAt;
-  }
+  if (match.phase === "startingPlayer" && match.openingGameplayReady) return false;
+  if (match.phase === "startingPlayer" && now >= match.startingPlayerRevealedAt) return true;
   const recovery = coinFlipRecoveryAt(match);
   if (match.pendingCoinFlip && recovery != null && now >= recovery) return true;
   return !["lobby", "result"].includes(match.phase)

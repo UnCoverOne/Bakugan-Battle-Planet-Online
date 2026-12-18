@@ -120,6 +120,9 @@ test("deadline fast path respects regular, setup and coin-flip recovery timers",
   state.startingPlayerRevealedAt=9_000;
   assert.equal(deadlineResolutionMayBeDue(state,8_999),false);
   assert.equal(deadlineResolutionMayBeDue(state,9_000),true);
+  state.deadline=8_000;
+  assert.equal(deadlineResolutionMayBeDue(state,8_500),true,"expired ordinary deadline still receives authoritative recovery");
+  state.deadline=10_000;
   state.openingGameplayReady={};
   assert.equal(deadlineResolutionMayBeDue(state,50_000),false);
   state.openingGameplayReady=undefined;
