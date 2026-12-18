@@ -223,17 +223,12 @@ export class MatchRoom {
     const projected=new Map<string,string>();
     await this.state.storage.put("snapshot", match);
     await this.state.storage.setAlarm(nextMatchAlarmAt(match));
-    const managed = await managedSeriesForCode(this.env.DB, match.code);
+    // Every command and socket admission verifies the current controller,
+    // session and lobby membership; do not make a per-peer D1 round trip
+    // before each broadcast, which penalizes both players.
     for (const socket of this.state.getWebSockets()) {
       try {
         const attachment = socket.deserializeAttachment?.() as MatchSocketAttachment | undefined;
-        if (managed && attachment?.playerId) {
-          const seat = await loadMatchSeatCredential(this.env.DB, match.code, attachment.playerId);
-          if (!seat || seat.capability_version !== attachment.capabilityVersion || seat.controller_id !== attachment.controllerId) {
-            socket.close(4003, "Series seat ended");
-            continue;
-          }
-        }
         if (attachment?.playerId) {
           let payload=projected.get(attachment.playerId);
           if(!payload){
@@ -261,8 +256,12 @@ export class MatchRoom {
         try { socket.close(1011, "Transport failure"); } catch {}
       }
     }
-    if (managed?.status === "active" && isCompletedSeriesResult(match)) {
-      await finalizeManagedSeries(this.env.DB, match.code);
+    if (isCompletedSeriesResult(match)) {
+      // Once D1 has committed the finished state, settlement can be reconciled
+      // outside the client-facing state delivery path.
+      this.state.waitUntil(finalizeManagedSeries(this.env.DB, match.code).catch(error=>{
+        console.error("Match series finalization retry required",String(error));
+      }));
     }
   }
 
