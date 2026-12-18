@@ -198,3 +198,15 @@ test("Faction tags use the approved brighter palette and sharp white symbols acr
   assert.ok(inspector.includes('import { CardFactionTag } from "../routes/CardFactionTag";'));
   assert.ok(inspector.includes('import galleryStyles from "../routes/CardsGallery.module.css";'));
 });
+
+
+test("Administrative inspector controls opt into a separate container-responsive header", () => {
+  const view = file("components/cards/CardInspector.tsx");
+  const css = file("components/cards/CardInspector.module.css");
+  assert.ok(view.includes('hasAdminActions ? \`${styles.header} ${styles.adminHeader}\` : styles.header'.replaceAll("\\\\", "")));
+  assert.ok(view.includes('hasAdminActions && styles.adminInspector'));
+  assert.ok(view.includes('aria-label="Administrator actions"'));
+  assert.ok(css.includes('@container admin-inspector (max-width: 760px)'));
+  assert.ok(css.includes('.adminHeader .adminActions { grid-column: 1 / -1; grid-row: 2;'));
+  assert.ok(css.includes('.headerActions { display: flex; flex: none; gap: 7px; }'));
+});

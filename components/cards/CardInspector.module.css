@@ -384,3 +384,22 @@
 @media(prefers-reduced-motion: reduce) {
   .inspector *, .inspector *::before, .inspector *::after { scroll-behavior: auto !important; }
 }
+
+/* Only inspectors with administrative controls establish a responsive container. */
+.adminInspector { container: admin-inspector / inline-size; }
+.adminHeader { gap: 7px; }
+.adminHeader .heading { flex: 1 1 auto; }
+.adminActions { flex-wrap: wrap; justify-content: flex-end; min-width: 0; flex: 0 1 auto; }
+.adminActions button { max-width: 100%; overflow-wrap: anywhere; }
+@container admin-inspector (max-width: 760px) {
+  .adminHeader {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 8px;
+  }
+  .adminHeader .heading { grid-column: 1; grid-row: 1; }
+  .adminHeader .heading h2 { height: auto; }
+  .adminHeader > .headerActions:not(.adminActions) { grid-column: 2; grid-row: 1; }
+  .adminHeader .adminActions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
+  .adminHeader .headerActions button { min-height: 44px; }
+}

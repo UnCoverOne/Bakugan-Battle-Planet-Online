@@ -359,16 +359,20 @@ export function CardInspector(props: InspectorProps) {
       : null;
   const currentCollectionId = cardPrint?.catalogId ?? corePrint?.id ?? "";
 
+  const canEditIllustration = Boolean(authUser?.roles?.includes("administrator") && displayedCard?.hasProvidedScan);
+  const hasAdminActions = Boolean((onEdit && displayedCard) || canEditIllustration || onManageRestriction);
   const contents = <>
-    <header className={styles.header}>
+    <header className={hasAdminActions ? `${styles.header} ${styles.adminHeader}` : styles.header}>
       <div className={styles.heading}>
         <h2 id={id + "-title"} title={label}>{label}</h2>
         <div className={styles.tags} aria-label="Card details">{identityTags}</div>
       </div>
-      <div className={styles.headerActions}>
+      {hasAdminActions && <div className={`${styles.headerActions} ${styles.adminActions}`} role="group" aria-label="Administrator actions">
         {onEdit && displayedCard && <button type="button" onClick={()=>onEdit(displayedCard)}>Edit Card</button>}
-        {authUser?.roles?.includes("administrator")&&displayedCard?.hasProvidedScan&&<button type="button" onClick={()=>setCropEditing(true)}><LucideIcon name="pencil" size={16}/> Edit illustration</button>}
+        {canEditIllustration&&<button type="button" onClick={()=>setCropEditing(true)}><LucideIcon name="pencil" size={16}/> Edit illustration</button>}
         {onManageRestriction && <button type="button" onClick={onManageRestriction}>Manage restriction</button>}
+      </div>}
+      <div className={styles.headerActions}>
         {onShare && <button type="button" onClick={onShare} aria-label={"Copy link to " + label}
           title="Copy link">Share</button>}
         {onClose && <button type="button" data-inspector-close onClick={onClose}
@@ -442,12 +446,12 @@ export function CardInspector(props: InspectorProps) {
   </>;
   const inspection = mode === "embedded"
     ? <aside data-ui="card-inspector" aria-label={label + " inspector"}
-        className={[styles.inspector, styles.embedded, className].filter(Boolean).join(" ")}>
+        className={[styles.inspector, styles.embedded, hasAdminActions && styles.adminInspector, className].filter(Boolean).join(" ")}>
         {contents}
       </aside>
     : <InspectorModal dataUi="card-inspector" titleId={id + "-title"}
         onClose={onClose} returnFocusRef={returnFocusRef}
-        className={[styles.inspector, styles.modal, className].filter(Boolean).join(" ")}>
+        className={[styles.inspector, styles.modal, hasAdminActions && styles.adminInspector, className].filter(Boolean).join(" ")}>
         {contents}
       </InspectorModal>;
 
