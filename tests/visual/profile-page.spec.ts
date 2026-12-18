@@ -22,6 +22,9 @@ test("public profile shows the continuous layout and only public information",as
 });
 
 test("own profile edit menu uses responsive navigation and restores focus",async({page})=>{
+  // Test profile operations without unrelated site-entrance motion changing
+  // the mobile catalogue's hit targets while a native dialog opens.
+  await page.emulateMedia({reducedMotion:"reduce"});
   const user={id:"profile-owner-fixture",email:"fixture@example.invalid",displayName:"ProfileTester",faction:"Aquos",createdAt:1700000000000,roles:[]};
   const base=JSON.parse(execFileSync(process.execPath,["--import","tsx","--input-type=module","-e","import {STARTER_DECKS} from './lib/data.ts'; console.log(JSON.stringify(STARTER_DECKS[0]))"],{encoding:"utf8"})) as DeckRecord;
   const decks=[{...base,id:"public-one",name:"Showcase Alpha",visibility:"Public"},{...base,id:"public-two",name:"Showcase Beta",visibility:"Public"},{...base,id:"private-one",name:"Private hidden",visibility:"Private"}];
@@ -75,7 +78,10 @@ test("own profile edit menu uses responsive navigation and restores focus",async
   await expect(page.getByRole("region",{name:"Showcased Deck"}).getByText("Showcase Beta")).toBeVisible();
   await deckTrigger.click();
   await expect(picker.getByRole("button",{name:"Select deck Showcase Beta"})).toHaveAttribute("aria-pressed","true");
-  await picker.getByRole("button",{name:"Clear showcased deck"}).click();
+  const clear=picker.getByRole("button",{name:"Clear showcased deck"});
+  await expect(clear).toBeEnabled();
+  await clear.scrollIntoViewIfNeeded();
+  await clear.click();
   await expect(picker).toHaveCount(0);
   await expect(page.getByText("Choose a Public deck to showcase.")).toBeVisible();
   await expect(page).toHaveURL(/\/profile$/);
