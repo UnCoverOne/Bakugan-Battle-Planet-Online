@@ -67,14 +67,9 @@ test("real migrated database: send, duplicate, offline delivery, participant iso
   }finally{sqlite.close();}
 });
 
-test("hidden, banned, disabled or nonexistent accounts cannot create invisible invitations",async()=>{
+test("banned, disabled or nonexistent accounts cannot create invitations",async()=>{
   const {sqlite,send,read}=fixture();
   try{
-    for(const id of ["host","bob"]){
-      sqlite.prepare("INSERT INTO social_hidden_accounts VALUES(?,?)").run(id,now);
-      await assert.rejects(send(),/eligible|accepting/);
-      sqlite.prepare("DELETE FROM social_hidden_accounts WHERE user_id=?").run(id);
-    }
     sqlite.prepare("INSERT INTO account_bans(user_id,banned_at) VALUES(?,?)").run("bob",now);
     await assert.rejects(send(),/accepting/);
     sqlite.exec("DELETE FROM account_bans");
@@ -86,11 +81,10 @@ test("hidden, banned, disabled or nonexistent accounts cannot create invisible i
   }finally{sqlite.close();}
 });
 
-test("visibility, bans and preferences revoke pending invitations, including direct admission attempts",async()=>{
+test("bans and preferences revoke pending invitations, including direct admission attempts",async()=>{
   const {sqlite,db,send,read,status}=fixture();
   try{
     for(const [restriction,reset] of [
-      ["INSERT INTO social_hidden_accounts VALUES('host',1000001)","DELETE FROM social_hidden_accounts"],
       ["INSERT INTO account_bans(user_id,banned_at) VALUES('host',1000001)","DELETE FROM account_bans"],
       ["INSERT INTO social_preferences(user_id,allow_lobby_invites,updated_at) VALUES('bob',0,1000001)","DELETE FROM social_preferences"],
     ]){
@@ -102,6 +96,34 @@ test("visibility, bans and preferences revoke pending invitations, including dir
       await assert.rejects(acceptLobbyInvitation(db,"bob",invitation.id,undefined,now),/unavailable/);
       sqlite.exec(reset);
     }
+  }finally{sqlite.close();}
+});
+
+test("directory-only privacy: hidden senders and recipients can deliver, respond and join",async()=>{
+  for(const hidden of [["host"],["bob"],["host","bob"]]){
+    const {sqlite,db,send,read,status}=fixture();
+    try{
+      for(const id of hidden)sqlite.prepare("INSERT INTO social_hidden_accounts VALUES(?,?)").run(id,now);
+      const {invitation}=await send();
+      assert.equal((await read("host")).outgoing[0].id,invitation.id);
+      assert.equal((await read("bob")).invitations[0].id,invitation.id);
+      assert.deepEqual(await read("other"),{invitations:[],outgoing:[]});
+      assert.equal((await acceptLobbyInvitation(db,"bob",invitation.id,undefined,now)).lobby.joined,true);
+      assert.equal(status(invitation.id),"accepted");
+    }finally{sqlite.close();}
+  }
+});
+
+test("hiding either participant after creation never revokes an invitation",async()=>{
+  const {sqlite,db,send,read,status}=fixture();
+  try{
+    const {invitation}=await send();
+    for(const id of ["host","bob"])sqlite.prepare("INSERT INTO social_hidden_accounts VALUES(?,?)").run(id,now+1);
+    assert.equal(status(invitation.id),"pending");
+    assert.equal((await read("bob")).invitations[0].id,invitation.id);
+    assert.equal((await read("host")).outgoing[0].id,invitation.id);
+    assert.equal(await resolveLobbyInvitation(db,"bob",invitation.id,"decline",now+2),"host");
+    assert.equal(status(invitation.id),"declined");
   }finally{sqlite.close();}
 });
 
@@ -154,3 +176,4 @@ test("ranked invitation and start cancellation",async()=>{
     await assert.rejects(acceptLobbyInvitation(db,"bob",invitation.id,undefined,now),/unavailable/);
   }finally{sqlite.close();}
 });
+

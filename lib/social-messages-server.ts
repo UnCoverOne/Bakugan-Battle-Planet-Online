@@ -3,12 +3,12 @@ import {AuthorizationError,ConflictError,ValidationError} from "./server-errors"
 import {MESSAGE_MAX_LENGTH,MESSAGE_PAGE_SIZE,normalizeMessage,type DirectMessage,type MessageInbox,type MessageThread} from "./social-messages";
 type Row={id:number;sender_id:string;recipient_id:string;body:string;created_at:number};
 const convert=(r:Row):DirectMessage=>({id:r.id,senderId:r.sender_id,recipientId:r.recipient_id,body:r.body,createdAt:r.created_at});
-const visible=(column:string)=>`EXISTS(SELECT 1 FROM users u WHERE u.id=${column} AND NOT EXISTS(SELECT 1 FROM account_bans b WHERE b.user_id=u.id) AND NOT EXISTS(SELECT 1 FROM social_hidden_accounts h WHERE h.user_id=u.id))`;
+const eligible=(column:string)=>`EXISTS(SELECT 1 FROM users u WHERE u.id=${column} AND NOT EXISTS(SELECT 1 FROM account_bans b WHERE b.user_id=u.id))`;
 const pair="(sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?)";
 async function requirePeer(db:AccountDatabase,viewer:string,peer:string){
  if(!peer||viewer===peer)throw new ValidationError("Choose another Brawler.");
  for(const id of [viewer,peer]){
-  const row=await db.prepare(`SELECT 1 WHERE ${visible("?")}`).bind(id).first();
+  const row=await db.prepare(`SELECT 1 WHERE ${eligible("?")}`).bind(id).first();
   if(!row)throw new AuthorizationError("This conversation is unavailable.");
  }
 }
@@ -22,7 +22,7 @@ export async function messageInbox(db:AccountDatabase,viewer:string):Promise<Mes
  SELECT recipient_id AS peer,id,0 AS unread FROM social_messages WHERE sender_id=?
  UNION ALL SELECT sender_id AS peer,id,CASE WHEN read_at IS NULL THEN 1 ELSE 0 END AS unread FROM social_messages WHERE recipient_id=?
  ),latest AS (SELECT peer,MAX(id) AS latest_id,SUM(unread) AS unread FROM peers GROUP BY peer)
- SELECT m.id,m.sender_id,m.recipient_id,m.body,m.created_at,l.peer,l.unread FROM latest l JOIN social_messages m ON m.id=l.latest_id WHERE ${visible("l.peer")} AND ${visible("?")} ORDER BY m.id DESC`).bind(viewer,viewer,viewer).all<Row&{peer:string;unread:number}>(),
+ SELECT m.id,m.sender_id,m.recipient_id,m.body,m.created_at,l.peer,l.unread FROM latest l JOIN social_messages m ON m.id=l.latest_id WHERE ${eligible("l.peer")} AND ${eligible("?")} ORDER BY m.id DESC`).bind(viewer,viewer,viewer).all<Row&{peer:string;unread:number}>(),
  db.prepare("SELECT blocked_id FROM social_message_blocks WHERE blocker_id=?").bind(viewer).all<{blocked_id:string}>()
  ]);
  const conversations=(rows.results??[]).map(r=>({peerId:r.peer,latest:convert(r),unread:Number(r.unread)}));
@@ -45,7 +45,7 @@ export async function sendDirectMessage(db:AccountDatabase,viewer:string,peer:st
  let row=await existing();
  if(!row){
   await db.prepare(`INSERT OR IGNORE INTO social_messages(sender_id,recipient_id,client_id,body,created_at)
-  SELECT ?,?,?,?,? WHERE ${visible("?")} AND ${visible("?")} AND NOT EXISTS(SELECT 1 FROM social_message_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?))`).bind(viewer,peer,clientId,body,Date.now(),viewer,peer,viewer,peer,peer,viewer).run();
+  SELECT ?,?,?,?,? WHERE ${eligible("?")} AND ${eligible("?")} AND NOT EXISTS(SELECT 1 FROM social_message_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?))`).bind(viewer,peer,clientId,body,Date.now(),viewer,peer,viewer,peer,peer,viewer).run();
   row=await existing();
  }
  if(!row)throw new AuthorizationError("This conversation is not accepting messages.");
@@ -72,3 +72,4 @@ export async function reportMessagePeer(db:AccountDatabase,viewer:string,peer:st
  // Submit only the reporter's explicit description to the existing feedback queue.
  await db.prepare("INSERT INTO feedback_reports(id,user_id,kind,message,source_url,submitted_at,updated_at) VALUES(?,?,'issue',?,?,?,?)").bind(crypto.randomUUID(),viewer,`Brawler report (account ${peer}):\n${details}`,`/brawlers/${encodeURIComponent(peer)}`,now,now).run();
 }
+

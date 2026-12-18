@@ -11,5 +11,7 @@ for(const id of ["cc-41","cc-42"]){
   const session=createHash("sha256").update("invitation-local-"+id).digest("base64url");
   sql.push("INSERT OR REPLACE INTO sessions (token_hash,user_id,created_at,expires_at) VALUES ('"+session+"','"+id+"',1000,4102444800000)");
 }
+// A hidden account remains an eligible participant, but must not be discoverable.
+sql.push("INSERT OR REPLACE INTO social_hidden_accounts(user_id,updated_at) VALUES ('cc-41',1000)");
 writeFileSync(process.argv[2]||"/tmp/control-center-fixture.sql",sql.join(";\n")+";\n");
 

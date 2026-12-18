@@ -358,7 +358,7 @@ function UserManagement() {
         {selected.protected&&<p>This account is protected.</p>}
         <fieldset disabled={busy||selectedState.loading||selected.protected}><legend>Account roles</legend>
           {(selectedState.data?.roles??[]).map(candidate=><label key={candidate}><input type="checkbox" checked={selected.roles.includes(candidate)} disabled={candidate==="administrator"&&selected.id===authUser?.id} onChange={async e=>{const enabled=e.target.checked;if(await confirmAction({title:"Change account role",objectName:selected.displayName,consequence:`${enabled?"Grant":"Revoke"} ${candidate} privileges?`,confirmLabel:"Confirm",danger:false}))void mutate({action:"set-role",userId:selected.id,role:candidate,enabled},"Account roles updated.");}}/>{candidate==="administrator"?"Administrator":"Moderator"}</label>)}
-          <label><input type="checkbox" checked={!selected.socialHidden} onChange={e=>void mutate({action:"set-social-hidden",userId:selected.id,hidden:!e.target.checked},"Social visibility updated.")}/>Visible in social panel</label>
+          <label><input type="checkbox" checked={!selected.socialHidden} onChange={e=>void mutate({action:"set-social-hidden",userId:selected.id,hidden:!e.target.checked},"Player list visibility updated.")}/>Visible in player list</label>
         </fieldset>
         <fieldset disabled={busy||selectedState.loading||selected.protected}><legend>Account access</legend>
           {selected.banned?<><p>Banned: {selected.banReason||"No reason recorded"}</p><ActionButton tone="secondary" onClick={async()=>{if(await confirmAction({title:"Unban account",objectName:selected.displayName,consequence:"Restore account access?",confirmLabel:"Unban",danger:false}))void mutate({action:"unban-user",userId:selected.id},"Account unbanned.");}}>Unban Account</ActionButton></>:<>
@@ -374,3 +374,4 @@ function UserManagement() {
     </AdminModal>}
   </section>;
 }
+

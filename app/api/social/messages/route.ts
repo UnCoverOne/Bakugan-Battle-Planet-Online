@@ -1,3 +1,4 @@
+import {loadDirectSocialAccounts} from "../../../../lib/social-server";
 import {getDatabase,getSessionUser} from "../../../../lib/account-server";
 import {assertSameOrigin,enforceD1RateLimit,requestClientKey} from "../../../../lib/request-security";
 import {AuthenticationError,ValidationError,serverErrorResponse} from "../../../../lib/server-errors";
@@ -27,7 +28,12 @@ export async function GET(request:Request){
  const correlationId=crypto.randomUUID();
  try{
   const {db,user}=await access(request,false),params=new URL(request.url).searchParams;
-  if(!params.has("peer"))return json({inbox:await messageInbox(db,user.id)});
+  if(!params.has("peer")){
+   const inbox=await messageInbox(db,user.id);
+   // Only existing conversation participants are returned, not hidden directory entries.
+   const accounts=await loadDirectSocialAccounts(db,user.id,inbox.conversations.map(item=>item.peerId));
+   return json({inbox:{...inbox,accounts}});
+  }
   const before=params.get("before");
   return json({thread:await messageThread(db,user.id,peer(params.get("peer")),before===null?undefined:cursor(before))});
  }catch(error){return serverErrorResponse(error,correlationId,"Messages are unavailable.",{route:"/api/social/messages",method:"GET"});}
@@ -60,3 +66,4 @@ export async function POST(request:Request){
   }
  }catch(error){return serverErrorResponse(error,correlationId,"Message action failed.",{route:"/api/social/messages",method:"POST"});}
 }
+

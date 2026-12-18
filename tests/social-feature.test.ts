@@ -205,7 +205,7 @@ test("non-friends can message offline accounts; history, unread and retries are 
     await assert.rejects(sendDirectMessage(db,"alice","bob","x".repeat(2001),key(6)),/characters/);
   }finally{sqlite.close();}
 });
-test("blocks, visibility, reports and deletion are enforced by persistent message storage",async()=>{
+test("blocks, bans, reports and deletion are enforced independently of directory visibility",async()=>{
   const {sqlite,db}=await messageDatabase();
   try{
     await sendDirectMessage(db,"alice","bob","original",key(10));
@@ -219,9 +219,11 @@ test("blocks, visibility, reports and deletion are enforced by persistent messag
     assert.equal((await messageThread(db,"alice","bob")).canSend,true);
     await sendDirectMessage(db,"bob","alice","unblocked",key(13));
     sqlite.exec("INSERT INTO social_hidden_accounts VALUES ('bob')");
-    assert.equal((await messageInbox(db,"alice")).conversations.length,0);
-    await assert.rejects(messageThread(db,"alice","bob"),/unavailable/);
-    await assert.rejects(sendDirectMessage(db,"bob","alice","hidden",key(14)),/unavailable/);
+    assert.equal((await messageInbox(db,"alice")).conversations.length,1);
+    assert.equal((await messageThread(db,"alice","bob")).canSend,true);
+    const hidden=await sendDirectMessage(db,"bob","alice","hidden",key(14));
+    assert.equal((await messageInbox(db,"alice")).conversations[0].latest.id,hidden.id);
+    assert.equal((await messageThread(db,"bob","alice")).messages.at(-1)?.id,hidden.id);
     sqlite.exec("DELETE FROM social_hidden_accounts; INSERT INTO account_bans VALUES ('bob')");
     await assert.rejects(sendDirectMessage(db,"alice","bob","banned",key(15)),/unavailable/);
     sqlite.exec("DELETE FROM account_bans");
@@ -254,3 +256,4 @@ test("social menu source no longer contains legacy preview or decorative brandin
   assert.match(menu,/badgeSlot/);assert.match(menu,/node.showModal\(\)/);
   assert.match(route,/getSessionUser\(request\)/);assert.match(route,/assertSameOrigin\(request\)/);
 });
+

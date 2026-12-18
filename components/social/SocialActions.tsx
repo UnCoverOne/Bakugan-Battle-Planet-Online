@@ -20,15 +20,15 @@ export function Presence({account,showRelationship=false}:{account:SocialAccount
  const pending=showRelationship?(account.relationship==="incoming"?" · Friend request":account.relationship==="outgoing"?" · Request sent":""):"";
  return <PresenceIndicator account={account} suffix={pending}/>;
 }
-export function allAccounts(snapshot:ReturnType<typeof useSocial>["snapshot"]){
- const result=new Map<string,SocialAccountSummary>();
+export function allAccounts(snapshot:ReturnType<typeof useSocial>["snapshot"],directAccounts:SocialAccountSummary[]=[]){
+ const result=new Map(directAccounts.map(account=>[account.userId,account]));
  for(const account of [...snapshot.offlineBrawlers,...snapshot.onlineBrawlers,...snapshot.outgoingRequests,...snapshot.incomingRequests,...snapshot.friends])result.set(account.userId,account);
  return result;
 }
 export function SocialOptions({account,includeMessage=false}:{account:SocialAccountSummary;includeMessage?:boolean}){
  const {snapshot,inbox,outgoingInvitations,perform,refreshInbox,openConversation}=useSocial();
  const {notify}=useAppFields(["notify"]);
- const current=allAccounts(snapshot).get(account.userId)??account;
+ const current=allAccounts(snapshot,inbox.accounts).get(account.userId)??account;
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[report,setReport]=useState(false),[reason,setReason]=useState(""),[error,setError]=useState("");
  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
  const [position,setPosition]=useState({top:0,right:0});
@@ -95,3 +95,4 @@ export function SocialOptions({account,includeMessage=false}:{account:SocialAcco
  </div>;
 }
 export function SocialAccountActions({account,compact=false}:{account:SocialAccountSummary;compact?:boolean}){return <div data-compact={compact} className={styles.optionsRoot}><SocialOptions account={account} includeMessage/></div>;}
+

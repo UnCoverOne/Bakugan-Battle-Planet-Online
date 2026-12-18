@@ -179,6 +179,18 @@ function relationshipTarget(row: RelationshipRow, viewerId: string) {
   return row.user_low === viewerId ? row.user_high : row.user_low;
 }
 
+/** Hydrate only explicitly referenced accounts for an authenticated viewer. */
+export async function loadDirectSocialAccounts(db:AccountDatabase,viewerId:string,userIds:string[]){
+  if(!userIds.length)return [];
+  const [accounts,relationships]=await Promise.all([
+    loadSocialAccounts(db,userIds),
+    db.prepare("SELECT user_low,user_high,requested_by,status FROM social_relationships WHERE user_low=? OR user_high=?")
+      .bind(viewerId,viewerId).all<RelationshipRow>(),
+  ]);
+  const byId=new Map((relationships.results??[]).map(row=>[relationshipTarget(row,viewerId),row]));
+  return accounts.map(account=>({...account,relationship:relationshipFor(byId.get(account.userId)??null,viewerId)}));
+}
+
 const directoryCache=new WeakMap<AccountDatabase,{revision:number;accounts:SocialAccountSummary[]}>();
 async function socialDirectory(db:AccountDatabase) {
   const revision=Number((await db.prepare("SELECT revision FROM public_directory_revision WHERE id=1").first<{revision:number}>())?.revision??0);
@@ -205,10 +217,12 @@ export async function buildSocialSnapshot(
   ]);
   const hiddenRows = await db.prepare("SELECT user_id FROM social_hidden_accounts").all<{ user_id: string }>();
   const hiddenIds = new Set((hiddenRows.results ?? []).map((row) => row.user_id));
-  const relationshipRows = (relationships.results ?? []).filter((row) => !hiddenIds.has(relationshipTarget(row, viewerId)));
-  const storedAccounts = await loadSocialAccounts(db, relationshipRows.map(row => relationshipTarget(row, viewerId)));
+  // Hide accounts from the player directory, not from explicit requests.
+  const relationshipRows = relationships.results ?? [];
+  const listedRelationships = relationshipRows.filter(row => row.status === "pending" || !hiddenIds.has(relationshipTarget(row, viewerId)));
+  const storedAccounts = await loadSocialAccounts(db, listedRelationships.map(row => relationshipTarget(row, viewerId)));
   const byId = new Map<string, SocialAccountSummary>();
-  for (const account of [...storedAccounts, ...onlineAccounts].filter((account) => !hiddenIds.has(account.userId))) {
+  for (const account of [...storedAccounts, ...onlineAccounts.filter(account => !hiddenIds.has(account.userId))]) {
     const existing = byId.get(account.userId);
     byId.set(account.userId, { ...(existing ?? account), ...account, online: account.online || existing?.online || false });
   }
@@ -216,7 +230,7 @@ export async function buildSocialSnapshot(
   const friends: SocialAccountSummary[] = [];
   const incomingRequests: SocialAccountSummary[] = [];
   const outgoingRequests: SocialAccountSummary[] = [];
-  for (const row of relationshipRows) {
+  for (const row of listedRelationships) {
     const targetId = relationshipTarget(row, viewerId);
     const account = byId.get(targetId);
     if (!account) continue;
@@ -266,4 +280,5 @@ export async function socialMatchOpponent(db: AccountDatabase, viewerId: string,
   if (!account) return null;
   return { ...account, relationship: await socialRelationship(db, viewerId, opponent.user_id) };
 }
+
 

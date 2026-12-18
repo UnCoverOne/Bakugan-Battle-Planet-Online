@@ -64,7 +64,7 @@ function Brawlers({query,setQuery,collapsed,setCollapsed}:{query:string;setQuery
 }
 function Inbox(){
  const {inbox,snapshot,messageError,inboxRevision,loading}=useSocial(),{authUser}=useAppFields(["authUser"]);
- const accounts=allAccounts(snapshot);
+ const accounts=allAccounts(snapshot,inbox.accounts);
  const items=inbox.conversations.flatMap(item=>{const account=accounts.get(item.peerId);return account?[{item,account}]:[];});
  return <div className={styles.list}>
   {items.map(({item,account})=><BrawlerRow key={account.userId} account={account} subtitle={(item.latest.senderId===authUser?.id?"You: ":"")+item.latest.body}/>)}
@@ -137,7 +137,7 @@ export function SocialDrawer(){
   };
  },[open]);
  if(!open)return null;
- const current=peer?(allAccounts(snapshot).get(peer.userId)??peer):null;
+ const current=peer?(allAccounts(snapshot,inbox.accounts).get(peer.userId)??peer):null;
  return <dialog ref={dialog} id="social-drawer" className={styles.drawer} aria-labelledby="social-title" onCancel={e=>{e.preventDefault();setOpen(false);}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)setOpen(false);}}}>
   <header className={styles.header}><h2 id="social-title">Social</h2><button className={styles.iconButton} type="button" aria-label="Close social menu" onClick={()=>setOpen(false)}><LucideIcon name="x" size={24}/></button></header>
   {!authUser?<AccountRequired feature="social" variant="drawer" beforeAccess={()=>setOpen(false)}/>:<>
@@ -147,4 +147,5 @@ export function SocialDrawer(){
   </>}
  </dialog>;
 }
+
 

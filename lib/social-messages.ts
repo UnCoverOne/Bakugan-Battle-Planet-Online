@@ -1,8 +1,9 @@
+import type {SocialAccountSummary} from "./social";
 export const MESSAGE_MAX_LENGTH=2000;
 export const MESSAGE_PAGE_SIZE=50;
 export type DirectMessage={id:number;senderId:string;recipientId:string;body:string;createdAt:number};
 export type ConversationSummary={peerId:string;latest:DirectMessage;unread:number};
-export type MessageInbox={conversations:ConversationSummary[];blockedIds:string[];unreadCount:number};
+export type MessageInbox={conversations:ConversationSummary[];blockedIds:string[];unreadCount:number;accounts?:SocialAccountSummary[]};
 export type MessageThread={messages:DirectMessage[];hasOlder:boolean;canSend:boolean;blockedByViewer:boolean};
 export const EMPTY_INBOX:MessageInbox={conversations:[],blockedIds:[],unreadCount:0};
 export function normalizeMessage(value:unknown){
@@ -13,3 +14,4 @@ export function mergeMessages(current:DirectMessage[],incoming:DirectMessage[]){
  for(const m of incoming)byId.set(m.id,m);
  return [...byId.values()].sort((a,b)=>a.id-b.id);
 }
+

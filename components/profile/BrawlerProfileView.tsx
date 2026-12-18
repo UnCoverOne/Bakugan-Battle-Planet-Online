@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { OriginalImage } from "../media/OriginalImage";
 import { LucideIcon } from "../design-system/LucideIcon";
+import { MatchResultSocial } from "../social/MatchResultSocial";
 import { PresenceIndicator } from "../social/PresenceIndicator";
 import { useSocial } from "../social/SocialProvider";
 import { useAppFields } from "../application/AppProvider";
@@ -47,7 +48,7 @@ export function BrawlerProfileView({profile,ownerActions,rankLoading=false,rankU
           <span className={styles.presenceCutout}><PresenceIndicator iconOnly account={socialError?undefined:presence} unavailable={Boolean(socialError)||!authUser||(!ownerActions&&!peer)}/></span>
         </div>
         <h1>{profile.displayName}</h1>
-        <div className={styles.titleLine}><OriginalImage src={FACTION_SYMBOLS[profile.faction]} alt={profile.faction} width="24" height="24"/><span>{selectedTitle.label}</span></div>
+        <div className={styles.titleLine}><OriginalImage src={FACTION_SYMBOLS[profile.faction]} alt={profile.faction} width="24" height="24"/><span>{selectedTitle.label}</span>{authUser&&authUser.id!==profile.userId&&!ownerActions&&<MatchResultSocial key={authUser.id+":"+profile.userId} opponentUserId={profile.userId} opponentName={profile.displayName} actionsOnly compact/>}</div>
       </div>
     </header>
     <div className={styles.profileContent}>
@@ -71,3 +72,4 @@ export function BrawlerProfileView({profile,ownerActions,rankLoading=false,rankU
     </div>
   </div>;
 }
+

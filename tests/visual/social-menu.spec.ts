@@ -55,17 +55,21 @@ test("invitations recover independently during a presence outage and expire loca
 
 
 
-test("two authenticated browser contexts deliver a real lobby invitation through D1",async({browser,baseURL})=>{
+test("hidden account invitations work in both directions without directory discovery",async({browser,baseURL})=>{
   const host=await browser.newContext({baseURL}),guest=await browser.newContext({baseURL});
   try{
     await host.addCookies([{name:"bbp_session",value:"invitation-local-cc-41",url:baseURL!}]);
     await guest.addCookies([{name:"bbp_session",value:"invitation-local-cc-42",url:baseURL!}]);
+    const directory=await guest.request.get("/api/social?action=snapshot");
+    expect(directory.ok(),await directory.text()).toBeTruthy();
+    const snapshot=(await directory.json()).snapshot;
+    expect([...snapshot.friends,...snapshot.onlineBrawlers,...snapshot.offlineBrawlers].some((account:{userId:string})=>account.userId==="cc-41")).toBe(false);
     const created=await host.request.post("/api/lobby/session",{data:{action:"create",commandId:crypto.randomUUID(),mode:"casual",structure:"bo1"}});
     expect(created.ok(),await created.text()).toBeTruthy();
     const lobby=await created.json();
     const page=await host.newPage();
     await page.goto("/");
-    await page.getByRole("button",{name:"Social menu",exact:true}).click();
+    await page.getByRole("button",{name:/^Social menu/}).click();
     const drawer=page.getByRole("dialog",{name:"Social",exact:true});
     await drawer.getByRole("searchbox",{name:"Search Brawlers"}).fill("Fixture Brawler 42");
     await drawer.getByRole("button",{name:"Options for Fixture Brawler 42"}).click();
@@ -79,7 +83,7 @@ test("two authenticated browser contexts deliver a real lobby invitation through
     await expect(drawer.getByText("Fixture Brawler 42",{exact:true})).toBeVisible();
     const recipient=await guest.newPage();
     await recipient.goto("/");
-    await recipient.getByRole("button",{name:"Social menu",exact:true}).click();
+    await recipient.getByRole("button",{name:/^Social menu/}).click();
     const inbox=recipient.getByRole("dialog",{name:"Social",exact:true});
     await inbox.getByRole("button",{name:/Requests/}).click();
     await expect(inbox.getByText("Fixture Brawler 41",{exact:true})).toBeVisible({timeout:15000});
@@ -90,6 +94,26 @@ test("two authenticated browser contexts deliver a real lobby invitation through
     const membership=await guest.request.get("/api/lobby/session");
     expect((await membership.json()).lobby.id).toBe(lobby.lobby.id);
     await expect.poll(async()=>{const r=await host.request.get("/api/social?action=invitations");return (await r.json()).outgoing?.length;}).toBe(0);
+    // Leave the first lobby, then invite the hidden account by its known profile.
+    for(const context of [guest,host]){
+      const current=await context.request.get("/api/lobby/session");
+      const state=await current.json();
+      const left=await context.request.post("/api/lobby/session",{data:{action:"leave",membershipId:state.membership.id}});
+      expect(left.ok(),await left.text()).toBeTruthy();
+    }
+    const reverse=await guest.request.post("/api/lobby/session",{data:{action:"create",commandId:crypto.randomUUID(),mode:"casual",structure:"bo1"}});
+    expect(reverse.ok(),await reverse.text()).toBeTruthy();
+    await recipient.goto("/brawlers/cc-41");
+    await recipient.getByRole("button",{name:"Options for Fixture Brawler 41"}).click();
+    const reverseSent=recipient.waitForResponse(r=>r.url().endsWith("/api/social")&&r.request().method()==="POST");
+    await recipient.getByRole("button",{name:"Invite to lobby",exact:true}).click();
+    const reverseResponse=await reverseSent;
+    expect(reverseResponse.ok(),await reverseResponse.text()).toBeTruthy();
+    const reverseReceipt=await reverseResponse.json();
+    const hiddenInbox=await host.request.get("/api/social?action=invitations");
+    expect((await hiddenInbox.json()).invitations[0].id).toBe(reverseReceipt.invitation.id);
+    const joined=await host.request.post("/api/social",{data:{action:"accept-invite",inviteId:reverseReceipt.invitation.id}});
+    expect(joined.ok(),await joined.text()).toBeTruthy();
   }finally{
     for(const context of [guest,host]){
       const current=await context.request.get("/api/lobby/session").catch(()=>null);
@@ -98,3 +122,4 @@ test("two authenticated browser contexts deliver a real lobby invitation through
     }
   }
 });
+
