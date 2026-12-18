@@ -49,7 +49,7 @@ import { MatchCommunicationLayer } from "./MatchCommunicationLayer";
 import {MatchControls} from "./MatchControls";
 import { GameScreen } from "./GameScreen";
 import { writeCoordinatedMatch,useMatchEndWindow } from "./MatchStateCoordinator";
-import { matchCommandHeaders, readMatchStore, matchRuntimeGeneration, useMatchSelector } from "./matchStore";
+import { readMatchStore, matchRuntimeGeneration, sendMatchCommand, useMatchSelector } from "./matchStore";
 import { TieBreakLayer } from "./TieBreakLayer";
 import {tieBreakCanFlip,tieBreakCompletion,tieBreakInterrupted} from "./tieBreakPresentationState";
 import {
@@ -550,22 +550,8 @@ export function GameplayClient() {
       return;
     }
 
-    const response = await fetch("/api/game", {
-      method: "POST",
-      cache: "no-store",
-      headers: matchCommandHeaders(current),
-      body: JSON.stringify({
-        action,
-        code: match.code,
-        playerId: actorId,
-        expectedVersion: match.version,
-        payload,
-      }),
-    });
-    const data = await response.json() as { state?: MatchState; error?: string; events?:PublicGameEvent[] };
+    await sendMatchCommand(action,payload,current,match.version);
     if(generation!==matchRuntimeGeneration()||readMatchStore().match?.id!==match.id)throw new Error("Game session changed.");
-    if (data.state) publishMatch(data.state,data.events);
-    if (!response.ok) throw new Error(data.error ?? "The match action could not be completed.");
     } finally {commandInFlight.current=false;setCommandPending(false);}
   }, [publishMatch]);
 

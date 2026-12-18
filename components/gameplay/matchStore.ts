@@ -5,6 +5,7 @@ import type { MatchState } from "../../lib/game";
 import type {PublicGameEvent} from "../../lib/engine/projection";
 import { isCompletedSeriesResult } from "../../lib/match-result-navigation";
 import { MATCH_SESSION_REPLACED_EVENT } from "../../lib/match-state-events";
+import { applyCompactMatchPatch, type MatchCommandFrame } from "../../lib/match-realtime-protocol";
 
 // Hydration depends on the rules catalogue. Only an accepted lobby claim
 // can create a session, so load it at that boundary, before any publication.
@@ -303,6 +304,16 @@ let pollController: AbortController | null = null;
 let reconnectAttempt = 0;
 let pollFailureCount = 0;
 let lastPollFailureLogAt = 0;
+type CommandResult = { status:number; requestId?:string; state?:MatchState; events?:PublicGameEvent[]; error?:string; durationMs?:number };
+const pendingCommands = new Map<string,{resolve:(value:CommandResult)=>void;reject:(error:Error)=>void;timer:number}>();
+function rejectPendingCommands(reason:string){
+  for(const [id,pending] of pendingCommands){
+    pendingCommands.delete(id);
+    window.clearTimeout(pending.timer);
+    pending.reject(new Error(reason));
+  }
+}
+
 
 function clearReconnectTimer() {
   if (reconnectTimer) window.clearTimeout(reconnectTimer);
@@ -343,6 +354,7 @@ function stopTransport() {
   clearReconnectTimer();
   clearPollTimer();
   abortPoll();
+  rejectPendingCommands("Match connection changed.");
   closeSocketIntentionally();
   transportIdentity = "";
   reconnectAttempt = 0;
@@ -459,6 +471,7 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
       if (disconnected || generation !== transportGeneration || intentionalClose) return;
       disconnected = true;
       if (transport === socket) transport = null;
+      rejectPendingCommands("Match connection interrupted.");
       detachSocketListeners(socket);
       try { socket.close(); } catch {}
       if (event instanceof CloseEvent && event.code === 4001) {
@@ -480,7 +493,17 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
       message: ((event: MessageEvent) => {
         if (generation !== transportGeneration) return;
         try {
-          const message = JSON.parse(String(event.data)) as { type?: string; state?: MatchState; events?:PublicGameEvent[] };
+          const message = JSON.parse(String(event.data)) as { type?: string; state?: MatchState; events?:PublicGameEvent[]; requestId?:string; status?:number; error?:string; durationMs?:number; baseVersion?:number; version?:number; patch?:import("../../lib/engine/state-patch").StatePatchOperation[] };
+          if(message.type==="command.result"&&message.requestId){
+            const pending=pendingCommands.get(message.requestId);
+            if(pending){pendingCommands.delete(message.requestId);window.clearTimeout(pending.timer);pending.resolve(message as CommandResult);}
+          }
+          if(message.type==="patch"&&message.patch&&typeof message.baseVersion==="number"&&typeof message.version==="number"){
+            const current=readMatchStore().match;
+            const next=current&&applyCompactMatchPatch(current,message.baseVersion,message.version,message.patch);
+            if(next)publishMatch(next,false,message.events);
+            else if(socket.readyState===WebSocket.OPEN)socket.send("sync");
+          }
           if (message.state) publishMatch(message.state, false,message.events);
         } catch { /* Ignore malformed transport frames. */ }
       }) as EventListener,
@@ -516,4 +539,49 @@ export function useMatchTransport(enabled = true) {
     startTransport(readMatchStore());
     return () => stopTransport();
   }, [identity, enabled]);
+}
+
+/**
+ * Send a game command on the existing authenticated match socket. If delivery
+ * or acknowledgement is interrupted, retry the same command ID over HTTP:
+ * persistent receipts guarantee that an already committed action is not run twice.
+ */
+export async function sendMatchCommand(action: string, payload: Record<string,unknown>, state: MatchStoreSnapshot, expectedVersion: number) {
+  const match=state.match;
+  const playerId=state.playerId;
+  if(!match||!playerId)throw new Error("No active game controller.");
+  const commandId="cmd-"+crypto.randomUUID();
+  const body={action,code:match.code,playerId,expectedVersion,payload,commandId};
+  const started=performance.now();
+  const identity=`${match.code}:${playerId}:${state.capability??""}:${state.controllerId??""}`;
+  if(transport?.readyState===WebSocket.OPEN&&transportIdentity===identity){
+    const socket=transport;
+    try{
+      const data=await new Promise<CommandResult>((resolve,reject)=>{
+        const timer=window.setTimeout(()=>{
+          pendingCommands.delete(commandId);
+          reject(new Error("Match acknowledgement timed out."));
+        },5_000);
+        pendingCommands.set(commandId,{resolve,reject,timer});
+        try{socket.send(JSON.stringify({type:"command",requestId:commandId,action,expectedVersion,payload} satisfies MatchCommandFrame));}
+        catch(error){pendingCommands.delete(commandId);window.clearTimeout(timer);reject(error instanceof Error?error:new Error("Socket unavailable."));}
+      });
+      if(data.state)publishMatch(data.state,true,data.events);
+      if(data.status>=400)throw Object.assign(new Error(data.error??"Match command rejected."),{serverRejected:true});
+      if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"websocket",elapsedMs:performance.now()-started,serverMs:data.durationMs}}));
+      return data;
+    }catch(error){
+      if((error as {serverRejected?:boolean}).serverRejected)throw error;
+      // The command might have reached D1. Retrying the identical request ID
+      // is safe even if only its acknowledgement was lost.
+    }
+  }
+  const response=await fetch("/api/game",{
+    method:"POST",cache:"no-store",headers:matchCommandHeaders(state),body:JSON.stringify(body),
+  });
+  const data=await response.json().catch(()=>({error:"Match command returned an invalid response."})) as {state?:MatchState;events?:PublicGameEvent[];error?:string};
+  if(data.state)publishMatch(data.state,true,data.events);
+  if(!response.ok)throw new Error(data.error??"Match action could not be completed.");
+  if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"http",elapsedMs:performance.now()-started}}));
+  return data;
 }

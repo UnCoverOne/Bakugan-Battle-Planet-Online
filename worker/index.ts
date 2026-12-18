@@ -14,7 +14,7 @@ import { createLobbySessionService } from "../lib/lobby-session-server";
 import { nextMatchAlarmAt } from "../lib/deadlines";
 import { markInternalMatchRequest, markInternalMatchSocketSeat, stripInternalMatchHeaders } from "../lib/internal-request";
 import { withMatchPublication } from "../lib/match-command-context";
-import { parseMatchCommandFrame } from "../lib/match-realtime-protocol";
+import { createCompactMatchPatch, parseMatchCommandFrame } from "../lib/match-realtime-protocol";
 import { isCompletedSeriesResult } from "../lib/match-result-navigation";
 import {
   MATCH_CAPABILITY_HEADER,
@@ -218,6 +218,7 @@ export class MatchRoom {
   }
 
   private async publish(match: MatchState) {
+    const previous = await this.state.storage.get<MatchState>("snapshot");
     const projected=new Map<string,string>();
     await this.state.storage.put("snapshot", match);
     await this.state.storage.setAlarm(nextMatchAlarmAt(match));
@@ -234,7 +235,20 @@ export class MatchRoom {
         }
         if (attachment?.playerId) {
           let payload=projected.get(attachment.playerId);
-          if(!payload){payload=JSON.stringify({type:"state",state:projectMatchForPlayer(match,attachment.playerId)});projected.set(attachment.playerId,payload);}
+          if(!payload){
+            const next = projectMatchForPlayer(match,attachment.playerId);
+            const full = JSON.stringify({type:"state",state:next});
+            payload=full;
+            if(previous && previous.id===match.id && previous.version+1===match.version){
+              const before = projectMatchForPlayer(previous,attachment.playerId);
+              const delta=createCompactMatchPatch(before,next);
+              if(delta){
+                const patch=JSON.stringify({type:"patch",baseVersion:previous.version,version:match.version,patch:delta});
+                if(patch.length<full.length*0.8)payload=patch;
+              }
+            }
+            projected.set(attachment.playerId,payload);
+          }
           socket.send(payload);
         }
       } catch (error) {
@@ -460,9 +474,12 @@ export class MatchRoom {
           runWithExecutionContext(context,()=>handler.fetch(internal,this.env,context)));
         if(committed)await this.publish(committed);
         const result = await response.json().catch(()=>({error:"Unable to process match command."}));
+        // Successful publication has reached the client through state/patch.
+        // Do not return an additional full snapshot in the command receipt.
+        const details = response.ok && !result.duplicate ? {...result,state:undefined,statePatch:undefined} : result;
         if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({
           type:"command.result",requestId:command.requestId,status:response.status,
-          durationMs:Math.round(performance.now()-started),...result,
+          durationMs:Math.round(performance.now()-started),...details,
         }));
       } catch(error) {
         console.error("Match socket action failed",String(error));
