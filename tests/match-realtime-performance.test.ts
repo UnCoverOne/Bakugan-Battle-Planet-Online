@@ -116,11 +116,11 @@ test("deadline fast path respects regular, setup and coin-flip recovery timers",
   state.phase="lobby";
   assert.equal(deadlineResolutionMayBeDue(state,10_001),false);
   state.phase="startingPlayer";
-  state.openingGameplayReady=false;
+  state.openingGameplayReady=undefined;
   state.startingPlayerRevealedAt=9_000;
   assert.equal(deadlineResolutionMayBeDue(state,8_999),false);
   assert.equal(deadlineResolutionMayBeDue(state,9_000),true);
-  state.openingGameplayReady=true;
+  state.openingGameplayReady={};
   assert.equal(deadlineResolutionMayBeDue(state,50_000),false);
   state.openingGameplayReady=false;
   state.phase="preRoll";
