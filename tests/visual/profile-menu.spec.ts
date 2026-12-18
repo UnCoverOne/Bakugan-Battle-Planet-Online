@@ -18,6 +18,7 @@ async function mockAccount(page:Page,administrator:boolean){
 }
 
 test("guest menu is responsive, shares the social background and restores focus",async({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
   await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user:null}}));
   await page.goto("/");
   await expect(trigger(page)).toBeVisible({timeout:15000});
@@ -30,7 +31,6 @@ test("guest menu is responsive, shares the social background and restores focus"
   await expect(panel.getByRole("button",{name:"Settings",exact:true})).toBeVisible();
   await expect(panel.getByRole("link",{name:"Administration"})).toHaveCount(0);
   await expect(panel.getByRole("button",{name:"Sign Out"})).toHaveCount(0);
-  await page.emulateMedia({reducedMotion:"reduce"});
   const bounds=await panel.boundingBox(),viewport=page.viewportSize();
   expect(bounds).not.toBeNull();expect(viewport).not.toBeNull();
   const mobile=viewport!.width<=850;
@@ -63,6 +63,7 @@ test("guest menu is responsive, shares the social background and restores focus"
 
 for(const administrator of [false,true]){
   test("signed-in menu uses identical personal rows and conditional administration ("+(administrator?"admin":"Brawler")+")",async({page})=>{
+    await page.emulateMedia({reducedMotion:"reduce"});
     await mockAccount(page,administrator);
     await page.goto("/");
     await expect(trigger(page)).toBeVisible({timeout:15000});
@@ -82,6 +83,9 @@ for(const administrator of [false,true]){
     expect(groups).toEqual(["1px","1px","1px"]);
     const avatar=await panel.locator('[data-faction="Aquos"]').boundingBox();
     expect(avatar?.width).toBe(58);
+    // The trigger can leave the pointer hovering over one menu row; assert
+    // uniform idle styling, not an incidental hover state.
+    await page.mouse.move(0,0);
     const sizes=await personal.getByRole("link").evaluateAll(nodes=>nodes.map(el=>({height:el.getBoundingClientRect().height,style:getComputedStyle(el).backgroundColor})));
     expect(new Set(sizes.map(size=>size.height)).size).toBe(1);
     expect(new Set(sizes.map(size=>size.style)).size).toBe(1);
