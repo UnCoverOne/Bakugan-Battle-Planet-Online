@@ -103,8 +103,10 @@ export function joinRankedLobby(
   userId: string,
   displayName: string,
   selections: CanonicalPlayerSelection[],
-  _restrictions: readonly DeckRestriction[],
+  legacyRestrictions: readonly DeckRestriction[],
 ) {
+  // Retain historical command shape, but only the locked snapshot is authoritative.
+  void legacyRestrictions;
   const state = cloneMatch(input) as RankedMatchState;
   const ranked = state.ranked;
   if (!ranked) throw new Error("This is not a Ranked lobby.");
@@ -185,8 +187,10 @@ export function selectRankedDeck(
   input: MatchState,
   playerId: string,
   deckId: string,
-  _restrictions: readonly DeckRestriction[],
+  legacyRestrictions: readonly DeckRestriction[],
 ) {
+  // Retain historical command shape, but only the locked snapshot is authoritative.
+  void legacyRestrictions;
   const state = cloneMatch(input) as RankedMatchState;
   const ranked = state.ranked;
   if (!ranked || ranked.stage !== "select") throw new Error("Round deck selection is not available now.");

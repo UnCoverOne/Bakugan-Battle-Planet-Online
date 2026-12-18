@@ -113,6 +113,7 @@ type RankedRulesetAdmin = RankedRuleset;
 type RankedAdminData = {
   active: RankedRulesetAdmin;
   draft: RankedRulesetAdmin;
+  draftUpdatedAt: number;
   history: RankedRulesetAdmin[];
   indicators: Array<{ firstName: string; secondName: string; seriesCount: number; lastSeen: number; reason: string }>;
   cards: Array<{ catalogId: string; name: string; constructionIdentity: string }>;
@@ -163,7 +164,7 @@ function RankedManagement() {
     if(saving)return;
     setSaving(true);
     try {
-      await adminRequest({...body, expectedVersion: state.data?.active.version});
+      await adminRequest({...body, expectedVersion: state.data?.active.version, expectedDraftUpdatedAt: state.data?.draftUpdatedAt});
       notify(message);
       setRefresh((value) => value + 1);
     } catch (error) {

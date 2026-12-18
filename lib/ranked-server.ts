@@ -86,7 +86,7 @@ export async function getRankedRulesAdministration(db: AccountDatabase) {
   await ensureRankedSchema(db);
   const [active, draftRow, historyRows, indicatorRows] = await Promise.all([
     getActiveRankedRuleset(db),
-    db.prepare("SELECT data_json FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'draft'").first<{ data_json: string }>(),
+    db.prepare("SELECT data_json, updated_at FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'draft'").first<{ data_json: string; updated_at: number }>(),
     db.prepare("SELECT resource_id, data_json FROM admin_resources WHERE resource_type = 'ranked-ruleset-history' ORDER BY updated_at DESC LIMIT 25").all(),
     db.prepare(`SELECT first_user.display_name AS first_name, second_user.display_name AS second_name,
       COUNT(*) AS series_count, MAX(ranked_series.settled_at) AS last_seen
@@ -105,6 +105,7 @@ export async function getRankedRulesAdministration(db: AccountDatabase) {
   return {
     active,
     draft,
+    draftUpdatedAt: draftRow?.updated_at ?? 0,
     history,
     indicators: (indicatorRows.results ?? []).map((row) => ({
       firstName: String(row.first_name),
@@ -132,7 +133,7 @@ function normalizedRestrictions(value: unknown, copyLimit: number) {
   return [...byIdentity.values()];
 }
 
-type RulesetSettings = { meta?: unknown; copyLimit?: unknown; expectedVersion?: unknown };
+type RulesetSettings = { meta?: unknown; copyLimit?: unknown; expectedVersion?: unknown; expectedDraftUpdatedAt?: unknown };
 function settingsFor(active: RankedRuleset, settings: RulesetSettings) {
   if (settings.expectedVersion !== undefined && settings.expectedVersion !== active.version) throw new ConflictError("The active ruleset changed. Reload before editing.");
   const meta = settings.meta ?? rankedMeta(active);
@@ -141,6 +142,18 @@ function settingsFor(active: RankedRuleset, settings: RulesetSettings) {
   if (typeof copyLimit !== "number" || !Number.isInteger(copyLimit) || copyLimit < 1 || copyLimit > RANKED_MAX_COPY_LIMIT) throw new ValidationError("Invalid default copy limit.");
   return { meta, copyLimit };
 }
+
+async function currentDraft(db: AccountDatabase, settings: RulesetSettings) {
+  const row = await db.prepare("SELECT data_json, updated_at FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'draft'").first<{data_json:string; updated_at:number}>();
+  const updatedAt = row?.updated_at ?? 0;
+  if (settings.expectedDraftUpdatedAt !== undefined && settings.expectedDraftUpdatedAt !== updatedAt) {
+    throw new ConflictError("The saved draft changed. Reload before editing.");
+  }
+  return { row, updatedAt };
+}
+// Both version and draft revision are checked within the atomic D1 batch, not
+// only in the preceding read, so simultaneous administrator writes cannot win.
+const rulesetWriteGuard = "COALESCE((SELECT json_extract(data_json, '$.version') FROM admin_resources WHERE resource_type='ranked-ruleset' AND resource_id='active'), 1)=? AND COALESCE((SELECT updated_at FROM admin_resources WHERE resource_type='ranked-ruleset' AND resource_id='draft'), 0)=?";
 
 export async function saveRankedRulesDraft(db: AccountDatabase, restrictions: unknown, deckSize: unknown, administratorId: string, settings: RulesetSettings = {}) {
   const active = await getActiveRankedRuleset(db);
@@ -152,13 +165,13 @@ export async function saveRankedRulesDraft(db: AccountDatabase, restrictions: un
     restrictions: normalizedRestrictions(restrictions, configuration.copyLimit),
   };
   await ensureAuditSchema(db);
-  const previous = await db.prepare("SELECT data_json FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'draft'").first<{data_json:string}>();
+  const { row: previous, updatedAt } = await currentDraft(db, settings);
   const before = parseRuleset(previous?.data_json) ?? active;
   const [write] = await db.batch([
-    db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) SELECT 'ranked-ruleset', 'draft', ?, 1, ?, ? WHERE COALESCE((SELECT json_extract(data_json, '$.version') FROM admin_resources WHERE resource_type='ranked-ruleset' AND resource_id='active'), 1)=? ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json=excluded.data_json,enabled=1,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(draft),administratorId,Date.now(),active.version),
+    db.prepare(`INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) SELECT 'ranked-ruleset', 'draft', ?, 1, ?, ? WHERE ${rulesetWriteGuard} ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json=excluded.data_json,enabled=1,updated_by=excluded.updated_by,updated_at=excluded.updated_at`).bind(JSON.stringify(draft),administratorId,Math.max(Date.now(), updatedAt + 1),active.version,updatedAt),
     auditStatement(db,{actorId:administratorId,category:"Ranked",action:"Saved draft",resourceId:"draft",resourceName:"Competitive ruleset draft",before,after:draft},true),
   ]);
-  if (!write.meta?.changes) throw new ConflictError("The active ruleset changed. Reload before editing.");
+  if (!write.meta?.changes) throw new ConflictError("The ruleset or draft changed. Reload before editing.");
   return draft;
 }
 
@@ -174,18 +187,17 @@ export async function publishRankedRules(db: AccountDatabase, restrictions: unkn
     publishedBy: administratorId,
   };
   await ensureAuditSchema(db);
-  try { await db.batch([
+  const { updatedAt } = await currentDraft(db, settings);
+  const [, write] = await db.batch([
     db.prepare("INSERT OR IGNORE INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES ('ranked-ruleset-history', ?, ?, 1, ?, ?)").bind(`v${active.version}`, JSON.stringify(active), active.publishedBy ?? administratorId, active.publishedAt),
-    db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES ('ranked-ruleset', 'active', ?, 1, ?, ?) ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json = excluded.data_json, enabled = 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at")
-      .bind(JSON.stringify(ruleset), administratorId, ruleset.publishedAt),
-    db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES ('ranked-ruleset-history', ?, ?, 1, ?, ?)")
+    db.prepare(`INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) SELECT 'ranked-ruleset', 'active', ?, 1, ?, ? WHERE ${rulesetWriteGuard} ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json = excluded.data_json, enabled = 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
+      .bind(JSON.stringify(ruleset), administratorId, ruleset.publishedAt, active.version, updatedAt),
+    db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) SELECT 'ranked-ruleset-history', ?, ?, 1, ?, ? WHERE changes()>0")
       .bind(`v${ruleset.version}`, JSON.stringify(ruleset), administratorId, ruleset.publishedAt),
-    db.prepare("DELETE FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'draft'"),
-    auditStatement(db,{actorId:administratorId,category:"Ranked",action:"Published ruleset",resourceId:`v${ruleset.version}`,resourceName:`Version ${ruleset.version}`,before:active,after:ruleset}),
-  ]); } catch (error) {
-    if (error instanceof Error && /UNIQUE constraint failed: admin_resources/.test(error.message)) throw new ConflictError("A newer ruleset was published. Reload before editing.");
-    throw error;
-  }
+    auditStatement(db,{actorId:administratorId,category:"Ranked",action:"Published ruleset",resourceId:`v${ruleset.version}`,resourceName:`Version ${ruleset.version}`,before:active,after:ruleset},true),
+    db.prepare("DELETE FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'draft' AND changes()>0"),
+  ]);
+  if (!write.meta?.changes) throw new ConflictError("The ruleset or draft changed. Reload before editing.");
   return ruleset;
 }
 
