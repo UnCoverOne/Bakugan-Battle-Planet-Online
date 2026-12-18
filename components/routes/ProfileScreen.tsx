@@ -96,7 +96,7 @@ function ProfileOwner({achievementPage}:{achievementPage:boolean}){
     return <button type="button" key={title.id} disabled={!unlocked} aria-pressed={profile.titleId===title.id} onClick={()=>update({titleId:title.id},"Title updated")}><span><strong>{title.label}</strong>{!unlocked&&<small>Locked · {requirement(title.achievementId)}</small>}</span>{!unlocked?<LucideIcon name="lock"/>:profile.titleId===title.id?<LucideIcon name="check"/>:null}</button>;
   })}</div>;
   const factionPicker=<div className={styles.factionGrid}>{factions.map(faction=><button key={faction} type="button" aria-pressed={profile.faction===faction} onClick={()=>update({faction},"Preferred faction updated")}><OriginalImage src={FACTION_SYMBOLS[faction]} alt="" width="48" height="48"/><strong>{faction}</strong></button>)}</div>;
-  const selectedDeck=unifiedProfile.showcaseDecks[0]?.id;
+  // The owner controls the selected showcase ID even while account sync or\n  // the public-profile projection is refreshing. The picker must not derive its\n  // selected state from a separately filtered public presentation.\n  const selectedDeck=(profile.showcaseDeckIds??[]).find(id=>decks.some(deck=>deck.id===id&&deck.visibility==="Public"));
   return <>
     <BrawlerProfileView profile={unifiedProfile} rankLoading={rankState==="loading"&&Boolean(authUser)} rankUnavailable={rankState==="error"} ownerActions={{onEdit:()=>setMenu("edit"),onAchievements:()=>setMenu("achievements"),onSelectDeck:()=>setMenu("deck")}}/>
     {menu==="edit"&&<EditProfileMenu onClose={()=>setMenu(null)} panels={{"Profile Picture":picture,Banner:banners,Title:titles,Faction:factionPicker}}/>}
