@@ -19,9 +19,3 @@ export function recordCommittedMatch(state: MatchState, events: readonly GameEve
   active.getStore()?.onCommitted(state, events);
 }
 
-/** The Worker can request a minimal receipt only for authenticated internal socket commands. */
-export const COMPACT_MATCH_RECEIPT_HEADER = "x-bbp-internal-compact-receipt";
-export function isCompactMatchReceipt(request: Request) {
-  // The internal marker is added by MatchRoom and never forwarded from public HTTP.
-  return request.headers.get(COMPACT_MATCH_RECEIPT_HEADER) === "1";
-}

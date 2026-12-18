@@ -26,8 +26,8 @@ import {
 import { resolveLobbyIdentities } from "../../../lib/lobby-identity-server";
 import { managedIdentityOwnsSeat } from "../../../lib/lobby-series-access";
 import { hydrateManagedPresence } from "../../../lib/lobby-series-access";
-import { isInternalMatchRequest, isInternalMatchSocketSeat } from "../../../lib/internal-request";
-import { recordCommittedMatch, isCompactMatchReceipt } from "../../../lib/match-command-context";
+import { isInternalMatchRequest, isInternalMatchSocketSeat, isInternalCompactMatchReceipt } from "../../../lib/internal-request";
+import { recordCommittedMatch } from "../../../lib/match-command-context";
 import { ensureMatchSessionSchema } from "../../../lib/match-session-schema";
 import {
   authenticateMatchSeat,
@@ -300,12 +300,16 @@ async function duplicateCommandResponse(
   } : undefined);
   if (!receipt) return null;
   if (receipt.requestHash !== requestHash) throw new ConflictError("This command ID was already used for a different request.");
-  if (compactReceipt) return json({
-    accepted: true, commandId, duplicate: true,
-    previousVersion: receipt.expectedVersion, newVersion: state.version,
-    commandResultVersion: receipt.resultVersion, correlationId,
-  });
-  return json({
+  if (compactReceipt) {
+    const response = json({
+      accepted: true, commandId, duplicate: true,
+      previousVersion: receipt.expectedVersion, newVersion: state.version,
+      commandResultVersion: receipt.resultVersion, correlationId,
+    });
+    response.headers.set("x-bbp-duplicate-version", String(state.version));
+    return response;
+  }
+  const response = json({
     ...eventResponse(state, state, [], playerId),
     commandId,
     duplicate: true,
@@ -315,6 +319,8 @@ async function duplicateCommandResponse(
     statePatch: [],
     correlationId,
   });
+  response.headers.set("x-bbp-duplicate-version", String(state.version));
+  return response;
 }
 
 async function applyExpiredDeadline(state: EngineBackedMatchState, previous: MatchState | null, coordinated: boolean) {
@@ -367,7 +373,6 @@ function classifyMatchError(error: unknown) {
 export async function POST(request: Request) {
   const correlationId = request.headers.get("x-correlation-id") ?? crypto.randomUUID();
   const coordinated = isInternalMatchRequest(request);
-  const compactReceipt = isCompactMatchReceipt(request);
   let diagnosticState: EngineBackedMatchState | undefined;
   let diagnosticEnvelope: CommandEnvelope | undefined;
   let action = "unknown";
@@ -382,6 +387,7 @@ export async function POST(request: Request) {
     const body = parseBody(parsed);
     action = body.action;
     const socketSeat = Boolean(body.playerId && isInternalMatchSocketSeat(request,body.playerId));
+    const compactReceipt = Boolean(body.playerId && isInternalCompactMatchReceipt(request,body.playerId));
     await enforceD1RateLimit(await getDatabase(), socketSeat ? `game:socket:${body.playerId}` : `${requestClientKey(request)}:game`, 180, 60_000);
     if (!body.code) throw new ValidationError("Room code required.");
     const code = body.code.toUpperCase();
@@ -395,7 +401,10 @@ export async function POST(request: Request) {
     // inside MatchRoom. The public Worker strips this marker from HTTP requests.
     if (!socketSeat && !await authenticateSeat(request, code, body.playerId)) throw new AuthorizationError("Invalid match seat capability.");
     if (!socketSeat) await touchPresence(code, body.playerId);
-    await hydratePresence(record.state);
+    // One managed-series/presence query replaces the separate binding lookup.
+    if (!await hydrateManagedPresence(await getDatabase(), record.state)) {
+      throw new ConflictError("Open Play to recover your lobby.");
+    }
 
     const deadlineResult = await applyExpiredDeadline(record.state, record.previous, coordinated);
     if (!deadlineResult) return latestConflict(code, body.playerId ?? "", correlationId);

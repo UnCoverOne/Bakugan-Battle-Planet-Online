@@ -9,11 +9,11 @@ import { normalizeEngineState, persistTransition, projectEventsForPlayer, projec
 import { claimManagedController, publicControllerClaim } from "../lib/lobby-controller-server";
 import { managedSeriesForCode, hydrateManagedPresence, managedIdentityOwnsSeat } from "../lib/lobby-series-access";
 import { finalizeManagedSeries, managedSeriesMaintenanceCodes, reconcileManagedSeries, requestManagedDeparture } from "../lib/lobby-series-bridge";
-import { resolveLobbyIdentities, lobbySocketSessionProof, lobbySocketSessionActive } from "../lib/lobby-identity-server";
+import { resolveLobbyIdentities, lobbySocketSessionProof } from "../lib/lobby-identity-server";
 import { createLobbySessionService } from "../lib/lobby-session-server";
 import { nextMatchAlarmAt } from "../lib/deadlines";
-import { markInternalMatchRequest, markInternalMatchSocketSeat, stripInternalMatchHeaders } from "../lib/internal-request";
-import { withMatchPublication, COMPACT_MATCH_RECEIPT_HEADER } from "../lib/match-command-context";
+import { markInternalMatchRequest, markInternalMatchSocketSeat, markInternalCompactMatchReceipt, stripInternalMatchHeaders } from "../lib/internal-request";
+import { withMatchPublication } from "../lib/match-command-context";
 import { createCompactMatchPatch, parseMatchCommandFrame } from "../lib/match-realtime-protocol";
 import { isCompletedSeriesResult } from "../lib/match-result-navigation";
 import {
@@ -23,6 +23,7 @@ import {
   SESSION_REPLACED_REASON,
   authenticateMatchSeat,
   loadMatchSeatCredential,
+  loadAuthorizedMatchSocketSeat,
   validMatchControllerId,
 } from "../lib/match-seat-auth";
 import { MATCH_RECONNECT_GRACE_MS } from "../lib/match-constants";
@@ -231,11 +232,10 @@ export class MatchRoom {
     }));
     const authorizations = await Promise.all(recipients.map(async ({attachment})=>{
       if(!attachment?.playerId || !attachment.identity || !attachment.sessionProof)return false;
-      const [seat,active]=await Promise.all([
-        loadMatchSeatCredential(this.env.DB,match.code,attachment.playerId),
-        lobbySocketSessionActive(this.env.DB,attachment.identity,attachment.sessionProof),
-      ]);
-      return Boolean(seat && active && seat.capability_version===attachment.capabilityVersion && seat.controller_id===attachment.controllerId);
+      const seat=await loadAuthorizedMatchSocketSeat(
+        this.env.DB,match.code,attachment.playerId,attachment.identity,attachment.sessionProof,
+      );
+      return Boolean(seat && seat.capability_version===attachment.capabilityVersion && seat.controller_id===attachment.controllerId);
     }));
     for (const [index,{socket,attachment}] of recipients.entries()) {
       try {
@@ -273,6 +273,26 @@ export class MatchRoom {
       // A completed-series response must not outrun lobby/result finalization.
       await finalizeManagedSeries(this.env.DB,match.code);
     }
+    // A publish is complete only after storage, recipient validation, delivery
+    // attempts and any required series finalization have succeeded.
+    await this.state.storage.put("publishedVersion", match.version);
+  }
+
+  private async reconcileCommittedVersion(code: string, requiredVersion: number) {
+    if (!Number.isSafeInteger(requiredVersion) || requiredVersion < 0) return;
+    const [snapshot, publishedVersion] = await Promise.all([
+      this.state.storage.get<MatchState>("snapshot"),
+      this.state.storage.get<number>("publishedVersion"),
+    ]);
+    if (snapshot && snapshot.version >= requiredVersion && (publishedVersion ?? -1) >= requiredVersion) return;
+    let latest = snapshot;
+    if (!latest || latest.version < requiredVersion) {
+      const row = await this.env.DB.prepare("SELECT state_json FROM matches WHERE code = ?")
+        .bind(code).first<{state_json:string}>();
+      if (!row?.state_json) return;
+      latest = normalizeMatchState(JSON.parse(row.state_json) as MatchState);
+    }
+    if (latest.version >= requiredVersion) await this.publish(latest);
   }
 
   async fetch(request: Request) {
@@ -305,6 +325,10 @@ export class MatchRoom {
       const response = await withMatchPublication((match,events) => { committed = {state:match,events}; }, () =>
         runWithExecutionContext(context, () => handler.fetch(internalRequest, this.env, context)));
       if (committed) await this.publish(committed.state,committed.events);
+      else if (response.ok) {
+        const version = response.headers.get("x-bbp-duplicate-version");
+        if (version !== null) await this.reconcileCommittedVersion(new URL(originalUrl).searchParams.get("code") ?? String(new URL(request.url).searchParams.get("code") ?? ""), Number(version));
+      }
       return response;
       });
     }
@@ -462,10 +486,10 @@ export class MatchRoom {
       const stored = await this.state.storage.get<MatchState>("snapshot");
       if (!stored || !stored.players.some(player => player.id === attachment.playerId)) return;
       // A stale or rotated socket must not authorize further commands.
-      const seat = await loadMatchSeatCredential(this.env.DB,stored.code,attachment.playerId);
-      if (!seat || seat.capability_version !== attachment.capabilityVersion || seat.controller_id !== attachment.controllerId
-        || !attachment.identity || !await lobbySocketSessionActive(this.env.DB,attachment.identity,attachment.sessionProof)
-        || !await managedIdentityOwnsSeat(this.env.DB,stored.code,attachment.playerId,attachment.identity)) {
+      const seat = attachment.identity && await loadAuthorizedMatchSocketSeat(
+        this.env.DB,stored.code,attachment.playerId,attachment.identity,attachment.sessionProof,
+      );
+      if (!seat || seat.capability_version !== attachment.capabilityVersion || seat.controller_id !== attachment.controllerId) {
         try{socket.close(SESSION_REPLACED_CLOSE_CODE,SESSION_REPLACED_REASON);}catch{}
         return;
       }
@@ -479,7 +503,7 @@ export class MatchRoom {
       const headers = new Headers({"content-type":"application/json","origin":origin});
       markInternalMatchRequest(headers,url);
       markInternalMatchSocketSeat(headers,attachment.playerId);
-      headers.set(COMPACT_MATCH_RECEIPT_HEADER,"1");
+      markInternalCompactMatchReceipt(headers);
       const internal = new Request(url, {method:"POST",headers,body:JSON.stringify({
         action:command.action,code:stored.code,playerId:attachment.playerId,commandId:command.requestId,
         expectedVersion:command.expectedVersion,payload:command.payload,
@@ -490,6 +514,10 @@ export class MatchRoom {
         const response = await withMatchPublication((match,events)=>{committed={state:match,events};},()=>
           runWithExecutionContext(context,()=>handler.fetch(internal,this.env,context)));
         if(committed)await this.publish(committed.state,committed.events);
+        else if(response.ok){
+          const version=response.headers.get("x-bbp-duplicate-version");
+          if(version!==null)await this.reconcileCommittedVersion(stored.code,Number(version));
+        }
         const result = await response.json().catch(()=>({error:"Unable to process match command."})) as Record<string,unknown>;
         // Successful publication has reached the client through state/patch.
         // Do not return an additional full snapshot in the command receipt.
