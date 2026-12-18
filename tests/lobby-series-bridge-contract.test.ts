@@ -38,6 +38,6 @@ test("managed seats are fenced and maintenance is serialized", () => {
   assert.match(access, /lobby_series_departures/);
   assert.match(worker, /url.pathname === "\/lobby-maintenance"[\s\S]*withSessionMutation/);
   assert.match(worker, /url.pathname === "\/lobby-departure"[\s\S]*withSessionMutation/);
-  assert.match(worker, /await finalizeManagedSeries\(this.env.DB, match.code\)/);
+  assert.match(worker, /await finalizeManagedSeries\(this.env.DB,\s*match.code\)/);
   assert.match(source("wrangler.jsonc"), /"\* \* \* \* \*"/);
 });

@@ -493,7 +493,9 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
       message: ((event: MessageEvent) => {
         if (generation !== transportGeneration) return;
         try {
-          const message = JSON.parse(String(event.data)) as { type?: string; state?: MatchState; events?:PublicGameEvent[]; requestId?:string; status?:number; error?:string; durationMs?:number; baseVersion?:number; version?:number; patch?:import("../../lib/engine/state-patch").StatePatchOperation[] };
+          const receivedAt=performance.now();
+          const message = JSON.parse(String(event.data)) as { type?: string; commandId?:string; state?: MatchState; events?:PublicGameEvent[]; requestId?:string; status?:number; error?:string; durationMs?:number; baseVersion?:number; version?:number; patch?:import("../../lib/engine/state-patch").StatePatchOperation[] };
+          let stateApplied=false;
           if(message.type==="command.result"&&message.requestId){
             const pending=pendingCommands.get(message.requestId);
             if(pending){pendingCommands.delete(message.requestId);window.clearTimeout(pending.timer);pending.resolve(message as CommandResult);}
@@ -501,10 +503,20 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
           if(message.type==="patch"&&message.patch&&typeof message.baseVersion==="number"&&typeof message.version==="number"){
             const current=readMatchStore().match;
             const next=current&&applyCompactMatchPatch(current,message.baseVersion,message.version,message.patch);
-            if(next)publishMatch(next,false,message.events);
+            if(next)stateApplied=publishMatch(next,false,message.events);
             else if(socket.readyState===WebSocket.OPEN)socket.send("sync");
           }
-          if (message.state) publishMatch(message.state, false,message.events);
+          if (message.state) stateApplied=publishMatch(message.state, false,message.events)||stateApplied;
+          if(stateApplied){
+            // Correlate sender and recipient publications by the same committed
+            // command ID without logging private cards, user IDs or deck data.
+            window.dispatchEvent(new CustomEvent("bbp-match-state-applied",{detail:{
+              commandId:message.commandId??null,
+              version:message.version??message.state?.version,
+              frameType:message.type==="patch"?"patch":"snapshot",
+              receivedAt,appliedAt:performance.now(),frameChars:String(event.data).length,
+            }}));
+          }
         } catch { /* Ignore malformed transport frames. */ }
       }) as EventListener,
       close: handleDisconnect as EventListener,
@@ -582,7 +594,7 @@ export async function sendMatchCommand(action: string, payload: Record<string,un
         if(data.status<500)throw Object.assign(error,{serverRejected:true});
         throw error;
       }
-      if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"websocket",elapsedMs:performance.now()-started,serverMs:data.durationMs}}));
+      if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"websocket",commandId,elapsedMs:performance.now()-started,serverMs:data.durationMs}}));
       return data;
     }catch(error){
       if((error as {serverRejected?:boolean}).serverRejected)throw error;
@@ -597,6 +609,6 @@ export async function sendMatchCommand(action: string, payload: Record<string,un
   if(!controllerIsCurrent())throw new Error("Match session changed.");
   if(data.state)publishMatch(data.state,true,data.events);
   if(!response.ok)throw new Error(data.error??"Match action could not be completed.");
-  if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"http",elapsedMs:performance.now()-started}}));
+  if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"http",commandId,elapsedMs:performance.now()-started}}));
   return data;
 }

@@ -12,7 +12,7 @@ The live socket and public HTTP entrypoints share schema validation, D1 rate lim
 
 ## Latency measurement
 
-A browser `bbp-match-latency` event is emitted for each accepted action acknowledgement, with `detail.transport` (`websocket` or `http`), `detail.elapsedMs` (monotonic client input-to-ack) and `detail.serverMs` when available. It contains no card or account data.
+A browser `bbp-match-latency` event is emitted for each accepted action acknowledgement, with `detail.commandId` for correlation, and `detail.transport` (`websocket` or `http`), `detail.elapsedMs` (monotonic client input-to-ack) and `detail.serverMs` when available. It contains no card or account data. Both clients also emit `bbp-match-state-applied` when an authoritative state or patch actually publishes. Its payload contains `commandId`, `version`, `frameType`, monotonic `receivedAt`/`appliedAt` and `frameChars`. Correlate the same command ID across two browser sessions to measure each screen's response; calibrate clock offsets before comparing timestamps. These are transient browser events, not uploads of private match state.
 
 Run `node --import tsx scripts/benchmark-match-realtime.mts` to profile synthetic projected state sizes and patch generation without network latency. Run `node --import tsx --test tests/match-realtime-performance.test.ts` to validate versioning, privacy, integrity and the fallback wiring.
 

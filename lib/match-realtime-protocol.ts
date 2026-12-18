@@ -1,4 +1,5 @@
 import type { MatchState } from "./game";
+import type { PublicGameEvent } from "./engine/projection";
 import type { StatePatchOperation } from "./engine/state-patch";
 
 export type MatchCommandFrame = {
@@ -11,8 +12,8 @@ export type MatchCommandFrame = {
 
 export type MatchSyncFrame = { type: "sync" };
 export type MatchServerFrame =
-  | { type: "state"; state: MatchState }
-  | { type: "patch"; baseVersion: number; version: number; patch: StatePatchOperation[] }
+  | { type: "state"; commandId?:string; state: MatchState; events?:readonly PublicGameEvent[] }
+  | { type: "patch"; commandId?:string; baseVersion: number; version: number; patch: StatePatchOperation[]; events?:readonly PublicGameEvent[] }
   | { type: "command.result"; requestId: string; status: number; state?: MatchState; error?: string; events?: unknown[]; correlationId?: string };
 
 const VALID_ID = /^[A-Za-z0-9._:-]{8,160}$/;

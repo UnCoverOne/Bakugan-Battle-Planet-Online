@@ -245,13 +245,14 @@ export class MatchRoom {
           if(!payload){
             const next = projectMatchForPlayer(match,attachment.playerId);
             const visibleEvents=events.length?projectEventsForPlayer(events,attachment.playerId):[];
-            const full = JSON.stringify({type:"state",state:next,events:visibleEvents});
+            const commandId=(match as EngineBackedMatchState).__engine?.lastCommandId;
+            const full = JSON.stringify({type:"state",commandId,state:next,events:visibleEvents});
             payload=full;
             if(previous && previous.id===match.id && previous.version+1===match.version){
               const before = projectMatchForPlayer(previous,attachment.playerId);
               const delta=createCompactMatchPatch(before,next);
               if(delta){
-                const patch=JSON.stringify({type:"patch",baseVersion:previous.version,version:match.version,patch:delta,events:visibleEvents});
+                const patch=JSON.stringify({type:"patch",commandId,baseVersion:previous.version,version:match.version,patch:delta,events:visibleEvents});
                 if(patch.length<full.length*0.8)payload=patch;
               }
             }
