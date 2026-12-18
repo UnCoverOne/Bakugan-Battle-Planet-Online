@@ -122,7 +122,7 @@ test("deadline fast path respects regular, setup and coin-flip recovery timers",
   assert.equal(deadlineResolutionMayBeDue(state,9_000),true);
   state.openingGameplayReady={};
   assert.equal(deadlineResolutionMayBeDue(state,50_000),false);
-  state.openingGameplayReady=false;
+  state.openingGameplayReady=undefined;
   state.phase="preRoll";
   state.deadline=50_000;
   state.pendingCoinFlip={resolveAt:10_000,controllerId:"alice"} as NonNullable<typeof state.pendingCoinFlip>;
