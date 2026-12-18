@@ -1,0 +1,65 @@
+name: Focused UI regression verification
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/visual-focused.yml"
+      - "tests/visual/**"
+      - "components/application/**"
+      - "components/cards/**"
+      - "components/routes/**"
+      - "components/social/**"
+      - "components/testing/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-focused-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  affected-screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [mobile, laptop]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Prepare isolated local database
+        run: |
+          sed -i 's/"compatibility_date": "2026-08-13"/"compatibility_date": "2026-05-22"/' wrangler.jsonc
+          npx wrangler d1 migrations apply DB --local
+          node scripts/control-center-fixture.mjs /tmp/control-center-fixture.sql
+          npx wrangler d1 execute DB --local --file /tmp/control-center-fixture.sql
+      - name: Verify recovered account, Ranked, social and gameplay controls
+        run: >
+          npm run test:visual --
+          --project=${{ matrix.project }}
+          --workers=2
+          --retries=0
+          tests/visual/account-access.spec.ts
+          tests/visual/ranked-control-center.spec.ts
+          tests/visual/social-menu.spec.ts
+          tests/visual/profile-menu.spec.ts
+          tests/visual/profile-page.spec.ts
+          tests/visual/testing-environment.spec.ts
+      - name: Retain focused diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-focused-${{ matrix.project }}
+          path: |
+            test-results/visual
+            playwright-report/visual
+          if-no-files-found: ignore
