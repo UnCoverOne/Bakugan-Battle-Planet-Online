@@ -13,7 +13,7 @@ import { resolveLobbyIdentities, lobbySocketSessionProof, lobbySocketSessionActi
 import { createLobbySessionService } from "../lib/lobby-session-server";
 import { nextMatchAlarmAt } from "../lib/deadlines";
 import { markInternalMatchRequest, markInternalMatchSocketSeat, stripInternalMatchHeaders } from "../lib/internal-request";
-import { withMatchPublication } from "../lib/match-command-context";
+import { withMatchPublication, COMPACT_MATCH_RECEIPT_HEADER } from "../lib/match-command-context";
 import { createCompactMatchPatch, parseMatchCommandFrame } from "../lib/match-realtime-protocol";
 import { isCompletedSeriesResult } from "../lib/match-result-navigation";
 import {
@@ -479,6 +479,7 @@ export class MatchRoom {
       const headers = new Headers({"content-type":"application/json","origin":origin});
       markInternalMatchRequest(headers,url);
       markInternalMatchSocketSeat(headers,attachment.playerId);
+      headers.set(COMPACT_MATCH_RECEIPT_HEADER,"1");
       const internal = new Request(url, {method:"POST",headers,body:JSON.stringify({
         action:command.action,code:stored.code,playerId:attachment.playerId,commandId:command.requestId,
         expectedVersion:command.expectedVersion,payload:command.payload,
@@ -492,7 +493,7 @@ export class MatchRoom {
         const result = await response.json().catch(()=>({error:"Unable to process match command."})) as Record<string,unknown>;
         // Successful publication has reached the client through state/patch.
         // Do not return an additional full snapshot in the command receipt.
-        const details = response.ok && !result.duplicate ? {...result,state:undefined,statePatch:undefined} : result;
+        const details = response.ok ? {...result,state:undefined,statePatch:undefined} : result;
         if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({
           type:"command.result",requestId:command.requestId,status:response.status,
           durationMs:Math.round(performance.now()-started),...details,

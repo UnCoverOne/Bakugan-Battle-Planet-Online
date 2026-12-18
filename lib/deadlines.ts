@@ -38,6 +38,17 @@ export function coinFlipRecoveryAt(match: MatchState) {
   return Number.isFinite(resolveAt) ? Number(resolveAt) + COIN_FLIP_RECOVERY_GRACE_MS : null;
 }
 
+/** Skip deadline reducer work when no timer can possibly resolve yet.
+ * Starting-player setup and coin-flip recovery have independent liveness rules. */
+export function deadlineResolutionMayBeDue(match: MatchState, now = Date.now()) {
+  if (match.phase === "startingPlayer") {
+    return !match.openingGameplayReady && now >= match.startingPlayerRevealedAt;
+  }
+  const recovery = coinFlipRecoveryAt(match);
+  if (match.pendingCoinFlip && recovery != null && now >= recovery) return true;
+  return !["lobby", "result"].includes(match.phase) && now > match.deadline;
+}
+
 /** Deterministic timeout policy shared by HTTP recovery and Durable Object alarms. */
 export function resolveExpiredDeadline(input: MatchState, now = Date.now()) {
   if (input.phase === "startingPlayer" && input.openingGameplayReady) return input;

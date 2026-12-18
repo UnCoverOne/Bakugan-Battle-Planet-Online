@@ -176,11 +176,12 @@ export async function persistInitialMatch(
 ) {
   await ensureEngineEventStore(database);
   trimLegacyLog(state);
+  const stateJson = JSON.stringify(state);
   const statements = [
     database.prepare(managed
       ? "INSERT INTO matches (code, state_json, previous_state_json, updated_at) VALUES (?, ?, NULL, ?)"
       : "INSERT OR IGNORE INTO matches (code, state_json, previous_state_json, updated_at) VALUES (?, ?, NULL, ?)")
-      .bind(state.code, JSON.stringify(state), receipt.issuedAt),
+      .bind(state.code, stateJson, receipt.issuedAt),
     ...events.map((event) => eventInsert(database, state.code, event, receipt.commandId)),
     receiptInsert(database, state.code, receipt),
     database.prepare(`INSERT OR REPLACE INTO match_snapshots (code, version, state_json, created_at)
@@ -188,7 +189,7 @@ export async function persistInitialMatch(
       WHERE EXISTS (
         SELECT 1 FROM matches
         WHERE code = ? AND json_extract(state_json, '$.${ENGINE_METADATA_KEY}.lastCommandId') = ?
-      )`).bind(state.code, state.version, JSON.stringify(state), receipt.issuedAt, state.code, receipt.commandId),
+      )`).bind(state.code, state.version, stateJson, receipt.issuedAt, state.code, receipt.commandId),
     ...(seat ? [seatInsert(database, state.code, receipt.commandId, seat)] : []),
     ...(managed ? managed.seats.map(candidate => seatInsert(database, state.code, receipt.commandId, candidate)) : []),
     ...(managed?.statements ?? []),
@@ -210,13 +211,15 @@ export type PersistTransitionOptions = {
 export async function persistTransition(database: D1Database, options: PersistTransitionOptions) {
   await ensureEngineEventStore(database);
   trimLegacyLog(options.next);
+  const nextJson = JSON.stringify(options.next);
+  const previousJson = options.previous ? JSON.stringify(options.previous) : null;
   const statements = [
     database.prepare(`UPDATE matches
       SET state_json = ?, previous_state_json = ?, updated_at = ?
       WHERE code = ? AND CAST(json_extract(state_json, '$.version') AS INTEGER) = ?`)
       .bind(
-        JSON.stringify(options.next),
-        options.previous ? JSON.stringify(options.previous) : null,
+        nextJson,
+        previousJson,
         options.receipt.issuedAt,
         options.code,
         options.expectedVersion,
@@ -233,7 +236,7 @@ export async function persistTransition(database: D1Database, options: PersistTr
       WHERE EXISTS (
         SELECT 1 FROM matches
         WHERE code = ? AND json_extract(state_json, '$.${ENGINE_METADATA_KEY}.lastCommandId') = ?
-      )`).bind(options.code, options.next.version, JSON.stringify(options.next), options.receipt.issuedAt, options.code, options.receipt.commandId));
+      )`).bind(options.code, options.next.version, nextJson, options.receipt.issuedAt, options.code, options.receipt.commandId));
   }
 
   const results = await database.batch(statements);

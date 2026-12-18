@@ -25,14 +25,15 @@ import {
 } from "../../../lib/engine";
 import { resolveLobbyIdentities } from "../../../lib/lobby-identity-server";
 import { managedIdentityOwnsSeat } from "../../../lib/lobby-series-access";
-import { managedSeriesForCode, hydrateManagedPresence } from "../../../lib/lobby-series-access";
+import { hydrateManagedPresence } from "../../../lib/lobby-series-access";
 import { isInternalMatchRequest, isInternalMatchSocketSeat } from "../../../lib/internal-request";
-import { recordCommittedMatch } from "../../../lib/match-command-context";
+import { recordCommittedMatch, isCompactMatchReceipt } from "../../../lib/match-command-context";
 import { ensureMatchSessionSchema } from "../../../lib/match-session-schema";
 import {
   authenticateMatchSeat,
 } from "../../../lib/match-seat-auth";
 import { archiveCompletedMatch } from "../../../lib/replay-archive-server";
+import { deadlineResolutionMayBeDue } from "../../../lib/deadlines";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
 import {
   AuthorizationError,
@@ -283,6 +284,7 @@ async function duplicateCommandResponse(
   commandId: string,
   requestHash: string,
   correlationId: string,
+  compactReceipt = false,
 ) {
   const embedded = findCommandReceipt(state, commandId);
   const persisted = embedded ? null : await loadPersistedCommand(database, state.code, commandId);
@@ -298,6 +300,11 @@ async function duplicateCommandResponse(
   } : undefined);
   if (!receipt) return null;
   if (receipt.requestHash !== requestHash) throw new ConflictError("This command ID was already used for a different request.");
+  if (compactReceipt) return json({
+    accepted: true, commandId, duplicate: true,
+    previousVersion: receipt.expectedVersion, newVersion: state.version,
+    commandResultVersion: receipt.resultVersion, correlationId,
+  });
   return json({
     ...eventResponse(state, state, [], playerId),
     commandId,
@@ -312,6 +319,7 @@ async function duplicateCommandResponse(
 
 async function applyExpiredDeadline(state: EngineBackedMatchState, previous: MatchState | null, coordinated: boolean) {
   const now = Date.now();
+  if (!deadlineResolutionMayBeDue(state, now)) return { state, previous };
   const commandId = `deadline:${state.id}:${state.version}:${state.deadline}`;
   const requestHash = await digest(commandId);
   const envelope: CommandEnvelope = {
@@ -359,6 +367,7 @@ function classifyMatchError(error: unknown) {
 export async function POST(request: Request) {
   const correlationId = request.headers.get("x-correlation-id") ?? crypto.randomUUID();
   const coordinated = isInternalMatchRequest(request);
+  const compactReceipt = isCompactMatchReceipt(request);
   let diagnosticState: EngineBackedMatchState | undefined;
   let diagnosticEnvelope: CommandEnvelope | undefined;
   let action = "unknown";
@@ -376,8 +385,6 @@ export async function POST(request: Request) {
     await enforceD1RateLimit(await getDatabase(), socketSeat ? `game:socket:${body.playerId}` : `${requestClientKey(request)}:game`, 180, 60_000);
     if (!body.code) throw new ValidationError("Room code required.");
     const code = body.code.toUpperCase();
-    const managed = await managedSeriesForCode(await getDatabase(), code);
-    if (!managed) throw new ConflictError("Open Play to recover your lobby.");
     let record = await load(code);
     if (!record) return json({ error: "Match room not found.", code: "VALIDATION_ERROR", correlationId }, 404);
 
@@ -417,7 +424,7 @@ export async function POST(request: Request) {
     const expectedVersion = body.expectedVersion ?? state.version;
     const identity = await commandIdentity(request, body, code, body.playerId, expectedVersion);
     const database = await getDatabase();
-    const duplicate = await duplicateCommandResponse(database, state, body.playerId, identity.commandId, identity.requestHash, correlationId);
+    const duplicate = await duplicateCommandResponse(database, state, body.playerId, identity.commandId, identity.requestHash, correlationId, compactReceipt);
     if (duplicate) return duplicate;
     if (expectedVersion !== state.version) return latestConflict(code, body.playerId, correlationId);
 
@@ -476,7 +483,8 @@ export async function POST(request: Request) {
       version: result.state.version,
     }));
     return json({
-      ...eventResponse(before, result.state, result.events, body.playerId),
+      ...(compactReceipt ? { accepted: true, newVersion: result.state.version, versions: versionProfile(result.state) }
+        : eventResponse(before, result.state, result.events, body.playerId)),
       commandId: identity.commandId,
       duplicate: false,
       previousVersion: expectedVersion,
