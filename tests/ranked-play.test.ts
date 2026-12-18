@@ -133,3 +133,13 @@ test("Ranked Conquest hides simultaneous choices and retires only winning decks"
   assert.equal(rankedSeries(match)?.stage, "ready");
   assert.equal(match.players.every((player) => !player.ready), true);
 });
+
+test("Ranked series snapshots retain the published Meta and copy limit", () => {
+  const owner = makePlayer("owner", "Owner", STARTER_DECKS[0]);
+  const match = initializeRankedLobby(createMatch("RANK03", "bo3", [owner]), "owner", "account-owner", "Owner", [], 8, [], 48, 4, "armored-alliance");
+  const snapshot = rankedSeries(match)!;
+  assert.equal(snapshot.rulesetVersion, 8);
+  assert.equal(snapshot.deckSize, 48);
+  assert.equal(snapshot.copyLimit, 4);
+  assert.equal(snapshot.meta, "armored-alliance");
+});

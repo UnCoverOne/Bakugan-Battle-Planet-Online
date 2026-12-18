@@ -101,8 +101,8 @@ export function updateLobbySettings(
   if (!(["standard", "singleton", "competitive"] as const).includes(rulesFormat)) throw new Error("Unknown match format.");
   if (!isLobbyMeta(meta)) throw new Error("That meta is not currently available.");
   const current = lobbyConfig(input);
-  if (current.mode === "ranked" && rulesFormat !== "competitive") {
-    throw new Error("Ranked mode requires Competitive format.");
+  if (current.mode === "ranked" && (rulesFormat !== "competitive" || meta !== current.meta)) {
+    throw new Error("Ranked rules and Meta are locked.");
   }
   if (current.rulesFormat === rulesFormat && current.meta === meta) throw new Error("Those lobby settings are already selected.");
 

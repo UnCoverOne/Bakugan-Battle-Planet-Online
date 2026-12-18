@@ -71,10 +71,10 @@ export function PublicDeckDetailScreen({ id }: { id: string }) {
   const copy = () => {
     if (decks.length >= DECK_LIMIT) return notify(`Deck limit reached (${DECK_LIMIT}).`);
     const rulesReady = !competitive.loading && !competitive.error;
-    const formats = legalDeckFormats(deck, rulesReady ? competitive.restrictions : [], rulesReady ? competitive.deckSize : RANKED_DEFAULT_DECK_SIZE)
+    const formats = legalDeckFormats(deck, rulesReady ? competitive.restrictions : [], rulesReady ? competitive.deckSize : RANKED_DEFAULT_DECK_SIZE, competitive.copyLimit)
       .filter(format => rulesReady || format !== "competitive");
     if (!formats.length) {
-      const report = validateDeck(deck, rulesReady ? competitive.restrictions : [], rulesReady ? competitive.deckSize : RANKED_DEFAULT_DECK_SIZE);
+      const report = validateDeck(deck, rulesReady ? competitive.restrictions : [], rulesReady ? competitive.deckSize : RANKED_DEFAULT_DECK_SIZE, competitive.copyLimit);
       return notify("This public deck cannot be copied: " + (report.issues[0]?.message ?? "No confirmed legal formats."));
     }
     const next = {

@@ -232,9 +232,9 @@ export function DeckDetailPresentation({ deck, publicView = false, notify, prima
   const competitive = useCompetitiveRules();
   const rulesAvailable = !competitive.loading && !competitive.error;
   const restrictions = rulesAvailable ? competitive.restrictions : [];
-  const competitiveSize = rulesAvailable ? competitive.deckSize : 50;
-  const report = validateDeck(deck, restrictions, competitiveSize);
-  const legalFormats = legalDeckFormats(deck, restrictions, competitiveSize)
+  const competitiveSize = rulesAvailable ? competitive.deckSize : 40;
+  const report = validateDeck(deck, restrictions, competitiveSize, competitive.copyLimit);
+  const legalFormats = legalDeckFormats(deck, restrictions, competitiveSize, competitive.copyLimit)
     .filter(format => rulesAvailable || format !== "competitive");
   const validSelected = rulesAvailable || deck.format !== "competitive" ? report.isLegal : null;
   const cards = groupedDeckCards(deck);

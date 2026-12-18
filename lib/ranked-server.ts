@@ -1,11 +1,15 @@
 import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
 import type { AccountDatabase, AccountUser } from "./account-server";
 import { CARDS } from "./data";
+import { ConflictError, ValidationError } from "./server-errors";
+import { isLobbyMeta } from "./meta-formats";
 import type { DeckRestriction } from "./deck-validation";
 import {
   eloTransfer,
   rankForBp,
   RANKED_DEFAULT_DECK_SIZE,
+  RANKED_MAX_COPY_LIMIT,
+  rankedMeta, rankedCopyLimit,
   RANKED_MAX_DECK_SIZE,
   RANKED_MIN_DECK_SIZE,
   RANKED_STARTING_BP,
@@ -43,13 +47,13 @@ function constructionIdentity(card: (typeof CARDS)[number]) {
 function normalizeRestriction(value: unknown): DeckRestriction | null {
   if (!value || typeof value !== "object") return null;
   const input = value as Record<string, unknown>;
-  const limit = Number(input.limit);
-  if (![0, 1, 2].includes(limit)) return null;
+  const limit = input.limit;
+  if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 0 || limit >= RANKED_MAX_COPY_LIMIT) return null;
   const catalogId = String(input.catalogId ?? "");
   const card = CARDS.find((candidate) => candidate.catalogId === catalogId);
   const identity = card ? constructionIdentity(card) : String(input.constructionIdentity ?? "").trim();
   if (!identity) return null;
-  return { constructionIdentity: identity, limit: limit as 0 | 1 | 2, reason: String(input.reason ?? "").trim().slice(0, 300) };
+  return { constructionIdentity: identity, limit, reason: String(input.reason ?? "").trim().slice(0, 300) };
 }
 
 function parseRuleset(value: string | null | undefined): RankedRuleset | null {
@@ -60,6 +64,8 @@ function parseRuleset(value: string | null | undefined): RankedRuleset | null {
     return {
       version: Number(raw.version),
       deckSize: normalizeRankedDeckSize(raw.deckSize),
+      meta: rankedMeta(raw),
+      copyLimit: rankedCopyLimit(raw),
       restrictions: raw.restrictions.map(normalizeRestriction).filter((item): item is DeckRestriction => Boolean(item)),
       publishedAt: Number(raw.publishedAt) || 0,
       publishedBy: raw.publishedBy ? String(raw.publishedBy) : undefined,
@@ -73,7 +79,7 @@ export async function getActiveRankedRuleset(db: AccountDatabase): Promise<Ranke
   await ensureRankedSchema(db);
   const row = await db.prepare("SELECT data_json FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'active'")
     .first<{ data_json: string }>();
-  return parseRuleset(row?.data_json) ?? { version: 1, deckSize: RANKED_DEFAULT_DECK_SIZE, restrictions: [], publishedAt: 0 };
+  return parseRuleset(row?.data_json) ?? { version: 1, deckSize: RANKED_DEFAULT_DECK_SIZE, meta: rankedMeta({}), copyLimit: rankedCopyLimit({}), restrictions: [], publishedAt: 0 };
 }
 
 export async function getRankedRulesAdministration(db: AccountDatabase) {
@@ -93,7 +99,8 @@ export async function getRankedRulesAdministration(db: AccountDatabase) {
       HAVING COUNT(*) >= 4 ORDER BY series_count DESC, last_seen DESC LIMIT 30`)
       .bind(Date.now() - 86_400_000).all<Record<string, unknown>>(),
   ]);
-  const draft = parseRuleset(draftRow?.data_json) ?? active;
+  const savedDraft = parseRuleset(draftRow?.data_json);
+  const draft = savedDraft?.version === active.version ? savedDraft : active;
   const history = (historyRows.results ?? []).map((row) => parseRuleset(String(row.data_json))).filter((item): item is RankedRuleset => Boolean(item));
   return {
     active,
@@ -114,51 +121,71 @@ export async function getRankedRulesAdministration(db: AccountDatabase) {
   };
 }
 
-function normalizedRestrictions(value: unknown) {
-  if (!Array.isArray(value)) return [];
+function normalizedRestrictions(value: unknown, copyLimit: number) {
+  if (!Array.isArray(value)) throw new ValidationError("Restrictions must be an array.");
   const byIdentity = new Map<string, DeckRestriction>();
   for (const raw of value) {
     const restriction = normalizeRestriction(raw);
-    if (restriction) byIdentity.set(restriction.constructionIdentity, restriction);
+    if (!restriction || restriction.limit >= copyLimit) throw new ValidationError("Each restriction must be below the default copy limit.");
+    byIdentity.set(restriction.constructionIdentity, restriction);
   }
   return [...byIdentity.values()];
 }
 
-export async function saveRankedRulesDraft(db: AccountDatabase, restrictions: unknown, deckSize: unknown, administratorId: string) {
+type RulesetSettings = { meta?: unknown; copyLimit?: unknown; expectedVersion?: unknown };
+function settingsFor(active: RankedRuleset, settings: RulesetSettings) {
+  if (settings.expectedVersion !== undefined && settings.expectedVersion !== active.version) throw new ConflictError("The active ruleset changed. Reload before editing.");
+  const meta = settings.meta ?? rankedMeta(active);
+  const copyLimit = settings.copyLimit ?? rankedCopyLimit(active);
+  if (!isLobbyMeta(meta)) throw new ValidationError("Choose a valid Ranked Meta.");
+  if (typeof copyLimit !== "number" || !Number.isInteger(copyLimit) || copyLimit < 1 || copyLimit > RANKED_MAX_COPY_LIMIT) throw new ValidationError("Invalid default copy limit.");
+  return { meta, copyLimit };
+}
+
+export async function saveRankedRulesDraft(db: AccountDatabase, restrictions: unknown, deckSize: unknown, administratorId: string, settings: RulesetSettings = {}) {
   const active = await getActiveRankedRuleset(db);
+  const configuration = settingsFor(active, settings);
   const draft: RankedRuleset = {
     ...active,
+    ...configuration,
     deckSize: normalizeRankedDeckSize(deckSize, active.deckSize),
-    restrictions: normalizedRestrictions(restrictions),
+    restrictions: normalizedRestrictions(restrictions, configuration.copyLimit),
   };
   await ensureAuditSchema(db);
   const previous = await db.prepare("SELECT data_json FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'draft'").first<{data_json:string}>();
   const before = parseRuleset(previous?.data_json) ?? active;
-  await db.batch([
-    db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES ('ranked-ruleset', 'draft', ?, 1, ?, ?) ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json=excluded.data_json,enabled=1,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(draft),administratorId,Date.now()),
-    auditStatement(db,{actorId:administratorId,category:"Ranked",action:"Saved draft",resourceId:"draft",resourceName:"Competitive ruleset draft",before:{deckSize:before.deckSize,restrictions:before.restrictions},after:{deckSize:draft.deckSize,restrictions:draft.restrictions}}),
+  const [write] = await db.batch([
+    db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) SELECT 'ranked-ruleset', 'draft', ?, 1, ?, ? WHERE COALESCE((SELECT json_extract(data_json, '$.version') FROM admin_resources WHERE resource_type='ranked-ruleset' AND resource_id='active'), 1)=? ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json=excluded.data_json,enabled=1,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(draft),administratorId,Date.now(),active.version),
+    auditStatement(db,{actorId:administratorId,category:"Ranked",action:"Saved draft",resourceId:"draft",resourceName:"Competitive ruleset draft",before,after:draft},true),
   ]);
+  if (!write.meta?.changes) throw new ConflictError("The active ruleset changed. Reload before editing.");
   return draft;
 }
 
-export async function publishRankedRules(db: AccountDatabase, restrictions: unknown, deckSize: unknown, administratorId: string) {
+export async function publishRankedRules(db: AccountDatabase, restrictions: unknown, deckSize: unknown, administratorId: string, settings: RulesetSettings = {}) {
   const active = await getActiveRankedRuleset(db);
+  const configuration = settingsFor(active, settings);
   const ruleset: RankedRuleset = {
+    ...configuration,
     version: active.version + 1,
     deckSize: normalizeRankedDeckSize(deckSize, active.deckSize),
-    restrictions: normalizedRestrictions(restrictions),
+    restrictions: normalizedRestrictions(restrictions, configuration.copyLimit),
     publishedAt: Date.now(),
     publishedBy: administratorId,
   };
   await ensureAuditSchema(db);
-  await db.batch([
+  try { await db.batch([
+    db.prepare("INSERT OR IGNORE INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES ('ranked-ruleset-history', ?, ?, 1, ?, ?)").bind(`v${active.version}`, JSON.stringify(active), active.publishedBy ?? administratorId, active.publishedAt),
     db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES ('ranked-ruleset', 'active', ?, 1, ?, ?) ON CONFLICT(resource_type, resource_id) DO UPDATE SET data_json = excluded.data_json, enabled = 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at")
       .bind(JSON.stringify(ruleset), administratorId, ruleset.publishedAt),
     db.prepare("INSERT INTO admin_resources (resource_type, resource_id, data_json, enabled, updated_by, updated_at) VALUES ('ranked-ruleset-history', ?, ?, 1, ?, ?)")
       .bind(`v${ruleset.version}`, JSON.stringify(ruleset), administratorId, ruleset.publishedAt),
     db.prepare("DELETE FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'draft'"),
-    auditStatement(db,{actorId:administratorId,category:"Ranked",action:"Published ruleset",resourceId:`v${ruleset.version}`,resourceName:`Version ${ruleset.version}`,before:{version:active.version,deckSize:active.deckSize,restrictions:active.restrictions},after:{version:ruleset.version,deckSize:ruleset.deckSize,restrictions:ruleset.restrictions}}),
-  ]);
+    auditStatement(db,{actorId:administratorId,category:"Ranked",action:"Published ruleset",resourceId:`v${ruleset.version}`,resourceName:`Version ${ruleset.version}`,before:active,after:ruleset}),
+  ]); } catch (error) {
+    if (error instanceof Error && /UNIQUE constraint failed: admin_resources/.test(error.message)) throw new ConflictError("A newer ruleset was published. Reload before editing.");
+    throw error;
+  }
   return ruleset;
 }
 
@@ -167,7 +194,7 @@ export async function rollbackRankedRules(db: AccountDatabase, sourceVersion: nu
     .bind(`v${sourceVersion}`).first<{ data_json: string }>();
   const source = parseRuleset(row?.data_json);
   if (!source) throw new Error("That Ranked ruleset version is unavailable.");
-  return publishRankedRules(db, source.restrictions, source.deckSize, administratorId);
+  return publishRankedRules(db, source.restrictions, source.deckSize, administratorId, {meta: rankedMeta(source), copyLimit: rankedCopyLimit(source)});
 }
 
 type RatingEventRow = {

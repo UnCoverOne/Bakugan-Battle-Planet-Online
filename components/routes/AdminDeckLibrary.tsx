@@ -34,7 +34,7 @@ export function AdminDeckLibrary(){
   };
   const returnTo="/admin?tab=decks&kind="+kind;
   const builder=(id:string)=>"/builder/"+encodeURIComponent("admin-"+kind+":"+id)+"?returnTo="+encodeURIComponent(returnTo);
-  const valid=(item:Item)=>!rules.loading&&!rules.error&&validateDeck(item.deck,rules.restrictions,rules.deckSize).isLegal;
+  const valid=(item:Item)=>!rules.loading&&!rules.error&&validateDeck(item.deck,rules.restrictions,rules.deckSize,rules.copyLimit).isLegal;
   const shown=items.filter(item=>{
     const d=item.deck,legal=valid(item);
     return (!query||[d.name,d.description,d.factions.join(" ")].join(" ").toLowerCase().includes(query.toLowerCase()))&&(faction==="All"||d.factions.includes(faction))&&(legality==="All"||(legality==="Legal"?legal:!legal))&&(format==="all"||(d.format??"standard")===format)&&(availability==="All"||item.enabled===(availability==="Enabled"));

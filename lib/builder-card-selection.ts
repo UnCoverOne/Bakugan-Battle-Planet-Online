@@ -1,3 +1,4 @@
+import { rankedCopyLimit } from "./ranked";
 import type { DeckFormat } from "./data";
 import { deckConstructionIdentity, type DeckRestriction, type ValidationCard } from "./deck-validation";
 
@@ -8,6 +9,7 @@ export function createBuilderCardControls(
   restrictions: readonly DeckRestriction[],
   maximum: number,
   rulesReady: boolean,
+  competitiveCopyLimit?: number,
 ) {
   const counts = new Map<string, number>();
   const limits = new Map(restrictions.map(rule => [rule.constructionIdentity, rule.limit]));
@@ -23,7 +25,7 @@ export function createBuilderCardControls(
       const card = catalogue.get(id);
       if (!card || cardIds.length >= maximum || (format === "competitive" && !rulesReady)) return false;
       const identity = deckConstructionIdentity(card);
-      const normalLimit = format === "singleton" ? 1 : 3;
+      const normalLimit = format === "singleton" ? 1 : format === "competitive" ? rankedCopyLimit({ copyLimit: competitiveCopyLimit }) : 3;
       const limit = format === "competitive" ? Math.min(normalLimit, limits.get(identity) ?? normalLimit) : normalLimit;
       return (counts.get(identity) ?? 0) < limit;
     },
@@ -31,7 +33,7 @@ export function createBuilderCardControls(
       const card = catalogue.get(id);
       if (format !== "competitive" || !rulesReady || !card) return undefined;
       const limit = limits.get(deckConstructionIdentity(card));
-      if (limit === undefined) return undefined;
+      if (limit === undefined || limit >= rankedCopyLimit({ copyLimit: competitiveCopyLimit })) return undefined;
       return limit === 0 ? "Banned in Competitive" : `Competitive: max ${limit} ${limit === 1 ? "copy" : "copies"}`;
     },
   };

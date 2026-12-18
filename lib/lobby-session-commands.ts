@@ -4,7 +4,9 @@ import { executePreparationCommand, prepareRecovery } from "./lobby-preparation-
 import { startPreparedSeries, trainingCheckpoint } from "./lobby-prepared-start";
 import { createLobbySessionService } from "./lobby-session-server";
 import type { LobbyIdentity, LobbyConfiguration, LobbyMode } from "./lobby-session";
-import { DEFAULT_META, RANKED_META } from "./meta-formats";
+import { getActiveRankedRuleset } from "./ranked-server";
+import { rankedMeta } from "./ranked";
+import { DEFAULT_META } from "./meta-formats";
 import { ValidationError, ConflictError, AuthenticationError } from "./server-errors";
 
 type Identities = { primary: LobbyIdentity | null };
@@ -74,7 +76,7 @@ export async function executeLobbyCommand(database: D1Database, identities: Iden
     mode = body.mode as LobbyMode;
     if (body.structure !== "bo1" && body.structure !== "bo3") throw new ValidationError("Invalid match structure.");
     if (mode === "ranked" && (identity.kind !== "account" || body.structure !== "bo3")) throw new ValidationError("Ranked requires an account and Best of Three.");
-    configuration = { structure: body.structure, format: mode === "ranked" ? "competitive" : "standard", meta: mode === "ranked" ? RANKED_META : DEFAULT_META };
+    configuration = { structure: body.structure, format: mode === "ranked" ? "competitive" : "standard", meta: mode === "ranked" ? rankedMeta(await getActiveRankedRuleset(database)) : DEFAULT_META };
     requestKey = `create:${mode}:${configuration.structure}`;
   } else {
     code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";

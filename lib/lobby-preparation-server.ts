@@ -4,8 +4,8 @@ import { preferredAiDeckCandidates } from "./ai-meta-selection";
 import { getActiveRankedRuleset } from "./ranked-server";
 import { trainingOpponentDeck } from "./training-lobby";
 import { type DeckRecord } from "./data";
-import type { RankedRuleset } from "./ranked";
-import { RANKED_META, isLobbyMeta } from "./meta-formats";
+import { rankedMeta, rankedCopyLimit, type RankedRuleset } from "./ranked";
+import { isLobbyMeta } from "./meta-formats";
 import { createLobbySessionService } from "./lobby-session-server";
 import { LOBBY_DISCONNECTED_AFTER_MS, type LobbyConfiguration, type LobbyIdentity, type LobbyMode } from "./lobby-session";
 import { canonicalLobbyDeck, clearPreparationReadiness, deckPreview, deckProblem, emptyPreparedMember, requiredDeckCount, rosterProblem, type LobbyPreparation } from "./lobby-preparation";
@@ -74,8 +74,8 @@ export async function synchronizePreparation(database:D1Database,identity:LobbyI
   let configuration=room.configuration;
   if(room.mode==="ranked"||configuration.format==="competitive"){
     const ruleset=await getActiveRankedRuleset(database);
-    if(next.ruleset?.version!==ruleset.version || next.ruleset.deckSize!==ruleset.deckSize){
-      if(room.mode==="ranked")configuration={structure:"bo3",format:"competitive",meta:RANKED_META};
+    if(next.ruleset?.version!==ruleset.version || next.ruleset.deckSize!==ruleset.deckSize || next.ruleset.copyLimit!==ruleset.copyLimit || next.ruleset.meta!==ruleset.meta || (room.mode==="ranked" && configuration.meta!==rankedMeta(ruleset))){
+      if(room.mode==="ranked")configuration={structure:"bo3",format:"competitive",meta:rankedMeta(ruleset)};
       next={...clearPreparationReadiness(next),ruleset};
     }
   }else if(next.ruleset){
@@ -119,7 +119,7 @@ export function projectPreparation(room:PreparationState,now=Date.now()) {
   return {version:room.version,configuration:room.configuration,seats,requiredDeckCount:requiredDeckCount(room.mode),
     canStart:canStart&&room.ownId===room.members[0]?.id,
     ai:room.mode==="training"?{name:AI_IDENTITY.name,ready:aiReady,deck:ai?deckPreview(ai):null}:null,
-    ruleset:room.configuration.format==="competitive"&&room.preparation.ruleset?{version:room.preparation.ruleset.version,deckSize:room.preparation.ruleset.deckSize,restrictions:room.preparation.ruleset.restrictions,publishedAt:room.preparation.ruleset.publishedAt}:null};
+    ruleset:room.configuration.format==="competitive"&&room.preparation.ruleset?{version:room.preparation.ruleset.version,deckSize:room.preparation.ruleset.deckSize,meta:rankedMeta(room.preparation.ruleset),copyLimit:rankedCopyLimit(room.preparation.ruleset),restrictions:room.preparation.ruleset.restrictions,publishedAt:room.preparation.ruleset.publishedAt}:null};
 }
 export async function prepareRecovery(database:D1Database,identity:LobbyIdentity) {
   const room=await loadPreparation(database,identity);

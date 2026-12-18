@@ -1,4 +1,4 @@
-import { RANKED_DEFAULT_DECK_SIZE } from "./ranked";
+import { RANKED_DEFAULT_DECK_SIZE, rankedCopyLimit } from "./ranked";
 export type DeckValidationSection = "identity" | "team" | "cores" | "mainDeck";
 
 export const deckConstructionIdentity = (card: ValidationCard) => card.constructionIdentity
@@ -79,13 +79,14 @@ export type DeckValidationResult = {
 
 export type DeckRestriction = {
   constructionIdentity: string;
-  limit: 0 | 1 | 2;
+  limit: number;
   reason?: string;
 };
 
 export type DeckValidationOptions = {
   restrictions?: readonly DeckRestriction[];
   competitiveDeckSize?: number;
+  competitiveCopyLimit?: number;
 };
 
 const sectionOrder: DeckValidationSection[] = ["identity", "team", "cores", "mainDeck"];
@@ -124,7 +125,7 @@ export function validateDeckConstruction(
 ): DeckValidationResult {
   const issues: DeckValidationIssue[] = [];
   const format = deck.format === "singleton" || deck.format === "competitive" ? deck.format : "standard";
-  const cardCopyLimit = format === "singleton" ? 1 : 3;
+  const cardCopyLimit = format === "singleton" ? 1 : format === "competitive" ? rankedCopyLimit({ copyLimit: options.competitiveCopyLimit }) : 3;
   const coreCopyLimit = format === "singleton" ? 1 : 6;
 
   if (!deck.name?.trim()) {

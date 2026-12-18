@@ -1,8 +1,11 @@
+import { RANKED_META, isLobbyMeta, type LobbyMeta } from "./meta-formats";
 import type { DeckRestriction } from "./deck-validation";
 
 export const RANKED_STARTING_BP = 1_000;
 export const RANKED_ELO_K = 24;
 export const RANKED_DEFAULT_DECK_SIZE = 40;
+export const RANKED_DEFAULT_COPY_LIMIT = 3;
+export const RANKED_MAX_COPY_LIMIT = 200;
 export const RANKED_MIN_DECK_SIZE = 1;
 export const RANKED_MAX_DECK_SIZE = 200;
 
@@ -11,10 +14,22 @@ export type BrawlerRank = "Bronze" | "Silver" | "Gold" | "Diamond" | "Awesome Br
 export type RankedRuleset = {
   version: number;
   deckSize: number;
+  /** Optional only for persisted rulesets created before these settings existed. */
+  meta?: LobbyMeta;
+  copyLimit?: number;
   restrictions: DeckRestriction[];
   publishedAt: number;
   publishedBy?: string;
 };
+
+export function rankedMeta(ruleset: Pick<RankedRuleset, "meta">): LobbyMeta {
+  return isLobbyMeta(ruleset.meta) ? ruleset.meta : RANKED_META;
+}
+
+export function rankedCopyLimit(ruleset: Pick<RankedRuleset, "copyLimit">): number {
+  const limit = ruleset.copyLimit;
+  return typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit <= RANKED_MAX_COPY_LIMIT ? limit : RANKED_DEFAULT_COPY_LIMIT;
+}
 
 export type RankedSettlement = {
   seriesId: string;

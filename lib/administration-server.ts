@@ -327,7 +327,7 @@ export async function updatePublicDeck(db:Database,deckId:string,value:unknown,a
   if(!current)throw new ValidationError("The public deck no longer exists.");
   const deck={...defaultDeckValue(value,deckId),visibility:"Public" as const,creator:current.deck.creator,publishedAt:current.deck.publishedAt,sourceCreator:current.deck.sourceCreator,sourceCreatorUserId:current.deck.sourceCreatorUserId,sourceDeckId:current.deck.sourceDeckId,favourite:current.deck.favourite};
   await applyDatabaseCardOverrides(db);const rules=await getActiveRankedRuleset(db);
-  const validation=validateDeck(deck,rules.restrictions,rules.deckSize);
+  const validation=validateDeck(deck,rules.restrictions,rules.deckSize,rules.copyLimit);
   if(!validation.isLegal)throw new ValidationError(validation.issues[0].message);
   const event={actorId:administratorId,category:"Decks",action:"Updated public deck",resourceId:deckId,resourceName:deck.name,before:auditDeckSnapshot(current.deck),after:auditDeckSnapshot(deck)};
   if(current.source.kind==="user"&&current.source.userId)await writeUserDeck(db,current.source.userId,deckId,deck,event);
@@ -395,7 +395,7 @@ export async function addAiDeck(db: Database, value: unknown, administratorId: s
   await applyDatabaseCardOverrides(db);
   const rules=await getActiveRankedRuleset(db);
   const source = cloneDeck(value as DeckRecord);
-  const validation = validateDeck(source,rules.restrictions,rules.deckSize);
+  const validation = validateDeck(source,rules.restrictions,rules.deckSize,rules.copyLimit);
   if (!validation.isLegal) throw new Error(`AI decks must be valid: ${validation.issues[0].message}`);
   const id = `ai-${crypto.randomUUID()}`;
   const deck = { ...source, id, visibility: "Private" as const, updatedAt: new Date().toISOString() };
@@ -408,7 +408,7 @@ export async function updateAiDeck(db: Database, resourceId: string, value: unkn
   const deck = { ...cloneDeck(value as DeckRecord), id: resourceId, visibility: "Private" as const, updatedAt: new Date().toISOString() };
   await applyDatabaseCardOverrides(db);
   const rules=await getActiveRankedRuleset(db);
-  const validation = validateDeck(deck,rules.restrictions,rules.deckSize);
+  const validation = validateDeck(deck,rules.restrictions,rules.deckSize,rules.copyLimit);
   if (!validation.isLegal) throw new Error(`AI decks must be valid: ${validation.issues[0].message}`);
   const current = (await listAiDecks(db)).find((item) => item.id === resourceId);
   if (!current) throw new Error("The AI deck no longer exists.");
@@ -421,14 +421,14 @@ export async function setAiDeckEnabled(db: Database, resourceId: string, enabled
   const rules=await getActiveRankedRuleset(db);
   const current = (await listAiDecks(db)).find((item) => item.id === resourceId);
   if (!current) throw new Error("The AI deck no longer exists.");
-  if (enabled && !validateDeck(current.deck,rules.restrictions,rules.deckSize).isLegal) {
+  if (enabled && !validateDeck(current.deck,rules.restrictions,rules.deckSize,rules.copyLimit).isLegal) {
     throw new Error("The AI deck is no longer legal under the current card catalogue.");
   }
   if (!enabled) {
     const remaining = (await listAiDecks(db)).filter((item) => (
-      item.id !== resourceId && item.enabled && validateDeck(item.deck,rules.restrictions,rules.deckSize).isLegal
+      item.id !== resourceId && item.enabled && validateDeck(item.deck,rules.restrictions,rules.deckSize,rules.copyLimit).isLegal
     ));
-    if (current.enabled && validateDeck(current.deck,rules.restrictions,rules.deckSize).isLegal && !remaining.length) {
+    if (current.enabled && validateDeck(current.deck,rules.restrictions,rules.deckSize,rules.copyLimit).isLegal && !remaining.length) {
       throw new Error("At least one enabled legal AI deck must remain available.");
     }
   }
@@ -441,9 +441,9 @@ export async function deleteAiDeck(db: Database, resourceId: string, administrat
   const current = (await listAiDecks(db)).find((item) => item.id === resourceId);
   if (!current) throw new Error("The AI deck no longer exists.");
   const remaining = (await listAiDecks(db)).filter((item) => (
-    item.id !== resourceId && item.enabled && validateDeck(item.deck,rules.restrictions,rules.deckSize).isLegal
+    item.id !== resourceId && item.enabled && validateDeck(item.deck,rules.restrictions,rules.deckSize,rules.copyLimit).isLegal
   ));
-  if (current.enabled && validateDeck(current.deck,rules.restrictions,rules.deckSize).isLegal && !remaining.length) {
+  if (current.enabled && validateDeck(current.deck,rules.restrictions,rules.deckSize,rules.copyLimit).isLegal && !remaining.length) {
     throw new Error("At least one enabled legal AI deck must remain available.");
   }
   await upsertResource(db,"ai-deck",resourceId,{deleted:true},false,administratorId,{category:"Decks",action:"Deleted AI Deck",resourceId,resourceName:current.deck.name,before:auditDeckSnapshot(current.deck,current.enabled),after:null});
@@ -470,7 +470,7 @@ export async function listDefaultDecks(db:Database) {
 export async function availableDefaultDecks(db:Database) {
   await applyDatabaseCardOverrides(db);
   const rules=await getActiveRankedRuleset(db);
-  return (await listDefaultDecks(db)).filter(item=>item.enabled&&validateDeck(item.deck,rules.restrictions,rules.deckSize).isLegal).slice(0,50);
+  return (await listDefaultDecks(db)).filter(item=>item.enabled&&validateDeck(item.deck,rules.restrictions,rules.deckSize,rules.copyLimit).isLegal).slice(0,50);
 }
 function defaultDeckValue(value:unknown,id:string):DeckRecord {
   if(!value||typeof value!=="object"||Array.isArray(value))throw new ValidationError("Deck data must be an object.");
@@ -487,7 +487,7 @@ export async function mutateDefaultDeck(db:Database,operation:"add"|"update"|"to
   const resourceId=operation==="add"?"default-"+crypto.randomUUID():id;
   const deck=operation==="add"||operation==="update"?defaultDeckValue(value,resourceId):current!.deck;
   const nextEnabled=operation==="add"?enabled:operation==="toggle"?enabled:operation==="delete"?false:current!.enabled;
-  const legal=(d:DeckRecord)=>validateDeck(d,rules.restrictions,rules.deckSize).isLegal;
+  const legal=(d:DeckRecord)=>validateDeck(d,rules.restrictions,rules.deckSize,rules.copyLimit).isLegal;
   if((operation==="add"||operation==="update"||nextEnabled)&&!legal(deck))throw new ValidationError("Default Decks must be legal under the active ruleset.");
   if(current?.enabled&&legal(current.deck)&&!nextEnabled&&!records.some(item=>item.id!==id&&item.enabled&&legal(item.deck)))throw new ValidationError("At least one enabled legal Default Deck must remain.");
   if(nextEnabled&&records.filter(item=>item.enabled&&item.id!==resourceId).length>=50)throw new ValidationError("At most 50 Default Decks may be enabled, matching the personal deck limit.");

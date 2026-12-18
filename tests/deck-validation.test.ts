@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createBuilderCardControls } from "../lib/builder-card-selection";
+import { rankedCopyLimit, rankedMeta } from "../lib/ranked";
 import {
   validateDeckConstruction,
   type DeckValidationCatalogue,
@@ -94,4 +96,32 @@ test("rejects duplicate and unknown Character, card, and BakuCore IDs", () => {
   assert.ok(codes.includes("team.unknown_character"));
   assert.ok(codes.includes("cores.unknown_core"));
   assert.ok(codes.includes("main_deck.unknown_card"));
+});
+
+test("published Competitive copy limit applies across equivalent printings without changing Standard or Singleton", () => {
+  const deck = {...legalDeck(), format: "competitive" as const, cardIds: ["pyrus-1", "pyrus-1", "pyrus-1-alt", "pyrus-1-alt"]};
+  const expandedCards = new Map(cards);
+  expandedCards.set("pyrus-1-alt", {...cards.get("pyrus-1")!, catalogId: "pyrus-1-alt"});
+  const catalog = {...catalogue, cards: expandedCards};
+  const options = {competitiveDeckSize: 4, competitiveCopyLimit: 4};
+  assert.equal(validateDeckConstruction(deck, catalog, options).isLegal, true);
+  assert.ok(validateDeckConstruction(deck, catalog, {...options, competitiveCopyLimit: 2}).issues.some(issue => issue.code === "main_deck.copy_limit" && issue.expected === 2));
+  assert.ok(validateDeckConstruction(deck, catalog, {...options, restrictions: [{constructionIdentity: "Pyrus One|Do one thing.", limit: 3}]}).issues.some(issue => issue.code === "main_deck.ranked_restriction"));
+  assert.ok(validateDeckConstruction({...deck, format: "standard"}, catalog, options).issues.some(issue => issue.code === "main_deck.copy_limit" && issue.expected === 3));
+  assert.ok(validateDeckConstruction({...deck, format: "singleton"}, catalog, options).issues.some(issue => issue.code === "main_deck.copy_limit" && issue.expected === 1));
+});
+
+
+test("builder uses the same published default and individual restriction as validation", () => {
+  const ids = ["pyrus-1", "pyrus-1", "pyrus-1"];
+  assert.equal(createBuilderCardControls(ids, catalogue.cards, "competitive", [], 40, true, 4).canAdd("pyrus-1"), true);
+  assert.equal(createBuilderCardControls(ids, catalogue.cards, "competitive", [{constructionIdentity:"Pyrus One|Do one thing.",limit:3}], 40, true, 4).canAdd("pyrus-1"), false);
+  assert.equal(createBuilderCardControls(ids, catalogue.cards, "standard", [], 40, true, 4).canAdd("pyrus-1"), false);
+  assert.equal(createBuilderCardControls(ids, catalogue.cards, "competitive", [], 40, false, 4).canAdd("pyrus-1"), false);
+});
+test("existing Ranked rulesets retain default settings until republished", () => {
+  assert.equal(rankedMeta({}), "battle-brawlers");
+  assert.equal(rankedCopyLimit({}), 3);
+  assert.equal(rankedCopyLimit({copyLimit:0}), 3);
+  assert.equal(rankedCopyLimit({copyLimit:4}), 4);
 });

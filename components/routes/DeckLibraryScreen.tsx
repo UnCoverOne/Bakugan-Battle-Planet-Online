@@ -61,10 +61,10 @@ export function DeckCatalogue({ showcase }: { showcase?: ShowcaseSelection }) {
     () => new Map<string, DeckFormat[]>(
       catalogueDecks.map((deck: DeckRecord): [string, DeckFormat[]] => [
         deck.id,
-        legalDeckFormats(deck, competitiveRules.restrictions, competitiveRules.deckSize),
+        legalDeckFormats(deck, competitiveRules.restrictions, competitiveRules.deckSize, competitiveRules.copyLimit).filter(format => format !== "competitive" || (!competitiveRules.loading && !competitiveRules.error)),
       ]),
     ),
-    [competitiveRules.deckSize, competitiveRules.restrictions, catalogueDecks],
+    [competitiveRules.deckSize, competitiveRules.copyLimit, competitiveRules.restrictions, competitiveRules.loading, competitiveRules.error, catalogueDecks],
   );
   const legalCount = [...compatibility.values()].filter((formats) => formats.length > 0).length;
   const visible = useMemo(() => catalogueDecks.filter((deck: DeckRecord) => {
@@ -105,7 +105,7 @@ export function DeckCatalogue({ showcase }: { showcase?: ShowcaseSelection }) {
       if (imported.format === "competitive" && (competitiveRules.loading || competitiveRules.error || competitiveDeckSize <= 0)) {
         throw new Error("Competitive rules are unavailable. Retry when the current ruleset has loaded.");
       }
-      const report = validateDeck(imported, competitiveRules.restrictions, competitiveDeckSize);
+      const report = validateDeck(imported, competitiveRules.restrictions, competitiveDeckSize, competitiveRules.copyLimit);
       if (!report.isLegal) throw new Error(report.issues[0].message);
       setDecks((items: DeckRecord[]) => [imported, ...items]);
       setImportCode("");

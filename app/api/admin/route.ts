@@ -308,10 +308,10 @@ export async function POST(request: Request) {
       return json({ ok: true, correlationId });
     }
     if (action === "ranked-save-draft") {
-      return json({ draft: await saveRankedRulesDraft(db, body.restrictions, rankedDeckSizeInput(body.deckSize), administrator.id), correlationId });
+      return json({ draft: await saveRankedRulesDraft(db, body.restrictions, rankedDeckSizeInput(body.deckSize), administrator.id, {meta: body.meta, copyLimit: body.copyLimit, expectedVersion: body.expectedVersion}), correlationId });
     }
     if (action === "ranked-publish") {
-      return json({ ruleset: await publishRankedRules(db, body.restrictions, rankedDeckSizeInput(body.deckSize), administrator.id), correlationId });
+      return json({ ruleset: await publishRankedRules(db, body.restrictions, rankedDeckSizeInput(body.deckSize), administrator.id, {meta: body.meta, copyLimit: body.copyLimit, expectedVersion: body.expectedVersion}), correlationId });
     }
     if (action === "ranked-rollback") {
       const version = Number(body.version);

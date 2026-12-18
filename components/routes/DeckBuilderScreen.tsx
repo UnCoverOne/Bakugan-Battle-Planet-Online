@@ -101,7 +101,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
     catalogueRevision,
   } = useAppFields(["decks", "setDecks", "builderDeck", "setBuilderDeck", "storageHealth", "notify", "promptAccount", "catalogueRevision"]);
   const competitiveRules = useCompetitiveRules();
-  const { deckSize: competitiveDeckSize, restrictions: competitiveRestrictions } = competitiveRules;
+  const { deckSize: competitiveDeckSize, copyLimit: competitiveCopyLimit, restrictions: competitiveRestrictions } = competitiveRules;
   const competitiveRulesReady = !competitiveRules.loading && !competitiveRules.error;
   const adminPublicId = id.startsWith("admin-public:") ? id.slice("admin-public:".length) : null;
   const adminAiId = id.startsWith("admin-ai:") ? id.slice("admin-ai:".length) : null;
@@ -281,11 +281,11 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
       factions: [...new Set(next.bakuganIds.map((key) => BAKUGAN.find((item) => item.id === key)?.faction).filter(Boolean))] as string[],
     });
   };
-  const report = useMemo(() => validateDeck({ ...deck, name: saveName }, competitiveRestrictions, competitiveDeckSize), [competitiveDeckSize, competitiveRestrictions, deck, saveName]);
+  const report = useMemo(() => validateDeck({ ...deck, name: saveName }, competitiveRestrictions, competitiveDeckSize, competitiveCopyLimit), [competitiveDeckSize, competitiveCopyLimit, competitiveRestrictions, deck, saveName]);
   const mainDeckMaximum = deck.format === "competitive" ? competitiveDeckSize : 40;
   const cardControls = useMemo(() => createBuilderCardControls(
-    deck.cardIds, CARD_BY_ID, deck.format, competitiveRestrictions, mainDeckMaximum, competitiveRulesReady,
-  ), [deck.cardIds, deck.format, competitiveRestrictions, mainDeckMaximum, competitiveRulesReady]);
+    deck.cardIds, CARD_BY_ID, deck.format, competitiveRestrictions, mainDeckMaximum, competitiveRulesReady, competitiveCopyLimit,
+  ), [deck.cardIds, deck.format, competitiveRestrictions, mainDeckMaximum, competitiveRulesReady, competitiveCopyLimit]);
   const cardCounts = useMemo(() => countConstructionCopies(deck.cardIds), [deck.cardIds]);
   const characterCounts = useMemo(() => countConstructionCopies(deck.bakuganIds), [deck.bakuganIds]);
   const coreCounts = useMemo(() => frequencyMap(deck.coreIds), [deck.coreIds]);
@@ -555,7 +555,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
       notify(competitiveRules.error ?? "Wait for competitive rules to finish loading before saving.");
       return;
     }
-    const latest = validateDeck(deck, competitiveRestrictions, competitiveDeckSize);
+    const latest = validateDeck(deck, competitiveRestrictions, competitiveDeckSize, competitiveCopyLimit);
     const name = saveName.trim();
     if (!name) {
       notify("Enter a deck name before saving.");

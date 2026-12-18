@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { STARTER_DECKS, type DeckRecord } from "../../lib/data";
+import { rankedCopyLimit, type RankedRuleset } from "../../lib/ranked";
 import type { DeckRestriction } from "../../lib/deck-validation";
 import { uniqueDeckName } from "../../lib/deck-transfer";
 
@@ -12,8 +13,9 @@ import {LucideIcon} from "../design-system/LucideIcon";
 
 export function useCompetitiveRules() {
   const [attempt, setAttempt] = useState(0);
-  const [rules, setRules] = useState<{ deckSize: number; restrictions: DeckRestriction[]; loading: boolean; error: string | null }>({
+  const [rules, setRules] = useState<{ deckSize: number; copyLimit: number; restrictions: DeckRestriction[]; loading: boolean; error: string | null }>({
     deckSize: 0,
+    copyLimit: rankedCopyLimit({}),
     restrictions: [],
     loading: true,
     error: null,
@@ -22,13 +24,14 @@ export function useCompetitiveRules() {
     let active = true;
     fetch("/api/ranked?action=rules", { cache: "no-store" })
       .then(async (response) => {
-        const result = await response.json() as { ruleset?: { deckSize?: number; restrictions?: DeckRestriction[] }; error?: string };
+        const result = await response.json() as { ruleset?: RankedRuleset; error?: string };
         if (!response.ok) throw new Error(result.error ?? "Competitive rules could not be loaded.");
         const deckSize = Number(result.ruleset?.deckSize);
         if (!Number.isInteger(deckSize) || deckSize <= 0 || !Array.isArray(result.ruleset?.restrictions)) throw new Error("The published Competitive ruleset is invalid.");
         if (active) {
           setRules({
             deckSize,
+            copyLimit: rankedCopyLimit(result.ruleset!),
             restrictions: result.ruleset!.restrictions!,
             loading: false,
             error: null,

@@ -1,5 +1,5 @@
 import { safeLiveCardPatch } from "./content/card-editor-live";
-import { RANKED_DEFAULT_DECK_SIZE } from "./ranked";
+import { RANKED_DEFAULT_DECK_SIZE, RANKED_DEFAULT_COPY_LIMIT } from "./ranked";
 import { CONTROLLED_CATALOGUE } from "./content/catalogue";
 import type { Bakugan, Core, CorePrinting, CoreType, Faction, GameCard, PlayerState } from "./game";
 import { deckValidationMessages, validateDeckConstruction, type DeckRestriction } from "./deck-validation";
@@ -311,27 +311,31 @@ export const validateDeck = (
   deck: DeckRecord,
   restrictions: readonly DeckRestriction[] = [],
   competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
-) => validateDeckConstruction(deck, deckValidationCatalogue, { restrictions, competitiveDeckSize });
+  competitiveCopyLimit = RANKED_DEFAULT_COPY_LIMIT,
+) => validateDeckConstruction(deck, deckValidationCatalogue, { restrictions, competitiveDeckSize, competitiveCopyLimit });
 
 export const validateDeckForFormat = (
   deck: DeckRecord,
   format: DeckFormat,
   restrictions: readonly DeckRestriction[] = [],
   competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
-) => validateDeck({ ...deck, format }, restrictions, competitiveDeckSize);
+  competitiveCopyLimit = RANKED_DEFAULT_COPY_LIMIT,
+) => validateDeck({ ...deck, format }, restrictions, competitiveDeckSize, competitiveCopyLimit);
 
 export const legalDeckFormats = (
   deck: DeckRecord,
   restrictions: readonly DeckRestriction[] = [],
   competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
-) => DECK_FORMATS.filter((format) => validateDeckForFormat(deck, format, restrictions, competitiveDeckSize).isLegal);
+  competitiveCopyLimit = RANKED_DEFAULT_COPY_LIMIT,
+) => DECK_FORMATS.filter((format) => validateDeckForFormat(deck, format, restrictions, competitiveDeckSize, competitiveCopyLimit).isLegal);
 
 export const deckIsLegalForFormat = (
   deck: DeckRecord,
   format: DeckFormat,
   restrictions: readonly DeckRestriction[] = [],
   competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
-) => validateDeckForFormat(deck, format, restrictions, competitiveDeckSize).isLegal;
+  competitiveCopyLimit = RANKED_DEFAULT_COPY_LIMIT,
+) => validateDeckForFormat(deck, format, restrictions, competitiveDeckSize, competitiveCopyLimit).isLegal;
 
 export const deckErrors = (deck: DeckRecord) => deckValidationMessages(validateDeck(deck));
 export const deckIsLegal = (deck: DeckRecord) => validateDeck(deck).isLegal;
@@ -404,12 +408,13 @@ export function makeCanonicalPlayerWithRestrictions(
   selection: CanonicalPlayerSelection,
   restrictions: readonly DeckRestriction[],
   competitiveDeckSize = RANKED_DEFAULT_DECK_SIZE,
+  competitiveCopyLimit = RANKED_DEFAULT_COPY_LIMIT,
 ): PlayerState {
   const playerId = String(selection.playerId ?? "").trim().slice(0, 80);
   const name = String(selection.name ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 40);
   if (!playerId || !name) throw new Error("A valid player ID and display name are required.");
   const deck = canonicalDeckRecord(selection);
-  const validation = validateDeck(deck, restrictions, competitiveDeckSize);
+  const validation = validateDeck(deck, restrictions, competitiveDeckSize, competitiveCopyLimit);
   if (!validation.isLegal) throw new Error(deckValidationMessages(validation).join(" "));
   return applyCanonicalCosmetics(makePlayerUnchecked(playerId, name, deck), selection);
 }
