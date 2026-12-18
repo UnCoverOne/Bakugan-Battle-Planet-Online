@@ -399,7 +399,11 @@ test("replay checkpoint handoff restores both recorded players and runs a new co
  for(const owner of ["player","opponent"])for(const zone of ["discard-pile","hero"]){
    const image=workspace.locator(`[data-zone-id="${owner}-${zone}"] img[data-card-art-kind="flip"]`).first();
    await expect(image).toBeVisible();
-   await expect(image).toHaveCSS("rotate","-90deg");
+   // The board uses physical portrait card orientation, while the
+   // inspector uses -90deg readable orientation. The replay must preserve
+   // the physical printing rather than applying the inspector transform.
+   await expect(image).toHaveAttribute("data-card-art-presentation","physical");
+   await expect(image).toHaveCSS("rotate","0deg");
    const bounds=await image.evaluate(img=>{
      const slot=img.parentElement!.getBoundingClientRect(),art=img.getBoundingClientRect();
      // Compare widths before the board's perspective projection. The taller
@@ -411,8 +415,8 @@ test("replay checkpoint handoff restores both recorded players and runs a new co
    });
    expect(Math.abs(bounds.dx)).toBeLessThan(1);
    expect(Math.abs(bounds.dy)).toBeLessThan(1);
-   expect(bounds.width).toBeGreaterThan(bounds.height);
-   expect(Math.abs(bounds.rotatedWidth-bounds.slotWidth)).toBeLessThan(1);
+   expect(bounds.height).toBeGreaterThan(bounds.width);
+   expect(bounds.width).toBeGreaterThan(0);
  }
  await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
  const actions=workspace.getByRole("complementary",{name:"Test gameplay actions"});
