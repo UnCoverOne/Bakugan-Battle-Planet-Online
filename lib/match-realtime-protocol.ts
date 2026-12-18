@@ -25,7 +25,71 @@ export function parseMatchCommandFrame(raw: string): MatchCommandFrame | MatchSy
   const value = input as Partial<MatchCommandFrame>;
   if (value.type !== "command" || typeof value.requestId !== "string" || !VALID_ID.test(value.requestId)
     || typeof value.action !== "string" || !/^[a-z][a-z-]{0,40}$/.test(value.action)
-    || !Number.isSafeInteger(value.expectedVersion) || (value.expectedVersion ?? -1) < 0
+    || typeof value.expectedVersion !== "number" || !Number.isSafeInteger(value.expectedVersion) || value.expectedVersion < 0
     || !value.payload || typeof value.payload !== "object" || Array.isArray(value.payload)) return null;
   return { type: "command", requestId: value.requestId, action: value.action, expectedVersion: value.expectedVersion!, payload: value.payload };
+}
+
+/**
+ * Seat-projected, bounded JSON-pointer patching. Arrays with a different
+ * length are replaced atomically. No patch can introduce data that was not
+ * present in the separately redacted after-state.
+ */
+const MAX_PATCH_OPS = 192;
+const MAX_DEPTH = 12;
+const keyPath = (base: string, key: string) => base + "/" + key.replace(/~/g, "~0").replace(/\//g, "~1");
+function plain(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+export function createCompactMatchPatch(before: MatchState, after: MatchState): StatePatchOperation[] | null {
+  if (before.id !== after.id || after.version !== before.version + 1) return null;
+  const operations: StatePatchOperation[] = [];
+  let exceeded = false;
+  const visit = (oldValue: unknown, newValue: unknown, path: string, depth: number) => {
+    if (exceeded || Object.is(oldValue, newValue)) return;
+    if (depth >= MAX_DEPTH) {
+      operations.push({ op: "replace", path: path as `/${string}`, value: newValue });
+    } else if (Array.isArray(oldValue) && Array.isArray(newValue) && oldValue.length === newValue.length) {
+      for (let i = 0; i < oldValue.length; i++) visit(oldValue[i], newValue[i], keyPath(path, String(i)), depth + 1);
+    } else if (plain(oldValue) && plain(newValue)) {
+      for (const key of Object.keys(oldValue)) if (!(key in newValue))
+        operations.push({ op: "remove", path: keyPath(path, key) as `/${string}` });
+      for (const [key, value] of Object.entries(newValue)) {
+        const nextPath = keyPath(path, key);
+        if (!(key in oldValue)) operations.push({ op: "replace", path: nextPath as `/${string}`, value });
+        else visit(oldValue[key], value, nextPath, depth + 1);
+        if (operations.length > MAX_PATCH_OPS) { exceeded = true; break; }
+      }
+    } else if (JSON.stringify(oldValue) !== JSON.stringify(newValue)) {
+      operations.push({ op: "replace", path: path as `/${string}`, value: newValue });
+    }
+    if (operations.length > MAX_PATCH_OPS) exceeded = true;
+  };
+  visit(before, after, "", 0);
+  return exceeded ? null : operations;
+}
+
+export function applyCompactMatchPatch(before: MatchState, baseVersion: number, version: number, patch: readonly StatePatchOperation[]): MatchState | null {
+  if (before.version !== baseVersion || version !== baseVersion + 1 || !Array.isArray(patch) || patch.length > MAX_PATCH_OPS) return null;
+  const result = structuredClone(before) as unknown as Record<string, unknown>;
+  for (const operation of patch) {
+    if (!operation || !["replace","remove"].includes(operation.op) || typeof operation.path !== "string" || !operation.path.startsWith("/")) return null;
+    const tokens = operation.path.slice(1).split("/").map(token => token.replace(/~1/g,"/").replace(/~0/g,"~"));
+    if (!tokens.length || tokens.some(token => ["__proto__","prototype","constructor"].includes(token))) return null;
+    let parent: unknown = result;
+    for (const token of tokens.slice(0,-1)) {
+      if (!parent || typeof parent !== "object" || !(token in parent)) return null;
+      parent = (parent as Record<string, unknown>)[token];
+    }
+    const last = tokens[tokens.length-1];
+    if (!parent || typeof parent !== "object") return null;
+    if (Array.isArray(parent) && (!/^(0|[1-9][0-9]*)$/.test(last) || Number(last) >= parent.length)) return null;
+    if (operation.op === "remove") {
+      if (Array.isArray(parent) || !(last in parent)) return null;
+      delete (parent as Record<string, unknown>)[last];
+    } else {
+      (parent as Record<string, unknown>)[last] = structuredClone(operation.value);
+    }
+  }
+  return result.version === version && result.id === before.id ? result as unknown as MatchState : null;
 }
