@@ -90,7 +90,11 @@ export async function resolveLobbyInvitation(db:AccountDatabase,viewerId:string,
 /** Admission and invitation acceptance are one transaction. The usual
  * membership uniqueness and capacity triggers still govern the insert. */
 export async function acceptLobbyInvitation(db:AccountDatabase,userId:string,inviteId:string,guestId?:string,now=Date.now()){
-  await createLobbySessionService(db,()=>now).expire();
+  const service=createLobbySessionService(db,()=>now);
+  await service.expire({kind:"account",id:userId});
+  if(guestId)await service.expire({kind:"guest",id:guestId});
+  const inviter=await db.prepare("SELECT inviter_user_id FROM lobby_invitations WHERE id=? AND recipient_user_id=?").bind(inviteId,userId).first<{inviter_user_id:string}>();
+  if(inviter)await service.expire({kind:"account",id:inviter.inviter_user_id});
   const membershipId=crypto.randomUUID();
   const prior=()=>db.prepare(`SELECT i.accepted_membership_id AS membership_id,i.inviter_user_id,l.code,l.configuration_json
     FROM lobby_invitations i JOIN lobby_sessions l ON l.id=i.managed_lobby_id

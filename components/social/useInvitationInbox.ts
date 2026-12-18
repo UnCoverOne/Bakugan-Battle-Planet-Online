@@ -7,7 +7,7 @@ const emptyIncoming:LobbyInviteSummary[]=[],emptyOutgoing:OutgoingLobbyInviteSum
 const empty=(accountId:string):Inbox=>({accountId,incoming:emptyIncoming,outgoing:emptyOutgoing,error:"",loaded:false,offset:0});
 
 export function useInvitationInbox(accountId?:string){
-  const [state,setState]=useState<Inbox>(),[tick,setTick]=useState(0);
+  const [state,setState]=useState<Inbox>(),[clock,setClock]=useState(()=>Date.now());
   const pending=useRef<Promise<void>|null>(null),queued=useRef(false),generation=useRef(0),revision=useRef(0),retryAt=useRef(0);
   const active=useRef(accountId);active.current=accountId;
   const current=accountId&&state?.accountId===accountId?state:undefined;
@@ -32,7 +32,9 @@ export function useInvitationInbox(accountId?:string){
             throw new Error(data.error??"Invitation service unavailable.");
           }
           if(data.accountId!==accountId||!Array.isArray(data.invitations)||!Array.isArray(data.outgoing)||!Number.isFinite(data.serverTime))throw new Error("Invalid invitation response.");
-          setState({accountId,incoming:data.invitations,outgoing:data.outgoing,error:"",loaded:true,offset:data.serverTime!-Date.now()});
+          const receivedAt=Date.now();
+          setClock(receivedAt);
+          setState({accountId,incoming:data.invitations,outgoing:data.outgoing,error:"",loaded:true,offset:data.serverTime!-receivedAt});
         }catch(error){
           if(token!==generation.current||active.current!==accountId)return;
           if(readRevision!==revision.current){queued.current=true;continue;}
@@ -46,8 +48,9 @@ export function useInvitationInbox(accountId?:string){
   const confirmOutgoing=useCallback((invitation:OutgoingLobbyInviteSummary,serverTime:number)=>{
     if(!accountId||active.current!==accountId)return;
     revision.current++;retryAt.current=0;
+    const receivedAt=Date.now();setClock(receivedAt);
     setState(previous=>{const base=previous?.accountId===accountId?previous:empty(accountId);
-      return {...base,outgoing:[invitation,...base.outgoing.filter(item=>item.id!==invitation.id)],offset:serverTime-Date.now()};});
+      return {...base,outgoing:[invitation,...base.outgoing.filter(item=>item.id!==invitation.id)],offset:serverTime-receivedAt};});
   },[accountId]);
   const resolveInvitation=useCallback((id:string)=>{
     if(!accountId||active.current!==accountId)return;
@@ -55,15 +58,14 @@ export function useInvitationInbox(accountId?:string){
     setState(previous=>previous?.accountId===accountId?{...previous,incoming:previous.incoming.filter(item=>item.id!==id),outgoing:previous.outgoing.filter(item=>item.id!==id)}:previous);
   },[accountId]);
   const {incoming,outgoing,nextExpiry}=useMemo(()=>{
-    const now=Date.now()+(current?.offset??0);
+    const now=clock+(current?.offset??0);
     const incoming=current?.incoming.filter(item=>item.expiresAt>now)??emptyIncoming;
     const outgoing=current?.outgoing.filter(item=>item.expiresAt>now)??emptyOutgoing;
     return {incoming,outgoing,nextExpiry:Math.min(...incoming.map(item=>item.expiresAt),...outgoing.map(item=>item.expiresAt))};
-  // tick invalidates the projection at the next server-relative expiry.
-  },[current,tick]);
+  },[current,clock]);
   useEffect(()=>{
     if(!Number.isFinite(nextExpiry))return;
-    const timeout=setTimeout(()=>setTick(value=>value+1),Math.max(0,nextExpiry-Date.now()-(current?.offset??0))+5);
+    const timeout=setTimeout(()=>setClock(Date.now()),Math.max(0,nextExpiry-Date.now()-(current?.offset??0))+5);
     return()=>clearTimeout(timeout);
   },[nextExpiry,current?.offset]);
   return {invitations:incoming,outgoingInvitations:outgoing,invitationError:current?.error??"",invitationsLoaded:Boolean(current?.loaded),refreshInvitations,confirmOutgoing,resolveInvitation};
