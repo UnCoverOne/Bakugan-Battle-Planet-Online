@@ -231,7 +231,7 @@ test("paused administrator edits preserve current play, branches and browser rec
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
  await hydrateAdministrator(page);
  const forbidden:string[]=[];
- page.on("request",request=>{if(request.method()!=="GET"&&/\\/api\\/(?:game|match|lobby|replays?|ranked)(?:\\/|\\?|$)/.test(request.url()))forbidden.push(request.url());});
+ page.on("request",request=>{if(request.method()!=="GET"&&new RegExp("/api/(?:game|match|lobby|replays?|ranked)(?:/|[?]|$)").test(request.url()))forbidden.push(request.url());});
  await page.goto("/admin/testing");
  const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
  const session=workspace.locator("[data-test-session]");
