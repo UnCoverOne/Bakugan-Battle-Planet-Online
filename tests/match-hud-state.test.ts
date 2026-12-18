@@ -138,8 +138,8 @@ test("otherwise legal cards remain selectable even before enough Energy is gener
   assert.equal(shouldAutomaticallyPass(match, player.id), true);
 });
 
-test("Automatic Pass uses a 1.5 second presentation delay", () => {
-  assert.equal(AUTOMATIC_PASS_DELAY_MS, 1_500);
+test("Automatic Pass uses a shorter safe presentation delay", () => {
+  assert.equal(AUTOMATIC_PASS_DELAY_MS, 650);
 });
 
 test("Automatic Pass is disabled during Victor and post-damage priority", () => {

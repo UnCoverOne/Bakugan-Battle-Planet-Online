@@ -74,8 +74,8 @@ export function applyCompactMatchPatch(before: MatchState, baseVersion: number, 
   const result = structuredClone(before) as unknown as Record<string, unknown>;
   for (const operation of patch) {
     if (!operation || !["replace","remove"].includes(operation.op) || typeof operation.path !== "string" || !operation.path.startsWith("/")) return null;
-    const tokens = operation.path.slice(1).split("/").map(token => token.replace(/~1/g,"/").replace(/~0/g,"~"));
-    if (!tokens.length || tokens.some(token => ["__proto__","prototype","constructor"].includes(token))) return null;
+    const tokens = operation.path.slice(1).split("/").map((token:string) => token.replace(/~1/g,"/").replace(/~0/g,"~"));
+    if (!tokens.length || tokens.some((token:string) => ["__proto__","prototype","constructor"].includes(token))) return null;
     let parent: unknown = result;
     for (const token of tokens.slice(0,-1)) {
       if (!parent || typeof parent !== "object" || !(token in parent)) return null;

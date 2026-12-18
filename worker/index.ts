@@ -477,7 +477,7 @@ export class MatchRoom {
         const response = await withMatchPublication(match=>{committed=match;},()=>
           runWithExecutionContext(context,()=>handler.fetch(internal,this.env,context)));
         if(committed)await this.publish(committed);
-        const result = await response.json().catch(()=>({error:"Unable to process match command."}));
+        const result = await response.json().catch(()=>({error:"Unable to process match command."})) as Record<string,unknown>;
         // Successful publication has reached the client through state/patch.
         // Do not return an additional full snapshot in the command receipt.
         const details = response.ok && !result.duplicate ? {...result,state:undefined,statePatch:undefined} : result;
