@@ -72,7 +72,7 @@ function Inbox(){
  </div>;
 }
 function Requests(){
- const {snapshot,invitations,outgoingInvitations,invitationError,refreshInvitations,perform,openConversation}=useSocial();
+ const {snapshot,invitations,outgoingInvitations,invitationError,invitationsLoaded,refreshInvitations,perform,openConversation}=useSocial();
  const [busy,setBusy]=useState(""),[error,setError]=useState("");
  const act=async(action:string,account?:SocialAccountSummary,invite?:{id:string})=>{
   if(busy)return;setBusy(account?.userId??invite?.id??action);setError("");
@@ -88,14 +88,15 @@ function Requests(){
     {invite.availability!=="open" ? <span>{{full:"Lobby full",closed:"Lobby closed",started:"Match started",busy:"Already in a lobby"}[invite.availability]}</span> :
     <div className={styles.requestActions}><button type="button" disabled={Boolean(busy)} className="bb-button bb-button--primary" onClick={()=>void act("accept-invite",undefined,invite)}>Join lobby</button><ActionButton disabled={Boolean(busy)} onClick={()=>void act("decline-invite",undefined,invite)}>Decline</ActionButton></div>}
    </article>)}
-   {!invitationError&&!invitations.length&&<p className={styles.empty}>No incoming lobby invitations.</p>}
+   {!invitationError&&!invitationsLoaded&&<p role="status" className={styles.empty}>Loading invitations…</p>}
+   {!invitationError&&invitationsLoaded&&!invitations.length&&<p className={styles.empty}>No incoming lobby invitations.</p>}
   </section>
   <section><h3 className={styles.groupLabel}>Outgoing lobby invitations <small>{outgoingInvitations.length}</small></h3>
    {outgoingInvitations.map(invite=><article key={invite.id} className={styles.request}>
     <div className={styles.requestIdentity}><SocialAvatar account={invite.recipient}/><button type="button" className={styles.identity} onClick={()=>openConversation(invite.recipient)}><strong>{invite.recipient.displayName}</strong><small>{invite.mode} · {invite.meta} · {invite.availability==="open"?"Awaiting response":invite.availability==="full"?"Lobby full":invite.availability==="busy"?"Brawler in lobby":"Lobby unavailable"}</small></button></div>
     <div className={styles.requestActions}><ActionButton disabled={Boolean(busy)} onClick={()=>void act("cancel-invite",undefined,invite)}>Cancel invitation</ActionButton></div>
    </article>)}
-   {!invitationError&&!outgoingInvitations.length&&<p className={styles.empty}>No outgoing lobby invitations.</p>}
+   {!invitationError&&invitationsLoaded&&!outgoingInvitations.length&&<p className={styles.empty}>No outgoing lobby invitations.</p>}
   </section>
   <section><h3 className={styles.groupLabel}>Incoming friend requests <small>{snapshot.incomingRequests.length}</small></h3>
    {snapshot.incomingRequests.map(account=><article key={account.userId} className={styles.request}><div className={styles.requestIdentity}><SocialAvatar account={account}/><button type="button" className={styles.identity} onClick={()=>openConversation(account)}><strong>{account.displayName}</strong><Presence account={account}/></button></div><div className={styles.requestActions}><ActionButton disabled={Boolean(busy)} onClick={()=>void act("accept-friend",account)}>Accept</ActionButton><ActionButton disabled={Boolean(busy)} onClick={()=>void act("decline-friend",account)}>Decline</ActionButton></div></article>)}
@@ -146,3 +147,4 @@ export function SocialDrawer(){
   </>}
  </dialog>;
 }
+

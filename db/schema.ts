@@ -246,7 +246,11 @@ export const lobbyInvitations = sqliteTable("lobby_invitations", {
   createdAt: integer("created_at").notNull(),
   expiresAt: integer("expires_at").notNull(),
   respondedAt: integer("responded_at"),
+  managedLobbyId: text("managed_lobby_id"),
+  inviterMembershipId: text("inviter_membership_id"),
+  acceptedMembershipId: text("accepted_membership_id"),
 }, (table) => [
+  uniqueIndex("lobby_invitations_pending_membership_pair_idx").on(table.managedLobbyId,table.inviterMembershipId,table.recipientUserId).where(sql`status = 'pending'`),
   index("lobby_invitations_recipient_idx").on(table.recipientUserId, table.status, table.expiresAt),
   index("lobby_invitations_expiry_idx").on(table.status, table.expiresAt),
 ]);
@@ -337,3 +341,4 @@ export const socialMessageBlocks=sqliteTable("social_message_blocks",{
  index("social_message_blocks_reverse_idx").on(table.blockedId,table.blockerId),
  check("social_message_blocks_distinct_accounts",sql`${table.blockerId} <> ${table.blockedId}`),
 ]);
+

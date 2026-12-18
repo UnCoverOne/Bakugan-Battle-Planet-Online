@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { useLobbySession } from "../application/LobbySessionProvider";
-import { SOCIAL_AWAY_MS, SOCIAL_ACTIVITY_REPORT_MS, SOCIAL_INVITE_POLL_MS, type SocialAccountSummary, type SocialSnapshot } from "../../lib/social";
+import { SOCIAL_AWAY_MS, SOCIAL_ACTIVITY_REPORT_MS, SOCIAL_INVITE_POLL_MS, type SocialAccountSummary, type SocialSnapshot, type OutgoingLobbyInviteSummary } from "../../lib/social";
 import { readJsonResponse } from "../../lib/json-response";
 import { useAppFields } from "../application/AppProvider";
 import { EMPTY_INBOX, type MessageInbox } from "../../lib/social-messages";
@@ -66,19 +66,28 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   } = useAppFields(["authUser", "notify", "requestAccountAccess"]);
   const userId=authUser?.id;
   const router = useRouter();
-  const [snapshot, setSnapshot] = useState<SocialSnapshot>(EMPTY_SNAPSHOT);
-  const { invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations } = useInvitationInbox(userId);
+  const [directorySnapshot, setSnapshot] = useState<SocialSnapshot>(EMPTY_SNAPSHOT);
+  const { invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, confirmOutgoing, resolveInvitation } = useInvitationInbox(userId);
   const knownInvitations=useRef<{userId?:string;initialized:boolean;ids:Set<string>}>({initialized:false,ids:new Set()});
   useEffect(()=>{
     const known=knownInvitations.current;
     if(known.userId!==userId){knownInvitations.current={userId,initialized:false,ids:new Set()};}
-    if(!invitationsLoaded||!userId)return;
+    if(!invitationsLoaded||invitationError||!userId)return;
     const next=knownInvitations.current;
     if(next.initialized&&invitations.some(item=>item.availability==="open"&&!next.ids.has(item.id)))notify("New lobby invitation received.");
     next.ids=new Set(invitations.map(item=>item.id));
     next.initialized=true;
-  },[userId,invitations,invitationsLoaded,notify]);
+  },[userId,invitations,invitationsLoaded,invitationError,notify]);
   const lobbySession=useLobbySession();
+  const recovery=lobbySession.recovery;
+  const snapshot=useMemo<SocialSnapshot>(()=>{
+    const room=recovery.status==="member"?recovery.lobby:null;
+    const membership=recovery.status==="member"?recovery.membership:null;
+    const activeLobby=room&&membership&&room.hostMemberId===membership.id&&room.mode!=="training"&&!room.currentSeriesId&&room.members.length===1
+      ?{code:room.code,format:room.configuration.structure,rulesFormat:room.configuration.format,openSlots:1}:null;
+    return {...directorySnapshot,activeLobby};
+  },[directorySnapshot,recovery]);
+  const activeUser=useRef(userId);activeUser.current=userId;
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [inbox,setInbox]=useState<MessageInbox>(EMPTY_INBOX);
@@ -167,12 +176,13 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     void refresh(); void refreshInbox(); void refreshInvitations();
     const refreshVisible = () => {
-      if (document.visibilityState === "visible" && navigator.onLine) { void refresh(); void refreshInbox(); void refreshInvitations(); }
+      if (document.visibilityState === "visible" && navigator.onLine) { void refresh(); void refreshInbox(); }
     };
     const interval = window.setInterval(refreshVisible, open ? 20_000 : 60_000);
-    document.addEventListener("visibilitychange", refreshVisible);
-    window.addEventListener("online",refreshVisible);
-    return () => { window.clearInterval(interval); document.removeEventListener("visibilitychange", refreshVisible); window.removeEventListener("online",refreshVisible); };
+    const recovered=()=>{refreshVisible();if(document.visibilityState==="visible"&&navigator.onLine)void refreshInvitations();};
+    document.addEventListener("visibilitychange", recovered);
+    window.addEventListener("online",recovered);
+    return () => { window.clearInterval(interval); document.removeEventListener("visibilitychange", recovered); window.removeEventListener("online",recovered); };
   }, [userId, open, refresh, refreshInbox, refreshInvitations]);
   useEffect(()=>{
     if(!userId)return;
@@ -274,7 +284,6 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   }, [userId, notify, refresh, refreshInbox, refreshInvitations]);
 
   // Lobby membership and eligibility change independently of the Social menu.
-  const recovery=lobbySession.recovery;
   const lobbyKey=recovery.status==="member"
     ? [recovery.lobby.id,recovery.lobby.mode,recovery.lobby.currentSeriesId,recovery.lobby.members.length,recovery.lobby.configuration.format,recovery.lobby.configuration.structure].join(":")
     : recovery.status;
@@ -290,25 +299,31 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     if (account) body.targetId = account.userId;
     if (action === "invite") body.lobbyCode = snapshot.activeLobby?.code;
     if (inviteId) body.inviteId = inviteId;
-    const response = await fetch("/api/social", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(12_000),
-    });
-    const result = await readJsonResponse(response, "Social action returned an invalid response.") as {
-      error?: string;
-      lobby?: { code: string; format: "bo1" | "bo3"; joined?: boolean };
-      alreadyPending?:boolean;
-    };
-    if (inviteId || action==="invite") void refreshInvitations();
-    if (!response.ok) { void refresh(); throw new Error(result.error ?? "Social action failed."); }
-    if (action === "accept-invite" && result.lobby) {
-      setOpen(false);
-      await lobbySession.refresh();
-      router.push("/play/lobby");
-      notify("Lobby invitation accepted.");
-      return;
+    const isInvitation=action==="invite"||Boolean(inviteId);
+    let result:{error?:string;accountId?:string;serverTime?:number;invitation?:OutgoingLobbyInviteSummary;lobby?:{code:string;format:"bo1"|"bo3";joined?:boolean};alreadyPending?:boolean};
+    try{
+      const response=await fetch("/api/social",{method:"POST",headers:{"content-type":"application/json","x-social-account":userId},body:JSON.stringify(body),signal:AbortSignal.timeout(12_000)});
+      result=await readJsonResponse(response,"Social action returned an invalid response.") as typeof result;
+      if(activeUser.current!==userId)return;
+      if(!response.ok)throw new Error(result.error??"Social action failed.");
+      if(isInvitation&&result.accountId!==userId)throw new Error("Invitation response could not be verified. Refresh and retry.");
+      if(action==="invite"){
+        if(!result.invitation?.id||result.invitation.recipient?.userId!==account?.userId||!Number.isFinite(result.serverTime))throw new Error("Invitation delivery could not be confirmed. Refresh and retry.");
+        confirmOutgoing(result.invitation,result.serverTime!);
+      }else if(inviteId){
+        if(action==="accept-invite"&&!result.lobby?.joined)throw new Error("Lobby admission could not be confirmed. Refresh and retry.");
+        resolveInvitation(inviteId);
+      }
+    }catch(error){
+      if(activeUser.current!==userId)return;
+      if(!isInvitation)void refresh();
+      if(error instanceof Error&&(error.name==="TimeoutError"||error.name==="AbortError"||error instanceof TypeError))throw new Error("Request could not be confirmed. Check your connection and retry.");
+      throw error;
+    }finally{if(isInvitation&&activeUser.current===userId)void refreshInvitations();}
+    if(action==="accept-invite"&&result.lobby){
+      setOpen(false);await lobbySession.refresh();
+      if(activeUser.current!==userId)return;
+      router.push("/play/lobby");notify("Lobby invitation accepted.");return;
     }
     const success: Record<string, string> = {
       "request-friend": "Friend request sent.",
@@ -321,11 +336,12 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       "decline-invite": "Lobby invitation declined.",
     };
     if (success[action]) notify(success[action]);
-    if (!inviteId) await refresh();
-  }, [userId, notify, refresh, refreshInvitations, requestAccountAccess, router, snapshot.activeLobby?.code, lobbySession]);
+    if (!isInvitation) await refresh();
+  }, [userId, notify, refresh, refreshInvitations, requestAccountAccess, router, snapshot.activeLobby?.code, lobbySession, confirmOutgoing, resolveInvitation]);
 
   const openConversation=useCallback((account:SocialAccountSummary)=>{setPeer(account);setTab("Messages");setOpen(true);},[]);
-  const value = useMemo(() => ({ invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, snapshot, inbox, inboxRevision, messageError, socialError, tab, setTab, peer, setPeer, openConversation, refreshInbox, open, setOpen, loading, refresh, perform }), [invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, snapshot, inbox, inboxRevision, messageError, socialError, tab, peer, openConversation, refreshInbox, open, loading, refresh, perform]);
+  const value = useMemo(() => ({ invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, confirmOutgoing, resolveInvitation, snapshot, inbox, inboxRevision, messageError, socialError, tab, setTab, peer, setPeer, openConversation, refreshInbox, open, setOpen, loading, refresh, perform }), [invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, confirmOutgoing, resolveInvitation, snapshot, inbox, inboxRevision, messageError, socialError, tab, peer, openConversation, refreshInbox, open, loading, refresh, perform]);
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
 }
+
 

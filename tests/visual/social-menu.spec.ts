@@ -31,13 +31,13 @@ test("invitations recover independently during a presence outage and expire loca
   await page.route("**/api/user-data*",route=>route.fulfill({json:{data,updatedAt:1700000000000,revisions:{},resetVersion:0}}));
   await page.route("**/api/lobby/session*",route=>route.fulfill({json:{status:"none",accountId:user.id}}));
   await page.route("**/api/social/messages*",route=>route.fulfill({json:{inbox:{conversations:[],blockedIds:[],unreadCount:0}}}));
-  let available=false;
+  let available=false,expiry=0;
   await page.route(url=>url.pathname==="/api/social",route=>{
     if(!available||new URL(route.request().url()).searchParams.get("action")!=="invitations")
       return route.fulfill({status:503,json:{error:"Presence unavailable"}});
-    return route.fulfill({json:{accountId:user.id,invitations:[{
-      id:"invite",inviter:{userId:"host",displayName:"Test Host",faction:"Aquos"},format:"bo1",
-      rulesFormat:"standard",availability:"open",expiresAt:Date.now()+3000,
+    return route.fulfill({json:{accountId:user.id,serverTime:Date.now(),outgoing:[],invitations:[{
+      id:"invite",lobbyCode:"ABC234",mode:"casual",meta:"unlimited",createdAt:Date.now(),inviter:{userId:"host",displayName:"Test Host",faction:"Aquos"},format:"bo1",
+      rulesFormat:"standard",availability:"open",expiresAt:expiry,
     }]}});
   });
   await page.routeWebSocket("**/api/social/socket",ws=>ws.send(JSON.stringify({type:"presence.snapshot"})));
@@ -45,10 +45,56 @@ test("invitations recover independently during a presence outage and expire loca
   await page.getByRole("button",{name:"Social menu"}).click();
   const dialog=page.getByRole("dialog",{name:"Social",exact:true});
   await dialog.getByRole("button",{name:/Requests/}).click();
-  const failure=dialog.getByRole("status").filter({hasText:"Could not refresh invitations"});
+  const failure=dialog.getByRole("status").filter({hasText:"Presence unavailable"});
   await expect(failure).toBeVisible();
-  available=true;
+  available=true;expiry=Date.now()+4000;
   await failure.getByRole("button",{name:"Retry"}).click();
   await expect(dialog.getByRole("button",{name:"Join lobby"})).toBeVisible();
-  await expect(dialog.getByText("No lobby invitations.")).toBeVisible();
+  await expect(dialog.getByText("No incoming lobby invitations.")).toBeVisible();
+});
+
+
+
+test("two authenticated browser contexts deliver a real lobby invitation through D1",async({browser,baseURL})=>{
+  const host=await browser.newContext({baseURL}),guest=await browser.newContext({baseURL});
+  try{
+    await host.addCookies([{name:"bbp_session",value:"invitation-local-cc-41",url:baseURL!}]);
+    await guest.addCookies([{name:"bbp_session",value:"invitation-local-cc-42",url:baseURL!}]);
+    const created=await host.request.post("/api/lobby/session",{data:{action:"create",commandId:crypto.randomUUID(),mode:"casual",structure:"bo1"}});
+    expect(created.ok(),await created.text()).toBeTruthy();
+    const lobby=await created.json();
+    const page=await host.newPage();
+    await page.goto("/");
+    await page.getByRole("button",{name:"Social menu",exact:true}).click();
+    const drawer=page.getByRole("dialog",{name:"Social",exact:true});
+    await drawer.getByRole("searchbox",{name:"Search Brawlers"}).fill("Fixture Brawler 42");
+    await drawer.getByRole("button",{name:"Options for Fixture Brawler 42"}).click();
+    const sent=page.waitForResponse(response=>response.url().endsWith("/api/social")&&response.request().method()==="POST");
+    await drawer.getByRole("button",{name:"Invite to lobby",exact:true}).click();
+    const response=await sent;
+    expect(response.ok(),await response.text()).toBeTruthy();
+    const receipt=await response.json();
+    expect(receipt.invitation.lobbyCode).toBe(lobby.lobby.code);
+    await drawer.getByRole("button",{name:/Requests/}).click();
+    await expect(drawer.getByText("Fixture Brawler 42",{exact:true})).toBeVisible();
+    const recipient=await guest.newPage();
+    await recipient.goto("/");
+    await recipient.getByRole("button",{name:"Social menu",exact:true}).click();
+    const inbox=recipient.getByRole("dialog",{name:"Social",exact:true});
+    await inbox.getByRole("button",{name:/Requests/}).click();
+    await expect(inbox.getByText("Fixture Brawler 41",{exact:true})).toBeVisible({timeout:15000});
+    const accepted=recipient.waitForResponse(r=>r.url().endsWith("/api/social")&&r.request().method()==="POST");
+    await inbox.getByRole("button",{name:"Join lobby"}).click();
+    const acceptance=await accepted;
+    expect(acceptance.ok(),await acceptance.text()).toBeTruthy();
+    const membership=await guest.request.get("/api/lobby/session");
+    expect((await membership.json()).lobby.id).toBe(lobby.lobby.id);
+    await expect.poll(async()=>{const r=await host.request.get("/api/social?action=invitations");return (await r.json()).outgoing?.length;}).toBe(0);
+  }finally{
+    for(const context of [guest,host]){
+      const current=await context.request.get("/api/lobby/session").catch(()=>null);
+      if(current?.ok()){const state=await current.json();if(state.membership?.id)await context.request.post("/api/lobby/session",{data:{action:"leave",membershipId:state.membership.id}});}
+      await context.close();
+    }
+  }
 });

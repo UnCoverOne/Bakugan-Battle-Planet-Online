@@ -1,81 +1,156 @@
 import assert from "node:assert/strict";
-import {readFile} from "node:fs/promises";
-import {DatabaseSync,type SQLInputValue} from "node:sqlite";
+import { readFileSync, readdirSync } from "node:fs";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import test from "node:test";
-import type {AccountDatabase} from "../lib/account-server";
-import {cancelLobbyInvitation,invitationSender,lobbyInvitationInbox,outgoingLobbyInvitations} from "../lib/social-server";
+import type { AccountDatabase } from "../lib/account-server";
+import { acceptLobbyInvitation, createLobbyInvitation, readLobbyInvitations, resolveLobbyInvitation } from "../lib/lobby-invitations-server";
 
-const source=(path:string)=>readFile(new URL("../"+path,import.meta.url),"utf8");
-
-function database(sqlite:DatabaseSync){
-  return {
-    prepare(sql:string){
-      const statement=sqlite.prepare(sql);
-      return {bind(...values:SQLInputValue[]){
-        return {first:async()=>statement.get(...values)??null,all:async()=>({results:statement.all(...values)})};
-      }};
-    },
-  } as unknown as AccountDatabase;
+const now=1_000_000;
+const config=JSON.stringify({structure:"bo1",format:"standard",meta:"unlimited"});
+function fixture(){
+  const sqlite=new DatabaseSync(":memory:");
+  for(const name of readdirSync("migrations").filter(name=>name.endsWith(".sql")).sort())
+    sqlite.exec(readFileSync("migrations/"+name,"utf8"));
+  for(const id of ["host","bob","carol","other"])sqlite.prepare("INSERT INTO users(id,email,password_hash,password_salt,password_iterations,display_name,faction,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)")
+    .run(id,id+"@example.invalid","hash","salt",1,id,"Pyrus",now,now);
+  const room=(id:string,code:string,identity:string,mode="casual")=>{
+    sqlite.prepare("INSERT INTO lobby_sessions(id,code,mode,configuration_json,created_at) VALUES(?,?,?,?,?)").run(id,code,mode,config,now);
+    sqlite.prepare("INSERT INTO lobby_memberships(id,lobby_id,identity_key,joined_at,last_seen_at,expires_at) VALUES(?,?,?,?,?,?)")
+      .run(id+"-seat",id,identity,now,now,now+3600000);
+  };
+  room("room","ABC234","account:host");
+  const prepare=(sql:string)=>{
+    const statement=sqlite.prepare(sql);
+    const bind=(...args:SQLInputValue[])=>({
+      first:async()=>statement.get(...args)??null,
+      all:async()=>({results:statement.all(...args)}),
+      run:async()=>({meta:{changes:Number(statement.run(...args).changes)}}),
+      execute:()=>({meta:{changes:Number(statement.run(...args).changes)}}),
+    });
+    return {bind,...bind()};
+  };
+  // Execute the entire batch synchronously under a transaction, like D1.
+  const db={prepare,batch:async(stmts:{execute():unknown}[])=>{
+    sqlite.exec("BEGIN");try{const results=stmts.map(stmt=>stmt.execute());sqlite.exec("COMMIT");return results;}
+    catch(error){sqlite.exec("ROLLBACK");throw error;}
+  }} as unknown as AccountDatabase;
+  const send=(recipient="bob",at=now)=>createLobbyInvitation(db,"host",recipient,"ABC234",at);
+  const read=(account:string,guest?:string,at=now)=>readLobbyInvitations(db,account,guest,at);
+  const status=(id:string)=>sqlite.prepare("SELECT status FROM lobby_invitations WHERE id=?").get(id)?.status;
+  return {sqlite,db,room,send,read,status};
 }
 
-test("only the inviting host can cancel an active invitation, and cancellation is final",async()=>{
-  const sqlite=new DatabaseSync(":memory:");
+test("real migrated database: send, duplicate, offline delivery, participant isolation and atomic acceptance",async()=>{
+  const {sqlite,db,send,read,status}=fixture();
   try{
-    sqlite.exec("PRAGMA foreign_keys=ON; CREATE TABLE users(id TEXT PRIMARY KEY); INSERT INTO users VALUES ('alice'),('bob'),('other');");
-    sqlite.exec(await source("migrations/0006_social.sql"));
-    const now=Date.now();
-    const insert=sqlite.prepare("INSERT INTO lobby_invitations(id,lobby_code,inviter_user_id,recipient_user_id,status,created_at,expires_at) VALUES (?,?,?,?,'pending',?,?)");
-    insert.run("one","ABCDEF","alice","bob",now,now+60000);
-    insert.run("expired","UVWXYZ","alice","bob",now-60000,now-1);
-    const db=database(sqlite);
-    assert.equal(await invitationSender(db,"bob","one"),"alice");
-    assert.equal(await invitationSender(db,"other","one"),null);
-    await assert.rejects(cancelLobbyInvitation(db,"bob","one"),/no longer pending/);
-    await assert.rejects(cancelLobbyInvitation(db,"alice","expired"),/no longer pending/);
-    assert.equal(await cancelLobbyInvitation(db,"alice","one"),"bob");
-    assert.equal(sqlite.prepare("SELECT status FROM lobby_invitations WHERE id='one'").get()?.status,"cancelled");
-    await assert.rejects(cancelLobbyInvitation(db,"alice","one"),/no longer pending/);
+    const first=await send();
+    assert.equal(first.created,true);
+    const id=first.invitation.id;
+    assert.equal(first.invitation.recipient.displayName,"bob");
+    assert.equal(first.invitation.recipient.bp,1000);
+    const duplicate=await send();
+    assert.equal(duplicate.created,false);
+    assert.equal(duplicate.invitation.id,id);
+    const [host,bob,other]=await Promise.all([read("host"),read("bob"),read("other")]);
+    assert.deepEqual(host.outgoing,[first.invitation]);
+    assert.equal(bob.invitations[0].id,id);
+    assert.equal(bob.invitations[0].inviter.userId,"host");
+    assert.deepEqual(other,{invitations:[],outgoing:[]});
+    await assert.rejects(acceptLobbyInvitation(db,"other",id,undefined,now),/unavailable/);
+    const result=await acceptLobbyInvitation(db,"bob",id,undefined,now);
+    assert.equal(result.lobby.code,"ABC234");
+    assert.equal(result.created,true);
+    assert.equal(status(id),"accepted");
+    assert.equal((await acceptLobbyInvitation(db,"bob",id,undefined,now)).created,false);
+    assert.deepEqual(await read("host"),{invitations:[],outgoing:[]});
+    assert.deepEqual(await read("bob"),{invitations:[],outgoing:[]});
   }finally{sqlite.close();}
 });
 
-test("invitations use bounded authoritative inbox reads, targeted invalidations and reconnect recovery",async()=>{
-  const [server,api,provider,inbox,menu,actions]=await Promise.all([
-    source("lib/social-server.ts"),source("app/api/social/route.ts"),
-    source("components/social/SocialProvider.tsx"),source("components/social/useInvitationInbox.ts"),
-    source("components/social/SocialMenu.tsx"),source("components/social/SocialActions.tsx"),
-  ]);
-  assert.match(server,/outgoingLobbyInvitations/);
-  assert.match(server,/ORDER BY i\.created_at DESC, i\.id LIMIT 100/);
-  assert.match(server,/ORDER BY i\.created_at DESC,i\.id LIMIT 100/);
-  assert.match(server,/created: saved\.id===invite\.id/);
-  assert.match(api,/invite\.created\)await notifySafely/);
-  assert.match(api,/cancel-invite/);
-  assert.match(api,/invitationSender\(db,user\.id,inviteId\)/);
-  assert.match(api,/lobby\.invite-accepted/);
-  assert.match(api,/lobby\.invite-cancelled/);
-  assert.match(server,/THEN 'busy'/);
-  assert.match(provider,/SOCIAL_INVITE_POLL_MS/);
-  assert.match(provider,/socket\.addEventListener\("open", \(\) => \{ attempts = 0; reportActivity\(true\); void refreshInvitations\(\); \}\)/);
-  assert.match(provider,/knownInvitations/);
-  assert.doesNotMatch(inbox,/AbortSignal\.any/);
-  assert.match(inbox,/if\(pending\.current\)\{queued\.current=true/);
-  assert.match(menu,/Outgoing lobby invitations/);
-  assert.match(actions,/Cancel invitation/);
+test("hidden, banned, disabled or nonexistent accounts cannot create invisible invitations",async()=>{
+  const {sqlite,send,read}=fixture();
+  try{
+    for(const id of ["host","bob"]){
+      sqlite.prepare("INSERT INTO social_hidden_accounts VALUES(?,?)").run(id,now);
+      await assert.rejects(send(),/eligible|accepting/);
+      sqlite.prepare("DELETE FROM social_hidden_accounts WHERE user_id=?").run(id);
+    }
+    sqlite.prepare("INSERT INTO account_bans(user_id,banned_at) VALUES(?,?)").run("bob",now);
+    await assert.rejects(send(),/accepting/);
+    sqlite.exec("DELETE FROM account_bans");
+    sqlite.prepare("INSERT INTO social_preferences(user_id,allow_lobby_invites,updated_at) VALUES(?,0,?)").run("bob",now);
+    await assert.rejects(send(),/accepting/);
+    await assert.rejects(send("missing"),/accepting/);
+    assert.deepEqual(await read("host"),{invitations:[],outgoing:[]});
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM lobby_invitations").get()?.n,0);
+  }finally{sqlite.close();}
 });
 
-test("outgoing lookup has a dedicated index in additive migration",async()=>{
-  const sql=await source("migrations/0032_social_invitation_delivery.sql");
-  assert.match(sql,/lobby_invitations_sender_pending_idx/);
-  assert.match(sql,/inviter_user_id,status,expires_at/);
+test("visibility, bans and preferences revoke pending invitations, including direct admission attempts",async()=>{
+  const {sqlite,db,send,read,status}=fixture();
+  try{
+    for(const [restriction,reset] of [
+      ["INSERT INTO social_hidden_accounts VALUES('host',1000001)","DELETE FROM social_hidden_accounts"],
+      ["INSERT INTO account_bans(user_id,banned_at) VALUES('host',1000001)","DELETE FROM account_bans"],
+      ["INSERT INTO social_preferences(user_id,allow_lobby_invites,updated_at) VALUES('bob',0,1000001)","DELETE FROM social_preferences"],
+    ]){
+      const {invitation}=await send();
+      sqlite.exec(restriction);
+      assert.equal(status(invitation.id),"cancelled");
+      assert.deepEqual(await read("host"),{invitations:[],outgoing:[]});
+      assert.deepEqual(await read("bob"),{invitations:[],outgoing:[]});
+      await assert.rejects(acceptLobbyInvitation(db,"bob",invitation.id,undefined,now),/unavailable/);
+      sqlite.exec(reset);
+    }
+  }finally{sqlite.close();}
 });
 
-// Execute both real inbox queries against SQLite, not just source patterns.
-test("both inbox queries bind correctly and isolate accounts",async()=>{
- const sqlite=new DatabaseSync(":memory:");
- try{
-  sqlite.exec("CREATE TABLE lobby_invitations(id TEXT, inviter_user_id TEXT, recipient_user_id TEXT, lobby_code TEXT, created_at INTEGER, expires_at INTEGER, responded_at INTEGER, status TEXT, managed_lobby_id TEXT, inviter_membership_id TEXT); CREATE TABLE lobby_sessions(id TEXT, configuration_json TEXT, mode TEXT, current_series_id TEXT, closed_at INTEGER); CREATE TABLE lobby_memberships(id TEXT, lobby_id TEXT, identity_key TEXT, left_at INTEGER, expires_at INTEGER); CREATE TABLE social_hidden_accounts(user_id TEXT);");
-  const db=database(sqlite);
-  assert.deepEqual(await lobbyInvitationInbox(db,"bob",1000),[]);
-  assert.deepEqual(await outgoingLobbyInvitations(db,"alice",1000),[]);
- }finally{sqlite.close();}
+test("cancel, decline, expiry and host departure transition durable records",async()=>{
+  const {sqlite,db,send,read,status}=fixture();
+  try{
+    const first=(await send()).invitation;
+    await assert.rejects(resolveLobbyInvitation(db,"bob",first.id,"cancel",now),/pending/);
+    assert.equal(await resolveLobbyInvitation(db,"host",first.id,"cancel",now),"bob");
+    assert.equal(status(first.id),"cancelled");
+    const second=(await send()).invitation;
+    await assert.rejects(resolveLobbyInvitation(db,"host",second.id,"decline",now),/pending/);
+    assert.equal(await resolveLobbyInvitation(db,"bob",second.id,"decline",now),"host");
+    assert.equal(status(second.id),"declined");
+    const third=(await send()).invitation;
+    assert.deepEqual(await read("host",undefined,third.expiresAt),{invitations:[],outgoing:[]});
+    await assert.rejects(acceptLobbyInvitation(db,"bob",third.id,undefined,third.expiresAt),/unavailable/);
+    assert.notEqual((await send("bob",third.expiresAt)).invitation.id,third.id);
+    assert.equal(status(third.id),"expired");
+    sqlite.exec("UPDATE lobby_memberships SET left_at=1400000,departure_reason='left' WHERE id='room-seat'");
+    assert.deepEqual(await read("bob"),{invitations:[],outgoing:[]});
+  }finally{sqlite.close();}
+});
+
+test("competing acceptances, full and guest occupancy are authoritative",async()=>{
+  const {sqlite,db,room,send,read}=fixture();
+  try{
+    const first=(await send()).invitation;
+    const second=(await send("carol")).invitation;
+    room("guest-room","ABC235","guest:browser");
+    assert.equal((await read("bob","browser")).invitations[0].availability,"busy");
+    await assert.rejects(acceptLobbyInvitation(db,"bob",first.id,"browser",now),/unavailable/);
+    const outcomes=await Promise.allSettled([acceptLobbyInvitation(db,"bob",first.id,undefined,now),acceptLobbyInvitation(db,"carol",second.id,undefined,now)]);
+    assert.equal(outcomes.filter(item=>item.status==="fulfilled").length,1);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM lobby_memberships WHERE lobby_id='room' AND left_at IS NULL").get()?.n,2);
+    const pending=(await read("host")).outgoing;
+    assert.equal(pending.length,1);
+    assert.equal(pending[0].availability,"full");
+  }finally{sqlite.close();}
+});
+
+test("ranked invitation and start cancellation",async()=>{
+  const {sqlite,db,room,read,status}=fixture();
+  try{
+    room("ranked","ABC236","account:other","ranked");
+    const {invitation}=await createLobbyInvitation(db,"other","bob","ABC236",now);
+    assert.equal((await read("bob")).invitations[0].mode,"ranked");
+    sqlite.exec("UPDATE lobby_sessions SET current_series_id='series' WHERE id='ranked'");
+    assert.equal(status(invitation.id),"cancelled");
+    await assert.rejects(acceptLobbyInvitation(db,"bob",invitation.id,undefined,now),/unavailable/);
+  }finally{sqlite.close();}
 });

@@ -41,37 +41,6 @@ test("host departure cancels pending invitations and account deletion rolls back
   db.prepare("DELETE FROM users WHERE id='host'").run();
   db.close();
 });
-test("actual managed invite admission SQL refuses another guest membership and accepts atomically",()=>{
-  const {db,invite,state}=fixture();
-  invite("first");
-  db.prepare("INSERT INTO lobby_sessions(id,code,mode,configuration_json,created_at) VALUES('other','ABC235','casual','{}',100)").run();
-  db.prepare("INSERT INTO lobby_memberships(id,lobby_id,identity_key,joined_at,last_seen_at,expires_at) VALUES('guest-seat','other','guest:browser',100,100,3600100)").run();
-  const source=readFileSync("lib/lobby-social-server.ts","utf8");
-  const readSql=(prefix:string)=>{
-    const start=source.indexOf(prefix);
-    assert.ok(start>=0,prefix);
-    return source.slice(start,source.indexOf(String.fromCharCode(96),start));
-  };
-  const admission=db.prepare(readSql("INSERT INTO lobby_memberships("));
-  const accept=db.prepare(readSql("UPDATE lobby_invitations SET status='accepted'"));
-  const attempt=(membershipId:string,guestKey:string)=>{
-    db.exec("BEGIN");
-    try{
-      admission.run(membershipId,"account:guest",200,200,3600200,"first","guest",200,200,"account:guest",guestKey);
-      accept.run(200,membershipId,"first","guest",membershipId,"account:guest");
-      db.exec("COMMIT");
-    }catch(error){db.exec("ROLLBACK");throw error;}
-  };
-  attempt("blocked","guest:browser");
-  assert.equal(state("first")?.status,"pending");
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM lobby_memberships WHERE lobby_id='room'").get()?.n,1);
-  attempt("joined","");
-  assert.equal(state("first")?.status,"accepted");
-  assert.equal(state("first")?.accepted_membership_id,"joined");
-  attempt("duplicate","");
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM lobby_memberships WHERE lobby_id='room'").get()?.n,2);
-  db.close();
-});
 test("legacy inventory distinguishes BO3 intermissions, terminal results, malformed and managed rows",()=>{
   const {db}=fixture();
   const base={format:"bo3",phase:"result",players:[{id:"p1"},{id:"p2"}],series:{p1:1,p2:0},winner:"p1"};
@@ -86,24 +55,3 @@ test("legacy inventory distinguishes BO3 intermissions, terminal results, malfor
   db.close();
 });
 
-test("invitation inbox is recipient scoped and reflects occupancy, hidden players and expiry", () => {
-  const { db, invite, join } = fixture();
-  const source = readFileSync("lib/social-server.ts", "utf8");
-  const sql = source.match(/db\.prepare\(`(SELECT i\.id, i\.inviter_user_id[^\x60]+)`\)/)?.[1];
-  assert.ok(sql);
-  const read = db.prepare(sql);
-  const inbox = (viewer = "guest", now = 150) => read.all(now, now, viewer, now, now - 30_000);
-  invite("first");
-  assert.equal(inbox("other").length, 0);
-  assert.equal(inbox()[0].availability, "open");
-  assert.equal(inbox("guest", 600100).length, 0);
-  db.exec("INSERT INTO social_hidden_accounts VALUES('host')");
-  assert.equal(inbox().length, 0);
-  db.exec("DELETE FROM social_hidden_accounts");
-  join("g", "account:other");
-  assert.equal(inbox()[0].availability, "full");
-  db.exec("UPDATE lobby_memberships SET left_at=200,departure_reason='left' WHERE id='h'");
-  assert.equal(inbox("guest", 201)[0].availability, "closed");
-  assert.equal(inbox("guest", 30200).length, 0);
-  db.close();
-});

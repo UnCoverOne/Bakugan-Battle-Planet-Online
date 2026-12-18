@@ -1,3 +1,4 @@
+import {withInvitationNotificationContext} from "../lib/invitation-notification-context";
 import { withSecurityHeaders } from "../lib/security-headers";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
@@ -683,7 +684,7 @@ const worker = {
 
     const response = await runWithExecutionContext(
       ctx,
-      () => handler.fetch(sanitizedRequest, env, ctx),
+      () => withInvitationNotificationContext(ctx,()=>handler.fetch(sanitizedRequest, env, ctx)),
     );
     const contentType = response.headers.get("content-type") ?? "";
     if (sanitizedRequest.method === "GET" && (contentType.includes("text/html") || contentType.includes("text/x-component"))) {
@@ -726,3 +727,4 @@ async function runScheduled(_controller: ScheduledController, env: Env) {
 }
 
 export default worker;
+

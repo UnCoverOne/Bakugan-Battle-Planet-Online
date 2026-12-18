@@ -1,20 +1,15 @@
+import {acceptLobbyInvitation,createLobbyInvitation,readLobbyInvitations,resolveLobbyInvitation} from "../../../lib/lobby-invitations-server";
+import {scheduleInvitationNotification} from "../../../lib/invitation-notification-context";
 import {packSocialSnapshot} from "../../../lib/social-snapshot-transport";
 import { resolveGuestIdentity } from "../../../lib/lobby-identity-server";
 import { getDatabase, getSessionUser } from "../../../lib/account-server";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
-import { AuthenticationError, ValidationError, serverErrorResponse } from "../../../lib/server-errors";
+import { AuthenticationError, ConflictError, ValidationError, serverErrorResponse } from "../../../lib/server-errors";
 import {
   acceptFriend,
-  acceptLobbyInvitation,
-  cancelLobbyInvitation,
-  invitationSender,
-  outgoingLobbyInvitations,
   buildSocialSnapshot,
-  lobbyInvitationInbox,
   cancelFriend,
-  createLobbyInvitation,
   declineFriend,
-  declineLobbyInvitation,
   loadSocialAccount,
   removeFriend,
   requestFriend,
@@ -43,6 +38,8 @@ function text(value: unknown, label: string, max = 120) {
 async function requireUser(request: Request) {
   const user = await getSessionUser(request);
   if (!user) throw new AuthenticationError();
+  const expected=request.headers.get("x-social-account");
+  if(expected!==null&&expected!==user.id)throw new ConflictError("Your account changed. Refresh and retry.");
   return user;
 }
 
@@ -80,8 +77,9 @@ export async function GET(request: Request) {
     const db = await getDatabase();
     await enforceD1RateLimit(db, `social:get:${user.id}:${requestClientKey(request)}`, 120, 60_000);
     if (action === "invitations") {
-      const [invitations,outgoing]=await Promise.all([lobbyInvitationInbox(db,user.id),outgoingLobbyInvitations(db,user.id)]);
-      return json({ invitations,outgoing,serverTime:Date.now(),accountId:user.id,correlationId });
+      const guest=await resolveGuestIdentity(db,request);
+      const now=Date.now();
+      return json({ ...await readLobbyInvitations(db,user.id,guest?.id,now),serverTime:now,accountId:user.id,correlationId });
     }
     if (action === "snapshot") {
       const revision=Number((await db.prepare("SELECT revision FROM public_directory_revision WHERE id=1").first<{revision:number}>())?.revision??0);
@@ -155,31 +153,27 @@ export async function POST(request: Request) {
         text(targetId, "Brawler", 100),
         text(body.lobbyCode, "Lobby code", 6).toUpperCase(),
       );
-      if(invite.created)await notifySafely([targetId], { type: "lobby.invited", actorId: user.id, inviteId: invite.id }, correlationId);
-      return json({ inviteId: invite.id, expiresAt: invite.expires_at, alreadyPending: !invite.created, correlationId }, invite.created?201:200);
+      await scheduleInvitationNotification(notifySafely([user.id,targetId], {type:"lobby.invited",actorId:user.id,inviteId:invite.invitation.id},correlationId));
+      console.info(JSON.stringify({event:"lobby_invitation_confirmed",correlationId,inviteId:invite.invitation.id,created:invite.created}));
+      return json({invitation:invite.invitation,inviteId:invite.invitation.id,alreadyPending:!invite.created,accountId:user.id,serverTime:Date.now(),correlationId},invite.created?201:200);
     }
-    if (action === "accept-invite") {
-      const inviteId = text(body.inviteId, "Invitation", 100);
-      const guest=await resolveGuestIdentity(db,request);
-      const lobby = await acceptLobbyInvitation(db, user.id, inviteId,guest?.id);
-      const sender=await invitationSender(db,user.id,inviteId);
-      await notifySafely([user.id], { type: "lobby.invite-responded", actorId: user.id, inviteId }, correlationId);
-      if(sender)await notifySafely([sender], {type:"lobby.invite-accepted",actorId:user.id,inviteId},correlationId);
-      return json({ lobby, correlationId });
+    if(action==="accept-invite"){
+      const inviteId=text(body.inviteId,"Invitation",100),guest=await resolveGuestIdentity(db,request);
+      const result=await acceptLobbyInvitation(db,user.id,inviteId,guest?.id);
+      await scheduleInvitationNotification(Promise.all([
+        notifySafely([user.id],{type:"lobby.invite-responded",actorId:user.id,inviteId},correlationId),
+        ...(result.created?[notifySafely([result.senderId],{type:"lobby.invite-accepted",actorId:user.id,inviteId},correlationId)]:[]),
+      ]));
+      return json({lobby:result.lobby,inviteId,accountId:user.id,correlationId});
     }
-    if (action === "cancel-invite") {
-      const inviteId=text(body.inviteId,"Invitation",100);
-      const recipient=await cancelLobbyInvitation(db,user.id,inviteId);
-      await notifySafely([recipient],{type:"lobby.invite-cancelled",actorId:user.id,inviteId},correlationId);
-      await notifySafely([user.id],{type:"lobby.invite-responded",actorId:user.id,inviteId},correlationId);
-      return json({ok:true,correlationId});
-    }
-    if (action === "decline-invite") {
-      const inviteId = text(body.inviteId, "Invitation", 100);
-      const sender = await declineLobbyInvitation(db, user.id, inviteId);
-      await notifySafely([sender], { type: "lobby.invite-declined", actorId: user.id, inviteId }, correlationId);
-      await notifySafely([user.id], { type: "lobby.invite-responded", actorId: user.id, inviteId }, correlationId);
-      return json({ ok: true, correlationId });
+    if(action==="cancel-invite"||action==="decline-invite"){
+      const inviteId=text(body.inviteId,"Invitation",100),cancel=action==="cancel-invite";
+      const peer=await resolveLobbyInvitation(db,user.id,inviteId,cancel?"cancel":"decline");
+      await scheduleInvitationNotification(Promise.all([
+        notifySafely([peer],{type:cancel?"lobby.invite-cancelled":"lobby.invite-declined",actorId:user.id,inviteId},correlationId),
+        notifySafely([user.id],{type:"lobby.invite-responded",actorId:user.id,inviteId},correlationId),
+      ]));
+      return json({ok:true,inviteId,accountId:user.id,correlationId});
     }
     throw new ValidationError("Unknown social action.");
   } catch (error) {
@@ -190,3 +184,4 @@ export async function POST(request: Request) {
     });
   }
 }
+
