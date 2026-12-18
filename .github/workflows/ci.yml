@@ -45,7 +45,7 @@ jobs:
         run: npx tsc --noEmit --pretty false
       - name: Match realtime protocol and performance regression tests
         if: always()
-        run: node --import tsx --test tests/match-realtime-performance.test.ts tests/match-seat-query.test.ts tests/match-socket-auth.test.ts
+        run: node --import tsx --test tests/match-realtime-performance.test.ts tests/match-seat-query.test.ts tests/match-socket-auth.test.ts tests/match-publication-recovery.test.ts
       - name: Match realtime payload benchmark
         if: always()
         run: node --import tsx scripts/benchmark-match-realtime.mts
@@ -93,7 +93,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Realtime integration and safety tests
-        run: node --import tsx --test tests/match-realtime-performance.test.ts tests/match-seat-query.test.ts tests/match-socket-auth.test.ts
+        run: node --import tsx --test tests/match-realtime-performance.test.ts tests/match-seat-query.test.ts tests/match-socket-auth.test.ts tests/match-publication-recovery.test.ts
       - name: Realtime payload benchmark
         run: node --import tsx scripts/benchmark-match-realtime.mts
       - name: Persistence serialization benchmark
@@ -101,7 +101,7 @@ jobs:
       - name: Realtime TypeScript diagnostics
         run: npx tsc --noEmit --pretty false
       - name: Realtime changed-file lint
-        run: bash scripts/sites-env.sh -- ./node_modules/.bin/eslint worker/index.ts app/api/game/route.ts lib/match-command-context.ts lib/match-realtime-protocol.ts lib/match-seat-auth.ts lib/lobby-identity-server.ts lib/account-server.ts components/gameplay/matchStore.ts components/gameplay/GameplayClient.tsx components/gameplay/MatchHudLayer.tsx tests/match-realtime-performance.test.ts tests/match-seat-query.test.ts tests/match-socket-auth.test.ts scripts/benchmark-match-realtime.mts --max-warnings=0
+        run: bash scripts/sites-env.sh -- ./node_modules/.bin/eslint worker/index.ts app/api/game/route.ts lib/match-command-context.ts lib/match-realtime-protocol.ts lib/match-seat-auth.ts lib/lobby-identity-server.ts lib/account-server.ts components/gameplay/matchStore.ts components/gameplay/GameplayClient.tsx components/gameplay/MatchHudLayer.tsx tests/match-realtime-performance.test.ts tests/match-seat-query.test.ts tests/match-socket-auth.test.ts tests/match-publication-recovery.test.ts scripts/benchmark-match-realtime.mts --max-warnings=0
   browser-visuals:
     uses: ./.github/workflows/browser-regressions.yml
     permissions:

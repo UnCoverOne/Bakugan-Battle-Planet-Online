@@ -14,6 +14,7 @@ import { createLobbySessionService } from "../lib/lobby-session-server";
 import { nextMatchAlarmAt } from "../lib/deadlines";
 import { markInternalMatchRequest, markInternalMatchSocketSeat, markInternalCompactMatchReceipt, stripInternalMatchHeaders } from "../lib/internal-request";
 import { withMatchPublication } from "../lib/match-command-context";
+import { recoverCommittedPublication } from "../lib/match-publication-recovery";
 import { createCompactMatchPatch, parseMatchCommandFrame } from "../lib/match-realtime-protocol";
 import { isCompletedSeriesResult } from "../lib/match-result-navigation";
 import {
@@ -279,20 +280,9 @@ export class MatchRoom {
   }
 
   private async reconcileCommittedVersion(code: string, requiredVersion: number) {
-    if (!Number.isSafeInteger(requiredVersion) || requiredVersion < 0) return;
-    const [snapshot, publishedVersion] = await Promise.all([
-      this.state.storage.get<MatchState>("snapshot"),
-      this.state.storage.get<number>("publishedVersion"),
-    ]);
-    if (snapshot && snapshot.version >= requiredVersion && (publishedVersion ?? -1) >= requiredVersion) return;
-    let latest = snapshot;
-    if (!latest || latest.version < requiredVersion) {
-      const row = await this.env.DB.prepare("SELECT state_json FROM matches WHERE code = ?")
-        .bind(code).first<{state_json:string}>();
-      if (!row?.state_json) return;
-      latest = normalizeMatchState(JSON.parse(row.state_json) as MatchState);
-    }
-    if (latest.version >= requiredVersion) await this.publish(latest);
+    await recoverCommittedPublication(
+      this.env.DB,this.state.storage,code,requiredVersion,(latest)=>this.publish(latest),
+    );
   }
 
   async fetch(request: Request) {
