@@ -337,7 +337,7 @@ async function applyExpiredDeadline(state: EngineBackedMatchState, previous: Mat
   });
   if (!saved) return null;
   scheduleCompletedMatchArchive(database, result.state);
-  recordCommittedMatch(result.state);
+  recordCommittedMatch(result.state, result.events);
   if (!coordinated) await publishMatchState(result.state);
   return { state: result.state, previous: state };
 }
@@ -458,7 +458,7 @@ export async function POST(request: Request) {
     if (await settleCompletedRankedState(database, result.state)) {
       await persistRankedSettlementSnapshot(database, result.state);
     }
-    recordCommittedMatch(result.state);
+    recordCommittedMatch(result.state, result.events);
     scheduleCompletedMatchArchive(database, result.state);
     if (!coordinated) await publishMatchState(result.state);
     const observationTask = recordObservationSafely(transitionObservation(before, result.state, envelope, result.events, durationMs, correlationId));

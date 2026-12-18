@@ -5,7 +5,7 @@ import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } fr
 import handler from "vinext/server/app-router-entry";
 import { runWithExecutionContext } from "vinext/shims/request-context";
 import { normalizeMatchState, type MatchState } from "../lib/game";
-import { normalizeEngineState, persistTransition, projectMatchForPlayer, reduceMatch, type CommandEnvelope, type EngineBackedMatchState, type GameCommand } from "../lib/engine";
+import { normalizeEngineState, persistTransition, projectEventsForPlayer, projectMatchForPlayer, reduceMatch, type CommandEnvelope, type EngineBackedMatchState, type GameCommand, type GameEvent } from "../lib/engine";
 import { claimManagedController, publicControllerClaim } from "../lib/lobby-controller-server";
 import { managedSeriesForCode, hydrateManagedPresence, managedIdentityOwnsSeat } from "../lib/lobby-series-access";
 import { finalizeManagedSeries, managedSeriesMaintenanceCodes, reconcileManagedSeries, requestManagedDeparture } from "../lib/lobby-series-bridge";
@@ -218,7 +218,7 @@ export class MatchRoom {
     }
   }
 
-  private async publish(match: MatchState) {
+  private async publish(match: MatchState, events: readonly GameEvent[] = []) {
     const previous = await this.state.storage.get<MatchState>("snapshot");
     const projected=new Map<string,string>();
     await this.state.storage.put("snapshot", match);
@@ -233,13 +233,14 @@ export class MatchRoom {
           let payload=projected.get(attachment.playerId);
           if(!payload){
             const next = projectMatchForPlayer(match,attachment.playerId);
-            const full = JSON.stringify({type:"state",state:next});
+            const visibleEvents=events.length?projectEventsForPlayer(events,attachment.playerId):[];
+            const full = JSON.stringify({type:"state",state:next,events:visibleEvents});
             payload=full;
             if(previous && previous.id===match.id && previous.version+1===match.version){
               const before = projectMatchForPlayer(previous,attachment.playerId);
               const delta=createCompactMatchPatch(before,next);
               if(delta){
-                const patch=JSON.stringify({type:"patch",baseVersion:previous.version,version:match.version,patch:delta});
+                const patch=JSON.stringify({type:"patch",baseVersion:previous.version,version:match.version,patch:delta,events:visibleEvents});
                 if(patch.length<full.length*0.8)payload=patch;
               }
             }
@@ -292,10 +293,10 @@ export class MatchRoom {
         waitUntil: (promise) => this.state.waitUntil(promise),
         passThroughOnException: () => undefined,
       };
-      let committed: MatchState | undefined;
-      const response = await withMatchPublication(match => { committed = match; }, () =>
+      let committed: {state:MatchState;events:readonly GameEvent[]} | undefined;
+      const response = await withMatchPublication((match,events) => { committed = {state:match,events}; }, () =>
         runWithExecutionContext(context, () => handler.fetch(internalRequest, this.env, context)));
-      if (committed) await this.publish(committed);
+      if (committed) await this.publish(committed.state,committed.events);
       return response;
       });
     }
@@ -472,11 +473,11 @@ export class MatchRoom {
         expectedVersion:command.expectedVersion,payload:command.payload,
       })});
       const context: ExecutionContext = {waitUntil:p=>this.state.waitUntil(p),passThroughOnException:()=>undefined};
-      let committed: MatchState | undefined;
+      let committed: {state:MatchState;events:readonly GameEvent[]} | undefined;
       try {
-        const response = await withMatchPublication(match=>{committed=match;},()=>
+        const response = await withMatchPublication((match,events)=>{committed={state:match,events};},()=>
           runWithExecutionContext(context,()=>handler.fetch(internal,this.env,context)));
-        if(committed)await this.publish(committed);
+        if(committed)await this.publish(committed.state,committed.events);
         const result = await response.json().catch(()=>({error:"Unable to process match command."})) as Record<string,unknown>;
         // Successful publication has reached the client through state/patch.
         // Do not return an additional full snapshot in the command receipt.
