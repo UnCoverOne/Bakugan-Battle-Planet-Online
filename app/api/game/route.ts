@@ -26,7 +26,8 @@ import {
 import { resolveLobbyIdentities } from "../../../lib/lobby-identity-server";
 import { managedIdentityOwnsSeat } from "../../../lib/lobby-series-access";
 import { managedSeriesForCode, hydrateManagedPresence } from "../../../lib/lobby-series-access";
-import { isInternalMatchRequest } from "../../../lib/internal-request";
+import { isInternalMatchRequest, isInternalMatchSocketSeat } from "../../../lib/internal-request";
+import { recordCommittedMatch } from "../../../lib/match-command-context";
 import { ensureMatchSessionSchema } from "../../../lib/match-session-schema";
 import {
   authenticateMatchSeat,
@@ -336,6 +337,7 @@ async function applyExpiredDeadline(state: EngineBackedMatchState, previous: Mat
   });
   if (!saved) return null;
   scheduleCompletedMatchArchive(database, result.state);
+  recordCommittedMatch(result.state);
   if (!coordinated) await publishMatchState(result.state);
   return { state: result.state, previous: state };
 }
@@ -370,7 +372,8 @@ export async function POST(request: Request) {
     }
     const body = parseBody(parsed);
     action = body.action;
-    await enforceD1RateLimit(await getDatabase(), `${requestClientKey(request)}:game`, 180, 60_000);
+    const socketSeat = Boolean(body.playerId && isInternalMatchSocketSeat(request,body.playerId));
+    await enforceD1RateLimit(await getDatabase(), socketSeat ? `game:socket:${body.playerId}` : `${requestClientKey(request)}:game`, 180, 60_000);
     if (!body.code) throw new ValidationError("Room code required.");
     const code = body.code.toUpperCase();
     const managed = await managedSeriesForCode(await getDatabase(), code);
@@ -381,8 +384,10 @@ export async function POST(request: Request) {
     if (!body.playerId || !record.state.players.some((player) => player.id === body.playerId)) {
       throw new AuthorizationError("Unknown player.");
     }
-    if (!await authenticateSeat(request, code, body.playerId)) throw new AuthorizationError("Invalid match seat capability.");
-    await touchPresence(code, body.playerId);
+    // A socket command is checked for current seat, controller and lobby ownership
+    // inside MatchRoom. The public Worker strips this marker from HTTP requests.
+    if (!socketSeat && !await authenticateSeat(request, code, body.playerId)) throw new AuthorizationError("Invalid match seat capability.");
+    if (!socketSeat) await touchPresence(code, body.playerId);
     await hydratePresence(record.state);
 
     const deadlineResult = await applyExpiredDeadline(record.state, record.previous, coordinated);
@@ -453,9 +458,13 @@ export async function POST(request: Request) {
     if (await settleCompletedRankedState(database, result.state)) {
       await persistRankedSettlementSnapshot(database, result.state);
     }
+    recordCommittedMatch(result.state);
     scheduleCompletedMatchArchive(database, result.state);
     if (!coordinated) await publishMatchState(result.state);
-    await recordObservationSafely(transitionObservation(before, result.state, envelope, result.events, durationMs, correlationId));
+    const observationTask = recordObservationSafely(transitionObservation(before, result.state, envelope, result.events, durationMs, correlationId));
+    const execution = getRequestExecutionContext();
+    if (execution) execution.waitUntil(observationTask);
+    else void observationTask;
     console.info(JSON.stringify({
       event: "match_action",
       correlationId,

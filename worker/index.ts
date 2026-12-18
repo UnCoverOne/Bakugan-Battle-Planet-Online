@@ -12,7 +12,9 @@ import { finalizeManagedSeries, managedSeriesMaintenanceCodes, reconcileManagedS
 import { resolveLobbyIdentities } from "../lib/lobby-identity-server";
 import { createLobbySessionService } from "../lib/lobby-session-server";
 import { nextMatchAlarmAt } from "../lib/deadlines";
-import { markInternalMatchRequest, stripInternalMatchHeaders } from "../lib/internal-request";
+import { markInternalMatchRequest, markInternalMatchSocketSeat, stripInternalMatchHeaders } from "../lib/internal-request";
+import { withMatchPublication } from "../lib/match-command-context";
+import { parseMatchCommandFrame } from "../lib/match-realtime-protocol";
 import { isCompletedSeriesResult } from "../lib/match-result-navigation";
 import {
   MATCH_CAPABILITY_HEADER,
@@ -182,6 +184,8 @@ function alarmSeed() {
 
 type MatchSocketAttachment = {
   playerId: string;
+  identity: {kind:"account"|"guest";id:string};
+  origin: string;
   capabilityVersion: number;
   controllerId: string;
   connectionId: string;
@@ -274,18 +278,10 @@ export class MatchRoom {
         waitUntil: (promise) => this.state.waitUntil(promise),
         passThroughOnException: () => undefined,
       };
-      const response = await runWithExecutionContext(
-        context,
-        () => handler.fetch(internalRequest, this.env, context),
-      );
-      const published=await this.state.storage.get<number>("publishedVersion");
-      const row = await this.env.DB.prepare("SELECT state_json FROM matches WHERE code = ? AND (? IS NULL OR json_extract(state_json,'$.version')<>?)")
-        .bind(code,published??null,published??null).first<{ state_json: string }>();
-      if (row?.state_json) {
-        const match=JSON.parse(row.state_json) as MatchState;
-        await this.publish(match);
-        await this.state.storage.put("publishedVersion",match.version);
-      }
+      let committed: MatchState | undefined;
+      const response = await withMatchPublication(match => { committed = match; }, () =>
+        runWithExecutionContext(context, () => handler.fetch(internalRequest, this.env, context)));
+      if (committed) await this.publish(committed);
       return response;
       });
     }
@@ -387,6 +383,8 @@ export class MatchRoom {
     const server = pair[1];
     server.serializeAttachment?.({
       playerId,
+      identity,
+      origin:new URL(request.url).origin,
       capabilityVersion: seat.capability_version,
       controllerId,
       connectionId: crypto.randomUUID(),
@@ -422,6 +420,56 @@ export class MatchRoom {
       webSocket: client,
       headers: { "sec-websocket-protocol": "bbp-match-v1" },
     } as ResponseInit & { webSocket: WebSocket });
+    });
+  }
+
+  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    if (typeof message !== "string") return;
+    const command = parseMatchCommandFrame(message);
+    if (!command) return;
+    await this.withSessionMutation(async () => {
+      const attachment = socket.deserializeAttachment?.() as MatchSocketAttachment | undefined;
+      if (!attachment || socket.readyState !== WebSocket.OPEN) return;
+      const stored = await this.state.storage.get<MatchState>("snapshot");
+      if (!stored || !stored.players.some(player => player.id === attachment.playerId)) return;
+      // A stale or rotated socket must not authorize further commands.
+      const seat = await loadMatchSeatCredential(this.env.DB,stored.code,attachment.playerId);
+      if (!seat || seat.capability_version !== attachment.capabilityVersion || seat.controller_id !== attachment.controllerId
+        || !attachment.identity || !await managedIdentityOwnsSeat(this.env.DB,stored.code,attachment.playerId,attachment.identity)) {
+        try{socket.close(SESSION_REPLACED_CLOSE_CODE,SESSION_REPLACED_REASON);}catch{}
+        return;
+      }
+      if (command.type === "sync") {
+        socket.send(JSON.stringify({type:"state",state:projectMatchForPlayer(stored,attachment.playerId)}));
+        return;
+      }
+      const started = performance.now();
+      const origin = attachment.origin;
+      const url = new URL("/api/game",origin).toString();
+      const headers = new Headers({"content-type":"application/json","origin":origin});
+      markInternalMatchRequest(headers,url);
+      markInternalMatchSocketSeat(headers,attachment.playerId);
+      const internal = new Request(url, {method:"POST",headers,body:JSON.stringify({
+        action:command.action,code:stored.code,playerId:attachment.playerId,commandId:command.requestId,
+        expectedVersion:command.expectedVersion,payload:command.payload,
+      })});
+      const context: ExecutionContext = {waitUntil:p=>this.state.waitUntil(p),passThroughOnException:()=>undefined};
+      let committed: MatchState | undefined;
+      try {
+        const response = await withMatchPublication(match=>{committed=match;},()=>
+          runWithExecutionContext(context,()=>handler.fetch(internal,this.env,context)));
+        if(committed)await this.publish(committed);
+        const result = await response.json().catch(()=>({error:"Unable to process match command."}));
+        if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({
+          type:"command.result",requestId:command.requestId,status:response.status,
+          durationMs:Math.round(performance.now()-started),...result,
+        }));
+      } catch(error) {
+        console.error("Match socket action failed",String(error));
+        if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({
+          type:"command.result",requestId:command.requestId,status:503,error:"Match action could not be completed. Retry.",
+        }));
+      }
     });
   }
 
