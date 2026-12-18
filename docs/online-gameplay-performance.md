@@ -2,7 +2,7 @@
 
 ## Transport and authority
 
-The existing MatchRoom Durable Object coordinates both seats. Connected match clients submit versioned commands over their existing authenticated `bbp-match-v1` socket. The object rechecks the currently claimed controller and its managed lobby membership before dispatching every command into the *same* authenticated command handler, rule reducer and D1 persistence used by HTTP.
+The existing MatchRoom Durable Object coordinates both seats. The server sends an explicit `capabilities` frame when the socket opens; until that frame arrives, the client uses HTTP immediately so a partially deployed or older Worker cannot add a five-second timeout to gameplay. Connected match clients submit versioned commands over their existing authenticated `bbp-match-v1` socket. The object rechecks the currently claimed controller and its managed lobby membership before dispatching every command into the *same* authenticated command handler, rule reducer and D1 persistence used by HTTP.
 
 An accepted write is persisted to D1 **before** its projection is broadcast. The handler hands the committed full state back to the coordinator using a request-scoped asynchronous context, avoiding the extra D1 state read after every action. HTTP remains the recovery transport. A stable, per-action `commandId` is reused for every retry so a lost acknowledgement cannot execute an action twice.
 

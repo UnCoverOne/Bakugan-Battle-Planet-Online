@@ -12,6 +12,7 @@ export type MatchCommandFrame = {
 
 export type MatchSyncFrame = { type: "sync" };
 export type MatchServerFrame =
+  | { type:"capabilities"; commands:boolean; patches:boolean }
   | { type: "state"; commandId?:string; state: MatchState; events?:readonly PublicGameEvent[] }
   | { type: "patch"; commandId?:string; baseVersion: number; version: number; patch: StatePatchOperation[]; events?:readonly PublicGameEvent[] }
   | { type: "command.result"; requestId: string; status: number; state?: MatchState; error?: string; events?: unknown[]; correlationId?: string };

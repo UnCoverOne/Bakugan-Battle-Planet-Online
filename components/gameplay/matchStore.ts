@@ -296,6 +296,7 @@ type SocketListeners = {
 let transport: WebSocket | null = null;
 let transportListeners: SocketListeners | null = null;
 let transportIdentity = "";
+let transportSupportsCommands = false;
 let transportGeneration = 0;
 let intentionalClose = false;
 let reconnectTimer = 0;
@@ -357,6 +358,7 @@ function stopTransport() {
   rejectPendingCommands("Match connection changed.");
   closeSocketIntentionally();
   transportIdentity = "";
+  transportSupportsCommands = false;
   reconnectAttempt = 0;
   pollFailureCount = 0;
 }
@@ -471,6 +473,7 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
       if (disconnected || generation !== transportGeneration || intentionalClose) return;
       disconnected = true;
       if (transport === socket) transport = null;
+      transportSupportsCommands = false;
       rejectPendingCommands("Match connection interrupted.");
       detachSocketListeners(socket);
       try { socket.close(); } catch {}
@@ -494,8 +497,9 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
         if (generation !== transportGeneration) return;
         try {
           const receivedAt=performance.now();
-          const message = JSON.parse(String(event.data)) as { type?: string; commandId?:string; state?: MatchState; events?:PublicGameEvent[]; requestId?:string; status?:number; error?:string; durationMs?:number; baseVersion?:number; version?:number; patch?:import("../../lib/engine/state-patch").StatePatchOperation[] };
+          const message = JSON.parse(String(event.data)) as { type?: string; commandId?:string; state?: MatchState; events?:PublicGameEvent[]; requestId?:string; status?:number; commands?:boolean; error?:string; durationMs?:number; baseVersion?:number; version?:number; patch?:import("../../lib/engine/state-patch").StatePatchOperation[] };
           let stateApplied=false;
+          if(message.type==="capabilities")transportSupportsCommands=message.commands===true;
           if(message.type==="command.result"&&message.requestId){
             const pending=pendingCommands.get(message.requestId);
             if(pending){pendingCommands.delete(message.requestId);window.clearTimeout(pending.timer);pending.resolve(message as CommandResult);}
@@ -573,7 +577,7 @@ export async function sendMatchCommand(action: string, payload: Record<string,un
   };
   // Oversized commands are sent directly through HTTP rather than waiting
   // for a socket frame that the bounded server protocol correctly rejects.
-  if(frame.length<=16_384&&transport?.readyState===WebSocket.OPEN&&transportIdentity===identity){
+  if(frame.length<=16_384&&transportSupportsCommands&&transport?.readyState===WebSocket.OPEN&&transportIdentity===identity){
     const socket=transport;
     try{
       const data=await new Promise<CommandResult>((resolve,reject)=>{

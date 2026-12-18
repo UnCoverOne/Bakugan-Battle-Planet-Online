@@ -77,6 +77,8 @@ test("socket actions preserve D1 receipts, authenticated seats, fallback and set
   const route=readFileSync("app/api/game/route.ts","utf8");
   const store=readFileSync("components/gameplay/matchStore.ts","utf8");
   assert.match(worker,/webSocketMessage\(socket: WebSocket/);
+  assert.match(worker,/type:"capabilities",commands:true/);
+  assert.match(store,/transportSupportsCommands/);
   assert.match(worker,/loadMatchSeatCredential\(this\.env\.DB/);
   assert.match(worker,/managedIdentityOwnsSeat\(this\.env\.DB/);
   assert.match(worker,/markInternalMatchSocketSeat\(headers,attachment\.playerId\)/);

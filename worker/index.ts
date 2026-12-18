@@ -416,6 +416,9 @@ export class MatchRoom {
       connectionId: crypto.randomUUID(),
     } satisfies MatchSocketAttachment);
     this.state.acceptWebSocket(server, [playerId]);
+    // Explicit capability negotiation allows new clients to use HTTP
+    // immediately when they connect to an older Worker during a rollout.
+    server.send(JSON.stringify({type:"capabilities",commands:true,patches:true}));
     await this.env.DB.prepare(
       "INSERT INTO match_presence (code, player_id, last_seen, connected) VALUES (?, ?, ?, 1) ON CONFLICT(code, player_id) DO UPDATE SET last_seen = excluded.last_seen, connected = 1",
     ).bind(code, playerId, Date.now()).run();
