@@ -17,7 +17,6 @@ export function useInvitationInbox(accountId?:string) {
     pending.current=null;
     queued.current=false;
     setState(undefined);
-    return ()=>{generation.current++;};
   },[accountId]);
   const refreshInvitations=useCallback(()=>{
     if(!accountId)return Promise.resolve();

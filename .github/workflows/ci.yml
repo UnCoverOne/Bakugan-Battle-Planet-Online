@@ -43,6 +43,9 @@ jobs:
       - name: TypeScript diagnostics
         if: always()
         run: npx tsc --noEmit --pretty false
+      - name: Social invitation regression tests
+        if: always()
+        run: npm run test:social
       - name: Testing environment foundation
         if: always()
         run: npm run test:testing
