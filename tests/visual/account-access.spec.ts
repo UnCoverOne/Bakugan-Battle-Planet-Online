@@ -68,7 +68,11 @@ test("email recovery prevents duplicate sends, verifies a six-digit code and ret
   await expect(reset.getByLabel("Six-digit email code")).toBeVisible();
   expect(requests).toBe(1);
   await expect(reset.getByText(/six-digit code has been emailed/i)).toBeVisible();
-  await reset.getByLabel("Six-digit email code").fill("12abc3456");
+  // Keep the malformed input within the native six-character maximum;
+  // the browser must not truncate valid digits before React can sanitize it.
+  await reset.getByLabel("Six-digit email code").fill("12a345");
+  await expect(reset.getByLabel("Six-digit email code")).toHaveValue("12345");
+  await reset.getByLabel("Six-digit email code").fill("123456");
   await expect(reset.getByLabel("Six-digit email code")).toHaveValue("123456");
   await reset.getByLabel("New password",{exact:true}).fill("new-password-123");
   await reset.getByLabel("Confirm new password",{exact:true}).fill("new-password-123");
