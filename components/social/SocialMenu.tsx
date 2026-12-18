@@ -4,7 +4,7 @@ import {useEffect,useRef,useState,type ReactNode} from "react";
 import {LucideIcon,type LucideIconName} from "../design-system/LucideIcon";
 import {useAppFields} from "../application/AppProvider";
 import {AccountRequired} from "../application/AccountRequired";
-import {sortSocialAccounts,type SocialAccountSummary,type LobbyInviteSummary} from "../../lib/social";
+import {sortSocialAccounts,type SocialAccountSummary} from "../../lib/social";
 import {useSocial,type SocialTab} from "./SocialProvider";
 import {Conversation} from "./Conversation";
 import styles from "./SocialProvider.module.css";
@@ -72,23 +72,30 @@ function Inbox(){
  </div>;
 }
 function Requests(){
- const {snapshot,invitations,invitationError,refreshInvitations,perform,openConversation}=useSocial();
+ const {snapshot,invitations,outgoingInvitations,invitationError,refreshInvitations,perform,openConversation}=useSocial();
  const [busy,setBusy]=useState(""),[error,setError]=useState("");
- const act=async(action:string,account?:SocialAccountSummary,invite?:LobbyInviteSummary)=>{
+ const act=async(action:string,account?:SocialAccountSummary,invite?:{id:string})=>{
   if(busy)return;setBusy(account?.userId??invite?.id??action);setError("");
   try{await perform(action,account,invite?.id);}catch(cause){setError(cause instanceof Error?cause.message:"Request failed.");}
   finally{setBusy("");}
  };
  return <div className={styles.list}>
   {error&&<p className={styles.error} role="alert">{error}</p>}
-  <section><h3 className={styles.groupLabel}>Lobby invitations <small>{invitations.length}</small></h3>
+  <section><h3 className={styles.groupLabel}>Incoming lobby invitations <small>{invitations.length}</small></h3>
    {invitationError&&<div role="status">{invitationError} <button type="button" className="bb-button" onClick={()=>void refreshInvitations()}>Retry</button></div>}
    {invitations.map(invite=><article key={invite.id} className={styles.request}>
-    <div className={styles.requestIdentity}><SocialAvatar account={invite.inviter}/><button type="button" className={styles.identity} onClick={()=>openConversation(invite.inviter)}><strong>{invite.inviter.displayName}</strong><small>{invite.rulesFormat} · {invite.format==="bo3"?"Best of 3":"Best of 1"}</small></button></div>
+    <div className={styles.requestIdentity}><SocialAvatar account={invite.inviter}/><button type="button" className={styles.identity} onClick={()=>openConversation(invite.inviter)}><strong>{invite.inviter.displayName}</strong><small>{invite.mode} · {invite.meta} · {invite.rulesFormat} · {invite.format==="bo3"?"Best of 3":"Best of 1"}</small></button></div>
     {invite.availability!=="open" ? <span>{{full:"Lobby full",closed:"Lobby closed",started:"Match started"}[invite.availability]}</span> :
     <div className={styles.requestActions}><button type="button" disabled={Boolean(busy)} className="bb-button bb-button--primary" onClick={()=>void act("accept-invite",undefined,invite)}>Join lobby</button><ActionButton disabled={Boolean(busy)} onClick={()=>void act("decline-invite",undefined,invite)}>Decline</ActionButton></div>}
    </article>)}
-   {!invitationError&&!invitations.length&&<p className={styles.empty}>No lobby invitations.</p>}
+   {!invitationError&&!invitations.length&&<p className={styles.empty}>No incoming lobby invitations.</p>}
+  </section>
+  <section><h3 className={styles.groupLabel}>Outgoing lobby invitations <small>{outgoingInvitations.length}</small></h3>
+   {outgoingInvitations.map(invite=><article key={invite.id} className={styles.request}>
+    <div className={styles.requestIdentity}><SocialAvatar account={invite.recipient}/><button type="button" className={styles.identity} onClick={()=>openConversation(invite.recipient)}><strong>{invite.recipient.displayName}</strong><small>{invite.mode} · {invite.meta} · {invite.availability==="open"?"Awaiting response":invite.availability==="full"?"Lobby full":"Lobby unavailable"}</small></button></div>
+    <div className={styles.requestActions}><ActionButton disabled={Boolean(busy)} onClick={()=>void act("cancel-invite",undefined,invite)}>Cancel invitation</ActionButton></div>
+   </article>)}
+   {!invitationError&&!outgoingInvitations.length&&<p className={styles.empty}>No outgoing lobby invitations.</p>}
   </section>
   <section><h3 className={styles.groupLabel}>Incoming friend requests <small>{snapshot.incomingRequests.length}</small></h3>
    {snapshot.incomingRequests.map(account=><article key={account.userId} className={styles.request}><div className={styles.requestIdentity}><SocialAvatar account={account}/><button type="button" className={styles.identity} onClick={()=>openConversation(account)}><strong>{account.displayName}</strong><Presence account={account}/></button></div><div className={styles.requestActions}><ActionButton disabled={Boolean(busy)} onClick={()=>void act("accept-friend",account)}>Accept</ActionButton><ActionButton disabled={Boolean(busy)} onClick={()=>void act("decline-friend",account)}>Decline</ActionButton></div></article>)}

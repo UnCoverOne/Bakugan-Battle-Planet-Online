@@ -9,6 +9,7 @@ import {
   canonicalSocialPair,
   sortSocialAccounts,
   type LobbyInviteSummary,
+  type OutgoingLobbyInviteSummary,
   type SocialAccountSummary,
   type SocialRelationship,
   type SocialSnapshot,
@@ -210,6 +211,8 @@ export async function createLobbyInvitation(db: AccountDatabase, inviterId: stri
   if (preferences && !preferences.allow_lobby_invites) throw new AuthorizationError("That Brawler is not accepting lobby invitations.");
   const now = Date.now();
   await expireInvitations(db, now);
+  const membership = await db.prepare("SELECT id FROM lobby_memberships WHERE identity_key=? AND left_at IS NULL AND expires_at>? LIMIT 1").bind("account:"+recipientId,now).first();
+  if(membership)throw new ConflictError("That Brawler is already in a lobby.");
   const invite: InviteRow = {
     id: crypto.randomUUID(),
     lobby_code: lobby.code,
@@ -227,7 +230,7 @@ export async function createLobbyInvitation(db: AccountDatabase, inviterId: stri
   const saved=await db.prepare("SELECT id,lobby_code,inviter_user_id,recipient_user_id,status,created_at,expires_at FROM lobby_invitations WHERE managed_lobby_id=? AND inviter_membership_id=? AND recipient_user_id=? AND status='pending'")
     .bind(lobby.id,lobby.hostMemberId,recipientId).first<InviteRow>();
   if(!saved)throw new ConflictError("Lobby invitation was not created. Refresh and retry.");
-  return saved;
+  return {...saved,created: saved.id===invite.id};
 
 }
 
@@ -237,6 +240,18 @@ async function requirePendingInvite(db: AccountDatabase, inviteId: string, recip
     .bind(inviteId, recipientId).first<InviteRow>();
   if (!invite) throw new ConflictError("That lobby invitation is no longer available.");
   return invite;
+}
+
+export async function invitationSender(db: AccountDatabase, recipientId: string, inviteId: string) {
+  const invite = await db.prepare("SELECT inviter_user_id FROM lobby_invitations WHERE id=? AND recipient_user_id=?").bind(inviteId,recipientId).first<{inviter_user_id:string}>();
+  return invite?.inviter_user_id ?? null;
+}
+
+export async function cancelLobbyInvitation(db: AccountDatabase, inviterId: string, inviteId: string) {
+  const now=Date.now();
+  const row=await db.prepare("UPDATE lobby_invitations SET status='cancelled',responded_at=? WHERE id=? AND inviter_user_id=? AND status='pending' AND expires_at>? RETURNING recipient_user_id").bind(now,inviteId,inviterId,now).first<{recipient_user_id:string}>();
+  if(!row)throw new ConflictError("This invitation is no longer pending.");
+  return row.recipient_user_id;
 }
 
 export async function acceptLobbyInvitation(db: AccountDatabase, recipientId: string, inviteId: string, guestId?:string) {
@@ -257,7 +272,7 @@ export async function declineLobbyInvitation(db: AccountDatabase, recipientId: s
 export async function lobbyInvitationInbox(db: AccountDatabase, viewerId: string, now = Date.now()): Promise<LobbyInviteSummary[]> {
   const rows = await db.prepare(`SELECT i.id, i.inviter_user_id, i.lobby_code, i.created_at,
       CASE WHEN i.status='cancelled' THEN MIN(i.expires_at,i.responded_at+30000) ELSE i.expires_at END AS expires_at,
-      l.configuration_json,
+      l.configuration_json,l.mode,
       CASE WHEN l.current_series_id IS NOT NULL THEN 'started'
            WHEN i.status='cancelled' OR l.closed_at IS NOT NULL OR h.left_at IS NOT NULL
              OR h.expires_at<=? THEN 'closed'
@@ -269,9 +284,9 @@ export async function lobbyInvitationInbox(db: AccountDatabase, viewerId: string
     WHERE i.recipient_user_id=? AND i.expires_at>?
       AND (i.status='pending' OR (i.status='cancelled' AND i.responded_at>?))
       AND NOT EXISTS (SELECT 1 FROM social_hidden_accounts WHERE user_id IN (i.inviter_user_id,i.recipient_user_id))
-    ORDER BY i.created_at DESC, i.id`)
+    ORDER BY i.created_at DESC, i.id LIMIT 100`)
     .bind(now, now, viewerId, now, now - 30_000)
-    .all<InviteRow & { configuration_json: string; availability: LobbyInviteSummary["availability"] }>();
+    .all<InviteRow & { configuration_json: string; mode: "casual" | "ranked"; availability: LobbyInviteSummary["availability"] }>();
   const invites = rows.results ?? [];
   const accounts = await loadSocialAccounts(db, invites.map(row => row.inviter_user_id));
   const byId = new Map(accounts.map(account => [account.userId, account]));
@@ -279,8 +294,33 @@ export async function lobbyInvitationInbox(db: AccountDatabase, viewerId: string
     const inviter = byId.get(row.inviter_user_id);
     if (!inviter) return [];
     const config = JSON.parse(row.configuration_json) as import("./lobby-session").LobbyConfiguration;
-    return [{ id: row.id, lobbyCode: row.lobby_code, inviter, availability: row.availability,
+    return [{ id: row.id, lobbyCode: row.lobby_code, inviter, mode: row.mode, meta: config.meta, availability: row.availability,
       format: config.structure, rulesFormat: config.format, createdAt: row.created_at, expiresAt: row.expires_at }];
+  });
+}
+
+/** Outgoing invitations are scoped to this host, not to an easily reused lobby code. */
+export async function outgoingLobbyInvitations(db: AccountDatabase, viewerId: string, now=Date.now()):Promise<OutgoingLobbyInviteSummary[]> {
+  const rows=await db.prepare(`SELECT i.id,i.lobby_code,i.recipient_user_id,i.created_at,i.expires_at,l.configuration_json,l.mode,
+    CASE WHEN l.current_series_id IS NOT NULL THEN 'started'
+         WHEN l.closed_at IS NOT NULL OR h.left_at IS NOT NULL OR h.expires_at<=? THEN 'closed'
+         WHEN EXISTS(SELECT 1 FROM lobby_memberships m WHERE m.lobby_id=l.id AND m.id<>h.id AND m.left_at IS NULL AND m.expires_at>?) THEN 'full'
+         ELSE 'open' END AS availability
+    FROM lobby_invitations i JOIN lobby_sessions l ON l.id=i.managed_lobby_id
+    JOIN lobby_memberships h ON h.id=i.inviter_membership_id AND h.lobby_id=l.id
+    WHERE i.inviter_user_id=? AND i.status='pending' AND i.expires_at>?
+      AND NOT EXISTS(SELECT 1 FROM social_hidden_accounts WHERE user_id IN (i.inviter_user_id,i.recipient_user_id))
+    ORDER BY i.created_at DESC,i.id LIMIT 100`).bind(now,now,viewerId,now)
+    .all<InviteRow & {configuration_json:string;mode:"casual"|"ranked";availability:OutgoingLobbyInviteSummary["availability"]}>();
+  const accounts=await loadSocialAccounts(db,(rows.results??[]).map(row=>row.recipient_user_id));
+  const byId=new Map(accounts.map(account=>[account.userId,account]));
+  return (rows.results??[]).flatMap(row=>{
+    const recipient=byId.get(row.recipient_user_id);
+    if(!recipient)return [];
+    const config=JSON.parse(row.configuration_json) as import("./lobby-session").LobbyConfiguration;
+    return [{id:row.id,lobbyCode:row.lobby_code,recipient,mode:row.mode,meta:config.meta,
+      availability:row.availability,format:config.structure,rulesFormat:config.format,
+      createdAt:row.created_at,expiresAt:row.expires_at}];
   });
 }
 

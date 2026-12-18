@@ -6,6 +6,9 @@ import { AuthenticationError, ValidationError, serverErrorResponse } from "../..
 import {
   acceptFriend,
   acceptLobbyInvitation,
+  cancelLobbyInvitation,
+  invitationSender,
+  outgoingLobbyInvitations,
   buildSocialSnapshot,
   lobbyInvitationInbox,
   cancelFriend,
@@ -77,7 +80,8 @@ export async function GET(request: Request) {
     const db = await getDatabase();
     await enforceD1RateLimit(db, `social:get:${user.id}:${requestClientKey(request)}`, 120, 60_000);
     if (action === "invitations") {
-      return json({ invitations: await lobbyInvitationInbox(db, user.id), accountId: user.id, correlationId });
+      const [invitations,outgoing]=await Promise.all([lobbyInvitationInbox(db,user.id),outgoingLobbyInvitations(db,user.id)]);
+      return json({ invitations,outgoing,serverTime:Date.now(),accountId:user.id,correlationId });
     }
     if (action === "snapshot") {
       const revision=Number((await db.prepare("SELECT revision FROM public_directory_revision WHERE id=1").first<{revision:number}>())?.revision??0);
@@ -151,15 +155,22 @@ export async function POST(request: Request) {
         text(targetId, "Brawler", 100),
         text(body.lobbyCode, "Lobby code", 6).toUpperCase(),
       );
-      await notifySafely([targetId], { type: "lobby.invited", actorId: user.id, inviteId: invite.id }, correlationId);
-      return json({ inviteId: invite.id, expiresAt: invite.expires_at, correlationId }, 201);
+      if(invite.created)await notifySafely([targetId], { type: "lobby.invited", actorId: user.id, inviteId: invite.id }, correlationId);
+      return json({ inviteId: invite.id, expiresAt: invite.expires_at, alreadyPending: !invite.created, correlationId }, invite.created?201:200);
     }
     if (action === "accept-invite") {
       const inviteId = text(body.inviteId, "Invitation", 100);
       const guest=await resolveGuestIdentity(db,request);
       const lobby = await acceptLobbyInvitation(db, user.id, inviteId,guest?.id);
-      await notifySafely([user.id], { type: "lobby.invite-responded", actorId: user.id, inviteId }, correlationId);
+      const sender=await invitationSender(db,user.id,inviteId);
+      await notifySafely(sender?[user.id,sender]:[user.id], { type: "lobby.invite-responded", actorId: user.id, inviteId }, correlationId);
       return json({ lobby, correlationId });
+    }
+    if (action === "cancel-invite") {
+      const inviteId=text(body.inviteId,"Invitation",100);
+      const recipient=await cancelLobbyInvitation(db,user.id,inviteId);
+      await notifySafely([recipient,user.id],{type:"lobby.invite-responded",actorId:user.id,inviteId},correlationId);
+      return json({ok:true,correlationId});
     }
     if (action === "decline-invite") {
       const inviteId = text(body.inviteId, "Invitation", 100);

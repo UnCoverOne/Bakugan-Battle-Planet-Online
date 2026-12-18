@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { useLobbySession } from "../application/LobbySessionProvider";
-import { SOCIAL_AWAY_MS, SOCIAL_ACTIVITY_REPORT_MS, type SocialAccountSummary, type SocialSnapshot } from "../../lib/social";
+import { SOCIAL_AWAY_MS, SOCIAL_ACTIVITY_REPORT_MS, SOCIAL_INVITE_POLL_MS, type SocialAccountSummary, type SocialSnapshot } from "../../lib/social";
 import { readJsonResponse } from "../../lib/json-response";
 import { useAppFields } from "../application/AppProvider";
 import { EMPTY_INBOX, type MessageInbox } from "../../lib/social-messages";
@@ -67,7 +67,17 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const userId=authUser?.id;
   const router = useRouter();
   const [snapshot, setSnapshot] = useState<SocialSnapshot>(EMPTY_SNAPSHOT);
-  const { invitations, invitationError, refreshInvitations } = useInvitationInbox(userId);
+  const { invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations } = useInvitationInbox(userId);
+  const knownInvitations=useRef<{userId?:string;initialized:boolean;ids:Set<string>}>({initialized:false,ids:new Set()});
+  useEffect(()=>{
+    const known=knownInvitations.current;
+    if(known.userId!==userId){knownInvitations.current={userId,initialized:false,ids:new Set()};}
+    if(!invitationsLoaded||!userId)return;
+    const next=knownInvitations.current;
+    if(next.initialized&&invitations.some(item=>item.availability==="open"&&!next.ids.has(item.id)))notify("New lobby invitation received.");
+    for(const item of invitations)next.ids.add(item.id);
+    next.initialized=true;
+  },[userId,invitations,invitationsLoaded,notify]);
   const lobbySession=useLobbySession();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -164,6 +174,11 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     window.addEventListener("online",refreshVisible);
     return () => { window.clearInterval(interval); document.removeEventListener("visibilitychange", refreshVisible); window.removeEventListener("online",refreshVisible); };
   }, [userId, open, refresh, refreshInbox, refreshInvitations]);
+  useEffect(()=>{
+    if(!userId)return;
+    const timer=window.setInterval(()=>{if(document.visibilityState==="visible"&&navigator.onLine)void refreshInvitations();},SOCIAL_INVITE_POLL_MS);
+    return ()=>window.clearInterval(timer);
+  },[userId,refreshInvitations]);
 
   useEffect(() => {
     if (!userId) return;
@@ -199,7 +214,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       if(retry){window.clearTimeout(retry);retry=undefined;}
       const protocol = location.protocol === "https:" ? "wss:" : "ws:";
       socket = new WebSocket(`${protocol}//${location.host}/api/social/socket`, "bbp-social-v1");
-      socket.addEventListener("open", () => { attempts = 0; reportActivity(true); });
+      socket.addEventListener("open", () => { attempts = 0; reportActivity(true); void refreshInvitations(); });
       socket.addEventListener("message", (event) => {
         if (disposed) return;
         let message: { type?: string; actorId?: string } = {};
@@ -210,7 +225,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
           return;
         }
         if (message.type === "lobby.invited" || message.type === "lobby.invite-responded") {
-          if (message.type === "lobby.invited") notify("New lobby invitation received.");
+          // A notification appears only after the authoritative inbox confirms a new invite.
           void refreshInvitations();
           return;
         }
@@ -273,8 +288,9 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     const result = await readJsonResponse(response, "Social action returned an invalid response.") as {
       error?: string;
       lobby?: { code: string; format: "bo1" | "bo3"; joined?: boolean };
+      alreadyPending?:boolean;
     };
-    if (inviteId) void refreshInvitations();
+    if (inviteId || action==="invite") void refreshInvitations();
     if (!response.ok) { void refresh(); throw new Error(result.error ?? "Social action failed."); }
     if (action === "accept-invite" && result.lobby) {
       setOpen(false);
@@ -289,7 +305,8 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       "decline-friend": "Friend request declined.",
       "cancel-friend": "Friend request cancelled.",
       "remove-friend": "Friend removed.",
-      invite: "Lobby invitation sent.",
+      invite: result.alreadyPending?"Invitation already pending.":"Lobby invitation sent.",
+      "cancel-invite":"Lobby invitation cancelled.",
       "decline-invite": "Lobby invitation declined.",
     };
     if (success[action]) notify(success[action]);
@@ -297,7 +314,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   }, [userId, notify, refresh, refreshInvitations, requestAccountAccess, router, snapshot.activeLobby?.code, lobbySession]);
 
   const openConversation=useCallback((account:SocialAccountSummary)=>{setPeer(account);setTab("Messages");setOpen(true);},[]);
-  const value = useMemo(() => ({ invitations, invitationError, refreshInvitations, snapshot, inbox, inboxRevision, messageError, socialError, tab, setTab, peer, setPeer, openConversation, refreshInbox, open, setOpen, loading, refresh, perform }), [invitations, invitationError, refreshInvitations, snapshot, inbox, inboxRevision, messageError, socialError, tab, peer, openConversation, refreshInbox, open, loading, refresh, perform]);
+  const value = useMemo(() => ({ invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, snapshot, inbox, inboxRevision, messageError, socialError, tab, setTab, peer, setPeer, openConversation, refreshInbox, open, setOpen, loading, refresh, perform }), [invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, snapshot, inbox, inboxRevision, messageError, socialError, tab, peer, openConversation, refreshInbox, open, loading, refresh, perform]);
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
 }
 

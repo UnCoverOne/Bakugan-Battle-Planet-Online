@@ -1,57 +1,50 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { LobbyInviteSummary } from "../../lib/social";
+import type { LobbyInviteSummary, OutgoingLobbyInviteSummary } from "../../lib/social";
 
-type Inbox = {
-  accountId: string;
-  items: LobbyInviteSummary[];
-  error: string;
-};
+type Inbox = {accountId:string;incoming:LobbyInviteSummary[];outgoing:OutgoingLobbyInviteSummary[];error:string};
+const emptyIncoming: LobbyInviteSummary[]=[];
+const emptyOutgoing: OutgoingLobbyInviteSummary[]=[];
 
-const empty: LobbyInviteSummary[] = [];
-
-export function useInvitationInbox(accountId?: string) {
-  const [state, setState] = useState<Inbox>();
-  const request = useRef<AbortController | null>(null);
-  const current = accountId && state?.accountId === accountId ? state : undefined;
-  const items = current?.items ?? empty;
-
-  useEffect(() => {
+/** The server owns expiry; the socket merely prompts a fetch. Polling recovers missed events. */
+export function useInvitationInbox(accountId?:string) {
+  const [state,setState]=useState<Inbox>();
+  const pending=useRef<Promise<void>|null>(null);
+  const queued=useRef(false);
+  const generation=useRef(0);
+  const current=accountId&&state?.accountId===accountId?state:undefined;
+  useEffect(()=>{
+    generation.current++;
+    pending.current=null;
+    queued.current=false;
     setState(undefined);
-    return () => { request.current?.abort(); };
-  }, [accountId]);
-
-  const refreshInvitations = useCallback(async () => {
-    if (!accountId) return;
-    request.current?.abort();
-    const controller = new AbortController();
-    request.current = controller;
-    try {
-      const response = await fetch("/api/social?action=invitations", {
-        cache: "no-store",
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
-      });
-      if (!response.ok) throw new Error();
-      const data = await response.json() as { accountId: string; invitations: LobbyInviteSummary[] };
-      if (controller.signal.aborted) return;
-      if (data.accountId !== accountId || !Array.isArray(data.invitations)) throw new Error();
-      const valid = data.invitations.filter(item => item.expiresAt > Date.now());
-      setState({ accountId, items: valid, error: "" });
-    } catch {
-      if (!controller.signal.aborted) setState(previous => ({
-        accountId, items: previous?.accountId === accountId ? previous.items : empty,
-        error: "Could not refresh invitations.",
-      }));
-    }
-  }, [accountId]);
-
-  useEffect(() => {
-    if (!items.length) return;
-    const next = Math.min(...items.map(item => item.expiresAt));
-    const timer = window.setTimeout(() => {
-      setState(previous => previous && { ...previous, items: previous.items.filter(item => item.expiresAt > Date.now()) });
-    }, Math.max(0, next - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [items]);
-
-  return { invitations: items, invitationError: current?.error ?? "", refreshInvitations };
+    return ()=>{generation.current++;};
+  },[accountId]);
+  const refreshInvitations=useCallback(()=>{
+    if(!accountId)return Promise.resolve();
+    if(pending.current){queued.current=true;return pending.current;}
+    const token=generation.current;
+    const run=async()=>{
+      do {
+        queued.current=false;
+        try {
+          const response=await fetch("/api/social?action=invitations",{cache:"no-store",signal:AbortSignal.timeout(8000)});
+          if(!response.ok)throw new Error("Invitation service unavailable.");
+          const data=await response.json() as {accountId:string;invitations:LobbyInviteSummary[];outgoing:OutgoingLobbyInviteSummary[]};
+          if(token!==generation.current)return;
+          if(data.accountId!==accountId||!Array.isArray(data.invitations)||!Array.isArray(data.outgoing))throw new Error("Invalid invitation response.");
+          setState({accountId,incoming:data.invitations,outgoing:data.outgoing,error:""});
+        }catch(error){
+          if(token!==generation.current)return;
+          setState(previous=>({accountId,incoming:previous?.accountId===accountId?previous.incoming:emptyIncoming,
+            outgoing:previous?.accountId===accountId?previous.outgoing:emptyOutgoing,
+            error:error instanceof Error?error.message:"Could not refresh invitations."}));
+        }
+      }while(token===generation.current&&queued.current);
+    };
+    const promise=run().finally(()=>{if(pending.current===promise)pending.current=null;});
+    pending.current=promise;
+    return promise;
+  },[accountId]);
+  return {invitations:current?.incoming??emptyIncoming,outgoingInvitations:current?.outgoing??emptyOutgoing,
+    invitationError:current?.error??"",invitationsLoaded:Boolean(current),refreshInvitations};
 }

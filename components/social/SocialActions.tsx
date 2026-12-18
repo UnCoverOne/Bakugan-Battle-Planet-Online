@@ -26,13 +26,14 @@ export function allAccounts(snapshot:ReturnType<typeof useSocial>["snapshot"]){
  return result;
 }
 export function SocialOptions({account,includeMessage=false}:{account:SocialAccountSummary;includeMessage?:boolean}){
- const {snapshot,inbox,perform,refreshInbox,openConversation}=useSocial();
+ const {snapshot,inbox,outgoingInvitations,perform,refreshInbox,openConversation}=useSocial();
  const {notify}=useAppFields(["notify"]);
  const current=allAccounts(snapshot).get(account.userId)??account;
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[report,setReport]=useState(false),[reason,setReason]=useState(""),[error,setError]=useState("");
  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
  const [position,setPosition]=useState({top:0,right:0});
  const blocked=inbox.blockedIds.includes(account.userId);
+ const pendingInvite=outgoingInvitations.find(invite=>invite.recipient.userId===current.userId&&invite.availability==="open");
  const close=()=>{setOpen(false);setReport(false);setError("");};
  useEffect(()=>{
   if(!open)return;
@@ -48,6 +49,13 @@ export function SocialOptions({account,includeMessage=false}:{account:SocialAcco
   const rect=trigger.current?.getBoundingClientRect(),height=panel.current?.getBoundingClientRect().height??0;
   if(rect)setPosition({top:Math.max(8,Math.min(rect.bottom+4,window.innerHeight-height-8)),right:Math.max(8,window.innerWidth-rect.right)});
  },[open,report,error]);
+ const cancelInvitation=async()=>{
+  if(busy||!pendingInvite)return;
+  setBusy(true);setError("");
+  try{await perform("cancel-invite",undefined,pendingInvite.id);close();trigger.current?.focus();}
+  catch(cause){setError(cause instanceof Error?cause.message:"Could not cancel invitation.");}
+  finally{setBusy(false);}
+ };
  const run=async(action:string)=>{
   if(busy)return;setBusy(true);setError("");
   try{
@@ -78,7 +86,7 @@ export function SocialOptions({account,includeMessage=false}:{account:SocialAcco
     {current.relationship==="incoming"&&<><button type="button" disabled={busy} onClick={()=>void run("accept-friend")}>Accept friend request</button><button type="button" disabled={busy} onClick={()=>void run("decline-friend")}>Decline friend request</button></>}
     {current.relationship==="outgoing"&&<button type="button" disabled={busy} onClick={()=>void run("cancel-friend")}>Cancel friend request</button>}
     {current.relationship==="friend"&&<button type="button" disabled={busy} onClick={()=>void run("remove-friend")}>Remove friend</button>}
-    <button type="button" disabled={busy||!snapshot.activeLobby} title={snapshot.activeLobby?"Invite to your lobby":"Host a lobby with an open slot first."} onClick={()=>void run("invite")}>Invite to lobby</button>
+    <button type="button" disabled={busy||(!snapshot.activeLobby&&!pendingInvite)} title={pendingInvite?"Cancel pending invitation":snapshot.activeLobby?"Invite to your lobby":"Host a lobby with an open slot first."} onClick={()=>void (pendingInvite?cancelInvitation():run("invite"))}>{pendingInvite?"Cancel invitation":"Invite to lobby"</button>
     <button type="button" disabled={busy} onClick={()=>void run(blocked?"unblock":"block")}>{blocked?"Unblock messages":"Block messages"}</button>
     <button type="button" disabled={busy} onClick={()=>setReport(true)}>Report Brawler</button>
    </>}

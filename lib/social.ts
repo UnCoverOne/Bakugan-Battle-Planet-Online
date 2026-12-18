@@ -1,5 +1,6 @@
 export const SOCIAL_SHARD_COUNT = 8;
 export const SOCIAL_INVITE_TTL_MS = 5 * 60 * 1000;
+export const SOCIAL_INVITE_POLL_MS = 15_000;
 
 export const SOCIAL_AWAY_MS = 5 * 60_000;
 export const SOCIAL_ACTIVITY_REPORT_MS = 15_000;
@@ -55,12 +56,16 @@ export type LobbyInviteSummary = {
   id: string;
   lobbyCode: string;
   inviter: SocialAccountSummary;
+  mode: "casual" | "ranked";
+  meta: string;
   availability: "open" | "full" | "started" | "closed";
   format: "bo1" | "bo3";
   rulesFormat: "standard" | "singleton" | "competitive";
   createdAt: number;
   expiresAt: number;
 };
+
+export type OutgoingLobbyInviteSummary = Omit<LobbyInviteSummary, "inviter"> & { recipient: SocialAccountSummary };
 
 export type ActiveSocialLobby = {
   code: string;
