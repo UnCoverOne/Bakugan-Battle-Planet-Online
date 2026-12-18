@@ -26,7 +26,7 @@ test("only the inviting host can cancel an active invitation, and cancellation i
     const now=Date.now();
     const insert=sqlite.prepare("INSERT INTO lobby_invitations(id,lobby_code,inviter_user_id,recipient_user_id,status,created_at,expires_at) VALUES (?,?,?,?,'pending',?,?)");
     insert.run("one","ABCDEF","alice","bob",now,now+60000);
-    insert.run("expired","ABCDEF","alice","bob",now-60000,now-1);
+    insert.run("expired","UVWXYZ","alice","bob",now-60000,now-1);
     const db=database(sqlite);
     assert.equal(await invitationSender(db,"bob","one"),"alice");
     assert.equal(await invitationSender(db,"other","one"),null);
