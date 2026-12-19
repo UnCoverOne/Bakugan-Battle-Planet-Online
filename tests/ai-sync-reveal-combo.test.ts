@@ -98,3 +98,29 @@ test("AI does not invent a free play from an ordinary expensive Sync reveal", ()
   const command = chooseOpponentAiCommand(match, "training-bot");
   assert.equal(command?.type, "PASS_PRIORITY");
 });
+
+test("AI retains a revealed free power Action when the committed batch already wins", () => {
+  let match = roundThree(2500, 2100);
+  // Commit the Sync source directly to isolate its resolution decisions.
+  match = playCardWithAutoEnergy(match, "training-bot", "falling-strike", {});
+  let declined = false;
+  for (let step = 0; step < 30 && (match.batch.length || match.pendingChoice); step += 1) {
+    if (!match.pendingChoice) {
+      match = passPriority(match, match.priority);
+      continue;
+    }
+    const next = chooseOpponentAiCommand(match, "training-bot");
+    assert.equal(next?.type, "SUBMIT_CARD_CHOICE");
+    if (next?.type !== "SUBMIT_CARD_CHOICE") throw new Error("Missing AI choice");
+    if (match.pendingChoice.schema.fields.some((field) => field.id === "confirmed")
+      && match.players[0].hand.some((entry) => entry.id === match.pendingChoice?.cardId && entry.catalogId === "ff-45")) {
+      assert.equal(next.choices.confirmed, false);
+      declined = true;
+    }
+    match = submitCardChoice(match, "training-bot", next.choices);
+  }
+  assert.equal(declined, true);
+  assert.equal(match.pendingChoice, undefined);
+  assert.equal(match.batch.length, 0);
+  assert.equal(match.players[0].hand.filter((entry) => entry.catalogId === "ff-45").length, 2);
+});
