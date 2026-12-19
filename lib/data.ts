@@ -72,19 +72,24 @@ const baseCores = seeds.map(([number, type, bonus, damageBonus, extra = {}]) => 
   name: coreName(type, bonus, damageBonus, extra),
   art: `/assets/cores/full/${number}.webp`,
 }));
-/** Existing AA art for #1–17 and supplied scans for #73, #75, #76, #78 and #79.
- * The six outstanding #69–79 fronts use their own AA placeholder assets until
- * replacement artwork is supplied; never substitute unrelated BB gameplay art.
- */
-const pendingArmoredAllianceFronts = new Set([69, 70, 71, 72, 74, 77]);
-const armoredAllianceArt = (number: number) => {
-  const stem = `/assets/cores/armored-alliance/aa-${String(number).padStart(2, "0")}`;
-  return `${stem}${pendingArmoredAllianceFronts.has(number) ? "-placeholder" : ""}.png`;
+/** Available AA WebP fronts, grouped by the catalogue's core type. */
+const armoredAllianceFronts: Record<CoreType, number[]> = {
+  "Fist": [1, 2, 3, 4, 5, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32],
+  "Flaming Fist": [6, 7, 33, 35, 36, 38, 73],
+  "Shield": [8, 9, 10, 11, 12, 41, 43, 47, 48, 75],
+  "Magic Shield": [13, 14, 54, 55, 56, 57, 58, 59, 76],
+  "Helix": [15, 16, 17, 60, 62, 63, 64, 78, 79],
+};
+const armoredAllianceArt = (number: number, type: CoreType) => {
+  const fronts = armoredAllianceFronts[type];
+  const closest = fronts.reduce((best, candidate) =>
+    Math.abs(candidate - number) < Math.abs(best - number) ? candidate : best);
+  return `/assets/cores/armored-alliance/aa-${String(closest).padStart(2, "0")}.webp`;
 };
 const armoredAllianceCores: Core[] = armoredAllianceSeeds.map(([number, type, bonus, damageBonus, extra = {}]) => ({
   id: `aa-core-${number}`, catalogId: `aa-core-${number}`, set: "Armored Alliance" as const, number, type, bonus, damageBonus, ...extra,
   name: coreName(type, bonus, damageBonus, extra),
-  art: armoredAllianceArt(number),
+  art: armoredAllianceArt(number, type),
 }));
 
 /**
@@ -92,33 +97,9 @@ const armoredAllianceCores: Core[] = armoredAllianceSeeds.map(([number, type, bo
  * They attach to the canonical core as alternate artwork, so the Compendium
  * can expose the printing without creating a second gameplay identity.
  */
-const armoredAllianceReprintSources: Record<number, number> = {
-  19: 2,
-  20: 3,
-  23: 6,
-  24: 7,
-  29: 12,
-  30: 13,
-  32: 15,
-  33: 16,
-  35: 18,
-  36: 19,
-  38: 21,
-  41: 24,
-  43: 26,
-  47: 30,
-  48: 31,
-  54: 37,
-  55: 38,
-  56: 39,
-  57: 40,
-  58: 41,
-  59: 42,
-  60: 43,
-  62: 45,
-  63: 46,
-  64: 47,
-};
+const armoredAllianceReprintSources: Record<number, number> = Object.fromEntries(
+  Array.from({ length: 51 }, (_, index) => [index + 18, index + 1]),
+);
 
 const armoredAlliancePrintingsByCore = new Map<number, CorePrinting[]>();
 for (const [number, sourceNumber] of Object.entries(armoredAllianceReprintSources)) {
@@ -127,7 +108,7 @@ for (const [number, sourceNumber] of Object.entries(armoredAllianceReprintSource
     id: `aa-printing-${number}`,
     set: "Armored Alliance",
     number: Number(number),
-    art: `/assets/cores/armored-alliance/aa-${String(number).padStart(2, "0")}.png`,
+    art: armoredAllianceArt(Number(number), baseCores[sourceNumber - 1].type),
   });
   armoredAlliancePrintingsByCore.set(sourceNumber, printings);
 }
