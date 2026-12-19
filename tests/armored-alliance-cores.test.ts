@@ -20,34 +20,35 @@ test("only the 28 unique Armored Alliance BakuCores are playable", () => {
   assert.equal(aaCores.find((core) => core.number === 69)?.frostStrike, 1);
   assert.equal(aaCores.find((core) => core.number === 78)?.fusionFrostStrike, 2);
   assert.equal(aaCores.find((core) => core.number === 79)?.fusionBonus, 500);
-  assert.equal(aaCores.find((core) => core.number === 1)?.art, "/assets/cores/armored-alliance/aa-01.png");
+  assert.equal(aaCores.find((core) => core.number === 1)?.art, "/assets/cores/armored-alliance/aa-01.webp");
 });
 
 test("AA artwork references stay attached to canonical gameplay cores", () => {
   const printings = CORE_COMPENDIUM.flatMap((core) => core.printings ?? []);
-  assert.deepEqual(printings.map((printing) => printing.number), [19, 20, 23, 24, 29, 30, 32, 33, 35, 36, 38, 41, 43, 47, 48, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64]);
-  assert.equal(printings.length, 25);
+  assert.deepEqual(printings.map((printing) => printing.number), Array.from({ length: 51 }, (_, index) => index + 18));
+  assert.equal(printings.length, 51);
   assert.equal(CORES.length, 80);
   assert.equal(CORE_COMPENDIUM.length, 80);
   assert.equal(CORE_COMPENDIUM.some((core) => core.id.startsWith("aa-reprint-")), false);
   assert.equal(CORE_COMPENDIUM.find((core) => core.number === 12)?.printings?.find((printing) => printing.number === 29)?.set, "Armored Alliance");
-  assert.equal(CORE_COMPENDIUM.find((core) => core.number === 13)?.printings?.find((printing) => printing.number === 30)?.art, "/assets/cores/armored-alliance/aa-30.png");
-  assert.ok(printings.every((printing) => printing.set === "Armored Alliance" && printing.art.endsWith(".png")));
+  assert.equal(CORE_COMPENDIUM.find((core) => core.number === 13)?.printings?.find((printing) => printing.number === 30)?.art, "/assets/cores/armored-alliance/aa-30.webp");
+  assert.ok(printings.every((printing) => printing.set === "Armored Alliance" && printing.art.endsWith(".webp")));
 });
 
-test("AA Core art always points at its own set rather than unrelated BB fallbacks", () => {
-  const pending = new Set([69, 70, 71, 72, 74, 77]);
-  for (const candidate of aaCores) {
-    const stem = `/assets/cores/armored-alliance/aa-${String(candidate.number).padStart(2, "0")}`;
-    assert.equal(candidate.art, `${stem}${pending.has(candidate.number) ? "-placeholder" : ""}.png`);
-    assert.equal(candidate.art.includes("/assets/cores/full/"), false);
-  }
-});
-
-test("every referenced AA primary artwork file exists, including explicit pending placeholders", () => {
-  for (const candidate of aaCores) {
-    const asset = fileURLToPath(new URL(`../public${candidate.art}`, import.meta.url));
-    assert.equal(existsSync(asset), true, `missing AA art for Core ${candidate.number}`);
+test("AA Core art uses the nearest available same-type front", () => {
+  const available = new Set([...Array.from({ length: 33 }, (_, i) => i + 1), 35, 36, 38, 41, 43, 47, 48, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64, 73, 75, 76, 78, 79]);
+  const entries = CORES.flatMap((core) => [
+    ...(core.set === "Armored Alliance" ? [{ number: core.number, type: core.type, art: core.art }] : []),
+    ...(core.printings ?? []).map((printing) => ({ number: printing.number, type: core.type, art: printing.art })),
+  ]);
+  assert.equal(entries.length, 79);
+  for (const entry of entries) {
+    const closest = entries.filter((other) => other.type === entry.type && available.has(other.number))
+      .sort((a, b) => Math.abs(a.number - entry.number) - Math.abs(b.number - entry.number) || a.number - b.number)[0];
+    assert.ok(closest);
+    assert.equal(entry.art, `/assets/cores/armored-alliance/aa-${String(closest.number).padStart(2, "0")}.webp`);
+    const asset = fileURLToPath(new URL(`../public${entry.art}`, import.meta.url));
+    assert.equal(existsSync(asset), true, `missing AA art for Core ${entry.number}`);
   }
 });
 
