@@ -11,6 +11,7 @@ import {
   playerCanActivateIntrinsicReroll,
   recordCardPlayedForTurn,
   rotationPhaseOpenCell,
+  submitCardChoice,
   totalDamage,
   totalPower,
   type CardChoices,
@@ -1510,7 +1511,40 @@ function diversifyProposedPlacement(
   return placeCore(input, playerId, added.core.id, best.cell);
 }
 
+/**
+ * A hand-reveal trigger offers a play, not a free resource: the card leaves
+ * hand even when no Energy is paid. Reuse the combat policy's batch forecast
+ * before accepting a purely temporary B-Power boost. Leave mixed effects,
+ * persistent cards and other optional decisions to the established scorer.
+ */
+function conserveOptionalRevealedPower(
+  match: MatchState,
+  playerId: string,
+): CardChoices | undefined {
+  const pending = match.pendingChoice;
+  if (!pending || pending.controllerId !== playerId || pending.answers[playerId]
+    || match.phase !== "power" || match.victorByDamage) return undefined;
+  const fields = pending.schema.fields.filter((field) => field.chooserId === playerId);
+  if (fields.length !== 1 || fields[0].id !== "confirmed"
+    || fields[0].kind !== "confirm"
+    || !fields[0].options.some((option) => option.id === "no" && !option.disabled)) return undefined;
+  const card = playerById(match, playerId)?.hand.find((entry) => entry.id === pending.cardId);
+  if (!card || card.type !== "Action" || !playsFreeWhenRevealedFromHand(card)) return undefined;
+  const choices = chooseBaseCardChoices(match, playerId, card);
+  const entries = activeCandidateEntries(match, playerId, card, choices);
+  if (!entries.length || !entries.every(({ action }) => (
+    isTemporaryCombatAction(action)
+    && (action.kind === "modify-stat" || action.kind === "set-stat")
+    && action.stat === "power"
+  ))) return undefined;
+  const projection = projectedCombatOutcome(match, playerId, card, choices);
+  if (projection.decidingStat !== "power" || !projection.currentWin) return undefined;
+  return { confirmed: false };
+}
+
 function advanceOpponentAiStep(input: MatchState, playerId: string): MatchState | null {
+  const conserved = conserveOptionalRevealedPower(input, playerId);
+  if (conserved) return submitCardChoice(input, playerId, conserved);
   if (input.pendingCoinFlip?.controllerId === playerId) return completeCoinFlip(input, playerId);
   if (playerCanResolvePendingDraw(input, playerId)) {
     return drawPendingCard(input, playerId);
@@ -1545,6 +1579,8 @@ function chooseOpponentAiCommandInternal(
   playerId: string,
   trace?: CombatPolicyTrace,
 ): GameCommand | null {
+  const conserved = conserveOptionalRevealedPower(input, playerId);
+  if (conserved) return { type: "SUBMIT_CARD_CHOICE", choices: conserved };
   if (input.pendingCoinFlip?.controllerId === playerId) return { type: "COMPLETE_COIN_FLIP" };
   if (playerCanResolvePendingDraw(input, playerId)) {
     return { type: "DRAW_PENDING_CARD" };
