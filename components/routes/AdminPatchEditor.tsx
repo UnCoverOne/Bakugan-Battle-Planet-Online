@@ -55,14 +55,22 @@ function newPatch(articleType:ArticleType="patch"): ManagedPatch {
 function validVersion(v: string) {
   return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(v);
 }
-type Listing = { patches: ManagedPatch[]; elements: PatchElement[] };
+type Listing = {
+  patches: ManagedPatch[];
+  elements: PatchElement[];
+  showcaseOptions: Pick<ManagedPatch, "version" | "title" | "articleType">[];
+  homeShowcaseArticleKey: string | null;
+};
 
 export function AdminPatchEditor({
   initialVersion,
   onState,onPublicChange,
 }: { initialVersion?: string; onState?: (state: { dirty: boolean; busy: boolean }) => void; onPublicChange?: (key:string,removed:boolean)=>void } = {}) {
   const confirmAction = useConfirmation();
-  const [listing, setListing] = useState<Listing>({ patches: [], elements: [] });
+  const [listing, setListing] = useState<Listing>({
+    patches: [], elements: [], showcaseOptions: [], homeShowcaseArticleKey: null,
+  });
+  const [showcaseChoice, setShowcaseChoice] = useState("");
   const [patch, setPatch] = useState<ManagedPatch | null>(null);
   const [selected, setSelected] = useState("");
   const [view, setView] = useState<"edit" | "preview">("edit");
@@ -84,9 +92,10 @@ export function AdminPatchEditor({
     setLoading(true);
     try {
       const response = await fetch("/api/admin/patch-notes", { cache: "no-store" });
-      const result = (await response.json()) as Listing & { error?: string; patch: ManagedPatch };
+      const result = (await response.json()) as Listing & { error?: string };
       if (!response.ok) throw new Error(result.error || "Unable to load patch notes.");
-      setListing({ patches: result.patches, elements: result.elements });
+      setListing(result);
+      setShowcaseChoice(result.homeShowcaseArticleKey ?? "");
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load data.");
@@ -97,6 +106,33 @@ export function AdminPatchEditor({
   useEffect(() => {
     void load();
   }, [load]);
+
+  const saveShowcase = async () => {
+    if (saveLock.current) return;
+    saveLock.current = true;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin/patch-notes", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ articleKey: showcaseChoice || null }),
+      });
+      const result = await response.json() as { homeShowcaseArticleKey: string | null; error?: string };
+      if (!response.ok) throw new Error(result.error || "Unable to save the Home showcase.");
+      setListing((old) => ({ ...old, homeShowcaseArticleKey: result.homeShowcaseArticleKey }));
+      setMessage(result.homeShowcaseArticleKey
+        ? "Home showcase updated."
+        : "Home now automatically showcases the latest article.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to save the Home showcase.");
+    } finally {
+      saveLock.current = false;
+      setBusy(false);
+    }
+  };
+
   useEffect(() => {
     if (loading || initialOpened.current || !initialVersion) return;
     initialOpened.current = true;
@@ -360,10 +396,31 @@ export function AdminPatchEditor({
               <p>Create and publish Release Notes and Patch Notes.</p>
             </div>
             <div className={styles.creationActions}>
-              <button className={styles.primary} onClick={()=>begin(newPatch("release"))}>+ Release Notes</button>
-              <button onClick={()=>begin(newPatch("patch"))}>+ Patch Notes</button>
+              <button className={styles.primary} disabled={busy} onClick={()=>begin(newPatch("release"))}>+ Release Notes</button>
+              <button disabled={busy} onClick={()=>begin(newPatch("patch"))}>+ Patch Notes</button>
             </div>
           </div>
+          {!loading ? (
+            <form className={styles.showcase} onSubmit={(event) => {
+              event.preventDefault();
+              void saveShowcase();
+            }}>
+              <label>
+                Home article showcase
+                <select value={showcaseChoice} disabled={busy} onChange={(event) => setShowcaseChoice(event.target.value)}>
+                  <option value="">Automatic (latest article)</option>
+                  {listing.showcaseOptions.map((article) => (
+                    <option key={articleKey(article)} value={articleKey(article)}>
+                      {articleTypeLabel(article.articleType)} · v{article.version} · {article.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className={styles.primary} disabled={busy || showcaseChoice === (listing.homeShowcaseArticleKey ?? "")}>
+                Save showcase
+              </button>
+            </form>
+          ) : null}
           <label className={styles.searchLabel}>
             Search articles
             <input
@@ -375,7 +432,7 @@ export function AdminPatchEditor({
           {loading ? <LoadingStatus label="Loading articles…" /> : null}
           <div className={styles.patchList}>
             {filtered.map((p) => (
-              <button key={articleKey(p)} className={styles.patchRow} onClick={() => begin(p)}>
+              <button key={articleKey(p)} className={styles.patchRow} disabled={busy} onClick={() => begin(p)}>
                 <strong>v{p.version}</strong>
                 <span>{p.title}</span>
                 <small>{articleTypeLabel(p.articleType)} · {p.status}</small>
