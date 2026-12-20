@@ -1,4 +1,5 @@
 import type { CardChoices, MatchState } from "./game";
+import type { OpponentEnergizePlan } from "./opponentAiBase";
 
 export type OpponentAiPlannerMetrics = {
   playerId: string;
@@ -10,6 +11,8 @@ export type OpponentAiPlannerMetrics = {
   optionalBudget: number;
   optionalBudgetExhausted: boolean;
   lastStage: string;
+  /** Energize-only decision trace (no deck order or future hidden information). */
+  energizePlan?: OpponentEnergizePlan;
   byCategory: Record<string, { hits: number; misses: number }>;
 };
 
@@ -19,6 +22,7 @@ type MutableMetrics = Omit<OpponentAiPlannerMetrics, "elapsedMs" | "byCategory">
 };
 
 type DecisionScope = {
+  energizePlan?: OpponentEnergizePlan;
   metrics: MutableMetrics;
   values: WeakMap<MatchState, Map<string, unknown>>;
 };
@@ -46,8 +50,14 @@ function snapshot(scope: DecisionScope): OpponentAiPlannerMetrics {
     optionalBudget: scope.metrics.optionalBudget,
     optionalBudgetExhausted: scope.metrics.optionalBudgetExhausted,
     lastStage: scope.metrics.lastStage,
+    ...(scope.energizePlan ? { energizePlan: scope.energizePlan } : {}),
     byCategory: Object.fromEntries(scope.metrics.byCategory),
   };
+}
+
+/** Exposes the actual worker policy decision without mutating match history. */
+export function recordOpponentAiEnergizePlan(plan: OpponentEnergizePlan) {
+  if (activeScope) activeScope.energizePlan = plan;
 }
 
 export function opponentAiChoicesKey(choices: CardChoices) {
