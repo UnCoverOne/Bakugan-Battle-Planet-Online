@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {STARTER_DECKS,makePlayer} from "../lib/data";
-import {createMatch,type RollOutcome} from "../lib/game";
+import {createMatch,type RollOutcome,type MatchState} from "../lib/game";
+import {observeRollWitnesses} from "../lib/rollIdentity";
 import {currentRollOutcomes,rollResultCells} from "../lib/rolling";
 import {rollPresentationViews,rollFactionColor,ROLL_FACTION_COLORS} from "../components/gameplay/rollPresentationView";
 import {ROLL_MOTION,ROLL_PRIMARY_CONTACT_AT,ROLL_SECONDARY_CONTACT_AT,rollResultAt,rollContactPlan,rollHasSecondaryContact,rollImpactPose,rollCorePose,rollScrimOpacity,rollPanelPose,rollPanelCorePose,buildRollMagneticPath,rollTrajectoryPose,rollRibbon,rollTransferPose} from "../components/gameplay/rollMagneticMotion";
@@ -212,8 +213,6 @@ test("magnetic renderer uses the shared clock, with noninteractive battlefield-l
   assert.match(panel,/data-roll-dismissible=\{phase==="results"/);
 });
 
-import {observeRollWitnesses} from "../lib/rollIdentity";
-import type {MatchState} from "../lib/game";
 test("roll witness queue accepts adjacent resolutions and survives coalesced versions without inventing reconnects",()=>{
  const {match}=fixture();
  const before=structuredClone(match);
