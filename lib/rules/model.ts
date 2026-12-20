@@ -209,7 +209,7 @@ export type RuleAction =
   | { kind: "compare-revealed-deck-costs"; bonus: number }
   | { kind: "reorder-deck"; amount: NumberValue; sourceOwner?:ZoneOwner; destination?:"top"|"bottom"; order?:"chosen"|"random"; selectedDisposition?:"hand"|"retain-for-play" }
   | { kind: "play"; onSourceBakugan?: boolean; source: "revealed-deck" | "hand" | "discard" | "self" | "self-hand" | "revealed-hand"; free: boolean; requiresDeckSelection?:boolean; randomDiscard?:boolean; cardType?: CardType; excludedCardTypes?: CardType[]; factions?: Faction[]; cardName?: string; cardMechanic?: string; maximumCost?: NumberValue; sourceOwner?: ZoneOwner; destinationOwner?: ZoneOwner }
-  | { kind: "attack"; amount: NumberValue; faction?: Faction }
+  | { kind: "attack"; amount: NumberValue; faction?: Faction; factions?: Faction[] }
   | { kind: "negate"; cardType: "Action" | "Hero" | "Baku-Gear" | "any"; copy: boolean; targetChoiceId?: keyof CardChoices; maximumCost?: NumberValue; targetKinds?: Array<"card" | "trigger" | "copy">; destination?: { zone: "energy"; player: "target-controller"; enters: "charged" | "uncharged" } }
   | { kind: "search"; cardType?: string; minimumFactions?:number; amount: NumberValue }
   | { kind: "copy"; target: "next-action" | "batch-action" | "chosen-batch-object" | "played-action" | "revealed-action" | "discarded-action-this-turn"; independentChoices: boolean; targetChoiceId?: keyof CardChoices; count?: NumberValue; controller?: PlayerScope; sourceOwner?: ZoneOwner }
