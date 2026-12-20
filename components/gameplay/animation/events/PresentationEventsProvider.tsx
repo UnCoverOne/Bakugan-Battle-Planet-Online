@@ -25,7 +25,10 @@ export function PresentationEventsProvider({children,match,playerId,mode,events,
   const next=observePresentation(observed,match,options);
   if(next!==observed)setObserved(next);
   useLayoutEffect(()=>{
-    if(mode==="live"&&next.match)acknowledgeRollPublications(next.match.id,next.match.gameNumber,next.match.version);
+    // Do not discard a locally witnessed roll before the presentation
+    // consumer has committed an event for it.
+    if(mode==="live"&&next.match&&next.transition.events.some(event=>event.kind==="roll-resolved"))
+      acknowledgeRollPublications(next.match.id,next.match.gameNumber,next.match.version);
   },[next,mode]);
   useLayoutEffect(()=>{
     if(!observe)return;
