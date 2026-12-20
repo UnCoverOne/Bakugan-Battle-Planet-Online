@@ -23,10 +23,10 @@ export function PatchArchive({ patches }: { patches: readonly Preview[] }) {
         {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")}><LucideIcon name="x" size={17} /></button>}
       </label>}
     </div>
-    <div className={styles.articleFilters} role="group" aria-label="Article type">{(["all","release","patch"] as const).map(type=><button type="button" key={type} aria-pressed={filter===type} onClick={()=>setFilter(type)}>{type==="all"?"All Updates":articleTypeLabel(type)}</button>)}</div>
+    <div className={styles.articleFilters} role="group" aria-label="Article type">{(["all","release","patch","hotfix"] as const).map(type=><button type="button" key={type} aria-pressed={filter===type} onClick={()=>setFilter(type)}>{type==="all"?"All Updates":articleTypeLabel(type)}</button>)}</div>
     {query && <p className="sr-only" role="status">{visible.length} matching articles</p>}
     <div className={styles.patchList}>
-      {visible.map(patch => <Link className={styles.patchEntry} data-latest={patch.latest} href={articleHref(patch)}
+      {visible.map(patch => <Link className={styles.patchEntry} data-type={patch.articleType??"patch"} data-latest={patch.latest} href={articleHref(patch)}
         key={articleKey(patch)} aria-label={`${articleTypeLabel(patch.articleType)} · v${patch.version} — ${patch.title}${patch.latest ? ", latest update" : ""}`}>
         <div className={styles.patchText}>
           <div className={styles.previewHeading}>
