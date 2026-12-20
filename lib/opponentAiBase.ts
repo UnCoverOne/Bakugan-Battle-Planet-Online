@@ -82,6 +82,7 @@ import type { GameCommand } from "./engine/types";
 import {
   memoOpponentAiDecision,
   opponentAiChoicesKey,
+  recordOpponentAiEnergizePlan,
 } from "./opponentAiDecisionCache";
 
 const PRIORITY_PHASES = new Set<MatchState["phase"]>([
@@ -1785,7 +1786,7 @@ function fallbackChoiceCard(pending: PendingCardChoice): GameCard {
   };
 }
 
-type EnergyGoalSource = "hand-card" | "hand-combo" | "deck" | "development";
+type EnergyGoalSource = "hand-card" | "hand-combo" | "deck" | "development" | "recovery";
 type EnergyGoal = {
   source: EnergyGoalSource;
   score: number;
@@ -1804,7 +1805,7 @@ export type OpponentEnergizePlan = {
   shouldEnergize: boolean;
   cardId?: string;
   reason: "reachable-hand-card" | "reachable-hand-combo" | "probable-deck-card"
-    | "early-energy-development" | "no-energy-goal" | "no-expendable-card";
+    | "early-energy-development" | "energy-development" | "energy-recovery" | "no-energy-goal" | "no-expendable-card";
   goalSource?: EnergyGoalSource;
   goalCardIds?: string[];
   goalScore?: number;
@@ -1822,6 +1823,11 @@ export type OpponentEnergizePlan = {
   }>;
 };
 
+
+function finalizeEnergizePlan(plan: OpponentEnergizePlan): OpponentEnergizePlan {
+  recordOpponentAiEnergizePlan(plan);
+  return plan;
+}
 
 function futurePriorityProjection(match: MatchState, playerId: string) {
   const projected = cloneProjectedMatch(match);
@@ -1914,10 +1920,11 @@ function handEnergyGoals(analyses: EnergyCardAnalysis[], capacity: number) {
     if (
       analysis.playLikelihood <= 0
       || shortfall <= 0
-      || shortfall > 2
+      || shortfall > 4
       || analysis.value < 0.75
     ) continue;
-    const reachability = shortfall === 1 ? 1 : 0.62;
+    const reachability = shortfall === 1 ? 1 : shortfall === 2 ? 0.62
+      : shortfall === 3 ? 0.33 : 0.17;
     const score = Math.max(0, analysis.value) * analysis.playLikelihood * reachability;
     if (score >= 1.1) goals.push({
       source: "hand-card",
@@ -1975,14 +1982,15 @@ function deckEnergyGoals(match: MatchState, playerId: string, capacity: number) 
   for (const cards of grouped.values()) {
     const analysis = analyzeEnergyCard(match, playerId, cards[0], capacity, "deck");
     const shortfall = analysis.cost - capacity;
-    if (analysis.playLikelihood <= 0 || shortfall <= 0 || shortfall > 3) continue;
-    const drawHorizon = Math.min(3, shortfall + 1);
+    if (analysis.playLikelihood <= 0 || shortfall <= 0 || shortfall > 4) continue;
+    const drawHorizon = Math.min(4, shortfall + 1);
     const probability = drawAtLeastOneProbability(
       player.deckCards.length,
       cards.length,
       drawHorizon,
     );
-    const reachability = shortfall === 1 ? 1 : shortfall === 2 ? 0.62 : 0.28;
+    const reachability = shortfall === 1 ? 1 : shortfall === 2 ? 0.62
+      : shortfall === 3 ? 0.28 : 0.12;
     const score = probability
       * Math.max(0, analysis.value)
       * analysis.playLikelihood
@@ -1998,35 +2006,49 @@ function deckEnergyGoals(match: MatchState, playerId: string, capacity: number) 
   return goals;
 }
 
+/**
+ * Demand is relative to the current capacity, not an absolute three-Energy
+ * ceiling. Long-range cards contribute progressively less until they are
+ * within a realistic four-Energize horizon; this prevents chasing a single
+ * enormous card while still allowing destroyed Energy to be rebuilt.
+ */
 function developmentDemandScore(analysis: EnergyCardAnalysis, capacity: number) {
+  const shortfall = analysis.cost - capacity;
   if (
-    (analysis.card.type === "Flip" || analysis.card.type === "Flip Hero")
+    analysis.card.type === "Flip" || analysis.card.type === "Flip Hero"
     || analysis.card.type === "Character"
-    || analysis.cost <= capacity
-    || analysis.cost > 3
+    || (analysis.card.type === "Evo" && analysis.playLikelihood <= 0)
+    || shortfall <= 0 || shortfall > 4
   ) return 0;
-  // A context-dependent Action still creates capacity demand even when the
-  // representative Power window cannot currently construct its targets.
+  // Contextual cards may become usable in later phases/turns. Do not equate
+  // a currently unavailable target with a permanently worthless card.
   const prospectiveLikelihood = Math.max(0.45, analysis.playLikelihood);
-  const proximity = analysis.cost === capacity + 1 ? 1 : 0.62;
-  return (0.9 + Math.max(0, analysis.value) * 0.22) * prospectiveLikelihood * proximity;
+  const reachability = shortfall === 1 ? 1 : shortfall === 2 ? 0.64
+    : shortfall === 3 ? 0.38 : 0.2;
+  return (0.9 + Math.max(0, analysis.value) * 0.22)
+    * prospectiveLikelihood * reachability;
 }
 
 function developmentGoal(
   analyses: EnergyCardAnalysis[],
   capacity: number,
 ): EnergyGoal | undefined {
-  if (capacity >= 3 || analyses.length < 2) return;
+  if (analyses.length < 2) return;
   const demand = analyses
     .map((analysis) => ({ analysis, score: developmentDemandScore(analysis, capacity) }))
-    .filter((candidate) => candidate.score > 0)
+    // Preserve the established opening curve (costs 1–3). More expensive
+    // targets use the hand-goal planner or explicit mid-game recovery; they
+    // must not steal priority from an already reachable hand-card goal.
+    .filter((candidate) => (
+      candidate.score > 0 && (capacity >= 3 || candidate.analysis.cost <= 3)
+    ))
     .sort((a, b) => (
       b.score - a.score
       || a.analysis.cost - b.analysis.cost
       || a.analysis.card.id.localeCompare(b.analysis.card.id)
     ));
   const hasStrandedFodder = analyses.some((analysis) => (
-    (analysis.card.type === "Flip" || analysis.card.type === "Flip Hero")
+    analysis.card.type === "Flip" || analysis.card.type === "Flip Hero"
     || analysis.card.type === "Character"
     || analysis.playLikelihood <= 0
   ));
@@ -2036,28 +2058,75 @@ function developmentGoal(
   if (!demand.length) return;
   if (capacity === 0 && demand.length < 2 && !hasStrandedFodder) return;
   if (capacity === 2 && analyses.length < 3 && !hasStrandedFodder && !hasDuplicate) return;
+  // At higher capacity, only develop when there is expendable material or
+  // multiple independent goals. A lone costly card is not a blank cheque.
+  if (capacity >= 3 && demand.length < 2 && !hasStrandedFodder && !hasDuplicate) return;
   const protectedCard = demand[0].analysis;
   return {
     source: "development",
     score: 2.8 + demand.reduce((sum, candidate) => sum + candidate.score, 0),
     cardIds: [protectedCard.card.id],
-    targetCost: Math.min(3, Math.max(capacity + 1, ...demand.map((candidate) => candidate.analysis.cost))),
+    targetCost: Math.max(capacity + 1, ...demand.map((candidate) => candidate.analysis.cost)),
   };
 }
 
+/**
+ * Recovery is an explicit goal in established games: losing Energy should
+ * not be interpreted as having completed early-game development. Only cards
+ * that could plausibly become playable drive recovery. The planner still
+ * evaluates the cost of the card sacrificed and can choose to skip.
+ */
+function recoveryGoal(
+  match: MatchState,
+  analyses: EnergyCardAnalysis[],
+  capacity: number,
+): EnergyGoal | undefined {
+  if (match.turn <= 3 || capacity >= 3 || analyses.length < 2) return;
+  const demand = analyses
+    .filter((analysis) => developmentDemandScore(analysis, capacity) > 0)
+    .sort((a, b) => (
+      developmentDemandScore(b, capacity) - developmentDemandScore(a, capacity)
+      || a.card.id.localeCompare(b.card.id)
+    ));
+  if (!demand.length) return;
+  const hasFodder = analyses.some((analysis) => (
+    analysis.card.type === "Flip" || analysis.card.type === "Flip Hero"
+    || analysis.card.type === "Character" || analysis.playLikelihood <= 0
+    || analyses.some((other) => other !== analysis && other.card.catalogId === analysis.card.catalogId)
+  ));
+  if (!hasFodder && demand.length < 2) return;
+  return {
+    source: "recovery",
+    score: 3 + demand.reduce((total, analysis) => (
+      total + developmentDemandScore(analysis, capacity)
+    ), 0),
+    cardIds: [demand[0].card.id],
+    targetCost: Math.max(capacity + 1, ...demand.map((analysis) => analysis.cost)),
+  };
+}
+
+/**
+ * Marginal value of one more Energy over the next several turns. Each
+ * additional turn is discounted, and there is no unconditional high-capacity
+ * bonus. Keeping a useful playable card can therefore beat further growth.
+ */
 function energyDevelopmentBenefit(analyses: EnergyCardAnalysis[], capacity: number) {
   const nextCapacity = capacity + 1;
-  const newlyAffordable = analyses.filter((analysis) => (
-    analysis.cost > capacity && analysis.cost <= nextCapacity
-  )).reduce((sum, analysis) => (
-    sum + 1.35 + Math.max(0, analysis.value) * Math.max(0.45, analysis.playLikelihood) * 0.28
-  ), 0);
-  const followingTurnDemand = analyses.filter((analysis) => (
-    analysis.cost > nextCapacity && analysis.cost <= Math.min(3, nextCapacity + 1)
-  )).reduce((sum, analysis) => (
-    sum + 0.65 + Math.max(0, analysis.value) * 0.12
-  ), 0);
-  return 2.4 + newlyAffordable + followingTurnDemand;
+  const gains = analyses.reduce((total, analysis) => {
+    const shortfall = analysis.cost - capacity;
+    if (shortfall <= 0 || shortfall > 4
+      || analysis.card.type === "Flip" || analysis.card.type === "Flip Hero"
+      || analysis.card.type === "Character") return total;
+    const horizonDiscount = shortfall === 1 ? 1 : shortfall === 2 ? 0.48
+      : shortfall === 3 ? 0.23 : 0.1;
+    const prospectiveLikelihood = Math.max(0.45, analysis.playLikelihood);
+    return total + (1.35 + Math.max(0, analysis.value) * 0.28)
+      * prospectiveLikelihood * horizonDiscount;
+  }, 0);
+  // Retain the current reliable opening development policy. Beyond that,
+  // the benefit must come from actual affordable or reachable cards.
+  return (capacity < 3 ? 2.4 : 0.35) + gains
+    + (analyses.some((analysis) => analysis.cost === nextCapacity) ? 0.4 : 0);
 }
 
 function energyCandidateTier(
@@ -2073,8 +2142,10 @@ function energyCandidateTier(
     analysis.card.type === "Flip"
     || analysis.card.type === "Flip Hero"
     || analysis.card.type === "Character"
-    || (analysis.card.type === "Evo" && analysis.playLikelihood <= 0)
   ) return 0;
+  // A genuinely redundant Evo remains expendable (tier zero), but a
+  // stranded Flip wins a zero-tier tie: the Evo may find a future target.
+  if (analysis.card.type === "Evo" && analysis.playLikelihood <= 0) return 0;
   if (analysis.playLikelihood <= 0) return 1;
   const player = playerById(match, playerId)!;
   const copies = player.hand.filter((card) => (
@@ -2158,29 +2229,40 @@ export function planOpponentEnergize(
   playerId: string,
 ): OpponentEnergizePlan {
   const player = playerById(match, playerId);
-  if (!player) return { shouldEnergize: false, reason: "no-energy-goal" };
+  if (!player) return finalizeEnergizePlan({ shouldEnergize: false, reason: "no-energy-goal" });
   const capacity = currentEnergyCapacity(match, playerId);
   const analyses = player.hand.map((card) => (
     analyzeEnergyCard(match, playerId, card, capacity, "hand")
   ));
   const development = developmentGoal(analyses, capacity);
+  const recovery = recoveryGoal(match, analyses, capacity);
   const goals = [
     ...handEnergyGoals(analyses, capacity),
     ...deckEnergyGoals(match, playerId, capacity),
     ...(development ? [development] : []),
+    ...(recovery ? [recovery] : []),
   ].sort((a, b) => (
-    (development && a.source === "development" && b.source !== "development" ? -1
-      : development && b.source === "development" && a.source !== "development" ? 1
-        : 0)
+    (a.source === "recovery" ? -1 : b.source === "recovery" ? 1 : 0)
+    || (capacity < 3 && development
+      ? (a.source === "development" ? -1 : b.source === "development" ? 1 : 0)
+      : 0)
     || b.score - a.score
-    || ({ "hand-card": 0, "hand-combo": 1, development: 2, deck: 3 }[a.source]
-      - { "hand-card": 0, "hand-combo": 1, development: 2, deck: 3 }[b.source])
+    || ({ "hand-card": 0, "hand-combo": 1, development: 2, recovery: 3, deck: 4 }[a.source]
+      - { "hand-card": 0, "hand-combo": 1, development: 2, recovery: 3, deck: 4 }[b.source])
   ));
   const goal = goals[0];
-  const developmentBenefit = goal?.source === "development"
+  const developmentBenefit = goal?.source === "development" || goal?.source === "recovery"
     ? energyDevelopmentBenefit(analyses, capacity)
     : 0;
   const targetCapacity = goal?.targetCost;
+  // Skip is the zero-cost baseline. A positive counterfactual means the
+  // capacity gained is worth more than the chosen hand card, after the same
+  // goal-specific safety margins used by the final decision.
+  const marginalBenefit = !goal ? 0
+    : goal.source === "deck" ? 0.9
+    : goal.source === "development" || goal.source === "recovery"
+      ? developmentBenefit + (capacity < 3 ? 1 : 0)
+      : Math.max(1.5, goal.score * 0.85);
   const baseCandidates = analyses.map((analysis) => ({
     analysis,
     tier: energyCandidateTier(match, playerId, analysis, capacity),
@@ -2193,10 +2275,10 @@ export function planOpponentEnergize(
     counterfactualValue: 0,
   }));
   for (const candidate of baseCandidates) {
-    candidate.counterfactualValue = developmentBenefit - candidate.opportunityCost;
+    candidate.counterfactualValue = marginalBenefit - candidate.opportunityCost;
   }
   if (!goal) {
-    return {
+    return finalizeEnergizePlan({
       shouldEnergize: false,
       reason: "no-energy-goal",
       currentCapacity: capacity,
@@ -2209,14 +2291,17 @@ export function planOpponentEnergize(
         counterfactualValue: candidate.counterfactualValue,
         protected: false,
       })),
-    };
+    });
   }
 
   const protectedIds = new Set(goal.source === "deck" ? [] : goal.cardIds);
   const affordable = analyses.filter((analysis) => (
     analysis.affordableNow && analysis.playLikelihood >= 0.5
   ));
-  if (goal.source !== "development" && affordable.length === 1) {
+  // Opening development can trade a weak low-cost card for permanent
+  // capacity. Once a match is established, preserve the only immediate
+  // playable response, including when a development goal remains.
+  if ((goal.source !== "development" || match.turn > 3) && affordable.length === 1) {
     protectedIds.add(affordable[0].card.id);
   }
 
@@ -2231,20 +2316,20 @@ export function planOpponentEnergize(
     .filter((candidate) => !protectedIds.has(candidate.analysis.card.id))
     .sort((a, b) => (
       a.tier - b.tier
-      || (goal.source === "development"
+      || (a.tier === 0 && b.tier === 0
+        ? (Number(b.analysis.card.type === "Flip" || b.analysis.card.type === "Flip Hero")
+          - Number(a.analysis.card.type === "Flip" || a.analysis.card.type === "Flip Hero"))
+        : 0)
+      || (goal.source === "development" || goal.source === "recovery"
         ? b.counterfactualValue - a.counterfactualValue
         : a.opportunityCost - b.opportunityCost)
       || b.analysis.cost - a.analysis.cost
       || a.analysis.card.id.localeCompare(b.analysis.card.id)
     ));
   const candidate = candidates[0];
-  const maximumOpportunityCost = goal.source === "deck"
-      ? 0.9
-    : goal.source === "development"
-      ? developmentBenefit + 1
-      : Math.max(1.5, goal.score * 0.85);
+  const maximumOpportunityCost = marginalBenefit;
   if (!candidate || candidate.opportunityCost > maximumOpportunityCost) {
-    return {
+    return finalizeEnergizePlan({
       shouldEnergize: false,
       reason: "no-expendable-card",
       goalSource: goal.source,
@@ -2256,15 +2341,16 @@ export function planOpponentEnergize(
       skipValue: 0,
       protectedCardIds: [...protectedIds],
       candidates: diagnostics,
-    };
+    });
   }
-  return {
+  return finalizeEnergizePlan({
     shouldEnergize: true,
     cardId: candidate.analysis.card.id,
     reason: goal.source === "hand-card" ? "reachable-hand-card"
       : goal.source === "hand-combo" ? "reachable-hand-combo"
-        : goal.source === "development" ? "early-energy-development"
-          : "probable-deck-card",
+        : goal.source === "recovery" ? "energy-recovery"
+          : goal.source === "development" ? (capacity < 3 ? "early-energy-development" : "energy-development")
+            : "probable-deck-card",
     goalSource: goal.source,
     goalCardIds: goal.cardIds,
     goalScore: goal.score,
@@ -2274,7 +2360,7 @@ export function planOpponentEnergize(
     skipValue: 0,
     protectedCardIds: [...protectedIds],
     candidates: diagnostics,
-  };
+  });
 }
 
 function normalizedName(value: string | null | undefined) {
