@@ -1609,6 +1609,33 @@ function optionScore(
     return cardValue(match, controllerId, card, { xValue: amount }) - amount * 0.12;
   }
   if (field.kind === "mode") {
+    // Opponent-controlled "accept an attack or destroy Energy" alternatives
+    // must compare *both* mandatory outcomes. Do not treat this as the
+    // card controller's optional yes/no effect, and do not inspect deck order.
+    if (field.options.some((candidate) => candidate.id === "accept-attack")
+      && field.options.some((candidate) => candidate.id === "destroy-energy")) {
+      const printed = card.effect.replace(/\s+/g, " ");
+      const damage = Number(printed.match(/\battack for (\d+) \[Damage/i)?.[1] ?? 4);
+      const destroyed = Math.min(
+        chooser.energyZone.length,
+        Number(printed.match(/\bdestroy (\d+) Energy cards?\b/i)?.[1] ?? 2),
+      );
+      const remaining = chooser.energyZone.length - destroyed;
+      const upcomingDemand = chooser.hand.filter((candidate) => (
+        candidate.type !== "Flip" && candidate.type !== "Flip Hero"
+        && candidate.type !== "Character"
+        && typeof candidate.cost === "number" && candidate.cost > remaining
+      )).length;
+      const attackCost = damage * 0.6
+        + (chooser.deckCards.length < damage ? 100
+          : chooser.deckCards.length <= damage + 2 ? 6 : 0);
+      const energyCost = destroyed * (1.4 + Math.min(1.5, upcomingDemand * 0.35))
+        + (remaining === 0 && upcomingDemand > 0 ? 1.8 : 0);
+      // Negative utility for the opponent's own losses; the higher value
+      // is the branch they personally prefer to endure.
+      return id === "accept-attack" ? -attackCost
+        : id === "destroy-energy" ? -energyCost : -100;
+    }
     const controllerOpponent = opponentOf(match, controllerId);
     const powerGap = totalPower(match, controllerId)
       - totalPower(match, controllerOpponent?.id ?? "");
