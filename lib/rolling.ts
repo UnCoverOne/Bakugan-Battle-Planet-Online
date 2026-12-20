@@ -183,18 +183,8 @@ export function confirmRoll(
   return targetCore(state, playerId, cell);
 }
 
-export function rollResultSignature(
-  match: MatchState | null | undefined,
-) {
-  if (!match || !match.players.length) return "";
-  const outcomes = match.players
-    .map((player) => match.rolls[player.id])
-    .filter((roll): roll is RollOutcome => Boolean(roll));
-  if (outcomes.length !== match.players.length) return "";
-  return `${match.gameNumber}:${match.turn}:reroll-${match.rerollSequence ?? 0}:${outcomes
-    .map((roll) => `${roll.playerId}:${roll.simulationProfileId ?? "legacy"}:${roll.attempt ?? 1}:${roll.rerollSequence ?? 0}:${roll.result}:${roll.accuracyRoll}:${roll.deviationRoll}:${roll.doubleRoll}:${roll.secondCoreRoll}:${roll.cores.join(",")}`)
-    .join("|")}`;
-}
+export {rollResultSignature} from "./rollIdentity";
+import {rollResultSignature} from "./rollIdentity";
 
 /** Only the participants in the latest resolved roll; a reroll must not replay
  * the other Bakugan's previous trajectory or transfer its held Cores again. */

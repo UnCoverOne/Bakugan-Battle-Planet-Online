@@ -1,6 +1,7 @@
 import type {MatchState,CoinFlipResult} from "../../../../lib/game";
 import type {PublicGameEvent} from "../../../../lib/engine/projection";
-import {currentRollOutcomes,rollResultSignature,rollResultCells} from "../../../../lib/rolling";
+import {currentRollOutcomes,rollResultCells} from "../../../../lib/rolling";
+import {rollResultSignature,type RollWitness} from "../../../../lib/rollIdentity";
 import {rollContactPlan,type RollContact} from "../../rollMagneticMotion";
 import {isCompletedSeriesResult} from "../../../../lib/match-result-navigation";
 import {presentationContinuity,type PresentationMode,type TransitionContinuity} from "../../presentationContinuity";
@@ -92,7 +93,7 @@ function gameEndedDescriptor(match:MatchState|null):PresentationEvent<"game-ende
   const outcome=recorded?.outcome??match.seriesEnd?.outcome??(match.winner?"winner":"unknown");
   return {...event(match,"game-ended",String(match.gameNumber),{winnerId:match.winner,outcome}),id:JSON.stringify([match.id,match.gameNumber,"result"])};
 }
-export type ResolveOptions={viewerId?:string;mode:PresentationMode;now:number;projectedEvents?:readonly PublicGameEvent[];rollEvents?:readonly PresentationEvent<"roll-resolved">[]};
+export type ResolveOptions={viewerId?:string;mode:PresentationMode;now:number;projectedEvents?:readonly PublicGameEvent[];rollWitnesses?:readonly RollWitness[]};
 export function resolvePresentationTransition(previous:MatchState|null,current:MatchState|null,options:ResolveOptions):PresentationTransition{
   const continuity=presentationContinuity(previous,current),alternateWin=alternateWinResult(current);
   const viewer=options.viewerId??current?.players[0]?.id;
@@ -103,8 +104,8 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
     // Retain a witnessed roll across coalesced publications. Other transient
     // effects stay adjacent-only because their intermediate states may be stale.
     if(options.mode==="live"&&current&&previous&&previous.id===current.id&&previous.gameNumber===current.gameNumber&&current.version>previous.version){
-      const witnessed=options.rollEvents?.findLast(candidate=>candidate.id===roll?.id&&candidate.version>previous.version&&candidate.version<=current.version);
-      if(witnessed)events.push(witnessed);
+      const witnessed=options.rollWitnesses?.some(candidate=>candidate.matchId===current.id&&candidate.gameNumber===current.gameNumber&&candidate.signature===roll?.payload.signature&&candidate.version>previous.version&&candidate.version<=current.version);
+      if(witnessed&&roll)events.push(roll);
     }
     return result;
   }
@@ -132,7 +133,7 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
     const fromBakuganId=oldCells.get(cell)??null,toBakuganId=newCells.get(cell)??null;
     if(fromBakuganId!==toBakuganId)emit("core-attachment",cell,{cell,fromBakuganId,toBakuganId});
   }
-  if(roll&&roll.payload.signature!==rollResultSignature(previous))events.push(options.mode==="live"?(options.rollEvents?.find(candidate=>candidate.id===roll.id)??roll):roll);
+  if(roll&&roll.payload.signature!==rollResultSignature(previous))events.push(roll);
   if(current.brawlWinner&&current.brawlWinner!==previous.brawlWinner)emit("brawl-victor",current.brawlWinner,{playerId:current.brawlWinner});
   const priorProgress=turnProgressSnapshot(previous),currentProgress=turnProgressSnapshot(current);
   const progress=describeTurnTransition(priorProgress,currentProgress);

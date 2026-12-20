@@ -3,7 +3,8 @@ import {createContext,useContext,useLayoutEffect,useState,type ReactNode} from "
 import type {MatchState} from "../../../../lib/game";
 import type {PublicGameEvent} from "../../../../lib/engine/projection";
 import type {PresentationMode} from "../../presentationContinuity";
-import type {PresentationTransition,PresentationEvent} from "./presentationEvents";
+import type {PresentationTransition} from "./presentationEvents";
+import type {RollWitness} from "../../../../lib/rollIdentity";
 import {acknowledgeRollPublications} from "../../matchStore";
 import {observePresentation} from "./presentationObservation";
 
@@ -15,11 +16,11 @@ export function usePresentationTransition(){
 }
 import {reportPresentation,type PresentationObserver} from "../core/observation";
 
-type Props={children:ReactNode;match:MatchState|null;playerId?:string;mode:PresentationMode;observedAt:number;events?:readonly PublicGameEvent[];rollEvents?:readonly PresentationEvent<"roll-resolved">[];observe?:PresentationObserver;reduced?:boolean};
+type Props={children:ReactNode;match:MatchState|null;playerId?:string;mode:PresentationMode;observedAt:number;events?:readonly PublicGameEvent[];rollWitnesses?:readonly RollWitness[];observe?:PresentationObserver;reduced?:boolean};
 /** React owns the observation update, so abandoned renders cannot advance an
  * external cursor. All descendant layout effects see the same event batch. */
-export function PresentationEventsProvider({children,match,playerId,mode,events,rollEvents,observedAt,observe,reduced}:Props){
-  const options={viewerId:playerId,mode,now:observedAt,projectedEvents:events,rollEvents};
+export function PresentationEventsProvider({children,match,playerId,mode,events,rollWitnesses,observedAt,observe,reduced}:Props){
+  const options={viewerId:playerId,mode,now:observedAt,projectedEvents:events,rollWitnesses};
   const [observed,setObserved]=useState(()=>observePresentation(null,match,options));
   const next=observePresentation(observed,match,options);
   if(next!==observed)setObserved(next);

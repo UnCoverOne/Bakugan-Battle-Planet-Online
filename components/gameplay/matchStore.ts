@@ -6,8 +6,7 @@ import type {PublicGameEvent} from "../../lib/engine/projection";
 import { isCompletedSeriesResult } from "../../lib/match-result-navigation";
 import { MATCH_SESSION_REPLACED_EVENT } from "../../lib/match-state-events";
 import { applyCompactMatchPatch, type MatchCommandFrame } from "../../lib/match-realtime-protocol";
-import {rollDescriptor,type PresentationEvent} from "./animation/events/presentationEvents";
-import {rollResultSignature} from "../../lib/rolling";
+import {rollResultSignature,type RollWitness} from "../../lib/rollIdentity";
 
 // Hydration depends on the rules catalogue. Only an accepted lobby claim
 // can create a session, so load it at that boundary, before any publication.
@@ -239,10 +238,10 @@ export function primeMatchStore(next: MatchStoreBootstrap) {
 
 let previousMatch:MatchState|null=null;
 const NO_PRESENTATION_EVENTS:readonly PublicGameEvent[]=[];
-let presentationPublication:{matchId:string;version:number;playerId?:string;events:readonly PublicGameEvent[];observedAt:number;rollEvents:readonly PresentationEvent<"roll-resolved">[]}|null=null;
+let presentationPublication:{matchId:string;version:number;playerId?:string;events:readonly PublicGameEvent[];observedAt:number;rollWitnesses:readonly RollWitness[]}|null=null;
 // Record only transitions observed by this client; server snapshots used to
 // bootstrap/reconnect must never generate synthetic celebrations.
-const rollPublications:PresentationEvent<"roll-resolved">[]=[];
+const rollPublications:RollWitness[]=[];
 function clearRollPublications(){rollPublications.length=0;}
 /** Consume roll evidence after React has committed the observation, not during
  * render. Retain a short history so batched WebSocket/command publications do
@@ -285,16 +284,15 @@ export function publishMatch(next: MatchState, rememberPrevious = true, events:r
   const normalized = normalizeMatchState(next);
   if(current.gameNumber!==normalized.gameNumber){clearRollPublications();}
   else {
-    const previousSignature=rollResultSignature(current),nextRoll=rollDescriptor(normalized);
-    // Strictly adjacent evidence or a locally witnessed pending->resolved roll.
-    // Do not infer a fresh roll from an arbitrary reconnect version jump.
-    const priorPending=!previousSignature&&Boolean(current.players.length);
-    if(nextRoll&&nextRoll.payload.signature!==previousSignature&&(normalized.version===current.version+1||priorPending&&normalized.version>current.version)){
-      if(!rollPublications.some(roll=>roll.id===nextRoll.id))rollPublications.push(nextRoll);
+    const previousSignature=rollResultSignature(current),signature=rollResultSignature(normalized);
+    // A disconnected client cannot establish when a missed roll occurred.
+    // Never replay an arbitrary newer snapshot as though it just resolved.
+    if(signature&&signature!==previousSignature&&normalized.version===current.version+1){
+      if(!rollPublications.some(roll=>roll.signature===signature))rollPublications.push({matchId:normalized.id,gameNumber:normalized.gameNumber,version:normalized.version,signature});
       if(rollPublications.length>8)rollPublications.shift();
     }
   }
-  presentationPublication={matchId:normalized.id,version:normalized.version,playerId:snapshot.playerId,events:Array.isArray(events)?events:NO_PRESENTATION_EVENTS,observedAt:Date.now(),rollEvents:[...rollPublications]};
+  presentationPublication={matchId:normalized.id,version:normalized.version,playerId:snapshot.playerId,events:Array.isArray(events)?events:NO_PRESENTATION_EVENTS,observedAt:Date.now(),rollWitnesses:[...rollPublications]};
   snapshot = { ...snapshot, match: normalized };
   notify();
   if(rememberPrevious)previousMatch=current;
