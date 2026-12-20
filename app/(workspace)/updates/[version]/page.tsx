@@ -26,14 +26,16 @@ export default async function WebsitePatchDetailPage({ params }: Props) {
 
   const sections = patch.sections.filter((section) => section.changes.length);
   const { older, newer } = adjacentPatches(patches, version);
-  const companion=patches.find(item=>item.version===patch.version&&articleKey(item)!==articleKey(patch));
+  const parent=patch.articleType==="hotfix"?patches.find(item=>(item.articleType??"patch")==="patch"&&item.version===patch.parentVersion):undefined;
+  const companion=patch.articleType==="hotfix"?undefined:patches.find(item=>item.version===patch.version&&articleKey(item)!==articleKey(patch));
   return (
-    <main className={`${styles.page} ${styles.detailPage}`}>
+    <main className={`${styles.page} ${styles.detailPage}`} data-article-type={patch.articleType??"patch"}>
       <Link className={styles.back} href="/updates">
         <LucideIcon name="arrow-left" size={16} /> All updates
       </Link>
       <PatchHeading patch={patch}>
         <PatchManagementAction version={articleKey(patch)} />
+        {parent&&<Link className={styles.elementRef} href={articleHref(parent)}>Parent Patch · v{parent.version} — {parent.title}</Link>}
         {companion&&<Link className={styles.elementRef} href={articleHref(companion)}>View accompanying {articleTypeLabel(companion.articleType)}</Link>}
       </PatchHeading>
       <PatchArticleContents
