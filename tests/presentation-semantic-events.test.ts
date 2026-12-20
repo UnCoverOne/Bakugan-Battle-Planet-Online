@@ -236,6 +236,6 @@ test("witnessed roll survives coalesced state versions without replaying unrelat
  assert.deepEqual(eventsOf(acknowledgement.transition,"roll-resolved"),[]);
  assert.deepEqual(eventsOf(resolvePresentationTransition(null,later,{...options,rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:witnessed.version,signature:witnessed.payload.signature}]}),"roll-resolved"),[]);
  assert.deepEqual(eventsOf(resolvePresentationTransition(before,later,{...options,mode:"replay",rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:witnessed.version,signature:witnessed.payload.signature}]}),"roll-resolved"),[]);
- assert.deepEqual(eventsOf(resolvePresentationTransition({...before,version:42},later,{...options,rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:witnessed.version,signature:witnessed.payload.signature}]}),"roll-resolved"),[]);
+ assert.deepEqual(eventsOf(resolvePresentationTransition({...resolved,version:42},later,{...options,rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:witnessed.version,signature:witnessed.payload.signature}]}),"roll-resolved"),[]);
  assert.deepEqual(eventsOf(resolvePresentationTransition({...before,gameNumber:2},later,{...options,rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:witnessed.version,signature:witnessed.payload.signature}]}),"roll-resolved"),[]);
 });
