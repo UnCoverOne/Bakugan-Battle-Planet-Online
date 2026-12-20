@@ -214,3 +214,28 @@ test("a public shuffle counter signals exactly one deck without inspecting priva
  b.version=4;
  assert.deepEqual(eventsOf(resolve(a,b),"deck-shuffled"),[]);
 });
+
+test("witnessed roll survives coalesced state versions without replaying unrelated events",()=>{
+ const before=state(40);
+ const resolved=state(41);
+ resolved.phase="power";
+ resolved.rolls=Object.fromEntries(["p","q"].map(id=>[id,{playerId:id,bakuganId:id+"-bakugan",result:"open-no-core",cores:[],accuracyRoll:10,deviationRoll:0,doubleRoll:0,secondCoreRoll:0}])) as MatchState["rolls"];
+ const witnessed=resolve(before,resolved).roll!;
+ assert.ok(witnessed);
+ const later={...resolved,version:43};
+ assert.equal(presentationContinuity(before,later),"discontinuous");
+ assert.equal(eventsOf(resolve(before,later),"roll-resolved").length,0);
+ const accepted=resolvePresentationTransition(before,later,{...options,rollEvents:[witnessed]});
+ assert.deepEqual(eventsOf(accepted,"roll-resolved"),[witnessed]);
+ assert.equal(accepted.continuity,"discontinuous");
+ assert.deepEqual(accepted.events.filter(event=>event.kind!=="roll-resolved"),[]);
+ const observed=observePresentation(observePresentation(null,before,options),later,{...options,rollEvents:[witnessed]});
+ assert.deepEqual(eventsOf(observed.transition,"roll-resolved"),[witnessed]);
+ const acknowledgement=observePresentation(observed,{...later,version:44},options);
+ assert.equal(acknowledgement.transition.roll,observed.transition.roll);
+ assert.deepEqual(eventsOf(acknowledgement.transition,"roll-resolved"),[]);
+ assert.deepEqual(eventsOf(resolvePresentationTransition(null,later,{...options,rollEvents:[witnessed]}),"roll-resolved"),[]);
+ assert.deepEqual(eventsOf(resolvePresentationTransition(before,later,{...options,mode:"replay",rollEvents:[witnessed]}),"roll-resolved"),[]);
+ assert.deepEqual(eventsOf(resolvePresentationTransition({...before,version:42},later,{...options,rollEvents:[witnessed]}),"roll-resolved"),[]);
+ assert.deepEqual(eventsOf(resolvePresentationTransition({...before,gameNumber:2},later,{...options,rollEvents:[witnessed]}),"roll-resolved"),[]);
+});
