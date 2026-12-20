@@ -108,3 +108,25 @@ test("release and patch notes have independent identities and stable legacy URLs
   assert.throws(()=>normalizePatch({...base,articleType:"other"}),/Invalid article type/);
   assert.throws(()=>normalizePatch({...base,cover:{src:"javascript:alert(1)"}}),/Invalid patch image/);
 });
+
+import {compareArticleVersions,hotfixParentVersion,nextHotfixVersion} from "../lib/patch-notes-presentation";
+test("hotfix articles have their own URL, parent and numbering",()=>{
+  const hotfix=normalizePatch({articleType:"hotfix",parentVersion:"1.2.0",version:"1.2.0.1",title:"Corrections"});
+  assert.equal(articleKey(hotfix),"hotfix-1.2.0.1");
+  assert.equal(articleHref(hotfix),"/updates/hotfix-1.2.0.1");
+  assert.equal(articleTypeLabel(hotfix.articleType),"Hotfix");
+  assert.equal(hotfixParentVersion(hotfix.version),"1.2.0");
+  assert.equal(hotfix.parentVersion,"1.2.0");
+  assert.ok(compareArticleVersions("1.2.0.10","1.2.0.9")>0);
+  assert.equal(nextHotfixVersion("1.2.0",[hotfix,{...hotfix,version:"1.2.0.3"}]),"1.2.0.4");
+  assert.throws(()=>normalizePatch({...hotfix,parentVersion:"1.2.1"}),/parent Patch/);
+  assert.throws(()=>normalizePatch({...hotfix,version:"1.2.0.0"}),/semantic version/);
+  assert.throws(()=>normalizePatch({...hotfix,version:"1.2.0-hf.1"}),/semantic version/);
+  assert.throws(()=>normalizePatch({version:"1.2.0.1",title:"Ordinary patch"}),/semantic version/);
+});
+test("hotfixes are distinct in archive filtering and excluded from homepage featuring",()=>{
+  const archive=readFileSync(new URL("../components/routes/PatchArchive.tsx",import.meta.url),"utf8");
+  const homepage=readFileSync(new URL("../app/api/updates/route.ts",import.meta.url),"utf8");
+  assert.match(archive,/\["all","release","patch","hotfix"\]/);
+  assert.match(homepage,/articleType!=="hotfix"/);
+});

@@ -12,10 +12,10 @@ export function patchDate(value: string | null) {
     : null;
 }
 
-export type ArticleType="patch"|"release";
-export const articleTypeLabel=(type?:ArticleType)=>type==="release"?"Release Notes":"Patch Notes";
+export type ArticleType="patch"|"release"|"hotfix";
+export const articleTypeLabel=(type?:ArticleType)=>type==="release"?"Release Notes":type==="hotfix"?"Hotfix":"Patch Notes";
 /** Legacy patch identifiers remain bare semantic versions. */
-export const articleKey=(article:{version:string;articleType?:ArticleType})=>article.articleType==="release"?"release-"+article.version:article.version;
+export const articleKey=(article:{version:string;articleType?:ArticleType})=>article.articleType==="release"?"release-"+article.version:article.articleType==="hotfix"?"hotfix-"+article.version:article.version;
 export const patchHref = (key: string) => "/updates/" + encodeURIComponent(key);
 export const articleHref=(article:{version:string;articleType?:ArticleType})=>patchHref(articleKey(article));
 
@@ -25,6 +25,7 @@ export function patchSearchText(
 ) {
   return [
     patch.version,
+    patch.parentVersion,
     articleTypeLabel(patch.articleType),
     patch.cover?.alt, patch.cover?.caption,
     "v" + patch.version,
@@ -76,3 +77,7 @@ export function numericPatchComparison(before: string, after: string) {
     after: [next[2], next[3]].filter(Boolean).join(" "),
   };
 }
+
+export const hotfixParentVersion=(version:string)=>/^\d+\.\d+\.\d+\.[1-9]\d*$/.test(version)?version.slice(0,version.lastIndexOf(".")):null;
+export const compareArticleVersions=(a:string,b:string)=>a.localeCompare(b,undefined,{numeric:true});
+export const nextHotfixVersion=(parent:string,articles:readonly {version:string;articleType?:ArticleType}[])=>parent+"."+(1+Math.max(0,...articles.filter(a=>a.articleType==="hotfix"&&hotfixParentVersion(a.version)===parent).map(a=>Number(a.version.slice(parent.length+1)))));

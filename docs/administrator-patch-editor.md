@@ -35,3 +35,8 @@ Publishing notes **does not deploy code or modify card/gameplay data**. Catalogu
 Records are stored as structured JSON in the existing D1 `admin_resources` table, under resource type `website-patch`. Saves use revision checks so concurrent administrators cannot silently overwrite existing records. The public list falls back to the bundled development note if the database is unavailable.
 
 This initial release includes structured entries, catalogue search, comparisons, section navigation, responsive editing, drafts, preview, archive, and publishing. Planned advanced editorial features (scheduled publication, revision restoration, rich media uploads, multi-admin approvals, and bulk spreadsheet-style changes) are not implemented yet.
+
+
+## Hotfix articles
+
+Choose **+ Hotfix** from Website Updates. Every Hotfix requires an existing parent Patch, selected in the editor. Its version is a four-part identifier such as `1.2.0.1`, derived from the first three components of its parent Patch; the editor suggests the next available suffix. The server validates the association and requires the parent to be published before its Hotfix can be published. Hotfix articles start with an editable **Bug Fixes** section and offer the full structured article editor, draft, preview, publication and archiving tools. Their public URL is `/updates/hotfix-1.2.0.1`. Published Hotfixes appear individually in Update History and link to their parent Patch, but never replace the homepage's featured Release/Patch or change the deployed application version. Delete associated Hotfixes before deleting a parent Patch.

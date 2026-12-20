@@ -8,7 +8,7 @@ import { LucideIcon } from "../design-system/LucideIcon";
 import { useEffectEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ManagedPatch, PatchChange, PatchElement, PatchSection } from "../../lib/patch-notes-server";
 import styles from "./AdminPatchEditor.module.css";
-import {articleKey,articleTypeLabel,type ArticleType} from "../../lib/patch-notes-presentation";
+import {articleKey,articleTypeLabel,hotfixParentVersion,nextHotfixVersion,type ArticleType} from "../../lib/patch-notes-presentation";
 
 const TYPES: { value: PatchChange["type"]; label: string }[] = [
   { value: "card", label: "Card" },
@@ -46,14 +46,14 @@ function newPatch(articleType:ArticleType="patch"): ManagedPatch {
     summary: "",
     status: "draft",
     publishedAt: null,
-    sections: [newSection()],
+    sections: [articleType==="hotfix"?{...newSection(),title:"Bug Fixes"}:newSection()],
     revision: 0,
     updatedAt: 0,
     updatedBy: "",
   };
 }
-function validVersion(v: string) {
-  return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(v);
+function validVersion(v: string,type:ArticleType="patch") {
+  return type==="hotfix"?!!hotfixParentVersion(v):/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(v);
 }
 type Listing = { patches: ManagedPatch[]; elements: PatchElement[] };
 
@@ -164,8 +164,8 @@ export function AdminPatchEditor({
   const save = async (mode: "draft" | "published" | "archived", source = patch) => {
     const patch = source;
     if (!patch || saveLock.current) return;
-    if (!validVersion(patch.version)) {
-      setError("Enter a semantic version (for example, 0.4.1).");
+    if (!validVersion(patch.version,patch.articleType)) {
+      setError(patch.articleType==="hotfix"?"Enter a four-part Hotfix version (for example, 1.2.0.1).":"Enter a semantic version (for example, 0.4.1).");
       return;
     }
     if (!patch.title.trim()) {
@@ -357,11 +357,12 @@ export function AdminPatchEditor({
             <div>
               <span className={styles.eyebrow}>CONTENT MANAGEMENT</span>
               <h2>Website Updates</h2>
-              <p>Create and publish Release Notes and Patch Notes.</p>
+              <p>Create and publish Release Notes, Patch Notes and Hotfixes.</p>
             </div>
             <div className={styles.creationActions}>
               <button className={styles.primary} onClick={()=>begin(newPatch("release"))}>+ Release Notes</button>
               <button onClick={()=>begin(newPatch("patch"))}>+ Patch Notes</button>
+              <button onClick={()=>begin(newPatch("hotfix"))}>+ Hotfix</button>
             </div>
           </div>
           <label className={styles.searchLabel}>
@@ -512,11 +513,12 @@ export function AdminPatchEditor({
               ) : selected === "" ? (
                 <div className={styles.form}>
                   <h2>Article Details</h2>
-                  <label>Article type<select value={patch.articleType??"patch"} disabled={busy||patch.revision>0||patch.status==="published"} onChange={event=>update(p=>({...p,articleType:event.target.value as ArticleType}))}><option value="patch">Patch Notes</option><option value="release">Release Notes</option></select></label>
+                  <label>Article type<select value={patch.articleType??"patch"} disabled={busy||patch.revision>0||patch.status==="published"} onChange={event=>update(p=>{const articleType=event.target.value as ArticleType;return {...p,articleType,version:"",parentVersion:undefined,sections:articleType==="hotfix"?[{...newSection(),title:"Bug Fixes"}]:p.sections};})}><option value="patch">Patch Notes</option><option value="release">Release Notes</option><option value="hotfix">Hotfix</option></select></label>
+                  {patch.articleType==="hotfix"&&<label>Parent Patch *<select value={patch.parentVersion??""} disabled={busy||patch.revision>0} onChange={event=>update(p=>({...p,parentVersion:event.target.value,version:event.target.value?nextHotfixVersion(event.target.value,listing.patches):""}))}><option value="">Select parent Patch…</option>{listing.patches.filter(item=>(item.articleType??"patch")==="patch").map(item=><option key={item.version} value={item.version}>v{item.version} — {item.title}{item.status==="published"?"":" (not published)"}</option>)}</select><small>The next available number is suggested. The parent must be published before its Hotfix.</small></label>}
                   <label>
                     Version{" "}
                     <input
-                      placeholder="0.4.1"
+                      placeholder={patch.articleType==="hotfix"?"1.2.0.1":"0.4.1"}
                       value={patch.version}
                       maxLength={40}
                       disabled={busy || patch.revision > 0 || patch.status === "published"}

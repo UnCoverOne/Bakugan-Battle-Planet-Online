@@ -115,3 +115,14 @@ ul.prose {padding-left:1.4em;list-style:disc}
 .comparisons .imageTrigger {align-content:start;min-width:0;overflow-wrap:anywhere}
 
 .articleFilters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.articleFilters button{border:1px solid var(--bb-border);background:var(--bb-panel);color:var(--bb-text);padding:10px 14px;font:600 14px var(--bb-font-interface);cursor:pointer}.articleFilters button[aria-pressed=true]{border-color:var(--bb-link);color:var(--bb-link);background:var(--bb-panel-hover)}.articleFilters button:focus-visible{outline:2px solid var(--bb-focus)}.articleCover{margin-bottom:24px}.articleCover .imageTrigger{width:100%;display:grid;gap:8px;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:zoom-in}.articleCover img{display:block;width:100%;max-height:520px;object-fit:contain;background:var(--bb-panel)}
+
+.patchEntry[data-type=hotfix]{padding:12px 16px;border-left:3px solid #d59a3a}
+.patchEntry[data-type=hotfix] .version{color:#d59a3a}
+.patchEntry[data-type=hotfix] .previewHeading h3{font-size:clamp(15px,2vw,19px)}
+.detailPage[data-article-type=hotfix]>.heading{padding-bottom:16px;margin-bottom:20px}
+.detailPage[data-article-type=hotfix]>.heading h1{font-size:clamp(26px,3vw,34px)}
+.detailPage[data-article-type=hotfix] .metadata>span:first-child{color:#d59a3a}
+.detailPage[data-article-type=hotfix] .notesSection h2{border-left-color:#d59a3a;font-size:clamp(19px,2.5vw,23px)}
+.detailPage[data-article-type=hotfix] .notesSection+.notesSection{margin-top:22px;padding-top:16px}
+.detailPage[data-article-type=hotfix] .sectionChanges{gap:9px}
+.detailPage[data-article-type=hotfix] .change{padding:12px;gap:8px}
