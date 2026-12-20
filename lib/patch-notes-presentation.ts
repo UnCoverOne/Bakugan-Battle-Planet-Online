@@ -25,6 +25,7 @@ export function patchSearchText(
 ) {
   return [
     patch.version,
+    patch.parentVersion,
     articleTypeLabel(patch.articleType),
     patch.cover?.alt, patch.cover?.caption,
     "v" + patch.version,
