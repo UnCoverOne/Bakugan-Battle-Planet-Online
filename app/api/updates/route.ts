@@ -1,11 +1,24 @@
-import { publicWebsitePatches } from "../../../lib/patch-notes-public";
-import {articleKey} from "../../../lib/patch-notes-presentation";
-export const dynamic="force-dynamic";
+import { getDatabase } from "../../../lib/account-server";
+import { getHomeUpdateArticles, type ManagedPatch } from "../../../lib/patch-notes-server";
+import { articleKey } from "../../../lib/patch-notes-presentation";
+
+export const dynamic = "force-dynamic";
+
+function summary(patch: ManagedPatch | null) {
+  return patch && {
+    version: patch.version,
+    title: patch.title,
+    articleType: patch.articleType ?? "patch",
+    articleKey: articleKey(patch),
+    status: patch.publishedAt ? "Published" : "Development update",
+    publishedAt: patch.publishedAt,
+  };
+}
+
 export async function GET() {
-  const patches=await publicWebsitePatches();
-  return Response.json({latest:patches[0]?{
-    version:patches[0].version,title:patches[0].title,articleType:patches[0].articleType??"patch",articleKey:articleKey(patches[0]),
-    status:patches[0].publishedAt?"Published":"Development update",
-    publishedAt:patches[0].publishedAt,
-  }:null},{headers:{"cache-control":"no-store"}});
+  const { latest, showcase } = await getHomeUpdateArticles(await getDatabase());
+  return Response.json(
+    { latest: summary(latest), showcase: summary(showcase) },
+    { headers: { "cache-control": "no-store" } },
+  );
 }
