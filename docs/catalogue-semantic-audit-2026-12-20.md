@@ -19,7 +19,7 @@ The audit compiles and inspects all **1,734 canonical card printings** with \`ru
 | Baku-Gear | 90 |
 | **Total** | **1,734** |
 
-The initial full run found **2,219 typed instruction records**, including **760 instructions containing only an empty effect-sequence placeholder**, **61 cards whose entire immediate action tree was inert**, and **77 heuristic flags** across various categories. These are **not counts of broken cards**: many represent static abilities, payment alternatives, intrinsic abilities, choices or rule permissions evaluated outside the spell-resolution action tree. The refined audit explicitly recognizes intrinsic Reroll, ongoing extra card draws and payment alternatives to reduce those false alarms.
+The full scan found **2,219 typed instruction records**, including **760 instructions containing only an empty effect-sequence placeholder**, and **61 cards whose entire immediate action tree was inert**. The first-pass scan emitted **77 heuristic flags**. After excluding supported intrinsic Reroll, ongoing extra draws and payment alternatives, the refined scan emitted **54 flags: 16 high-severity static flags and 38 review flags**. Breakdown: **8 unbalanced rule-symbol strings**, **1 visibly truncated word**, **7 inert action-program concerns**, **1 missing discard family**, and **37 inert actions with a plausible alternative rules representation**. The 54 flags are **not counts of broken cards** and some refer to the same printing (e.g. `av-31` and `ff-127` have multiple flags).
 
 This is a **static semantic audit**, not a card-by-card full-game simulation or independent review of 1,734 card scans. It cannot prove a particular game state resolves correctly merely because a suitable action node is present. The audit's high-severity findings mean strong *static* evidence of an omission or source corruption; runtime verification remains necessary for mechanics-specific conclusions.
 
@@ -38,6 +38,34 @@ The following IDs refer to canonical source printings, not user-deck instances.
 | **P1 — requires runtime check** | \`ps1-19\` **Lia, Calm and Collected** | Printed opposing-Bakugan attack damage cap of five; immediate action tree is empty. The card's Instabrawl payment is handled separately, but that does **not** by itself account for the damage cap. | Locate any existing defender-damage cap policy; if absent, implement as source-lifetime replacement/prevention and regression-test incoming attacks over five damage. |
 
 **Confidence boundary:** The two P0 findings are confirmed corrupted source strings. For the other five, the audit confirms a missing immediate typed action or apparent parser mismatch; final determination of gameplay impact requires a targeted exercise of the actual match engine. No assertion is made that all seven are already replay-proven failures.
+
+## Full source-symbol integrity findings
+
+The refined scan identified **eight cards with unequal counts of opening and closing \`[\` / \`]\` symbols** and a ninth card truncated inside a word. The exact strings below are from the repository's canonical source, not a reconstruction of the physical printing.
+
+| Printing | Exact symptom | Consequence / caveat |
+| --- | --- | --- |
+| \`bb-12\` **Hydro Blast** | \`+4 [Damage Rating and +4 [FrostStrike].\` | First damage symbol is unclosed. Verify intended \`Damage Rating\` and whether damage is applied at all. |
+| \`av-31\` **Incendiary Flames** | Final token \`Bakuga\` | Clearly truncated text; missing dynamic attack action. |
+| \`av-153\` **Ventus Hyper Pharol** | \`+5 [Damage & [ShadowStrike].\` | Unclosed damage symbol; Boost condition may not apply expected modifier. |
+| \`ff-72\` **Bakumoves** | \`[Stop] non-[Haos and you may play...\` | Unclosed faction symbol; affects Stop eligibility. |
+| \`ff-74\` **Battle Hardened** | \`[Stop] non-[Pyrus and +5 [Energy].\` | Unclosed faction symbol; affects Stop and Energy bonus parsing. |
+| \`ff-94\` **Lia, Fusion Brawler** | Ends \`+1 [Froststrike\` | Unclosed keyword symbol; check ongoing FrostStrike modifier. |
+| \`ff-127\` **Aquos Titan Eenoch Ultra** | Ends \`+5 [Damage\` | Truncated Boost modifier; typed rule program inert. |
+| \`ff-168\` **Darkus Barbetra** | \`[MS]: +4 [Damage}\` | Wrong closing delimiter \`}\` instead of \`]\`; check conditional modifier. |
+| \`sv-100\` **McQ, Fusion Brawler** | Printed source includes an unclosed \`[Victor\` token | The rules compiler already has a reviewed \`RULES_TEXT_NORMALIZATIONS\` override for this card, which may repair gameplay semantics, but the canonical text remains malformed. |
+
+All nine strings require comparison with original printing imagery before a canonical-text correction. Additional syntactic damage may exist beyond this deliberately narrow bracket/truncation rule.
+
+## Complete refined diagnostic inventory
+
+- **Source integrity:** 8 unbalanced-bracket flags and 1 truncated-final-word flag (nine different printings).
+- **Entire immediate action tree inert without recognized alternate mechanism:** 7 cards: \`av-31\`, \`ff-27\`, \`ff-69\`, \`ff-73\`, \`ff-99\`, \`ff-127\`, \`ps1-19\`. **\`ff-99\` Pharol Strike is a restriction on where a Baku-Gear may be played, not necessarily an effect that should create a Batch action.** Check the legality/targeting restrictions before assigning it a gameplay defect.
+- **Missing typed discard family:** 1 card, \`br-23\` Shadow Dogs, which has a nested Reroll/Victor condition and no compiled discard action.
+- **Inert immediate tree with recognized alternate representation:** 37 cards (including intrinsic Rerolls, one-off or persistent payment effects, and static Hero abilities). These are review records **not automatic failures**; compare each to the corresponding effect handler.
+- **No unhandled multi-faction attack, Energy-destruction numeric, mandatory opponent-mode or selected other core-action mismatch** matched the audit's deliberately narrow patterns. This is a *pattern coverage* finding, not proof that every effect in these families is correct.
+
+The refined run emitted a machine-readable record for every flag, including the printing ID, name, category, printed-text excerpt and reason. See [CI run 50653584820](https://github.com/UnCoverOne/Bakugan-Battle-Planet-Online/actions/runs/50653584820), validation job output.
 
 ### Why some findings are *not* defects
 
@@ -66,7 +94,7 @@ This is the failure mode behind a card such as the formerly broken Energy Charge
 
 ## Evidence and limits
 
-- Audit execution: [PR #323](https://github.com/UnCoverOne/Bakugan-Battle-Planet-Online/pull/323); initial run [CI #50652541211](https://github.com/UnCoverOne/Bakugan-Battle-Planet-Online/actions/runs/50652541211).
+- Audit execution: [PR #323](https://github.com/UnCoverOne/Bakugan-Battle-Planet-Online/pull/323); initial run [CI #50652541211](https://github.com/UnCoverOne/Bakugan-Battle-Planet-Online/actions/runs/50652541211) and refined run [CI #50653584820](https://github.com/UnCoverOne/Bakugan-Battle-Planet-Online/actions/runs/50653584820).
 - Current audited source: [\`lib/rules/catalogue.ts\`](https://github.com/UnCoverOne/Bakugan-Battle-Planet-Online/blob/ee865dcc0941618c5a03d2dcd75505f98d9905f3/lib/rules/catalogue.ts), [\`lib/rules/catalogue-primitives.ts\`](https://github.com/UnCoverOne/Bakugan-Battle-Planet-Online/blob/ee865dcc0941618c5a03d2dcd75505f98d9905f3/lib/rules/catalogue-primitives.ts), [\`lib/rules/catalogue-structure.ts\`](https://github.com/UnCoverOne/Bakugan-Battle-Planet-Online/blob/ee865dcc0941618c5a03d2dcd75505f98d9905f3/lib/rules/catalogue-structure.ts).
 - External reference for the truncated Incendiary Flames printed effect: [Bakugan Wiki](https://www.bakugan.wiki/wiki/Incendiary_Flames) and [CardAverage](https://cardaverage.com/games/bakugan-tcg/sets/av/31-incendiary-flames). These are corroborating community references, not verified card scans.
 - **Not completed by the static pass:** independent manual comparison to all 1,734 original printed scans; full-state playthrough for each card; empirical proof that each candidate fails in every legal situation; fixing any identified card defects; comprehensive CI-blocking semantic validation. Those remain explicitly scoped follow-up engineering work, not presumed completed by a green test run.
