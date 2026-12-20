@@ -167,6 +167,11 @@ function recoveryEnergizeCardId(match: MatchState, playerId: string) {
   // If every hand card is meaningful, prefer skipping rather than blindly
   // trading away the only immediate response during an AI-worker failure.
   const candidate = sorted[0];
+  const handGoals = player.hand.filter(couldBecomePlayable);
+  // Never spend the very card whose cost is the sole reason to recover.
+  if (candidate && handGoals.length === 1 && handGoals[0].id === candidate.id) {
+    return undefined;
+  }
   return candidate && recoveryCardCost(candidate) > capacity + 1
     && recoveryCardRetentionValue(match, playerId, candidate) < 2
     ? candidate.id : undefined;
