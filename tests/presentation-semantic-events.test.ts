@@ -235,7 +235,14 @@ test("witnessed roll survives coalesced state versions without replaying unrelat
  const acknowledgement=observePresentation(observed,{...later,version:44},options);
  assert.equal(acknowledgement.transition.roll,observed.transition.roll);
  assert.deepEqual(eventsOf(acknowledgement.transition,"roll-resolved"),[]);
- assert.deepEqual(eventsOf(resolvePresentationTransition(null,later,{...options,rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:witnessed.version,signature:witnessed.payload.signature}]}),"roll-resolved"),[]);
+ // A first-render baseline may contain a locally witnessed first roll.
+ // It must animate rather than treating the resolved snapshot as old history.
+ assert.deepEqual(eventsOf(resolvePresentationTransition(null,later,{...options,rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:witnessed.version,signature:witnessed.payload.signature}]}),"roll-resolved").map(event=>event.id),[witnessed.id]);
+ assert.deepEqual(eventsOf(resolvePresentationTransition(null,later,options),"roll-resolved"),[]);
+ assert.deepEqual(eventsOf(resolvePresentationTransition(null,later,{...options,rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:later.version+1,signature:witnessed.payload.signature}]}),"roll-resolved"),[]);
+ const firstFrame=observePresentation(null,later,{...options,rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:witnessed.version,signature:witnessed.payload.signature}]});
+ assert.deepEqual(eventsOf(firstFrame.transition,"roll-resolved").map(event=>event.id),[witnessed.id]);
+ assert.equal(observePresentation(firstFrame,later,options),firstFrame);
  assert.deepEqual(eventsOf(resolvePresentationTransition(before,later,{...options,mode:"replay",rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:witnessed.version,signature:witnessed.payload.signature}]}),"roll-resolved"),[]);
  assert.deepEqual(eventsOf(resolvePresentationTransition({...resolved,version:42},later,{...options,rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:witnessed.version,signature:witnessed.payload.signature}]}),"roll-resolved"),[]);
  assert.deepEqual(eventsOf(resolvePresentationTransition({...before,gameNumber:2},later,{...options,rollWitnesses:[{matchId:witnessed.matchId,gameNumber:witnessed.gameNumber,version:witnessed.version,signature:witnessed.payload.signature}]}),"roll-resolved"),[]);
