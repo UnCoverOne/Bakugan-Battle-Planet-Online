@@ -471,6 +471,8 @@ export type MatchState = {
   pendingLoser: string;
   damageOrigin: string;
   damageFaction?: Faction;
+  /** All factions on an effect-created attack; legacy single-faction state remains supported. */
+  damageFactions?: Faction[];
   revealedFlip?: GameCard;
   teamAttack: boolean;
   pendingBrawlRetracts: string[];
@@ -3383,10 +3385,22 @@ case "swap-bakucore": {
             owner.discard.push(...destroyed);
           }
         } else {
+          const requested = choices.targetEnergyIds ?? [];
+          const eligibleOwners = action.playerScope
+            ? new Set(playerIdsForScope(state, action.playerScope, { controllerId, choices }))
+            : new Set(state.players.map((owner) => owner.id));
+          const eligibleIds = new Set(state.players
+            .filter((owner) => eligibleOwners.has(owner.id))
+            .flatMap((owner) => owner.energyZone.map((energy) => energy.id)));
+          const selected = requested.filter((id) => eligibleIds.has(id));
+          const available = eligibleIds.size;
           const amount = card.catalogId === "bb-97"
-            ? choices.targetEnergyIds?.length ?? 0
-            : actionAmount;
-          destroyEnergy(state, amount, choices.targetEnergyIds ?? []);
+            ? selected.length
+            : Math.min(actionAmount, available);
+          // When fewer than N Energy cards exist, a mandatory "destroy N"
+          // effect destroys everything available; it cannot fail atomically
+          // because the caller selected fewer than its printed amount.
+          if (selected.length === amount) destroyEnergy(state, amount, selected);
         }
       } else if (action.verb === "destroy" && action.object === "baku-gear") {
         const gearId = choices.targetCardId;
@@ -3784,7 +3798,8 @@ case "swap-bakucore": {
       state.pendingLoser = opponent.id;
       state.pendingDamage = attackAmount;
       state.damageOrigin = pending.sourceId ?? pending.card.id;
-      state.damageFaction = action.faction as Faction;
+      state.damageFaction = action.faction;
+      state.damageFactions = action.factions?.length ? [...action.factions] : undefined;
       pending.instructionIndex = instructionIndex + 1;
       if (isRuleObject(pending)) pending.cursor.instructionIndex = instructionIndex + 1;
       setPhase(state, "damage", `Damage Step • ${attackAmount} incoming from ${pending.card.displayName || pending.card.name}`, opponent.id);
@@ -4456,7 +4471,7 @@ export function resumePendingEffectAfterDamage(state: MatchState) {
   state.pendingDamage = 0;
   state.pendingLoser = "";
   state.damageOrigin = "";
-  state.damageFaction = undefined;
+  state.damageFaction = undefined; state.damageFactions = undefined;
   state.revealedFlip = undefined;
   state.phase = resume.phase;
   state.priority = resume.priority;
@@ -4636,7 +4651,7 @@ const beginDamage = (state: MatchState) => {
     ...(state.teamAttack ? openTeam.map((bakugan) => bakugan.id) : []),
   ])];
   const damage = prospectiveAttackDamage(state, winner, attacking);
-  state.pendingLoser = loser.id; state.pendingDamage = Math.max(0, damage); state.damageOrigin = attacking.id; state.damageFaction = attacking.faction;
+  state.pendingLoser = loser.id; state.pendingDamage = Math.max(0, damage); state.damageOrigin = attacking.id; state.damageFaction = attacking.faction; state.damageFactions = undefined;
   setPhase(state, "damage", `Damage Step • ${damage} incoming`, loser.id); entry(state, "game", `${winner.name} attacks for ${damage}${state.teamAttack ? " as a Team Attack" : ""}.`);
   emitGameEvent(state, { id: `${state.turn}:attack:${attacking.id}`, type: "attack", playerId: winner.id, targetBakuganId: attacking.id });
   if (damage > 0) emitGameEvent(state, { id: `${state.turn}:damage-taken:${loser.id}`, type: "damage-taken", playerId: loser.id });
@@ -4664,7 +4679,8 @@ export const flipStopsDamage = (state: MatchState, card: GameCard) => {
   }
   const factions = attackingBakugan
     ? effectiveBakuganFactions(attackingBakugan)
-    : state.damageFaction ? [state.damageFaction] : [];
+    : state.damageFactions?.length ? state.damageFactions
+      : state.damageFaction ? [state.damageFaction] : [];
   // Legacy and hand-built snapshots may omit the attack source. Normal games
   // always carry it; preserve those snapshots rather than rejecting every Flip.
   if (!factions.length) return true;
@@ -4882,7 +4898,7 @@ function resetSeriesGameTransientState(state: MatchState) {
   state.drawDeadline = undefined;
   state.drawnPlayerIds = undefined;
   state.drawRemainingByPlayer = undefined;
-  state.damageFaction = undefined;
+  state.damageFaction = undefined; state.damageFactions = undefined;
   state.resultAcknowledgedBy = [];
   state.undoWindow = undefined;
   state.pendingDamage = 0;
