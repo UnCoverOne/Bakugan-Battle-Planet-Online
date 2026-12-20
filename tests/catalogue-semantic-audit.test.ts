@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CARDS } from "../lib/data";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
+import { isOngoingTurnDrawText } from "../lib/rules/turn-draw";
 import type { RuleAction } from "../lib/rules/model";
 
 type Finding = {
@@ -54,6 +55,14 @@ test("semantic catalogue audit: compile every printing and report silent-coverag
     const allEmpty = actions.length > 0 && actions.every((action) => action.kind === "sequence" && !action.effects.length);
     const originalText = card.effect ?? "";
     const text = clean(originalText);
+    const intrinsicReroll = (card.type === "Character" || card.type === "Evo")
+      && /(?:once each turn|any time).*miss a Roll|miss a Roll.*(?:once each turn|any time)/i.test(originalText);
+    const otherwiseModelled =
+      def.play.costModifiers.length > 0
+      || intrinsicReroll
+      || isOngoingTurnDrawText(originalText)
+      || (card.type === "Hero" && /may Energize an additional card from your hand each turn|Action cards you play are Energized uncharged/i.test(originalText));
+
     const find = (code: string, severity: Finding["severity"], observed: string) => {
       findings.push({
         id: card.catalogId ?? card.id,
@@ -75,18 +84,31 @@ test("semantic catalogue audit: compile every printing and report silent-coverag
     if (hasText && allEmpty) {
       noOpCards++;
       if (/\b(?:draw|destroy|discard|recharge|uncharge|energize|negate|reroll|search|play|copy|attack|shuffle|return|attach|remove|pay|flip|roll|swap)\b/i.test(text)) {
-        find("entire-program-inert", "high", "All compiled actions are empty sequences.");
+        find(
+          otherwiseModelled ? "inert-with-alternate-representation" : "entire-program-inert",
+          otherwiseModelled ? "review" : "high",
+          "Immediate action tree is empty." +
+          (otherwiseModelled ? " Separate payment/intrinsic/turn-draw rules may handle this." : " No recognised alternate representation."),
+        );
       }
     }
 
     if (!hasText) continue;
+    const opening = [...originalText.matchAll(/\[/g)].length;
+    const closing = [...originalText.matchAll(/\]/g)].length;
+    if (opening !== closing) {
+      find("source-unbalanced-bracket", "high", "Printed rule has " + opening + " opening and " + closing + " closing brackets.");
+    }
+    if (/\bBakuga$/i.test(originalText.trimEnd())) {
+      find("source-truncated-word", "high", "Printed rule ends inside the word Bakugan.");
+    }
 
     const families: Array<[string, RegExp, () => boolean]> = [
-      ["draw", /(?:\[Draw(?:Card)?\]|\bdraw\s+(?:a|an|one|two|three|\d+|cards?))/i, () => has("draw")],
-      ["discard", /\b(?:discard|discards)\s+(?:a|an|one|two|three|\d+|cards?|your|their)/i, () => has("discard") || has("move")],
+      ["draw", /(?:\[Draw(?:Card)?\]|\bdraw\s+(?:a|an|one|two|three|\d+|cards?))/i, () => has("draw") || isOngoingTurnDrawText(originalText)],
+      ["discard", /\b(?:discard|discards)\s+(?:a|an|one|two|three|\d+|cards?|your|their)/i, () => has("discard") || has("move") || def.play.costModifiers.some(c => c.kind === "cost-discard" || c.kind === "cost-alternative")],
       ["energy-destruction", /\bdestroy\s+(?:a|an|one|two|three|four|five|\d+)\s+(?:enemy\s+)?energy\b/i, () => actions.some((a) => a.kind === "move" && a.object === "energy" && a.verb === "destroy")],
       ["negate", /\bnegate\s+(?:a|an|the|all|any|that|target)\b/i, () => has("negate") || has("prevention")],
-      ["reroll", /\b(?:reroll|re-roll)\b/i, () => has("reroll")],
+      ["reroll", /\b(?:reroll|re-roll)\b/i, () => has("reroll") || intrinsicReroll],
       ["search", /\bsearch\s+(?:your|their|a|the|an)\s+deck\b/i, () => has("search") || has("reorder-deck")],
       ["recharge-energy", /\brecharge\s+(?:a|an|one|two|three|all|\d+)\s+energy\b/i, () => has("recharge-energy")],
       ["uncharge-energy", /\buncharge\s+(?:a|an|one|two|three|all|\d+)\s+energy\b/i, () => has("uncharge-energy")],
