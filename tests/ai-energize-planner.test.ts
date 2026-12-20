@@ -448,3 +448,123 @@ test("context-dependent two- or three-cost Actions still create Energy demand", 
   assert.equal(plan.shouldEnergize, true);
   assert.equal(plan.goalSource, "development");
 });
+
+
+test("match 9BMX22: Energy destruction triggers recovery on turns 7, 8 and 9", () => {
+  // Card IDs and hand composition are taken from the archived match's
+  // Energize checkpoints (versions 255, 315 and 359). No deck order is used.
+  const scenarios = [
+    {
+      turn: 7, energy: 2,
+      cards: ["aa-47", "ff-78", "ff-9"],
+    },
+    {
+      turn: 8, energy: 2,
+      cards: ["aa-47", "ff-78", "ff-45", "bb-120"],
+    },
+    {
+      turn: 9, energy: 1,
+      cards: ["ff-78", "ff-45", "bb-120", "av-155", "aa-9"],
+    },
+  ] as const;
+  for (const scenario of scenarios) {
+    const hand = scenario.cards.map((catalogId, index) => (
+      catalogCard(catalogId, `match-9bmx22-t${scenario.turn}-${index}`)
+    ));
+    const flip = hand.find((card) => card.catalogId === "ff-78");
+    assert.ok(flip);
+    const ai = player("training-bot", hand);
+    addEnergy(ai, scenario.energy);
+    const match = energizeMatch(ai);
+    match.turn = scenario.turn;
+    const plan = planOpponentEnergize(match, ai.id);
+    assert.equal(plan.shouldEnergize, true, `turn ${scenario.turn}: ${JSON.stringify(plan)}`);
+    assert.equal(plan.goalSource, "recovery");
+    assert.equal(plan.reason, "energy-recovery");
+    assert.equal(plan.cardId, flip.id);
+    assert.ok((plan.targetCapacity ?? 0) > scenario.energy);
+
+    const serialized = JSON.parse(JSON.stringify(match)) as typeof match;
+    const response = decideOpponentAiWorkerRequest({
+      type: "decide",
+      requestId: 900000 + scenario.turn,
+      match: serialized,
+      playerId: ai.id,
+    });
+    assert.equal(response.error, undefined);
+    assert.deepEqual(response.command, { type: "ENERGIZE", cardId: flip.id });
+  }
+});
+
+test("development can grow past three Energy toward realistic expensive Actions", () => {
+  for (const capacity of [3, 4]) {
+    const flip = catalogCard("ff-78", `high-capacity-flip-${capacity}`);
+    const expensive = catalogCard("ff-45", `high-capacity-action-${capacity}`);
+    const ai = player("ai", [flip, expensive]);
+    addEnergy(ai, capacity);
+    const match = energizeMatch(ai);
+    match.turn = 5 + capacity;
+    const plan = planOpponentEnergize(match, ai.id);
+    assert.equal(plan.shouldEnergize, true, `capacity ${capacity}: ${JSON.stringify(plan)}`);
+    assert.equal(plan.cardId, flip.id);
+    assert.ok((plan.targetCapacity ?? 0) >= 5);
+  }
+});
+
+test("Energy recovery is conditional, not a rule to spend every stranded Flip", () => {
+  const cases = [
+    { cost: "bb-120", capacity: 3, turn: 9 }, // Only affordable Action
+    { cost: "ff-45", capacity: 5, turn: 9 }, // Expensive Action already affordable
+    { cost: "ff-45", capacity: 3, turn: 2 }, // Development may still be useful
+  ];
+  for (const scenario of cases.slice(0, 2)) {
+    const flip = catalogCard("ff-78", `unneeded-flip-${scenario.capacity}`);
+    const action = catalogCard(scenario.cost, `unneeded-action-${scenario.capacity}`);
+    const ai = player("ai", [flip, action]);
+    addEnergy(ai, scenario.capacity);
+    const match = energizeMatch(ai);
+    match.turn = scenario.turn;
+    const plan = planOpponentEnergize(match, ai.id);
+    assert.equal(plan.shouldEnergize, false, JSON.stringify(plan));
+    assert.equal(plan.reason, "no-energy-goal");
+  }
+});
+
+test("recovering Energy never sacrifices the only useful hand card without fodder", () => {
+  const playable = catalogCard("bb-120", "recovery-only-playable");
+  const expensive = catalogCard("ff-45", "recovery-protected");
+  const ai = player("ai", [playable, expensive]);
+  addEnergy(ai, 1);
+  const match = energizeMatch(ai);
+  match.turn = 9;
+  const plan = planOpponentEnergize(match, ai.id);
+  assert.equal(plan.shouldEnergize, false, JSON.stringify(plan));
+  assert.equal(plan.reason, "no-expendable-card");
+});
+
+test("recovery regains capacity over successive turns rather than stopping at three", () => {
+  const flips = Array.from({ length: 4 }, (_, index) => (
+    catalogCard("ff-78", `rebuild-flip-${index}`)
+  ));
+  const expensive = catalogCard("ff-45", "rebuild-five-cost");
+  const ai = player("training-bot", [...flips, expensive]);
+  addEnergy(ai, 1);
+  let match = energizeMatch(ai);
+  for (let turn = 6; turn <= 9; turn += 1) {
+    match.turn = turn;
+    match.phase = "energize";
+    match.priority = ai.id;
+    match.players.find((player) => player.id === ai.id)!.energizedThisTurn = false;
+    const plan = planOpponentEnergize(match, ai.id);
+    assert.equal(plan.shouldEnergize, true, `turn ${turn}: ${JSON.stringify(plan)}`);
+    assert.ok(flips.some((flip) => flip.id === plan.cardId));
+    match = energizeCard(match, ai.id, plan.cardId);
+  }
+  assert.equal(match.players.find((player) => player.id === ai.id)!.energyZone.length, 5);
+  const after = match.players.find((player) => player.id === ai.id)!;
+  after.energizedThisTurn = false;
+  const next = planOpponentEnergize({
+    ...match, turn: 10, phase: "energize", priority: ai.id,
+  }, ai.id);
+  assert.equal(next.shouldEnergize, false);
+});
