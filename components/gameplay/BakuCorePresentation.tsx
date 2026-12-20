@@ -64,16 +64,34 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
       if(storageKey)recovery?.write(storageKey,{signature,startedAt:Date.now()-ROLL_MAX_TOTAL_MS-1});
     };
     if(elapsed>=total){finish();return;}
+    let retryFrame:number|null=null;
+    let resume=()=>{};
+    const queueResume=()=>{
+      if(disposed||retryFrame!==null)return;
+      // Retry outside the scheduler's cancellation transaction. Reentering it
+      // synchronously can discard the replacement animation as well.
+      retryFrame=window.requestAnimationFrame(()=>{retryFrame=null;resume();});
+    };
     const run=(offset:number)=>{
       const token=++attempt;
       publish(offset);
       if(offset>=total){finish();return;}
-      activeCancel.current=dispatchPresentation(runtime,rollDefinition,roll,{reduced:reducedMotion,elapsed:offset,attemptId:runtime.nextId(roll.id),audio:fresh},{onFrame:progress=>{if(token===attempt)publish(offset+progress*(total-offset));},onSettle:reason=>{if(token!==attempt)return;if(reason==="complete")finish();else if(!disposed){
+      activeCancel.current=dispatchPresentation(runtime,rollDefinition,roll,{reduced:reducedMotion,elapsed:offset,attemptId:runtime.nextId(roll.id),audio:fresh},{onFrame:progress=>{if(token===attempt)publish(offset+progress*(total-offset));},onSettle:reason=>{
+        if(token!==attempt||disposed)return;
         activeCancel.current=null;
-        if(document.hidden||document.documentElement.dataset.viewportChanging==="true"){
-          setEntry(previous=>previous.key===key?{...previous,stage:EMPTY_STAGE}:previous);
-        }else finish();
-      }}});
+        if(reason==="complete"){finish();return;}
+        if(reason==="cancelled"){
+          // Hidden pages, viewport changes and explicit runtime cleanup are
+          // interruptions, not successful roll completions.
+          if(document.hidden||document.documentElement.dataset.viewportChanging==="true")
+            setEntry(previous=>previous.key===key?{...previous,stage:EMPTY_STAGE}:previous);
+          queueResume();
+        }else{
+          // Supersession, deliberate skips and scheduler failures must not
+          // fight another presentation for the same resources indefinitely.
+          finish();
+        }
+      }});
     };
     dismissRef.current=()=>{
       if(disposed||presentationMode!=="live")return false;
@@ -85,7 +103,7 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
       run(offset);
       return true;
     };
-    const resume=()=>{
+    resume=()=>{
       if(disposed||document.hidden||document.documentElement.dataset.viewportChanging==="true"||activeCancel.current)return;
       const record=storageKey?recovery?.read(storageKey):null;
       const started=restoreRollPresentationRecord(record,signature,Date.now()).startedAt;
@@ -96,7 +114,7 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
     window.addEventListener("bbp-viewport-stable",resume);
     if(!document.hidden&&document.documentElement.dataset.viewportChanging!=="true")run(elapsed);
     else setEntry({key,stage:EMPTY_STAGE,snapshot:null});
-    return()=>{disposed=true;document.removeEventListener("visibilitychange",resume);window.removeEventListener("bbp-viewport-stable",resume);dismissRef.current=null;activeCancel.current?.();activeCancel.current=null;};
+    return()=>{disposed=true;if(retryFrame!==null)window.cancelAnimationFrame(retryFrame);document.removeEventListener("visibilitychange",resume);window.removeEventListener("bbp-viewport-stable",resume);dismissRef.current=null;activeCancel.current?.();activeCancel.current=null;};
   },[runtime,key,signature,roll,storageKey,recovery,reducedMotion,clock,presentationMode]);
   const stage=entry.key===key?entry.stage:EMPTY_STAGE,pending=rollPresentationIsPending(stage);
   const dismissRollResults=useCallback(()=>dismissRef.current?.()??false,[]);
