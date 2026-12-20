@@ -1430,8 +1430,14 @@ export function playDefinitionForCard(card: GameCard): CardPlayDefinition {
       if (!choices.some((choice) => choice.id === selected.id && choice.timing === selected.timing)) choices.push(selected);
     }
   }
+  // The target cards and opponent's mode decision exist only after this
+  // Action is placed on the Batch. Never solicit either from its controller
+  // during card-play announcement (or Dan Kouzo's free-play declaration).
+  const finalChoices = /^Your opponent may have this make\b[\s\S]*\bIf not,\s*they must destroy\b/i.test(announcementText)
+    ? choices.filter((selected) => selected.id !== "targetEnergyIds" && selected.id !== "confirmed" && selected.id !== "mode")
+    : choices;
   return {
-    choices,
+    choices: finalChoices,
     costModifiers: costModifiersFor(card),
     evolvesFrom: evoIdentities(card),
     sourceZones: card.type === "Flip" || card.type === "Flip Hero"
