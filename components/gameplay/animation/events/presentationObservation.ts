@@ -27,7 +27,7 @@ export function observePresentation(previous:PresentationObservation|null,match:
   // Stable descriptors prevent acknowledgement-only versions from restarting a
   // sequence. A gap is a new observation, not an instruction to animate.
   function stable<K extends "alternateWin"|"roll"|"coin"|"tieBreak"|"gameEnded">(kind:K):PresentationTransition[K]{
-    return previous&&sameScope&&transition.continuity==="adjacent"&&transition[kind]?.id===previous.transition[kind]?.id?previous.transition[kind]:transition[kind];
+    return previous&&sameScope&&transition[kind]?.id===previous.transition[kind]?.id?previous.transition[kind]:transition[kind];
   }
   return {key,match,viewer,mode:options.mode,seen,transition:{
     ...transition,alternateWin:stable("alternateWin"),roll:stable("roll"),coin:stable("coin"),tieBreak:stable("tieBreak"),gameEnded:stable("gameEnded"),

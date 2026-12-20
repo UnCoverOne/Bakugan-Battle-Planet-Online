@@ -31,7 +31,7 @@ export function GameplayRuntime() {
   const playerId = useMatchSelector(state => state.playerId);
   const publication = readPresentationPublication(match, playerId);
   return (
-    <GameplayAnimationProvider match={match} playerId={playerId} events={publication?.events} observedAt={publication?.observedAt}>
+    <GameplayAnimationProvider match={match} playerId={playerId} events={publication?.events} observedAt={publication?.observedAt} rollEvents={publication?.rollEvents}>
       <BakuCorePresentationProvider match={match} playerId={playerId} recovery={rollRecovery}>
         <MatchStateCoordinator>
           <GameplayClient />

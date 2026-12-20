@@ -46,7 +46,7 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
     const fresh=latestTransition.current.events.some(event=>event.kind==="roll-resolved"&&event.id===key);
     const raw=storageKey?recovery?.read(storageKey):null;
     const resumable=Boolean(raw&&typeof raw==="object"&&"signature" in raw&&raw.signature===signature&&"startedAt" in raw&&typeof raw.startedAt==="number"&&Number.isFinite(raw.startedAt));
-    if(latestTransition.current.continuity==="discontinuous"||!fresh&&!resumable){completedKey.current=key;clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});return;}
+    if(!fresh&&!resumable){completedKey.current=key;clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});return;}
     const record=restoreRollPresentationRecord(raw,signature,now);
     if(storageKey)recovery?.write(storageKey,record);
     const total=rollPresentationDuration(cells,reducedMotion,secondary),elapsed=Math.max(0,Math.min(total,now-record.startedAt));
@@ -63,12 +63,17 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
       completedKey.current=key;dismissRef.current=null;clock.publish(0);setEntry({key,stage:EMPTY_STAGE,snapshot:null});
       if(storageKey)recovery?.write(storageKey,{signature,startedAt:Date.now()-ROLL_MAX_TOTAL_MS-1});
     };
-    if(document.hidden||document.documentElement.dataset.viewportChanging==="true"||elapsed>=total){finish();return;}
+    if(elapsed>=total){finish();return;}
     const run=(offset:number)=>{
       const token=++attempt;
       publish(offset);
       if(offset>=total){finish();return;}
-      activeCancel.current=dispatchPresentation(runtime,rollDefinition,roll,{reduced:reducedMotion,elapsed:offset,attemptId:runtime.nextId(roll.id),audio:fresh},{onFrame:progress=>{if(token===attempt)publish(offset+progress*(total-offset));},onSettle:()=>{if(token===attempt)finish();}});
+      activeCancel.current=dispatchPresentation(runtime,rollDefinition,roll,{reduced:reducedMotion,elapsed:offset,attemptId:runtime.nextId(roll.id),audio:fresh},{onFrame:progress=>{if(token===attempt)publish(offset+progress*(total-offset));},onSettle:reason=>{if(token!==attempt)return;if(reason==="complete")finish();else if(!disposed){
+        activeCancel.current=null;
+        if(document.hidden||document.documentElement.dataset.viewportChanging==="true"){
+          setEntry(previous=>previous.key===key?{...previous,stage:EMPTY_STAGE}:previous);
+        }else finish();
+      }}});
     };
     dismissRef.current=()=>{
       if(disposed||presentationMode!=="live")return false;
@@ -80,8 +85,18 @@ export function BakuCorePresentationProvider({children,match,playerId,presentati
       run(offset);
       return true;
     };
-    run(elapsed);
-    return()=>{disposed=true;dismissRef.current=null;activeCancel.current?.();activeCancel.current=null;};
+    const resume=()=>{
+      if(disposed||document.hidden||document.documentElement.dataset.viewportChanging==="true"||activeCancel.current)return;
+      const record=storageKey?recovery?.read(storageKey):null;
+      const started=restoreRollPresentationRecord(record,signature,Date.now()).startedAt;
+      const nextElapsed=Math.min(total,Math.max(0,Date.now()-started));
+      if(nextElapsed>=total)finish();else run(nextElapsed);
+    };
+    document.addEventListener("visibilitychange",resume);
+    window.addEventListener("bbp-viewport-stable",resume);
+    if(!document.hidden&&document.documentElement.dataset.viewportChanging!=="true")run(elapsed);
+    else setEntry({key,stage:EMPTY_STAGE,snapshot:null});
+    return()=>{disposed=true;document.removeEventListener("visibilitychange",resume);window.removeEventListener("bbp-viewport-stable",resume);dismissRef.current=null;activeCancel.current?.();activeCancel.current=null;};
   },[runtime,key,signature,roll,storageKey,recovery,reducedMotion,clock,presentationMode]);
   const stage=entry.key===key?entry.stage:EMPTY_STAGE,pending=rollPresentationIsPending(stage);
   const dismissRollResults=useCallback(()=>dismissRef.current?.()??false,[]);

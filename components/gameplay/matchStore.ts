@@ -6,6 +6,8 @@ import type {PublicGameEvent} from "../../lib/engine/projection";
 import { isCompletedSeriesResult } from "../../lib/match-result-navigation";
 import { MATCH_SESSION_REPLACED_EVENT } from "../../lib/match-state-events";
 import { applyCompactMatchPatch, type MatchCommandFrame } from "../../lib/match-realtime-protocol";
+import {rollDescriptor,type PresentationEvent} from "./animation/events/presentationEvents";
+import {rollResultSignature} from "../../lib/rolling";
 
 // Hydration depends on the rules catalogue. Only an accepted lobby claim
 // can create a session, so load it at that boundary, before any publication.
@@ -226,7 +228,7 @@ export function primeMatchStore(next: MatchStoreBootstrap) {
   };
 
   if (next.route !== undefined) writeStorage(localStorage, ROUTE_KEY, primed.route);
-  if (acceptedMatch && (primedMatch?.id!==snapshot.match?.id || primed.playerId!==snapshot.playerId || primed.controllerId!==snapshot.controllerId)) { previousMatch=null; runtimeGeneration++; stopTransport(); }
+  if (acceptedMatch && (primedMatch?.id!==snapshot.match?.id || primed.playerId!==snapshot.playerId || primed.controllerId!==snapshot.controllerId)) { previousMatch=null; presentationPublication=null; clearRollPublications(); runtimeGeneration++; stopTransport(); }
 
   if (!snapshotsMatch(snapshot, primed)) {
     snapshot = primed;
@@ -237,7 +239,18 @@ export function primeMatchStore(next: MatchStoreBootstrap) {
 
 let previousMatch:MatchState|null=null;
 const NO_PRESENTATION_EVENTS:readonly PublicGameEvent[]=[];
-let presentationPublication:{matchId:string;version:number;playerId?:string;events:readonly PublicGameEvent[];observedAt:number}|null=null;
+let presentationPublication:{matchId:string;version:number;playerId?:string;events:readonly PublicGameEvent[];observedAt:number;rollEvents:readonly PresentationEvent<"roll-resolved">[]}|null=null;
+// Record only transitions observed by this client; server snapshots used to
+// bootstrap/reconnect must never generate synthetic celebrations.
+const rollPublications:PresentationEvent<"roll-resolved">[]=[];
+function clearRollPublications(){rollPublications.length=0;}
+/** Consume roll evidence after React has committed the observation, not during
+ * render. Retain a short history so batched WebSocket/command publications do
+ * not lose the roll that occurred in an intermediate version. */
+export function acknowledgeRollPublications(matchId:string,gameNumber:number,throughVersion:number){
+  for(let i=rollPublications.length-1;i>=0;i--){const roll=rollPublications[i];if(roll.matchId===matchId&&roll.gameNumber===gameNumber&&roll.version<=throughVersion)rollPublications.splice(i,1);}
+}
+
 /** Only events paired with the currently published, already projected state. */
 export function readPresentationPublication(match:MatchState|null,playerId?:string){
   return match&&presentationPublication?.matchId===match.id&&presentationPublication.version===match.version&&presentationPublication.playerId===playerId?presentationPublication:null;
@@ -246,7 +259,7 @@ let runtimeGeneration=0;
 export function matchRuntimeGeneration(){return runtimeGeneration;}
 /** Invalidate all in-flight gameplay work and discard sensitive runtime state synchronously. */
 export function resetMatchRuntime(){
-  runtimeGeneration++;stopTransport();previousMatch=null;presentationPublication=null;
+  runtimeGeneration++;stopTransport();previousMatch=null;presentationPublication=null;clearRollPublications();
   snapshot={...snapshot,online:false,playerId:undefined,capability:undefined,controllerId:undefined,match:null};
   if(typeof window!=="undefined"){
     for(const key of [MATCH_KEY,PREVIOUS_MATCH_KEY,ONLINE_KEY,PLAYER_KEY,CAPABILITY_KEY,CONTROLLER_KEY]){
@@ -270,7 +283,18 @@ export function publishMatch(next: MatchState, rememberPrevious = true, events:r
   const current = snapshot.match;
   if (!current || current.id !== next.id || next.version <= current.version) return false;
   const normalized = normalizeMatchState(next);
-  presentationPublication={matchId:normalized.id,version:normalized.version,playerId:snapshot.playerId,events:Array.isArray(events)?events:NO_PRESENTATION_EVENTS,observedAt:Date.now()};
+  if(current.gameNumber!==normalized.gameNumber){clearRollPublications();}
+  else {
+    const previousSignature=rollResultSignature(current),nextRoll=rollDescriptor(normalized);
+    // Strictly adjacent evidence or a locally witnessed pending->resolved roll.
+    // Do not infer a fresh roll from an arbitrary reconnect version jump.
+    const priorPending=!previousSignature&&Boolean(current.players.length);
+    if(nextRoll&&nextRoll.payload.signature!==previousSignature&&(normalized.version===current.version+1||priorPending&&normalized.version>current.version)){
+      if(!rollPublications.some(roll=>roll.id===nextRoll.id))rollPublications.push(nextRoll);
+      if(rollPublications.length>8)rollPublications.shift();
+    }
+  }
+  presentationPublication={matchId:normalized.id,version:normalized.version,playerId:snapshot.playerId,events:Array.isArray(events)?events:NO_PRESENTATION_EVENTS,observedAt:Date.now(),rollEvents:[...rollPublications]};
   snapshot = { ...snapshot, match: normalized };
   notify();
   if(rememberPrevious)previousMatch=current;
