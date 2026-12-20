@@ -6,7 +6,7 @@ import type {PublicGameEvent} from "../../lib/engine/projection";
 import { isCompletedSeriesResult } from "../../lib/match-result-navigation";
 import { MATCH_SESSION_REPLACED_EVENT } from "../../lib/match-state-events";
 import { applyCompactMatchPatch, type MatchCommandFrame } from "../../lib/match-realtime-protocol";
-import {rollResultSignature,type RollWitness} from "../../lib/rollIdentity";
+import {observeRollWitnesses,type RollWitness} from "../../lib/rollIdentity";
 
 // Hydration depends on the rules catalogue. Only an accepted lobby claim
 // can create a session, so load it at that boundary, before any publication.
@@ -282,16 +282,8 @@ export function publishMatch(next: MatchState, rememberPrevious = true, events:r
   const current = snapshot.match;
   if (!current || current.id !== next.id || next.version <= current.version) return false;
   const normalized = normalizeMatchState(next);
-  if(current.gameNumber!==normalized.gameNumber){clearRollPublications();}
-  else {
-    const previousSignature=rollResultSignature(current),signature=rollResultSignature(normalized);
-    // A disconnected client cannot establish when a missed roll occurred.
-    // Never replay an arbitrary newer snapshot as though it just resolved.
-    if(signature&&signature!==previousSignature&&normalized.version===current.version+1){
-      if(!rollPublications.some(roll=>roll.signature===signature))rollPublications.push({matchId:normalized.id,gameNumber:normalized.gameNumber,version:normalized.version,signature});
-      if(rollPublications.length>8)rollPublications.shift();
-    }
-  }
+  const witnessed=observeRollWitnesses(current,normalized,rollPublications);
+  rollPublications.splice(0,rollPublications.length,...witnessed);
   presentationPublication={matchId:normalized.id,version:normalized.version,playerId:snapshot.playerId,events:Array.isArray(events)?events:NO_PRESENTATION_EVENTS,observedAt:Date.now(),rollWitnesses:[...rollPublications]};
   snapshot = { ...snapshot, match: normalized };
   notify();

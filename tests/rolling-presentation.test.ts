@@ -211,3 +211,27 @@ test("magnetic renderer uses the shared clock, with noninteractive battlefield-l
   assert.doesNotMatch(panel,/requestAnimationFrame|setTimeout|setInterval/);
   assert.match(panel,/data-roll-dismissible=\{phase==="results"/);
 });
+
+import {observeRollWitnesses} from "../lib/rollIdentity";
+import type {MatchState} from "../lib/game";
+test("roll witness queue accepts adjacent resolutions and survives coalesced versions without inventing reconnects",()=>{
+ const {match}=fixture();
+ const before=structuredClone(match);
+ before.rolls={};
+ before.version=10;
+ match.version=11;
+ const one=observeRollWitnesses(before,match,[]);
+ assert.equal(one.length,1);
+ assert.equal(one[0].version,11);
+ assert.equal(one[0].signature.length>0,true);
+ const next={...match,version:12};
+ assert.deepEqual(observeRollWitnesses(match,next,one),one);
+ assert.deepEqual(observeRollWitnesses(before,{...match,version:20},[]),[]);
+ assert.deepEqual(observeRollWitnesses({...before,id:"other"},match,one),[]);
+ assert.deepEqual(observeRollWitnesses({...before,gameNumber:2},match,one),[]);
+ assert.deepEqual(observeRollWitnesses(before,match,one),one);
+ const mutated={...match,version:12,rerollSequence:1} as MatchState;
+ const reroll=observeRollWitnesses(match,mutated,one);
+ assert.equal(reroll.length,2);
+ assert.notEqual(reroll[0].signature,reroll[1].signature);
+});

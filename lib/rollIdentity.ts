@@ -16,3 +16,13 @@ export function rollResultSignature(
 
 /** Only confirmed versions in this browser may be treated as transient roll evidence. */
 export type RollWitness={matchId:string;gameNumber:number;version:number;signature:string};
+
+/** Bounded, locally witnessed roll history; gaps cannot establish a fresh roll.
+ * The current authoritative snapshot supplies all visual details separately. */
+export function observeRollWitnesses(previous:MatchState,current:MatchState,existing:readonly RollWitness[]):RollWitness[]{
+  if(previous.id!==current.id||previous.gameNumber!==current.gameNumber)return [];
+  const signature=rollResultSignature(current);
+  if(!signature||signature===rollResultSignature(previous)||current.version!==previous.version+1)return [...existing];
+  if(existing.some(witness=>witness.matchId===current.id&&witness.gameNumber===current.gameNumber&&witness.signature===signature))return [...existing];
+  return [...existing,{matchId:current.id,gameNumber:current.gameNumber,version:current.version,signature}].slice(-8);
+}
