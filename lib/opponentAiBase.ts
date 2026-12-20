@@ -1990,6 +1990,7 @@ function developmentDemandScore(analysis: EnergyCardAnalysis, capacity: number) 
   if (
     analysis.card.type === "Flip" || analysis.card.type === "Flip Hero"
     || analysis.card.type === "Character"
+    || (analysis.card.type === "Evo" && analysis.playLikelihood <= 0)
     || shortfall <= 0 || shortfall > 4
   ) return 0;
   // Contextual cards may become usable in later phases/turns. Do not equate
@@ -2220,6 +2221,14 @@ export function planOpponentEnergize(
     ? energyDevelopmentBenefit(analyses, capacity)
     : 0;
   const targetCapacity = goal?.targetCost;
+  // Skip is the zero-cost baseline. A positive counterfactual means the
+  // capacity gained is worth more than the chosen hand card, after the same
+  // goal-specific safety margins used by the final decision.
+  const marginalBenefit = !goal ? 0
+    : goal.source === "deck" ? 0.9
+    : goal.source === "development" || goal.source === "recovery"
+      ? developmentBenefit + (capacity < 3 ? 1 : 0)
+      : Math.max(1.5, goal.score * 0.85);
   const baseCandidates = analyses.map((analysis) => ({
     analysis,
     tier: energyCandidateTier(match, playerId, analysis, capacity),
@@ -2232,7 +2241,7 @@ export function planOpponentEnergize(
     counterfactualValue: 0,
   }));
   for (const candidate of baseCandidates) {
-    candidate.counterfactualValue = developmentBenefit - candidate.opportunityCost;
+    candidate.counterfactualValue = marginalBenefit - candidate.opportunityCost;
   }
   if (!goal) {
     return finalizeEnergizePlan({
@@ -2277,11 +2286,7 @@ export function planOpponentEnergize(
       || a.analysis.card.id.localeCompare(b.analysis.card.id)
     ));
   const candidate = candidates[0];
-  const maximumOpportunityCost = goal.source === "deck"
-      ? 0.9
-    : goal.source === "development" || goal.source === "recovery"
-      ? developmentBenefit + (capacity < 3 ? 1 : 0)
-      : Math.max(1.5, goal.score * 0.85);
+  const maximumOpportunityCost = marginalBenefit;
   if (!candidate || candidate.opportunityCost > maximumOpportunityCost) {
     return finalizeEnergizePlan({
       shouldEnergize: false,
