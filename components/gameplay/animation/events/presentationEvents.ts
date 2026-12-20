@@ -101,11 +101,16 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
   const events:PresentationEvent[]=[];
   const result={continuity,previousVersion:previous?.version??null,events,alternateWin,roll,coin,tieBreak,gameEnded,progressionReset:continuity==="baseline"||continuity==="discontinuous"||current?.phase==="result"};
   if(continuity!=="adjacent"||!previous||!current){
-    // Retain a witnessed roll across coalesced publications. Other transient
-    // effects stay adjacent-only because their intermediate states may be stale.
-    if(options.mode==="live"&&current&&previous&&previous.id===current.id&&previous.gameNumber===current.gameNumber&&current.version>previous.version){
-      const witnessed=options.rollWitnesses?.some(candidate=>candidate.matchId===current.id&&candidate.gameNumber===current.gameNumber&&candidate.signature===roll?.payload.signature&&candidate.version>previous.version&&candidate.version<=current.version);
-      if(witnessed&&roll)events.push(roll);
+    // A witness is recorded only for a roll published in this browser.
+    // Accept it on the first rendered snapshot too: fast bot updates can
+    // coalesce before the presentation provider mounts.
+    if(options.mode==="live"&&current&&roll){
+      const witnessed=options.rollWitnesses?.some(candidate=>
+        candidate.matchId===current.id&&candidate.gameNumber===current.gameNumber&&
+        candidate.signature===roll.payload.signature&&candidate.version<=current.version&&
+        (!previous||(previous.id===current.id&&previous.gameNumber===current.gameNumber&&
+          current.version>previous.version&&candidate.version>previous.version)));
+      if(witnessed)events.push(roll);
     }
     return result;
   }
