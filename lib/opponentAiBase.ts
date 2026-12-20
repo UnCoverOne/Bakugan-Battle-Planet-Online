@@ -82,6 +82,7 @@ import type { GameCommand } from "./engine/types";
 import {
   memoOpponentAiDecision,
   opponentAiChoicesKey,
+  recordOpponentAiEnergizePlan,
 } from "./opponentAiDecisionCache";
 
 const PRIORITY_PHASES = new Set<MatchState["phase"]>([
@@ -1796,6 +1797,11 @@ export type OpponentEnergizePlan = {
 };
 
 
+function finalizeEnergizePlan(plan: OpponentEnergizePlan): OpponentEnergizePlan {
+  recordOpponentAiEnergizePlan(plan);
+  return plan;
+}
+
 function futurePriorityProjection(match: MatchState, playerId: string) {
   const projected = cloneProjectedMatch(match);
   projected.phase = "power";
@@ -2188,7 +2194,7 @@ export function planOpponentEnergize(
   playerId: string,
 ): OpponentEnergizePlan {
   const player = playerById(match, playerId);
-  if (!player) return { shouldEnergize: false, reason: "no-energy-goal" };
+  if (!player) return finalizeEnergizePlan({ shouldEnergize: false, reason: "no-energy-goal" });
   const capacity = currentEnergyCapacity(match, playerId);
   const analyses = player.hand.map((card) => (
     analyzeEnergyCard(match, playerId, card, capacity, "hand")
@@ -2229,7 +2235,7 @@ export function planOpponentEnergize(
     candidate.counterfactualValue = developmentBenefit - candidate.opportunityCost;
   }
   if (!goal) {
-    return {
+    return finalizeEnergizePlan({
       shouldEnergize: false,
       reason: "no-energy-goal",
       currentCapacity: capacity,
@@ -2242,7 +2248,7 @@ export function planOpponentEnergize(
         counterfactualValue: candidate.counterfactualValue,
         protected: false,
       })),
-    };
+    });
   }
 
   const protectedIds = new Set(goal.source === "deck" ? [] : goal.cardIds);
@@ -2277,7 +2283,7 @@ export function planOpponentEnergize(
       ? developmentBenefit + (capacity < 3 ? 1 : 0)
       : Math.max(1.5, goal.score * 0.85);
   if (!candidate || candidate.opportunityCost > maximumOpportunityCost) {
-    return {
+    return finalizeEnergizePlan({
       shouldEnergize: false,
       reason: "no-expendable-card",
       goalSource: goal.source,
@@ -2289,9 +2295,9 @@ export function planOpponentEnergize(
       skipValue: 0,
       protectedCardIds: [...protectedIds],
       candidates: diagnostics,
-    };
+    });
   }
-  return {
+  return finalizeEnergizePlan({
     shouldEnergize: true,
     cardId: candidate.analysis.card.id,
     reason: goal.source === "hand-card" ? "reachable-hand-card"
@@ -2308,7 +2314,7 @@ export function planOpponentEnergize(
     skipValue: 0,
     protectedCardIds: [...protectedIds],
     candidates: diagnostics,
-  };
+  });
 }
 
 function normalizedName(value: string | null | undefined) {
