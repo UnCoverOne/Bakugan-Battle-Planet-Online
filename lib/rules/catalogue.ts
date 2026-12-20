@@ -272,7 +272,9 @@ function assertActionableRuleCoverage(card: GameCard, abilities: AbilityDefiniti
   for (const instruction of instructions) {
     const source = instruction.sourceText.replace(/\s+/g, " ");
     const expectedAttack = /\bmakes?\s+an?\s+(?:\[(?:Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s*)+attack\s+for\s+\d+\s+\[Damage/i.test(source);
-    const expectedEnergyDestruction = /\bdestroy\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:enemy\s+)?energy\s+cards?\b/i.test(source);
+    // Only validate standalone mandatory destruction. Conditional, replacement,
+    // and granted effects may legitimately compile through different primitives.
+    const expectedEnergyDestruction = /^(?:(?:your opponent|they|you)\s+must\s+)?destroy\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:enemy\s+)?energy\s+cards?\b/i.test(source);
     const has = (predicate: (action: RuleAction) => boolean) => instruction.actions.some((action) => ruleActionMatches(action, predicate));
     if (expectedAttack && !has((action) => action.kind === "attack")) {
       throw new UnsupportedCardTextError("UNSUPPORTED_RULE_NODE", card.name + ": attack text has no executable typed attack.");
