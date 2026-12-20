@@ -2116,10 +2116,9 @@ function energyCandidateTier(
     || analysis.card.type === "Flip Hero"
     || analysis.card.type === "Character"
   ) return 0;
-  // Unlike a stranded Flip, an Evo with no current target may regain one
-  // after future development. Never discard it ahead of an equally
-  // costless Flip simply because the Evo has a higher printed Energy cost.
-  if (analysis.card.type === "Evo" && analysis.playLikelihood <= 0) return 1;
+  // A genuinely redundant Evo remains expendable (tier zero), but a
+  // stranded Flip wins a zero-tier tie: the Evo may find a future target.
+  if (analysis.card.type === "Evo" && analysis.playLikelihood <= 0) return 0;
   if (analysis.playLikelihood <= 0) return 1;
   const player = playerById(match, playerId)!;
   const copies = player.hand.filter((card) => (
@@ -2290,6 +2289,10 @@ export function planOpponentEnergize(
     .filter((candidate) => !protectedIds.has(candidate.analysis.card.id))
     .sort((a, b) => (
       a.tier - b.tier
+      || (a.tier === 0 && b.tier === 0
+        ? (Number(b.analysis.card.type === "Flip" || b.analysis.card.type === "Flip Hero")
+          - Number(a.analysis.card.type === "Flip" || a.analysis.card.type === "Flip Hero"))
+        : 0)
       || (goal.source === "development" || goal.source === "recovery"
         ? b.counterfactualValue - a.counterfactualValue
         : a.opportunityCost - b.opportunityCost)
