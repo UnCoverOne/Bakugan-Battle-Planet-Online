@@ -18,7 +18,7 @@ export default async function WebsiteUpdatesPage() {
     </header>
     <PatchArchive patches={patches.map((patch, index) => ({
       articleType:patch.articleType, version: patch.version, title: patch.title, summary: patch.summary,
-      date: patchDate(patch.publishedAt), latest: index === 0,
+      date: patchDate(patch.publishedAt), latest: patch.articleType!=="hotfix" && index===patches.findIndex(item=>item.articleType!=="hotfix"),
       searchText: patchSearchText(patch, change => patchElement(change)?.name ?? ""),
     }))} />
   </main>;
