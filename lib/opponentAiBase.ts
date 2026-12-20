@@ -2264,7 +2264,10 @@ export function planOpponentEnergize(
   const affordable = analyses.filter((analysis) => (
     analysis.affordableNow && analysis.playLikelihood >= 0.5
   ));
-  if (goal.source !== "development" && affordable.length === 1) {
+  // Opening development can trade a weak low-cost card for permanent
+  // capacity. Once a match is established, preserve the only immediate
+  // playable response, including when a development goal remains.
+  if ((goal.source !== "development" || match.turn > 3) && affordable.length === 1) {
     protectedIds.add(affordable[0].card.id);
   }
 
