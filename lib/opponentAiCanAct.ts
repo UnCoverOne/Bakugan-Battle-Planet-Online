@@ -131,16 +131,43 @@ function recoveryCardRetentionValue(
   return value;
 }
 
+/**
+ * The failure-only fallback deliberately avoids importing the tactical AI
+ * (which would pull worker-only code into the UI). It nevertheless respects
+ * the same fundamental rule: an Energize must serve a reachable card goal
+ * and must not sacrifice the only useful playable card just to add Energy.
+ */
 function recoveryEnergizeCardId(match: MatchState, playerId: string) {
   const player = match.players.find((candidate) => candidate.id === playerId);
-  if (!player?.hand.length) return undefined;
-  return [...player.hand]
-    .sort((a, b) => (
-      recoveryCardRetentionValue(match, playerId, a)
-      - recoveryCardRetentionValue(match, playerId, b)
-      || recoveryCardCost(b) - recoveryCardCost(a)
-      || a.id.localeCompare(b.id)
-    ))[0]?.id;
+  if (!player || player.hand.length < 2) return undefined;
+  const capacity = recoveryEnergyCapacity(match, playerId);
+  const couldBecomePlayable = (card: GameCard) => (
+    card.type !== "Flip" && card.type !== "Flip Hero"
+    && card.type !== "Character"
+    && recoveryCardCost(card) > capacity
+    && recoveryCardCost(card) <= capacity + 4
+  );
+  // Only composition is inspected, never the order of the hidden deck.
+  if (![...player.hand, ...player.deckCards].some(couldBecomePlayable)) return undefined;
+  const sorted = [...player.hand].sort((a, b) => (
+    recoveryCardRetentionValue(match, playerId, a)
+    - recoveryCardRetentionValue(match, playerId, b)
+    || recoveryCardCost(b) - recoveryCardCost(a)
+    || a.id.localeCompare(b.id)
+  ));
+  const expendable = sorted.find((card) => (
+    card.type === "Flip" || card.type === "Flip Hero"
+    || card.type === "Character"
+    || (card.type === "Evo" && recoveryCardRetentionValue(match, playerId, card) < 1)
+    || player.hand.some((other) => other.id !== card.id && other.catalogId === card.catalogId)
+  ));
+  if (expendable) return expendable.id;
+  // If every hand card is meaningful, prefer skipping rather than blindly
+  // trading away the only immediate response during an AI-worker failure.
+  const candidate = sorted[0];
+  return candidate && recoveryCardCost(candidate) > capacity + 1
+    && recoveryCardRetentionValue(match, playerId, candidate) < 2
+    ? candidate.id : undefined;
 }
 
 function recoveryBakuganTopCard(bakugan: Bakugan) {
