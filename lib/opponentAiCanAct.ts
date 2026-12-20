@@ -157,9 +157,11 @@ function recoveryEnergizeCardId(match: MatchState, playerId: string) {
   ));
   const expendable = sorted.find((card) => (
     card.type === "Flip" || card.type === "Flip Hero"
-    || card.type === "Character"
+  )) ?? sorted.find((card) => (
+    card.type === "Character"
     || (card.type === "Evo" && recoveryCardRetentionValue(match, playerId, card) < 1)
-    || player.hand.some((other) => other.id !== card.id && other.catalogId === card.catalogId)
+  )) ?? sorted.find((card) => (
+    player.hand.some((other) => other.id !== card.id && other.catalogId === card.catalogId)
   ));
   if (expendable) return expendable.id;
   // If every hand card is meaningful, prefer skipping rather than blindly
