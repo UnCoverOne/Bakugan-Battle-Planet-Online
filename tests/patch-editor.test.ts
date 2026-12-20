@@ -108,3 +108,19 @@ test("draft isolation, optimistic revisions, archive and restoration use real SQ
   assert.equal(sql.prepare("SELECT COUNT(*) AS count FROM admin_audit_events WHERE action='Deleted article'").get()?.count,3);
   sql.close();
 });
+
+test("hotfix requires an existing published parent before publication",async()=>{
+  const sql=new DatabaseSync(":memory:");
+  sql.exec("CREATE TABLE users(id TEXT PRIMARY KEY,display_name TEXT)");
+  function prepare(query:string){let values:SQLInputValue[]=[];return {bind(...args:SQLInputValue[]){values=args;return this;},first:async()=>sql.prepare(query).get(...values),all:async()=>({results:sql.prepare(query).all(...values)}),run:()=>({meta:sql.prepare(query).run(...values)})};}
+  const db={prepare,batch:async(items:ReturnType<typeof prepare>[])=>items.map(x=>x.run())} as unknown as AccountDatabase;
+  const base={articleType:"hotfix",parentVersion:"1.0.0",version:"1.0.0.1",title:"Correct issue",status:"draft",sections:[{title:"Bug Fixes",changes:[{type:"fix",title:"Correct issue",explanation:"Resolved.",classification:"fix"}]}]};
+  await assert.rejects(saveManagedPatch(db,{...base,parentVersion:"2.0.0",version:"2.0.0.1"},"admin",0),/Parent Patch does not exist/);
+  const saved=await saveManagedPatch(db,base,"admin",0);
+  assert.equal(saved.parentVersion,"1.0.0");
+  const live=await saveManagedPatch(db,{...saved,status:"published"},"admin",saved.revision);
+  assert.ok((await listPublishedPatches(db)).some(p=>p.articleType==="hotfix"));
+  const archived=await saveManagedPatch(db,{...live,status:"archived"},"admin",live.revision);
+  await deleteManagedArticle(db,"hotfix-1.0.0.1",archived.revision,"admin");
+  sql.close();
+});
