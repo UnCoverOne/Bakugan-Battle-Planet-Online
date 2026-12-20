@@ -2115,8 +2115,11 @@ function energyCandidateTier(
     analysis.card.type === "Flip"
     || analysis.card.type === "Flip Hero"
     || analysis.card.type === "Character"
-    || (analysis.card.type === "Evo" && analysis.playLikelihood <= 0)
   ) return 0;
+  // Unlike a stranded Flip, an Evo with no current target may regain one
+  // after future development. Never discard it ahead of an equally
+  // costless Flip simply because the Evo has a higher printed Energy cost.
+  if (analysis.card.type === "Evo" && analysis.playLikelihood <= 0) return 1;
   if (analysis.playLikelihood <= 0) return 1;
   const player = playerById(match, playerId)!;
   const copies = player.hand.filter((card) => (
