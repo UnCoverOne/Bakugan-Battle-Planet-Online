@@ -493,6 +493,9 @@ test("match 9BMX22: Energy destruction triggers recovery on turns 7, 8 and 9", (
     });
     assert.equal(response.error, undefined);
     assert.deepEqual(response.command, { type: "ENERGIZE", cardId: flip.id });
+    assert.equal(response.plannerMetrics?.energizePlan?.reason, "energy-recovery");
+    assert.equal(response.plannerMetrics?.energizePlan?.cardId, flip.id);
+    assert.ok((response.plannerMetrics?.energizePlan?.candidates?.length ?? 0) > 0);
   }
 });
 
@@ -515,9 +518,8 @@ test("Energy recovery is conditional, not a rule to spend every stranded Flip", 
   const cases = [
     { cost: "bb-120", capacity: 3, turn: 9 }, // Only affordable Action
     { cost: "ff-45", capacity: 5, turn: 9 }, // Expensive Action already affordable
-    { cost: "ff-45", capacity: 3, turn: 2 }, // Development may still be useful
   ];
-  for (const scenario of cases.slice(0, 2)) {
+  for (const scenario of cases) {
     const flip = catalogCard("ff-78", `unneeded-flip-${scenario.capacity}`);
     const action = catalogCard(scenario.cost, `unneeded-action-${scenario.capacity}`);
     const ai = player("ai", [flip, action]);
