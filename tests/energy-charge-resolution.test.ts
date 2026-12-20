@@ -162,7 +162,9 @@ test("printed numerals and words compile to the same Energy destruction quantity
     ["Destroy 3 Energy cards", 3],
   ] as const) {
     const actions = parseAtomicEffects(sample, wording);
-    assert.equal(actions.find((action) => action.kind === "move" && action.object === "energy")?.amount, amount);
+    const destruction = actions.find((action) => action.kind === "move" && action.object === "energy");
+    assert.ok(destruction && destruction.kind === "move");
+    assert.equal(destruction.amount, amount);
   }
 });
 
@@ -171,8 +173,8 @@ test("normal paid Energy Charge and a Dan-style already-paid play use the same r
   state.players[0].hand = [charge];
   const played = playCard(state, "human", charge.id);
   assert.ok(played.batch.some((pending) => pending.card.id === charge.id));
-  const firstPass = passPriority(played, "bot");
-  const secondPass = passPriority(firstPass, "human");
+  const firstPass = passPriority(played, played.priority);
+  const secondPass = passPriority(firstPass, firstPass.priority);
   decisionPrompt(secondPass);
 });
 
