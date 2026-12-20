@@ -16,6 +16,7 @@ import {
   planOpponentEnergize,
 } from "../lib/opponentAiBase";
 import { decideOpponentAiWorkerRequest } from "../lib/opponentAiWorkerProtocol";
+import { recoverOpponentAiCommand } from "../lib/opponentAiCanAct";
 
 let serial = 0;
 
@@ -569,4 +570,34 @@ test("recovery regains capacity over successive turns rather than stopping at th
     ...match, turn: 10, phase: "energize", priority: ai.id,
   }, ai.id);
   assert.equal(next.shouldEnergize, false);
+});
+
+
+test("worker-failure Energize fallback agrees on Flip recovery and safe skipping", () => {
+  const flip = catalogCard("ff-78", "fallback-recovery-flip");
+  const expensive = catalogCard("ff-45", "fallback-recovery-expensive");
+  const cheap = catalogCard("bb-120", "fallback-recovery-cheap");
+  const ai = player("training-bot", [flip, expensive, cheap]);
+  addEnergy(ai, 1);
+  const match = energizeMatch(ai);
+  match.turn = 9;
+  assert.deepEqual(recoverOpponentAiCommand(match, ai.id), {
+    type: "ENERGIZE", cardId: flip.id,
+  });
+
+  // Cheap playable cards and a stranded Flip alone do not justify adding
+  // capacity once there are no reachable high-cost hand/deck goals.
+  ai.hand = [flip, cheap];
+  addEnergy(ai, 3);
+  assert.deepEqual(recoverOpponentAiCommand(match, ai.id), {
+    type: "ENERGIZE", cardId: undefined,
+  });
+
+  // During an established match, a failure must not throw away the only
+  // affordable response solely because a distant card exists in hand.
+  ai.hand = [expensive, cheap];
+  addEnergy(ai, 1);
+  assert.deepEqual(recoverOpponentAiCommand(match, ai.id), {
+    type: "ENERGIZE", cardId: undefined,
+  });
 });
