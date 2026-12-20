@@ -30,7 +30,22 @@ test("own profile edit menu uses responsive navigation and restores focus",async
   const decks=[{...base,id:"public-one",name:"Showcase Alpha",visibility:"Public"},{...base,id:"public-two",name:"Showcase Beta",visibility:"Public"},{...base,id:"private-one",name:"Private hidden",visibility:"Private"}];
   const data={schemaVersion:1,profile:{name:user.displayName,faction:user.faction,avatar:"",titleId:"battle-planet-brawler",signedIn:true},decks};
   await page.route(url=>url.pathname==="/api/auth",route=>route.fulfill({json:{user}}));
-  await page.route(url=>url.pathname==="/api/user-data",route=>route.fulfill({json:{data,updatedAt:1700000000000,revisions:{},resetVersion:0}}));
+  // This fixture represents a writable account. Return the updated profile
+  // on subsequent cloud responses instead of restoring the initial snapshot
+  // after showcase selection (which could disable Clear midway through a click).
+  const revisions:Record<string,number>={};
+  await page.route(url=>url.pathname==="/api/user-data",async route=>{
+    if(route.request().method()==="PUT"){
+      const request=route.request().postDataJSON() as {entities?:Array<{type:string;id:string;data:unknown}>};
+      for(const entity of request.entities??[]){
+        if(entity.type==="profile"&&entity.id==="main"&&entity.data&&typeof entity.data==="object"){
+          Object.assign(data.profile,entity.data);
+          revisions["profile:main"]=(revisions["profile:main"]??0)+1;
+        }
+      }
+    }
+    await route.fulfill({json:{data,updatedAt:1700000000000,revisions,resetVersion:0}});
+  });
   await page.route(url=>url.pathname==="/api/user-data/history",route=>route.fulfill({json:{history:[],resetVersion:0}}));
   await page.route(url=>url.pathname==="/api/lobby/session",route=>route.fulfill({json:{status:"none",accountId:user.id}}));
   await page.route(url=>url.pathname==="/api/social",route=>route.fulfill({json:{snapshot:{selfPresence:{kind:"lobby",mode:"ranked",away:false},friends:[],incomingRequests:[],outgoingRequests:[],onlineBrawlers:[],offlineBrawlers:[],invitations:[],activeLobby:null,unreadCount:0}}}));

@@ -9,7 +9,8 @@ const NUMBER_WORDS: Record<string, number> = {
   six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
 };
 
-function numberValue(value: string | undefined, fallback = 1) {
+/** Interpret printed card quantities consistently for actions and target choices. */
+export function numberValue(value: string | undefined, fallback = 1) {
   if (!value) return fallback;
   return NUMBER_WORDS[value.toLowerCase()] ?? Math.max(0, Number(value) || fallback);
 }
@@ -715,7 +716,9 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
       ? { kind: "property", subject: { kind: "player", owner: "controller" }, property: "hand-size" }
       : /any number/i.test(text)
       ? { kind: "choice-count", choiceId: /from your hand/i.test(text) ? "handCardIds" : "discardCardIds" }
-      : /\bthree\b|\btwo\b|\ball\b/i.test(text) ? (/\bthree\b/i.test(text) ? 3 : /\btwo\b/i.test(text) ? 2 : 99) : 1;
+      : verb === "destroy" && object === "energy"
+        ? numberValue(text.match(/\bdestroy\s+(?:up to\s+)?(an?|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:enemy\s+)?energy\b/i)?.[1])
+        : /\bthree\b|\btwo\b|\ball\b/i.test(text) ? (/\bthree\b/i.test(text) ? 3 : /\btwo\b/i.test(text) ? 2 : 99) : 1;
     const playerScope = verb === "destroy" && object === "hero" && /destroy all Hero cards? in play/i.test(text)
       ? "all-players" as const
       : verb === "destroy" && object === "evo" && /destroy all other Evos/i.test(text)
@@ -850,8 +853,18 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   if (persistentFreePermission) actions.push({
     kind: "cost", amount: 0, operation: "free", duration: "turn", cardType: "Evo", playerScope: "all-players",
   });
-  const attack = text.match(/makes? an? \[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\] attack for (\d+) \[Damage(?: Rating)?\]/i);
-  if (attack) actions.push({ kind: "attack", faction: attack[1] as Faction, amount: Number(attack[2]) });
+  const attack = text.match(/\bmakes?\s+an?\s+((?:\[(?:Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s*(?:(?:&|\/|,|\band\b|\bor\b)\s*)?)+)attack\s+for\s+(\d+)\s+\[Damage(?: Rating)?\]/i);
+  if (attack) {
+    const factions = [...attack[1].matchAll(/\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]/gi)]
+      .map((match) => match[1] as Faction)
+      .filter((faction, index, list) => list.indexOf(faction) === index);
+    if (factions.length) actions.push({
+      kind: "attack",
+      amount: Number(attack[2]),
+      faction: factions[0],
+      ...(factions.length > 1 ? { factions } : {}),
+    });
+  }
   if (/draw all remaining damage from an attack/i.test(text)) actions.push({ kind: "damage-to-hand" });
   if (/^end the turn|nothing else can happen this turn/i.test(text)) actions.push({ kind: "end-turn", recharge: false });
   if (/shuffle your deck/i.test(text)) actions.push({ kind: "shuffle-deck" });

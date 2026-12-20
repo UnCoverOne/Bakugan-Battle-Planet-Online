@@ -249,6 +249,60 @@ function normalizeRevealedHandWorkflows(abilities: AbilityDefinition[]) {
   });
 }
 
+/**
+ * High-confidence coverage guard for actions whose printed consequences
+ * must never compile into an empty nested sequence. Intentional empty entry
+ * instructions and passive characteristics remain legal.
+ */
+function ruleActionMatches(action: RuleAction, predicate: (action: RuleAction) => boolean): boolean {
+  if (predicate(action)) return true;
+  if (action.kind === "sequence" || action.kind === "schedule") {
+    return action.effects.some((nested) => ruleActionMatches(nested, predicate));
+  }
+  if (action.kind === "conditional") {
+    return action.whenTrue.some((nested) => ruleActionMatches(nested, predicate))
+      || Boolean(action.whenFalse?.some((nested) => ruleActionMatches(nested, predicate)));
+  }
+  if (action.kind === "replacement") return action.replaceWith.some((nested) => ruleActionMatches(nested, predicate));
+  return false;
+}
+
+function assertActionableRuleCoverage(card: GameCard, abilities: AbilityDefinition[]) {
+  const instructions = abilities.flatMap((ability) => ability.instructions);
+  for (const instruction of instructions) {
+    const source = instruction.sourceText.replace(/\s+/g, " ");
+    const expectedAttack = /\bmakes?\s+an?\s+(?:\[(?:Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s*)+attack\s+for\s+\d+\s+\[Damage/i.test(source);
+    // Only validate standalone mandatory destruction. Conditional, replacement,
+    // and granted effects may legitimately compile through different primitives.
+    const expectedEnergyDestruction = /^(?:(?:your opponent|they|you)\s+must\s+)?destroy\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:enemy\s+)?energy\s+cards?\b/i.test(source);
+    const has = (predicate: (action: RuleAction) => boolean) => instruction.actions.some((action) => ruleActionMatches(action, predicate));
+    if (expectedAttack && !has((action) => action.kind === "attack")) {
+      throw new UnsupportedCardTextError("UNSUPPORTED_RULE_NODE", card.name + ": attack text has no executable typed attack.");
+    }
+    if (expectedEnergyDestruction && !has((action) => (
+      action.kind === "move" && action.verb === "destroy" && action.object === "energy"
+    ))) {
+      throw new UnsupportedCardTextError("UNSUPPORTED_RULE_NODE", card.name + ": mandatory Energy destruction was not compiled.");
+    }
+    if (has((action) => action.kind === "unsupported")) {
+      throw new UnsupportedCardTextError("UNSUPPORTED_RULE_NODE", card.name + ": unsupported nested rule action.");
+    }
+  }
+  if (/\byour opponent may have this make\b[\s\S]*\bif not,\s*they must\b/i.test(card.effect)) {
+    const hasDecision = instructions.some((instruction) => (
+      instruction.choices.some((choice) => choice.id === "mode" && choice.chooser === "opponent"
+        && choice.options?.some((option) => option.id === "accept-attack")
+        && choice.options?.some((option) => option.id === "destroy-energy"))
+    ));
+    const hasBothBranches = ["accept-attack", "destroy-energy"].every((mode) => (
+      instructions.some((instruction) => instruction.condition.kind === "mode-selected" && instruction.condition.mode === mode)
+    ));
+    if (!hasDecision || !hasBothBranches) {
+      throw new UnsupportedCardTextError("UNSUPPORTED_RULE_NODE", card.name + ": opponent alternatives are not mutually exclusive and mandatory.");
+    }
+  }
+}
+
 function definitionForCard(card: GameCard, useReviewedNormalizations = true): RuleDefinition {
   const rulesCard = useReviewedNormalizations ? cardForRules(card) : card;
   const rawAbilities = normalizeRevealedHandWorkflows(enhanceDeckInspectionAbilities(rulesCard, abilityDefinitionsForCard(rulesCard)));
@@ -284,6 +338,7 @@ function definitionForCard(card: GameCard, useReviewedNormalizations = true): Ru
       ...ability,presentationGrant:{subject:"controller-bakugan" as const,text:"[Victor]: If this attacks for 10 [Damage Rating] or more, you may [DrawCard] 1."}
     }:ability);
   }
+  if (useReviewedNormalizations) assertActionableRuleCoverage(card, normalized.abilities);
   return {
     cardId: ruleCardId(card),
     printingId: ruleCardId(card),

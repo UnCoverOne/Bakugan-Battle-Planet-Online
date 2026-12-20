@@ -145,7 +145,9 @@ function rangeFor(
 ) {
   const printedMinimum = Math.max(0, Math.floor(choiceNumber(match, controllerId, spec.minimum, priorChoices, chooserId, spec.optional ? 0 : 1)));
   const printedMaximum = Math.max(printedMinimum, Math.floor(choiceNumber(match, controllerId, spec.maximum, priorChoices, chooserId, 1)));
-  const scarcityBounded = spec.selector === "discard-card" && !spec.playForFree && !spec.optional && /shuffle into deck/.test(spec.label) || spec.selector === "deck-card" && (topDeckCount(match, controllerId, spec, priorChoices, chooserId) > 0 || spec.deckScope?.kind==="all"&&available===0);
+  const scarcityBounded = (spec.selector === "energy-card" && spec.id === "targetEnergyIds" && spec.timing === "resolve" && spec.chooser === "opponent" && !spec.optional)
+    || spec.selector === "discard-card" && !spec.playForFree && !spec.optional && /shuffle into deck/.test(spec.label)
+    || spec.selector === "deck-card" && (topDeckCount(match, controllerId, spec, priorChoices, chooserId) > 0 || spec.deckScope?.kind==="all"&&available===0);
   const availableMaximum = Math.min(available, printedMaximum);
   const maximum = scarcityBounded
     ? availableMaximum

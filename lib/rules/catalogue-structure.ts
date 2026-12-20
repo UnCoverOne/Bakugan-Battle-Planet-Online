@@ -1,7 +1,7 @@
 import { evoCharacterTargets } from "../evo-relationships";
 import type { CardChoices, CoreType, GameCard } from "../game";
 import type { AbilityDefinition, CardPlayDefinition, ChoiceSpec, CostEffect, RuleAction, RuleCondition, RuleInstruction, RulesCardId } from "./model";
-import { conditionFor, durationFor, parseAtomicEffects, ruleCardId } from "./catalogue-primitives";
+import { conditionFor, durationFor, numberValue, parseAtomicEffects, ruleCardId } from "./catalogue-primitives";
 
 const CORE_TYPE_BY_SYMBOL: Record<string, CoreType> = {
   FT: "Fist",
@@ -78,6 +78,71 @@ function chooseOneBranches(text: string): BattleMasteryBranch[] | null {
 }
 
 function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
+  // Printed "may ... If not, they must ..." is a mandatory choice between
+  // consequences, not an optional effect that can resolve without either.
+  // Compile the semantic grammar into three serializable typed instructions.
+  const opponentAttackAlternative = source.replace(/\s+/g, " ").trim().match(
+    /^Your opponent may have this make an? ((?:\[(?:Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s*)+)attack for (\d+) \[Damage(?: Rating)?\] against them\.\s*If not,\s*they must destroy (one|two|three|four|five|six|seven|eight|nine|ten|\d+) Energy cards?\.$/i,
+  );
+  if (opponentAttackAlternative) {
+    const [, factionSymbols, damageText, energyText] = opponentAttackAlternative;
+    const damage = Number(damageText);
+    const energyAmount = numberValue(energyText);
+    const attackText = "This makes a " + factionSymbols.trim()
+      + " attack for " + damage + " [Damage] against your opponent.";
+    const destroyText = "Your opponent must destroy " + energyAmount + " Energy cards.";
+    const attackEffects = parseAtomicEffects(card, attackText);
+    const destructionEffects = parseAtomicEffects(card, destroyText).map((effect): RuleAction => (
+      effect.kind === "move" && effect.verb === "destroy" && effect.object === "energy"
+        ? { ...effect, playerScope: "opponent" }
+        : effect
+    ));
+    const decisionAction: RuleAction = { kind: "cost", amount: 0, operation: "reduce", duration: "instant" };
+    const mode: ChoiceSpec = {
+      id: "mode",
+      timing: "resolve",
+      selector: "mode",
+      label: "Accept the attack, or destroy Energy instead?",
+      chooser: "opponent",
+      visibility: "public",
+      minimum: 1,
+      maximum: 1,
+      optional: false,
+      options: [
+        { id: "accept-attack", label: "Accept the " + damage + "-Damage attack" },
+        { id: "destroy-energy", label: "Destroy " + energyAmount + " Energy cards" },
+      ],
+    };
+    const destroyChoices = choicesForText(card, destroyText, "resolve")
+      .filter((choice) => choice.id === "targetEnergyIds")
+      .map((choice) => ({ ...choice, chooser: "opponent" as const, owner: "opponent" as const, targetOwner: "opponent" as const }));
+    return [
+      {
+        id: ruleCardId(card) + ":attack-or-energy-choice",
+        condition: { kind: "always" },
+        effects: [decisionAction],
+        actions: [decisionAction],
+        choices: [mode],
+        sourceText: "Opponent chooses an attack or Energy destruction.",
+      },
+      {
+        id: ruleCardId(card) + ":accept-attack",
+        condition: { kind: "mode-selected", mode: "accept-attack" },
+        effects: attackEffects,
+        actions: attackEffects,
+        choices: [],
+        sourceText: attackText,
+      },
+      {
+        id: ruleCardId(card) + ":destroy-energy",
+        condition: { kind: "mode-selected", mode: "destroy-energy" },
+        effects: destructionEffects,
+        actions: destructionEffects,
+        choices: destroyChoices,
+        sourceText: destroyText,
+      },
+    ];
+  }
   const normalized = source.replace(
     // Whole-hand replacement must finish shuffling before "that many" is read.
     // The coordinated "and draw" printing has the same order as "then draw".
@@ -872,12 +937,12 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
     selected.notPlayedThisTurn = /not played this turn/i.test(text);
     result.push(selected);
   }
-  if (!/destroy all/i.test(text) && /destroy (?:an?|two|three) (?:enemy )?energy|choose an energy/i.test(text)) {
+  const energyDestruction = text.match(/\bdestroy\s+(an?|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:enemy\s+)?energy\b/i);
+  if (!/destroy all/i.test(text) && (energyDestruction || /choose an energy/i.test(text))) {
     const selected = choice("targetEnergyIds", targetTiming, "energy-card", "Choose Energy");
     selected.owner = targetOwner;
     selected.targetOwner = selected.owner;
-    const amountText = text.match(/destroy (an?|one|two|three|\d+) (?:enemy )?energy/i)?.[1]?.toLowerCase();
-    const amount = amountText === "two" ? 2 : amountText === "three" ? 3 : Number(amountText) || 1;
+    const amount = numberValue(energyDestruction?.[1]);
     selected.minimum = cardId === "bb-97" ? 1 : amount;
     selected.maximum = cardId === "bb-97" ? 2 : amount;
     result.push(selected);
@@ -1365,8 +1430,14 @@ export function playDefinitionForCard(card: GameCard): CardPlayDefinition {
       if (!choices.some((choice) => choice.id === selected.id && choice.timing === selected.timing)) choices.push(selected);
     }
   }
+  // The target cards and opponent's mode decision exist only after this
+  // Action is placed on the Batch. Never solicit either from its controller
+  // during card-play announcement (or Dan Kouzo's free-play declaration).
+  const finalChoices = /^Your opponent may have this make\b[\s\S]*\bIf not,\s*they must destroy\b/i.test(announcementText)
+    ? choices.filter((selected) => selected.id !== "targetEnergyIds" && selected.id !== "confirmed" && selected.id !== "mode")
+    : choices;
   return {
-    choices,
+    choices: finalChoices,
     costModifiers: costModifiersFor(card),
     evolvesFrom: evoIdentities(card),
     sourceZones: card.type === "Flip" || card.type === "Flip Hero"
