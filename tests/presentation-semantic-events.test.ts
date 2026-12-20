@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import {observePresentation} from "../components/gameplay/animation/events/presentationObservation";
-import type {GameCard,MatchState} from "../lib/game";
+import type {GameCard,MatchState,RollOutcome} from "../lib/game";
 import type {PublicGameEvent} from "../lib/engine/projection";
 import {presentationContinuity} from "../components/gameplay/presentationContinuity";
 import {eventsOf,resolvePresentationTransition} from "../components/gameplay/animation/events/presentationEvents";
@@ -219,7 +219,8 @@ test("witnessed roll survives coalesced state versions without replaying unrelat
  const before=state(40);
  const resolved=state(41);
  resolved.phase="power";
- resolved.rolls=Object.fromEntries(["p","q"].map(id=>[id,{playerId:id,bakuganId:id+"-bakugan",result:"open-no-core",cores:[],accuracyRoll:10,deviationRoll:0,doubleRoll:0,secondCoreRoll:0}])) as MatchState["rolls"];
+ const outcome=(id:string):RollOutcome=>({playerId:id,bakuganId:id+"-bakugan",target:"h3-3",resolvedTarget:"h3-3",result:"open-no-core",cores:[],accuracyRoll:10,deviationRoll:0,doubleRoll:0,secondCoreRoll:0,doubleCore:false,path:[],note:""});
+ resolved.rolls=Object.fromEntries(["p","q"].map(id=>[id,outcome(id)]));
  const witnessed=resolve(before,resolved).roll!;
  assert.ok(witnessed);
  const later={...resolved,version:43};
