@@ -2009,7 +2009,12 @@ function developmentGoal(
   if (analyses.length < 2) return;
   const demand = analyses
     .map((analysis) => ({ analysis, score: developmentDemandScore(analysis, capacity) }))
-    .filter((candidate) => candidate.score > 0)
+    // Preserve the established opening curve (costs 1–3). More expensive
+    // targets use the hand-goal planner or explicit mid-game recovery; they
+    // must not steal priority from an already reachable hand-card goal.
+    .filter((candidate) => (
+      candidate.score > 0 && (capacity >= 3 || candidate.analysis.cost <= 3)
+    ))
     .sort((a, b) => (
       b.score - a.score
       || a.analysis.cost - b.analysis.cost
