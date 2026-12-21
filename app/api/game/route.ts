@@ -71,6 +71,9 @@ const json = (value: unknown, status = 200) => Response.json(value, {
   headers: { "cache-control": "no-store, max-age=0" },
 });
 
+// Schema bootstrap is isolate-local and idempotent. Sharing the promise also
+// prevents concurrent commands from repeating the same D1 schema probes.
+const databaseReady = new WeakMap<D1Database,Promise<void>>();
 async function getDatabase() {
   const { env } = await import("cloudflare:workers");
   if (!env.DB) {
@@ -79,8 +82,15 @@ async function getDatabase() {
       "The DB binding was unavailable while processing a match command.",
     );
   }
-  await ensureMatchSessionSchema(env.DB);
-  await ensureEngineEventStore(env.DB);
+  let ready=databaseReady.get(env.DB);
+  if(!ready){
+    ready=(async()=>{
+      await ensureMatchSessionSchema(env.DB);
+      await ensureEngineEventStore(env.DB);
+    })();
+    databaseReady.set(env.DB,ready);
+  }
+  try{await ready;}catch(error){databaseReady.delete(env.DB);throw error;}
   return env.DB;
 }
 
@@ -230,12 +240,13 @@ async function authenticateSeat(request: Request, code: string, playerId: string
 
 async function load(code: string): Promise<MatchRecord | null> {
   const database = await getDatabase();
-  const row = await database.prepare("SELECT state_json, previous_state_json FROM matches WHERE code = ?")
-    .bind(code)
-    .first<{ state_json: string; previous_state_json: string | null }>();
+  // A command only needs the current state; the reducer obtains its own
+  // before-image for persistence. Avoid downloading an extra large JSON blob.
+  const row = await database.prepare("SELECT state_json FROM matches WHERE code = ?")
+    .bind(code).first<{state_json:string}>();
   return row ? {
-    state: normalizeEngineState(normalizeMatchState(JSON.parse(row.state_json) as MatchState)),
-    previous: row.previous_state_json ? normalizeMatchState(JSON.parse(row.previous_state_json) as MatchState) : null,
+    state:normalizeEngineState(normalizeMatchState(JSON.parse(row.state_json) as MatchState)),
+    previous:null,
   } : null;
 }
 
@@ -370,6 +381,10 @@ function classifyMatchError(error: unknown) {
   return error;
 }
 
+/**
+ * Both the standard route and the Durable Object use this validated handler.
+ * Direct invocation avoids a nested framework router dispatch.
+ */
 export async function POST(request: Request) {
   const correlationId = request.headers.get("x-correlation-id") ?? crypto.randomUUID();
   const coordinated = isInternalMatchRequest(request);
@@ -503,7 +518,7 @@ export async function POST(request: Request) {
     const error = classifyMatchError(rawError);
     const internalMessage = rawError instanceof Error ? rawError.message : "Match command failed.";
     const context = engineDiagnosticContext(diagnosticState, diagnosticEnvelope, correlationId);
-    await recordObservationSafely({
+    const observationTask=recordObservationSafely({
       kind: /version/i.test(internalMessage) ? "version-conflict" : /unsupported|unreviewed/i.test(internalMessage) ? "unsupported-rule" : "command-rejected",
       metric: "command",
       value: 1,
@@ -511,6 +526,9 @@ export async function POST(request: Request) {
       details: { message: internalMessage },
       createdAt: Date.now(),
     });
+    const execution=getRequestExecutionContext();
+    if(execution)execution.waitUntil(observationTask);
+    else void observationTask;
     return serverErrorResponse(error, correlationId, "Match command failed.", {
       route: "/api/game",
       method: "POST",
@@ -519,3 +537,4 @@ export async function POST(request: Request) {
     });
   }
 }
+

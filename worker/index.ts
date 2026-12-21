@@ -3,6 +3,7 @@ import { withSecurityHeaders } from "../lib/security-headers";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
+import { POST as executeGamePost } from "../app/api/game/route";
 import { runWithExecutionContext } from "vinext/shims/request-context";
 import { normalizeMatchState, type MatchState } from "../lib/game";
 import { normalizeEngineState, persistTransition, projectEventsForPlayer, projectMatchForPlayer, reduceMatch, type CommandEnvelope, type EngineBackedMatchState, type GameCommand, type GameEvent } from "../lib/engine";
@@ -287,6 +288,9 @@ function matchRoomJson(payload: unknown, status = 200) {
 
 export class MatchRoom {
   private sessionMutation: Promise<void> = Promise.resolve();
+  // This is an opportunistic per-connection cache, never an authority for
+  // match state or access. Hibernation drops it; the next frame is then full.
+  private delivered = new Map<string,{matchId:string;version:number;state:MatchState}>();
 
   constructor(private state: HibernatingState, private env: Env) {}
 
@@ -303,57 +307,84 @@ export class MatchRoom {
   }
 
   private async publish(match: MatchState, events: readonly GameEvent[] = []) {
-    const previous = await this.state.storage.get<MatchState>("snapshot");
-    const projected=new Map<string,string>();
-    await this.state.storage.put("snapshot", match);
-    await this.state.storage.setAlarm(nextMatchAlarmAt(match));
-    // Revalidate delivery recipients. An expired or revoked controller must
-    // never receive another player's private projected state. Validate peers
-    // in parallel so checks do not accumulate sequential network latency.
-    const recipients = this.state.getWebSockets().map(socket=>({
+    const started=performance.now();
+    let storageMs=0,recipientAuthMs=0,projectionMs=0,sendMs=0;
+    const recipients=this.state.getWebSockets().map(socket=>({
       socket,attachment:socket.deserializeAttachment?.() as MatchSocketAttachment|undefined,
     }));
-    const authorizations = await Promise.all(recipients.map(async ({attachment})=>{
-      if(!attachment?.playerId || !attachment.identity || !attachment.sessionProof)return false;
-      const seat=await loadAuthorizedMatchSocketSeat(
-        this.env.DB,match.code,attachment.playerId,attachment.identity,attachment.sessionProof,
-      );
-      return Boolean(seat && seat.capability_version===attachment.capabilityVersion && seat.controller_id===attachment.controllerId);
-    }));
-    for (const [index,{socket,attachment}] of recipients.entries()) {
-      try {
-        if(!authorizations[index]){try{socket.close(SESSION_REPLACED_CLOSE_CODE,SESSION_REPLACED_REASON);}catch{}continue;}
-        if (attachment?.playerId) {
-          let payload=projected.get(attachment.playerId);
-          if(!payload){
-            const next = projectMatchForPlayer(match,attachment.playerId);
-            const visibleEvents=events.length?projectEventsForPlayer(events,attachment.playerId):[];
-            const commandId=(match as EngineBackedMatchState).__engine?.lastCommandId;
-            const full = JSON.stringify({type:"state",commandId,state:next,events:visibleEvents});
-            payload=full;
-            if(previous && previous.id===match.id && previous.version+1===match.version){
-              const before = projectMatchForPlayer(previous,attachment.playerId);
-              const delta=createCompactMatchPatch(before,next);
-              if(delta){
-                const patch=JSON.stringify({type:"patch",commandId,baseVersion:previous.version,version:match.version,patch:delta,events:visibleEvents});
-                if(patch.length<full.length*0.8)payload=patch;
-              }
-            }
-            projected.set(attachment.playerId,payload);
-          }
-          socket.send(payload);
+    const activeConnections=new Set(recipients.map(({attachment})=>attachment?.connectionId).filter((id):id is string=>Boolean(id)));
+    for(const id of this.delivered.keys())if(!activeConnections.has(id))this.delivered.delete(id);
+
+    // D1 authorisation and durable storage are independent. Wait for BOTH
+    // before delivering private state, but don't pay their latencies in series.
+    const writes=(async()=>{
+      const began=performance.now();
+      await Promise.all([
+        this.state.storage.put("snapshot",match),
+        this.state.storage.setAlarm(nextMatchAlarmAt(match)),
+      ]);
+      storageMs=performance.now()-began;
+    })();
+    const authorise=(async()=>{
+      const began=performance.now();
+      const results=await Promise.all(recipients.map(async ({attachment})=>{
+        if(!attachment?.playerId||!attachment.identity||!attachment.sessionProof)return false;
+        const seat=await loadAuthorizedMatchSocketSeat(
+          this.env.DB,match.code,attachment.playerId,attachment.identity,attachment.sessionProof,
+        );
+        return Boolean(seat&&seat.capability_version===attachment.capabilityVersion&&seat.controller_id===attachment.controllerId);
+      }));
+      recipientAuthMs=performance.now()-began;
+      return results;
+    })();
+    const [,authorizations]=await Promise.all([writes,authorise]);
+    const projected=new Map<string,{state:MatchState;full:string}>();
+    const commandId=(match as EngineBackedMatchState).__engine?.lastCommandId;
+    for(const [index,{socket,attachment}] of recipients.entries()){
+      try{
+        if(!authorizations[index]){
+          if(attachment?.connectionId)this.delivered.delete(attachment.connectionId);
+          try{socket.close(SESSION_REPLACED_CLOSE_CODE,SESSION_REPLACED_REASON);}catch{}
+          continue;
         }
-      } catch (error) {
+        if(!attachment?.playerId||!attachment.connectionId)continue;
+        const projectionStarted=performance.now();
+        let data=projected.get(attachment.playerId);
+        if(!data){
+          const next=projectMatchForPlayer(match,attachment.playerId);
+          const visibleEvents=events.length?projectEventsForPlayer(events,attachment.playerId):[];
+          const full=JSON.stringify({type:"state",commandId,state:next,events:visibleEvents});
+          data={state:next,full};
+          projected.set(attachment.playerId,data);
+        }
+        let payload=data.full;
+        const previous=this.delivered.get(attachment.connectionId);
+        if(previous?.matchId===match.id&&previous.version+1===match.version){
+          const delta=createCompactMatchPatch(previous.state,data.state);
+          if(delta){
+            const visibleEvents=events.length?projectEventsForPlayer(events,attachment.playerId):[];
+            const patch=JSON.stringify({type:"patch",commandId,baseVersion:previous.version,
+              version:match.version,patch:delta,events:visibleEvents});
+            if(patch.length<data.full.length*0.8)payload=patch;
+          }
+        }
+        projectionMs+=performance.now()-projectionStarted;
+        const sendStarted=performance.now();
+        socket.send(payload);
+        sendMs+=performance.now()-sendStarted;
+        this.delivered.set(attachment.connectionId,{matchId:match.id,version:match.version,state:data.state});
+      }catch(error){
+        if(attachment?.connectionId)this.delivered.delete(attachment.connectionId);
         console.error(JSON.stringify({
-          event: "match_socket_publish_failed",
-          code: match.code,
-          message: error instanceof Error ? error.message : String(error),
+          event:"match_socket_publish_failed",code:match.code,
+          message:error instanceof Error?error.message:String(error),
         }));
-        try { socket.close(1011, "Transport failure"); } catch {}
+        try{socket.close(1011,"Transport failure");}catch{}
       }
     }
-    if (isCompletedSeriesResult(match)) {
-      // A completed-series response must not outrun lobby/result finalization.
+    const finalizationStarted=performance.now();
+    if(isCompletedSeriesResult(match)){
+      // Terminal series finalization still precedes the publication marker.
       if(await finalizeManagedSeries(this.env.DB,match.code)){
         const finished=await managedSeriesForCode(this.env.DB,match.code);
         if(finished)this.state.waitUntil(sendLobbySignal(this.env.LOBBY_ROOMS,finished.lobby_id,"lobby.changed").catch(error=>{
@@ -361,9 +392,14 @@ export class MatchRoom {
         }));
       }
     }
-    // A publish is complete only after storage, recipient validation, delivery
-    // attempts and any required series finalization have succeeded.
-    await this.state.storage.put("publishedVersion", match.version);
+    await this.state.storage.put("publishedVersion",match.version);
+    console.info(JSON.stringify({
+      event:"match_publication_latency",code:match.code,version:match.version,recipients:recipients.length,
+      storageMs:Math.round(storageMs),recipientAuthMs:Math.round(recipientAuthMs),
+      projectionMs:Math.round(projectionMs),sendMs:Math.round(sendMs),
+      finalizationMs:Math.round(performance.now()-finalizationStarted),
+      durationMs:Math.round(performance.now()-started),
+    }));
   }
 
   private async reconcileCommittedVersion(code: string, requiredVersion: number) {
@@ -400,7 +436,7 @@ export class MatchRoom {
       };
       let committed: {state:MatchState;events:readonly GameEvent[]} | undefined;
       const response = await withMatchPublication((match,events) => { committed = {state:match,events}; }, () =>
-        runWithExecutionContext(context, () => handler.fetch(internalRequest, this.env, context)));
+        runWithExecutionContext(context, () => executeGamePost(internalRequest)));
       if (committed) await this.publish(committed.state,committed.events);
       else if (response.ok) {
         const version = response.headers.get("x-bbp-duplicate-version");
@@ -507,6 +543,7 @@ export class MatchRoom {
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
+    const connectionId=crypto.randomUUID();
     server.serializeAttachment?.({
       playerId,
       identity,
@@ -514,12 +551,12 @@ export class MatchRoom {
       origin:new URL(request.url).origin,
       capabilityVersion: seat.capability_version,
       controllerId,
-      connectionId: crypto.randomUUID(),
+      connectionId,
     } satisfies MatchSocketAttachment);
     this.state.acceptWebSocket(server, [playerId]);
     // Explicit capability negotiation allows new clients to use HTTP
     // immediately when they connect to an older Worker during a rollout.
-    server.send(JSON.stringify({type:"capabilities",commands:true,patches:true}));
+    server.send(JSON.stringify({type:"capabilities",commands:true,patches:true,heartbeat:true}));
     await this.env.DB.prepare(
       "INSERT INTO match_presence (code, player_id, last_seen, connected) VALUES (?, ?, ?, 1) ON CONFLICT(code, player_id) DO UPDATE SET last_seen = excluded.last_seen, connected = 1",
     ).bind(code, playerId, Date.now()).run();
@@ -533,7 +570,9 @@ export class MatchRoom {
     }
     if (snapshot) {
       try {
-        server.send(JSON.stringify({ type: "state", state: projectMatchForPlayer(snapshot, playerId) }));
+        const projected=projectMatchForPlayer(snapshot,playerId);
+        server.send(JSON.stringify({type:"state",state:projected}));
+        this.delivered.set(connectionId,{matchId:snapshot.id,version:snapshot.version,state:projected});
       } catch (error) {
         console.error(JSON.stringify({
           event: "match_socket_initial_publish_failed",
@@ -554,7 +593,11 @@ export class MatchRoom {
   }
 
   async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
-    if (typeof message !== "string") return;
+    if(typeof message!=="string")return;
+    if(message==="ping"){
+      if(socket.readyState===WebSocket.OPEN)try{socket.send(JSON.stringify({type:"pong"}));}catch{}
+      return;
+    }
     const command = parseMatchCommandFrame(message);
     if (!command) return;
     const enqueuedAt = performance.now();
@@ -573,8 +616,10 @@ export class MatchRoom {
         try{socket.close(SESSION_REPLACED_CLOSE_CODE,SESSION_REPLACED_REASON);}catch{}
         return;
       }
-      if (command.type === "sync") {
-        socket.send(JSON.stringify({type:"state",state:projectMatchForPlayer(stored,attachment.playerId)}));
+      if(command.type==="sync"){
+        const projected=projectMatchForPlayer(stored,attachment.playerId);
+        socket.send(JSON.stringify({type:"state",state:projected}));
+        this.delivered.set(attachment.connectionId,{matchId:stored.id,version:stored.version,state:projected});
         return;
       }
       const authMs = performance.now() - authStartedAt;
@@ -593,7 +638,7 @@ export class MatchRoom {
       let committed: {state:MatchState;events:readonly GameEvent[]} | undefined;
       try {
         const response = await withMatchPublication((match,events)=>{committed={state:match,events};},()=>
-          runWithExecutionContext(context,()=>handler.fetch(internal,this.env,context)));
+          runWithExecutionContext(context,()=>executeGamePost(internal)));
         const handlerMs = performance.now() - started;
         const publishStartedAt = performance.now();
         if(committed)await this.publish(committed.state,committed.events);
@@ -630,6 +675,8 @@ export class MatchRoom {
   }
 
   async webSocketClose(socket: WebSocket) {
+    const closed=socket.deserializeAttachment?.() as MatchSocketAttachment|undefined;
+    if(closed?.connectionId)this.delivered.delete(closed.connectionId);
     await this.withSessionMutation(async () => {
     const attachment = socket.deserializeAttachment?.() as MatchSocketAttachment | undefined;
     const snapshot = await this.state.storage.get<MatchState>("snapshot");

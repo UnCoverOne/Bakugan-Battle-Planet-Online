@@ -66,10 +66,10 @@ export async function getBootstrapAdministratorUserId() {
 
 export type AccountDatabase = D1Database;
 
-let administrationSchemaReady = false;
+const administrationSchemaReady = new WeakSet<AccountDatabase>();
 
 export async function ensureAdministrationSchema(db: AccountDatabase) {
-  if (administrationSchemaReady) return;
+  if (administrationSchemaReady.has(db)) return;
   await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS account_roles (user_id TEXT NOT NULL, role TEXT NOT NULL, assigned_by TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, role), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)"),
     db.prepare("CREATE INDEX IF NOT EXISTS account_roles_role_idx ON account_roles(role)"),
@@ -79,7 +79,7 @@ export async function ensureAdministrationSchema(db: AccountDatabase) {
     db.prepare("CREATE TABLE IF NOT EXISTS public_deck_favorites (user_id TEXT NOT NULL, deck_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, deck_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)"),
     db.prepare("CREATE INDEX IF NOT EXISTS public_deck_favorites_deck_idx ON public_deck_favorites(deck_id)"),
   ]);
-  administrationSchemaReady = true;
+  administrationSchemaReady.add(db);
 }
 
 export async function getAccountRoles(

@@ -27,3 +27,20 @@ const patch=createCompactMatchPatch(a,b)!;
 const snapshotBytes=Buffer.byteLength(JSON.stringify({type:"state",state:b}));
 const patchBytes=Buffer.byteLength(JSON.stringify({type:"patch",baseVersion:a.version,version:b.version,patch}));
 console.log(JSON.stringify({scenario:"two-player priority/energy",iterations,patchAndApplyMeanMs:Math.round(total/iterations*1000)/1000,snapshotBytes,patchBytes,wireReductionPercent:Math.round(100*(1-patchBytes/snapshotBytes))},null,2));
+
+const zoneBefore=structuredClone(before);
+zoneBefore.players[0].discard=structuredClone(zoneBefore.players[0].deckCards.slice(0,25));
+const zoneAfter=structuredClone(zoneBefore);
+zoneAfter.version++;
+zoneAfter.players[0].discard.splice(3,1);
+const oldZone=projectMatchForPlayer(zoneBefore,"alice");
+const newZone=projectMatchForPlayer(zoneAfter,"alice");
+const zonePatch=createCompactMatchPatch(oldZone,newZone);
+if(!zonePatch)throw Error("Card-zone patch unexpectedly fell back to snapshot.");
+if(!zonePatch.some(op=>op.op==="splice"))throw Error("Contiguous card-zone move did not produce a splice.");
+if(JSON.stringify(applyCompactMatchPatch(oldZone,oldZone.version,newZone.version,zonePatch))!==JSON.stringify(newZone))
+  throw Error("Card-zone patch did not round-trip.");
+const zoneSnapshotBytes=Buffer.byteLength(JSON.stringify({type:"state",state:newZone}));
+const zonePatchBytes=Buffer.byteLength(JSON.stringify({type:"patch",baseVersion:oldZone.version,version:newZone.version,patch:zonePatch}));
+console.log(JSON.stringify({scenario:"contiguous discard-zone removal",snapshotBytes:zoneSnapshotBytes,patchBytes:zonePatchBytes,
+  wireReductionPercent:Math.round(100*(1-zonePatchBytes/zoneSnapshotBytes))},null,2));

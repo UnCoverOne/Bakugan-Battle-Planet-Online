@@ -5,7 +5,8 @@ import type { MatchState } from "../../lib/game";
 import type {PublicGameEvent} from "../../lib/engine/projection";
 import { isCompletedSeriesResult } from "../../lib/match-result-navigation";
 import { MATCH_SESSION_REPLACED_EVENT } from "../../lib/match-state-events";
-import { applyCompactMatchPatch, type MatchCommandFrame } from "../../lib/match-realtime-protocol";
+import { applyCompactMatchPatch, type MatchCommandFrame, type CompactMatchPatchOperation } from "../../lib/match-realtime-protocol";
+import { confirmsAcknowledgedState, confirmsCommandPublication } from "../../lib/match-command-confirmation";
 import {observeRollWitnesses,type RollWitness} from "../../lib/rollIdentity";
 
 // Hydration depends on the rules catalogue. Only an accepted lobby claim
@@ -311,6 +312,9 @@ let transport: WebSocket | null = null;
 let transportListeners: SocketListeners | null = null;
 let transportIdentity = "";
 let transportSupportsCommands = false;
+let transportSupportsHeartbeat = false;
+let heartbeatTimer = 0;
+let heartbeatAwaitingSince = 0;
 let transportGeneration = 0;
 let intentionalClose = false;
 let reconnectTimer = 0;
@@ -320,8 +324,43 @@ let reconnectAttempt = 0;
 let pollFailureCount = 0;
 let lastPollFailureLogAt = 0;
 type CommandPhases = {queueMs:number;authMs:number;handlerMs:number;publishMs:number;receiptMs:number};
-type CommandResult = { status:number; requestId?:string; state?:MatchState; events?:PublicGameEvent[]; error?:string; durationMs?:number; phases?:CommandPhases };
-const pendingCommands = new Map<string,{resolve:(value:CommandResult)=>void;reject:(error:Error)=>void;timer:number}>();
+type CommandResult = { status:number; requestId?:string; state?:MatchState; events?:PublicGameEvent[]; error?:string; durationMs?:number; phases?:CommandPhases; newVersion?:number; confirmedByState?:boolean };
+type PendingCommand = {resolve:(value:CommandResult)=>void;reject:(error:Error)=>void;timer:number;commandId:string;matchId:string;expectedVersion:number;acknowledgedVersion?:number};
+const pendingCommands = new Map<string,PendingCommand>();
+
+function completePendingCommand(pending:PendingCommand,result:CommandResult) {
+  pendingCommands.delete(pending.commandId);
+  window.clearTimeout(pending.timer);
+  pending.resolve(result);
+}
+function confirmPublishedCommand(commandId:string|undefined,match:MatchState|null) {
+  if(!commandId || !match)return;
+  const pending=pendingCommands.get(commandId);
+  if(!pending || !confirmsCommandPublication(pending,{commandId,matchId:match.id,version:match.version}))return;
+  completePendingCommand(pending,{status:200,requestId:commandId,newVersion:match.version,confirmedByState:true});
+}
+function confirmAcknowledgedCommands(match:MatchState|null) {
+  for(const pending of pendingCommands.values()) {
+    if(!confirmsAcknowledgedState(pending,pending.acknowledgedVersion,match))continue;
+    completePendingCommand(pending,{status:200,requestId:pending.commandId,newVersion:pending.acknowledgedVersion,confirmedByState:true});
+  }
+}
+function acknowledgePendingCommand(result:CommandResult) {
+  const pending=result.requestId && pendingCommands.get(result.requestId);
+  if(!pending)return;
+  if(result.status>=400) {
+    completePendingCommand(pending,result);
+    return;
+  }
+  // An acknowledgement is not proof that this client's view has caught up.
+  // Wait for the committed state, using a full sync only if a frame was lost.
+  pending.acknowledgedVersion=result.newVersion ?? pending.expectedVersion+1;
+  if(confirmsAcknowledgedState(pending,pending.acknowledgedVersion,readMatchStore().match)) {
+    completePendingCommand(pending,result);
+  } else if(transport?.readyState===WebSocket.OPEN) {
+    try{transport.send("sync");}catch{/* The same command ID will be retried over HTTP. */}
+  }
+}
 function rejectPendingCommands(reason:string){
   for(const [id,pending] of pendingCommands){
     pendingCommands.delete(id);
@@ -330,6 +369,13 @@ function rejectPendingCommands(reason:string){
   }
 }
 
+
+function clearHeartbeat() {
+  if(heartbeatTimer)window.clearInterval(heartbeatTimer);
+  heartbeatTimer=0;
+  heartbeatAwaitingSince=0;
+  transportSupportsHeartbeat=false;
+}
 
 function clearReconnectTimer() {
   if (reconnectTimer) window.clearTimeout(reconnectTimer);
@@ -356,6 +402,7 @@ function detachSocketListeners(socket: WebSocket) {
 }
 
 function closeSocketIntentionally() {
+  clearHeartbeat();
   const socket = transport;
   transport = null;
   transportSupportsCommands = false;
@@ -423,6 +470,8 @@ async function pollOnce(state: MatchStoreSnapshot, generation: number) {
   abortPoll();
   const controller = new AbortController();
   pollController = controller;
+  let timedOut=false;
+  const timeout=window.setTimeout(()=>{timedOut=true;controller.abort("Match polling timed out.");},12_000);
   try {
     const response = await fetch("/api/game", {
       method: "POST",
@@ -442,10 +491,11 @@ async function pollOnce(state: MatchStoreSnapshot, generation: number) {
     if (data.state) publishMatch(data.state, false,data.events);
     pollFailureCount = 0;
   } catch (error) {
-    if (controller.signal.aborted || generation !== transportGeneration) return;
+    if(generation!==transportGeneration || (controller.signal.aborted&&!timedOut))return;
     pollFailureCount += 1;
     reportPollFailure(error);
   } finally {
+    window.clearTimeout(timeout);
     if (pollController === controller) pollController = null;
   }
 }
@@ -488,6 +538,7 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
     const handleDisconnect = (event?: Event) => {
       if (disconnected || generation !== transportGeneration || intentionalClose) return;
       disconnected = true;
+      clearHeartbeat();
       if (transport === socket) transport = null;
       transportSupportsCommands = false;
       rejectPendingCommands("Match connection interrupted.");
@@ -508,18 +559,33 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
         clearReconnectTimer();
         clearPollTimer();
         abortPoll();
+        // Browser WebSockets do not expose protocol ping frames. Negotiate
+        // an application heartbeat only when the server supports it, so mixed
+        // deployments remain compatible with older Workers.
+        clearHeartbeat();
+        heartbeatTimer=window.setInterval(()=>{
+          if(generation!==transportGeneration||socket.readyState!==WebSocket.OPEN)return;
+          if(!transportSupportsHeartbeat||document.hidden){heartbeatAwaitingSince=0;return;}
+          if(heartbeatAwaitingSince){
+            if(performance.now()-heartbeatAwaitingSince>12_000)handleDisconnect();
+            return;
+          }
+          heartbeatAwaitingSince=performance.now();
+          try{socket.send("ping");}catch{handleDisconnect();}
+        },15_000);
       }) as EventListener,
       message: ((event: MessageEvent) => {
         if (generation !== transportGeneration) return;
         try {
           const receivedAt=performance.now();
-          const message = JSON.parse(String(event.data)) as { type?: string; commandId?:string; state?: MatchState; events?:PublicGameEvent[]; requestId?:string; status?:number; commands?:boolean; error?:string; durationMs?:number; baseVersion?:number; version?:number; patch?:import("../../lib/engine/state-patch").StatePatchOperation[] };
+          const message = JSON.parse(String(event.data)) as { type?: string; commandId?:string; state?: MatchState; events?:PublicGameEvent[]; requestId?:string; status?:number; commands?:boolean; error?:string; durationMs?:number; baseVersion?:number; version?:number; patch?:CompactMatchPatchOperation[] };
           let stateApplied=false;
-          if(message.type==="capabilities")transportSupportsCommands=message.commands===true;
-          if(message.type==="command.result"&&message.requestId){
-            const pending=pendingCommands.get(message.requestId);
-            if(pending){pendingCommands.delete(message.requestId);window.clearTimeout(pending.timer);pending.resolve(message as CommandResult);}
+          if(message.type==="capabilities"){
+            transportSupportsCommands=message.commands===true;
+            transportSupportsHeartbeat=(message as {heartbeat?:boolean}).heartbeat===true;
           }
+          if(message.type==="pong")heartbeatAwaitingSince=0;
+          if(message.type==="command.result"&&message.requestId)acknowledgePendingCommand(message as CommandResult);
           if(message.type==="patch"&&message.patch&&typeof message.baseVersion==="number"&&typeof message.version==="number"){
             const current=readMatchStore().match;
             const next=current&&applyCompactMatchPatch(current,message.baseVersion,message.version,message.patch);
@@ -528,6 +594,9 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
           }
           if (message.state) stateApplied=publishMatch(message.state, false,message.events)||stateApplied;
           if(stateApplied){
+            const applied=readMatchStore().match;
+            confirmPublishedCommand(message.commandId,applied);
+            confirmAcknowledgedCommands(applied);
             // Correlate both seats without recording private card or account data.
             const version=message.version??message.state?.version;
             const observation={
@@ -611,8 +680,8 @@ export async function sendMatchCommand(action: string, payload: Record<string,un
         const timer=window.setTimeout(()=>{
           pendingCommands.delete(commandId);
           reject(new Error("Match acknowledgement timed out."));
-        },5_000);
-        pendingCommands.set(commandId,{resolve,reject,timer});
+        },8_000);
+        pendingCommands.set(commandId,{resolve,reject,timer,commandId,matchId:match.id,expectedVersion});
         try{socket.send(frame);}
         catch(error){pendingCommands.delete(commandId);window.clearTimeout(timer);reject(error instanceof Error?error:new Error("Socket unavailable."));}
       });
@@ -625,7 +694,7 @@ export async function sendMatchCommand(action: string, payload: Record<string,un
         if(data.status<500)throw Object.assign(error,{serverRejected:true});
         throw error;
       }
-      if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"websocket",commandId,elapsedMs:performance.now()-started,serverMs:data.durationMs,serverPhases:data.phases}}));
+      if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("bbp-match-latency",{detail:{transport:"websocket",commandId,elapsedMs:performance.now()-started,serverMs:data.durationMs,serverPhases:data.phases,confirmation:data.confirmedByState?"authoritative-state":"receipt"}}));
       return data;
     }catch(error){
       if((error as {serverRejected?:boolean}).serverRejected)throw error;
@@ -635,6 +704,7 @@ export async function sendMatchCommand(action: string, payload: Record<string,un
   }
   const response=await fetch("/api/game",{
     method:"POST",cache:"no-store",headers:matchCommandHeaders(state),body:JSON.stringify(body),
+    signal:AbortSignal.timeout(15_000),
   });
   const data=await response.json().catch(()=>({error:"Match command returned an invalid response."})) as {state?:MatchState;events?:PublicGameEvent[];error?:string};
   if(!controllerIsCurrent())throw new Error("Match session changed.");

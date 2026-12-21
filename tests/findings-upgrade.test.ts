@@ -146,7 +146,11 @@ test("Durable Object alarms resolve deadlines and abandonment without client hea
   assert.match(worker, /runCommand\(snapshot, "system", \{ type: "RESOLVE_DEADLINE"/);
   assert.match(worker, /type: "CONCEDE", reason: "disconnect"/);
   assert.match(worker, /MATCH_RECONNECT_GRACE_MS/);
-  assert.doesNotMatch(store, /heartbeatTimer|type:\s*["']ping["']/);
+  // Application-level socket ping/pong detects a stalled transport, but match
+  // deadlines remain exclusively enforced by Durable Object alarms.
+  assert.match(store, /transportSupportsHeartbeat/);
+  assert.match(store, /socket\.send\("ping"\)/);
+  assert.match(worker, /type:"pong"/);
   assert.equal(player.id, match.priority);
 });
 
