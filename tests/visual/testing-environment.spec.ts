@@ -281,6 +281,55 @@ test("paused administrator edits preserve current play, branches and browser rec
  expect(forbidden).toEqual([]);
 });
 
+test("visual state editor supports navigation, deterministic draft review and safe dismissal",async({page,context,baseURL})=>{
+ test.setTimeout(100000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
+ await hydrateAdministrator(page);
+ await page.goto("/admin/testing");
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ const session=workspace.locator("[data-test-session]");
+ await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});
+ await workspace.getByRole("button",{name:"Edit current state"}).click();
+ const editor=workspace.getByRole("dialog",{name:"Edit Current State"});
+ await expect(editor).toBeVisible();
+ for(const section of ["Match","Players","Cards","Bakugan","Hide Matrix","Effects","Advanced"]){
+  const button=editor.getByRole("button",{name:section,exact:true});
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(button).toHaveAttribute("aria-current","page");
+ }
+ await expect(editor.getByRole("textbox",{name:"JSON value"})).toBeVisible();
+ await editor.getByRole("button",{name:"Hide Matrix",exact:true}).click();
+ await expect(editor.getByRole("group",{name:"Hide Matrix cells"})).toBeVisible();
+ await editor.getByRole("button",{name:"Cards",exact:true}).click();
+ await expect(editor.getByRole("button",{name:"Add from catalogue"})).toBeVisible();
+ await editor.getByRole("button",{name:"Match",exact:true}).click();
+ await editor.getByRole("spinbutton",{name:"pending Damage",exact:true}).fill("2");
+ await editor.getByRole("button",{name:"Players",exact:true}).click();
+ await expect(editor.getByText("1 / 32 operations",{exact:false})).toBeVisible();
+ await editor.getByRole("button",{name:"Match",exact:true}).click();
+ await editor.getByRole("spinbutton",{name:"pending Damage",exact:true}).fill("3");
+ await editor.getByRole("button",{name:"Players",exact:true}).click();
+ await expect(editor.getByText("1 / 32 operations",{exact:false})).toBeVisible();
+ await expect(editor.getByText(/0 → 3/)).toBeVisible();
+ await editor.getByRole("button",{name:"Undo last"}).click();
+ await expect(editor.getByText("0 / 32 operations",{exact:false})).toBeVisible();
+ await editor.getByRole("button",{name:"Match",exact:true}).click();
+ await editor.getByRole("spinbutton",{name:"pending Damage",exact:true}).fill("4");
+ await editor.getByRole("button",{name:"Players",exact:true}).click();
+ const extent=await editor.boundingBox(),viewport=page.viewportSize()!;
+ expect(extent).not.toBeNull();
+ expect(extent!.x).toBeGreaterThanOrEqual(-1);
+ expect(extent!.x+extent!.width).toBeLessThanOrEqual(viewport.width+1);
+ page.once("dialog",dialog=>void dialog.dismiss());
+ await editor.getByRole("button",{name:"Close state editor"}).click();
+ await expect(editor).toBeVisible();
+ page.once("dialog",dialog=>void dialog.accept());
+ await editor.getByRole("button",{name:"Close state editor"}).click();
+ await expect(editor).toHaveCount(0);
+ await expect(session).toHaveAttribute("data-test-node","0");
+});
+
 test("rules diagnostics inspect a worker step and pause playback at its breakpoint",async({page,context,baseURL})=>{
  test.setTimeout(100000);
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
