@@ -11,12 +11,13 @@ const Context=createContext<ReturnType<typeof useChatState>|null>(null);
 export function useLobbyChat(){const chat=useContext(Context);if(!chat)throw Error("Missing lobby chat");return chat;}
 export function LobbyChatProvider({children}:React.PropsWithChildren){
   const session=useLobbySession(),member=session.recovery.status==="member"?session.recovery.membership:null;
-  const value=useChatState(member);return <Context.Provider value={value}>{children}</Context.Provider>;
+  const value=useChatState(member,session.realtimeConnected);return <Context.Provider value={value}>{children}</Context.Provider>;
 }
-function useChatState(member:import("../../lib/lobby-session").LobbyMembership|null){
+function useChatState(member:import("../../lib/lobby-session").LobbyMembership|null,realtimeConnected:boolean){
   const [page,setPage]=useState<LobbyChatPage|null>(null),[error,setError]=useState(""),[draft,setDraftState]=useState(""),[sending,setSending]=useState(false),[loadingOlder,setLoadingOlder]=useState(false);
   const pageRef=useRef<LobbyChatPage|null>(null),draftRef=useRef(""),retry=useRef<{message:string;commandId:string}|null>(null),views=useRef(0),queue=useRef<Promise<unknown>>(Promise.resolve()),lifecycle=useRef<AbortController|null>(null);
   const refreshing=useRef<Promise<unknown>|null>(null),sendPending=useRef(false),olderPending=useRef(false),readPending=useRef(0);
+  const realtimeRef=useRef(realtimeConnected);realtimeRef.current=realtimeConnected;
   const memberId=member?.id,lobbyId=member?.lobbyId;
   const execute=useCallback((body:Record<string,unknown>,older=false)=>{
     const controller=lifecycle.current;
@@ -50,7 +51,7 @@ function useChatState(member:import("../../lib/lobby-session").LobbyMembership|n
     let lastPoll=0;
     const tick=(force=false)=>{
       if(document.visibilityState!=="visible"||!navigator.onLine)return;
-      const interval=views.current>0?3000:12000;
+      const interval=realtimeRef.current?30000:views.current>0?3000:12000;
       if(force||Date.now()-lastPoll>=interval){lastPoll=Date.now();void refresh();}
     };
     tick(true);

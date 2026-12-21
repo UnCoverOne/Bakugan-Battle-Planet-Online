@@ -26,6 +26,7 @@ const initial={status:"checking"} as const;
 const memberOf=(value:Recovery)=>value?.status==="member"?value:null;
 const seriesOf=(value:Recovery)=>value?.status==="member"?{lobbyId:value.lobby.id,seriesId:value.lobby.currentSeriesId}:null;
 const HEARTBEAT_MS=12000;
+const SOCKET_RECONCILE_MS=45000;
 async function requestSession(body:Record<string,unknown>|null,headers:HeadersInit={},signal:AbortSignal|undefined,identity:string){
   const timeout=AbortSignal.timeout(10000);
   const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
@@ -52,7 +53,9 @@ function useSessionState(){
   appRef.current=app;pathRef.current=pathname;
   const [recovery,setRecovery]=useState<Recovery>(initial),[error,setError]=useState(""),[unavailable,setUnavailable]=useState(false),[busy,setBusy]=useState(false);
   const [claimedSeries,setClaimedSeries]=useState<string|null>(null),[checkpointError,setCheckpointError]=useState("");
+  const [realtimeConnected,setRealtimeConnected]=useState(false);
   const recoveryRef=useRef<Recovery>(initial),epoch=useRef(0),queue=useRef<Promise<unknown>>(Promise.resolve()),abort=useRef<AbortController|null>(null),refreshing=useRef<Promise<unknown>|null>(null),availability=useRef(false);
+  const realtimeRef=useRef(false),lastReconciled=useRef(0),queuedRefresh=useRef(false),commandRevision=useRef(0),heartbeatPending=useRef(false);
   const checkpoint=useRef<Checkpoint|null>(null);
   const identity=app.authChecking?"checking":app.authUser?"account:"+app.authUser.id:"guest";
   const identityRef=useRef(identity);
@@ -64,7 +67,7 @@ function useSessionState(){
     const old=recoveryRef.current,prior=memberOf(old),next=memberOf(result);
     // Keep controller secrets in the existing session credential store, never in the lobby response cache.
     const publicResult={...result};delete publicResult.claim;delete publicResult.training;delete publicResult.result;
-    recoveryRef.current=publicResult;setRecovery(publicResult);availability.current=false;setUnavailable(false);setError("");
+    recoveryRef.current=publicResult;lastReconciled.current=Date.now();setRecovery(publicResult);availability.current=false;setUnavailable(false);setError("");
     if(prior&&(!next||prior.membership.id!==next.membership.id)){
       const oldSeries=prior.lobby.currentSeriesId??prior.lobby.previousSeriesId;
       if(oldSeries){removeControllerCache(identityRef.current,prior.membership.id,oldSeries);appRef.current.clearManagedMatch(oldSeries);}
@@ -106,27 +109,61 @@ function useSessionState(){
     queue.current=next.catch(()=>{});
     return next;
   },[]);
+  // Authoritative UI reconciliation never waits behind the command queue.
+  // A response which raced with a mutation is discarded rather than overwriting it.
   const refresh=useCallback(()=>{
-    if(refreshing.current)return refreshing.current;
-    const generation=epoch.current;
-    const pending=enqueue(async(g,signal,request)=>{
-      const current=memberOf(recoveryRef.current);let result;
-      if(current){
-        try{result=await request({action:"heartbeat",membershipId:current.membership.id});}
-        catch(cause){if(!(cause instanceof Error && "status" in cause)||cause.status!==409&&cause.status!==403&&cause.status!==401)throw cause;result=await request(null);}
-      }else {
-        result=await request(null);
-        if(result.status==="member"&&(result.accountId??null)===(appRef.current.authUser?.id??null))result=await request({action:"heartbeat",membershipId:result.membership.id});
+    if(refreshing.current){queuedRefresh.current=true;return refreshing.current;}
+    const generation=epoch.current,revision=commandRevision.current;
+    const signal=abort.current?.signal,expectedIdentity=identityRef.current;
+    const started=performance.now();
+    const pending=(async()=>{
+      const result=await requestSession(null,{},signal,expectedIdentity);
+      if(generation!==epoch.current||revision!==commandRevision.current)return null;
+      const accepted=accept(result,generation);
+      console.info(JSON.stringify({event:"lobby_recovery_latency",durationMs:Math.round(performance.now()-started),via:realtimeRef.current?"realtime":"fallback"}));
+      return accepted;
+    })().catch(cause=>{
+      if(generation===epoch.current&&revision===commandRevision.current){
+        if(cause.status===409&&cause.message==="Lobby identity changed. Refresh and retry.")appRef.current.invalidateAccountSession();
+        availability.current=true;setUnavailable(true);setError(cause.message||"Lobby recovery failed.");
       }
-      return accept(result,g);
-    }).catch(cause=>{
-      if(generation===epoch.current){if(cause.status===409&&cause.message==="Lobby identity changed. Refresh and retry.")appRef.current.invalidateAccountSession();availability.current=true;setUnavailable(true);setError(cause.message||"Lobby recovery failed.");}
       return null;
-    }).finally(()=>{if(generation===epoch.current)refreshing.current=null;});
+    }).finally(()=>{
+      if(generation!==epoch.current||refreshing.current!==pending)return;
+      refreshing.current=null;
+      if(queuedRefresh.current){queuedRefresh.current=false;void refresh();}
+    });
     refreshing.current=pending;return pending;
-  },[accept,enqueue]);
+  },[accept]);
+  const renewMembership=useCallback(async()=>{
+    const current=memberOf(recoveryRef.current),generation=epoch.current;
+    if(!current||heartbeatPending.current)return;
+    const controller=abort.current,expectedIdentity=identityRef.current;
+    heartbeatPending.current=true;
+    const started=performance.now();
+    try{
+      const response=await fetch("/api/lobby/session",{
+        method:"POST",cache:"no-store",credentials:"same-origin",
+        headers:{"content-type":"application/json","x-lobby-identity":expectedIdentity},
+        body:JSON.stringify({action:"heartbeat-only",membershipId:current.membership.id}),
+        signal:controller?AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000),
+      });
+      if(generation!==epoch.current)return;
+      if(!response.ok){
+        if([401,403,409].includes(response.status))void refresh();
+        else console.warn("Lobby heartbeat failed",response.status);
+        return;
+      }
+      console.info(JSON.stringify({event:"lobby_heartbeat_latency",durationMs:Math.round(performance.now()-started)}));
+    }catch(error){
+      if(generation===epoch.current&&!controller?.signal.aborted)console.warn("Lobby membership renewal unavailable",String(error));
+    }finally{if(generation===epoch.current)heartbeatPending.current=false;}
+  },[refresh]);
   useLayoutEffect(()=>{
-    epoch.current+=1;abort.current?.abort();abort.current=new AbortController();queue.current=Promise.resolve();refreshing.current=null;availability.current=false;
+    epoch.current+=1;abort.current?.abort();abort.current=new AbortController();
+    queue.current=Promise.resolve();refreshing.current=null;queuedRefresh.current=false;heartbeatPending.current=false;
+    commandRevision.current+=1;availability.current=false;lastReconciled.current=0;
+    realtimeRef.current=false;setRealtimeConnected(false);
     const old=memberOf(recoveryRef.current);
     if(identityRef.current!==identity){
       const series=appRef.current.match?.id??old?.lobby.currentSeriesId??old?.lobby.previousSeriesId;
@@ -136,14 +173,59 @@ function useSessionState(){
     recoveryRef.current=initial;setRecovery(initial);setError("");setUnavailable(false);setBusy(false);checkpoint.current=null;setClaimedSeries(null);setCheckpointError("");
     if(!authenticatedReady)return ()=>abort.current?.abort();
     void refresh();
-    const timer=window.setInterval(()=>void refresh(),HEARTBEAT_MS);
+    // Heartbeats are cheap writes and are intentionally independent of UI
+    // refreshes and game commands. A connected socket makes routine reads rare.
+    const timer=window.setInterval(()=>{
+      void renewMembership();
+      if(!navigator.onLine)return;
+      if(!realtimeRef.current||Date.now()-lastReconciled.current>=SOCKET_RECONCILE_MS)void refresh();
+    },HEARTBEAT_MS);
     let lastWake=0;
-    const wake=()=>{if(document.visibilityState!=="visible"||!navigator.onLine||Date.now()-lastWake<1000)return;lastWake=Date.now();void refresh();};
+    const wake=()=>{if(document.visibilityState!=="visible"||!navigator.onLine||Date.now()-lastWake<1000)return;lastWake=Date.now();void refresh();void renewMembership();};
     window.addEventListener("online",wake);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);
     return ()=>{epoch.current+=1;abort.current?.abort();clearInterval(timer);window.removeEventListener("online",wake);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
-  },[identity,authenticatedReady,refresh]);
+  },[identity,authenticatedReady,refresh,renewMembership]);
+  const socketMember=memberOf(recovery)?.membership.id??null;
+  const socketLobby=memberOf(recovery)?.lobby.id??null;
+  useEffect(()=>{
+    if(!authenticatedReady||!socketMember||!socketLobby)return;
+    let socket:WebSocket|null=null,retry:number|undefined,disposed=false,attempts=0;
+    const connection=(connected:boolean)=>{
+      if(disposed)return;
+      realtimeRef.current=connected;setRealtimeConnected(connected);
+    };
+    const connect=()=>{
+      if(disposed||!navigator.onLine||socket?.readyState===WebSocket.OPEN||socket?.readyState===WebSocket.CONNECTING)return;
+      if(retry!==undefined){clearTimeout(retry);retry=undefined;}
+      const protocol=location.protocol==="https:"?"wss:":"ws:";
+      socket=new WebSocket(protocol+"//"+location.host+"/api/lobby/socket?lobbyId="+encodeURIComponent(socketLobby)+"&membershipId="+encodeURIComponent(socketMember),"bbp-lobby-v1");
+      socket.addEventListener("open",()=>{if(disposed)return;attempts=0;connection(true);void renewMembership();void refresh();});
+      socket.addEventListener("message",event=>{
+        if(disposed)return;
+        let message:{type?:string}={};
+        try{message=JSON.parse(String(event.data)) as {type?:string};}catch{return;}
+        if(message.type==="lobby.changed"){
+          const started=performance.now();
+          void refresh().then(()=>console.info(JSON.stringify({event:"lobby_invalidation_recovery",durationMs:Math.round(performance.now()-started)})));
+        }else if(message.type==="lobby.chat-changed")window.dispatchEvent(new Event("bbp:lobby-chat-changed"));
+      });
+      socket.addEventListener("close",()=>{
+        if(disposed)return;
+        connection(false);void refresh();
+        const delay=Math.min(15000,1000*2**Math.min(attempts++,4))*(0.8+Math.random()*0.4);
+        retry=window.setTimeout(connect,delay);
+      });
+      socket.addEventListener("error",()=>{try{socket?.close();}catch{}});
+    };
+    const ping=window.setInterval(()=>{if(socket?.readyState===WebSocket.OPEN)socket.send("ping");},25000);
+    const wake=()=>{if(navigator.onLine)connect();};
+    connect();window.addEventListener("online",wake);
+    return ()=>{disposed=true;realtimeRef.current=false;setRealtimeConnected(false);
+      if(retry!==undefined)clearTimeout(retry);clearInterval(ping);window.removeEventListener("online",wake);socket?.close(1000,"Lobby view closed");};
+  },[authenticatedReady,identity,socketMember,socketLobby,refresh,renewMembership]);
   const command=useCallback((body:Record<string,unknown>,headers:HeadersInit={})=>{
-    const generation=epoch.current;setBusy(true);
+    const generation=epoch.current;commandRevision.current+=1;setBusy(true);
+    let stale=false;const started=performance.now();
     return enqueue(async(g,signal,request)=>{
       let current=recoveryRef.current;
       if(["create","join"].includes(String(body.action))){
@@ -158,10 +240,17 @@ function useSessionState(){
       return accept(result,g);
     }).catch(cause=>{if(generation===epoch.current){
       if(!cause.status||cause.status>=500){availability.current=true;setUnavailable(true);}
+      if(cause.status===409)stale=true;
       setError(cause.message||"Lobby command failed.");
     }throw cause;})
-      .finally(()=>{if(generation===epoch.current)setBusy(false);});
-  },[accept,enqueue]);
+      .finally(()=>{
+        if(generation===epoch.current){
+          commandRevision.current+=1;setBusy(false);
+          if(stale)void refresh();
+        }
+        console.info(JSON.stringify({event:"lobby_command_latency",action:String(body.action),durationMs:Math.round(performance.now()-started)}));
+      });
+  },[accept,enqueue,refresh]);
   const claimGame=useCallback(async(takeover=false)=>{
     const generation=epoch.current;
     const current=memberOf(recoveryRef.current),seriesId=current?.lobby.currentSeriesId;
@@ -241,8 +330,8 @@ function useSessionState(){
     const response=await command({action:"recover-result",membershipId:current.membership.id,seriesId});
     return response.result;
   },[command]);
-  const value=useMemo(()=>({recovery,error,unavailable,busy,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,finalizeTrainingResult,returnToLobby,returnToGame,recoverResult}),
-    [recovery,error,unavailable,busy,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,finalizeTrainingResult,returnToLobby,returnToGame,recoverResult]);
+  const value=useMemo(()=>({recovery,error,unavailable,busy,realtimeConnected,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,finalizeTrainingResult,returnToLobby,returnToGame,recoverResult}),
+    [recovery,error,unavailable,busy,realtimeConnected,refresh,command,claimGame,claimedSeries,checkpointError,flushTraining,finalizeTrainingResult,returnToLobby,returnToGame,recoverResult]);
   return value;
 }
 export function LobbySessionProvider({children}:React.PropsWithChildren){
