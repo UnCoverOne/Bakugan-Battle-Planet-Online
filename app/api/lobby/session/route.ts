@@ -81,7 +81,10 @@ async function handle(request: Request) {
       if(seat){
         const {env}=await import("cloudflare:workers");
         const response=await env.MATCHES.getByName(seat.code).fetch(`https://match.internal/lobby-activate?code=${seat.code}`,{method:"POST"});
-        if(!response.ok)throw new ServiceUnavailableError("Series created; retry recovery to activate gameplay.");
+        if(!response.ok){
+          await scheduleLobbySignal(result.lobby.id,"lobby.changed");
+          throw new ServiceUnavailableError("Series created; retry recovery to activate gameplay.");
+        }
       }
     }
     const changed=["create","join","leave","select-decks","set-ready","update-settings","sync-preparation","start-series","complete-training"].includes(String(body.action));

@@ -190,10 +190,10 @@ export class LobbyRoom {
     return await lobbySocketSessionActive(this.env.DB,attachment.identity,attachment.proof)
       && await activeLobbySocketMember(this.env.DB,attachment.identity,attachment.lobbyId,attachment.membershipId);
   }
-  private async broadcast(type:LobbySignal,lobbyId:string){
+  private async broadcast(type:LobbySignal,lobbyId:string,except?:WebSocket){
     const started=Date.now();
     let delivered=0;
-    await Promise.all(this.state.getWebSockets().map(async socket=>{
+    await Promise.all(this.state.getWebSockets().filter(socket=>socket!==except).map(async socket=>{
       const attachment=socket.deserializeAttachment?.() as LobbySocketAttachment|undefined;
       try{
         if(!attachment||attachment.lobbyId!==lobbyId||!await this.permitted(attachment)){
@@ -232,7 +232,9 @@ export class LobbyRoom {
     this.state.acceptWebSocket(server,[membershipId]);
     try{server.send(JSON.stringify({type:"lobby.connected"}));}catch{}
     // Admission has just renewed the membership lease; peers can reconcile immediately.
-    this.state.waitUntil(this.broadcast("lobby.changed",lobbyId));
+    this.state.waitUntil(this.broadcast("lobby.changed",lobbyId,server).catch(error=>{
+      console.warn("Lobby reconnect invalidation unavailable",String(error));
+    }));
     return new Response(null,{status:101,webSocket:client,headers:{"sec-websocket-protocol":"bbp-lobby-v1"}} as ResponseInit&{webSocket:WebSocket});
   }
   webSocketMessage(socket:WebSocket,message:string|ArrayBuffer){

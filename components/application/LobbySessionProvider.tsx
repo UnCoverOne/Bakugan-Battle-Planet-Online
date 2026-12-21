@@ -205,6 +205,8 @@ function useSessionState(){
         let message:{type?:string}={};
         try{message=JSON.parse(String(event.data)) as {type?:string};}catch{return;}
         if(message.type==="lobby.changed"){
+          // D1 also writes system chat events for joins, readiness and series transitions.
+          window.dispatchEvent(new Event("bbp:lobby-chat-changed"));
           const started=performance.now();
           void refresh().then(()=>console.info(JSON.stringify({event:"lobby_invalidation_recovery",durationMs:Math.round(performance.now()-started)})));
         }else if(message.type==="lobby.chat-changed")window.dispatchEvent(new Event("bbp:lobby-chat-changed"));

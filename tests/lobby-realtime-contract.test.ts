@@ -76,6 +76,7 @@ test("all lobby and chat writes invalidate peers after committing, with a slow H
   assert.match(chat,/await scheduleLobbySignal\(page.lobbyId,"lobby.chat-changed"\)/);
   assert.match(social,/await scheduleLobbySignal\(room.id,"lobby.changed"\)/);
   assert.match(provider,/SOCKET_RECONCILE_MS=45000/);
+  assert.match(provider,/window.dispatchEvent\(new Event\("bbp:lobby-chat-changed"\)\)/);
   assert.match(provider,/realtimeRef.current/);
   assert.match(provider,/commandRevision.current/);
   assert.match(provider,/queuedRefresh.current/);
