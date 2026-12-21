@@ -1,6 +1,7 @@
 "use client";
-import {useEffect,useMemo,useState} from "react";
-import {BAKUGAN,CARDS,CORES} from "../../lib/data";
+import {useEffect,useState} from "react";
+import {BAKUGAN,CORES} from "../../lib/data";
+import {TestCardCataloguePicker} from "./TestCardCataloguePicker";
 import {HEX_CELLS,type MatchState} from "../../lib/game";
 import {TEST_EDIT_BAKUGAN_FIELDS,TEST_EDIT_MATCH_FIELDS,TEST_EDIT_PLAYER_FIELDS,TEST_EDIT_RULE_FIELDS,TEST_PHASES,type TestEdit,type TestIntervention} from "../../lib/testing/intervention";
 import {ZONES,ZONE_LABELS,type Seat,type ScenarioZone} from "../../lib/testing/scenario";
@@ -23,12 +24,13 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
  const [name,setName]=useState("Administrator adjustment");
  const [zone,setZone]=useState<ScenarioZone|"evo"|"gear">("hand"),[cardId,setCardId]=useState("");
  const [destination,setDestination]=useState<ScenarioZone|"evo"|"gear">("hand"),[destinationIndex,setDestinationIndex]=useState("");
- const [search,setSearch]=useState(""),[replacement,setReplacement]=useState("");
+ const [picker,setPicker]=useState<"add"|"replace"|"character"|null>(null);
+ const [quantity,setQuantity]=useState(1);
  const [coreId,setCoreId]=useState(match.placements[0]?.core.id??"");
  const [cell,setCell]=useState(match.placements[0]?.cell??"");
  const [holder,setHolder]=useState("");
  const [coreReplacement,setCoreReplacement]=useState("");
- const [characterReplacement,setCharacterReplacement]=useState("");
+
  const [scope,setScope]=useState<"match"|"player"|"bakugan"|"rules">("match");
  const [field,setField]=useState<string>("pendingDamage");
  const [json,setJson]=useState("0");
@@ -37,7 +39,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
  const p=match.players[seat==="A"?0:1],bakugan=p.bakugan[slot];
  const owned=zones(match,seat);
  const cards=zone==="evo"?bakugan.evoStack:zone==="gear"?bakugan.bakuGear??[]:owned[zone];
- const catalog=useMemo(()=>CARDS.filter(c=>c.type!=="Character"&&(!search.trim()||[c.displayName,c.name,c.catalogId,c.type].join(" ").toLowerCase().includes(search.toLowerCase()))).slice(0,80),[search]);
+
  const selected=cards.find(card=>card.id===cardId)??cards[0];
  const selectedCore=match.placements.find(c=>c.core.id===coreId)??match.placements[0];
  const allBakugan=match.players.flatMap(player=>player.bakugan);
@@ -61,7 +63,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
  };
  const stageSet=(scope:"match"|"player"|"bakugan"|"rules",field:string,value:unknown)=>stage({type:"set",scope,field,value,...(scope==="player"||scope==="bakugan"?{seat}:{}),...(scope==="bakugan"?{slot}:{})});
  useEffect(()=>{setJson(JSON.stringify(currentField(fields.includes(field as never)?field:fields[0]),null,2)??"null");},[scope,field,seat,slot,match]); // eslint-disable-line react-hooks/exhaustive-deps
- useEffect(()=>{setCardId("");setReplacement("");setSearch("");},[seat,zone,slot]);
+ useEffect(()=>{setCardId("");setPicker(null);},[seat,zone,slot]);
  useEffect(()=>{setCell(selectedCore?.cell??"");setCoreReplacement("");setHolder(selectedCore?.attachedTo??"");},[coreId,match]); // eslint-disable-line react-hooks/exhaustive-deps
  const apply=async()=>{
   if(!pending.length||busy)return;
@@ -113,16 +115,15 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
      <label>Destination<select aria-label="Card destination" value={destination} onChange={e=>setDestination(e.target.value as ScenarioZone|"evo"|"gear")}>{ZONES.map(z=><option key={z} value={z}>{ZONE_LABELS[z]}</option>)}<option value="evo">Evolution (selected Bakugan)</option><option value="gear">Baku-Gear (selected Bakugan)</option></select></label>
      <label>Insert at index (0 = top/front)<input type="number" min={0} max={100} placeholder="End of zone" value={destinationIndex} onChange={e=>setDestinationIndex(e.target.value)}/></label>
      <button type="button" className="bb-button" onClick={()=>stage({type:"move-card",seat,cardId:selected.id,to:destination==="evo"||destination==="gear"?{zone:destination,slot}:{zone:destination},...(destinationIndex.trim()?{index:Number(destinationIndex)}:{})})}>Stage move / reorder</button>
-     <label>Search replacement card<input type="search" aria-label="Find replacement card" value={search} onChange={e=>{setSearch(e.target.value);setReplacement("");}} placeholder="Card name, type or ID"/></label>
-     <label>Replacement<select aria-label="Replacement catalogue card" value={replacement} onChange={e=>setReplacement(e.target.value)}><option value="">Select a catalogue card</option>{catalog.map(c=><option key={c.catalogId} value={c.catalogId}>{c.displayName} · {c.catalogId}</option>)}</select></label>
-     <button type="button" className="bb-button" disabled={!replacement} onClick={()=>stage({type:"replace-card",seat,cardId:selected.id,catalogId:replacement})}>Stage replacement</button>
+     <div className={styles.row}><button type="button" className="bb-button" onClick={()=>setPicker("replace")}>Browse replacement cards…</button><button type="button" className="bb-button" onClick={()=>stage({type:"duplicate-card",seat,cardId:selected.id})}>Stage duplicate</button><button type="button" className="bb-button" onClick={()=>stage({type:"remove-card",seat,cardId:selected.id})}>Stage removal</button></div>
     </>}
-    <p className={styles.muted}>Moves retain the actual card instance, including through hand, deck, discard, Energy, Hero, Evo and Gear zones. Advanced can edit Energy orientation by physical ID.</p>
+    <div className={styles.row}><button type="button" className="bb-button bb-button--primary" onClick={()=>setPicker("add")}>Browse catalogue to add cards…</button><button type="button" className="bb-button" disabled={!cards.length} onClick={()=>stage({type:"clear-zone",seat,zone:zone==="evo"||zone==="gear"?{zone,slot}:{zone}})}>Stage clear zone</button></div>
+    <label>Number of cards to add<input aria-label="Cards per selection" type="number" min={1} max={32} value={quantity} onChange={e=>setQuantity(Math.max(1,Math.min(32,Number(e.target.value)||1)))}/></label>
+    <p className={styles.muted}>Card changes are administrator-only testing interventions, recorded in the timeline without activating card effects.</p>
    </>}
    {section==="Bakugan"&&<>
     <label>Bakugan<select aria-label="Bakugan slot" value={slot} onChange={e=>setSlot(Number(e.target.value))}>{p.bakugan.map((b,i)=><option key={b.id} value={i}>{i+1}. {b.name}</option>)}</select></label>
-    <label>Replace Character<select aria-label="Character printing" value={characterReplacement} onChange={e=>setCharacterReplacement(e.target.value)}><option value="">Select Character</option>{BAKUGAN.map(b=><option key={b.character.catalogId} value={b.character.catalogId}>{b.name} · {b.character.catalogId}</option>)}</select></label>
-    <button className="bb-button" type="button" disabled={!characterReplacement} onClick={()=>stage({type:"replace-bakugan",seat,slot,catalogId:characterReplacement})}>Stage Character replacement</button>
+    <button className="bb-button" type="button" onClick={()=>setPicker("character")}>Browse Character cards to replace…</button>
     <label className={styles.row}>Open {bool("open",bakugan.open,"bakugan")}</label>
     <label className={styles.row}>Fused {bool("fused",Boolean(bakugan.fused),"bakugan")}</label>
     <label>Roll accuracy % {number("rollAccuracy",bakugan.rollAccuracy,0,100,"bakugan")}</label>
@@ -155,6 +156,12 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply}:{
     <button className="bb-button" type="button" onClick={()=>{try{stageSet(scope,field,JSON.parse(json));}catch(cause){setMessage(cause instanceof Error?cause.message:"Invalid JSON.");}}}>Stage JSON edit</button>
    </>}
   </div>
+  {picker&&<TestCardCataloguePicker mode={picker} zone={zone==="evo"||zone==="gear"?{zone,slot}:{zone}} bakugan={bakugan} onClose={()=>setPicker(null)} onSelect={card=>{
+    if(picker==="add")stage({type:"add-card",seat,catalogId:card.catalogId,to:zone==="evo"||zone==="gear"?{zone,slot}:{zone},quantity});
+    else if(picker==="replace"&&selected)stage({type:"replace-card",seat,cardId:selected.id,catalogId:card.catalogId});
+    else if(picker==="character")stage({type:"replace-bakugan",seat,slot,catalogId:card.catalogId});
+    setPicker(null);
+  }}/>} 
   <div className={styles.timelineToolbar} style={{display:"grid",gap:6}}>
    <label>Intervention label<input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>
    <strong>Staged edits ({pending.length} / 32)</strong>
