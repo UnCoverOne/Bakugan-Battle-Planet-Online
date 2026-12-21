@@ -4106,12 +4106,19 @@ function stageResolutionInstructionChoice(
   };
   const existing = pending.resolvedChoices?.[String(instructionIndex)];
   const partialSync = Boolean(existing?.syncCardId && instruction.choices.some((choice) => choice.id === "syncCardId"));
-  const optionalCoreAttachment = instruction.choices.some((choice) => choice.id === "confirmed")
-    && instruction.choices.some((choice) => choice.id === "coreCell")
-    && /may attach/i.test(instruction.sourceText);
-  const partialCoreAttachment = optionalCoreAttachment && existing?.confirmed === true
-    && instruction.choices.some((choice) => choice.timing === "resolve" && existing[choice.id] == null);
-  if (existing && !partialSync && !partialCoreAttachment) {
+  // Ask whether to use an optional targeted effect before asking for targets.
+  // Accepted confirmations are preserved while a second choice is staged.
+  const optionalTargetSelection = instruction.choices.some((choice) => choice.id === "confirmed")
+    && instruction.choices.some((choice) => choice.id !== "confirmed" && choice.timing === "resolve")
+    && /\bmay\b/i.test(instruction.sourceText)
+    // Keep multi-player and payment/permission decisions in their existing
+    // compound workflow; only stage the source controller's target choices.
+    && instruction.choices.every((choice) => choice.chooser === "controller")
+    && !instruction.choices.some((choice) => choice.id === "mode" || choice.id === "syncCardId");
+  const partialOptionalTarget = optionalTargetSelection && existing?.confirmed === true
+    && instruction.choices.some((choice) => choice.id !== "confirmed"
+      && choice.timing === "resolve" && existing[choice.id] == null);
+  if (existing && !partialSync && !partialOptionalTarget) {
     captureResolvedInstructionValues(state, pending, instruction, instructionIndex);
     return existing.confirmed === false ? skip("Controller declined") : "continue";
   }
@@ -4150,8 +4157,10 @@ function stageResolutionInstructionChoice(
       ? field
       : { ...field, minimum: 0, required: false });
   }
-  if (optionalCoreAttachment && !existing) {
-    schema.fields = schema.fields.filter((field) => field.id === "confirmed");
+  if (optionalTargetSelection) {
+    schema.fields = existing?.confirmed === true
+      ? schema.fields.filter((field) => field.id !== "confirmed")
+      : schema.fields.filter((field) => field.id === "confirmed");
   }
   const payAction = instruction.actions.find((action): action is Extract<RuleAction, { kind: "pay-energy" }> => action.kind === "pay-energy");
   if (payAction) {

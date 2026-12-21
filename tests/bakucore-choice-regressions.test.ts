@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { CARDS, CORES, STARTER_DECKS, makePlayer } from "../lib/data";
-import { createMatch } from "../lib/game";
+import { createMatch, resolveStructuredEffect, submitCardChoice } from "../lib/game";
 import {
   ruleDefinitionForCard,
 } from "../lib/rules/catalogue";
@@ -273,4 +273,70 @@ test("up-to-three Field-core effects resolve as three sequential optional legal 
 test("highlighted SVG BakuCores retain a painted pointer hit target", async () => {
   const css = await readFile(new URL("../components/gameplay/TargetingLayer.module.css", import.meta.url), "utf8");
   assert.ok(css.includes("[data-target-valid=true][data-core-cell]>image){pointer-events:all!important}"));
+});
+
+test("Maximus Turtonium Ultra offers optional Energy destruction only after opening with a Flaming Fist", () => {
+  const maximus = card("br-146");
+  const definition = ruleDefinitionForCard(maximus);
+  const opening = definition.abilities.find((ability) =>
+    ability.kind === "triggered" && ability.trigger?.event === "BAKUGAN_OPENED"
+      && ability.instructions.some((instruction) => instruction.choices.some((candidate) => candidate.id === "targetEnergyIds"))
+  );
+  assert.ok(opening, "Maximus Turtonium Ultra must have an opening Energy-destruction trigger.");
+  assert.deepEqual(opening.trigger?.interveningCondition, {
+    kind: "held-core-type", coreTypes: ["Flaming Fist"], subject: "target",
+  });
+  const instruction = opening.instructions.find((candidate) => candidate.choices.some((selection) => selection.id === "targetEnergyIds"));
+  assert.ok(instruction);
+  assert.ok(instruction.choices.some((selection) => selection.id === "confirmed"));
+  const state = match();
+  const controller = state.players[0];
+  const enemy = state.players[1];
+  enemy.energyZone = [{ ...card("br-146"), id: "energy-to-destroy" }];
+  const schema = buildChoiceSchemaFromSpecs(state, controller.id, maximus, instruction.choices, "resolve");
+  assert.deepEqual(schema.fields.map((field) => field.id), ["targetEnergyIds", "confirmed"]);
+  assert.equal(schema.fields.find((field) => field.id === "targetEnergyIds")?.options.length, 1);
+});
+
+test("Maximus Turtonium Ultra asks to destroy Energy before selecting a target and honors decline", () => {
+  const maximus = { ...card("br-146"), id: "maximus-optional-energy" };
+  const makeOpening = () => {
+    const state = match();
+    const owner = state.players[0], enemy = state.players[1];
+    const bakugan = owner.bakugan[0];
+    bakugan.evoStack = [maximus];
+    const flamingFist = CORES.find((core) => core.type === "Flaming Fist");
+    assert.ok(flamingFist);
+    state.placements.push({
+      playerId: owner.id, core: flamingFist, cell: "maximus-flaming-fist",
+      order: 4, attachedTo: bakugan.id,
+    });
+    bakugan.heldCoreCells = ["maximus-flaming-fist"];
+    enemy.energyZone = [{ ...card("br-146"), id: "maximus-energy-target" }];
+    const effect = emitRuleEvent(state, {
+      id: "maximus-on-open", name: "BAKUGAN_OPENED",
+      actorId: owner.id, controllerId: owner.id,
+      targetBakuganId: bakugan.id, createdAt: 0,
+    }).find((candidate) => candidate.card.id === maximus.id);
+    assert.ok(effect, "The Flaming Fist opening should create Maximus's trigger.");
+    return { state, ownerId: owner.id, enemyId: enemy.id, effect };
+  };
+
+  const decline = makeOpening();
+  let declined = resolveStructuredEffect(decline.state, decline.effect);
+  assert.deepEqual(declined.pendingChoice?.schema.fields.map((field) => field.id), ["confirmed"]);
+  declined = submitCardChoice(declined, decline.ownerId, { confirmed: false });
+  assert.equal(declined.pendingChoice, undefined);
+  assert.deepEqual(declined.players.find((player) => player.id === decline.enemyId)?.energyZone.map((energy) => energy.id), ["maximus-energy-target"]);
+
+  const accept = makeOpening();
+  let accepted = resolveStructuredEffect(accept.state, accept.effect);
+  accepted = submitCardChoice(accepted, accept.ownerId, { confirmed: true });
+  assert.deepEqual(accepted.pendingChoice?.schema.fields.map((field) => field.id), ["targetEnergyIds"]);
+  assert.throws(() => submitCardChoice(accepted, accept.ownerId, { targetEnergyIds: [] }), /requires 1 selection/);
+  accepted = submitCardChoice(accepted, accept.ownerId, { targetEnergyIds: ["maximus-energy-target"] });
+  assert.equal(accepted.pendingChoice, undefined);
+  const opponent = accepted.players.find((player) => player.id === accept.enemyId);
+  assert.deepEqual(opponent?.energyZone.map((energy) => energy.id), []);
+  assert.equal(opponent?.discard.some((energy) => energy.id === "maximus-energy-target"), true);
 });
