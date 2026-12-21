@@ -27,6 +27,7 @@ declare module "cloudflare:workers" {
     ASSETS?: Fetcher;
     MATCHES?: DurableObjectNamespace;
     SOCIAL_PRESENCE?: DurableObjectNamespace;
+    LOBBY_ROOMS: DurableObjectNamespace;
     [key: string]: unknown;
   };
 }
