@@ -11,6 +11,8 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
  onEdit:(target?:Target)=>void;onActions:()=>void;onTimeline:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;
 }){
  const [error,setError]=useState("");
+ const [adjustStat,setAdjustStat]=useState<"power"|"damage"|null>(null);
+ const [adjustAmount,setAdjustAmount]=useState("100");
  const node=target?.closest<HTMLElement>("[data-zone-kind],[data-core-cell],[data-bakugan-id],[data-card-id],[data-evo-stack]");
  const owner=node?.closest<HTMLElement>("[data-zone-owner]")?.dataset.zoneOwner??"player";
  const selectedSeat:Seat=owner==="opponent"?(seat==="A"?"B":"A"):seat;
@@ -35,6 +37,11 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
  },[onClose]);
  const execute=async(edit:TestIntervention)=>{try{setError("");const ok=await onApply(edit);if(ok)onClose();else setError("Intervention could not be applied. Check the testing state and try again.");}catch(e){setError(e instanceof Error?e.message:"Intervention rejected.");}};
  const option=(label:string,action:()=>void,disabled=false)=><button type="button" disabled={disabled} onClick={action}>{label}</button>;
+ const submitAdjustment=()=>{
+  const amount=Number(adjustAmount);
+  if(!adjustStat||bakuganSlot<0||!Number.isSafeInteger(amount)||!amount||Math.abs(amount)>10000){setError("Enter a nonzero whole-number adjustment between -10,000 and 10,000.");return;}
+  void execute({label:"Adjust "+(adjustStat==="power"?"B-Power":"Damage"),edits:[{type:"adjust",bakuganId:player.bakugan[bakuganSlot].id,stat:adjustStat,amount}]});
+ };
  return <div className={styles.overlay} onPointerDown={event=>{if(event.target===event.currentTarget)onClose();}} role="presentation">
   <div className={styles.menu} role="menu" aria-label="Testing context actions" style={{left:Math.max(8,Math.min(x,window.innerWidth-275)),top:Math.max(8,Math.min(y,window.innerHeight-340))}}>
    <strong>{card?.displayName??(bakuganSlot>=0?player.bakugan[bakuganSlot].name:core?.core.name??(zone?zone+" zone":"Testing actions"))}</strong>
@@ -49,11 +56,19 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
     {option("Clear zone",()=>{if(location)void execute({label:"Clear "+zone,edits:[{type:"clear-zone",seat:selectedSeat,zone:location}]});},!location||!zoneCards.length)}
    </>}
    {bakuganSlot>=0&&option("Edit Bakugan / attachments…",()=>onEdit({seat:selectedSeat,bakuganSlot}))}
+   {bakuganSlot>=0&&option("Adjust B-Power…",()=>{setAdjustStat("power");setAdjustAmount("100");setError("");})}
+   {bakuganSlot>=0&&option("Adjust Damage…",()=>{setAdjustStat("damage");setAdjustAmount("1");setError("");})}
+   {adjustStat&&bakuganSlot>=0&&<form className={styles.adjust} onSubmit={event=>{event.preventDefault();submitAdjustment();}}>
+    <label>{adjustStat==="power"?"B-Power adjustment":"Damage adjustment"}<input type="number" aria-label="Stat adjustment amount" min={-10000} max={10000} step={1} value={adjustAmount} onChange={event=>setAdjustAmount(event.target.value)} autoFocus/></label>
+    <div><button type="submit">Apply adjustment</button><button type="button" onClick={()=>setAdjustStat(null)}>Cancel</button></div>
+   </form>}
    {bakuganSlot>=0&&option("Add Evolution…",()=>onEdit({seat:selectedSeat,bakuganSlot,zone:"evo",picker:"add"}))}
    {bakuganSlot>=0&&option("Add Baku-Gear…",()=>onEdit({seat:selectedSeat,bakuganSlot,zone:"gear",picker:"add"}))}
    {bakuganSlot>=0&&option(player.bakugan[bakuganSlot].open?"Close Bakugan":"Open Bakugan",()=>void execute({label:"Change Bakugan open state",edits:[{type:"set",scope:"bakugan",seat:selectedSeat,slot:bakuganSlot,field:"open",value:!player.bakugan[bakuganSlot].open}]}))}
    {bakuganSlot>=0&&option("Replace Character…",()=>onEdit({seat:selectedSeat,bakuganSlot,picker:"character"}))}
-   {core&&option("Edit BakuCore / placement…",()=>onEdit(focus))}
+   {core&&option("Move / replace BakuCore…",()=>onEdit(focus))}
+   {core&&option("Attach / detach BakuCore…",()=>onEdit(focus))}
+   {core?.attachedTo&&option("Detach BakuCore",()=>void execute({label:"Detach BakuCore",edits:[{type:"attach-core",coreId:core.core.id,bakuganId:null}]}))}
    {option("Edit match state…",()=>onEdit({seat:selectedSeat}))}
    {option("Available gameplay actions",onActions)}
    {option("Testing timeline",onTimeline)}
