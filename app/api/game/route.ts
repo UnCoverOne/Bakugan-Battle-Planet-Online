@@ -381,7 +381,12 @@ function classifyMatchError(error: unknown) {
   return error;
 }
 
-export async function POST(request: Request) {
+/**
+ * Shared HTTP/DO entry: invoking this directly from the room avoids a second
+ * framework router dispatch while retaining all existing validation,
+ * transactional persistence, idempotency and error-response behaviour.
+ */
+export async function executeGamePost(request: Request) {
   const correlationId = request.headers.get("x-correlation-id") ?? crypto.randomUUID();
   const coordinated = isInternalMatchRequest(request);
   let diagnosticState: EngineBackedMatchState | undefined;
@@ -532,4 +537,9 @@ export async function POST(request: Request) {
       engine: context,
     });
   }
+}
+
+/** Standard public route entry for runtimes that dispatch through the router. */
+export async function POST(request: Request) {
+  return executeGamePost(request);
 }
