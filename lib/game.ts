@@ -5125,7 +5125,14 @@ export const redactForPlayer = (input: MatchState, playerId: string) => {
     player.deckCards = [];
     if (player.id !== playerId) {
       player.hand = player.hand.map((card, index) => syncRevealIsActive(card) ? card : hiddenCard(`hidden-hand-${index}`));
-      player.energyZone = player.energyZone.map((_, index) => hiddenCard(`hidden-energy-${index}`));
+      // Match the board identity to legal Energy targets already exposed by the choice schema.
+      // Keep all card faces and non-targetable opponent Energy identities concealed.
+      const targetableEnergyIds = new Set(state.pendingChoice?.schema.fields
+        .filter((field) => field.kind === "energy" && field.chooserId === playerId)
+        .flatMap((field) => field.options.filter((option) => !option.disabled && option.ownerId === player.id).map((option) => option.id)) ?? []);
+      player.energyZone = player.energyZone.map((card, index) => hiddenCard(
+        targetableEnergyIds.has(card.id) ? card.id : `hidden-energy-${index}`,
+      ));
       if (state.batch.length || state.triggerOrders.length) {
         for (const bakugan of player.bakugan) {
           if (bakugan.open) continue;
