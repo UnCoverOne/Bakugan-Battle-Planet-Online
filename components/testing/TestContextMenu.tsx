@@ -7,7 +7,7 @@ import styles from "./TestContextMenu.module.css";
 
 type Target={seat:Seat;zone?:ScenarioZone|"evo"|"gear";cardId?:string;bakuganSlot?:number;coreId?:string;picker?:"add"|"replace"|"character"};
 export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,onTimeline,onApply}:{
- match:MatchState;seat:Seat;x:number;y:number;target:HTMLElement|null;onClose:()=>void;
+ match:MatchState;seat:Seat;x:number;y:number;target:Element|null;onClose:()=>void;
  onEdit:(target?:Target)=>void;onActions:()=>void;onTimeline:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;
 }){
  const [error,setError]=useState("");
