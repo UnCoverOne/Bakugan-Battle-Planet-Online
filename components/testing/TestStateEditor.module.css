@@ -10,7 +10,7 @@
 .layout{display:grid;grid-template-columns:186px minmax(0,1fr) 244px;flex:1;min-height:0}
 .navigation{display:flex;flex-direction:column;gap:4px;padding:15px 9px;border-right:1px solid var(--bb-border);overflow:auto;background:var(--bb-page)}
 .navButton{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:43px;padding:9px 11px;background:transparent;border:0;border-left:3px solid transparent;text-align:left;color:var(--bb-muted);cursor:pointer;font:700 .76rem var(--font-display,var(--bb-font-interface));text-transform:uppercase;letter-spacing:.04em}
-.navButton[aria-current=page]{background:var(--bb-panel);border-left-color:var(--brand-red,var(--brand-red));color:var(--bb-text)}
+.navButton[aria-current=page]{background:var(--bb-panel);border-left-color:var(--brand-red);color:var(--bb-text)}
 .navButton:hover{background:var(--bb-panel-hover);color:var(--bb-text)}
 .navIndex{opacity:.55;font-size:.66rem;font-variant-numeric:tabular-nums}
 .workspace{padding:21px 23px 34px;overflow:auto;overscroll-behavior:contain;min-width:0}
@@ -61,7 +61,7 @@
 .modifier input{width:100%;padding:8px 5px;text-align:center;background:var(--bb-page);color:var(--bb-text);border:1px solid var(--bb-border)}
 .matrix{position:relative;width:min(100%,520px);aspect-ratio:1.4;min-height:265px;margin:12px auto 15px;background:var(--bb-page);border:1px solid var(--bb-border);overflow:hidden}
 .hex{position:absolute;transform:translate(-50%,-50%);width:7.7%;height:13%;display:grid;place-items:center;clip-path:polygon(50% 0,100% 24%,100% 76%,50% 100%,0 76%,0 24%);border:0;background:var(--bb-panel);color:var(--bb-muted);padding:0;cursor:pointer;font:700 .7rem var(--font-display,var(--bb-font-interface))}
-.hex[data-filled=true]{background:var(--brand-gray,var(--brand-gray));color:var(--brand-white)}
+.hex[data-filled=true]{background:var(--brand-gray);color:var(--brand-white)}
 .hex[data-selected=true]{background:var(--bb-focus);color:var(--bb-page)}
 .hex[data-destination=true]{background:var(--brand-red,#eb1d25);color:#fff}
 .coreList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}
