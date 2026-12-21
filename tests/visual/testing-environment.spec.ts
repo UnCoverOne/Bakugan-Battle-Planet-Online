@@ -624,3 +624,32 @@ test("interactive Cubbo Bot controls only the assigned seat and can be paused, s
  await expect(b).toHaveValue("manual");
  expect(forbidden).toEqual([]);
 });
+
+
+test("testing battlefield context menu adds cards through the Compendium gallery",async({page,context,baseURL},testInfo)=>{
+ test.skip(Boolean(testInfo.project.use.hasTouch),"Right-click testing interactions require a mouse.");
+ test.setTimeout(110000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
+ await hydrateAdministrator(page);
+ await page.goto("/admin/testing");
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ await expect(workspace.getByLabel("Game play area",{exact:true})).toBeVisible({timeout:45000});
+ const hand=workspace.locator('[data-zone-kind="hand"][data-zone-owner="player"]').first();
+ await expect(hand).toBeVisible();
+ await hand.click({button:"right"});
+ const menu=workspace.getByRole("menu",{name:"Testing context actions"});
+ await expect(menu.getByRole("button",{name:"Add cards from catalogue…"})).toBeVisible();
+ await menu.getByRole("button",{name:"Add cards from catalogue…"}).click();
+ const gallery=workspace.getByRole("dialog",{name:"Test card catalogue"});
+ await expect(gallery).toBeVisible();
+ await expect(gallery.locator("[data-cards-gallery]")).toHaveAttribute("data-cards-view","detailed");
+ await expect(gallery.getByRole("searchbox",{name:"Search card catalogue"})).toBeVisible();
+ await gallery.locator('[data-cards-gallery] button[aria-pressed]').first().click();
+ await expect(gallery.getByRole("button",{name:"Add selected cards"})).toBeEnabled();
+ await gallery.getByRole("button",{name:"Add selected cards"}).click();
+ const editor=workspace.getByRole("complementary",{name:"Edit current test state"});
+ await expect(editor.getByText("Staged edits (1 / 32)")).toBeVisible();
+ await editor.getByRole("button",{name:"Apply 1 edit"}).click();
+ await expect(workspace.locator("[data-test-node]")).toHaveAttribute("data-test-node","1",{timeout:45000});
+ await expect(editor).toHaveCount(0);
+});
