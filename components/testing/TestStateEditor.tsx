@@ -310,7 +310,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       <div className={styles.metrics}><div className={styles.metric}><span className={styles.metricValue}>{view.batch.length}</span><span className={styles.metricLabel}>Batch objects</span></div><div className={styles.metric}><span className={styles.metricValue}>{view.triggerOrders.length}</span><span className={styles.metricLabel}>Trigger orders</span></div><div className={styles.metric}><span className={styles.metricValue}>{view.pendingChoice?"Yes":"No"}</span><span className={styles.metricLabel}>Pending choice</span></div></div>
       <section className={styles.group}><h4 className={styles.groupTitle}>Resolution state</h4><div className={styles.fields}>
        <label className={styles.field}>Pending damage{number("match","pendingDamage",match.pendingDamage,0,100000)}</label>
-       <label className={styles.field}>Pending loser<select value={view.pendingLoser??""} onChange={e=>stageSet("match","pendingLoser",e.target.value||null)}><option value="">None</option>{view.players.map((p,i)=><option value={p.id} key={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
+       <label className={styles.field}>Pending loser<select value={view.pendingLoser??""} onChange={e=>stageSet("match","pendingLoser",e.target.value)}><option value="">None</option>{view.players.map((p,i)=><option value={p.id} key={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
       </div>
       <p className={styles.note}>Resolution changes are test-only and may be rejected if they contradict the active game state.</p></section>
       <section className={styles.group}><h4 className={styles.groupTitle}>Pending rules and decisions</h4>
