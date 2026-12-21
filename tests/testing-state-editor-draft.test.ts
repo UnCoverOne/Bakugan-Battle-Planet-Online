@@ -23,11 +23,14 @@ test("state editor consolidates repeated field edits and removes a reverted chan
 test("independent Bakugan slots retain independent staged values",()=>{
  const opening=state();
  let draft:TestEdit[]=[];
- draft=replaceDraftSet(opening,draft,"bakugan","rollAccuracy",51,"A",0);
- draft=replaceDraftSet(opening,draft,"bakugan","rollAccuracy",52,"A",1);
- draft=replaceDraftSet(opening,draft,"bakugan","rollAccuracy",53,"A",0);
+ const first=(opening.players[0].bakugan[0].rollAccuracy+1)%101;
+ const second=(opening.players[0].bakugan[1].rollAccuracy+1)%101;
+ const revised=(first+1)%101;
+ draft=replaceDraftSet(opening,draft,"bakugan","rollAccuracy",first,"A",0);
+ draft=replaceDraftSet(opening,draft,"bakugan","rollAccuracy",second,"A",1);
+ draft=replaceDraftSet(opening,draft,"bakugan","rollAccuracy",revised,"A",0);
  assert.equal(draft.length,2);
- assert.deepEqual(draft.map(e=>e.type==="set"?[e.slot,e.value]:[]),[[1,52],[0,53]]);
+ assert.deepEqual(draft.map(e=>e.type==="set"?[e.slot,e.value]:[]),[[1,second],[0,revised]]);
 });
 
 test("visual editor previews exactly the atomic intervention without mutating its source",()=>{
