@@ -382,11 +382,10 @@ function classifyMatchError(error: unknown) {
 }
 
 /**
- * Shared HTTP/DO entry: invoking this directly from the room avoids a second
- * framework router dispatch while retaining all existing validation,
- * transactional persistence, idempotency and error-response behaviour.
+ * Both the standard route and the Durable Object use this validated handler.
+ * Direct invocation avoids a nested framework router dispatch.
  */
-export async function executeGamePost(request: Request) {
+export async function POST(request: Request) {
   const correlationId = request.headers.get("x-correlation-id") ?? crypto.randomUUID();
   const coordinated = isInternalMatchRequest(request);
   let diagnosticState: EngineBackedMatchState | undefined;
@@ -539,7 +538,3 @@ export async function executeGamePost(request: Request) {
   }
 }
 
-/** Standard public route entry for runtimes that dispatch through the router. */
-export async function POST(request: Request) {
-  return executeGamePost(request);
-}
