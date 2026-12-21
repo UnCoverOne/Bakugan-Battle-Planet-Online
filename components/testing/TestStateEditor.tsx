@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {BAKUGAN,CORES} from "../../lib/data";
+import {CORES} from "../../lib/data";
 import {TestCardCataloguePicker} from "./TestCardCataloguePicker";
 import {HEX_CELLS,type MatchState} from "../../lib/game";
 import {TEST_EDIT_BAKUGAN_FIELDS,TEST_EDIT_MATCH_FIELDS,TEST_EDIT_PLAYER_FIELDS,TEST_EDIT_RULE_FIELDS,TEST_PHASES,type TestEdit,type TestIntervention} from "../../lib/testing/intervention";
@@ -17,15 +17,15 @@ const zones=(match:MatchState,seat:Seat)=>{
 };
 export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initialTarget}:{
  match:MatchState;cursor:number;busy:boolean;error:string;onClose:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;
- initialTarget?:{seat:Seat;zone?:ScenarioZone;cardId?:string;bakuganSlot?:number;coreId?:string}|null;
+ initialTarget?:{seat:Seat;zone?:ScenarioZone|"evo"|"gear";cardId?:string;bakuganSlot?:number;coreId?:string;picker?:"add"|"replace"|"character"}|null;
 }){
- const [section,setSection]=useState<Section>(initialTarget?.bakuganSlot!==undefined?"Bakugan":initialTarget?.coreId?"BakuCores":initialTarget?.zone||initialTarget?.cardId?"Cards":"Match");
+ const [section,setSection]=useState<Section>(initialTarget?.zone||initialTarget?.cardId?"Cards":initialTarget?.bakuganSlot!==undefined?"Bakugan":initialTarget?.coreId?"BakuCores":"Match");
  const [seat,setSeat]=useState<Seat>(initialTarget?.seat??"A"),[slot,setSlot]=useState(initialTarget?.bakuganSlot??0);
  const [pending,setPending]=useState<TestEdit[]>([]);
  const [name,setName]=useState("Administrator adjustment");
  const [zone,setZone]=useState<ScenarioZone|"evo"|"gear">(initialTarget?.zone??"hand"),[cardId,setCardId]=useState(initialTarget?.cardId??"");
  const [destination,setDestination]=useState<ScenarioZone|"evo"|"gear">("hand"),[destinationIndex,setDestinationIndex]=useState("");
- const [picker,setPicker]=useState<"add"|"replace"|"character"|null>(null);
+ const [picker,setPicker]=useState<"add"|"replace"|"character"|null>(initialTarget?.picker??null);
  const [quantity,setQuantity]=useState(1);
  const [coreId,setCoreId]=useState(initialTarget?.coreId??match.placements[0]?.core.id??"");
  const [cell,setCell]=useState(match.placements[0]?.cell??"");
@@ -64,7 +64,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  };
  const stageSet=(scope:"match"|"player"|"bakugan"|"rules",field:string,value:unknown)=>stage({type:"set",scope,field,value,...(scope==="player"||scope==="bakugan"?{seat}:{}),...(scope==="bakugan"?{slot}:{})});
  useEffect(()=>{setJson(JSON.stringify(currentField(fields.includes(field as never)?field:fields[0]),null,2)??"null");},[scope,field,seat,slot,match]); // eslint-disable-line react-hooks/exhaustive-deps
- useEffect(()=>{setPicker(null);},[seat,zone,slot]);
+
  useEffect(()=>{setCell(selectedCore?.cell??"");setCoreReplacement("");setHolder(selectedCore?.attachedTo??"");},[coreId,match]); // eslint-disable-line react-hooks/exhaustive-deps
  const apply=async()=>{
   if(!pending.length||busy)return;
