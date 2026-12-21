@@ -147,3 +147,37 @@ test("a replacement printing uses the original instance ID",()=>{
  const replacement=view.frame.match.players[0].hand[0];
  assert.equal(replacement.id,original.id);assert.equal(replacement.catalogId,candidate.catalogId);
 });
+
+test("physical testing edits remain replayable and isolated",()=>{
+ const t=timeline(),first=t.view(),source=first.frame.match.players[0].hand[0],candidate=CARDS.find(c=>c.type==="Action");
+ assert.ok(candidate);
+ const after=edit(t,"Insert and duplicate test resources",[
+  {type:"add-card",seat:"A",catalogId:candidate.catalogId,to:{zone:"hand"},quantity:2},
+  {type:"duplicate-card",seat:"A",cardId:source.id,quantity:2},
+ ]);
+ const beforeIds=new Set(first.frame.match.players.flatMap(p=>[...p.hand,...p.deckCards,...p.discard,...p.energyZone,...p.heroes].map(c=>c.id)));
+ const additions=after.frame.match.players[0].hand.filter(c=>!beforeIds.has(c.id));
+ assert.equal(additions.length,4);
+ assert.equal(new Set(additions.map(c=>c.id)).size,4);
+ assert.equal(new TestTimeline(recipe,after.history,t.opening.fingerprint).view().frame.fingerprint,after.frame.fingerprint);
+ const removed=edit(t,"Remove and clear",[
+  {type:"remove-card",seat:"A",cardId:additions[0].id},
+  {type:"clear-zone",seat:"A",zone:{zone:"discard"}},
+ ]);
+ assert.equal(removed.frame.match.players[0].hand.some(c=>c.id===additions[0].id),false);
+ assert.equal(removed.frame.match.players[0].discard.length,0);
+ assert.equal(new TestTimeline(recipe,removed.history,t.opening.fingerprint).view().frame.fingerprint,removed.frame.fingerprint);
+});
+test("physical edits are validated before or during replay without corrupting history",()=>{
+ const t=timeline(),snapshot=t.view(),source=snapshot.frame.match.players[0].hand[0];
+ for(const edits of [
+  [{type:"add-card",seat:"A",catalogId:"missing",to:{zone:"hand"}}],
+  [{type:"add-card",seat:"A",catalogId:source.catalogId,to:{zone:"hand"},quantity:100}],
+  [{type:"remove-card",seat:"A",cardId:"missing"}],
+  [{type:"duplicate-card",seat:"A",cardId:"missing"}],
+  [{type:"clear-zone",seat:"A",zone:{zone:"invalid"}}],
+ ]){
+  assert.throws(()=>edit(t,"Invalid physical card edit",edits as ReturnType<typeof normalizeTestIntervention>["edits"]));
+  assert.deepEqual(t.view(),snapshot);
+ }
+});
