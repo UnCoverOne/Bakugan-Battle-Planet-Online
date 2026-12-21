@@ -321,11 +321,14 @@ test("visual state editor supports navigation, deterministic draft review and sa
  expect(extent).not.toBeNull();
  expect(extent!.x).toBeGreaterThanOrEqual(-1);
  expect(extent!.x+extent!.width).toBeLessThanOrEqual(viewport.width+1);
- page.once("dialog",dialog=>void dialog.dismiss());
  await editor.getByRole("button",{name:"Close state editor"}).click();
+ const confirmation=editor.getByRole("alertdialog",{name:"Discard staged edits?"});
+ await expect(confirmation).toBeVisible();
+ await confirmation.getByRole("button",{name:"Keep editing"}).click();
+ await expect(confirmation).toHaveCount(0);
  await expect(editor).toBeVisible();
- page.once("dialog",dialog=>void dialog.accept());
  await editor.getByRole("button",{name:"Close state editor"}).click();
+ await confirmation.getByRole("button",{name:"Discard changes"}).click();
  await expect(editor).toHaveCount(0);
  await expect(session).toHaveAttribute("data-test-node","0");
 });
