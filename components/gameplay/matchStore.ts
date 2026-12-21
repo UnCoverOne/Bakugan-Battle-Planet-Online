@@ -312,6 +312,9 @@ let transport: WebSocket | null = null;
 let transportListeners: SocketListeners | null = null;
 let transportIdentity = "";
 let transportSupportsCommands = false;
+let transportSupportsHeartbeat = false;
+let heartbeatTimer = 0;
+let heartbeatAwaitingSince = 0;
 let transportGeneration = 0;
 let intentionalClose = false;
 let reconnectTimer = 0;
@@ -367,6 +370,13 @@ function rejectPendingCommands(reason:string){
 }
 
 
+function clearHeartbeat() {
+  if(heartbeatTimer)window.clearInterval(heartbeatTimer);
+  heartbeatTimer=0;
+  heartbeatAwaitingSince=0;
+  transportSupportsHeartbeat=false;
+}
+
 function clearReconnectTimer() {
   if (reconnectTimer) window.clearTimeout(reconnectTimer);
   reconnectTimer = 0;
@@ -392,6 +402,7 @@ function detachSocketListeners(socket: WebSocket) {
 }
 
 function closeSocketIntentionally() {
+  clearHeartbeat();
   const socket = transport;
   transport = null;
   transportSupportsCommands = false;
@@ -459,6 +470,8 @@ async function pollOnce(state: MatchStoreSnapshot, generation: number) {
   abortPoll();
   const controller = new AbortController();
   pollController = controller;
+  let timedOut=false;
+  const timeout=window.setTimeout(()=>{timedOut=true;controller.abort("Match polling timed out.");},12_000);
   try {
     const response = await fetch("/api/game", {
       method: "POST",
@@ -478,10 +491,11 @@ async function pollOnce(state: MatchStoreSnapshot, generation: number) {
     if (data.state) publishMatch(data.state, false,data.events);
     pollFailureCount = 0;
   } catch (error) {
-    if (controller.signal.aborted || generation !== transportGeneration) return;
+    if(generation!==transportGeneration || (controller.signal.aborted&&!timedOut))return;
     pollFailureCount += 1;
     reportPollFailure(error);
   } finally {
+    window.clearTimeout(timeout);
     if (pollController === controller) pollController = null;
   }
 }
@@ -524,6 +538,7 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
     const handleDisconnect = (event?: Event) => {
       if (disconnected || generation !== transportGeneration || intentionalClose) return;
       disconnected = true;
+      clearHeartbeat();
       if (transport === socket) transport = null;
       transportSupportsCommands = false;
       rejectPendingCommands("Match connection interrupted.");
@@ -544,6 +559,20 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
         clearReconnectTimer();
         clearPollTimer();
         abortPoll();
+        // Browser WebSockets do not expose protocol ping frames. Negotiate
+        // an application heartbeat only when the server supports it, so mixed
+        // deployments remain compatible with older Workers.
+        clearHeartbeat();
+        heartbeatTimer=window.setInterval(()=>{
+          if(generation!==transportGeneration||socket.readyState!==WebSocket.OPEN)return;
+          if(!transportSupportsHeartbeat||document.hidden){heartbeatAwaitingSince=0;return;}
+          if(heartbeatAwaitingSince){
+            if(performance.now()-heartbeatAwaitingSince>12_000)handleDisconnect();
+            return;
+          }
+          heartbeatAwaitingSince=performance.now();
+          try{socket.send("ping");}catch{handleDisconnect();}
+        },15_000);
       }) as EventListener,
       message: ((event: MessageEvent) => {
         if (generation !== transportGeneration) return;
@@ -551,7 +580,11 @@ function connectTransport(state: MatchStoreSnapshot, generation: number) {
           const receivedAt=performance.now();
           const message = JSON.parse(String(event.data)) as { type?: string; commandId?:string; state?: MatchState; events?:PublicGameEvent[]; requestId?:string; status?:number; commands?:boolean; error?:string; durationMs?:number; baseVersion?:number; version?:number; patch?:CompactMatchPatchOperation[] };
           let stateApplied=false;
-          if(message.type==="capabilities")transportSupportsCommands=message.commands===true;
+          if(message.type==="capabilities"){
+            transportSupportsCommands=message.commands===true;
+            transportSupportsHeartbeat=(message as {heartbeat?:boolean}).heartbeat===true;
+          }
+          if(message.type==="pong")heartbeatAwaitingSince=0;
           if(message.type==="command.result"&&message.requestId)acknowledgePendingCommand(message as CommandResult);
           if(message.type==="patch"&&message.patch&&typeof message.baseVersion==="number"&&typeof message.version==="number"){
             const current=readMatchStore().match;
