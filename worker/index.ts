@@ -3,6 +3,7 @@ import { withSecurityHeaders } from "../lib/security-headers";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
+import { executeGamePost } from "../app/api/game/route";
 import { runWithExecutionContext } from "vinext/shims/request-context";
 import { normalizeMatchState, type MatchState } from "../lib/game";
 import { normalizeEngineState, persistTransition, projectEventsForPlayer, projectMatchForPlayer, reduceMatch, type CommandEnvelope, type EngineBackedMatchState, type GameCommand, type GameEvent } from "../lib/engine";
@@ -435,7 +436,7 @@ export class MatchRoom {
       };
       let committed: {state:MatchState;events:readonly GameEvent[]} | undefined;
       const response = await withMatchPublication((match,events) => { committed = {state:match,events}; }, () =>
-        runWithExecutionContext(context, () => handler.fetch(internalRequest, this.env, context)));
+        runWithExecutionContext(context, () => executeGamePost(internalRequest)));
       if (committed) await this.publish(committed.state,committed.events);
       else if (response.ok) {
         const version = response.headers.get("x-bbp-duplicate-version");
@@ -637,7 +638,7 @@ export class MatchRoom {
       let committed: {state:MatchState;events:readonly GameEvent[]} | undefined;
       try {
         const response = await withMatchPublication((match,events)=>{committed={state:match,events};},()=>
-          runWithExecutionContext(context,()=>handler.fetch(internal,this.env,context)));
+          runWithExecutionContext(context,()=>executeGamePost(internal)));
         const handlerMs = performance.now() - started;
         const publishStartedAt = performance.now();
         if(committed)await this.publish(committed.state,committed.events);
