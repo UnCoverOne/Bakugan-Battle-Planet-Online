@@ -17,6 +17,7 @@ type CardsGalleryProps = {
   cards: readonly GameCard[];
   density: CompendiumDensity;
   selectedId?: string;
+  selectedIds?: readonly string[];
   onSelect: (card: GameCard, trigger: HTMLButtonElement) => void;
   /** Optional builder controls are outside the artwork/inspect button. */
   renderControls?: (card: GameCard) => ReactNode;
@@ -25,7 +26,7 @@ type CardsGalleryProps = {
 };
 
 /** The Cards catalogue's two visual modes, independent of BakuCores and the inspector. */
-export function CardsGallery({ cards, density, selectedId, onSelect, renderControls, resolveCard, collection = false }: CardsGalleryProps) {
+export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect, renderControls, resolveCard, collection = false }: CardsGalleryProps) {
   const compact = density === "compact";
 
   return <OrderedList data-ui="card-grid" data-cards-gallery data-cards-view={compact ? "compact" : "detailed"}
@@ -40,7 +41,7 @@ export function CardsGallery({ cards, density, selectedId, onSelect, renderContr
 
       const tile = <button key={card.catalogId} type="button" className={styles.tile}
         aria-label={`Inspect ${displayed.displayName}, ${factions.join(" / ")}, ${displayed.type}, ${setName}${rolling ? `, Roll Accuracy ${rolling.rollAccuracy}%, Double Core Chance ${rolling.doubleCoreChance}%` : ""}`}
-        aria-pressed={selectedId === displayed.catalogId}
+        aria-pressed={selectedId === displayed.catalogId || Boolean(selectedIds?.includes(displayed.catalogId))}
         onClick={event => onSelect(displayed, event.currentTarget)}>
         <ArtworkFrame source={displayed.art} className={styles.artwork} data-card-preview>
           <ResponsiveCardImage card={displayed} presentation="tile" alt="" />

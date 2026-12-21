@@ -11,12 +11,13 @@ import {evoCanTarget} from "../../lib/evo";
 import styles from "./TestCardCataloguePicker.module.css";
 
 type PickerMode="add"|"replace"|"character";
-export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose}:{
- mode:PickerMode;zone:TestCardLocation;bakugan?:Bakugan;onSelect:(card:GameCard)=>void;onClose:()=>void;
+export type TestCardSelection={card:GameCard;quantity:number};
+export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose,maxSelections=32}:{
+ mode:PickerMode;zone:TestCardLocation;bakugan?:Bakugan;onSelect:(selection:TestCardSelection[])=>void;onClose:()=>void;maxSelections?:number;
 }){
  const [state,setState]=useState({...DEFAULT_COMPENDIUM_STATE,type:mode==="character"?["Character"]:[] as string[]});
  const [page,setPage]=useState(1);
- const [selected,setSelected]=useState<GameCard|null>(null);
+ const [counts,setCounts]=useState<Record<string,number>>({});
  const [showFilters,setShowFilters]=useState(false);
  const allowed=useMemo(()=>CARDS.filter(card=>{
   if(mode==="character")return card.type==="Character";
@@ -30,26 +31,53 @@ export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose}:{
  const results=useMemo(()=>filterAndSortCompendiumCards(allowed,state,{includeFusionBack:mode==="character"}),[allowed,state,mode]);
  const pages=Math.max(1,Math.ceil(results.length/COMPENDIUM_PAGE_SIZE));
  const visible=results.slice((page-1)*COMPENDIUM_PAGE_SIZE,page*COMPENDIUM_PAGE_SIZE);
- const patch=(update:Partial<typeof state>)=>{setState(s=>({...s,...update}));setPage(1);setSelected(null);};
+ const selection=useMemo(()=>allowed.filter(card=>(counts[card.catalogId]??0)>0).map(card=>({card,quantity:counts[card.catalogId]})),[allowed,counts]);
+ const total=selection.reduce((count,entry)=>count+entry.quantity,0);
+ const patch=(update:Partial<typeof state>)=>{setState(current=>({...current,...update}));setPage(1);};
+ const pick=(card:GameCard)=>{
+  const id=card.catalogId;
+  setCounts(previous=>{
+   if(mode!=="add")return {[id]:1};
+   if(previous[id])return {...previous,[id]:0};
+   if(selection.length>=maxSelections)return previous;
+   return {...previous,[id]:1};
+  });
+ };
+ const changeCount=(card:GameCard,delta:number)=>{
+  setCounts(previous=>{
+   const current=previous[card.catalogId]??0;
+   const next=Math.max(0,Math.min(32,current+delta));
+   if(!current&&next&&selection.length>=maxSelections)return previous;
+   return {...previous,[card.catalogId]:next};
+  });
+ };
+ const confirm=()=>{if(selection.length)onSelect(selection);};
  return <div className={styles.overlay} role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
   <dialog open className={styles.dialog} aria-modal="true" aria-label="Test card catalogue" onKeyDown={event=>{if(event.key==="Escape"){event.stopPropagation();onClose();}}}>
    <header className={styles.header}>
-    <h2>{mode==="add"?"Add card":mode==="character"?"Replace Character":"Replace card"}</h2>
+    <h2>{mode==="add"?"Add cards":mode==="character"?"Replace Character":"Replace card"}</h2>
     <button className="bb-button" type="button" onClick={onClose} aria-label="Close card catalogue">Close</button>
    </header>
    <div className={styles.toolbar}>
     <input autoFocus type="search" aria-label="Search card catalogue" placeholder="Search catalogue…" value={state.q} onChange={event=>patch({q:event.target.value})}/>
-    <button className="bb-button" type="button" aria-expanded={showFilters} onClick={()=>setShowFilters(s=>!s)}>Filters & sort</button>
-    <button className="bb-button" type="button" onClick={()=>patch({...DEFAULT_COMPENDIUM_STATE,type:mode==="character"?["Character"]:[]})}>Reset</button>
+    <button className="bb-button" type="button" aria-expanded={showFilters} onClick={()=>setShowFilters(current=>!current)}>Filters & sort</button>
+    <button className="bb-button" type="button" onClick={()=>patch({...DEFAULT_COMPENDIUM_STATE,type:mode==="character"?["Character"]:[]})}>Reset filters</button>
    </div>
    {showFilters&&<div className={styles.filters}><FilterControls state={state} filterOptions={filters} onChange={(key,values)=>patch({[key]:values})} onFusionChange={fusionOnly=>patch({fusionOnly})} onSortChange={sort=>patch({sort})}/></div>}
-   <div className={styles.results}><p aria-live="polite">{results.length.toLocaleString()} matching cards</p><CardsGallery cards={visible} density="compact" selectedId={selected?.catalogId} onSelect={card=>setSelected(card)}/></div>
+   <div className={styles.results}>
+    <p aria-live="polite">{results.length.toLocaleString()} matching cards · {selection.length} printing{selection.length===1?"":"s"} selected</p>
+    <CardsGallery cards={visible} density="gallery" selectedIds={selection.map(item=>item.card.catalogId)} onSelect={card=>pick(card)} renderControls={mode==="add"?card=><div className={styles.quantity}>
+      <button type="button" aria-label={`Remove one ${card.displayName}`} disabled={!counts[card.catalogId]} onClick={()=>changeCount(card,-1)}>−</button>
+      <span aria-label={`Quantity of ${card.displayName}`}>{counts[card.catalogId]??0}</span>
+      <button type="button" aria-label={`Add one ${card.displayName}`} disabled={(counts[card.catalogId]??0)>=32||!counts[card.catalogId]&&selection.length>=maxSelections} onClick={()=>changeCount(card,1)}>+</button>
+    </div>:undefined}/>
+   </div>
    <footer className={styles.footer}>
-    <button className="bb-button" disabled={page<=1} onClick={()=>{setPage(p=>p-1);setSelected(null);}}>Previous</button>
+    <button className="bb-button" type="button" disabled={page<=1} onClick={()=>setPage(value=>value-1)}>Previous</button>
     <span>Page {page} / {pages}</span>
-    <button className="bb-button" disabled={page>=pages} onClick={()=>{setPage(p=>p+1);setSelected(null);}}>Next</button>
-    <span className={styles.selection}>{selected?.displayName??"Select a card"}</span>
-    <button className="bb-button bb-button--primary" disabled={!selected} onClick={()=>{if(selected)onSelect(selected);}}>Choose card</button>
+    <button className="bb-button" type="button" disabled={page>=pages} onClick={()=>setPage(value=>value+1)}>Next</button>
+    <span className={styles.selection}>{mode==="add"?`${total} cards · ${selection.length} printings`:selection[0]?.card.displayName??"Select a card"}</span>
+    <button type="button" className="bb-button bb-button--primary" disabled={!selection.length} onClick={confirm}>{mode==="add"?"Add selected cards":"Choose card"}</button>
    </footer>
   </dialog>
  </div>;

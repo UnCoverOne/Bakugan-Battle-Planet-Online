@@ -26,7 +26,6 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const [zone,setZone]=useState<ScenarioZone|"evo"|"gear">(initialTarget?.zone??"hand"),[cardId,setCardId]=useState(initialTarget?.cardId??"");
  const [destination,setDestination]=useState<ScenarioZone|"evo"|"gear">("hand"),[destinationIndex,setDestinationIndex]=useState("");
  const [picker,setPicker]=useState<"add"|"replace"|"character"|null>(initialTarget?.picker??null);
- const [quantity,setQuantity]=useState(1);
  const [coreId,setCoreId]=useState(initialTarget?.coreId??match.placements[0]?.core.id??"");
  const [cell,setCell]=useState(match.placements[0]?.cell??"");
  const [holder,setHolder]=useState("");
@@ -58,10 +57,11 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   }
   return base;
  }
- const stage=(edit:TestEdit)=>{
-  if(pending.length>=32){setMessage("Apply or clear the current 32 edits before staging more.");return;}
-  setPending(current=>[...current,edit]);setMessage("");
+ const stageBatch=(edits:TestEdit[])=>{
+  if(pending.length+edits.length>32){setMessage("Apply or clear staged changes first (32 edits per intervention).");return false;}
+  setPending(current=>[...current,...edits]);setMessage("");return true;
  };
+ const stage=(edit:TestEdit)=>stageBatch([edit]);
  const stageSet=(scope:"match"|"player"|"bakugan"|"rules",field:string,value:unknown)=>stage({type:"set",scope,field,value,...(scope==="player"||scope==="bakugan"?{seat}:{}),...(scope==="bakugan"?{slot}:{})});
  useEffect(()=>{setJson(JSON.stringify(currentField(fields.includes(field as never)?field:fields[0]),null,2)??"null");},[scope,field,seat,slot,match]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -119,7 +119,6 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
      <div className={styles.row}><button type="button" className="bb-button" onClick={()=>setPicker("replace")}>Browse replacement cards…</button><button type="button" className="bb-button" onClick={()=>stage({type:"duplicate-card",seat,cardId:selected.id})}>Stage duplicate</button><button type="button" className="bb-button" onClick={()=>stage({type:"remove-card",seat,cardId:selected.id})}>Stage removal</button></div>
     </>}
     <div className={styles.row}><button type="button" className="bb-button bb-button--primary" onClick={()=>setPicker("add")}>Browse catalogue to add cards…</button><button type="button" className="bb-button" disabled={!cards.length} onClick={()=>stage({type:"clear-zone",seat,zone:zone==="evo"||zone==="gear"?{zone,slot}:{zone}})}>Stage clear zone</button></div>
-    <label>Number of cards to add<input aria-label="Cards per selection" type="number" min={1} max={32} value={quantity} onChange={e=>setQuantity(Math.max(1,Math.min(32,Number(e.target.value)||1)))}/></label>
     <p className={styles.muted}>Card changes are administrator-only testing interventions, recorded in the timeline without activating card effects.</p>
    </>}
    {section==="Bakugan"&&<>
@@ -157,12 +156,13 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
     <button className="bb-button" type="button" onClick={()=>{try{stageSet(scope,field,JSON.parse(json));}catch(cause){setMessage(cause instanceof Error?cause.message:"Invalid JSON.");}}}>Stage JSON edit</button>
    </>}
   </div>
-  {picker&&<TestCardCataloguePicker mode={picker} zone={zone==="evo"||zone==="gear"?{zone,slot}:{zone}} bakugan={bakugan} onClose={()=>setPicker(null)} onSelect={card=>{
-    if(picker==="add")stage({type:"add-card",seat,catalogId:card.catalogId,to:zone==="evo"||zone==="gear"?{zone,slot}:{zone},quantity});
-    else if(picker==="replace"&&selected)stage({type:"replace-card",seat,cardId:selected.id,catalogId:card.catalogId});
-    else if(picker==="character")stage({type:"replace-bakugan",seat,slot,catalogId:card.catalogId});
-    setPicker(null);
-  }}/>} 
+  {picker&&<TestCardCataloguePicker mode={picker} zone={zone==="evo"||zone==="gear"?{zone,slot}:{zone}} bakugan={bakugan} maxSelections={Math.max(1,32-pending.length)} onClose={()=>setPicker(null)} onSelect={selection=>{
+   const edits:TestEdit[]=selection.map(({card,quantity})=>picker==="add"
+    ?{type:"add-card",seat,catalogId:card.catalogId,to:zone==="evo"||zone==="gear"?{zone,slot}:{zone},quantity}
+    :picker==="replace"&&selected?{type:"replace-card",seat,cardId:selected.id,catalogId:card.catalogId}
+    :{type:"replace-bakugan",seat,slot,catalogId:card.catalogId});
+   if(stageBatch(edits))setPicker(null);
+  }}/>}
   <div className={styles.timelineToolbar} style={{display:"grid",gap:6}}>
    <label>Intervention label<input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>
    <strong>Staged edits ({pending.length} / 32)</strong>

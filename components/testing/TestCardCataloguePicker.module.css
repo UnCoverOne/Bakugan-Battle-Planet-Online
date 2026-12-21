@@ -6,3 +6,9 @@
 .results{overflow:auto;flex:1;min-height:0;padding:12px}.results p{font-size:.8rem;color:var(--bb-muted)}
 .footer{border-top:1px solid var(--bb-border);border-bottom:0}.selection{flex:1;min-width:130px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:620px){.overlay{padding:0}.dialog{width:100%;height:100%;border-radius:0}.footer{gap:7px}.selection{flex-basis:100%;text-align:left;order:-1}}
+
+.quantity{display:flex;align-items:center;justify-content:center;gap:8px;min-height:36px;border:1px solid var(--bb-border);background:var(--bb-panel);font-variant-numeric:tabular-nums}
+.quantity button{height:34px;min-width:42px;border:0;background:transparent;color:var(--bb-text);cursor:pointer;font:600 1.15rem var(--bb-font-interface)}
+.quantity button:hover,.quantity button:focus-visible{background:var(--bb-panel-hover)}
+.quantity button:disabled{opacity:.35;cursor:default}
+.quantity span{min-width:30px;text-align:center}
