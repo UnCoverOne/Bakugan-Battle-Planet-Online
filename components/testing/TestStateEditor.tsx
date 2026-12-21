@@ -35,7 +35,12 @@ const zoneCards=(match:MatchState,seat:Seat,zone:Zone,slot:number):GameCard[]=>{
 const findCard=(match:MatchState,id:string)=>match.players.flatMap(p=>[...p.hand,...p.deckCards,...p.discard,...p.energyZone,...p.heroes,...p.bakugan.flatMap(b=>[...b.evoStack,...b.bakuGear??[]])]).find(c=>c.id===id);
 const describe=(e:TestEdit,match:MatchState):{title:string;detail:string}=>{
  switch(e.type){
-  case "set":return {title:readable(e.field),detail:(e.scope==="player"||e.scope==="bakugan"?"Player "+e.seat+" · ":"")+(e.scope==="bakugan"?"Bakugan "+((e.slot??0)+1)+" · ":"")+short(e.value)};
+  case "set":{
+   const player=e.seat?match.players[e.seat==="A"?0:1]:match.players[0];
+   const before=e.scope==="match"?match:e.scope==="rules"?match.rules:e.scope==="player"?player:player.bakugan[e.slot??0];
+   const original=(before as Record<string,unknown>|undefined)?.[e.field]??null;
+   return {title:readable(e.field),detail:(e.scope==="player"||e.scope==="bakugan"?"Player "+e.seat+" · ":"")+(e.scope==="bakugan"?"Bakugan "+((e.slot??0)+1)+" · ":"")+short(original)+" → "+short(e.value)};
+  }
   case "adjust":return {title:readable(e.stat)+" adjustment",detail:(e.amount>=0?"+":"")+e.amount+" · "+match.players.flatMap(p=>p.bakugan).find(b=>b.id===e.bakuganId)?.name};
   case "move-card":return {title:"Move / reorder card",detail:(findCard(match,e.cardId)?.displayName??"Physical card")+" → "+zoneName(e.to.zone)+(e.index===undefined?"":" · index "+e.index)};
   case "add-card":return {title:"Add cards",detail:e.catalogId+" × "+(e.quantity??1)+" → "+zoneName(e.to.zone)+" · Player "+e.seat};
@@ -180,14 +185,14 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   Advanced:"Edit allow-listed engine fields using validated JSON. For complex diagnostic cases."
  };
  return <div className={styles.shell} role="presentation">
-  <button type="button" className={styles.backdrop} aria-label="Close state editor" onClick={requestClose}/>
+  <button type="button" className={styles.backdrop} aria-label="Dismiss state editor backdrop" onClick={requestClose}/>
   <aside ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="test-state-editor-heading">
    <header className={styles.header}>
     <div><span className={styles.eyebrow}>Testing Area / Intervention workspace</span><h2 className={styles.heading} id="test-state-editor-heading">Edit Current State</h2><p className={styles.subheading}>Paused at step {cursor} · Preview changes before creating a new timeline branch</p></div>
     <button className={styles.close} type="button" aria-label="Close state editor" onClick={requestClose}><LucideIcon name="x"/></button>
    </header>
    <div className={styles.layout}>
-    <nav className={styles.navigation} aria-label="Editor sections">{sections.map((s,i)=><button type="button" key={s} className={styles.navButton} aria-current={section===s?"page":undefined} onClick={()=>{setSection(s);setMessage("");}}><span>{s}</span><span className={styles.navIndex}>{String(i+1).padStart(2,"0")}</span></button>)}</nav>
+    <nav className={styles.navigation} aria-label="Editor sections">{sections.map((s,i)=><button type="button" key={s} className={styles.navButton} aria-label={s} aria-current={section===s?"page":undefined} onClick={()=>{setSection(s);setMessage("");}}><span>{s}</span><span className={styles.navIndex}>{String(i+1).padStart(2,"0")}</span></button>)}</nav>
     <main className={styles.workspace}>
      <h3 className={styles.sectionHeading}>{section}</h3><p className={styles.description}>{sectionDescription[section]}</p>
      {section==="Match"&&<>
@@ -217,7 +222,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       <section className={styles.group}><h4 className={styles.groupTitle}>Player {seat} · {player.name}</h4>
        <div className={styles.fields}><label className={styles.field}>Floating Energy {number("player","energy",match.players[seat==="A"?0:1].energy,0,1000)}</label>
         <label className={styles.field}>Selected Bakugan<select value={view.selected[player.id]??""} onChange={e=>stageSet("match","selected",{...view.selected,[player.id]:e.target.value})}><option value="">None</option>{player.bakugan.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-        <div className={styles.full}>{toggle("player","energizedThisTurn",Boolean(player.energizedThisTurn))}</div>
+        <div className={styles.full}>{toggle("player","energizedThisTurn",Boolean(player.energizedThisTurn))}{toggle("player","ready",Boolean(player.ready))}{toggle("player","connected",Boolean(player.connected))}</div>
        </div>
       </section>
       <section className={styles.group}><h4 className={styles.groupTitle}>Physical zones</h4>
@@ -335,11 +340,11 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       {pending.map((edit,i)=>{const detail=describe(edit,match);return <div key={i} className={styles.reviewItem}><div><strong>{i+1}. {detail.title}</strong><small>{detail.detail}</small></div><button type="button" className={styles.remove} aria-label={"Remove staged edit "+(i+1)} onClick={()=>{setPending(current=>current.filter((_,index)=>index!==i));setMessage("");}}><LucideIcon name="x" size={16}/></button></div>;})}
       {!pending.length&&<p className={styles.note} style={{padding:12}}>No changes staged. Adjust a control to preview the effect here.</p>}
      </div>
-     <div className={styles.reviewBottom}><label className={styles.field}>Intervention label<input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label><span className={styles.counter}>{pending.length} of 32 operations used</span><p className={styles.note}>Applying creates a new replay branch. Live and Training remain unchanged.</p></div>
+     <div className={styles.reviewBottom}><span className={styles.counter}>{pending.length} of 32 operations used</span><p className={styles.note}>Applying creates a new replay branch. Live and Training remain unchanged.</p></div>
     </aside>
    </div>
    {(message||preview.error||error)&&<p role="alert" className={styles.error} style={{padding:"7px 16px",background:"var(--bb-page)"}}>{message||preview.error||error}</p>}
-   <footer className={styles.footer}><span className={styles.footerInfo}>Changes are deterministic, validated, and applied together.</span><div className={styles.footerActions}><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending(old=>old.slice(0,-1));setMessage("");}}>Undo last</button><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending([]);setMessage("");}}>Clear</button><button type="button" className="bb-button bb-button--primary" disabled={!pending.length||busy||Boolean(preview.error)} onClick={()=>void apply()}>{busy?"Applying…":"Apply "+pending.length+" edit"+(pending.length===1?"":"s")}</button></div></footer>
+   <footer className={styles.footer}><label className={styles.footerLabel}>Intervention label <input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label><div className={styles.footerActions}><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending(old=>old.slice(0,-1));setMessage("");}}>Undo last</button><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending([]);setMessage("");}}>Clear</button><button type="button" className="bb-button bb-button--primary" disabled={!pending.length||busy||Boolean(preview.error)} onClick={()=>void apply()}>{busy?"Applying…":"Apply "+pending.length+" edit"+(pending.length===1?"":"s")}</button></div></footer>
    {picker&&<TestCardCataloguePicker mode={picker} zone={location(zone,slot)} bakugan={bakugan} maxSelections={Math.max(1,TEST_EDIT_LIMIT-pending.length)} onClose={()=>setPicker(null)} onSelect={selection=>{
     const edits:TestEdit[]=selection.map(({card,quantity})=>picker==="add"
      ?{type:"add-card",seat,catalogId:card.catalogId,to:location(zone,slot),quantity}
