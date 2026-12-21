@@ -24,7 +24,8 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
  const bakuganId=node?.closest<HTMLElement>("[data-bakugan-id]")?.dataset.bakuganId;
  const bakuganSlot=player.bakugan.findIndex(b=>b.id===bakuganId);
  const focus:Target={seat:selectedSeat,...(zone?{zone}:{}),...(card?{cardId:card.id}:{}),...(core?{coreId:core.core.id}:{}),...(bakuganSlot>=0?{bakuganSlot}:{})};
- const location=zone==="evo"||zone==="gear"?{zone,slot:Math.max(0,bakuganSlot)}:zone?{zone}:undefined;
+ const location=zone==="evo"||zone==="gear"?(bakuganSlot>=0?{zone,slot:bakuganSlot}:undefined):zone?{zone}:undefined;
+ const zoneCards=zone==="hand"?player.hand:zone==="deck"?player.deckCards:zone==="discard"?player.discard:zone==="energy"?player.energyZone:zone==="heroes"?player.heroes:zone==="evo"&&bakuganSlot>=0?player.bakugan[bakuganSlot].evoStack:zone==="gear"&&bakuganSlot>=0?player.bakugan[bakuganSlot].bakuGear??[]:[];
  useEffect(()=>{
   const escape=(event:KeyboardEvent)=>{if(event.key==="Escape")onClose();};
   const scroll=()=>onClose();
@@ -45,7 +46,7 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
    </>}
    {zone&&<>
     {option("Add cards from catalogue…",()=>onEdit({...focus,cardId:undefined,picker:"add"}))}
-    {option("Clear zone",()=>void execute({label:"Clear "+zone,edits:[{type:"clear-zone",seat:selectedSeat,zone:location!}]}),!location||!(zone==="evo"?player.bakugan[Math.max(0,bakuganSlot)].evoStack.length:zone==="gear"?player.bakugan[Math.max(0,bakuganSlot)].bakuGear?.length:([player.hand,player.deckCards,player.discard,player.energyZone,player.heroes][["hand","deck","discard","energy","heroes"].indexOf(zone)]?.length))}
+    {option("Clear zone",()=>{if(location)void execute({label:"Clear "+zone,edits:[{type:"clear-zone",seat:selectedSeat,zone:location}]});},!location||!zoneCards.length)}
    </>}
    {bakuganSlot>=0&&option("Edit Bakugan / attachments…",()=>onEdit({seat:selectedSeat,bakuganSlot}))}
    {bakuganSlot>=0&&option("Replace Character…",()=>onEdit({seat:selectedSeat,bakuganSlot,picker:"character"}))}
