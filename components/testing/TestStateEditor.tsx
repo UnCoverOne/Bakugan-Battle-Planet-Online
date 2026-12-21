@@ -1,11 +1,11 @@
 "use client";
 
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import type {GameCard,MatchState} from "../../lib/game";
 import {HEX_CELLS} from "../../lib/game";
 import {CORES} from "../../lib/data";
 import {applyTestIntervention,TEST_EDIT_BAKUGAN_FIELDS,TEST_EDIT_LIMIT,TEST_EDIT_MATCH_FIELDS,TEST_EDIT_PLAYER_FIELDS,TEST_EDIT_RULE_FIELDS,TEST_PHASES,type TestCardLocation,type TestEdit,type TestIntervention} from "../../lib/testing/intervention";
-import {ZONES,ZONE_LABELS,type Seat,type ScenarioZone} from "../../lib/testing/scenario";
+import {ZONE_LABELS,type Seat,type ScenarioZone} from "../../lib/testing/scenario";
 import {ResponsiveCardImage} from "../gameplay/ResponsiveCardImage";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {TestCardCataloguePicker} from "./TestCardCataloguePicker";
@@ -37,7 +37,7 @@ const describe=(e:TestEdit,match:MatchState):{title:string;detail:string}=>{
  switch(e.type){
   case "set":return {title:readable(e.field),detail:(e.scope==="player"||e.scope==="bakugan"?"Player "+e.seat+" · ":"")+(e.scope==="bakugan"?"Bakugan "+((e.slot??0)+1)+" · ":"")+short(e.value)};
   case "adjust":return {title:readable(e.stat)+" adjustment",detail:(e.amount>=0?"+":"")+e.amount+" · "+match.players.flatMap(p=>p.bakugan).find(b=>b.id===e.bakuganId)?.name};
-  case "move-card":return {title:"Move / reorder card",detail:(findCard(match,e.cardId)?.displayName??"Physical card")+" → "+zoneName(e.to.zone)+""+(e.index===undefined?"":" · index "+e.index)};
+  case "move-card":return {title:"Move / reorder card",detail:(findCard(match,e.cardId)?.displayName??"Physical card")+" → "+zoneName(e.to.zone)+(e.index===undefined?"":" · index "+e.index)};
   case "add-card":return {title:"Add cards",detail:e.catalogId+" × "+(e.quantity??1)+" → "+zoneName(e.to.zone)+" · Player "+e.seat};
   case "replace-card":return {title:"Replace printing",detail:(findCard(match,e.cardId)?.displayName??e.cardId)+" → "+e.catalogId};
   case "remove-card":return {title:"Remove card",detail:findCard(match,e.cardId)?.displayName??e.cardId};
@@ -53,6 +53,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  match:MatchState;cursor:number;busy:boolean;error:string;onClose:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;initialTarget?:Target|null;
 }){
  const initialSection:Section=initialTarget?.picker==="character"?"Bakugan":initialTarget?.zone||initialTarget?.cardId?"Cards":initialTarget?.bakuganSlot!==undefined?"Bakugan":initialTarget?.coreId?"Hide Matrix":"Match";
+ const dialogRef=useRef<HTMLElement|null>(null);
  const [section,setSection]=useState<Section>(initialSection);
  const [seat,setSeat]=useState<Seat>(initialTarget?.seat??"A");
  const [slot,setSlot]=useState(initialTarget?.bakuganSlot??0);
@@ -129,7 +130,22 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const toggle=(targetScope:"player"|"bakugan",key:string,base:boolean)=><label className={styles.toggle}><span>{readable(key)}</span><input type="checkbox" checked={stagedValue(targetScope,key,base)} onChange={event=>stageSet(targetScope,key,event.target.checked)}/></label>;
  const requestClose=()=>{if(pending.length&&!window.confirm("Discard "+pending.length+" staged edit(s)?"))return;onClose();};
  useEffect(()=>{
-  const handle=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!picker){event.preventDefault();requestClose();}};
+  const previous=document.activeElement;
+  dialogRef.current?.querySelector<HTMLButtonElement>('button[aria-label="Close state editor"]')?.focus();
+  return()=>{if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();};
+ },[]);
+ useEffect(()=>{
+  const handle=(event:KeyboardEvent)=>{
+   if(picker)return;
+   if(event.key==="Escape"){event.preventDefault();requestClose();return;}
+   if(event.key!=="Tab"||!dialogRef.current)return;
+   const targets=Array.from(dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])'))
+    .filter(node=>node.getClientRects().length>0);
+   if(!targets.length)return;
+   const first=targets[0],last=targets[targets.length-1];
+   if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+   else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+  };
   window.addEventListener("keydown",handle);return()=>window.removeEventListener("keydown",handle);
  },[picker,pending.length,onClose]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{setCell(selectedCore?.cell??"");setHolder(selectedCore?.attachedTo??"");setCoreReplacement("");},[selectedCore?.core.id,selectedCore?.cell,selectedCore?.attachedTo]);
@@ -165,7 +181,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  };
  return <div className={styles.shell} role="presentation">
   <button type="button" className={styles.backdrop} aria-label="Close state editor" onClick={requestClose}/>
-  <aside className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="test-state-editor-heading">
+  <aside ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="test-state-editor-heading">
    <header className={styles.header}>
     <div><span className={styles.eyebrow}>Testing Area / Intervention workspace</span><h2 className={styles.heading} id="test-state-editor-heading">Edit Current State</h2><p className={styles.subheading}>Paused at step {cursor} · Preview changes before creating a new timeline branch</p></div>
     <button className={styles.close} type="button" aria-label="Close state editor" onClick={requestClose}><LucideIcon name="x"/></button>
@@ -316,7 +332,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
     <aside className={styles.review} aria-label="Staged intervention review">
      <header className={styles.reviewHeader}><h3>Change review</h3><p>{pending.length} / {TEST_EDIT_LIMIT} operations · {preview.error?"Invalid preview":"Atomic intervention"}</p></header>
      <div className={styles.reviewList} aria-live="polite">
-      {pending.map((edit,i)=>{const detail=describe(edit,view);return <div key={i} className={styles.reviewItem}><div><strong>{i+1}. {detail.title}</strong><small>{detail.detail}</small></div><button type="button" className={styles.remove} aria-label={"Remove staged edit "+(i+1)} onClick={()=>{setPending(current=>current.filter((_,index)=>index!==i));setMessage("");}}><LucideIcon name="x" size={16}/></button></div>;})}
+      {pending.map((edit,i)=>{const detail=describe(edit,match);return <div key={i} className={styles.reviewItem}><div><strong>{i+1}. {detail.title}</strong><small>{detail.detail}</small></div><button type="button" className={styles.remove} aria-label={"Remove staged edit "+(i+1)} onClick={()=>{setPending(current=>current.filter((_,index)=>index!==i));setMessage("");}}><LucideIcon name="x" size={16}/></button></div>;})}
       {!pending.length&&<p className={styles.note} style={{padding:12}}>No changes staged. Adjust a control to preview the effect here.</p>}
      </div>
      <div className={styles.reviewBottom}><label className={styles.field}>Intervention label<input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label><span className={styles.counter}>{pending.length} of 32 operations used</span><p className={styles.note}>Applying creates a new replay branch. Live and Training remain unchanged.</p></div>
