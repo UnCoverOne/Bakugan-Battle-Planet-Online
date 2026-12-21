@@ -88,7 +88,7 @@ async function handle(request: Request) {
       }
     }
     const changed=["create","join","leave","select-decks","set-ready","update-settings","sync-preparation","start-series","complete-training"].includes(String(body.action));
-    const roomId=result.status==="member"?result.lobby.id:leaving?.id===body.membershipId?leaving.lobbyId:null;
+    const roomId=result.status==="member"?result.lobby.id:leaving&&leaving.id===body.membershipId?leaving.lobbyId:null;
     if(changed&&roomId)await scheduleLobbySignal(roomId,"lobby.changed");
     return json(result);
   } catch (error) {
