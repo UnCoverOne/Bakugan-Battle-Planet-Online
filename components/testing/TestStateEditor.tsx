@@ -32,6 +32,12 @@ const zoneCards=(match:MatchState,seat:Seat,zone:Zone,slot:number):GameCard[]=>{
   case "gear":return bakugan.bakuGear??[];
  }
 };
+const resolveCardLocation=(match:MatchState,id:string):{seat:Seat;zone:Zone;slot:number}|null=>{
+ for(const seat of ["A","B"] as const)for(const slot of [0,1,2])for(const zone of ["hand","deck","discard","energy","heroes","evo","gear"] as const){
+  if(zoneCards(match,seat,zone,slot).some(card=>card.id===id))return {seat,slot,zone};
+ }
+ return null;
+};
 const findCard=(match:MatchState,id:string)=>match.players.flatMap(p=>[...p.hand,...p.deckCards,...p.discard,...p.energyZone,...p.heroes,...p.bakugan.flatMap(b=>[...b.evoStack,...b.bakuGear??[]])]).find(c=>c.id===id);
 const describe=(e:TestEdit,match:MatchState):{title:string;detail:string}=>{
  switch(e.type){
@@ -57,12 +63,13 @@ const describe=(e:TestEdit,match:MatchState):{title:string;detail:string}=>{
 export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initialTarget}:{
  match:MatchState;cursor:number;busy:boolean;error:string;onClose:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;initialTarget?:Target|null;
 }){
+ const cardFocus=initialTarget?.cardId?resolveCardLocation(match,initialTarget.cardId):null;
  const initialSection:Section=initialTarget?.picker==="character"?"Bakugan":initialTarget?.zone||initialTarget?.cardId?"Cards":initialTarget?.bakuganSlot!==undefined?"Bakugan":initialTarget?.coreId?"Hide Matrix":"Match";
  const dialogRef=useRef<HTMLElement|null>(null);
  const [section,setSection]=useState<Section>(initialSection);
- const [seat,setSeat]=useState<Seat>(initialTarget?.seat??"A");
- const [slot,setSlot]=useState(initialTarget?.bakuganSlot??0);
- const [zone,setZone]=useState<Zone>(initialTarget?.zone??"hand");
+ const [seat,setSeat]=useState<Seat>(cardFocus?.seat??initialTarget?.seat??"A");
+ const [slot,setSlot]=useState(cardFocus?.slot??initialTarget?.bakuganSlot??0);
+ const [zone,setZone]=useState<Zone>(cardFocus?.zone??initialTarget?.zone??"hand");
  const [cardId,setCardId]=useState(initialTarget?.cardId??"");
  const [destination,setDestination]=useState<Zone>("hand");
  const [destinationSlot,setDestinationSlot]=useState(initialTarget?.bakuganSlot??0);
@@ -313,6 +320,22 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
        <label className={styles.field}>Pending loser<select value={view.pendingLoser??""} onChange={e=>stageSet("match","pendingLoser",e.target.value)}><option value="">None</option>{view.players.map((p,i)=><option value={p.id} key={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
       </div>
       <p className={styles.note}>Resolution changes are test-only and may be rejected if they contradict the active game state.</p></section>
+      {!!view.batch.length&&<section className={styles.group}><h4 className={styles.groupTitle}>Batch queue · resolve order</h4>
+       {view.batch.map((effect,i)=><div className={styles.queueItem} key={effect.id}>
+        <div><strong>{i+1}. {effect.card.displayName}</strong><small>Controller: {view.players.find(p=>p.id===effect.controllerId)?.name??"Unknown player"} · {effect.id}</small></div>
+        <button type="button" className="bb-button" onClick={()=>stageSet("match","batch",view.batch.filter((_,index)=>index!==i))}>Stage removal</button>
+       </div>)}
+       <p className={styles.note}>Removing an unresolved Batch object is a diagnostic action. The preview checks remaining references and state validity.</p>
+      </section>}
+      {!!view.triggerOrders.length&&<section className={styles.group}><h4 className={styles.groupTitle}>Outstanding trigger orders</h4>
+       {view.triggerOrders.map((request,i)=><div className={styles.queueItem} key={i}>
+        <div><strong>{i+1}. {request.triggerIds.length} trigger(s)</strong><small>Controller: {view.players.find(p=>p.id===request.controllerId)?.name??"Unknown player"}</small></div>
+        <button type="button" className="bb-button" onClick={()=>stageSet("match","triggerOrders",view.triggerOrders.filter((_,index)=>index!==i))}>Stage removal</button>
+       </div>)}
+      </section>}
+      {view.pendingChoice&&<section className={styles.group}><h4 className={styles.groupTitle}>Pending choice</h4>
+       <p className={styles.note}>{view.pendingChoice.schema.sourceName} · {Object.keys(view.pendingChoice.answers).length} player response(s) recorded. Edit the schema and answers in Advanced if required.</p>
+      </section>}
       <section className={styles.group}><h4 className={styles.groupTitle}>Pending rules and decisions</h4>
        <div className={styles.fields}><div className={styles.field}>Batch queue<span className={styles.note}>{view.batch.length} object(s)</span><button type="button" className="bb-button" onClick={()=>{setScope("match");setField("batch");setSection("Advanced");}}>Inspect JSON…</button></div>
        <div className={styles.field}>Trigger orders<span className={styles.note}>{view.triggerOrders.length} request(s)</span><button type="button" className="bb-button" onClick={()=>{setScope("match");setField("triggerOrders");setSection("Advanced");}}>Inspect JSON…</button></div>
