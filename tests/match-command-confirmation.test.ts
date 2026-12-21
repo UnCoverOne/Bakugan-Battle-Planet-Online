@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import {createMatch} from "../lib/game";
 import {makePlayer,STARTER_DECKS} from "../lib/data";
 import {confirmsAcknowledgedState,confirmsCommandPublication} from "../lib/match-command-confirmation";
@@ -61,9 +62,8 @@ test("malformed splice edits are rejected without mutating their input or pollut
 });
 
 test("stateful recovery and command locks remain coupled to the verified socket",()=>{
-  const source=(path:string)=>requireSource(path);
-  const store=source("components/gameplay/matchStore.ts");
-  const worker=source("worker/index.ts");
+  const store=readFileSync("components/gameplay/matchStore.ts","utf8");
+  const worker=readFileSync("worker/index.ts","utf8");
   assert.match(store,/confirmPublishedCommand\(message\.commandId,applied\)/);
   assert.match(store,/confirmsAcknowledgedState/);
   assert.match(store,/signal:AbortSignal\.timeout\(15_000\)/);
@@ -72,7 +72,3 @@ test("stateful recovery and command locks remain coupled to the verified socket"
   assert.match(worker,/this\.delivered\.set/);
   assert.match(worker,/loadAuthorizedMatchSocketSeat/);
 });
-function requireSource(path:string){
-  return readFileSync(path,"utf8");
-}
-import {readFileSync} from "node:fs";
