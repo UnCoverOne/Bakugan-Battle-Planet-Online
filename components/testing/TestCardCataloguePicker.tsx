@@ -21,7 +21,6 @@ export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose}:{
  const allowed=useMemo(()=>CARDS.filter(card=>{
   if(mode==="character")return card.type==="Character";
   if(card.type==="Character")return false;
-  if(mode==="replace")return true;
   if(zone.zone==="heroes")return card.type==="Hero"||card.type==="Flip Hero";
   if(zone.zone==="evo")return card.type==="Evo"&&Boolean(bakugan&&evoCanTarget(card,bakugan));
   if(zone.zone==="gear")return card.type==="Baku-Gear";
@@ -33,7 +32,7 @@ export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose}:{
  const visible=results.slice((page-1)*COMPENDIUM_PAGE_SIZE,page*COMPENDIUM_PAGE_SIZE);
  const patch=(update:Partial<typeof state>)=>{setState(s=>({...s,...update}));setPage(1);setSelected(null);};
  return <div className={styles.overlay} role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
-  <section className={styles.dialog} role="dialog" aria-modal="true" aria-label="Test card catalogue" onKeyDown={event=>{if(event.key==="Escape"){event.stopPropagation();onClose();}}}>
+  <dialog open className={styles.dialog} aria-modal="true" aria-label="Test card catalogue" onKeyDown={event=>{if(event.key==="Escape"){event.stopPropagation();onClose();}}}>
    <header className={styles.header}>
     <h2>{mode==="add"?"Add card":mode==="character"?"Replace Character":"Replace card"}</h2>
     <button className="bb-button" type="button" onClick={onClose} aria-label="Close card catalogue">Close</button>
@@ -52,6 +51,6 @@ export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose}:{
     <span className={styles.selection}>{selected?.displayName??"Select a card"}</span>
     <button className="bb-button bb-button--primary" disabled={!selected} onClick={()=>{if(selected)onSelect(selected);}}>Choose card</button>
    </footer>
-  </section>
+  </dialog>
  </div>;
 }
