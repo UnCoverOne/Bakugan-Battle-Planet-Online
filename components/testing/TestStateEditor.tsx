@@ -1,14 +1,15 @@
 "use client";
 
-import {useEffect,useMemo,useRef,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import type {GameCard,MatchState} from "../../lib/game";
 import {HEX_CELLS} from "../../lib/game";
 import {CORES} from "../../lib/data";
-import {applyTestIntervention,TEST_EDIT_BAKUGAN_FIELDS,TEST_EDIT_LIMIT,TEST_EDIT_MATCH_FIELDS,TEST_EDIT_PLAYER_FIELDS,TEST_EDIT_RULE_FIELDS,TEST_PHASES,type TestCardLocation,type TestEdit,type TestIntervention} from "../../lib/testing/intervention";
+import {TEST_EDIT_BAKUGAN_FIELDS,TEST_EDIT_LIMIT,TEST_EDIT_MATCH_FIELDS,TEST_EDIT_PLAYER_FIELDS,TEST_EDIT_RULE_FIELDS,TEST_PHASES,type TestCardLocation,type TestEdit,type TestIntervention} from "../../lib/testing/intervention";
 import {ZONE_LABELS,type Seat,type ScenarioZone} from "../../lib/testing/scenario";
 import {ResponsiveCardImage} from "../gameplay/ResponsiveCardImage";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {TestCardCataloguePicker} from "./TestCardCataloguePicker";
+import {useInterventionDraft} from "./state-editor/useInterventionDraft";
 import styles from "./TestStateEditor.module.css";
 
 type Section="Match"|"Players"|"Cards"|"Bakugan"|"Hide Matrix"|"Effects"|"Advanced";
@@ -86,15 +87,8 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const [field,setField]=useState<string>("pendingDamage");
  const [json,setJson]=useState("0");
  const [name,setName]=useState("Administrator adjustment");
- const [pending,setPending]=useState<TestEdit[]>([]);
  const [modifierInputs,setModifierInputs]=useState<Record<string,string>>({});
- const [message,setMessage]=useState("");
-
- const preview=useMemo(()=>{
-  if(!pending.length)return {value:match,error:""};
-  try{return {value:applyTestIntervention(match,{label:"Preview",edits:pending}),error:""};}
-  catch(cause){return {value:match,error:cause instanceof Error?cause.message:"Invalid staged intervention."};}
- },[match,pending]);
+ const {pending,setPending,preview,message,setMessage,stageBatch,stage,stageSet:stageSetWithTarget,stagedValue:stagedValueWithTarget}=useInterventionDraft(match);
  const view=preview.value;
  const player=view.players[seat==="A"?0:1];
  const bakugan=player.bakugan[slot];
@@ -104,33 +98,10 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const selectedCore=view.placements.find(c=>c.core.id===coreId)??view.placements[0];
  const allBakugan=view.players.flatMap(p=>p.bakugan);
  const fields=scope==="match"?TEST_EDIT_MATCH_FIELDS:scope==="player"?TEST_EDIT_PLAYER_FIELDS:scope==="bakugan"?TEST_EDIT_BAKUGAN_FIELDS:TEST_EDIT_RULE_FIELDS;
- const baseValue=(targetScope:Scope,key:string,targetSeat=seat,targetSlot=slot):unknown=>{
-  const basePlayer=match.players[targetSeat==="A"?0:1];
-  const target=targetScope==="match"?match:targetScope==="player"?basePlayer:targetScope==="bakugan"?basePlayer.bakugan[targetSlot]:match.rules;
-  return (target as Record<string,unknown>|undefined)?.[key]??null;
- };
- const stagedValue=<T,>(targetScope:Scope,key:string,defaultValue:T,targetSeat=seat,targetSlot=slot):T=>{
-  const basePlayer=view.players[targetSeat==="A"?0:1];
-  const target=targetScope==="match"?view:targetScope==="player"?basePlayer:targetScope==="bakugan"?basePlayer.bakugan[targetSlot]:view.rules;
-  return ((target as Record<string,unknown>|undefined)?.[key]??defaultValue) as T;
- };
- const stageBatch=(edits:TestEdit[])=>{
-  if(!edits.length)return false;
-  if(pending.length+edits.length>TEST_EDIT_LIMIT){setMessage("A single intervention supports up to 32 operations. Review or apply the current changes first.");return false;}
-  setPending(current=>[...current,...edits]);setMessage("");return true;
- };
- const stage=(edit:TestEdit)=>stageBatch([edit]);
- const stageSet=(targetScope:Scope,key:string,value:unknown,targetSeat=seat,targetSlot=slot)=>{
-  const same=(e:TestEdit)=>e.type==="set"&&e.scope===targetScope&&e.field===key
-   &&(targetScope==="match"||targetScope==="rules"||e.seat===targetSeat)
-   &&(targetScope!=="bakugan"||e.type==="set"&&e.slot===targetSlot);
-  const rest=pending.filter(e=>!same(e));
-  if(JSON.stringify(baseValue(targetScope,key,targetSeat,targetSlot))!==JSON.stringify(value)){
-   if(rest.length>=TEST_EDIT_LIMIT){setMessage("The 32-edit limit has been reached.");return;}
-   rest.push({type:"set",scope:targetScope,field:key,value,...(targetScope==="player"||targetScope==="bakugan"?{seat:targetSeat}:{}),...(targetScope==="bakugan"?{slot:targetSlot}:{})});
-  }
-  setPending(rest);setMessage("");
- };
+ const stagedValue=<T,>(targetScope:Scope,key:string,defaultValue:T,targetSeat=seat,targetSlot=slot):T=>
+  stagedValueWithTarget(targetScope,key,defaultValue,targetSeat,targetSlot);
+ const stageSet=(targetScope:Scope,key:string,value:unknown,targetSeat=seat,targetSlot=slot)=>
+  stageSetWithTarget(targetScope,key,value,targetSeat,targetSlot);
  const number=(targetScope:"match"|"player"|"bakugan",key:string,base:number,min:number,max:number)=>{
   const value=stagedValue(targetScope,key,base);
   return <input key={targetScope+key+seat+slot+":"+cursor+":"+value} type="number" step={1} min={min} max={max} defaultValue={value} aria-label={readable(key)} onBlur={event=>{
