@@ -46,7 +46,7 @@ const keyPath = (base: string, key: string) => base + "/" + key.replace(/~/g, "~
 function plain(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-export function createCompactMatchPatch(before: MatchState, after: MatchState): StatePatchOperation[] | null {
+export function createCompactMatchPatch(before: MatchState, after: MatchState): CompactMatchPatchOperation[] | null {
   if (before.id !== after.id || after.version !== before.version + 1) return null;
   const operations: CompactMatchPatchOperation[] = [];
   let exceeded = false;
@@ -67,7 +67,7 @@ export function createCompactMatchPatch(before: MatchState, after: MatchState): 
         const edit:CompactMatchPatchOperation={op:"splice",path:path as `/${string}`,index:prefix,
           deleteCount:oldValue.length-prefix-suffix,items:newValue.slice(prefix,newValue.length-suffix)};
         const replacement:CompactMatchPatchOperation={op:"replace",path:path as `/${string}`,value:newValue};
-        operations.push(JSON.stringify(edit).length<JSON.stringify(replacement).length?edit:replacement);
+        operations.push(edit.op==="splice"&&edit.items.length<=512&&JSON.stringify(edit).length<JSON.stringify(replacement).length?edit:replacement);
       }
     } else if (plain(oldValue) && plain(newValue)) {
       for (const key of Object.keys(oldValue)) if (!(key in newValue))
