@@ -23,7 +23,9 @@ test("navigation and checkpoint synchronization live outside gameplay routes",()
   const layout=source("app/layout.tsx"),provider=source("components/application/LobbySessionProvider.tsx");
   assert.match(layout,/<LobbySessionProvider><LobbyChatProvider><ConfirmationProvider><AppShell>/);
   assert.match(provider,/HEARTBEAT_MS=12000/);
-  assert.match(provider,/action:"heartbeat",membershipId:current.membership.id/);
+  assert.match(provider,/action:"heartbeat-only",membershipId:current.membership.id/);
+  assert.match(provider,/new WebSocket/);
+  assert.match(provider,/SOCKET_RECONCILE_MS=45000/);
   assert.match(provider,/expectedRevision:saved.revision/);
   assert.match(provider,/saved.blocked=true/);
   assert.match(provider,/await flushTraining\(\);if\(generation===epoch\.current\)router.push\("\/play\/lobby"\)/);
