@@ -4110,7 +4110,11 @@ function stageResolutionInstructionChoice(
   // Accepted confirmations are preserved while a second choice is staged.
   const optionalTargetSelection = instruction.choices.some((choice) => choice.id === "confirmed")
     && instruction.choices.some((choice) => choice.id !== "confirmed" && choice.timing === "resolve")
-    && /\bmay\b/i.test(instruction.sourceText);
+    && /\bmay\b/i.test(instruction.sourceText)
+    // Keep multi-player and payment/permission decisions in their existing
+    // compound workflow; only stage the source controller's target choices.
+    && instruction.choices.every((choice) => choice.chooser === "controller")
+    && !instruction.choices.some((choice) => choice.id === "mode" || choice.id === "syncCardId");
   const partialOptionalTarget = optionalTargetSelection && existing?.confirmed === true
     && instruction.choices.some((choice) => choice.id !== "confirmed"
       && choice.timing === "resolve" && existing[choice.id] == null);
