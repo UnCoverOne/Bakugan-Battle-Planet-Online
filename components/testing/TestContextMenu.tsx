@@ -5,7 +5,7 @@ import type {TestIntervention} from "../../lib/testing/intervention";
 import type {Seat,ScenarioZone} from "../../lib/testing/scenario";
 import styles from "./TestContextMenu.module.css";
 
-type Target={seat:Seat;zone?:ScenarioZone;cardId?:string;bakuganSlot?:number;coreId?:string};
+type Target={seat:Seat;zone?:ScenarioZone|"evo"|"gear";cardId?:string;bakuganSlot?:number;coreId?:string;picker?:"add"|"replace"|"character"};
 export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,onTimeline,onApply}:{
  match:MatchState;seat:Seat;x:number;y:number;target:HTMLElement|null;onClose:()=>void;
  onEdit:(target?:Target)=>void;onActions:()=>void;onTimeline:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;
@@ -15,8 +15,8 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
  const owner=node?.closest<HTMLElement>("[data-zone-owner]")?.dataset.zoneOwner??"player";
  const selectedSeat:Seat=owner==="opponent"?(seat==="A"?"B":"A"):seat;
  const player=match.players[selectedSeat==="A"?0:1];
- const zoneKind=node?.closest<HTMLElement>("[data-zone-kind]")?.dataset.zoneKind;
- const zone:ScenarioZone|undefined=zoneKind==="hand"?"hand":zoneKind==="deck"?"deck":zoneKind==="discard-pile"?"discard":zoneKind==="hero"?"heroes":zoneKind==="energy"?"energy":undefined;
+ const zoneKind=node?.closest<HTMLElement>("[data-evo-stack]")?"evo":node?.closest<HTMLElement>("[data-zone-kind]")?.dataset.zoneKind;
+ const zone:ScenarioZone|"evo"|"gear"|undefined=zoneKind==="hand"?"hand":zoneKind==="deck"?"deck":zoneKind==="discard-pile"?"discard":zoneKind==="hero"?"heroes":zoneKind==="energy"?"energy":zoneKind==="baku-gear"?"gear":zoneKind==="evo"?"evo":undefined;
  const targetId=node?.closest<HTMLElement>("[data-card-id]")?.dataset.cardId;
  const card=targetId?([...player.hand,...player.deckCards,...player.discard,...player.energyZone,...player.heroes].find(c=>c.id===targetId)??player.bakugan.flatMap(b=>[...b.evoStack,...b.bakuGear??[]]).find(c=>c.id===targetId)):undefined;
  const cell=node?.closest<HTMLElement>("[data-core-cell]")?.dataset.coreCell;
@@ -24,6 +24,7 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
  const bakuganId=node?.closest<HTMLElement>("[data-bakugan-id]")?.dataset.bakuganId;
  const bakuganSlot=player.bakugan.findIndex(b=>b.id===bakuganId);
  const focus:Target={seat:selectedSeat,...(zone?{zone}:{}),...(card?{cardId:card.id}:{}),...(core?{coreId:core.core.id}:{}),...(bakuganSlot>=0?{bakuganSlot}:{})};
+ const location=zone==="evo"||zone==="gear"?{zone,slot:Math.max(0,bakuganSlot)}:zone?{zone}:undefined;
  useEffect(()=>{
   const escape=(event:KeyboardEvent)=>{if(event.key==="Escape")onClose();};
   const scroll=()=>onClose();
@@ -39,13 +40,15 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
    {card&&<>
     {option("Duplicate card",()=>void execute({label:"Duplicate card",edits:[{type:"duplicate-card",seat:selectedSeat,cardId:card.id}]}))}
     {option("Remove card",()=>void execute({label:"Remove card",edits:[{type:"remove-card",seat:selectedSeat,cardId:card.id}]}))}
-    {option("Replace / move card…",()=>onEdit(focus))}
+    {option("Replace card…",()=>onEdit({...focus,picker:"replace"}))}
+    {option("Move / reorder card…",()=>onEdit(focus))}
    </>}
    {zone&&<>
-    {option("Add cards from catalogue…",()=>onEdit({seat:selectedSeat,zone}))}
-    {option("Clear zone",()=>void execute({label:"Clear "+zone,edits:[{type:"clear-zone",seat:selectedSeat,zone:{zone}}]}),!([player.hand,player.deckCards,player.discard,player.energyZone,player.heroes][["hand","deck","discard","energy","heroes"].indexOf(zone)]?.length))}
+    {option("Add cards from catalogue…",()=>onEdit({...focus,cardId:undefined,picker:"add"}))}
+    {option("Clear zone",()=>void execute({label:"Clear "+zone,edits:[{type:"clear-zone",seat:selectedSeat,zone:location!}]}),!location||!(zone==="evo"?player.bakugan[Math.max(0,bakuganSlot)].evoStack.length:zone==="gear"?player.bakugan[Math.max(0,bakuganSlot)].bakuGear?.length:([player.hand,player.deckCards,player.discard,player.energyZone,player.heroes][["hand","deck","discard","energy","heroes"].indexOf(zone)]?.length))}
    </>}
-   {bakuganSlot>=0&&option("Edit Bakugan / attachments…",()=>onEdit(focus))}
+   {bakuganSlot>=0&&option("Edit Bakugan / attachments…",()=>onEdit({seat:selectedSeat,bakuganSlot}))}
+   {bakuganSlot>=0&&option("Replace Character…",()=>onEdit({seat:selectedSeat,bakuganSlot,picker:"character"}))}
    {core&&option("Edit BakuCore / placement…",()=>onEdit(focus))}
    {option("Edit match state…",()=>onEdit({seat:selectedSeat}))}
    {option("Available gameplay actions",onActions)}
