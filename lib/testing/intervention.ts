@@ -20,6 +20,10 @@ export type TestEdit=
  | {type:"set";scope:"match"|"player"|"bakugan"|"rules";field:string;value:unknown;seat?:Seat;slot?:number}
  | {type:"move-card";seat:Seat;cardId:string;to:TestCardLocation;index?:number}
  | {type:"replace-card";seat:Seat;cardId:string;catalogId:string}
+ | {type:"add-card";seat:Seat;catalogId:string;to:TestCardLocation;index?:number;quantity?:number}
+ | {type:"remove-card";seat:Seat;cardId:string}
+ | {type:"duplicate-card";seat:Seat;cardId:string;to?:TestCardLocation;index?:number;quantity?:number}
+ | {type:"clear-zone";seat:Seat;zone:TestCardLocation}
  | {type:"replace-bakugan";seat:Seat;slot:number;catalogId:string}
  | {type:"replace-core";seat:Seat;slot:number;catalogId:string}
  | {type:"move-core";coreId:string;cell:string}
@@ -107,6 +111,10 @@ export function normalizeTestIntervention(input:unknown):TestIntervention{
    }
    case "move-card":return {type:"move-card",seat:seat(e.seat),cardId:scalar(e.cardId,"card instance"),to:location(e.to),...(e.index===undefined?{}:{index:amount(e.index,0,100)})};
    case "replace-card":return {type:"replace-card",seat:seat(e.seat),cardId:scalar(e.cardId,"card instance"),catalogId:scalar(e.catalogId,"catalogue card")};
+   case "add-card":return {type:"add-card",seat:seat(e.seat),catalogId:scalar(e.catalogId,"catalogue card"),to:location(e.to),...(e.index===undefined?{}:{index:amount(e.index,0,1000)}),...(e.quantity===undefined?{}:{quantity:amount(e.quantity,1,32)})};
+   case "remove-card":return {type:"remove-card",seat:seat(e.seat),cardId:scalar(e.cardId,"card instance")};
+   case "duplicate-card":return {type:"duplicate-card",seat:seat(e.seat),cardId:scalar(e.cardId,"card instance"),...(e.to===undefined?{}:{to:location(e.to)}),...(e.index===undefined?{}:{index:amount(e.index,0,1000)}),...(e.quantity===undefined?{}:{quantity:amount(e.quantity,1,32)})};
+   case "clear-zone":return {type:"clear-zone",seat:seat(e.seat),zone:location(e.zone)};
    case "replace-bakugan":return {type:"replace-bakugan",seat:seat(e.seat),slot:slot(e.slot,3),catalogId:scalar(e.catalogId,"Character")};
    case "replace-core":return {type:"replace-core",seat:seat(e.seat),slot:slot(e.slot,6),catalogId:scalar(e.catalogId,"BakuCore")};
    case "move-core":return {type:"move-core",coreId:scalar(e.coreId,"BakuCore"),cell:scalar(e.cell,"Hide Matrix cell")};
@@ -142,6 +150,12 @@ function cardsAt(p:PlayerState,loc:TestCardLocation){
   case "gear":return p.bakugan[loc.slot!].bakuGear??(p.bakugan[loc.slot!].bakuGear=[]);
  }
 }
+function validCardDestination(card:GameCard,to:TestCardLocation,player:PlayerState){
+ if(card.type==="Character")throw Error("A Character cannot occupy a Main Deck zone.");
+ if(to.zone==="heroes"&&!["Hero","Flip Hero"].includes(card.type))throw Error("Only Heroes may occupy the Hero zone.");
+ if(to.zone==="evo"&&(card.type!=="Evo"||!evoCanTarget(card,player.bakugan[to.slot!])))throw Error("Incompatible Evolution for this Bakugan.");
+ if(to.zone==="gear"&&card.type!=="Baku-Gear")throw Error("Only Baku-Gear may be equipped.");
+}
 function allPhysical(state:MatchState){
  return state.players.flatMap(p=>cardZones(p).flatMap(x=>x.cards.map(c=>c.id)));
 }
@@ -156,9 +170,8 @@ function validateState(next:MatchState,before:MatchState){
  for(const field of ["pendingDamage","placementTurn","informationEpoch","priorityEpoch"] as const){
   if(!Number.isSafeInteger(next[field])||next[field]<0||next[field]>10000000)throw Error("Invalid "+field+".");
  }
- const oldIds=allPhysical(before).sort(),newIds=allPhysical(next).sort();
- if(oldIds.length!==newIds.length||oldIds.some((id,i)=>id!==newIds[i])||new Set(newIds).size!==newIds.length)
-  throw Error("Each original physical card must remain in exactly one location.");
+ const newIds=allPhysical(next).sort();
+ if(new Set(newIds).size!==newIds.length)throw Error("Physical card instance IDs must be unique.");
  const allBakugan=next.players.flatMap(p=>p.bakugan),bakuganIds=new Set(allBakugan.map(b=>b.id));
  for(const p of next.players){
   if(p.energy<0||!Number.isSafeInteger(p.energy)||p.energy>1000)throw Error("Invalid floating Energy.");
@@ -208,6 +221,20 @@ function validateState(next:MatchState,before:MatchState){
 export function applyTestIntervention(parent:MatchState,input:unknown,cards?:ReadonlyMap<string,GameCard>):MatchState{
  const intervention=normalizeTestIntervention(input);
  const next=structuredClone(parent);
+ // IDs are deterministic across history reconstruction; never use randomUUID in a replayed edit.
+ let sequence=0;
+ const newCardId=()=>{let id:string;do{id=`test-card:${parent.id}:${parent.version+1}:${sequence++}`;}while(allPhysical(next).includes(id));return id;};
+ const referenced=(id:string)=>next.batch.some(e=>e.card.id===id);
+ const remove=(p:PlayerState,id:string)=>{
+  if(referenced(id))throw Error("Cannot remove a card referenced by the pending Batch.");
+  const found=ownedCard(p,id);
+  found.cards.splice(found.index,1);
+  p.unchargedEnergyIds=p.unchargedEnergyIds?.filter(value=>value!==id);
+  p.revealedDeckCardIds=p.revealedDeckCardIds?.filter(value=>value!==id);
+  if(p.revealedDeckCardId===id)p.revealedDeckCardId=undefined;
+  if(p.energyRechargeLocks)delete p.energyRechargeLocks[id];
+  p.discardedCardIdsThisTurn=p.discardedCardIdsThisTurn?.filter(value=>value!==id);
+ };
  for(const edit of intervention.edits){
   if(edit.type==="set"){
    const target:Record<string,unknown>=edit.scope==="match"?next as unknown as Record<string,unknown>
@@ -229,9 +256,11 @@ export function applyTestIntervention(parent:MatchState,input:unknown,cards?:Rea
    if(edit.type==="replace-card"){
     const replacement=cards?.get(edit.catalogId)??CARD_BY_ID.get(edit.catalogId);
     if(!replacement||replacement.type==="Character")throw Error("Unknown Main Deck card.");
+    validCardDestination(replacement,found.loc,p);
     const updated={...structuredClone(replacement),id:found.card.id};
     found.cards[found.index]=updated;
    }else{
+    validCardDestination(found.card,edit.to,p);
     const destination=cardsAt(p,edit.to);
     const fromEnergy=found.loc.zone==="energy"&&p.unchargedEnergyIds?.includes(found.card.id);
     found.cards.splice(found.index,1);
@@ -240,6 +269,24 @@ export function applyTestIntervention(parent:MatchState,input:unknown,cards?:Rea
     if(found.loc.zone==="energy")p.unchargedEnergyIds=p.unchargedEnergyIds?.filter(id=>id!==found.card.id);
     if(edit.to.zone==="energy"&&fromEnergy)p.unchargedEnergyIds=[...(p.unchargedEnergyIds??[]),found.card.id];
    }
+  }else if(edit.type==="add-card"||edit.type==="duplicate-card"){
+   const p=playerAt(next,edit.seat);
+   const source=edit.type==="add-card"?(cards?.get(edit.catalogId)??CARD_BY_ID.get(edit.catalogId)):ownedCard(p,edit.cardId).card;
+   if(!source)throw Error("Unknown catalogue card.");
+   const to=edit.type==="add-card"?edit.to:edit.to??ownedCard(p,edit.cardId).loc;
+   validCardDestination(source,to,p);
+   const destination=cardsAt(p,to);
+   const count=edit.quantity??1;
+   if(destination.length+count>1000)throw Error("Testing zone cannot exceed 1000 cards.");
+   const index=Math.min(edit.index??destination.length,destination.length);
+   const added=Array.from({length:count},()=>({...structuredClone(source),id:newCardId()}));
+   destination.splice(index,0,...added);
+  }else if(edit.type==="remove-card"){
+   remove(playerAt(next,edit.seat),edit.cardId);
+  }else if(edit.type==="clear-zone"){
+   const p=playerAt(next,edit.seat);
+   const ids=cardsAt(p,edit.zone).map(c=>c.id);
+   for(const id of ids)remove(p,id);
   }else if(edit.type==="replace-bakugan"){
    const p=playerAt(next,edit.seat),old=p.bakugan[edit.slot];
    const character=BAKUGAN.find(b=>b.character.catalogId===edit.catalogId)??draftCharacter(edit.catalogId,cards??new Map());
