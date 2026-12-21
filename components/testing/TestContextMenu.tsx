@@ -45,31 +45,32 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
  return <div className={styles.overlay} onPointerDown={event=>{if(event.target===event.currentTarget)onClose();}} role="presentation">
   <div className={styles.menu} role="menu" aria-label="Testing context actions" style={{left:Math.max(8,Math.min(x,window.innerWidth-275)),top:Math.max(8,Math.min(y,window.innerHeight-340))}}>
    <strong>{card?.displayName??(bakuganSlot>=0?player.bakugan[bakuganSlot].name:core?.core.name??(zone?zone+" zone":"Testing actions"))}</strong>
+   <small style={{display:"block",padding:"4px 8px",color:"var(--bb-muted)"}}>“Apply now” changes the test immediately. “Edit…” opens the staged review.</small>
    {card&&<>
-    {option("Duplicate card",()=>void execute({label:"Duplicate card",edits:[{type:"duplicate-card",seat:selectedSeat,cardId:card.id}]}))}
-    {option("Remove card",()=>void execute({label:"Remove card",edits:[{type:"remove-card",seat:selectedSeat,cardId:card.id}]}))}
+    {option("Apply now · Duplicate card",()=>void execute({label:"Duplicate card",edits:[{type:"duplicate-card",seat:selectedSeat,cardId:card.id}]}))}
+    {option("Apply now · Remove card",()=>void execute({label:"Remove card",edits:[{type:"remove-card",seat:selectedSeat,cardId:card.id}]}))}
     {option("Replace card…",()=>onEdit({...focus,picker:"replace"}))}
     {option("Move / reorder card…",()=>onEdit(focus))}
    </>}
    {zone&&<>
     {option("Add cards from catalogue…",()=>onEdit({...focus,cardId:undefined,picker:"add"}))}
-    {option("Clear zone",()=>{if(location)void execute({label:"Clear "+zone,edits:[{type:"clear-zone",seat:selectedSeat,zone:location}]});},!location||!zoneCards.length)}
+    {option("Apply now · Clear zone",()=>{if(location)void execute({label:"Clear "+zone,edits:[{type:"clear-zone",seat:selectedSeat,zone:location}]});},!location||!zoneCards.length)}
    </>}
    {bakuganSlot>=0&&option("Edit Bakugan / attachments…",()=>onEdit({seat:selectedSeat,bakuganSlot}))}
    {bakuganSlot>=0&&option("Adjust B-Power…",()=>{setAdjustStat("power");setAdjustAmount("100");setError("");})}
    {bakuganSlot>=0&&option("Adjust Damage…",()=>{setAdjustStat("damage");setAdjustAmount("1");setError("");})}
    {adjustStat&&bakuganSlot>=0&&<form className={styles.adjust} onSubmit={event=>{event.preventDefault();submitAdjustment();}}>
     <label>{adjustStat==="power"?"B-Power adjustment":"Damage adjustment"}<input type="number" aria-label="Stat adjustment amount" min={-10000} max={10000} step={1} value={adjustAmount} onChange={event=>setAdjustAmount(event.target.value)} autoFocus/></label>
-    <div><button type="submit">Apply adjustment</button><button type="button" onClick={()=>setAdjustStat(null)}>Cancel</button></div>
+    <div><button type="submit">Apply now</button><button type="button" onClick={()=>setAdjustStat(null)}>Cancel</button></div>
    </form>}
    {bakuganSlot>=0&&option("Add Evolution…",()=>onEdit({seat:selectedSeat,bakuganSlot,zone:"evo",picker:"add"}))}
    {bakuganSlot>=0&&option("Add Baku-Gear…",()=>onEdit({seat:selectedSeat,bakuganSlot,zone:"gear",picker:"add"}))}
-   {bakuganSlot>=0&&option(player.bakugan[bakuganSlot].open?"Close Bakugan":"Open Bakugan",()=>void execute({label:"Change Bakugan open state",edits:[{type:"set",scope:"bakugan",seat:selectedSeat,slot:bakuganSlot,field:"open",value:!player.bakugan[bakuganSlot].open}]}))}
+   {bakuganSlot>=0&&option(player.bakugan[bakuganSlot].open?"Apply now · Close Bakugan":"Apply now · Open Bakugan",()=>void execute({label:"Change Bakugan open state",edits:[{type:"set",scope:"bakugan",seat:selectedSeat,slot:bakuganSlot,field:"open",value:!player.bakugan[bakuganSlot].open}]}))}
    {bakuganSlot>=0&&option("Replace Character…",()=>onEdit({seat:selectedSeat,bakuganSlot,picker:"character"}))}
    {core&&option("Move / replace BakuCore…",()=>onEdit(focus))}
    {core&&option("Attach / detach BakuCore…",()=>onEdit(focus))}
-   {core?.attachedTo&&option("Detach BakuCore",()=>void execute({label:"Detach BakuCore",edits:[{type:"attach-core",coreId:core.core.id,bakuganId:null}]}))}
-   {option("Edit match state…",()=>onEdit({seat:selectedSeat}))}
+   {core?.attachedTo&&option("Apply now · Detach BakuCore",()=>void execute({label:"Detach BakuCore",edits:[{type:"attach-core",coreId:core.core.id,bakuganId:null}]}))}
+   {option("Edit current state with review…",()=>onEdit({seat:selectedSeat}))}
    {option("Available gameplay actions",onActions)}
    {option("Testing timeline",onTimeline)}
    {error&&<p role="alert">{error}</p>}
