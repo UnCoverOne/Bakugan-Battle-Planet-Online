@@ -274,3 +274,26 @@ test("highlighted SVG BakuCores retain a painted pointer hit target", async () =
   const css = await readFile(new URL("../components/gameplay/TargetingLayer.module.css", import.meta.url), "utf8");
   assert.ok(css.includes("[data-target-valid=true][data-core-cell]>image){pointer-events:all!important}"));
 });
+
+test("Maximus Turtonium Ultra retains optional confirmation and legal Energy targets", () => {
+  const maximus = card("br-146");
+  const definition = ruleDefinitionForCard(maximus);
+  const opening = definition.abilities.find((ability) =>
+    ability.kind === "triggered" && ability.trigger?.event === "BAKUGAN_OPENED"
+      && ability.instructions.some((instruction) => instruction.choices.some((candidate) => candidate.id === "targetEnergyIds"))
+  );
+  assert.ok(opening, "Maximus Turtonium Ultra must have an opening Energy-destruction trigger.");
+  assert.deepEqual(opening.trigger?.interveningCondition, {
+    kind: "held-core-type", coreTypes: ["Flaming Fist"], subject: "target",
+  });
+  const instruction = opening.instructions.find((candidate) => candidate.choices.some((selection) => selection.id === "targetEnergyIds"));
+  assert.ok(instruction);
+  assert.ok(instruction.choices.some((selection) => selection.id === "confirmed"));
+  const state = match();
+  const controller = state.players[0];
+  const enemy = state.players[1];
+  enemy.energyZone = [{ ...card("br-146"), id: "energy-to-destroy" }];
+  const schema = buildChoiceSchemaFromSpecs(state, controller.id, maximus, instruction.choices, "resolve");
+  assert.deepEqual(schema.fields.map((field) => field.id), ["targetEnergyIds", "confirmed"]);
+  assert.equal(schema.fields.find((field) => field.id === "targetEnergyIds")?.options.length, 1);
+});
