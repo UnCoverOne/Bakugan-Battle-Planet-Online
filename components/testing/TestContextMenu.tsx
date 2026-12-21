@@ -11,17 +11,17 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
  onEdit:(target?:Target)=>void;onActions:()=>void;onTimeline:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;
 }){
  const [error,setError]=useState("");
- const node=target?.closest<HTMLElement>("[data-zone-kind],[data-core-cell],[data-bakugan-id],[data-card-id]");
+ const node=target?.closest<HTMLElement>("[data-zone-kind],[data-core-cell],[data-bakugan-id],[data-card-id],[data-evo-stack]");
  const owner=node?.closest<HTMLElement>("[data-zone-owner]")?.dataset.zoneOwner??"player";
  const selectedSeat:Seat=owner==="opponent"?(seat==="A"?"B":"A"):seat;
  const player=match.players[selectedSeat==="A"?0:1];
  const zoneKind=node?.closest<HTMLElement>("[data-evo-stack]")?"evo":node?.closest<HTMLElement>("[data-zone-kind]")?.dataset.zoneKind;
  const zone:ScenarioZone|"evo"|"gear"|undefined=zoneKind==="hand"?"hand":zoneKind==="deck"?"deck":zoneKind==="discard-pile"?"discard":zoneKind==="hero"?"heroes":zoneKind==="energy"?"energy":zoneKind==="baku-gear"?"gear":zoneKind==="evo"?"evo":undefined;
- const targetId=node?.closest<HTMLElement>("[data-card-id]")?.dataset.cardId;
+ const targetId=target?.closest<HTMLElement>("[data-card-id]")?.dataset.cardId;
  const card=targetId?([...player.hand,...player.deckCards,...player.discard,...player.energyZone,...player.heroes].find(c=>c.id===targetId)??player.bakugan.flatMap(b=>[...b.evoStack,...b.bakuGear??[]]).find(c=>c.id===targetId)):undefined;
- const cell=node?.closest<HTMLElement>("[data-core-cell]")?.dataset.coreCell;
+ const cell=target?.closest<HTMLElement>("[data-core-cell]")?.dataset.coreCell;
  const core=cell?match.placements.find(p=>p.cell===cell):undefined;
- const bakuganId=node?.closest<HTMLElement>("[data-bakugan-id]")?.dataset.bakuganId;
+ const bakuganId=target?.closest<HTMLElement>("[data-bakugan-id]")?.dataset.bakuganId;
  const bakuganSlot=player.bakugan.findIndex(b=>b.id===bakuganId);
  const focus:Target={seat:selectedSeat,...(zone?{zone}:{}),...(card?{cardId:card.id}:{}),...(core?{coreId:core.core.id}:{}),...(bakuganSlot>=0?{bakuganSlot}:{})};
  const location=zone==="evo"||zone==="gear"?(bakuganSlot>=0?{zone,slot:bakuganSlot}:undefined):zone?{zone}:undefined;
@@ -49,6 +49,9 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
     {option("Clear zone",()=>{if(location)void execute({label:"Clear "+zone,edits:[{type:"clear-zone",seat:selectedSeat,zone:location}]});},!location||!zoneCards.length)}
    </>}
    {bakuganSlot>=0&&option("Edit Bakugan / attachments…",()=>onEdit({seat:selectedSeat,bakuganSlot}))}
+   {bakuganSlot>=0&&option("Add Evolution…",()=>onEdit({seat:selectedSeat,bakuganSlot,zone:"evo",picker:"add"}))}
+   {bakuganSlot>=0&&option("Add Baku-Gear…",()=>onEdit({seat:selectedSeat,bakuganSlot,zone:"gear",picker:"add"}))}
+   {bakuganSlot>=0&&option(player.bakugan[bakuganSlot].open?"Close Bakugan":"Open Bakugan",()=>void execute({label:"Change Bakugan open state",edits:[{type:"set",scope:"bakugan",seat:selectedSeat,slot:bakuganSlot,field:"open",value:!player.bakugan[bakuganSlot].open}]}))}
    {bakuganSlot>=0&&option("Replace Character…",()=>onEdit({seat:selectedSeat,bakuganSlot,picker:"character"}))}
    {core&&option("Edit BakuCore / placement…",()=>onEdit(focus))}
    {option("Edit match state…",()=>onEdit({seat:selectedSeat}))}
