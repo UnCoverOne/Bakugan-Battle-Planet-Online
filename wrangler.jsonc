@@ -32,12 +32,14 @@
   "durable_objects": {
     "bindings": [
       { "name": "MATCHES", "class_name": "MatchRoom" },
-      { "name": "SOCIAL_PRESENCE", "class_name": "SocialPresence" }
+      { "name": "SOCIAL_PRESENCE", "class_name": "SocialPresence" },
+      { "name": "LOBBY_ROOMS", "class_name": "LobbyRoom" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["MatchRoom"] },
-    { "tag": "v2", "new_sqlite_classes": ["SocialPresence"] }
+    { "tag": "v2", "new_sqlite_classes": ["SocialPresence"] },
+    { "tag": "v3", "new_sqlite_classes": ["LobbyRoom"] }
   ],
   "previews": {
     "images": {
@@ -46,7 +48,8 @@
     "durable_objects": {
       "bindings": [
         { "name": "MATCHES", "class_name": "MatchRoom" },
-        { "name": "SOCIAL_PRESENCE", "class_name": "SocialPresence" }
+        { "name": "SOCIAL_PRESENCE", "class_name": "SocialPresence" },
+      { "name": "LOBBY_ROOMS", "class_name": "LobbyRoom" }
       ]
     }
   },

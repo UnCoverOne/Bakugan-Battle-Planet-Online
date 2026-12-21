@@ -9,7 +9,8 @@ import { normalizeEngineState, persistTransition, projectEventsForPlayer, projec
 import { claimManagedController, publicControllerClaim } from "../lib/lobby-controller-server";
 import { managedSeriesForCode, hydrateManagedPresence, managedIdentityOwnsSeat } from "../lib/lobby-series-access";
 import { finalizeManagedSeries, managedSeriesMaintenanceCodes, reconcileManagedSeries, requestManagedDeparture } from "../lib/lobby-series-bridge";
-import { resolveLobbyIdentities, lobbySocketSessionProof } from "../lib/lobby-identity-server";
+import { resolveLobbyIdentities, lobbySocketSessionProof, lobbySocketSessionActive } from "../lib/lobby-identity-server";
+import { sendLobbySignal } from "../lib/lobby-realtime-server";
 import { createLobbySessionService } from "../lib/lobby-session-server";
 import { nextMatchAlarmAt } from "../lib/deadlines";
 import { markInternalMatchRequest, markInternalMatchSocketSeat, markInternalCompactMatchReceipt, stripInternalMatchHeaders } from "../lib/internal-request";
@@ -43,6 +44,7 @@ interface Env {
   MUSIC_BUCKET: R2Bucket;
   MATCHES: DurableObjectNamespace;
   SOCIAL_PRESENCE: DurableObjectNamespace;
+  LOBBY_ROOMS: DurableObjectNamespace;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -169,6 +171,72 @@ export class SocialPresence {
   }
 
   webSocketError(socket: WebSocket) { this.webSocketClose(socket); }
+}
+
+
+type LobbySocketAttachment = {
+  identity:{kind:"account"|"guest";id:string};
+  membershipId:string;
+  lobbyId:string;
+  proof:string;
+};
+
+/** Read-only, identity-scoped invalidation channel. Never broadcasts private lobby state. */
+export class LobbyRoom {
+  constructor(private state:HibernatingState,private env:Env){}
+  private async permitted(attachment:LobbySocketAttachment){
+    if(!await lobbySocketSessionActive(this.env.DB,attachment.identity,attachment.proof))return false;
+    const row=await this.env.DB.prepare(
+      "SELECT 1 AS allowed FROM lobby_memberships m JOIN lobby_sessions l ON l.id=m.lobby_id "+
+      "WHERE m.id=? AND m.lobby_id=? AND m.identity_key=? AND m.left_at IS NULL AND m.expires_at>? "+
+      "AND l.closed_at IS NULL AND NOT EXISTS(SELECT 1 FROM lobby_series_departures d "+
+      "WHERE d.series_id=l.current_series_id AND d.membership_id=m.id)"
+    ).bind(attachment.membershipId,attachment.lobbyId,attachment.identity.kind+":"+attachment.identity.id,Date.now()).first<{allowed:number}>();
+    return Boolean(row);
+  }
+  async fetch(request:Request){
+    const url=new URL(request.url);
+    if(url.pathname==="/notify"&&request.method==="POST"){
+      const payload=await request.json().catch(()=>null) as {type?:string;lobbyId?:string}|null;
+      if(payload?.type!=="lobby.changed"&&payload?.type!=="lobby.chat-changed")return new Response("Invalid event",{status:400});
+      if(!payload.lobbyId)return new Response("Missing room",{status:400});
+      const started=Date.now();
+      let delivered=0;
+      await Promise.all(this.state.getWebSockets().map(async socket=>{
+        const attachment=socket.deserializeAttachment?.() as LobbySocketAttachment|undefined;
+        try{
+          if(!attachment||attachment.lobbyId!==payload.lobbyId||!await this.permitted(attachment)){
+            socket.close(4003,"Lobby session expired");
+            return;
+          }
+          if(socket.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:payload.type}));delivered++;}
+        }catch(error){console.warn("Lobby socket invalidation failed",String(error));try{socket.close(1011,"Lobby transport failure");}catch{}}
+      }));
+      console.info(JSON.stringify({event:"lobby_realtime_delivery",kind:payload.type,recipients:delivered,durationMs:Date.now()-started}));
+      return new Response(null,{status:204});
+    }
+    if(url.pathname!=="/socket"||request.headers.get("upgrade")?.toLowerCase()!=="websocket")return new Response("WebSocket required",{status:426});
+    const protocols=(request.headers.get("sec-websocket-protocol")??"").split(",").map(value=>value.trim());
+    if(!protocols.includes("bbp-lobby-v1"))return new Response("Lobby protocol required",{status:400});
+    let identity:LobbySocketAttachment["identity"]|null=null;
+    try{identity=JSON.parse(request.headers.get("x-bbp-lobby-identity")??"null");}catch{}
+    const membershipId=request.headers.get("x-bbp-lobby-membership")??"";
+    const lobbyId=request.headers.get("x-bbp-lobby-id")??"";
+    const proof=request.headers.get("x-bbp-lobby-proof")??"";
+    if(!identity||!["account","guest"].includes(identity.kind)||typeof identity.id!=="string"||!membershipId||!lobbyId||!proof)return new Response("Forbidden",{status:403});
+    const attachment={identity,membershipId,lobbyId,proof};
+    if(!await this.permitted(attachment))return new Response("Membership expired",{status:403});
+    const pair=new WebSocketPair(),client=pair[0],server=pair[1];
+    server.serializeAttachment?.(attachment);
+    this.state.acceptWebSocket(server,[membershipId]);
+    try{server.send(JSON.stringify({type:"lobby.connected"}));}catch{}
+    return new Response(null,{status:101,webSocket:client,headers:{"sec-websocket-protocol":"bbp-lobby-v1"}} as ResponseInit&{webSocket:WebSocket});
+  }
+  webSocketMessage(socket:WebSocket,message:string|ArrayBuffer){
+    if(message==="ping")try{socket.send(JSON.stringify({type:"pong"}));}catch{}
+  }
+  webSocketClose(_socket:WebSocket){}
+  webSocketError(_socket:WebSocket){}
 }
 
 const FORWARDED_MATCH_URL_HEADER = "x-bbp-forwarded-match-url";
@@ -745,6 +813,25 @@ const worker = {
       const code = String(url.searchParams.get("code") ?? "").toUpperCase();
       if (!/^[A-Z2-9]{6}$/.test(code)) return new Response("Invalid room code", { status: 400 });
       return env.MATCHES.getByName(code).fetch(sanitizedRequest);
+    }
+
+
+    if (url.pathname === "/api/lobby/socket") {
+      if(sanitizedRequest.headers.get("upgrade")?.toLowerCase()!=="websocket")return new Response("WebSocket required",{status:426});
+      try{assertSameOrigin(sanitizedRequest);}catch{return new Response("Forbidden",{status:403});}
+      const lobbyId=url.searchParams.get("lobbyId")??"",membershipId=url.searchParams.get("membershipId")??"";
+      const identities=await resolveLobbyIdentities(env.DB,sanitizedRequest);
+      const identity=identities.primary;
+      if(!identity)return new Response("Lobby identity required",{status:401});
+      const service=createLobbySessionService(env.DB);
+      const member=await service.activeMembership(identity);
+      if(!member||member.lobbyId!==lobbyId||member.id!==membershipId||!await service.read(identity,false))return new Response("Active lobby membership required",{status:403});
+      const proof=await lobbySocketSessionProof(sanitizedRequest,identity);
+      if(!proof||!await lobbySocketSessionActive(env.DB,identity,proof))return new Response("Invalid lobby session",{status:403});
+      const headers=new Headers({"upgrade":"websocket","sec-websocket-protocol":sanitizedRequest.headers.get("sec-websocket-protocol")??"",
+        "x-bbp-lobby-identity":JSON.stringify(identity),"x-bbp-lobby-membership":member.id,
+        "x-bbp-lobby-id":member.lobbyId,"x-bbp-lobby-proof":proof});
+      return env.LOBBY_ROOMS.getByName(member.lobbyId).fetch(new Request("https://lobby.internal/socket",{headers}));
     }
 
     if (url.pathname === "/api/social/socket") {
