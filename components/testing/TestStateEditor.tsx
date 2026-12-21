@@ -88,6 +88,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const [json,setJson]=useState("0");
  const [name,setName]=useState("Administrator adjustment");
  const [modifierInputs,setModifierInputs]=useState<Record<string,string>>({});
+ const [confirmation,setConfirmation]=useState<"discard"|"clear-zone"|null>(null);
  const {pending,setPending,preview,message,setMessage,stageBatch,stage,stageSet:stageSetWithTarget,stagedValue:stagedValueWithTarget}=useInterventionDraft(match);
  const view=preview.value;
  const player=view.players[seat==="A"?0:1];
@@ -111,7 +112,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   }}/>;
  };
  const toggle=(targetScope:"player"|"bakugan",key:string,base:boolean)=><label className={styles.toggle}><span>{readable(key)}</span><input type="checkbox" checked={stagedValue(targetScope,key,base)} onChange={event=>stageSet(targetScope,key,event.target.checked)}/></label>;
- const requestClose=()=>{if(pending.length&&!window.confirm("Discard "+pending.length+" staged edit(s)?"))return;onClose();};
+ const requestClose=()=>{if(pending.length)setConfirmation("discard");else onClose();};
  useEffect(()=>{
   const previous=document.activeElement;
   dialogRef.current?.querySelector<HTMLButtonElement>('button[aria-label="Close state editor"]')?.focus();
@@ -120,6 +121,14 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  useEffect(()=>{
   const handle=(event:KeyboardEvent)=>{
    if(picker)return;
+   if(confirmation){
+    if(event.key==="Escape"){event.preventDefault();setConfirmation(null);return;}
+    if(event.key==="Tab"){
+     const buttons=dialogRef.current?.querySelectorAll<HTMLButtonElement>("[data-confirm-action] button");
+     if(buttons?.length){const first=buttons[0],last=buttons[buttons.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}
+    }
+    return;
+   }
    if(event.key==="Escape"){event.preventDefault();requestClose();return;}
    if(event.key!=="Tab"||!dialogRef.current)return;
    const targets=Array.from(dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])'))
@@ -130,7 +139,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
   };
   window.addEventListener("keydown",handle);return()=>window.removeEventListener("keydown",handle);
- },[picker,pending.length,onClose]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[picker,pending.length,onClose,confirmation]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{setCell(selectedCore?.cell??"");setHolder(selectedCore?.attachedTo??"");setCoreReplacement("");},[selectedCore?.core.id,selectedCore?.cell,selectedCore?.attachedTo]);
  useEffect(()=>{
   const target=scope==="match"?view:scope==="rules"?view.rules:scope==="player"?player:bakugan;
@@ -143,9 +152,11 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  };
  const moveCard=(id:string,target:TestCardLocation,index?:number)=>stage({type:"move-card",seat,cardId:id,to:target,...(index===undefined?{}:{index})});
  const nextLocation=location(destination,destinationSlot);
- const clearZone=()=>{
-  if(!cards.length||!window.confirm("Stage removal of all "+cards.length+" cards in "+zoneName(zone)+"?"))return;
-  stage({type:"clear-zone",seat,zone:location(zone,slot)});
+ const clearZone=()=>{if(cards.length)setConfirmation("clear-zone");};
+ const acceptConfirmation=()=>{
+  if(confirmation==="discard"){setConfirmation(null);onClose();return;}
+  if(confirmation==="clear-zone")stage({type:"clear-zone",seat,zone:location(zone,slot)});
+  setConfirmation(null);
  };
  const setModifier=(stat:"power"|"damage"|"FrostStrike"|"DoubleStrike"|"ShadowStrike")=>{
   const value=Number(modifierInputs[stat]??"0");
@@ -339,6 +350,18 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
    </div>
    {(message||preview.error||error)&&<p role="alert" className={styles.error} style={{padding:"7px 16px",background:"var(--bb-page)"}}>{message||preview.error||error}</p>}
    <footer className={styles.footer}><label className={styles.footerLabel}>Intervention label <input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label><div className={styles.footerActions}><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending(old=>old.slice(0,-1));setMessage("");}}>Undo last</button><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending([]);setMessage("");}}>Clear</button><button type="button" className="bb-button bb-button--primary" disabled={!pending.length||busy||Boolean(preview.error)} onClick={()=>void apply()}>{busy?"Applying…":"Apply "+pending.length+" edit"+(pending.length===1?"":"s")}</button></div></footer>
+   {confirmation&&<div className={styles.confirmOverlay} data-confirm-action role="presentation">
+    <div className={styles.confirmDialog} role="alertdialog" aria-modal="true" aria-labelledby="test-editor-confirm-title" aria-describedby="test-editor-confirm-description">
+     <h3 id="test-editor-confirm-title" className={styles.groupTitle}>{confirmation==="discard"?"Discard staged edits?":"Clear this card zone?"}</h3>
+     <p id="test-editor-confirm-description">{confirmation==="discard"
+      ?"Discard "+pending.length+" unapplied change"+(pending.length===1?"":"s")+"? The current timeline and state will be preserved."
+      :"Stage removal of all "+cards.length+" cards from "+zoneName(zone)+" for Player "+seat+"? Nothing changes until you apply the intervention."}</p>
+     <div className={styles.actionRow}>
+      <button type="button" className="bb-button" autoFocus onClick={()=>setConfirmation(null)}>Keep editing</button>
+      <button type="button" className="bb-button bb-button--primary" onClick={acceptConfirmation}>{confirmation==="discard"?"Discard changes":"Stage clear zone"}</button>
+     </div>
+    </div>
+   </div>}
    {picker&&<TestCardCataloguePicker mode={picker} zone={location(zone,slot)} bakugan={bakugan} maxSelections={Math.max(1,TEST_EDIT_LIMIT-pending.length)} onClose={()=>setPicker(null)} onSelect={selection=>{
     const edits:TestEdit[]=selection.map(({card,quantity})=>picker==="add"
      ?{type:"add-card",seat,catalogId:card.catalogId,to:location(zone,slot),quantity}
