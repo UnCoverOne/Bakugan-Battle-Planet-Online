@@ -4,6 +4,7 @@ import { createLobbySessionService } from "../../../../lib/lobby-session-server"
 import { getDatabase } from "../../../../lib/account-server";
 import { resolveLobbyIdentities, issueGuestIdentity } from "../../../../lib/lobby-identity-server";
 import { executeLobbyCommand, lobbyRecovery } from "../../../../lib/lobby-session-commands";
+import { scheduleLobbySignal } from "../../../../lib/lobby-realtime-server";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../../lib/request-security";
 import { serverErrorResponse, ServiceUnavailableError, ValidationError, ConflictError, AuthorizationError } from "../../../../lib/server-errors";
 
@@ -36,6 +37,15 @@ async function handle(request: Request) {
       if (identities.primary) return json(await lobbyRecovery(database, identities));
       return json({ status: "identity-required", retry: true }, await issueGuestIdentity(database, request));
     }
+    // Renew membership without running projection queries; push/fallback handles UI state.
+    if(body.action==="heartbeat-only"){
+      if(!identities.primary||typeof body.membershipId!=="string"||!body.membershipId)throw new AuthorizationError("Verified membership required.");
+      if(!await createLobbySessionService(database).heartbeat(identities.primary,body.membershipId))
+        throw new ConflictError("Lobby membership expired. Recover your session.");
+      return json({status:"alive"});
+    }
+    const leaving=body.action==="leave"&&identities.primary
+      ? await createLobbySessionService(database).activeMembership(identities.primary) : null;
     if(body.action==="claim-controller"||body.action==="leave"){
       const identity=identities.primary;
       const member=identity?await createLobbySessionService(database).activeMembership(identity):null;
@@ -57,7 +67,9 @@ async function handle(request: Request) {
           });
           const result=await response.json() as Record<string,unknown>;
           if(!response.ok)return Response.json(result,{status:response.status,headers:{"cache-control":"no-store"}});
-          return json({...await lobbyRecovery(database,identities),...(body.action==="claim-controller"?{claim:result}:{})});
+          const recovery=await lobbyRecovery(database,identities);
+          if(body.action==="leave")await scheduleLobbySignal(member.lobbyId,"lobby.changed");
+          return json({...recovery,...(body.action==="claim-controller"?{claim:result}:{})});
         }
       }
       if(body.action==="claim-controller")throw new AuthorizationError("Active series membership required.");
@@ -72,6 +84,9 @@ async function handle(request: Request) {
         if(!response.ok)throw new ServiceUnavailableError("Series created; retry recovery to activate gameplay.");
       }
     }
+    const changed=["create","join","leave","select-decks","set-ready","update-settings","sync-preparation","start-series","complete-training"].includes(String(body.action));
+    const roomId=result.status==="member"?result.lobby.id:leaving?.id===body.membershipId?leaving.lobbyId:null;
+    if(changed&&roomId)await scheduleLobbySignal(roomId,"lobby.changed");
     return json(result);
   } catch (error) {
     return serverErrorResponse(error, correlationId, "Lobby session unavailable.", { route: "/api/lobby/session", method: request.method });

@@ -17,6 +17,7 @@ import {
   socialRelationship,
 } from "../../../lib/social-server";
 import { notifySocialUsers, onlineSocialAccounts } from "../../../lib/social-presence-server";
+import { scheduleLobbySignal } from "../../../lib/lobby-realtime-server";
 
 export const dynamic = "force-dynamic";
 const MAX_SOCIAL_BODY_BYTES = 16_384;
@@ -160,6 +161,10 @@ export async function POST(request: Request) {
     if(action==="accept-invite"){
       const inviteId=text(body.inviteId,"Invitation",100),guest=await resolveGuestIdentity(db,request);
       const result=await acceptLobbyInvitation(db,user.id,inviteId,guest?.id);
+      if(result.created){
+        const room=await db.prepare("SELECT id FROM lobby_sessions WHERE code=? AND closed_at IS NULL").bind(result.lobby.code).first<{id:string}>();
+        if(room)await scheduleLobbySignal(room.id,"lobby.changed");
+      }
       await scheduleInvitationNotification(Promise.all([
         notifySafely([user.id],{type:"lobby.invite-responded",actorId:user.id,inviteId},correlationId),
         ...(result.created?[notifySafely([result.senderId],{type:"lobby.invite-accepted",actorId:user.id,inviteId},correlationId)]:[]),

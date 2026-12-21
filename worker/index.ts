@@ -340,7 +340,12 @@ export class MatchRoom {
     }
     if (isCompletedSeriesResult(match)) {
       // A completed-series response must not outrun lobby/result finalization.
-      await finalizeManagedSeries(this.env.DB,match.code);
+      if(await finalizeManagedSeries(this.env.DB,match.code)){
+        const finished=await managedSeriesForCode(this.env.DB,match.code);
+        if(finished)this.state.waitUntil(sendLobbySignal(this.env.LOBBY_ROOMS,finished.lobby_id,"lobby.changed").catch(error=>{
+          console.error("Lobby series completion notification failed",String(error));
+        }));
+      }
     }
     // A publish is complete only after storage, recipient validation, delivery
     // attempts and any required series finalization have succeeded.

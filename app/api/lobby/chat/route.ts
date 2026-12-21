@@ -1,5 +1,6 @@
 import {getRequestExecutionContext} from "vinext/shims/request-context";
 import {notifySocialUsers} from "../../../../lib/social-presence-server";
+import {scheduleLobbySignal} from "../../../../lib/lobby-realtime-server";
 import { getDatabase } from "../../../../lib/account-server";
 import { resolveLobbyIdentities } from "../../../../lib/lobby-identity-server";
 import { createLobbySessionService } from "../../../../lib/lobby-session-server";
@@ -34,6 +35,7 @@ export async function POST(request:Request){
     if(body.after!==undefined&&(!Number.isSafeInteger(body.after)||Number(body.after)<0||body.before!==undefined))throw new ValidationError("Invalid chat revision.");
     const page=await readLobbyChat(database,identities.primary,member.id,typeof body.before==="number"?body.before:undefined,Date.now(),typeof body.after==="number"?body.after:undefined);
     if(sent||body.action==="read") {
+      await scheduleLobbySignal(page.lobbyId,"lobby.chat-changed");
       const notify=async()=>{
         const members=await database.prepare("SELECT substr(identity_key,9) AS userId FROM lobby_memberships WHERE lobby_id=? AND left_at IS NULL AND expires_at>? AND identity_key LIKE 'account:%'")
           .bind(page.lobbyId,Date.now()).all<{userId:string}>();
