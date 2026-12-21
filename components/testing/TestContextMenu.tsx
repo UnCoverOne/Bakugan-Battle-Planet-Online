@@ -1,0 +1,56 @@
+"use client";
+import {useEffect,useState} from "react";
+import type {MatchState} from "../../lib/game";
+import type {TestIntervention} from "../../lib/testing/intervention";
+import type {Seat,ScenarioZone} from "../../lib/testing/scenario";
+import styles from "./TestContextMenu.module.css";
+
+type Target={seat:Seat;zone?:ScenarioZone;cardId?:string;bakuganSlot?:number;coreId?:string};
+export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,onTimeline,onApply}:{
+ match:MatchState;seat:Seat;x:number;y:number;target:HTMLElement|null;onClose:()=>void;
+ onEdit:(target?:Target)=>void;onActions:()=>void;onTimeline:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;
+}){
+ const [error,setError]=useState("");
+ const node=target?.closest<HTMLElement>("[data-zone-kind],[data-core-cell],[data-bakugan-id],[data-card-id]");
+ const owner=node?.closest<HTMLElement>("[data-zone-owner]")?.dataset.zoneOwner??"player";
+ const selectedSeat:Seat=owner==="opponent"?(seat==="A"?"B":"A"):seat;
+ const player=match.players[selectedSeat==="A"?0:1];
+ const zoneKind=node?.closest<HTMLElement>("[data-zone-kind]")?.dataset.zoneKind;
+ const zone:ScenarioZone|undefined=zoneKind==="hand"?"hand":zoneKind==="deck"?"deck":zoneKind==="discard-pile"?"discard":zoneKind==="hero"?"heroes":zoneKind==="energy"?"energy":undefined;
+ const targetId=node?.closest<HTMLElement>("[data-card-id]")?.dataset.cardId;
+ const card=targetId?([...player.hand,...player.deckCards,...player.discard,...player.energyZone,...player.heroes].find(c=>c.id===targetId)??player.bakugan.flatMap(b=>[...b.evoStack,...b.bakuGear??[]]).find(c=>c.id===targetId)):undefined;
+ const cell=node?.closest<HTMLElement>("[data-core-cell]")?.dataset.coreCell;
+ const core=cell?match.placements.find(p=>p.cell===cell):undefined;
+ const bakuganId=node?.closest<HTMLElement>("[data-bakugan-id]")?.dataset.bakuganId;
+ const bakuganSlot=player.bakugan.findIndex(b=>b.id===bakuganId);
+ const focus:Target={seat:selectedSeat,...(zone?{zone}:{}),...(card?{cardId:card.id}:{}),...(core?{coreId:core.core.id}:{}),...(bakuganSlot>=0?{bakuganSlot}:{})};
+ useEffect(()=>{
+  const escape=(event:KeyboardEvent)=>{if(event.key==="Escape")onClose();};
+  const scroll=()=>onClose();
+  window.addEventListener("keydown",escape);
+  window.addEventListener("scroll",scroll,true);
+  return()=>{window.removeEventListener("keydown",escape);window.removeEventListener("scroll",scroll,true);};
+ },[onClose]);
+ const execute=async(edit:TestIntervention)=>{try{setError("");const ok=await onApply(edit);if(ok)onClose();else setError("Intervention could not be applied. Check the testing state and try again.");}catch(e){setError(e instanceof Error?e.message:"Intervention rejected.");}};
+ const option=(label:string,action:()=>void,disabled=false)=><button type="button" disabled={disabled} onClick={action}>{label}</button>;
+ return <div className={styles.overlay} onPointerDown={event=>{if(event.target===event.currentTarget)onClose();}} role="presentation">
+  <div className={styles.menu} role="menu" aria-label="Testing context actions" style={{left:Math.max(8,Math.min(x,window.innerWidth-275)),top:Math.max(8,Math.min(y,window.innerHeight-340))}}>
+   <strong>{card?.displayName??(bakuganSlot>=0?player.bakugan[bakuganSlot].name:core?.core.name??(zone?zone+" zone":"Testing actions"))}</strong>
+   {card&&<>
+    {option("Duplicate card",()=>void execute({label:"Duplicate card",edits:[{type:"duplicate-card",seat:selectedSeat,cardId:card.id}]}))}
+    {option("Remove card",()=>void execute({label:"Remove card",edits:[{type:"remove-card",seat:selectedSeat,cardId:card.id}]}))}
+    {option("Replace / move card…",()=>onEdit(focus))}
+   </>}
+   {zone&&<>
+    {option("Add cards from catalogue…",()=>onEdit({seat:selectedSeat,zone}))}
+    {option("Clear zone",()=>void execute({label:"Clear "+zone,edits:[{type:"clear-zone",seat:selectedSeat,zone:{zone}}]}),!([player.hand,player.deckCards,player.discard,player.energyZone,player.heroes][["hand","deck","discard","energy","heroes"].indexOf(zone)]?.length))}
+   </>}
+   {bakuganSlot>=0&&option("Edit Bakugan / attachments…",()=>onEdit(focus))}
+   {core&&option("Edit BakuCore / placement…",()=>onEdit(focus))}
+   {option("Edit match state…",()=>onEdit({seat:selectedSeat}))}
+   {option("Available gameplay actions",onActions)}
+   {option("Testing timeline",onTimeline)}
+   {error&&<p role="alert">{error}</p>}
+  </div>
+ </div>;
+}
