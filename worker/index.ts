@@ -3,7 +3,7 @@ import { withSecurityHeaders } from "../lib/security-headers";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
-import { executeGamePost } from "../app/api/game/route";
+import { POST as executeGamePost } from "../app/api/game/route";
 import { runWithExecutionContext } from "vinext/shims/request-context";
 import { normalizeMatchState, type MatchState } from "../lib/game";
 import { normalizeEngineState, persistTransition, projectEventsForPlayer, projectMatchForPlayer, reduceMatch, type CommandEnvelope, type EngineBackedMatchState, type GameCommand, type GameEvent } from "../lib/engine";
