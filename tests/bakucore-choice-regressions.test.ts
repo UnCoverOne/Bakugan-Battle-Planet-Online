@@ -275,7 +275,7 @@ test("highlighted SVG BakuCores retain a painted pointer hit target", async () =
   assert.ok(css.includes("[data-target-valid=true][data-core-cell]>image){pointer-events:all!important}"));
 });
 
-test("Maximus Turtonium Ultra retains optional confirmation and legal Energy targets", () => {
+test("Maximus Turtonium Ultra offers optional Energy destruction only after opening with a Flaming Fist", () => {
   const maximus = card("br-146");
   const definition = ruleDefinitionForCard(maximus);
   const opening = definition.abilities.find((ability) =>
