@@ -92,7 +92,7 @@ function ActionButton({
       disabled={busy || disabled}
       onClick={onClick}
     >
-      <span key={action} data-action-label>{label}</span>{enabled&&hints&&shortcut&&<kbd style={{fontSize:"0.7em",opacity:0.65,marginInlineStart:6}}>{shortcut===" "?"Space":shortcut==="escape"?"Esc":shortcut==="enter"?"Enter":shortcut.toUpperCase()}</kbd>}
+      <span key={action} data-action-label>{label}</span>{enabled&&hints&&shortcut&&<kbd aria-hidden="true" style={{position:"absolute",insetInlineEnd:4,top:"calc(50% - var(--hud-action-face-height, 44px) / 2 + 2px)",fontSize:"0.7em",lineHeight:1,opacity:0.65,whiteSpace:"nowrap",pointerEvents:"none"}}>{shortcut===" "?"Space":shortcut==="escape"?"Esc":shortcut==="enter"?"Enter":shortcut.toUpperCase()}</kbd>}
     </button>
   );
 }
