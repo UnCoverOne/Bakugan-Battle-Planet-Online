@@ -4114,7 +4114,10 @@ function stageResolutionInstructionChoice(
     // Keep multi-player and payment/permission decisions in their existing
     // compound workflow; only stage the source controller's target choices.
     && instruction.choices.every((choice) => choice.chooser === "controller")
-    && !instruction.choices.some((choice) => choice.id === "mode" || choice.id === "syncCardId");
+    && !instruction.choices.some((choice) => choice.id === "mode" || choice.id === "syncCardId")
+    // Inspection windows must be shown before the optional play decision.
+    // Keep the viewer, selection and confirmation in one resolution schema.
+    && !instruction.choices.some((choice) => choice.id === "orderedCardIds" && choice.deckScope?.kind === "top");
   const partialOptionalTarget = optionalTargetSelection && existing?.confirmed === true
     && instruction.choices.some((choice) => choice.id !== "confirmed"
       && choice.timing === "resolve" && existing[choice.id] == null);
