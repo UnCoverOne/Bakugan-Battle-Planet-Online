@@ -1,3 +1,4 @@
+import { cardTypeMatches } from "../card-types";
 import { traceEngine } from "../engine/execution-trace";
 import type { CardChoices, GameCard, MatchState } from "../game";
 import { ruleDefinitionForCard } from "./catalogue";
@@ -11,11 +12,7 @@ import { hasActiveRulePermission } from "./permissions";
 import { cardHasMechanic } from "./baku-gear";
 import { isRuleObject } from "./state";
 
-/** A Flip Hero has both of its printed card types for rules that name Hero or Flip. */
-export function cardTypeMatches(actual: GameCard["type"], required: GameCard["type"]) {
-  return actual === required
-    || (actual === "Flip Hero" && (required === "Hero" || required === "Flip"));
-}
+export { cardTypeMatches } from "../card-types";
 
 export type ChoiceKind =
   | "confirm" | "bakugan" | "player" | "hero" | "evo" | "energy" | "core" | "card"
@@ -584,7 +581,7 @@ export function validateChoices(schema: ChoiceSchema, chooserId: string, choices
     if (invalid) throw new Error(`${item.label} contains an illegal selection.`);
     if (new Set(values).size !== values.length) throw new Error(`${item.label} cannot contain duplicate selections.`);
     for(const limit of item.cardTypeLimits??[]){
-      const count=item.options.filter(o=>values.includes(o.id)&&o.card&&limit.types.includes(o.card.type)).length;
+      const count=item.options.filter(o=>values.includes(o.id)&&o.card&&limit.types.some(type => cardTypeMatches(o.card!.type, type))).length;
       if(count>limit.maximum)throw Error(item.label+" exceeds a card-type selection limit.");
     }
     if (item.maxPerCardType != null) {

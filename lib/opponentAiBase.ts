@@ -1,3 +1,4 @@
+import { cardTypeMatches } from "./card-types";
 import {currentEnergyCapacity} from "./rules/costs";
 import { maximumHandSizeForPlayer } from "./rules/hand-limit";
 import { playsFreeWhenRevealedFromHand } from "./aiHandReveal";
@@ -1103,7 +1104,7 @@ function negateTarget(match: MatchState, playerId: string, program: RuleProgram)
     .find((action): action is Extract<RuleAction, { kind: "negate" }> => action.kind === "negate");
   if (!negate) return undefined;
   return match.batch.filter((effect) => (
-    !effect.negated && (negate.cardType === "any" || effect.card.type === negate.cardType)
+    !effect.negated && (negate.cardType === "any" || cardTypeMatches(effect.card.type, negate.cardType))
   )).at(-1);
 }
 

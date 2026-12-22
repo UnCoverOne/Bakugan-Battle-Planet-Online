@@ -1,3 +1,4 @@
+import { cardTypeMatches } from "../card-types";
 import { temporaryAmount } from "./temporary";
 import type {
   Bakugan,
@@ -231,7 +232,7 @@ function resolveEntity(state: MatchState, subject: EntityExpression, context: Va
 }
 
 function cardMatches(card: GameCard, expression: Extract<NumberExpression, { kind: "count" }>) {
-  return (!expression.cardType || card.type === expression.cardType)
+  return (!expression.cardType || cardTypeMatches(card.type, expression.cardType))
     && (!expression.faction || effectiveCardFactions(card).includes(expression.faction));
 }
 

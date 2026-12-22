@@ -1,3 +1,4 @@
+import { cardTypeMatches } from "../card-types";
 import type { CardChoices, GameCard, MatchState, PlayerState } from "../game";
 import { ruleDefinitionForCard } from "./catalogue";
 import { activeFrostStrike, ruleConditionActive } from "./modifiers";
@@ -108,7 +109,7 @@ export function cardCostBreakdown(
       cardHasMechanic(modifier)
       && ((modifier.kind === "cost-reduce" && modifier.appliesTo === "controller")
         || (modifier.kind === "cost-free" && modifier.cardMechanic))
-      && (!modifier.cardType || modifier.cardType === card.type)
+      && (!modifier.cardType || cardTypeMatches(card.type, modifier.cardType))
     ))
   ));
 
@@ -124,7 +125,7 @@ export function cardCostBreakdown(
       reductions += costValue(state, playerId, modifier.amount, choices, context.capturedValues);
     } else if (modifier.kind === "cost-increase") increases += costValue(state, playerId, modifier.amount, choices, context.capturedValues);
     else if (modifier.kind === "cost-free") {
-      if (!modifier.cardType || modifier.cardType === card.type) freeBase = true;
+      if (!modifier.cardType || cardTypeMatches(card.type, modifier.cardType)) freeBase = true;
     } else if (modifier.kind === "cost-discard") {
       additionalCosts.push({ kind: "discard", amount: Math.max(0, Math.floor(costValue(state, playerId, modifier.amount, choices, context.capturedValues))), choiceId: modifier.choiceId });
     } else if (modifier.kind === "cost-alternative") {
@@ -140,7 +141,7 @@ export function cardCostBreakdown(
   const rules = ensureRulesState(state);
   for (const modifier of rules.costModifiers) {
     if (modifier.duration === "turn" && modifier.createdTurn !== state.turn) continue;
-    if (modifier.cardType && modifier.cardType !== card.type) continue;
+    if (modifier.cardType && !cardTypeMatches(card.type, modifier.cardType)) continue;
     const recipients = playerIdsForScope(state, modifier.playerScope, { controllerId: modifier.controllerId });
     if (!recipients.includes(playerId)) continue;
     if (modifier.kind === "free") freeBase = true;
@@ -158,7 +159,7 @@ export function cardCostBreakdown(
     }
   }
 
-  const frostStrike = (card.type === "Flip" || card.type === "Flip Hero") && state.damageOrigin ? activeFrostStrike(state, state.damageOrigin) : 0;
+  const frostStrike = cardTypeMatches(card.type, "Flip") && state.damageOrigin ? activeFrostStrike(state, state.damageOrigin) : 0;
   const base = freeBase ? 0 : context.instabrawlBaseCost ?? printed;
   return {
     printed,

@@ -1,3 +1,4 @@
+import { cardTypeMatches } from "./card-types";
 import {COIN_PRESENTATION_MS} from "./coinTiming";
 import {recordTemporaryCardStatModifier} from "./rules/temporary-modifiers";
 import {cloneMatch} from "./engine/match-snapshot";
@@ -9,7 +10,6 @@ import {cardInteractionTarget,coreInteractionTarget,effectInteraction,mergeInter
 import {
   buildChoiceSchema,
   buildChoiceSchemaFromSpecs,
-  cardTypeMatches,
   mergeChoiceAnswers,
   schemaHasLegalCompletion,
   schemaIsComplete,
@@ -2843,7 +2843,7 @@ const executeRuleAction = (
         : action.definition.relationship === "controller"
           ? [player]
           : state.players;
-      if (action.definition.cardType && candidates.some((owner) => owner.playedCardTypesThisTurn?.includes(action.definition.cardType!))) return;
+      if (action.definition.cardType && candidates.some((owner) => owner.playedCardTypesThisTurn?.some(type => cardTypeMatches(type, action.definition.cardType)))) return;
       const rules = ensureRulesState(state);
       const watchId = `${pending.id}:${instructionIndex}:${actionIndex}:watch`;
       rules.delayedCardTriggers = rules.delayedCardTriggers.filter((watch) => watch.id !== watchId && watch.createdTurn === state.turn);
@@ -3815,7 +3815,7 @@ case "swap-bakucore": {
           && effect.id === selectedId
           && !effect.negated
           && (!action.targetKinds?.length || action.targetKinds.includes(effect.kind))
-          && (action.cardType === "any" || effect.card.type === action.cardType)
+          && (action.cardType === "any" || cardTypeMatches(effect.card.type, action.cardType))
           && (action.maximumCost == null || printedCost <= resolveNumber(action.maximumCost));
       });
       if (index >= 0) {
