@@ -1,4 +1,5 @@
 "use client";
+import { useContextMenu } from "../application/useContextMenu";
 
 import { jsonObject, jsonErrorMessage } from "../../lib/json-response";
 import Link from "next/link";
@@ -24,6 +25,7 @@ export function PlayerPreview({
   children?: ReactNode;
   rankedStats?: boolean;
 }) {
+  const menu = useContextMenu();
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState<PlayerSummary | null>(null);
   const [error, setError] = useState("");
@@ -64,11 +66,13 @@ export function PlayerPreview({
       <button
         className={styles.trigger}
         type="button"
+        {...menu.bind(displayName,[{label:"View profile",run:()=>location.assign("/brawlers/"+encodeURIComponent(userId))},{label:"Copy player name",run:()=>{void navigator.clipboard.writeText(displayName).catch(()=>{});}}])}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
         {children ?? displayName}
       </button>
+      {menu.popup}
       {open ? (
         <span
           className={styles.popover}

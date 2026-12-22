@@ -1,4 +1,5 @@
 "use client";
+import { useContextMenu } from "../application/useContextMenu";
 
 import { OrderedList } from "../design-system/OrderedList";
 
@@ -166,7 +167,7 @@ function PublicDeckTile({
   favoritePending: boolean; onFavorite: () => void; onCopy: () => void;
 }) {
   const href = `/decks/public/${encodeURIComponent(deck.id)}`;
-  return <article className={library.card} data-deck-library-card>
+  return <><article className={library.card} data-deck-library-card tabIndex={0} {...menu.bind(deck.name,onSelect?[{label:"Select deck",run:onSelect}]:[{label:"View deck",run:()=>location.assign(href)},{label:"Edit",run:onEdit},{label:"Duplicate",run:onDuplicate},{label:"Export text list",run:()=>downloadTextFile(deck.name+".txt",deckTextList(deck))},{label:"Copy deck code",run:()=>{void copyText(encodeDeckCode(deck));}},...(deck.visibility==="Public"?[{label:showcased?"Remove from showcase":"Showcase on Profile",run:onToggleShowcase}]:[]),{label:"Delete",run:onDelete}])}>
     <div className={library.cardMain}><DeckGalleryBody deck={deck} href={href}
       creatorName={deck.creator ?? "Community Brawler"}
       creatorUserId={(deck as DeckRecord & { creatorUserId?: string }).creatorUserId}
@@ -179,5 +180,5 @@ function PublicDeckTile({
         <button type="button" onClick={onCopy} disabled={!legalFormats.length} title="Copy to My Decks">Copy</button>
       </div>
     </footer>
-  </article>;
+  </article>{menu.popup}</>;
 }

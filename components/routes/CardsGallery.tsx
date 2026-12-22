@@ -1,4 +1,5 @@
 "use client";
+import { useContextMenu, type ContextAction } from "../application/useContextMenu";
 
 import { OrderedList } from "../design-system/OrderedList";
 import { ArtworkFrame } from "../design-system/Skeleton";
@@ -21,15 +22,17 @@ type CardsGalleryProps = {
   onSelect: (card: GameCard, trigger: HTMLButtonElement) => void;
   /** Optional builder controls are outside the artwork/inspect button. */
   renderControls?: (card: GameCard) => ReactNode;
+  contextActions?: (card: GameCard) => ContextAction[];
   collection?: boolean;
   resolveCard?: (card: GameCard) => GameCard;
 };
 
 /** The Cards catalogue's two visual modes, independent of BakuCores and the inspector. */
-export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect, renderControls, resolveCard, collection = false }: CardsGalleryProps) {
+export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect, renderControls, resolveCard, contextActions, collection = false }: CardsGalleryProps) {
+  const menu = useContextMenu();
   const compact = density === "compact";
 
-  return <OrderedList data-ui="card-grid" data-cards-gallery data-cards-view={compact ? "compact" : "detailed"}
+  return <><OrderedList data-ui="card-grid" data-cards-gallery data-cards-view={compact ? "compact" : "detailed"}
     className={`${styles.gallery} ${compact ? styles.compact : ""}`}
     aria-label={compact ? "Compact card previews" : "Detailed card previews"}>
     {cards.map(card => {
@@ -42,6 +45,7 @@ export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect
       const tile = <button key={card.catalogId} type="button" className={styles.tile}
         aria-label={`Inspect ${displayed.displayName}, ${factions.join(" / ")}, ${displayed.type}, ${setName}${rolling ? `, Roll Accuracy ${rolling.rollAccuracy}%, Double Core Chance ${rolling.doubleCoreChance}%` : ""}`}
         aria-pressed={selectedId === displayed.catalogId || Boolean(selectedIds?.includes(displayed.catalogId))}
+        {...menu.bind(displayed.displayName, [{label:"Inspect card",run:()=>onSelect(displayed, document.activeElement as HTMLButtonElement)}, {label:"Copy card name",run:()=>{void navigator.clipboard.writeText(displayed.displayName).catch(()=>{});}}, ...(contextActions?.(displayed)??[])])}
         onClick={event => onSelect(displayed, event.currentTarget)}>
         <ArtworkFrame source={displayed.art} className={styles.artwork} data-card-preview>
           <ResponsiveCardImage card={displayed} presentation="tile" alt="" />
@@ -67,5 +71,5 @@ export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect
       </button>;
       return renderControls ? <div key={card.catalogId} className={styles.entry} data-collection-entry={collection || undefined}>{tile}{renderControls(displayed)}</div> : tile;
     })}
-  </OrderedList>;
+  </OrderedList>{menu.popup}</>;
 }

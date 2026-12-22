@@ -317,6 +317,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
               </div>
               {visible.length ? (
                 <CardsGallery cards={visible} density={state.density} selectedId={selected?.catalogId}
+                  contextActions={card=>[{label:"Filter by card type",run:()=>setFilter("type",[card.type])},{label:"Filter by faction",run:()=>setFilter("faction",card.factions.length?[...card.factions]:[card.faction])}]}
                   onSelect={(card, trigger) => selectCard(card, trigger)} />
               ) : (
                 <SystemState variant="section" tone="empty" icon="library-big" title="No cards match" description="Adjust the search or clear the active filters." actions={<button className="bb-button bb-button--quiet" onClick={clearFilters}>Clear Filters</button>}/>
@@ -368,6 +369,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
               </div>
               {visibleCores.length ? (
                 <CoresGallery cores={visibleCores} selectedSets={coreState.set} density={coreState.density}
+                  contextActions={core=>[{label:"Filter by BakuCore type",run:()=>navigateCore({type:[core.type]},{resetPage:true})}]}
                   selectedId={selectedCore?.id} onSelect={(core, trigger) => selectCore(core, trigger)} />
               ) : (
                 <SystemState variant="section" tone="empty" icon="hexagon" title="No BakuCores match" description="Adjust the search or clear the active BakuCore filters." actions={<button className="bb-button bb-button--quiet" onClick={clearCoreFilters}>Clear Filters</button>}/>

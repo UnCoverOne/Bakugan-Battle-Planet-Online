@@ -1,4 +1,5 @@
 "use client";
+import { useContextMenu, type ContextAction } from "../application/useContextMenu";
 
 import { OrderedList } from "../design-system/OrderedList";
 import { ArtworkFrame } from "../design-system/Skeleton";
@@ -18,6 +19,7 @@ type CoresGalleryProps = {
   selectedId?: string;
   onSelect: (core: Core, trigger: HTMLButtonElement) => void;
   renderControls?: (core: Core) => ReactNode;
+  contextActions?: (core: Core) => ContextAction[];
   collection?: boolean;
   resolveCore?: (core: Core) => Core;
 };
@@ -72,7 +74,7 @@ function EffectStrip({ effects }: { effects: readonly CoreEffect[] }) {
   </span>;
 }
 
-function CoreTile({ core, selectedSets, compact, selected, onSelect, renderControls, resolveCore, collection }: {
+function CoreTile({ core, selectedSets, compact, selected, onSelect, renderControls, resolveCore, collection, contextActions }: {
   core: Core;
   selectedSets: readonly string[];
   compact: boolean;
@@ -81,13 +83,16 @@ function CoreTile({ core, selectedSets, compact, selected, onSelect, renderContr
   renderControls?: CoresGalleryProps["renderControls"];
   resolveCore?: CoresGalleryProps["resolveCore"];
   collection: boolean;
+  contextActions?: CoresGalleryProps["contextActions"];
 }) {
+  const menu = useContextMenu();
   const displayedCore = resolveCore?.(core) ?? coreForSet(core, selectedSets);
   const effects = useMemo(() => coreEffects(core), [core]);
   const setName = displayedCore.set ?? "Battle Brawlers";
   const setCode = setName === "Armored Alliance" ? "AA" : "BB";
   const tile = <button type="button" className={styles.tile} aria-pressed={selected}
     aria-label={`Inspect ${core.type}, ${setName} #${displayedCore.number}${effects.length ? ", " + effects.map((effect) => effect.label).join("; ") : ""}`}
+    {...menu.bind(core.type,[{label:"Inspect BakuCore",run:()=>onSelect(core,document.activeElement as HTMLButtonElement)},{label:"Copy BakuCore type",run:()=>{void navigator.clipboard.writeText(core.type).catch(()=>{});}},...(contextActions?.(core)??[])])}
     onClick={(event) => onSelect(core, event.currentTarget)}>
     <ArtworkFrame source={displayedCore.art} className={styles.artwork} data-core-preview>
       <BakuCoreArt core={displayedCore} alt="" />
@@ -102,17 +107,17 @@ function CoreTile({ core, selectedSets, compact, selected, onSelect, renderContr
       </span>}
     </span>}
   </button>;
-  return renderControls ? <div className={styles.entry} data-collection-entry={collection || undefined}>{tile}{renderControls(core)}</div> : tile;
+  return <>{renderControls ? <div className={styles.entry} data-collection-entry={collection || undefined}>{tile}{renderControls(core)}</div> : tile}{menu.popup}</>;
 }
 
 /** BakuCore-specific gallery with the same frameless density modes as Cards. */
-export function CoresGallery({ cores, selectedSets, density, selectedId, onSelect, renderControls, resolveCore, collection = false }: CoresGalleryProps) {
+export function CoresGallery({ cores, selectedSets, density, selectedId, onSelect, renderControls, resolveCore, contextActions, collection = false }: CoresGalleryProps) {
   const compact = density === "compact";
   return <OrderedList className={`${styles.gallery} ${compact ? styles.compact : ""}`}
     data-ui="core-grid" data-cores-gallery data-cores-view={compact ? "compact" : "detailed"}
     aria-label={compact ? "Compact BakuCore previews" : "Detailed BakuCore previews"}>
     {cores.map((core) => <CoreTile key={core.id} core={core} selectedSets={selectedSets} compact={compact}
       selected={selectedId === core.id} onSelect={onSelect}
-      renderControls={renderControls} resolveCore={resolveCore} collection={collection} />)}
+      renderControls={renderControls} resolveCore={resolveCore} collection={collection} contextActions={contextActions} />)}
   </OrderedList>;
 }
