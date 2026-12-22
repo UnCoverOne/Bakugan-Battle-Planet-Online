@@ -1,4 +1,5 @@
 "use client";
+import {useContextMenu} from "./useContextMenu";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {LoadingStatus} from "./LoadingIndicator";
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from "react";
@@ -6,6 +7,7 @@ import {useLobbyChat} from "./LobbyChatProvider";
 import styles from "./LobbyChatPanel.module.css";
 
 export function LobbyChatPanel({showHeader=true,training=false,gameplay=false}){
+  const menu=useContextMenu();
   const chat=useLobbyChat(),page=chat.page,scroll=useRef<HTMLDivElement>(null),pinned=useRef(true),anchor=useRef<{id?:string;offset:number}|null>(null),visibleLatest=useRef(0);
   const [atEnd,setAtEnd]=useState(true);
   const messages=page?.messages;
@@ -62,12 +64,13 @@ export function LobbyChatPanel({showHeader=true,training=false,gameplay=false}){
     {showHeader&&<header className={styles.header}><h2>CHAT</h2>{chat.unread>0&&<small>{chat.unread} unread</small>}</header>}
     <div className={styles.history} ref={scroll} onScroll={onScroll} role="log" aria-live="polite" aria-label="Chat history">
       {page?.hasOlder&&<button type="button" className={styles.historyButton} disabled={chat.loadingOlder} onClick={()=>void older()}>{chat.loadingOlder?"Loading…":"Load earlier messages"}</button>}
-      {messages?.map((message,index)=><article data-message-id={message.id} key={message.id} className={message.kind==="system"?styles.system:styles.message}>
+      {messages?.map((message,index)=><article tabIndex={0} {...menu.bind(message.kind==="chat"?message.author:"System message",[{label:"Copy message",run:()=>{void navigator.clipboard.writeText(message.message).catch(()=>{});}},{label:"Copy message with timestamp",run:()=>{void navigator.clipboard.writeText(new Date(message.at).toLocaleString()+" · "+(message.kind==="chat"?message.author:"System")+": "+message.message).catch(()=>{});}},{label:"Jump to latest",run:jump,disabled:atEnd}])} data-message-id={message.id} key={message.id} className={message.kind==="system"?styles.system:styles.message}>
         <div>{message.kind==="chat"&&!(messages[index-1]?.kind==="chat"&&messages[index-1]?.playerId===message.playerId)&&<strong>{message.author}</strong>}<time dateTime={new Date(message.at).toISOString()}>{new Date(message.at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</time></div>
         <p>{message.message}</p>
       </article>)}
       {!messages?.length&&(page?<p className={styles.muted}>No messages yet.</p>:chat.error?null:<LoadingStatus className={styles.muted} label="Loading chat…"/>)}
     </div>
+    {menu.popup}
     {!atEnd&&chat.unread>0&&<button type="button" className={styles.historyButton} onClick={jump}>Jump to latest ({chat.unread} unread)</button>}
     {chat.error&&<div className={styles.error} role="alert">{chat.error} <button type="button" onClick={()=>void chat.refresh()}>Retry</button></div>}
     {<form className={styles.composer} onKeyDown={event=>{if(event.key!=="Escape")event.stopPropagation();}} onSubmit={event=>{event.preventDefault();void chat.send().then(ok=>{if(ok)jump();});}}>

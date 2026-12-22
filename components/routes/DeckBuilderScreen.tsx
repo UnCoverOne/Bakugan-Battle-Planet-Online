@@ -698,6 +698,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
                 selectedSets={galleryFilters.set} density={galleryDensity==="detailed"?"gallery":"compact"}
                 resolveCore={galleryCorePrinting}
                 onSelect={core => inspectCore(core.id)}
+                contextActions={core=>[{label:"Add BakuCore",run:()=>addCoreFromGallery(core),disabled:!canAddCore(core.id)},{label:"Remove BakuCore",run:()=>adjustCore(core.id,-1),disabled:!(coreCounts.get(core.id)??0)}]}
                 renderControls={core => <BuilderQuantity name={core.name} count={coreCounts.get(core.id) ?? 0}
                   canAdd={canAddCore(core.id)} canRemove={(coreCounts.get(core.id) ?? 0) > 0}
                   onAdd={() => addCoreFromGallery(core)} onRemove={() => adjustCore(core.id, -1)} />} />
@@ -705,6 +706,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
               <CardsGallery cards={galleryPagination.items.flatMap(item => item.kind === "core" ? [] : [item.card])}
                 density={galleryDensity==="detailed"?"gallery":"compact"} resolveCard={card => preferredCardPrinting(card, deck.printingPreferences)}
                 onSelect={card => inspectCard(card)}
+                contextActions={card=>[{label:"Add to deck",run:()=>onGalleryCardAdjust(card,1),disabled:!canAddGalleryCard(card)},{label:"Remove from deck",run:()=>onGalleryCardAdjust(card,-1),disabled:!(galleryCategory==="characters"?characterCounts.get(cardPrintingKey(card)):cardCounts.get(cardPrintingKey(card)))}]}
                 renderControls={card => <BuilderQuantity name={card.displayName}
                   count={galleryCategory === "characters" ? characterCounts.get(cardPrintingKey(card)) ?? 0 : cardCounts.get(cardPrintingKey(card)) ?? 0}
                   canAdd={canAddGalleryCard(card)}
@@ -816,6 +818,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
             <CardsGallery cards={mainDeckCards.map(entry => entry.card)} density={galleryDensity==="detailed"?"gallery":"compact"}
               resolveCard={card => preferredCardPrinting(card, deck.printingPreferences)}
               onSelect={card => inspectCard(card)}
+              contextActions={card=>[{label:"Add another copy",run:()=>adjustCard(card.catalogId,1),disabled:!cardControls.canAdd(card.catalogId)},{label:"Remove one copy",run:()=>adjustCard(card.catalogId,-1),disabled:!cardCounts.get(cardPrintingKey(card))}]}
               renderControls={card => <BuilderQuantity name={card.displayName}
                 count={cardCounts.get(cardPrintingKey(card)) ?? 0}
                 canAdd={cardControls.canAdd(card.catalogId)}

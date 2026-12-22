@@ -1,4 +1,5 @@
 "use client";
+import {useContextMenu,type ContextAction} from "../application/useContextMenu";
 import { MotionValue } from "../design-system/MotionValue";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -14,7 +15,18 @@ type Props = {
   collection: Collection; onChange: (id: string, field: CollectionField, delta: number) => void;
 };
 
+export function collectionQuantityActions(printings: Props["printings"],collection:Collection,onChange:Props["onChange"],fields:readonly CollectionField[]=COLLECTION_FIELDS):ContextAction[]{
+ if(printings.length!==1)return [];
+ const id=printings[0].id;
+ const entry=collectionEntry(collection,id);
+ return fields.flatMap(field=>[
+ {label:"Add "+field+" copy",run:()=>onChange(id,field,1),disabled:entry[field]>=999},
+ {label:"Remove "+field+" copy",run:()=>onChange(id,field,-1),disabled:entry[field]<=0}
+ ]);
+}
+
 export function CollectionCounters({ label, totals, printings, collection, onChange }: Props) {
+  const menu=useContextMenu();
   const id = useId();
   const [field, setField] = useState<CollectionField | null>(null);
   const [printing, setPrinting] = useState("");
@@ -77,11 +89,13 @@ export function CollectionCounters({ label, totals, printings, collection, onCha
     {COLLECTION_FIELDS.map(kind => <button key={kind} type="button" className={styles.counter}
       data-zero={totals[kind] === 0} aria-label={label + ": " + totals[kind] + " " + kind + " copies. Edit quantity"}
       title={quantityLabel(kind) + ": " + totals[kind]} aria-haspopup="dialog" aria-expanded={field === kind} aria-controls={field === kind ? id : undefined}
+      {...menu.bind(label+" · "+quantityLabel(kind),[...collectionQuantityActions(printings,collection,onChange,[kind]),{label:"Edit quantity / printing",run:()=>{const button=document.activeElement;if(button instanceof HTMLButtonElement)button.click();}}])}
       onClick={event => {
         if (field === kind) { close(true); return; }
         trigger.current = event.currentTarget; setPrinting(printings.length === 1 ? printings[0].id : "");
         clearDraft(); setPosition(null); setField(kind);
       }}><LucideIcon name={icons[kind]} size={14}/><MotionValue value={totals[kind]} /></button>)}
+    {menu.popup}
     {field && createPortal(<div ref={panel} id={id} role="dialog" aria-label={label + " " + quantityLabel(field) + " copies"}
       className={styles.editor} style={position ?? { top: 0, left: 0, visibility: "hidden" }}
       onBlur={event => {

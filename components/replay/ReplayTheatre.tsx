@@ -1,4 +1,5 @@
 "use client";
+import {useContextMenu} from "../application/useContextMenu";
 import { AI_IDENTITY, aiIdentityText, isTrainingBot } from "../../lib/ai-identity";
 import { AiOpponentAvatar } from "../profile/AiOpponentAvatar";
 import {LoadingStatus} from "../application/LoadingIndicator";
@@ -79,6 +80,7 @@ function downloadDebugText(text: string, replayId: string) {
 }
 
 export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; onBack: () => void }) {
+  const menu=useContextMenu();
   const { authUser } = useAppFields(["authUser"]);
   const administrator = accountIsAdministrator(authUser);
   const [bundle, setBundle] = useState<ReplayBundle | null>(null);
@@ -347,7 +349,7 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
           {frame&&<p className={styles.logContext}>Game {frame.state.gameNumber} · Turn {frame.state.turn} · {frame.state.stepLabel}</p>}
           {status==="loading"?<LoadingStatus className={styles.logContext} label="Loading recorded actions…"/>:status==="error"?<p className={styles.logContext}>{error}</p>:null}
           {logEntries.length>0&&<ol className={styles.events}>
-            {logEntries.map(entry=><li key={entry.index}><button ref={entry.index===position?activeLogItem:undefined} type="button" aria-current={entry.index===position?"step":undefined} disabled={!canSeek} onClick={()=>seek(entry.index)}>
+            {logEntries.map(entry=><li key={entry.index}><button ref={entry.index===position?activeLogItem:undefined} type="button" aria-current={entry.index===position?"step":undefined} disabled={!canSeek} {...menu.bind(entry.label,[{label:"Jump to this event",run:()=>seek(entry.index),disabled:!canSeek},{label:"Copy event text",run:()=>{void navigator.clipboard.writeText(entry.label).catch(()=>{});}}])} onClick={()=>seek(entry.index)}>
               <span>{entry.index+1}</span><span>{entry.label}</span>
             </button></li>)}
           </ol>}
@@ -366,11 +368,12 @@ export function ReplayTheatre({ record, onBack }: { record: MatchResultRecord; o
         <div className={styles.timeline} style={{"--replay-position":(frameCount>1?position/(frameCount-1)*100:0)+"%"} as CSSProperties}>
           <input aria-label="Replay position" type="range" min={0} max={Math.max(0,frameCount-1)} value={position} disabled={!canSeek||frameCount<2} onChange={event=>seek(Number(event.target.value))}/>
           <div className={styles.markers} aria-label="Major replay events">
-            {markers.map(marker=><button type="button" key={marker.index} style={{left:(frameCount>1?marker.index/(frameCount-1)*100:0)+"%"}} disabled={!canSeek} onClick={()=>seek(marker.index)} title={marker.label} aria-label={"Jump to "+marker.label}/>)}
+            {markers.map(marker=><button type="button" key={marker.index} style={{left:(frameCount>1?marker.index/(frameCount-1)*100:0)+"%"}} disabled={!canSeek} {...menu.bind(marker.label,[{label:"Jump to event",run:()=>seek(marker.index),disabled:!canSeek},{label:"Copy event label",run:()=>{void navigator.clipboard.writeText(marker.label).catch(()=>{});}}])} onClick={()=>seek(marker.index)} title={marker.label} aria-label={"Jump to "+marker.label}/>)}
           </div>
         </div>
         <div className={styles.controlRow}>
-          <div className={styles.transport}>
+          {menu.popup}
+          <div className={styles.transport} tabIndex={0} {...menu.bind("Replay playback",[{label:playing?"Pause":"Play",run:togglePlayback,disabled:!canSeek||frameCount<2},{label:"First frame",run:()=>seek(0),disabled:!canSeek||!position},{label:"Previous frame",run:()=>seek(position-1),disabled:!canSeek||!position},{label:"Next frame",run:()=>seek(position+1),disabled:!canSeek||position>=frameCount-1},{label:"Last frame",run:()=>seek(frameCount-1),disabled:!canSeek||position>=frameCount-1}])}>
             <button className={styles.iconButton} type="button" onClick={()=>seek(0)} disabled={!canSeek||!position} aria-label="First replay frame" title="First replay frame"><LucideIcon name="skip-back" size={18}/></button>
             <button className={styles.iconButton} type="button" onClick={()=>seek(position-1)} disabled={!canSeek||!position} aria-label="Previous replay frame" title="Previous replay frame"><LucideIcon name="step-back" size={20}/></button>
             <button className={styles.iconButton} type="button" onClick={togglePlayback} disabled={!canSeek||frameCount<2} aria-label={playing?"Pause replay":"Play replay"} title={playing?"Pause replay":"Play replay"}><LucideIcon name={playing?"pause":"play"} size={22}/></button>

@@ -1,4 +1,5 @@
 "use client";
+import { collectionQuantityActions } from "./CollectionCounters";
 import {SystemState} from "../application/SystemState";
 import {LoadingScreen} from "../application/LoadingScreen";
 
@@ -183,9 +184,9 @@ function CollectionContent() {
           </div>
           <div className={styles.sync} role="status" data-error={syncStatus === "error" || syncStatus === "offline"}>{syncLabel}</div>
         </div>
-        {total ? isCards ? <CardsGallery collection cards={cards.slice((page-1)*pageSize,page*pageSize)} density={density} selectedId={selectedCard?.catalogId} contextActions={card=>[{label:"Filter by card type",run:()=>setCardFilter("type",[card.type])},{label:"Filter by faction",run:()=>setCardFilter("faction",card.factions.length?[...card.factions]:[card.faction])}]} onSelect={selectCard}
+        {total ? isCards ? <CardsGallery collection cards={cards.slice((page-1)*pageSize,page*pageSize)} density={density} selectedId={selectedCard?.catalogId} contextActions={card=>[...collectionQuantityActions(cardPrintings?.get(card.catalogId)??[],collection,changeCollection),{label:"Filter by card type",run:()=>setCardFilter("type",[card.type])},{label:"Filter by faction",run:()=>setCardFilter("faction",card.factions.length?[...card.factions]:[card.faction])}]} onSelect={selectCard}
           renderControls={card => <CollectionCounters label={card.displayName} totals={cardTotals.get(card.catalogId)!} printings={cardPrintings?.get(card.catalogId) ?? []} collection={collection} onChange={changeCollection}/>}/>
-          : <CoresGallery collection cores={cores.slice((page-1)*pageSize,page*pageSize)} density={density} selectedSets={coreState.set} selectedId={selectedCore?.id} contextActions={core=>[{label:"Filter by BakuCore type",run:()=>filter({coreType:[core.type]})}]} onSelect={selectCore}
+          : <CoresGallery collection cores={cores.slice((page-1)*pageSize,page*pageSize)} density={density} selectedSets={coreState.set} selectedId={selectedCore?.id} contextActions={core=>[...collectionQuantityActions(corePrintings.get(core.id)??[],collection,changeCollection),{label:"Filter by BakuCore type",run:()=>filter({coreType:[core.type]})}]} onSelect={selectCore}
           renderControls={core => <CollectionCounters label={core.name} totals={coreTotals.get(core.id)!} printings={corePrintings.get(core.id) ?? []} collection={collection} onChange={changeCollection}/>}/>
           : <SystemState variant="section" tone="empty" icon={isCards?"library-big":"hexagon"} title={"No "+noun+" match"} description="Adjust your search or collection filters to find more items." actions={<button className="bb-button bb-button--quiet" onClick={() => {localSearch.current=false;setQuery("");navigate({...Object.fromEntries([...(isCards ? cardFilterKeys : coreFilterKeys),...collectionKeys].map(key=>[key,null])),q:null,[pageKey]:null});}}>Clear search &amp; filters</button>}/>}
         {pages > 1 && <div className={layout.galleryFooter}><CompendiumPagination placement="bottom" page={page} totalPages={pages} totalResults={total} pageSize={pageSize} noun={noun} onPageChange={changePage}/></div>}
