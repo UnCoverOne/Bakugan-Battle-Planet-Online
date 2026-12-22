@@ -7,6 +7,7 @@ import {useSettingsMenu} from "../application/SettingsMenuProvider";
 import {useAppFields} from "../application/AppProvider";
 import {trainingAiOpponent} from "../../lib/admin-ai-visibility";
 import {useAdministratorAiVisibility,notifyAdministratorAiVisibilityChanged} from "../application/useAdministratorAiVisibility";
+import {useShortcutPreferences,setShortcutPreferences,shortcutReference} from "./useGameplayShortcuts";
 import styles from "./GameMenuHud.module.css";
 import hudStyles from "./PersistentGameplayHud.module.css";
 
@@ -14,6 +15,8 @@ type AsyncAction=()=>void|Promise<void>;
 export function GameMenuHud({completed=false,administrator=false,undoAvailable,onUndo,onConcede,onReturnToLobby,onDownloadLog}:{
   completed?:boolean;administrator?:boolean;undoAvailable:boolean;onUndo:AsyncAction;onConcede:AsyncAction;onReturnToLobby?:AsyncAction;onDownloadLog?:AsyncAction;
 }){
+  const preferences=useShortcutPreferences();
+  const [reference,setReference]=useState(false);
   const confirmAction=useConfirmation();
   const {match,playerId,authUser}=useAppFields(["match","playerId","authUser"]);
   const reveal=useAdministratorAiVisibility(match,playerId);
@@ -58,10 +61,11 @@ export function GameMenuHud({completed=false,administrator=false,undoAvailable,o
   };
   return <>
     <div className={hudStyles.utilityGroup} data-hud-region="upper" aria-label="Match utilities">
-      <button type="button" className={hudStyles.utilityButton} title="Undo" aria-label="Undo latest card" disabled={completed||busy||!undoAvailable} onClick={()=>void action(onUndo)}><LucideIcon name="undo-2" size={22}/></button>
-      <button ref={trigger} type="button" className={hudStyles.utilityButton} title="Menu" aria-label="Open match menu" aria-expanded={open} aria-haspopup="dialog" aria-controls="game-menu-drawer" onClick={()=>{setError("");setOpen(true);}}>
+      <button type="button" className={hudStyles.utilityButton} data-game-shortcut="z" title={preferences.enabled&&preferences.hints?"Undo (Z)":"Undo"} aria-label="Undo latest card" disabled={completed||busy||!undoAvailable} onClick={()=>void action(onUndo)}><LucideIcon name="undo-2" size={22}/></button>
+      <button ref={trigger} type="button" className={hudStyles.utilityButton} data-game-menu-trigger title="Menu" aria-label="Open match menu" aria-expanded={open} aria-haspopup="dialog" aria-controls="game-menu-drawer" onClick={()=>{setError("");setOpen(true);}}>
         <LucideIcon name="menu" size={22}/>
       </button>
+      <button type="button" className={hudStyles.utilityButton} title="Keyboard shortcuts" aria-label="Keyboard shortcuts" data-game-shortcut="?" onClick={()=>{setReference(true);setOpen(true);}}>?</button>
       {!open&&error&&<p role="alert" className={hudStyles.utilityError}>{error}</p>}
     </div>
     {open&&<dialog id="game-menu-drawer" data-match-menu="true" ref={drawer} className={styles.drawer} aria-labelledby="match-menu-title"
@@ -83,6 +87,12 @@ export function GameMenuHud({completed=false,administrator=false,undoAvailable,o
         </div>}
       </div>
       {error&&<p role="alert" className={styles.error}>{error}</p>}
+      <div className={styles.group} role="group" aria-label="Keyboard shortcuts">
+        <label><input type="checkbox" checked={preferences.enabled} onChange={event=>setShortcutPreferences({...preferences,enabled:event.target.checked})}/> Enable gameplay shortcuts</label>
+        <label><input type="checkbox" checked={preferences.hints} onChange={event=>setShortcutPreferences({...preferences,hints:event.target.checked})}/> Show shortcut hints</label>
+        <button type="button" className={styles.row} aria-expanded={reference} onClick={()=>setReference(!reference)}>Keyboard shortcuts</button>
+        {reference&&<dl>{shortcutReference.map(([key,label])=><div key={key}><dt><kbd>{key}</kbd></dt><dd>{label}</dd></div>)}</dl>}
+      </div>
       <footer className={styles.settings}>
         <button type="button" className={styles.row} disabled={busy} onClick={()=>{setOpen(false);openSettings(trigger.current);}}><LucideIcon name="settings"/>Settings</button>
       </footer>
