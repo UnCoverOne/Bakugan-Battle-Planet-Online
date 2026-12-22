@@ -345,7 +345,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   const isDraft=Boolean(opening?.recipe.drafts);
   const executeBoard=async(actor:TestActor,command:GameCommand)=>{if(!locked&&!aiOwns(actor))await operate({type:"command",actor,command});};
   const openEditor=(target?:typeof editorContext)=>{pauseAi();setPlaying(false);setContext(null);setEditorContext(target??null);setPanel("editor");};
-  return <section className={styles.workspace} data-setup-open={setup||undefined} data-execution-open={Boolean(panel)||undefined} data-diagnostics-open={panel==="diagnostics"||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
+  return <section className={styles.workspace} data-setup-open={setup||undefined} data-execution-open={(Boolean(panel)&&panel!=="editor")||undefined} data-diagnostics-open={panel==="diagnostics"||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
     <header className={styles.header}>
       <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing" onClick={async e=>{pauseAi();if(!dirty)return;e.preventDefault();if(await confirmAction({title:"Leave setup?",consequence:"Unapplied setup changes will be lost.",confirmLabel:"Leave"}))window.location.assign(back);}}><LucideIcon name="arrow-left"/></Link>
       <h1>{testRecipeTitle(opening?.recipe)}</h1>
