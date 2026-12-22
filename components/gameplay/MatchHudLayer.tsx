@@ -9,6 +9,7 @@ import { useHudProfiles } from "./useHudProfiles";
 import { useAppFields } from "../application/AppProvider";
 import { PhaseTransitionStepIcon } from "./PhaseTransitionStepIcon";
 import { useEffect, useState } from "react";
+import {useGameplayShortcuts,useShortcutPreferences} from "./useGameplayShortcuts";
 import { fusionActivationRequirements, type CardChoices, type MatchState, type PlayerState } from "../../lib/game";
 import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import { drawStepIsPending } from "../../lib/turnStart";
@@ -69,6 +70,7 @@ function ActionButton({
   busy,
   disabled = false,
   onClick,
+  shortcut,
 }: {
   action: string;
   label: string;
@@ -76,17 +78,21 @@ function ActionButton({
   busy: boolean;
   disabled?: boolean;
   onClick: () => void;
+  shortcut?:string;
 }) {
+  const {enabled,hints}=useShortcutPreferences();
   return (
     <button
       type="button"
       className={styles.actionButton}
       data-action={action}
+      data-game-shortcut={shortcut}
+      aria-keyshortcuts={enabled&&shortcut?(shortcut===" "?"Space":shortcut==="escape"?"Escape":shortcut==="enter"?"Enter":shortcut.toUpperCase()):undefined}
       data-active={active ? "true" : "false"}
       disabled={busy || disabled}
       onClick={onClick}
     >
-      <span key={action} data-action-label>{label}</span>
+      <span key={action} data-action-label>{label}</span>{enabled&&hints&&shortcut&&<kbd style={{fontSize:"0.7em",opacity:0.65,marginInlineStart:6}}>{shortcut===" "?"Space":shortcut==="escape"?"Esc":shortcut==="enter"?"Enter":shortcut.toUpperCase()}</kbd>}
     </button>
   );
 }
@@ -164,6 +170,7 @@ export function MatchHudLayer({
   const {rollPresentationPending}=useBakuCorePresentation();
   const { player, opponent } = resolveHudPlayers(match, playerId);
   const drawPending = drawStepIsPending(match);
+  useGameplayShortcuts(Boolean(match&&playerId&&player?.id===playerId&&match.phase!=="result"&&!interactionLocked&&!submissionPending&&!busy&&!rollPresentationPending));
 
   useEffect(() => {
     setError("");
@@ -214,6 +221,19 @@ export function MatchHudLayer({
   const actionSlots = setupLocked ? [corePlacement?.selectedId&&!corePlacement.busy?"cancel-placement" as const:null,null] : rollPresentationPending ? [null,null] : match.phase==="result" ? [null,"exit" as const] : activeBoardChoice
     ? [activeBoardChoice.secondary ? "secondary-choice" as const : activeBoardChoice.canCancel ? "cancel-choice" as const : null, "confirm-choice" as const]
     : optionalHandEnergize ? ["skip-energize" as const, "discard" as const] : discardRequirement ? ["clear-discard" as const,"discard" as const] : match.pendingChoice||match.triggerOrders.some(r=>!r.orderedIds)?[null,null]:compactMatchHudSlots(actions);
+  const shortcutFor=(action:string)=>{
+    if(interactionLocked||submissionPending||busy||rollPresentationPending)return undefined;
+    switch(action){
+      case "draw-card":case "flip-damage":case "flip-tie-break":return "d";
+      case "play-card":return "q";case "energize-card":return "e";
+      case "pass-turn":return match.pendingEffectPlay?"s":" ";
+      case "skip-energize":case "skip-flip":return "s";
+      case "select":case "discard":return "enter";
+      case "confirm-choice":return activeBoardChoice?.presentation!=="binary"?"enter":undefined;
+      case "cancel-placement":case "clear-discard":case "cancel-choice":return "escape";
+      default:return undefined;
+    }
+  };
   const displayedError = match.phase==="result"?"":setupLocked?(corePlacement?.error??""):activeBoardChoice?.error || error || externalActionError;
   const fusionRequirements = fusionActivationRequirements(match, player.id, selectedCharacterId)
     .filter((requirement) => requirement.legal);
@@ -390,12 +410,12 @@ export function MatchHudLayer({
     <section className={styles.actionHud} data-hud-region="action" aria-label="Available player actions">
       <div className={styles.actionGrid}>
         {actionSlots.map((action,slotIndex)=><div className={styles.actionSlot} data-slot={slotIndex===0?"secondary":"primary"} key={slotIndex}>
-          {action==="cancel-placement"?<ActionButton action={action} label="Cancel" busy={Boolean(corePlacement?.busy)} onClick={()=>corePlacement?.cancel()}/>:
-          action==="clear-discard"?<ActionButton action={action} label="Clear Selection" busy={busy||interactionLocked} disabled={!selectedDiscardCardIds.length} onClick={()=>onSelectedDiscardCardsChange([])}/>:
-          action==="secondary-choice"?<ActionButton action={action} label={activeBoardChoice?.secondaryLabel??"Skip"} busy={interactionLocked||(activeBoardChoice?.busy??false)} disabled={activeBoardChoice?.secondaryDisabled} onClick={()=>activeBoardChoice?.secondary?.()}/>:
-          action==="cancel-choice"?<ActionButton action={action} label="Cancel Card" busy={interactionLocked||(activeBoardChoice?.busy??false)} onClick={()=>activeBoardChoice?.cancel()}/>:
-          action==="confirm-choice"?<ActionButton action={action} label={activeBoardChoice?.busy?"Locking…":activeBoardChoice?.confirmLabel??"Confirm targets"} active={Boolean(activeBoardChoice?.canConfirm)} busy={interactionLocked||(activeBoardChoice?.busy??false)} disabled={!activeBoardChoice?.canConfirm} onClick={()=>activeBoardChoice?.confirm()}/>:
-          action?<ActionButton action={action} label={actionConfig[action].label} active={actionConfig[action].active} busy={busy||interactionLocked} disabled={(action==="exit"&&!resultReady)||(["play-card","energize-card","discard","select","fuse"].includes(action)&&!actionConfig[action].active)} onClick={actionConfig[action].onClick}/>:null}
+          {action==="cancel-placement"?<ActionButton shortcut={shortcutFor(action)} action={action} label="Cancel" busy={Boolean(corePlacement?.busy)} onClick={()=>corePlacement?.cancel()}/>:
+          action==="clear-discard"?<ActionButton shortcut={shortcutFor(action)} action={action} label="Clear Selection" busy={busy||interactionLocked} disabled={!selectedDiscardCardIds.length} onClick={()=>onSelectedDiscardCardsChange([])}/>:
+          action==="secondary-choice"?<ActionButton shortcut={shortcutFor(action)} action={action} label={activeBoardChoice?.secondaryLabel??"Skip"} busy={interactionLocked||(activeBoardChoice?.busy??false)} disabled={activeBoardChoice?.secondaryDisabled} onClick={()=>activeBoardChoice?.secondary?.()}/>:
+          action==="cancel-choice"?<ActionButton shortcut={shortcutFor(action)} action={action} label="Cancel Card" busy={interactionLocked||(activeBoardChoice?.busy??false)} onClick={()=>activeBoardChoice?.cancel()}/>:
+          action==="confirm-choice"?<ActionButton shortcut={shortcutFor(action)} action={action} label={activeBoardChoice?.busy?"Locking…":activeBoardChoice?.confirmLabel??"Confirm targets"} active={Boolean(activeBoardChoice?.canConfirm)} busy={interactionLocked||(activeBoardChoice?.busy??false)} disabled={!activeBoardChoice?.canConfirm} onClick={()=>activeBoardChoice?.confirm()}/>:
+          action?<ActionButton shortcut={shortcutFor(action)} action={action} label={actionConfig[action].label} active={actionConfig[action].active} busy={busy||interactionLocked} disabled={(action==="exit"&&!resultReady)||(["play-card","energize-card","discard","select","fuse"].includes(action)&&!actionConfig[action].active)} onClick={actionConfig[action].onClick}/>:null}
         </div>)}
       </div>
     </section>
