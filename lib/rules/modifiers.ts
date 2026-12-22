@@ -1,3 +1,4 @@
+import { cardTypeMatches } from "../card-types";
 import { traceEngine } from "../engine/execution-trace";
 import type { Bakugan, GameCard, MatchState, PlayerState } from "../game";
 import { ruleDefinitionForCard } from "./catalogue";
@@ -148,7 +149,7 @@ export function ruleConditionActive(
     case "played-card-cost": return Math.max(0, ...(player.playedCardCostsThisTurn ?? [])) >= conditionValue(condition.amount);
     case "card-type-played": {
       const tracked = condition.owner === "controller" ? player : opponent;
-      return Boolean(tracked?.playedCardTypesThisTurn?.includes(condition.cardType));
+      return Boolean(tracked?.playedCardTypesThisTurn?.some(type => cardTypeMatches(type, condition.cardType)));
     }
     case "card-count": return player.heroes.filter((hero) => hero.catalogId === condition.catalogId).length >= conditionValue(condition.amount);
     case "core-count": {

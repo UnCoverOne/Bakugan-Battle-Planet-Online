@@ -1,3 +1,4 @@
+import { cardTypeMatches } from "../card-types";
 import { traceEngine } from "../engine/execution-trace";
 import type { CardChoices, CardType, GameCard, MatchState, PlayerState } from "../game";
 import { consumeTriggerCreation } from "../engine/limits";
@@ -183,10 +184,10 @@ function triggerMatches(
   if (trigger.source === "self" && source.id !== event.card?.id) return false;
   if (trigger.energizeSourceZone && trigger.energizeSourceZone !== event.energizeSourceZone) return false;
   if (trigger.causedByCard && (!event.causeCard || event.causeCard.id === source.id)) return false;
-  if (trigger.cardType && trigger.cardType !== event.cardType) return false;
+  if (trigger.cardType && !cardTypeMatches(event.cardType, trigger.cardType)) return false;
   if (trigger.cardMechanic && !event.card?.mechanics.some((mechanic) => mechanic.toLowerCase() === trigger.cardMechanic!.toLowerCase())) return false;
   if (trigger.limit?.kind === "first-each-turn" && trigger.cardType) {
-    const occurrences = (owner.playedCardTypesThisTurn ?? []).filter((cardType) => cardType === trigger.cardType).length;
+    const occurrences = (owner.playedCardTypesThisTurn ?? []).filter((cardType) => cardTypeMatches(cardType, trigger.cardType)).length;
     if (occurrences !== 1) return false;
   }
   if (trigger.factions?.length) {
