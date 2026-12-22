@@ -13,7 +13,7 @@ import {MatchResultSocial} from "../social/MatchResultSocial";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {OriginalImage} from "../media/OriginalImage";
 import {FACTION_SYMBOLS} from "../../lib/card-filters";
-import {rankForBp} from "../../lib/ranked";
+import {rankForBp,rankProgress} from "../../lib/ranked";
 import styles from "./ManagedSeriesResult.module.css";
 import {LoadingScreen} from "../application/LoadingScreen";
 import {SystemState} from "../application/SystemState";
@@ -24,25 +24,38 @@ const outcomeLabels:Record<string,string>={victory:"Victory",defeat:"Defeat",dra
 
 function Progression({progression:p,seriesId,fresh}:{progression:NonNullable<SeriesResult["progression"]>;seriesId:string;fresh:boolean}){
   const reduced=useReducedMotion();
-  const [reveal,setReveal]=useState(false),start=useRef<number|null>(null);
+  const [shown,setShown]=useState(p.after),[reveal,setReveal]=useState(false);
+  const start=useRef<number|null>(null);
   useEffect(()=>{
-    if(!fresh||reduced||window.matchMedia("(prefers-reduced-motion: reduce)").matches||p.previousRank===p.rank){setReveal(false);return;}
-    const key="bb-series-promotion:"+seriesId;
-    if(start.current===null){try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"1");}catch{return;}start.current=Date.now();}
-    const remaining=2600-(Date.now()-start.current);
-    if(remaining<=0){setReveal(false);return;}
-    setReveal(true);
-    const timer=setTimeout(()=>setReveal(false),remaining);
-    return ()=>clearTimeout(timer);
-  },[seriesId,fresh,reduced,p.previousRank,p.rank]);
-  const floor=p.nextRankAt===null?1600:p.nextRankAt-p.interval;
+    if(!fresh||reduced||window.matchMedia("(prefers-reduced-motion: reduce)").matches||!p.delta){setShown(p.after);setReveal(false);return;}
+    const key="bb-series-progression:"+seriesId;
+    if(start.current===null){
+      try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"1");}catch{/* Animation remains available without storage. */}
+      start.current=performance.now();
+    }
+    const began=start.current;
+    let frame=0;
+    const tick=(now:number)=>{
+      const elapsed=now-began;
+      const t=Math.max(0,Math.min(1,(elapsed-350)/1400));
+      const eased=t*t*(3-2*t);
+      setShown(Math.round(p.before+p.delta*eased));
+      const promotion=p.previousRank!==p.rank;
+      setReveal(promotion&&elapsed>=1750&&elapsed<3450);
+      if(elapsed<(promotion?3450:1750))frame=requestAnimationFrame(tick);
+    };
+    tick(performance.now());
+    return ()=>cancelAnimationFrame(frame);
+  },[seriesId,fresh,reduced,p.before,p.after,p.delta,p.previousRank,p.rank]);
+  const {rank,nextRankAt:next}=rankProgress(shown);
+  const floor=(next??1800)-p.interval;
   const percent=(value:number)=>Math.max(0,Math.min(100,(value-floor)/p.interval*100));
   const delta=p.delta>0?"+"+p.delta:p.delta<0?"−"+Math.abs(p.delta):"0";
   return <section className={styles.progression} aria-label="Ranked progression">
     <div className={styles.progressBody} data-reveal={reveal||undefined}>
       {reveal?<div className={styles.promotion}><span>{p.delta>0?"Rank promotion":"Rank demotion"}</span><strong data-rank={p.rank}>{p.rank}</strong><small>{p.previousRank} → {p.rank}</small></div>:
-        <><div className={styles.progressHeading}><div><strong data-rank={p.rank}>{p.rank}</strong><span>{p.after.toLocaleString("en-GB")} BP</span>{p.previousRank!==p.rank&&<small>{p.previousRank} → {p.rank}</small>}</div><b data-change={p.delta>0?"up":p.delta<0?"down":"none"}>{delta} BP</b></div>
-        {p.nextRankAt!==null&&<><div className={styles.track} role="progressbar" aria-label="Progress towards next rank" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(p.after)}><div style={{width:percent(p.after)+"%"}}/><span data-change={p.delta<0?"down":"up"} style={{left:percent(Math.min(p.before,p.after))+"%",width:Math.abs(percent(p.after)-percent(p.before))+"%"}}/></div><div className={styles.thresholds}><span>{floor.toLocaleString("en-GB")}</span><span>{p.nextRankAt.toLocaleString("en-GB")} · {rankForBp(p.nextRankAt)}</span></div></>}</>}
+        <><div className={styles.progressHeading}><div><strong data-rank={rank}>{rank}</strong><span>{shown.toLocaleString("en-GB")} BP</span>{shown===p.after&&p.previousRank!==p.rank&&<small>{p.previousRank} → {p.rank}</small>}</div><b data-change={p.delta>0?"up":p.delta<0?"down":"none"}>{delta} BP</b></div>
+        {next!==null&&<><div className={styles.track} role="progressbar" aria-label="Progress towards next rank" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(shown)}><div style={{width:percent(shown)+"%"}}/><span data-change={p.delta<0?"down":"up"} style={{left:percent(Math.min(p.before,shown))+"%",width:Math.abs(percent(shown)-percent(p.before))+"%"}}/></div><div className={styles.thresholds}><span>{floor.toLocaleString("en-GB")}</span><span>{next.toLocaleString("en-GB")} · {rankForBp(next)}</span></div></>}</>}
     </div>
   </section>;
 }
