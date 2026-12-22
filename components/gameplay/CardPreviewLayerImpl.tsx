@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useAppFields } from "../application/AppProvider";
 import type { MatchState } from "../../lib/game";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { GameplayPreviewArtwork } from "./GameplayPreviewArtwork";
@@ -40,6 +41,10 @@ export function previewElementFromFocusTarget(target: EventTarget | null): Previ
 }
 
 export function CardPreviewLayer({ match,playerId }: { match?: MatchState | null;playerId?:string }) {
+  const {settings}=useAppFields(["settings"]);
+  const delayEnabled=useRef(false);delayEnabled.current=Boolean(settings.cardPreviewDelay);
+  const hoverTarget=useRef(false);
+  const delayTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const [renderState, setRenderState] = useState<PreviewRenderState>({
     status: "idle",
     descriptor: null,
@@ -58,6 +63,7 @@ export function CardPreviewLayer({ match,playerId }: { match?: MatchState | null
   matchRef.current = match ?? null;
 
   const cancelPendingFrame = useCallback(() => {
+    if(delayTimer.current!==null){clearTimeout(delayTimer.current);delayTimer.current=null;}
     if (pendingFrame.current == null) return;
     window.cancelAnimationFrame(pendingFrame.current);
     pendingFrame.current = null;
@@ -90,6 +96,7 @@ export function CardPreviewLayer({ match,playerId }: { match?: MatchState | null
     ownership.current = nextOwnership;
     setRenderState({ status: "pending", descriptor });
 
+    const start=()=>{delayTimer.current=null;
     pendingFrame.current = window.requestAnimationFrame(() => {
       pendingFrame.current = null;
       void decodePreviewArtwork(descriptor.src).then((loaded) => {
@@ -103,7 +110,9 @@ export function CardPreviewLayer({ match,playerId }: { match?: MatchState | null
           descriptor,
         });
       });
-    });
+    });};
+    if(delayEnabled.current&&hoverTarget.current&&pointerElement.current&&descriptor.previewKind==="card")delayTimer.current=setTimeout(start,500);
+    else start();
   }, [cancelPendingFrame, clearPreview]);
 
   const reconcileTargets = useCallback(() => {
@@ -151,6 +160,7 @@ export function CardPreviewLayer({ match,playerId }: { match?: MatchState | null
     const onPointerDown = (event: PointerEvent) => {
       if (document.documentElement.dataset.cardDragActive==="true"||event.pointerType !== "touch"||inPreview(event.target)) return;
       cancelTouchInspect();
+      hoverTarget.current=false;
       const candidate=event.target instanceof Element?event.target.closest("[data-target-candidate]"):null;
       if(candidate){const element=previewElementFromTarget(event.target);setPointerTarget(null);touchOrigin={x:event.clientX,y:event.clientY};if(element)touchInspectTimer=window.setTimeout(()=>{touchInspectTimer=null;setPointerTarget(element);},450);return;}
       // Touch devices have no persistent hover target. Keep the tapped card as
@@ -160,6 +170,7 @@ export function CardPreviewLayer({ match,playerId }: { match?: MatchState | null
     const onPointerOver = (event: PointerEvent) => {
       if (document.documentElement.dataset.cardDragActive==="true"||event.pointerType === "touch") return;
       if(inPreview(event.target)){cancelLinger();return;}
+      hoverTarget.current=true;
       const next=previewElementFromTarget(event.target);
       if(next)setPointerTarget(next);
       else if(!linger.current)setPointerTarget(null);
@@ -171,6 +182,7 @@ export function CardPreviewLayer({ match,playerId }: { match?: MatchState | null
       if(!inPreview(event.target)&&(!current||pointerElement.current!==current))return;
       const next=previewElementFromTarget(event.relatedTarget);
       if(next&&next!==current)setPointerTarget(next);
+      else if(!next&&delayTimer.current!==null){setPointerTarget(null);}
       else if(!next){cancelLinger();linger.current=setTimeout(()=>{linger.current=null;setPointerTarget(null);},180);}
     };
     const onFocusIn = (event: FocusEvent) => {
