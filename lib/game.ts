@@ -4115,6 +4115,11 @@ function stageResolutionInstructionChoice(
     // compound workflow; only stage the source controller's target choices.
     && instruction.choices.every((choice) => choice.chooser === "controller")
     && !instruction.choices.some((choice) => choice.id === "mode" || choice.id === "syncCardId")
+    // Hand Energize needs the current hand and its confirmation together.
+    // Payment-gated clauses also retain their target fields so legality is
+    // checked before payment and the accepted answer can resolve atomically.
+    && !instruction.actions.some((action) => action.kind === "pay-energy"
+      || (action.kind === "energize" && action.source === "hand"))
     // Inspection windows must be shown before the optional play decision.
     // Keep the viewer, selection and confirmation in one resolution schema.
     && !instruction.choices.some((choice) => choice.id === "orderedCardIds" && choice.deckScope?.kind === "top");
