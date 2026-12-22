@@ -74,7 +74,10 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     if(known.userId!==userId){knownInvitations.current={userId,initialized:false,ids:new Set()};}
     if(!invitationsLoaded||invitationError||!userId)return;
     const next=knownInvitations.current;
-    if(next.initialized&&invitations.some(item=>item.availability==="open"&&!next.ids.has(item.id)))notify("New lobby invitation received.");
+    if(next.initialized){
+      const messages=invitations.filter(item=>item.availability==="open"&&!next.ids.has(item.id)).map(item=>`${item.inviter.displayName} has invited you to a lobby.`);
+      if(messages.length)notify(messages.join(" "));
+    }
     next.ids=new Set(invitations.map(item=>item.id));
     next.initialized=true;
   },[userId,invitations,invitationsLoaded,invitationError,notify]);
@@ -96,6 +99,10 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const [socialError,setSocialError]=useState("");
   const [tab,setTab]=useState<SocialTab>("Brawlers");
   const [peer,setPeer]=useState<SocialAccountSummary|null>(null);
+  const knownRequests=useRef<Set<string>|null>(null);
+  const knownMessages=useRef<Map<string,number>|null>(null);
+  const visiblePeer=useRef<string|null>(null);
+  visiblePeer.current=open&&tab==="Messages"?peer?.userId??null:null;
   const pathname=usePathname();
   useEffect(()=>{setOpen(false);},[pathname]);
   const inboxGeneration=useRef(0);
@@ -112,7 +119,20 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         inboxQueued.current=false;
         try {
           const result=await messageRequest<{inbox:MessageInbox}>();
-          if(generation===inboxGeneration.current){setInbox(result.inbox);setInboxRevision(n=>n+1);setMessageError("");}
+          if(generation===inboxGeneration.current&&activeUser.current===userId){
+            const previous=knownMessages.current;
+            const messages:string[]=[];
+            const accounts=[...(result.inbox.accounts??[]),...snapshotRef.current.friends,...snapshotRef.current.onlineBrawlers,...snapshotRef.current.offlineBrawlers,...snapshotRef.current.incomingRequests,...snapshotRef.current.outgoingRequests];
+            for(const item of result.inbox.conversations){
+              if(previous&&item.unread>0&&item.latest.senderId===item.peerId&&item.latest.id>(previous.get(item.peerId)??0)&&!(visiblePeer.current===item.peerId&&document.visibilityState==="visible")){
+                const name=accounts.find(account=>account.userId===item.peerId)?.displayName;
+                messages.push(name?`New message from ${name}.`:"New message received.");
+              }
+            }
+            knownMessages.current=new Map(result.inbox.conversations.map(item=>[item.peerId,item.latest.id]));
+            if(messages.length)notify(messages.join(" "));
+            setInbox(result.inbox);setInboxRevision(n=>n+1);setMessageError("");
+          }
         } catch(error) {
           if(generation===inboxGeneration.current)setMessageError(error instanceof Error?error.message:"Messages unavailable.");
         }
@@ -121,7 +141,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     const pending=run().finally(()=>{if(inboxPending.current===pending)inboxPending.current=null;});
     inboxPending.current=pending;
     return pending;
-  },[userId]);
+  },[userId,notify]);
   useEffect(()=>()=>{inboxGeneration.current++;inboxPending.current=null;inboxQueued.current=false;},[]);
   const directory=useRef(new Map<string,SocialAccountSummary>());
   const directoryRevision=useRef<number|null>(null);
@@ -148,6 +168,13 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       if (current === requestId.current) {
         const decoded=unpackSocialSnapshot(result.compact,directory.current);
         directory.current=decoded.accounts;directoryRevision.current=result.compact.revision;
+        const previous=knownRequests.current;
+        const incoming=decoded.snapshot.incomingRequests;
+        knownRequests.current=new Set(incoming.map(account=>account.userId));
+        if(previous){
+          const messages=incoming.filter(account=>!previous.has(account.userId)).map(account=>`${account.displayName} has sent you a friend request.`);
+          if(messages.length)notify(messages.join(" "));
+        }
         setSnapshot(decoded.snapshot);setSocialError("");
       }
     } catch (error) {
@@ -161,11 +188,12 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         if(refreshTimer.current===null)refreshTimer.current=setTimeout(()=>{refreshTimer.current=null;void refreshLatest.current();},100);
       }
     }
-  }, [userId]);
+  }, [userId,notify]);
   useEffect(() => {
     if(refreshTimer.current!==null){clearTimeout(refreshTimer.current);refreshTimer.current=null;}
     refreshLatest.current = refresh;
     directory.current=new Map();directoryRevision.current=null;
+    knownRequests.current=null;knownMessages.current=null;
     requestId.current += 1;
     setSnapshot(EMPTY_SNAPSHOT);
     setLoading(false);
