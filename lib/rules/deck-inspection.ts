@@ -310,6 +310,29 @@ function compoundInspection(group:readonly InstructionEntry[],window:DeckWindow)
 function mergedInstruction(group: readonly InstructionEntry[], window: DeckWindow): RuleInstruction {
   const compound=compoundInspection(group,window);if(compound)return compound;
   const sourceText = group.map((entry) => normalizeText(entry.instruction.sourceText)).join(" ");
+  // A typed optional play from an inspected window is one decision, not a
+  // separate printed conditional evaluated before the player selects a card.
+  const optionalTypedPlay = sourceText.match(
+    /\bif one of (?:them|those cards) is (?:a|an) (Hero|Action|Evo) card,\s*you may play it for free\b/i,
+  );
+  if (optionalTypedPlay && window.mode === "look") {
+    const cardType = optionalTypedPlay[1] as GameCard["type"];
+    const selection: ChoiceSpec = { ...selectionChoice(window, cardType), playForFree: true };
+    const confirmation: ChoiceSpec = {
+      id: "confirmed", timing: "resolve", selector: "mode",
+      label: "Play the selected card for free?", chooser: "controller",
+      visibility: "public", minimum: 1, maximum: 1, optional: false,
+      options: [{ id: "yes", label: "Play" }, { id: "no", label: "Skip" }],
+    };
+    const effects: RuleAction[] = [
+      ...group[0].instruction.effects.filter((action) => action.kind === "trigger"),
+      { kind: "play", source: "revealed-deck", sourceOwner: window.owner,
+        cardType, free: true, requiresDeckSelection: true },
+    ];
+    return { ...group[0].instruction, sourceText,
+      choices: [topDeckChoice(window, false), selection, confirmation],
+      effects, actions: effects };
+  }
   const allowReorder = /\bput\s+(?:them|those cards)\s+(?:back\s+)?on top of (?:your|the) deck\s+in any order\b/i.test(sourceText);
   const selectionToHand = /\bput\s+(?:(?:one|a card)\s+of\s+(?:them|those cards)|the chosen card)\s+into your hand\b/i.test(sourceText);
   const allowSelection = selectionToHand
