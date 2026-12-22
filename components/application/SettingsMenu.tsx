@@ -51,6 +51,7 @@ function Preferences({category,settings,patch}:{category:PreferenceCategory;sett
     </label>
   </>;
   if(category==="Display")return <>
+    <Toggle label="Card Preview Delay" description="Wait half a second before showing a hovered card preview." checked={Boolean(settings.cardPreviewDelay)} onChange={cardPreviewDelay=>patch({cardPreviewDelay})}/>
     <Range label="Preview Scale" description="Adjust supported card and BakuCore previews." value={settings.cardScale} min={80} max={140} onChange={cardScale=>patch({cardScale})}/>
     <Range label="Text Scale" description="Adjust supported interface text." value={settings.textScale??100} min={80} max={140} onChange={textScale=>patch({textScale})}/>
     <Toggle label="Reduced Motion" description="Reduce non-essential interface animations and transitions." checked={settings.reducedMotion} onChange={reducedMotion=>patch({reducedMotion})}/>
