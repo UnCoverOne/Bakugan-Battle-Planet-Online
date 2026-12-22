@@ -46,6 +46,7 @@ export type AppSettings = {
   musicEnabled?: boolean;
   musicVolume?: number;
   masterVolume?: number;
+  cardPreviewDelay?: boolean;
   automaticDraw?: boolean;
   automaticPass?: boolean;
   logDetail?: string;

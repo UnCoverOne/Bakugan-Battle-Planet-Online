@@ -13,6 +13,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   musicEnabled: true,
   musicVolume: 55,
   masterVolume: 100,
+  cardPreviewDelay: false,
   automaticDraw: false,
   automaticPass: false,
   logDetail: "Default",
@@ -63,6 +64,7 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     musicVolume: percent("musicVolume", DEFAULT_APP_SETTINGS.musicVolume ?? 55),
     masterVolume: percent("masterVolume", DEFAULT_APP_SETTINGS.masterVolume ?? 100),
     replayLinks: boolean("replayLinks", DEFAULT_APP_SETTINGS.replayLinks ?? true),
+    cardPreviewDelay: boolean("cardPreviewDelay", false),
     automaticDraw: boolean("automaticDraw", false),
     automaticPass: boolean("automaticPass", false),
     logDetail: normalizeLogDetail(candidate.logDetail),
@@ -72,7 +74,7 @@ export function normalizeAppSettings(value: unknown): AppSettings {
 
 export const PREFERENCE_KEYS={
   Gameplay:["automaticDraw","automaticPass","logDetail"],
-  Display:["cardScale","textScale","reducedMotion","highContrast"],
+  Display:["cardPreviewDelay","cardScale","textScale","reducedMotion","highContrast"],
   Audio:["masterVolume","musicEnabled","musicVolume","uiSoundsEnabled","uiSoundVolume","gameSoundsEnabled","gameSoundVolume"],
 } as const;
 export type PreferenceCategory=keyof typeof PREFERENCE_KEYS;

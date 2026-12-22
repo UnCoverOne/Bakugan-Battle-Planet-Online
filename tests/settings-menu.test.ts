@@ -23,6 +23,15 @@ test("canonical defaults and older snapshots normalize consistently",()=>{
   assert.equal(eventLogFilter("invalid"),"cards");
   assert.equal(hasCustomPreferences({uiSoundVolume:12}),true);
 });
+test("card preview delay is opt-in and resets with Display preferences",()=>{
+  assert.equal(normalizeAppSettings({}).cardPreviewDelay,false);
+  assert.equal(normalizeAppSettings({cardPreviewDelay:"true"}).cardPreviewDelay,false);
+  const enabled=patchPreferences(DEFAULT_APP_SETTINGS,{cardPreviewDelay:true});
+  assert.equal(enabled.cardPreviewDelay,true);
+  assert.equal(hasCustomPreferences(enabled),true);
+  assert.equal(restorePreferenceCategory(enabled,"Gameplay").cardPreviewDelay,true);
+  assert.equal(restorePreferenceCategory(enabled,"Display").cardPreviewDelay,false);
+});
 test("category defaults affect only that category",()=>{
   const edited=patchPreferences(DEFAULT_APP_SETTINGS,{automaticDraw:true,logDetail:"All events",cardScale:130,gameSoundsEnabled:false,gameSoundVolume:20,masterVolume:45});
   assert.equal("sound" in edited,false);assert.equal(edited.gameSoundsEnabled,false);assert.equal(edited.gameSoundVolume,20);
