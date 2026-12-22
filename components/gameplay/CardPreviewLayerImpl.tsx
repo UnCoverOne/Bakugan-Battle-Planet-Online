@@ -111,7 +111,7 @@ export function CardPreviewLayer({ match,playerId }: { match?: MatchState | null
         });
       });
     });};
-    if(delayEnabled.current&&hoverTarget.current&&pointerElement.current&&descriptor.previewKind==="card")delayTimer.current=setTimeout(start,500);
+    if(delayEnabled.current&&hoverTarget.current&&pointerElement.current)delayTimer.current=setTimeout(start,500);
     else start();
   }, [cancelPendingFrame, clearPreview]);
 
