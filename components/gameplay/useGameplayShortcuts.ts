@@ -33,9 +33,10 @@ export function useGameplayShortcuts(active:boolean){
       const key=event.key.toLowerCase();
       if(key==="escape"&&document.querySelector("[data-game-utility][data-closing=false]"))return;
       const buttons=Array.from(document.querySelectorAll<HTMLButtonElement>("button[data-game-shortcut]")).filter(button=>button.dataset.gameShortcut===key&&!button.disabled&&!button.closest("[inert],[hidden]")&&button.getClientRects().length>0);
+      if(key==="escape"&&buttons.length===0){const menu=document.querySelector<HTMLButtonElement>("button[data-game-menu-trigger]");if(menu&&!menu.disabled){event.preventDefault();menu.click();}return;}
       if(buttons.length!==1)return;
       event.preventDefault();
-      buttons[0].click();
+      if(key!=="c"||buttons[0].getAttribute("aria-expanded")!=="true")buttons[0].click();
       if(key==="c")requestAnimationFrame(()=>document.querySelector<HTMLElement>("#match-chat-panel textarea,#match-chat-panel input")?.focus());
     };
     window.addEventListener("keydown",handle);
