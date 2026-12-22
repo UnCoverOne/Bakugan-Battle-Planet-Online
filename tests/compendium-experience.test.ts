@@ -798,7 +798,7 @@ test("Cards has frameless Detailed and Compact galleries with artwork-only compa
   assert.match(gallery, /CARD_SET_INFO\[set\]\.name/);
   assert.match(gallery, /title=\{displayed\.type === "Character" \? "Character Card" : displayed\.type\}/);
   assert.match(gallery, /onClick=\{event => onSelect\(displayed, event\.currentTarget\)\}/);
-  assert.match(gallery, /aria-pressed=\{selectedId === displayed\.catalogId\}/);
+  assert.match(gallery, /aria-pressed=\{selectedId === displayed\.catalogId \|\| Boolean\(selectedIds\?\.includes\(displayed\.catalogId\)\)\}/);
   assert.match(galleryCss, /grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 13rem\), 1fr\)\)/);
   assert.match(galleryCss, /grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 9rem\), 1fr\)\)/);
   assert.match(galleryCss, /\.gallery \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
