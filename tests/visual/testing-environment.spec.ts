@@ -281,6 +281,34 @@ test("paused administrator edits preserve current play, branches and browser rec
  expect(forbidden).toEqual([]);
 });
 
+test("current state editor overlays the testing board without moving or resizing it",async({page,context,baseURL})=>{
+ test.setTimeout(100000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
+ await page.goto("/admin/testing");
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ const board=workspace.getByLabel("Game play area",{exact:true});
+ await expect(board).toBeVisible({timeout:45000});
+ const before=await board.boundingBox();
+ expect(before).not.toBeNull();
+ const unchanged=async()=>{
+  await expect(board).toBeVisible();
+  await expect.poll(async()=>{
+   const current=await board.boundingBox();
+   return current!==null&&(["x","y","width","height"] as const).every(key=>Math.abs(current[key]-before![key])<=1);
+  }).toBe(true);
+ };
+ await workspace.getByRole("button",{name:"Edit current state"}).click();
+ const editor=workspace.getByRole("dialog",{name:"Edit Current State"});
+ await expect(editor).toBeVisible();
+ await expect(workspace).not.toHaveAttribute("data-execution-open", "true");
+ await unchanged();
+ await editor.getByRole("button",{name:"Close state editor"}).click();
+ await expect(editor).toBeHidden();
+ await unchanged();
+ await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
+ await expect(workspace).toHaveAttribute("data-execution-open","true");
+});
+
 test("visual state editor supports navigation, deterministic draft review and safe dismissal",async({page,context,baseURL})=>{
  test.setTimeout(100000);
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
