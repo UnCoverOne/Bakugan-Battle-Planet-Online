@@ -35,6 +35,9 @@ import {
 } from "../../../lib/administration-server";
 import { loadAdministratorMatchEngineHistory } from "../../../lib/admin-engine-history-server";
 import { CARDS } from "../../../lib/data";
+import { prepareCardPublication } from "../../../lib/content/card-publication";
+import type { CardDraft } from "../../../lib/content/card-authoring";
+import type { AuthoredRules } from "../../../lib/content/rule-authoring-schema";
 import {
   getRankedRulesAdministration,
   publishRankedRules,
@@ -275,6 +278,22 @@ export async function POST(request: Request) {
     if (action === "bakugan-roll-reset") {
       await resetBakuganRollingOverride(db, String(body.catalogId ?? ""), administrator.id);
       return json({ ok: true, correlationId });
+    }
+    // Read-only preflight: publication remains disabled until runtime revision
+    // pinning and atomic persistence are implemented.
+    if (action === "card-publication-preview") {
+      const catalogId = String(body.catalogId ?? "");
+      if (!body.draft || typeof body.draft !== "object" || Array.isArray(body.draft)
+        || !body.rules || typeof body.rules !== "object" || Array.isArray(body.rules)) {
+        throw new ValidationError("A card draft and authored rules are required.");
+      }
+      let candidate: ReturnType<typeof prepareCardPublication>;
+      try {
+        candidate = prepareCardPublication(catalogId, body.draft as CardDraft, body.rules as AuthoredRules);
+      } catch (error) {
+        throw new ValidationError(error instanceof Error ? error.message : "Invalid card revision.");
+      }
+      return json({ candidate, published: false, correlationId });
     }
     if (action === "card-save") return json({ card: await saveCardOverride(db, body.card, administrator.id), correlationId });
     if (action === "card-reset") {
