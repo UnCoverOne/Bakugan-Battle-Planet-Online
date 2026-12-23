@@ -14,7 +14,7 @@ import {GameplayUtilityWindow} from "./GameplayUtilityWindow";
 import styles from "./MatchCommunicationLayer.module.css";
 import hudStyles from "./PersistentGameplayHud.module.css";
 
-const NARROW="(max-width: 1099px)";
+const NARROW="(max-width: 760px)";
 export function MatchCommunicationLayer(){
   const lobby=useLobbySession(),chat=useLobbyChat();
   const training=lobby.recovery?.lobby?.mode==="training";
