@@ -35,6 +35,7 @@ import {
 } from "../../../lib/administration-server";
 import { loadAdministratorMatchEngineHistory } from "../../../lib/admin-engine-history-server";
 import { CARDS } from "../../../lib/data";
+import { listCardPublicationRevisions, storeCardPublicationRevision } from "../../../lib/card-publication-server";
 import { prepareCardPublication } from "../../../lib/content/card-publication";
 import type { CardDraft } from "../../../lib/content/card-authoring";
 import type { AuthoredRules } from "../../../lib/content/rule-authoring-schema";
@@ -281,7 +282,12 @@ export async function POST(request: Request) {
     }
     // Read-only preflight: publication remains disabled until runtime revision
     // pinning and atomic persistence are implemented.
-    if (action === "card-publication-preview") {
+    if (action === "card-publication-history") {
+      const catalogId = String(body.catalogId ?? "");
+      if (!CARDS.some(card => card.id === catalogId)) throw new ValidationError("Unknown printing.");
+      return json({ revisions: await listCardPublicationRevisions(db, catalogId), correlationId });
+    }
+    if (action === "card-publication-preview" || action === "card-publication-stage") {
       const catalogId = String(body.catalogId ?? "");
       if (!body.draft || typeof body.draft !== "object" || Array.isArray(body.draft)
         || !body.rules || typeof body.rules !== "object" || Array.isArray(body.rules)) {
@@ -292,6 +298,15 @@ export async function POST(request: Request) {
         candidate = prepareCardPublication(catalogId, body.draft as CardDraft, body.rules as AuthoredRules);
       } catch (error) {
         throw new ValidationError(error instanceof Error ? error.message : "Invalid card revision.");
+      }
+      if (action === "card-publication-stage") {
+        const expectedRevision = body.expectedRevision;
+        if (typeof expectedRevision !== "number" || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
+          throw new ValidationError("A valid expected revision is required.");
+        }
+        if (body.fingerprint !== candidate.fingerprint) throw new ConflictError("The candidate has changed. Preview it again.");
+        const revision = await storeCardPublicationRevision(db, catalogId, candidate, expectedRevision, administrator.id);
+        return json({ ...revision, published: false, correlationId }, 201);
       }
       return json({ candidate, published: false, correlationId });
     }
