@@ -60,6 +60,8 @@ export type GameCard = {
   catalogId: string;
   /** Namespace of an unpublished printing in the isolated testing workspace. */
   testingDraft?: string;
+  /** Immutable administrator-reviewed rule snapshot, pinned to this card instance. */
+  publication?: { revision: number; definition: import("./rules/model").RuleDefinition };
   number: number;
   name: string;
   displayName: string;

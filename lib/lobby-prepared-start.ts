@@ -85,6 +85,7 @@ export async function startPreparedSeries(database:D1Database,identity:LobbyIden
     if(code===room.code)continue;
     const exists=await database.prepare("SELECT code FROM matches WHERE code=? UNION SELECT match_code AS code FROM lobby_series_bindings WHERE match_code=?").bind(code,code).first();
     if(exists)continue;
+    await applyDatabaseCardOverrides(database);
     const initialized=withDeterministicRuntime({now:at,randomSeed:seed},()=>initializePreparedSeries(room,code,commandId,at,seed));
     try{
       if(room.mode==="training"){

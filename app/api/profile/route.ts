@@ -1,3 +1,4 @@
+import {applyDatabaseCardOverrides} from "../../../lib/administration-server";
 import { getDatabase } from "../../../lib/account-server";
 import { publicBrawlerProfile } from "../../../lib/public-profile-server";
 import { enforceD1RateLimit, requestClientKey } from "../../../lib/request-security";
@@ -27,6 +28,7 @@ export async function GET(request: Request) {
       180,
       60_000,
     );
+    await applyDatabaseCardOverrides(db);
     const profile = await publicBrawlerProfile(db, userId);
     return profile
       ? json({ profile, correlationId })

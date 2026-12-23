@@ -3,11 +3,12 @@ import {
   canonicalDeckRecord,
   canonicalSelectionForFormat,
   makeCanonicalPlayerWithRestrictions,
+  refreshLockedPlayerForRound,
   type CanonicalPlayerSelection,
   type DeckRecord,
 } from "./data";
 import { deckConstructionIdentity, type DeckRestriction } from "./deck-validation";
-import { cloneMatch, prepareNextSeriesGameLobby, type MatchState } from "./game";
+import { cloneMatch, prepareNextSeriesGameLobby, type MatchState, type PlayerState } from "./game";
 import { applyLobbyConfig, tagLobbyPlayerDeck } from "./lobby-config";
 import { deckAllowedInMeta, RANKED_META, type LobbyMeta } from "./meta-formats";
 import { RANKED_DEFAULT_DECK_SIZE, rankedCopyLimit, rankedMeta, type RankedSettlement } from "./ranked";
@@ -16,6 +17,8 @@ export type RankedStage = "deck-lock" | "ban" | "select" | "ready" | "playing" |
 
 export type RankedDeckSnapshot = DeckRecord & {
   submittedAt: number;
+  /** Server-side immutable roster; omitted from seat projections. */
+  lockedPlayer?: PlayerState;
 };
 
 export type RankedPlayerSeries = {
@@ -47,10 +50,10 @@ export function rankedSeries(state: MatchState) {
 
 function cleanSubmission(selection: CanonicalPlayerSelection, restrictions: readonly DeckRestriction[], deckSize: number, copyLimit: number, meta: LobbyMeta) {
   const competitiveSelection = canonicalSelectionForFormat(selection, "competitive");
-  makeCanonicalPlayerWithRestrictions(competitiveSelection, restrictions, deckSize, copyLimit);
+  const lockedPlayer=makeCanonicalPlayerWithRestrictions(competitiveSelection, restrictions, deckSize, copyLimit);
   const deck = canonicalDeckRecord(competitiveSelection);
   if (!deckAllowedInMeta(meta, deck)) throw new Error("Deck is outside the Ranked Meta.");
-  return { ...deck, submittedAt: Date.now() } satisfies RankedDeckSnapshot;
+  return { ...deck, submittedAt: Date.now(), lockedPlayer } satisfies RankedDeckSnapshot;
 }
 
 function validateThreeDecks(selections: CanonicalPlayerSelection[], restrictions: readonly DeckRestriction[], deckSize: number, copyLimit: number, meta: LobbyMeta) {
@@ -172,9 +175,9 @@ function replaceRankedPlayer(state: RankedMatchState, playerId: string, deck: Ra
     name: previous.name,
     deck,
   }, "competitive");
-  if (!deckAllowedInMeta(meta, deck)) throw new Error("Deck is outside the Ranked Meta.");
+  if (!deck.lockedPlayer && !deckAllowedInMeta(meta, deck)) throw new Error("Deck is outside the Ranked Meta.");
   const replacement = tagLobbyPlayerDeck(
-    makeCanonicalPlayerWithRestrictions(competitiveSelection, restrictions, deckSize, copyLimit),
+    deck.lockedPlayer ? refreshLockedPlayerForRound(deck.lockedPlayer,previous.name) : makeCanonicalPlayerWithRestrictions(competitiveSelection, restrictions, deckSize, copyLimit),
     competitiveSelection.deck,
   );
   replacement.connected = previous.connected;
@@ -243,8 +246,9 @@ export function hideRankedDeckLists(input: MatchState, viewerPlayerId: string) {
   const ranked = state.ranked;
   if (!ranked) return state;
   for (const [playerId, player] of Object.entries(ranked.players)) {
+    // Never expose stored hand order or physical card instance IDs.
+    player.decks = player.decks.map(({lockedPlayer,...deck}) => { void lockedPlayer; return playerId===viewerPlayerId?deck:{...deck,cardIds:[]}; });
     if (playerId === viewerPlayerId) continue;
-    player.decks = player.decks.map((deck) => ({ ...deck, cardIds: [] }));
     if (ranked.stage === "ban") delete player.bannedDeckId;
     if (ranked.stage === "select") delete player.selectedDeckId;
   }

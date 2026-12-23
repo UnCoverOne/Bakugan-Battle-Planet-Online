@@ -1,3 +1,4 @@
+import {applyCardOverrides} from "../data";
 import {validateSimulationOptions} from "./simulation-model";
 import {validateTestRecipe} from "./session";
 import {TestCommandRejected} from "./diagnostics";
@@ -17,7 +18,9 @@ scope.onmessage=async({data})=>{
  try{
   if(data.type==="open"){
    if(timeline)throw Error("Test worker already owns a session.");
-   const next=new TestTimeline(data.recipe,data.history,data.expectedFingerprint,data.checkpoint);
+   const recipe=validateTestRecipe(data.recipe);
+   applyCardOverrides([],recipe.publications??[]);
+   const next=new TestTimeline(recipe,data.history,data.expectedFingerprint,data.checkpoint);
    timeline=next;scope.postMessage({type:"opened",requestId:data.requestId,opening:next.opening,view:next.view()});
   }else if(data.type==="operate"){
    if(!timeline)throw Error("Open a test session first.");
@@ -37,6 +40,7 @@ scope.onmessage=async({data})=>{
   }else if(data.type==="simulate"){
    if(timeline)throw Error("Simulation requires a separate worker.");
    const recipe=validateTestRecipe(data.recipe),options=validateSimulationOptions(data.options);
+   applyCardOverrides([],recipe.publications??[]);
    const {runSimulation}=await import("./simulation");
    for(let run=1;run<=options.runs;run++){
     const seed=options.seed+":"+run;

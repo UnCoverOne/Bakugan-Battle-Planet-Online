@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Miniflare} from "miniflare";
@@ -15,6 +16,7 @@ test("Control Center persists independent deck templates, audit transactions and
   const db=await mf.getD1Database("DB") as unknown as AccountDatabase;
   const bucket=await mf.getR2Bucket("MUSIC_BUCKET") as unknown as R2Bucket;
   await db.batch([db.prepare("CREATE TABLE users (id TEXT PRIMARY KEY,display_name TEXT NOT NULL)"),db.prepare("INSERT INTO users VALUES ('admin','Test Administrator')")]);
+  for(const name of ["0035_card_publication_revisions.sql","0036_card_publication_heads.sql"])await db.prepare(readFileSync("migrations/"+name,"utf8").replace(/^--.*$/gm,"").trim()).run();
   await ensureAuditSchema(db);
   const event={actorId:"admin",category:"Test",action:"Rename",resourceId:"admin",resourceName:"Administrator",before:{name:"Test Administrator"},after:{name:"Renamed"}};
   await db.batch([db.prepare("UPDATE users SET display_name='Renamed' WHERE id='admin'"),auditStatement(db,event,true)]);

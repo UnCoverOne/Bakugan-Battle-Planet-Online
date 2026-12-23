@@ -1,4 +1,5 @@
-import { BAKUGAN_BY_ID, CARD_BY_ID, CORES, defaultBakuganRollingProperties } from "../data";
+import {safeLiveCardPatch} from "../content/card-editor-live";
+import { BASE_BAKUGAN_BY_ID, BASE_CARD_BY_ID, CORES, defaultBakuganRollingProperties } from "../data";
 import type { Bakugan, Core, GameCard, MatchState, PlayerState } from "../game";
 import { cloneMatch } from "../game";
 import {
@@ -33,9 +34,12 @@ function clone<T>(value: T): T {
 }
 
 function compactCard(card: GameCard): CompactCardInstance {
+  const metadata=safeLiveCardPatch(card),base=BASE_CARD_BY_ID.get(card.catalogId);
+  const changed=base&&JSON.stringify(metadata)!==JSON.stringify(safeLiveCardPatch(base));
   return {
     i: card.id,
     c: card.catalogId,
+    ...(card.publication ? {s:clone(card)} : changed?{m:metadata}:{}),
     ...(card.playedTurn == null ? {} : { p: card.playedTurn }),
     ...(card.energyFaceRevealUntil == null ? {} : { r: card.energyFaceRevealUntil }),
     ...(card.instabrawl ? { ib: 1 as const } : {}),
@@ -43,10 +47,11 @@ function compactCard(card: GameCard): CompactCardInstance {
 }
 
 function expandCard(card: CompactCardInstance): GameCard {
-  const definition = CARD_BY_ID.get(card.c);
+  const definition = card.s?.publication && card.s.catalogId===card.c ? card.s : BASE_CARD_BY_ID.get(card.c);
   if (!definition) throw new Error(`Replay requires unavailable card catalogue entry ${card.c}.`);
   return {
     ...clone(definition),
+    ...safeLiveCardPatch(card.m),
     id: card.i,
     ...(card.p == null ? {} : { playedTurn: card.p }),
     ...(card.r == null ? {} : { energyFaceRevealUntil: card.r }),
@@ -66,10 +71,13 @@ function expandCore(core: CompactCoreInstance): Core {
 
 function compactBakugan(bakugan: Bakugan): CompactBakuganInstance {
   const catalogueId = bakugan.character.catalogId || bakugan.id;
+  const character=compactCard(bakugan.character),fusion=bakugan.fusionCharacter?compactCard(bakugan.fusionCharacter):undefined;
   return {
     i: bakugan.id,
     c: catalogueId,
     ci: bakugan.character.id,
+    ...(character.s||character.m?{cs:character}:{}),
+    ...(fusion&&(fusion.s||fusion.m)?{fs:fusion}:{}),
     ra: bakugan.rollAccuracy,
     dc: bakugan.doubleCoreChance,
     ...(bakugan.open ? { o: 1 as const } : {}),
@@ -82,15 +90,18 @@ function compactBakugan(bakugan: Bakugan): CompactBakuganInstance {
 }
 
 function expandBakugan(bakugan: CompactBakuganInstance): Bakugan {
-  const definition = BAKUGAN_BY_ID.get(bakugan.c);
+  const definition = BASE_BAKUGAN_BY_ID.get(bakugan.c);
   if (!definition) throw new Error(`Replay requires unavailable Bakugan catalogue entry ${bakugan.c}.`);
+  const character=bakugan.cs?expandCard(bakugan.cs):{...clone(definition.character),id:bakugan.ci};
   return {
     ...clone(definition),
     id: bakugan.i,
+    name:character.displayName,faction:character.faction,bPower:character.bPower??definition.bPower,damage:character.damage??definition.damage,art:character.art,
+    ...(bakugan.fs?{fusionCharacter:expandCard(bakugan.fs)}:{}),
     // Older archives have no explicit rolling fields and predate Administrator overrides.
     rollAccuracy: bakugan.ra ?? defaultBakuganRollingProperties(bakugan.c)?.rollAccuracy ?? definition.rollAccuracy,
     doubleCoreChance: bakugan.dc ?? defaultBakuganRollingProperties(bakugan.c)?.doubleCoreChance ?? definition.doubleCoreChance,
-    character: { ...clone(definition.character), id: bakugan.ci },
+    character,
     open: bakugan.o === 1,
     heldCoreCells: [...(bakugan.h ?? [])],
     evoStack: (bakugan.e ?? []).map(expandCard),

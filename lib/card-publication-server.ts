@@ -1,3 +1,5 @@
+import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
+import { reviewedPublicationDefinition } from "./content/card-publication";
 import { textFingerprint } from "./content/catalogue";
 import type { AccountDatabase } from "./account-server";
 import type { prepareCardPublication } from "./content/card-publication";
@@ -12,8 +14,7 @@ export async function listCardPublicationRevisions(db: AccountDatabase, catalogI
   return result.results ?? [];
 }
 
-/** Store a reviewed candidate atomically. Not exposed as live publication until
- * every runtime consumer supports revision snapshots. */
+/** Stage a candidate atomically, without changing the published head. */
 export async function storeCardPublicationRevision(
   db: AccountDatabase, catalogId: string, candidate: Candidate,
   expectedRevision: number, actorId: string,
@@ -49,46 +50,48 @@ export async function loadCardPublicationRevision(
   return {catalogId, revision, fingerprint:row.fingerprint, card, definition};
 }
 
-/** Capture the active revision manifest in one database read. Persist this
- * manifest with a new match rather than consulting mutable heads on each turn.
- * Staged revisions are deliberately excluded. */
-export async function loadCardPublicationManifest(db: AccountDatabase) {
-  const result = await db.prepare(
-    "SELECT catalog_id, revision FROM card_publication_heads ORDER BY catalog_id"
-  ).all<{catalog_id:string;revision:number}>();
-  return Object.fromEntries((result.results ?? []).map(row => [row.catalog_id, row.revision]));
+/** One joined read prevents revision/head races and avoids one query per card. */
+export async function loadPublishedCards(db: AccountDatabase): Promise<import("./game").GameCard[]> {
+  const rows = await db.prepare(
+    "SELECT r.catalog_id, r.revision, r.fingerprint, r.card_json, r.rules_json FROM card_publication_heads h JOIN card_publication_revisions r ON r.catalog_id=h.catalog_id AND r.revision=h.revision ORDER BY r.catalog_id"
+  ).all<{catalog_id:string;revision:number;fingerprint:string;card_json:string;rules_json:string}>();
+  return (rows.results ?? []).map(row => {
+    const card = JSON.parse(row.card_json) as Candidate["card"];
+    const definition = JSON.parse(row.rules_json) as Candidate["definition"];
+    if (card.id !== row.catalog_id || definition.cardId !== row.catalog_id ||
+        textFingerprint(JSON.stringify({card,definition})) !== row.fingerprint)
+      throw new ConflictError("Published card integrity check failed.");
+    return {...card,id:row.catalog_id,catalogId:row.catalog_id,
+      publication:{revision:row.revision,definition:reviewedPublicationDefinition(definition)}};
+  });
 }
 
-/** Resolve an explicit manifest, including historical revisions after rollback.
- * An empty manifest retains the source-controlled catalogue. */
-export async function loadCardPublicationSnapshot(
-  db: AccountDatabase, manifest: Readonly<Record<string, number>>,
-) {
-  const snapshots = await Promise.all(Object.entries(manifest).map(
-    ([catalogId, revision]) => loadCardPublicationRevision(db, catalogId, revision)
-  ));
-  return {
-    manifest: {...manifest},
-    cards: Object.fromEntries(snapshots.map(snapshot => [snapshot.catalogId, snapshot.card])),
-    definitions: Object.fromEntries(snapshots.map(snapshot => [snapshot.catalogId, snapshot.definition])),
-  };
+export async function activeCardPublicationRevision(db: AccountDatabase, catalogId: string): Promise<number> {
+  const row = await db.prepare("SELECT revision FROM card_publication_heads WHERE catalog_id=?").bind(catalogId).first<{revision:number}>();
+  return row?.revision ?? 0;
 }
 
-/** Convert a resolved snapshot into the same map shape used by the isolated
- * card-testing runtime, without marking published cards as testing drafts.
- * Consumers must scope these maps to a single match or catalogue view. */
-export function cardPublicationRuntime(
-  snapshot: Awaited<ReturnType<typeof loadCardPublicationSnapshot>>,
-) {
-  const cards = new Map<string, import("./game").GameCard>();
-  const definitions = new Map<string, import("./rules/model").RuleDefinition>();
-  for (const [id, card] of Object.entries(snapshot.cards)) {
-    const definition = snapshot.definitions[id];
-    if (!definition || card.id !== id || definition.cardId !== id) {
-      throw new ConflictError("Incomplete card publication snapshot.");
-    }
-    cards.set(id, {...card, id, catalogId:id});
-    definitions.set(id, definition);
-  }
-  return {cards, definitions};
+/** D1 batch is transactional. The head compare-and-swap and latest revision
+ * check occur inside the insert; no staged or stale candidate becomes live. */
+export async function publishCardRevision(db: AccountDatabase, catalogId:string, candidate:Candidate,
+  expectedRevision:number, expectedHead:number, actorId:string) {
+  if (![expectedRevision,expectedHead].every(value=>Number.isSafeInteger(value)&&value>=0) ||
+      candidate.card.id!==catalogId) throw new ConflictError("Invalid card revision.");
+  reviewedPublicationDefinition(candidate.definition);
+  await ensureAuditSchema(db);
+  const next=expectedRevision+1, now=Date.now();
+  const result=await db.batch([
+    db.prepare(
+      "INSERT INTO card_publication_revisions (catalog_id,revision,fingerprint,card_json,rules_json,actor_id,created_at) "+
+      "SELECT ?,?,?,?,?,?,? WHERE COALESCE((SELECT MAX(revision) FROM card_publication_revisions WHERE catalog_id=?),0)=? "+
+      "AND COALESCE((SELECT revision FROM card_publication_heads WHERE catalog_id=?),0)=?"
+    ).bind(catalogId,next,candidate.fingerprint,JSON.stringify(candidate.card),JSON.stringify(candidate.definition),actorId,now,catalogId,expectedRevision,catalogId,expectedHead),
+    db.prepare(
+      "INSERT INTO card_publication_heads (catalog_id,revision,published_by,published_at) SELECT ?,?,?,? WHERE changes()=1 "+
+      "ON CONFLICT(catalog_id) DO UPDATE SET revision=excluded.revision,published_by=excluded.published_by,published_at=excluded.published_at"
+    ).bind(catalogId,next,actorId,now),
+    auditStatement(db,{actorId,category:"Compendium",action:"Published card revision",resourceId:catalogId,resourceName:candidate.card.displayName,before:{revision:expectedHead},after:{revision:next,fingerprint:candidate.fingerprint}},true)
+  ]);
+  if (result[0].meta.changes!==1 || result[1].meta.changes!==1) throw new ConflictError("The card revision has changed. Reload before continuing.");
+  return {revision:next,fingerprint:candidate.fingerprint,published:true};
 }

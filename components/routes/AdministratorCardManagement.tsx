@@ -21,12 +21,12 @@ import {RuleField} from "../card-editor/RuleFields";
 import styles from "./AdministratorCardManagement.module.css";
 
 type RollingSettings={catalogId:string;rollAccuracy:number;doubleCoreChance:number;defaultRollAccuracy:number;defaultDoubleCoreChance:number};
-type EditorRecord={canonical:ControlledCardRecord;card:GameCard;reviewed:RuleDefinition;rolling?:RollingSettings;metadataFingerprint:string};
+type EditorRecord={canonical:ControlledCardRecord;card:GameCard;reviewed:RuleDefinition;originalReviewed:RuleDefinition;rolling?:RollingSettings;metadataFingerprint:string;publishedRevision:number};
 type Tab="properties"|"printed"|"rules"|"rolling";
 type LocalDraft={version:string;baseFingerprint:string;draft:CardDraft;rules:AuthoredRules;updatedAt:number};
 const storageKey=(accountId:string,cardId:string)=>"bbp-card-editor-draft-v2:"+encodeURIComponent(accountId)+":"+encodeURIComponent(cardId);
-const draftFingerprint=(data:EditorRecord)=>textFingerprint(JSON.stringify({canonical:data.canonical,reviewed:data.reviewed}));
-const draftFor=(data:EditorRecord):CardDraft=>({...cardDraftFromCatalogue(data.canonical),...safeLiveCardPatch(data.card)});
+const draftFingerprint=(data:EditorRecord)=>textFingerprint(JSON.stringify({card:data.card,reviewed:data.reviewed,publishedRevision:data.publishedRevision}));
+const draftFor=(data:EditorRecord):CardDraft=>{const {catalogId,publication,...card}=data.card;void catalogId;void publication;return cardDraftFromCatalogue({...data.canonical,...card,id:data.canonical.id,constructionIdentity:card.constructionIdentity??data.canonical.constructionIdentity});};
 const ruleFor=(data:EditorRecord)=>authoredRulesFromDefinition(data.reviewed);
 const serialize=(draft:CardDraft,rules:AuthoredRules)=>JSON.stringify({draft,rules});
 const safeRules=(value:unknown):value is AuthoredRules=>isRuleObject(value)&&isRuleObject(value.play)&&Array.isArray(value.abilities)&&isRuleObject(value.provenance)&&Array.isArray(value.provenance.citations)&&Array.isArray(value.provenance.authorityOrder);
@@ -53,7 +53,7 @@ async function request(catalogId:string,signal?:AbortSignal):Promise<EditorRecor
 }
 async function mutate(body:Record<string,unknown>){
   const response=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},credentials:"same-origin",body:JSON.stringify(body)});
-  const result=await response.json() as {error?:string;candidate?:{fingerprint:string};snapshot?:{catalogId:string;revision:number;fingerprint:string;card:CardDraft;definition:RuleDefinition};revisions?:{revision:number;fingerprint:string;actor_id:string;created_at:number}[];revision?:number};
+  const result=await response.json() as {error?:string;candidate?:{fingerprint:string};snapshot?:{catalogId:string;revision:number;fingerprint:string;card:CardDraft;definition:RuleDefinition};revisions?:{revision:number;fingerprint:string;actor_id:string;created_at:number}[];revision?:number;activeRevision?:number;published?:boolean};
   if(!response.ok)throw Error(result.error??"Administrator change failed.");
   return result;
 }
@@ -71,6 +71,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const [draft,setDraft]=useState(initial.draft),[rules,setRules]=useState(initial.rules);
   const [stale,setStale]=useState(initial.stale),[status,setStatus]=useState(initial.message),[saved,setSaved]=useState(initial.message.startsWith("Recovered the previous")?serialize(draftFor(data),ruleFor(data)):serialize(initial.draft,initial.rules));
   const [tab,setTab]=useState<Tab>("properties"),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [activeRevision,setActiveRevision]=useState(data.publishedRevision??0);
   const [history,setHistory]=useState<NonNullable<Awaited<ReturnType<typeof mutate>>["revisions"]>|null>(null);
   const [accuracy,setAccuracy]=useState(String(data.rolling?.rollAccuracy??"")),[doubleCore,setDoubleCore]=useState(String(data.rolling?.doubleCoreChance??""));
   const file=useRef<HTMLInputElement>(null);
@@ -86,7 +87,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const errors=validation.issues.filter(issue=>issue.severity==="error");
   const warnings=validation.issues.filter(issue=>issue.severity==="warning");
   const metadata=liveChanges(draft,card),metadataChanged=Object.keys(metadata).length>0;
-  const metadataValid=metadataChanged&&!liveCardPatchErrors(metadata).length&&!(draft.hasProvidedScan&&draft.art.endsWith("card-missing.svg"));
+  const metadataValid=!data.publishedRevision&&metadataChanged&&!liveCardPatchErrors(metadata).length&&!(draft.hasProvidedScan&&draft.art.endsWith("card-missing.svg"));
   const rollingChanged=Boolean(rolling)&&(accuracy!==String(rolling?.rollAccuracy)||doubleCore!==String(rolling?.doubleCoreChance));
   const rollingValid=percent(accuracy)&&percent(doubleCore);
   const patch=(changes:Partial<CardDraft>)=>setDraft(current=>({...current,...changes}));
@@ -125,6 +126,10 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     const next=draftFor(data),nextRules=ruleFor(data);
     try{localStorage.removeItem(key);}catch{/* explicit in-memory reset */}
     setDraft(next);setRules(nextRules);setSaved(serialize(next,nextRules));setStale(undefined);setStatus("Restored reviewed definition.");
+  };
+  const restoreRepositoryDraft=async()=>{
+    if(!await confirmAction({title:"Restore repository definition as draft?",objectName:card.displayName,consequence:"Replace the local draft with repository properties and rules. Nothing changes live until you publish.",confirmLabel:"Restore draft"}))return;
+    setDraft(cardDraftFromCatalogue(canonical));setRules(authoredRulesFromDefinition(data.originalReviewed));setStale(undefined);setStatus("Repository definition restored as a draft.");
   };
   const loadStaleDraft=async()=>{
     if(!stale)return;
@@ -181,7 +186,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     try{
       const result=await mutate({action:"card-publication-history",catalogId:canonical.id});
       if(!Array.isArray(result.revisions))throw Error("Revision history unavailable.");
-      setHistory(result.revisions);
+      setHistory(result.revisions);setActiveRevision(result.activeRevision??0);
     }catch(cause){setError(cause instanceof Error?cause.message:"Revision history failed.");}
     finally{setBusy(false);}
   };
@@ -215,6 +220,27 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
       setHistory(null);
       notify("Card revision staged.");
     }catch(cause){setError(cause instanceof Error?cause.message:"Revision staging failed.");}
+    finally{setBusy(false);}
+  };
+  const publish=async()=>{
+    if(busy||stale||!changed||errors.length)return;
+    const expectedHead=data.publishedRevision??0;
+    setBusy(true);setError("");
+    try{
+      const history=await mutate({action:"card-publication-history",catalogId:canonical.id});
+      if(!Array.isArray(history.revisions)||history.activeRevision!==expectedHead)throw Error("The published card changed. Reopen the editor before publishing.");
+      const expectedRevision=history.revisions[0]?.revision??0;
+      const preview=await mutate({action:"card-publication-preview",catalogId:canonical.id,draft,rules});
+      if(!preview.candidate?.fingerprint)throw Error("Publication preview unavailable.");
+      if(!await confirmAction({title:"Publish card changes?",objectName:card.displayName,consequence:"Confirm you have reviewed the printed text and tested the executable rules. Changes become available across the website and new matches; existing matches retain their definitions.",confirmLabel:"Publish card"}))return;
+      const result=await mutate({action:"card-publication-publish",catalogId:canonical.id,draft,rules,expectedRevision,expectedHead,fingerprint:preview.candidate.fingerprint,confirmedReview:true});
+      if(!result.published)throw Error("Publication was not confirmed.");
+      const fresh=await onSaved(),next=draftFor(fresh),nextRules=ruleFor(fresh);
+      try{localStorage.removeItem(key);}catch{/* published server revision remains authoritative */}
+      setDraft(next);setRules(nextRules);setSaved(serialize(next,nextRules));setStale(undefined);setHistory(null);setActiveRevision(result.revision??0);
+      window.dispatchEvent(new Event("bbp-card-overrides-updated"));
+      notify("Card published.");setStatus("Published revision "+result.revision+".");
+    }catch(cause){setError(cause instanceof Error?cause.message:"Publication failed.");}
     finally{setBusy(false);}
   };
   const saveMetadata=async()=>{
@@ -258,8 +284,8 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
           <ResponsiveCardImage card={original} presentation="inspector" alt={"Original scan of "+canonical.displayName}/>
           <div className={styles.badges}><StatusChip>{cardSetCode(canonical)}</StatusChip><StatusChip>{canonical.faction}</StatusChip><StatusChip>{canonical.type}</StatusChip></div>
           {rolling&&<div className={styles.rollingSummary} aria-label="Current rolling properties"><BakuganRollingStat kind="rollAccuracy" value={rolling.rollAccuracy} plain/><BakuganRollingStat kind="doubleCoreChance" value={rolling.doubleCoreChance} plain/></div>}
-          <p className={styles.hint}>{canonical.id} · Original repository scan</p>
-          <div className={styles.validation}><StatusChip tone={errors.length?"danger":warnings.length?"warning":"success"}>{errors.length?errors.length+" blocking issue"+(errors.length===1?"":"s"):"Structural checks passed"}</StatusChip><span>{warnings.length} warning{warnings.length===1?"":"s"}</span><p className={styles.hint}>Rules drafts always require source review and behavioural tests.</p></div>
+          <p className={styles.hint}>{canonical.id} · Original repository scan · {data.publishedRevision?"Published revision "+data.publishedRevision:"Repository definition"}</p>
+          <div className={styles.validation}><StatusChip tone={errors.length?"danger":warnings.length?"warning":"success"}>{errors.length?errors.length+" blocking issue"+(errors.length===1?"":"s"):"Structural checks passed"}</StatusChip><span>{warnings.length} warning{warnings.length===1?"":"s"}</span><p className={styles.hint}>Review the source and test rule changes before publishing.</p></div>
         </aside>
         <div className={styles.controls}>
           <div className={styles.inspectorTabs} role="tablist" aria-label="Card editor sections">{tabs.map((item,index)=><button key={item.id} id={id+"-"+item.id} type="button" role="tab" aria-controls={id+"-panel-"+item.id} aria-selected={tab===item.id} tabIndex={tab===item.id?0:-1} onKeyDown={event=>tabKeys(event,index)} onClick={()=>setTab(item.id)}>{item.label}</button>)}</div>
@@ -268,7 +294,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
             {tab==="properties"&&<CardPropertiesEditor draft={draft} onChange={patch} disabled={busy||Boolean(stale)}/>}
             {tab==="printed"&&<PrintedTextEditor draft={draft} rules={rules} suggested={suggested} reviewedText={data.reviewed.sourceText} onChange={patch} onRegenerate={()=>void regenerate()} disabled={busy||Boolean(stale)}/>}
             {tab==="rules"&&<section className={styles.editorSection}>
-              <h3>Structured rules</h3><p className={styles.hint}>Edit existing typed engine primitives. Changes are not executed in live matches. Rule suggestions and reviewed implementations can differ intentionally.</p>
+              <h3>Structured rules</h3><p className={styles.hint}>Edit typed engine primitives. Draft changes do not affect live matches until published. Rule suggestions and reviewed implementations can differ intentionally.</p>
               <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!suggested} onClick={()=>void regenerate()}>Regenerate suggested rules</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void restoreRules()}>Restore reviewed rules</ActionButton></div>
               <details className={styles.ruleSection}><summary>Card play, costs and announcement choices</summary><RuleField schema={ruleSchema("CardPlayDefinition")} value={rules.play} label="Card play" onChange={value=>updateRules({play:value as AuthoredRules["play"]})} disabled={busy||!!stale}/></details>
               <RuleField schema={{kind:"array",item:ruleSchema("AbilityDefinition")}} value={rules.abilities} label="Abilities" onChange={value=>updateRules({abilities:value as AuthoredRules["abilities"]})} disabled={busy||!!stale}/>
@@ -277,10 +303,10 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
             {tab==="rolling"&&card.type === "Character" && rolling&&<section className={styles.editorSection}><h3>Rolling properties</h3><p>Changes apply only to newly created matches.</p><Field label="Roll Accuracy (%)" hint={"Default: "+rolling.defaultRollAccuracy+"%"}><input type="number" min={0} max={100} step={1} value={accuracy} disabled={busy} onChange={e=>setAccuracy(e.target.value)}/></Field><Field label="Double Core Chance (%)" hint={"Default: "+rolling.defaultDoubleCoreChance+"%"}><input type="number" min={0} max={100} step={1} value={doubleCore} disabled={busy} onChange={e=>setDoubleCore(e.target.value)}/></Field>{!rollingValid&&<p role="alert">Enter whole-number percentages from 0 to 100.</p>}<div className={styles.actions}><ActionButton type="button" disabled={busy||!rollingValid||!rollingChanged} onClick={()=>void saveRolling()}>Save rolling properties</ActionButton><ActionButton type="button" tone="secondary" disabled={busy||!rollingChanged} onClick={()=>{setAccuracy(String(rolling.rollAccuracy));setDoubleCore(String(rolling.doubleCoreChance));}}>Discard rolling edits</ActionButton><ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void resetRolling()}>Restore rolling defaults</ActionButton></div></section>}
           </div>
           <section className={styles.editorSection}>
-            <h3>Staged revision history</h3>
-            <p className={styles.hint}>Server revisions are not live card definitions.</p>
-            <ActionButton type="button" tone="secondary" disabled={busy} onClick={()=>void loadHistory()}>Load revision history</ActionButton>
-            {history&&<div>{history.length===0?<p>No staged revisions.</p>:<ol>{history.map(entry=><li key={entry.revision}>Revision {entry.revision} · {new Date(entry.created_at).toLocaleString()} · {entry.fingerprint} <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>void restoreRevision(entry.revision)}>Restore as draft</ActionButton></li>)}</ol>}</div>}
+            <h3>Card revision history</h3>
+            <p className={styles.hint}>Revision history includes staged and published definitions. Restore a revision as a draft, then publish to roll back.</p>
+            <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy} onClick={()=>void loadHistory()}>Load revision history</ActionButton>{data.publishedRevision>0&&<ActionButton type="button" tone="secondary" disabled={busy} onClick={()=>void restoreRepositoryDraft()}>Restore repository as draft</ActionButton>}</div>
+            {history&&<div>{history.length===0?<p>No saved revisions.</p>:<ol>{history.map(entry=><li key={entry.revision}>Revision {entry.revision}{entry.revision===activeRevision?" (Live)":""} · {new Date(entry.created_at).toLocaleString()} · {entry.fingerprint} <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>void restoreRevision(entry.revision)}>Restore as draft</ActionButton></li>)}</ol>}</div>}
           </section>
           <details className={styles.validationDetails} open={errors.length>0||undefined}><summary>Validation · {errors.length} errors · {warnings.length} warnings</summary>{validation.issues.map((issue,index)=><p key={issue.code+"-"+index} data-severity={issue.severity}><strong>{issue.severity==="error"?"Error":issue.severity==="warning"?"Warning":"Review"} · {issue.field}</strong>{issue.message}</p>)}</details>
         </div>
@@ -290,7 +316,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
         <p role="status">{status}</p>
         <div className={styles.actions}>
           <ActionButton type="button" tone="quiet" disabled={busy||!changed} onClick={()=>void resetDraft()}>Discard draft</ActionButton>
-          <ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void resetMetadata()}>Restore original metadata</ActionButton>
+          <ActionButton type="button" tone="quiet" disabled={busy||!!data.publishedRevision} onClick={()=>void resetMetadata()}>Restore original metadata</ActionButton>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>file.current?.click()}>Import bundle</ActionButton>
           <input ref={file} type="file" accept=".json,application/json" hidden onChange={event=>{const selected=event.target.files?.[0];if(selected)void importDraft(selected);}}/>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={exportDraft}>Export review bundle</ActionButton>
@@ -298,7 +324,8 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={()=>void previewPublication()}>Validate for publication</ActionButton>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={()=>void stagePublication()}>Stage revision</ActionButton>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!metadataValid} onClick={()=>void saveMetadata()}>Save live metadata</ActionButton>
-          <ActionButton type="button" disabled={busy||!!stale||!changed} onClick={()=>persist()}>Save draft</ActionButton>
+          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed} onClick={()=>persist()}>Save draft</ActionButton>
+          <ActionButton type="button" disabled={busy||!!stale||!changed||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={()=>void publish()}>Publish card</ActionButton>
         </div>
       </footer>
     </div>

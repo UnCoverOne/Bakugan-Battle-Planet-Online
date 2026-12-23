@@ -47,7 +47,7 @@ export function TestContextMenu({match,seat,x,y,target,onClose,onEdit,onActions,
   void execute({label:"Adjust "+(adjustStat==="power"?"B-Power":"Damage"),edits:[{type:"adjust",bakuganId:player.bakugan[bakuganSlot].id,stat:adjustStat,amount}]});
  };
  if(catalogue)return <>
-  <TestCardCataloguePicker mode="add" zone={catalogue} bakugan={"slot" in catalogue?player.bakugan[catalogue.slot]:undefined} onClose={()=>{if(!adding)onClose();}} onSelect={async selection=>{
+  <TestCardCataloguePicker mode="add" zone={catalogue} bakugan={typeof catalogue.slot==="number"?player.bakugan[catalogue.slot]:undefined} onClose={()=>{if(!adding)onClose();}} onSelect={async selection=>{
    if(adding)return;
    setAdding(true);setError("");
    try{const ok=await onApply({label:"Add cards from catalogue",edits:selection.map(({card,quantity})=>({type:"add-card",seat:selectedSeat,catalogId:card.catalogId,to:catalogue,quantity}))});if(ok)onClose();else setError("Cards could not be added. Check the testing state and try again.");}catch(e){setError(e instanceof Error?e.message:"Intervention rejected.");}finally{setAdding(false);}

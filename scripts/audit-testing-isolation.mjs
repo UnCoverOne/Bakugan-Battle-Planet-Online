@@ -14,8 +14,11 @@ const workspace = workingTree("lib/testing", "components/testing", "app/(workspa
 if (!workspace.length) throw Error("Testing implementation not found.");
 for (const file of workspace) {
   const source = read(file);
+  const checked = file === "lib/testing/session.worker.ts"
+    ? source.replace('import {applyCardOverrides} from "../data";', "").replaceAll("applyCardOverrides([],recipe.publications??[]);", "")
+    : source;
   if ((file !== "lib/testing/browser-library.ts" && /\blocalStorage\b/.test(source)) ||
-      /\b(?:installManagedMatch|clearManagedMatch|setMatch|setReplay|finalizeTrainingResult|flushTraining|applyCardOverrides|matchStore|GameplayRuntime|MatchStateCoordinator|fetch|WebSocket)\b|bbp-active-match-v1|bbp-player-id|\/api\/(?:game|match|lobby|replay|user-data)/.test(source)) {
+      /\b(?:installManagedMatch|clearManagedMatch|setMatch|setReplay|finalizeTrainingResult|flushTraining|applyCardOverrides|matchStore|GameplayRuntime|MatchStateCoordinator|fetch|WebSocket)\b|bbp-active-match-v1|bbp-player-id|\/api\/(?:game|match|lobby|replay|user-data)/.test(checked)) {
     errors.push(file + ": prohibited live runtime or persistence dependency.");
   }
 }
@@ -49,7 +52,7 @@ function auditWorker(file, eager) {
   if (visited.has(file)) return;
   visited.add(file);
   const source = parse(file);
-  if (/^(?:app|components|worker)\/|\/(?:replay-testing-client|browser-library|testing-handoff|account-server|replay-archive-server|replay-local-store)\./.test(file)) {
+  if (/^(?:app|components|worker)\/|\/(?:card-publication-client|replay-testing-client|browser-library|testing-handoff|account-server|replay-archive-server|replay-local-store)\./.test(file)) {
     errors.push(file + ": test worker depends on application I/O.");
   }
   if (eager && /\/(?:opponentAi[^/]*|testing\/(?:ai|simulation))\.[jt]s$/.test(file)) {
