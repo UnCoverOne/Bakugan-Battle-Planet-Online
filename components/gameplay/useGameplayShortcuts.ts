@@ -9,6 +9,21 @@ const listeners=new Set<()=>void>();
 function subscribe(listener:()=>void){listeners.add(listener);return()=>{listeners.delete(listener);};}
 function publish(next:Preferences){snapshot=next;listeners.forEach(listener=>listener());}
 function load(){try{const saved=JSON.parse(localStorage.getItem(storageKey)||"null");if(saved)publish({enabled:saved.enabled!==false,hints:saved.hints!==false});}catch{/* storage unavailable */}}
+// Match the persistent HUD's usable-surface density, including simulated viewports.
+function shortcutUiSnapshot(){
+  const hud=document.querySelector("[data-persistent-gameplay-hud]");
+  return hud?.getAttribute("data-hud-density")!=="compact"&&!(!hud&&matchMedia("(max-width:760px), (max-height:500px)").matches);
+}
+function subscribeShortcutUi(listener:()=>void){
+  const media=matchMedia("(max-width:760px), (max-height:500px)");
+  const observer=new MutationObserver(listener);
+  observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:["data-hud-density"]});
+  media.addEventListener("change",listener);
+  return()=>{observer.disconnect();media.removeEventListener("change",listener);};
+}
+export function useShortcutUiVisible(){
+  return useSyncExternalStore(subscribeShortcutUi,shortcutUiSnapshot,()=>false);
+}
 export function useShortcutPreferences(){
   const preferences=useSyncExternalStore(subscribe,()=>snapshot,()=>defaults);
   useEffect(()=>{load();},[]);

@@ -9,7 +9,7 @@ import { useHudProfiles } from "./useHudProfiles";
 import { useAppFields } from "../application/AppProvider";
 import { PhaseTransitionStepIcon } from "./PhaseTransitionStepIcon";
 import { useEffect, useState } from "react";
-import {useGameplayShortcuts,useShortcutPreferences} from "./useGameplayShortcuts";
+import {useGameplayShortcuts,useShortcutPreferences,useShortcutUiVisible} from "./useGameplayShortcuts";
 import { fusionActivationRequirements, type CardChoices, type MatchState, type PlayerState } from "../../lib/game";
 import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import { drawStepIsPending } from "../../lib/turnStart";
@@ -81,6 +81,7 @@ function ActionButton({
   shortcut?:string;
 }) {
   const {enabled,hints}=useShortcutPreferences();
+  const shortcutUiVisible=useShortcutUiVisible();
   return (
     <button
       type="button"
@@ -92,7 +93,7 @@ function ActionButton({
       disabled={busy || disabled}
       onClick={onClick}
     >
-      <span key={action} data-action-label>{label}</span>{enabled&&hints&&shortcut&&<kbd aria-hidden="true" style={{position:"absolute",insetInlineEnd:4,top:"calc(50% - var(--hud-action-face-height, 44px) / 2 + 2px)",fontSize:"0.7em",lineHeight:1,opacity:0.65,whiteSpace:"nowrap",pointerEvents:"none"}}>{shortcut===" "?"Space":shortcut==="escape"?"Esc":shortcut==="enter"?"Enter":shortcut.toUpperCase()}</kbd>}
+      <span key={action} data-action-label>{label}</span>{shortcutUiVisible&&enabled&&hints&&shortcut&&<kbd aria-hidden="true" style={{position:"absolute",insetInlineEnd:4,top:"calc(50% - var(--hud-action-face-height, 44px) / 2 + 2px)",fontSize:"0.7em",lineHeight:1,opacity:0.65,whiteSpace:"nowrap",pointerEvents:"none"}}>{shortcut===" "?"Space":shortcut==="escape"?"Esc":shortcut==="enter"?"Enter":shortcut.toUpperCase()}</kbd>}
     </button>
   );
 }
