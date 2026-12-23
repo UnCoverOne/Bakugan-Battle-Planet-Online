@@ -6,7 +6,7 @@ import type {ControlledCardRecord} from "../../lib/content/catalogue";
 import {cardSetCode,textFingerprint} from "../../lib/content/catalogue";
 import {CARD_EDITOR_VERSION,cardDraftFromCatalogue,createCardAuthoringBundle,parseCardAuthoringBundle,serializeCardAuthoringBundle,validateCardDraft,type CardDraft} from "../../lib/content/card-authoring";
 import {authoredRulesFromDefinition,isRuleObject,ruleSchema,synchronizeRuleAliases,type AuthoredRules} from "../../lib/content/rule-authoring-schema";
-import {LIVE_CARD_FIELDS,liveCardPatchErrors,safeLiveCardPatch,type LiveCardPatch} from "../../lib/content/card-editor-live";
+import {LIVE_CARD_FIELDS,liveCardPatchErrors,type LiveCardPatch} from "../../lib/content/card-editor-live";
 import {testDraftFromBundle} from "../../lib/testing/draft-input";
 import {prepareTestingHandoff} from "../../lib/testing/testing-handoff";
 import {useConfirmation} from "../application/ConfirmationProvider";
