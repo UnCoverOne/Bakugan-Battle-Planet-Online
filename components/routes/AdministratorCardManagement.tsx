@@ -53,7 +53,7 @@ async function request(catalogId:string,signal?:AbortSignal):Promise<EditorRecor
 }
 async function mutate(body:Record<string,unknown>){
   const response=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},credentials:"same-origin",body:JSON.stringify(body)});
-  const result=await response.json() as {error?:string;candidate?:{fingerprint:string};revisions?:{revision:number}[];revision?:number};
+  const result=await response.json() as {error?:string;candidate?:{fingerprint:string};revisions?:{revision:number;fingerprint:string;actor_id:string;created_at:number}[];revision?:number};
   if(!response.ok)throw Error(result.error??"Administrator change failed.");
   return result;
 }
@@ -71,6 +71,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const [draft,setDraft]=useState(initial.draft),[rules,setRules]=useState(initial.rules);
   const [stale,setStale]=useState(initial.stale),[status,setStatus]=useState(initial.message),[saved,setSaved]=useState(initial.message.startsWith("Recovered the previous")?serialize(draftFor(data),ruleFor(data)):serialize(initial.draft,initial.rules));
   const [tab,setTab]=useState<Tab>("properties"),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [history,setHistory]=useState<NonNullable<Awaited<ReturnType<typeof mutate>>["revisions"]>|null>(null);
   const [accuracy,setAccuracy]=useState(String(data.rolling?.rollAccuracy??"")),[doubleCore,setDoubleCore]=useState(String(data.rolling?.doubleCoreChance??""));
   const file=useRef<HTMLInputElement>(null);
   const transferringDraft=useRef(false);
@@ -174,6 +175,16 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     }catch(cause){setError(cause instanceof Error?cause.message:"Publication validation failed.");}
     finally{setBusy(false);}
   };
+  const loadHistory=async()=>{
+    if(busy)return;
+    setBusy(true);setError("");
+    try{
+      const result=await mutate({action:"card-publication-history",catalogId:canonical.id});
+      if(!Array.isArray(result.revisions))throw Error("Revision history unavailable.");
+      setHistory(result.revisions);
+    }catch(cause){setError(cause instanceof Error?cause.message:"Revision history failed.");}
+    finally{setBusy(false);}
+  };
   const stagePublication=async()=>{
     if(busy||stale||!changed)return;
     setBusy(true);setError("");
@@ -186,6 +197,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
       if(!await confirmAction({title:"Stage card revision?",objectName:card.displayName,consequence:"Save these properties and executable rules as a server revision. This does not change the live catalogue or matches.",confirmLabel:"Stage revision"}))return;
       const result=await mutate({action:"card-publication-stage",catalogId:canonical.id,draft,rules,expectedRevision,fingerprint:preview.candidate.fingerprint});
       setStatus("Server revision "+result.revision+" saved. Not published.");
+      setHistory(null);
       notify("Card revision staged.");
     }catch(cause){setError(cause instanceof Error?cause.message:"Revision staging failed.");}
     finally{setBusy(false);}
@@ -249,6 +261,12 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
             </section>}
             {tab==="rolling"&&card.type === "Character" && rolling&&<section className={styles.editorSection}><h3>Rolling properties</h3><p>Changes apply only to newly created matches.</p><Field label="Roll Accuracy (%)" hint={"Default: "+rolling.defaultRollAccuracy+"%"}><input type="number" min={0} max={100} step={1} value={accuracy} disabled={busy} onChange={e=>setAccuracy(e.target.value)}/></Field><Field label="Double Core Chance (%)" hint={"Default: "+rolling.defaultDoubleCoreChance+"%"}><input type="number" min={0} max={100} step={1} value={doubleCore} disabled={busy} onChange={e=>setDoubleCore(e.target.value)}/></Field>{!rollingValid&&<p role="alert">Enter whole-number percentages from 0 to 100.</p>}<div className={styles.actions}><ActionButton type="button" disabled={busy||!rollingValid||!rollingChanged} onClick={()=>void saveRolling()}>Save rolling properties</ActionButton><ActionButton type="button" tone="secondary" disabled={busy||!rollingChanged} onClick={()=>{setAccuracy(String(rolling.rollAccuracy));setDoubleCore(String(rolling.doubleCoreChance));}}>Discard rolling edits</ActionButton><ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void resetRolling()}>Restore rolling defaults</ActionButton></div></section>}
           </div>
+          <section className={styles.editorSection}>
+            <h3>Staged revision history</h3>
+            <p className={styles.hint}>Server revisions are not live card definitions.</p>
+            <ActionButton type="button" tone="secondary" disabled={busy} onClick={()=>void loadHistory()}>Load revision history</ActionButton>
+            {history&&<div>{history.length===0?<p>No staged revisions.</p>:<ol>{history.map(entry=><li key={entry.revision}>Revision {entry.revision} · {new Date(entry.created_at).toLocaleString()} · {entry.fingerprint}</li>)}</ol>}</div>}
+          </section>
           <details className={styles.validationDetails} open={errors.length>0||undefined}><summary>Validation · {errors.length} errors · {warnings.length} warnings</summary>{validation.issues.map((issue,index)=><p key={issue.code+"-"+index} data-severity={issue.severity}><strong>{issue.severity==="error"?"Error":issue.severity==="warning"?"Warning":"Review"} · {issue.field}</strong>{issue.message}</p>)}</details>
         </div>
       </div>
