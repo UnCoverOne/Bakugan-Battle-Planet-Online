@@ -53,7 +53,7 @@ async function request(catalogId:string,signal?:AbortSignal):Promise<EditorRecor
 }
 async function mutate(body:Record<string,unknown>){
   const response=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},credentials:"same-origin",body:JSON.stringify(body)});
-  const result=await response.json() as {error?:string;candidate?:{fingerprint:string};revisions?:{revision:number;fingerprint:string;actor_id:string;created_at:number}[];revision?:number};
+  const result=await response.json() as {error?:string;candidate?:{fingerprint:string};snapshot?:{catalogId:string;revision:number;fingerprint:string;card:CardDraft;definition:RuleDefinition};revisions?:{revision:number;fingerprint:string;actor_id:string;created_at:number}[];revision?:number};
   if(!response.ok)throw Error(result.error??"Administrator change failed.");
   return result;
 }
@@ -185,6 +185,21 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     }catch(cause){setError(cause instanceof Error?cause.message:"Revision history failed.");}
     finally{setBusy(false);}
   };
+  const restoreRevision=async(revision:number)=>{
+    if(busy||stale)return;
+    setBusy(true);setError("");
+    try{
+      const result=await mutate({action:"card-publication-read",catalogId:canonical.id,revision});
+      const snapshot=result.snapshot;
+      if(!snapshot||snapshot.catalogId!==canonical.id||snapshot.revision!==revision||snapshot.card.id!==canonical.id)throw Error("Invalid revision snapshot.");
+      const restoredRules=authoredRulesFromDefinition(snapshot.definition);
+      const validation=validateCardDraft(snapshot.card,{baseCardId:canonical.id,authoredRules:restoredRules});
+      if(validation.issues.some(issue=>issue.severity==="error"))throw Error("This revision no longer passes current validation.");
+      if(!await confirmAction({title:"Restore revision "+revision+" as draft?",objectName:card.displayName,consequence:"Replace the local draft with this saved revision. Live cards and matches are unchanged.",confirmLabel:"Restore draft"}))return;
+      setDraft(snapshot.card);setRules(restoredRules);setStatus("Revision "+revision+" restored as a local draft.");
+    }catch(cause){setError(cause instanceof Error?cause.message:"Revision restoration failed.");}
+    finally{setBusy(false);}
+  };
   const stagePublication=async()=>{
     if(busy||stale||!changed)return;
     setBusy(true);setError("");
@@ -265,7 +280,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
             <h3>Staged revision history</h3>
             <p className={styles.hint}>Server revisions are not live card definitions.</p>
             <ActionButton type="button" tone="secondary" disabled={busy} onClick={()=>void loadHistory()}>Load revision history</ActionButton>
-            {history&&<div>{history.length===0?<p>No staged revisions.</p>:<ol>{history.map(entry=><li key={entry.revision}>Revision {entry.revision} · {new Date(entry.created_at).toLocaleString()} · {entry.fingerprint}</li>)}</ol>}</div>}
+            {history&&<div>{history.length===0?<p>No staged revisions.</p>:<ol>{history.map(entry=><li key={entry.revision}>Revision {entry.revision} · {new Date(entry.created_at).toLocaleString()} · {entry.fingerprint} <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>void restoreRevision(entry.revision)}>Restore as draft</ActionButton></li>)}</ol>}</div>}
           </section>
           <details className={styles.validationDetails} open={errors.length>0||undefined}><summary>Validation · {errors.length} errors · {warnings.length} warnings</summary>{validation.issues.map((issue,index)=><p key={issue.code+"-"+index} data-severity={issue.severity}><strong>{issue.severity==="error"?"Error":issue.severity==="warning"?"Warning":"Review"} · {issue.field}</strong>{issue.message}</p>)}</details>
         </div>
