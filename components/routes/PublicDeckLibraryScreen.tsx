@@ -8,10 +8,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { legalDeckFormats, type DeckFormat, type DeckRecord } from "../../lib/data";
 import { rememberAccountIntent } from "../../lib/account-intent";
-import { DECK_LIMIT, uniqueDeckName } from "../../lib/deck-transfer";
+import { DECK_LIMIT, deckTextList, encodeDeckCode, uniqueDeckName } from "../../lib/deck-transfer";
 import { invalidateResponse } from "../../lib/response-cache";
 import { deckSetName } from "../../lib/deck-set";
 import { useAppFields } from "../application/AppProvider";
+import { copyText, downloadTextFile } from "../application/ui";
 
 import library from "./DeckLibrary.module.css";
 import { type LibraryView, type DeckFormatFilter, DeckLibraryHeader, DeckLibrarySkeleton, DeckToolbar, DeckLibraryEmpty } from "./DeckLibraryPresentation";
@@ -167,7 +168,14 @@ function PublicDeckTile({
   favoritePending: boolean; onFavorite: () => void; onCopy: () => void;
 }) {
   const href = `/decks/public/${encodeURIComponent(deck.id)}`;
-  return <><article className={library.card} data-deck-library-card tabIndex={0} {...menu.bind(deck.name,onSelect?[{label:"Select deck",run:onSelect}]:[{label:"View deck",run:()=>location.assign(href)},{label:"Edit",run:onEdit},{label:"Duplicate",run:onDuplicate},{label:"Export text list",run:()=>downloadTextFile(deck.name+".txt",deckTextList(deck))},{label:"Copy deck code",run:()=>{void copyText(encodeDeckCode(deck));}},...(deck.visibility==="Public"?[{label:showcased?"Remove from showcase":"Showcase on Profile",run:onToggleShowcase}]:[]),{label:"Delete",run:onDelete}])}>
+  const menu = useContextMenu();
+  return <><article className={library.card} data-deck-library-card tabIndex={0} {...menu.bind(deck.name, [
+    { label: "View deck", run: () => location.assign(href) },
+    { label: "Copy to My Decks", run: onCopy, disabled: !legalFormats.length },
+    { label: "Export text list", run: () => downloadTextFile(deck.name + ".txt", deckTextList(deck)) },
+    { label: "Copy deck code", run: () => { void copyText(encodeDeckCode(deck)); } },
+    { label: favorite.viewerHasFavorited ? "Remove from Favorites" : "Add to Favorites", run: onFavorite, disabled: !favoriteAvailable || favoritePending },
+  ])}>
     <div className={library.cardMain}><DeckGalleryBody deck={deck} href={href}
       creatorName={deck.creator ?? "Community Brawler"}
       creatorUserId={(deck as DeckRecord & { creatorUserId?: string }).creatorUserId}
