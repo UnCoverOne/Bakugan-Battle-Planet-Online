@@ -271,7 +271,7 @@ function assertActionableRuleCoverage(card: GameCard, abilities: AbilityDefiniti
   const instructions = abilities.flatMap((ability) => ability.instructions);
   for (const instruction of instructions) {
     const source = instruction.sourceText.replace(/\s+/g, " ");
-    const expectedAttack = /\bmakes?\s+an?\s+(?:\[(?:Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s*)+attack\s+for\s+\d+\s+\[Damage/i.test(source);
+    const expectedAttack = /\bmakes?\s+an?\s+(?:\[(?:Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s*)+attack\s+(?:for\s+\d+\s+\[Damage|equal to the\s+\[Damage(?: Rating)?\]\s+of one of your Bakugan)/i.test(source);
     // Only validate standalone mandatory destruction. Conditional, replacement,
     // and granted effects may legitimately compile through different primitives.
     const expectedEnergyDestruction = /^(?:(?:your opponent|they|you)\s+must\s+)?destroy\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:enemy\s+)?energy\s+cards?\b/i.test(source);
