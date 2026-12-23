@@ -73,3 +73,22 @@ export async function loadCardPublicationSnapshot(
     definitions: Object.fromEntries(snapshots.map(snapshot => [snapshot.catalogId, snapshot.definition])),
   };
 }
+
+/** Convert a resolved snapshot into the same map shape used by the isolated
+ * card-testing runtime, without marking published cards as testing drafts.
+ * Consumers must scope these maps to a single match or catalogue view. */
+export function cardPublicationRuntime(
+  snapshot: Awaited<ReturnType<typeof loadCardPublicationSnapshot>>,
+) {
+  const cards = new Map<string, import("./game").GameCard>();
+  const definitions = new Map<string, import("./rules/model").RuleDefinition>();
+  for (const [id, card] of Object.entries(snapshot.cards)) {
+    const definition = snapshot.definitions[id];
+    if (!definition || card.id !== id || definition.cardId !== id) {
+      throw new ConflictError("Incomplete card publication snapshot.");
+    }
+    cards.set(id, {...card, id, catalogId:id});
+    definitions.set(id, definition);
+  }
+  return {cards, definitions};
+}
