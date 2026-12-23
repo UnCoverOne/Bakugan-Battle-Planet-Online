@@ -164,6 +164,15 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
       window.dispatchEvent(new Event("bbp-card-overrides-updated"));notify(message);setStatus(message);
     }catch(cause){setError(cause instanceof Error?cause.message:"Administrator change failed.");}finally{setBusy(false);}
   };
+  const previewPublication=async()=>{
+    if(busy||stale)return;
+    setBusy(true);setError("");
+    try{
+      await mutate({action:"card-publication-preview",catalogId:canonical.id,draft,rules});
+      setStatus("Server publication checks passed. No live changes were made.");
+    }catch(cause){setError(cause instanceof Error?cause.message:"Publication validation failed.");}
+    finally{setBusy(false);}
+  };
   const saveMetadata=async()=>{
     if(!metadataValid||busy)return;
     if(!await confirmAction({title:"Save live card metadata?",objectName:card.displayName,consequence:"Only artwork and reference metadata will be applied to the deployed catalogue. Gameplay characteristics and rules remain local drafts.",confirmLabel:"Save metadata"}))return;
@@ -236,6 +245,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
           <input ref={file} type="file" accept=".json,application/json" hidden onChange={event=>{const selected=event.target.files?.[0];if(selected)void importDraft(selected);}}/>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={exportDraft}>Export review bundle</ActionButton>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={testCard}>Test Card</ActionButton>
+          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={()=>void previewPublication()}>Validate for publication</ActionButton>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!metadataValid} onClick={()=>void saveMetadata()}>Save live metadata</ActionButton>
           <ActionButton type="button" disabled={busy||!!stale||!changed} onClick={()=>persist()}>Save draft</ActionButton>
         </div>
