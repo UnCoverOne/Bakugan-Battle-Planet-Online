@@ -865,6 +865,16 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
       ...(factions.length > 1 ? { factions } : {}),
     });
   }
+  const damageAttack = text.match(/\bmakes?\s+an?\s+\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s+attack\s+equal to the\s+\[Damage(?: Rating)?\]\s+of one of your Bakugan\b/i);
+  if (damageAttack) actions.push({
+    kind: "attack",
+    faction: damageAttack[1] as Faction,
+    amount: {
+      kind: "property",
+      subject: { kind: "bakugan", selector: "chosen", owner: "controller", choiceId: "targetBakuganId" },
+      property: "damage",
+    },
+  });
   if (/draw all remaining damage from an attack/i.test(text)) actions.push({ kind: "damage-to-hand" });
   if (/^end the turn|nothing else can happen this turn/i.test(text)) actions.push({ kind: "end-turn", recharge: false });
   if (/shuffle your deck/i.test(text)) actions.push({ kind: "shuffle-deck" });
