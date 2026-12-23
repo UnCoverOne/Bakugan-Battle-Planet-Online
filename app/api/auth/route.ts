@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       return json({ error: "Account request is too large.", code: "VALIDATION_ERROR", correlationId }, 413);
     }
     const db = await getDatabase();
-    const sensitive = ["signup", "login", "change-password", "delete-account", "request-password-reset", "reset-password-with-email-code", "request-email-verification", "verify-email", "request-email-change", "confirm-email-change"].includes(action);
+    const sensitive = ["signup", "login", "change-password", "delete-account", "request-password-reset", "reset-password-with-email-code", "request-email-change", "confirm-email-change"].includes(action);
     await enforceD1RateLimit(db, `auth:${requestClientKey(request)}:${action}`, sensitive ? 12 : 60, 60_000);
 
     if (action === "signup") {
@@ -112,9 +112,6 @@ export async function POST(request: Request) {
       ]);
       const user = { id, email, displayName, faction, createdAt: now };
       const cookie = await createSession(request, id);
-      // A mail-provider outage must never roll back a successfully created account.
-      try { await issueEmailChallenge(db, id, email, "verify-email"); }
-      catch (error) { console.error("Registration verification email failed", error instanceof Error ? error.name : "unknown"); }
       return json({ user: { ...user, roles: await getAccountRoles(db, user), emailVerified: false }, revision: 1, correlationId }, 201, cookie);
     }
 
@@ -179,22 +176,6 @@ export async function POST(request: Request) {
     const user = await getSessionUser(request);
     if (!user) throw new AuthenticationError();
 
-    if (action === "request-email-verification") {
-      if ((await verifiedEmailAt(db, user.id)) !== null) return json({ ok: true, verified: true, correlationId });
-      await limitEmailRequests(db, user.id, "verify-email");
-      const sent = await issueEmailChallenge(db, user.id, user.email, "verify-email");
-      return json({ ok: true, sent, correlationId });
-    }
-    if (action === "verify-email") {
-      if (!validEmailCode(body.code)) throw new ValidationError("Enter the six-digit email code.");
-      const destination = await consumeEmailChallenge(db, user.id, "verify-email", body.code);
-      if (destination !== user.email) throw new AuthenticationError("Verification code is invalid or expired.");
-      const now = Date.now();
-      await db.batch([
-        db.prepare("INSERT INTO account_email_verifications (user_id, verified_at) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET verified_at = excluded.verified_at").bind(user.id, now),
-      ]);
-      return json({ ok: true, verified: true, correlationId });
-    }
     if (action === "request-email-change") {
       const nextEmail = validatedEmail(body.newEmail);
       const passwordRow = await getUserByEmail(user.email);
