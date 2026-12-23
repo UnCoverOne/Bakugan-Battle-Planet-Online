@@ -35,7 +35,7 @@ import {
 } from "../../../lib/administration-server";
 import { loadAdministratorMatchEngineHistory } from "../../../lib/admin-engine-history-server";
 import { CARDS } from "../../../lib/data";
-import { listCardPublicationRevisions, storeCardPublicationRevision } from "../../../lib/card-publication-server";
+import { listCardPublicationRevisions, storeCardPublicationRevision, loadCardPublicationRevision } from "../../../lib/card-publication-server";
 import { prepareCardPublication } from "../../../lib/content/card-publication";
 import type { CardDraft } from "../../../lib/content/card-authoring";
 import type { AuthoredRules } from "../../../lib/content/rule-authoring-schema";
@@ -282,6 +282,15 @@ export async function POST(request: Request) {
     }
     // Read-only preflight: publication remains disabled until runtime revision
     // pinning and atomic persistence are implemented.
+    if (action === "card-publication-read") {
+      const catalogId = String(body.catalogId ?? "");
+      const revision = body.revision;
+      if (!CARDS.some(card => card.id === catalogId)) throw new ValidationError("Unknown printing.");
+      if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) {
+        throw new ValidationError("A valid revision is required.");
+      }
+      return json({ snapshot: await loadCardPublicationRevision(db, catalogId, revision), published: false, correlationId });
+    }
     if (action === "card-publication-history") {
       const catalogId = String(body.catalogId ?? "");
       if (!CARDS.some(card => card.id === catalogId)) throw new ValidationError("Unknown printing.");
