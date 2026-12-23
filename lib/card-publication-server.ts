@@ -48,3 +48,28 @@ export async function loadCardPublicationRevision(
   }
   return {catalogId, revision, fingerprint:row.fingerprint, card, definition};
 }
+
+/** Capture the active revision manifest in one database read. Persist this
+ * manifest with a new match rather than consulting mutable heads on each turn.
+ * Staged revisions are deliberately excluded. */
+export async function loadCardPublicationManifest(db: AccountDatabase) {
+  const result = await db.prepare(
+    "SELECT catalog_id, revision FROM card_publication_heads ORDER BY catalog_id"
+  ).all<{catalog_id:string;revision:number}>();
+  return Object.fromEntries((result.results ?? []).map(row => [row.catalog_id, row.revision]));
+}
+
+/** Resolve an explicit manifest, including historical revisions after rollback.
+ * An empty manifest retains the source-controlled catalogue. */
+export async function loadCardPublicationSnapshot(
+  db: AccountDatabase, manifest: Readonly<Record<string, number>>,
+) {
+  const snapshots = await Promise.all(Object.entries(manifest).map(
+    ([catalogId, revision]) => loadCardPublicationRevision(db, catalogId, revision)
+  ));
+  return {
+    manifest: {...manifest},
+    cards: Object.fromEntries(snapshots.map(snapshot => [snapshot.catalogId, snapshot.card])),
+    definitions: Object.fromEntries(snapshots.map(snapshot => [snapshot.catalogId, snapshot.definition])),
+  };
+}
