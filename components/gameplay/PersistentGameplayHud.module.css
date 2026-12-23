@@ -40,7 +40,3 @@
 .layout[data-hud-layout=portrait]{column-gap:8px;grid-template-columns:minmax(0,1fr) calc(2 * var(--hud-utility-size) + 4px);grid-template-rows:var(--hud-progression-height) 4px var(--hud-player-height) minmax(0,1fr) var(--hud-player-height) 4px var(--hud-action-height);grid-template-areas:"progression progression" ". ." "opponent upper" ". ." "player lower" ". ." "action action"}
 .layout[data-hud-layout=portrait]>:global([data-hud-region=opponent]),.layout[data-hud-layout=portrait]>:global([data-hud-region=player]){max-width:none}
 .layout[data-hud-layout=portrait] .utilityGroup{height:var(--hud-player-height);background:transparent;padding:0;box-sizing:border-box}
-/* Desktop utilities float over the board. Only phone sheets reserve space. */
-@media(max-width:760px){
-  .layout:has([data-game-utility]){bottom:var(--utility-sheet)}
-}
