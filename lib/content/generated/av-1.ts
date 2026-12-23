@@ -31,7 +31,7 @@ export const AV_ROWS_1 = [
   ["av-28",28,"AR","Pyrusauna","Pyrus","Action",3,"Reveal the top card of your deck. You may play any non-Flip cards revealed this way for free.\nEmpower: You may pay an additional 3 [Energy] to return this to\nyour hand.",null,null,"","","","Pyrusauna_ENG_28_AR_AV.png","",null,"28","",""],
   ["av-29",29,"RA","Lava Lash","Pyrus","Action",2,"You can only play this before rolling.\nThis turn, your Bakugan gets, \"[Victor]: +4 [Energy].\"",null,null,"","","","Lava_Lash_ENG_29_RA_AV.png","",null,"29","",""],
   ["av-30",30,"RA","Molten Stomp","Pyrus","Action",4,"Each player discards their entire hand then draws three cards.",null,null,"","","","Molten_Stomp_ENG_30_RA_AV.png","",null,"30","",""],
-  ["av-31",31,"SR","Incendiary Flames","Pyrus","Action",8,"Make a [Pyrus] attack equal to the [Damage] of one of your Bakuga",null,null,"","","","Incendiary_Flames_ENG_31_SR_AV.png","",null,"31","",""],
+  ["av-31",31,"SR","Incendiary Flames","Pyrus","Action",8,"Make a [Pyrus] attack equal to the [Damage] of one of your Bakugan.",null,null,"","","","Incendiary_Flames_ENG_31_SR_AV.png","",null,"31","",""],
   ["av-32",32,"CO","Magma Flow","Pyrus","Action",4,"+700 [B]",null,null,"","","","Magma_Flow_ENG_32_CO_AV.png","",null,"32","",""],
   ["av-33",33,"CO","Ventustealth","Ventus","Action",7,"-1000 [B]\n-10 [Damage]",null,null,"","","","Ventustealth_ENG_33_CO_AV.png","",null,"33","",""],
   ["av-34",34,"SR","Ventus Roar","Ventus","Action",3,"+6 [Damage]\nTrifecta: If your Bakugan have three or more BakuCores attached to\nthem, energize this uncharged.",null,null,"","","","Ventus_Roar_ENG_34_SR_AV.png","",null,"34","",""],

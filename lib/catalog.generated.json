@@ -296,7 +296,7 @@
     "type": "Action",
     "cost": 6,
     "rarity": "Common",
-    "effect": "+4 [Damage Rating and +4 [FrostStrike].",
+    "effect": "+4 [Damage] and +4 [FrostStrike].",
     "mechanics": [
       "Damage",
       "FrostStrike"

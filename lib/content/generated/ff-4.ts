@@ -10,7 +10,7 @@ export const FF_ROWS_4 = [
   ["ff-166",166,"CC","Tretorous Ultra","Aurelus","Character",0,"",700,4,"FF","SD","","Tretorous_Ultra_(Aurelus_Card)_ENG_166_CC_FF.png","",null,"166","",""],
   ["ff-167a",167,"CC","Trox & Sairus","Aurelus","Character",0,"5 [Energy]: <Fusion>",100,1,"MS","HE","","Trox_x_Sairus_(Aurelus_Card)_ENG_167a_CC_FF.png","",null,"167a","ff-167","a"],
   ["ff-167b",167,"CC","Trox X Sairus","Ventus","Character",0,"",1000,10,"MS","HE","","Trox_x_Sairus_(Aurelus_Card)_ENG_167b_CC_FF.png","Aurelus",null,"167b","ff-167","b"],
-  ["ff-168",168,"CC","Barbetra","Darkus","Character",0,"[MS]: +4 [Damage}",600,4,"MS","FT","","Barbetra_(Darkus_Card)_ENG_168_CC_FF.png","",null,"168","",""],
+  ["ff-168",168,"CC","Barbetra","Darkus","Character",0,"[MS]: +4 [Damage]",600,4,"MS","FT","","Barbetra_(Darkus_Card)_ENG_168_CC_FF.png","",null,"168","",""],
   ["ff-169",169,"CC","Cycloid","Darkus","Character",0,"[FF]: +600 [B] & +[ShadowStrike]",200,8,"FF","FF","","Cycloid_(Darkus_Card)_ENG_169_CC_FF.png","",null,"169","",""],
   ["ff-170a",170,"CC","Fangzor & Mantonoid","Ventus","Character",0,"2 [Energy]: <Fusion>",600,3,"SD","HE","","Fangzor_x_Mantonoid_(Ventus_Card)_ENG_170a_CC_FF.png","",null,"170a","ff-170","a"],
   ["ff-170b",170,"CC","Fangzor X Mantonoid","Aquos","Character",0,"",800,5,"SD","HE","","Fangzor_x_Mantonoid_(Ventus_Card)_ENG_170b_CC_FF.png","Ventus",null,"170b","ff-170","b"],

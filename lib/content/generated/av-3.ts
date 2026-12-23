@@ -44,7 +44,7 @@ export const AV_ROWS_3 = [
   ["av-150",150,"CO","Titan Trox","Pyrus","Evo",5,"",200,20,"","","Pyrus Trox [AV]","Titan_Trox_(Pyrus_Card)_ENG_150_CO_AV.png","",null,"150","",""],
   ["av-151",151,"RA","[Diamond] Trox Ultra","Ventus","Evo",6,"",1200,12,"","","Ventus Trox Ultra [AV]","Trox_Ultra_(Diamond_Card)_ENG_151_RA_AV.png","",null,"151","",""],
   ["av-152",152,"SR","Hyper Howlkor","Ventus","Evo",3,"When another player plays a Flip card, you may play this for free.",800,8,"","","Ventus Howlkor [AV]","Hyper_Howlkor_(Ventus_Card)_ENG_152_SR_AV.png","",null,"152","",""],
-  ["av-153",153,"RA","Hyper Pharol","Ventus","Evo",4,"Boost: If you have seven Energy cards in play, this has +5 [Damage\n& [ShadowStrike].",1100,5,"","","Ventus Pharol","Hyper_Pharol_(Ventus_Card)_ENG_153_RA_AV.png","",null,"153","",""],
+  ["av-153",153,"RA","Hyper Pharol","Ventus","Evo",4,"Boost: If you have seven or more Energy cards in play, this has +5 [Damage]\n& [ShadowStrike].",1100,5,"","","Ventus Pharol","Hyper_Pharol_(Ventus_Card)_ENG_153_RA_AV.png","",null,"153","",""],
   ["av-154",154,"CO","Hyper Trox","Ventus","Evo",3,"Trifecta: If your Bakugan have three or more BakuCores attached to\nthem, +400 [B].",800,5,"","","Ventus Trox [AV]","Hyper_Trox_(Ventus_Card)_ENG_154_CO_AV.png","",null,"154","",""],
   ["av-155",155,"BE","Maximus Dragonoid","Ventus","Evo",5,"Trifecta: If your Bakugan have three or more BakuCores attached to\nthem, you can play this for free.",1200,7,"","","Ventus Dragonoid [AV]","Maximus_Dragonoid_(Ventus_Card)_ENG_155_BE_AV.png","",null,"155","",""],
   ["av-156",156,"CO","Maximus Pegatrix","Ventus","Evo",8,"",1500,10,"","","Ventus Pegatrix [AV]","Maximus_Pegatrix_(Ventus_Card)_ENG_156_CO_AV.png","",null,"156","",""],
