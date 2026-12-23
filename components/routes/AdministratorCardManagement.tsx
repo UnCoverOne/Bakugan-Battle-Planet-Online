@@ -53,8 +53,9 @@ async function request(catalogId:string,signal?:AbortSignal):Promise<EditorRecor
 }
 async function mutate(body:Record<string,unknown>){
   const response=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},credentials:"same-origin",body:JSON.stringify(body)});
-  const result=await response.json() as {error?:string};
+  const result=await response.json() as {error?:string;candidate?:{fingerprint:string};revisions?:{revision:number}[];revision?:number};
   if(!response.ok)throw Error(result.error??"Administrator change failed.");
+  return result;
 }
 function download(filename:string,value:string){
   const url=URL.createObjectURL(new Blob([value],{type:"application/json"})),anchor=document.createElement("a");
@@ -173,6 +174,22 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     }catch(cause){setError(cause instanceof Error?cause.message:"Publication validation failed.");}
     finally{setBusy(false);}
   };
+  const stagePublication=async()=>{
+    if(busy||stale||!changed)return;
+    setBusy(true);setError("");
+    try{
+      const history=await mutate({action:"card-publication-history",catalogId:canonical.id});
+      if(!Array.isArray(history.revisions))throw Error("Revision history unavailable.");
+      const expectedRevision=history.revisions[0]?.revision??0;
+      const preview=await mutate({action:"card-publication-preview",catalogId:canonical.id,draft,rules});
+      if(!preview.candidate?.fingerprint)throw Error("Publication preview unavailable.");
+      if(!await confirmAction({title:"Stage card revision?",objectName:card.displayName,consequence:"Save these properties and executable rules as a server revision. This does not change the live catalogue or matches.",confirmLabel:"Stage revision"}))return;
+      const result=await mutate({action:"card-publication-stage",catalogId:canonical.id,draft,rules,expectedRevision,fingerprint:preview.candidate.fingerprint});
+      setStatus("Server revision "+result.revision+" saved. Not published.");
+      notify("Card revision staged.");
+    }catch(cause){setError(cause instanceof Error?cause.message:"Revision staging failed.");}
+    finally{setBusy(false);}
+  };
   const saveMetadata=async()=>{
     if(!metadataValid||busy)return;
     if(!await confirmAction({title:"Save live card metadata?",objectName:card.displayName,consequence:"Only artwork and reference metadata will be applied to the deployed catalogue. Gameplay characteristics and rules remain local drafts.",confirmLabel:"Save metadata"}))return;
@@ -246,6 +263,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={exportDraft}>Export review bundle</ActionButton>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={testCard}>Test Card</ActionButton>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={()=>void previewPublication()}>Validate for publication</ActionButton>
+          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={()=>void stagePublication()}>Stage revision</ActionButton>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!metadataValid} onClick={()=>void saveMetadata()}>Save live metadata</ActionButton>
           <ActionButton type="button" disabled={busy||!!stale||!changed} onClick={()=>persist()}>Save draft</ActionButton>
         </div>
