@@ -870,7 +870,12 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
   result.push(selected);
 }
 
-  if (cardId === "aa-50") {
+  if (/\bmakes?\s+an?\s+\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s+attack\s+equal to the\s+\[Damage(?: Rating)?\]\s+of one of your Bakugan\b/i.test(text)) {
+    const selected = choice("targetBakuganId", targetTiming, "chosen-bakugan", "Choose one of your Bakugan for the attack");
+    selected.owner = "controller";
+    selected.targetOwner = selected.owner;
+    result.push(selected);
+  } else if (cardId === "aa-50") {
     const enemy = choice("targetBakuganId", "announce", "chosen-bakugan", "Choose the enemy Bakugan");
     enemy.owner = "opponent";
     enemy.targetOwner = enemy.owner;
