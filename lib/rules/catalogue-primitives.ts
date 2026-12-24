@@ -662,6 +662,11 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     producesEnergy: false,
     preventChargeStepRecharge: /do not recharge at the end of the turn|does not recharge at the end of the turn/i.test(text),
   });
+  const rechargePrevention = text.match(/\b(Opposing|Your opponent's|Your) Energy cards do not recharge at the end of (?:this|the) turn\b/i);
+  if (rechargePrevention) actions.push({
+    kind: "prevent-charge-step-recharge",
+    playerScope: rechargePrevention[1].toLowerCase() === "your" ? "controller" : "opponent",
+  });
   const recharge = text.match(/\brecharge\s+(?:(?:all\s+of\s+)?your\s+)?(?:(up to)\s+)?(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)?\s*Energy cards?\b/i);
   if (recharge) actions.push({
     kind: "recharge-energy",

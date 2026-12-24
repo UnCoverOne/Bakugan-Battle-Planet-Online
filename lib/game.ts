@@ -170,6 +170,8 @@ export type PlayerState = {
   unchargedEnergyIds?: string[];
   /** Automatic Charge Step recharge prevention keyed by card id and turn. */
   energyRechargeLocks?: Record<string, number>;
+  /** Player-wide automatic recharge restriction for the specified turn. */
+  energyChargeStepBlockedTurn?: number;
   ready: boolean;
   connected: boolean;
   lastSeen: number;
@@ -3246,6 +3248,12 @@ preventChargeStepRecharge: action.preventChargeStepRecharge,
       }
       return;
     }
+    case "prevent-charge-step-recharge": {
+      for (const recipientId of playerIdsForScope(state, action.playerScope, { controllerId, choices, chosenPlayerId: choices.targetPlayerId })) {
+        playerById(state, recipientId).energyChargeStepBlockedTurn = state.turn;
+      }
+      return;
+    }
     case "recharge-energy": {
       if (choices.confirmed === false) return;
       const selected = action.amount === "all" ? undefined : (choices.targetEnergyIds ?? []).slice(0, Math.max(0, Math.floor(resolveNumber(action.amount))));
@@ -4781,7 +4789,9 @@ function beginChargeStep(state: MatchState) {
     player.energy = 0;
   }
   setPhase(state, "charge", "End Phase • Charge Step", state.startingPlayer);
-  entry(state, "game", "Both players charged all Energy cards.");
+  entry(state, "game", state.players.some(player => activeUnchargedEnergyIds(player).length > 0)
+    ? "Eligible Energy cards charged; restricted Energy cards remain uncharged."
+    : "Both players charged all Energy cards.");
 }
 
 function beginResetStep(state: MatchState) {
@@ -5004,6 +5014,7 @@ export const prepareNextSeriesGameLobby = (input: MatchState) => {
     player.energy = 0;
     player.unchargedEnergyIds = [];
     player.energyRechargeLocks = {};
+    delete player.energyChargeStepBlockedTurn;
     player.ready = false;
     player.energizedThisTurn = false;
     player.energizeStepActionsThisTurn = 0;
@@ -5055,6 +5066,7 @@ export const startNextSeriesGame = (input: MatchState) => {
     player.energy = 0;
     player.unchargedEnergyIds = [];
     player.energyRechargeLocks = {};
+    delete player.energyChargeStepBlockedTurn;
     player.ready = true;
     player.energizedThisTurn = false;
     player.energizeStepActionsThisTurn = 0;
