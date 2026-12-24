@@ -92,6 +92,19 @@ export function assertValidPhaseTransition(
   command: GameCommand,
 ) {
   if (command.type === "RESOLVE_DEADLINE") return;
+  // Separate attacks suspend an effect instead of advancing the turn.
+  const suspended = after.pendingEffectDamageResume;
+  if (after.phase === "damage" && before.phase !== "damage" && suspended
+    && !before.pendingEffectDamageResume && suspended.phase === before.phase
+    && after.batch.some(effect => effect.id === suspended.sourceEffectId)) return;
+
+  // Finishing separate damage restores the recorded phase, which need not
+  // be a normal successor of the Damage Step.
+  const resumed = before.pendingEffectDamageResume;
+  if (before.phase === "damage" && resumed && !suspended
+    && after.phase === resumed.phase
+    && before.batch.some(effect => effect.id === resumed.sourceEffectId)) return;
+
   if (TRANSITIONS[before.phase].includes(after.phase)) return;
   throw new EngineInvariantError(
     "INVALID_PHASE_TRANSITION",
