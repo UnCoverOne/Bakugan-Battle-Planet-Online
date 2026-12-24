@@ -111,3 +111,6 @@
 .dialog[data-quick-zone] .workspace{flex:1;min-height:0}
 .dialog[data-quick-zone] .cardGrid{max-height:none;grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
 .dialog[data-quick-zone] .header>div{flex:1;min-width:0}
+
+.cardContext{position:fixed;z-index:30005;display:flex;flex-direction:column;gap:3px;width:200px;padding:6px;background:var(--bb-panel);border:1px solid var(--bb-border);box-shadow:0 8px 24px rgba(0,0,0,.6)}
+.cardContext button{text-align:left;justify-content:flex-start;min-height:34px}
