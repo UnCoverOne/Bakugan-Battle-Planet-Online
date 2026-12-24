@@ -197,6 +197,7 @@ export type RuleAction =
   | { kind: "pay-energy"; amount: NumberValue }
   | { kind: "uncharge-energy"; amount: NumberValue | "all"; playerScope?: PlayerScope; producesEnergy: boolean; preventChargeStepRecharge?: boolean }
   | { kind: "prevent-charge-step-recharge"; playerScope: PlayerScope }
+  | { kind: "incoming-attack-damage-cap"; maximum: number; attackSource: "bakugan"; duration: "while-source-active" }
   | { kind: "recharge-energy"; amount: NumberValue | "all" }
   | SwapBakucoreEffect
   | { kind: "set-stat"; stat: "power" | "damage"; value: NumberValue }

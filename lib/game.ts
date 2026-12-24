@@ -2992,6 +2992,9 @@ const executeRuleAction = (
         effect: action,
       });
       return;
+    case "incoming-attack-damage-cap":
+      // Derived from the active Hero zone, not stored on resolution.
+      return;
     case "modify-attack-damage": {
       // Printed static effects are derived from their live source, never stored.
       if (action.duration === "while-source-active") return;

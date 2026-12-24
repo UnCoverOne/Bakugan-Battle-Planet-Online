@@ -450,6 +450,25 @@ export function activeAttackDamageModifiers(state: MatchState, player: PlayerSta
     }));
 }
 
+/** Continuous incoming damage limits are derived from live defending Heroes. */
+export function incomingBakuganAttackDamageCap(state: MatchState, defenderId: string): number {
+  const defender = state.players.find(player => player.id === defenderId);
+  let cap = Infinity;
+  for (const hero of defender?.heroes ?? []) {
+    for (const ability of ruleDefinitionForCard(hero).abilities) {
+      if (ability.kind === "triggered") continue;
+      for (const instruction of ability.instructions) {
+        for (const action of instruction.effects) {
+          if (action.kind === "incoming-attack-damage-cap" && action.attackSource === "bakugan") {
+            cap = Math.min(cap, action.maximum);
+          }
+        }
+      }
+    }
+  }
+  return cap;
+}
+
 /** Effective damage the active Bakugan is about to attack for, including Team Attack and DoubleStrike. */
 export function prospectiveAttackDamage(state: MatchState, player: PlayerState, attacking: Bakugan) {
   const stats = evaluateBakuganCharacteristics(state, attacking, player);
@@ -460,7 +479,8 @@ export function prospectiveAttackDamage(state: MatchState, player: PlayerState, 
   if (stats.doubleStrike) damage *= 2;
   // DoubleStrike doubles damage based on Damage Rating; attack bonuses are separate.
   damage += activeAttackDamageModifiers(state, player, attacking).reduce((sum, modifier) => sum + modifier.amount, 0);
-  return Math.max(0, damage);
+  const defender = state.players.find(candidate => candidate.id !== player.id);
+  return Math.max(0, Math.min(damage, defender ? incomingBakuganAttackDamageCap(state, defender.id) : Infinity));
 }
 
 export function activeFrostStrike(state: MatchState, sourceId: string) {

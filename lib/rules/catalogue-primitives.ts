@@ -667,6 +667,13 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     kind: "prevent-charge-step-recharge",
     playerScope: rechargePrevention[1].toLowerCase() === "your" ? "controller" : "opponent",
   });
+  const incomingDamageCap = text.match(/\byou can take a maximum of (\d+) damage from opposing Bakugan\s+attacks\b/i);
+  if (incomingDamageCap) actions.push({
+    kind: "incoming-attack-damage-cap",
+    maximum: Number(incomingDamageCap[1]),
+    attackSource: "bakugan",
+    duration: "while-source-active",
+  });
   const recharge = text.match(/\brecharge\s+(?:(?:all\s+of\s+)?your\s+)?(?:(up to)\s+)?(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)?\s*Energy cards?\b/i);
   if (recharge) actions.push({
     kind: "recharge-energy",
