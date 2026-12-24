@@ -105,3 +105,9 @@
 .confirmDialog p{margin:0;color:var(--bb-text);font:400 .9rem/1.5 var(--bb-font-content)}
 .confirmDialog .actionRow{justify-content:flex-end;margin-top:20px}
 @media(max-width:440px){.confirmDialog{padding:17px}.confirmDialog .actionRow button{flex:1}}
+
+.dialog[data-quick-zone]{width:min(920px,94vw);height:min(820px,94%);margin:auto;border:1px solid var(--bb-border);box-shadow:0 16px 48px rgba(0,0,0,.55)}
+.dialog[data-quick-zone] .layout{display:flex;flex-direction:column}
+.dialog[data-quick-zone] .workspace{flex:1;min-height:0}
+.dialog[data-quick-zone] .cardGrid{max-height:none;grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+.dialog[data-quick-zone] .header>div{flex:1;min-width:0}
