@@ -191,7 +191,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
     <button className={styles.close} type="button" aria-label="Close state editor" onClick={requestClose}><LucideIcon name="x"/></button>
    </header>
    <div className={styles.layout}>
-    <nav className={styles.navigation} aria-label="Editor sections">{sections.map((s,i)=><button type="button" key={s} className={styles.navButton} aria-label={s} aria-current={section===s?"page":undefined} onClick={()=>{setSection(s);setMessage("");}}><span>{s}</span><span className={styles.navIndex}>{String(i+1).padStart(2,"0")}</span></button>)}</nav>
+    {!quick&&<nav className={styles.navigation} aria-label="Editor sections">{sections.map((s,i)=><button type="button" key={s} className={styles.navButton} aria-label={s} aria-current={section===s?"page":undefined} onClick={()=>{setSection(s);setMessage("");}}><span>{s}</span><span className={styles.navIndex}>{String(i+1).padStart(2,"0")}</span></button>)}</nav>}
     <main className={styles.workspace}>
      <h3 className={styles.sectionHeading}>{section}</h3><p className={styles.description}>{sectionDescription[section]}</p>
      {section==="Match"&&<>
@@ -350,14 +350,14 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       </section>
      </>}
     </main>
-    <aside className={styles.review} aria-label="Staged intervention review">
+    {!quick&&<aside className={styles.review} aria-label="Staged intervention review">
      <header className={styles.reviewHeader}><h3>Change review</h3><p>{pending.length} / {TEST_EDIT_LIMIT} operations · {preview.error?"Invalid preview":"Atomic intervention"}</p></header>
      <div className={styles.reviewList} aria-live="polite">
       {pending.map((edit,i)=>{const detail=describe(edit,match);return <div key={i} className={styles.reviewItem}><div><strong>{i+1}. {detail.title}</strong><small>{detail.detail}</small></div><button type="button" className={styles.remove} aria-label={"Remove staged edit "+(i+1)} onClick={()=>{setPending(current=>current.filter((_,index)=>index!==i));setMessage("");}}><LucideIcon name="x" size={16}/></button></div>;})}
       {!pending.length&&<p className={styles.note} style={{padding:12}}>No changes staged. Adjust a control to preview the effect here.</p>}
      </div>
      <div className={styles.reviewBottom}><span className={styles.counter}>{pending.length} of 32 operations used</span><p className={styles.note}>Applying creates a new replay branch. Live and Training remain unchanged.</p></div>
-    </aside>
+    </aside>}
    </div>
    {(message||preview.error||error)&&<p role="alert" className={styles.error} style={{padding:"7px 16px",background:"var(--bb-page)"}}>{message||preview.error||error}</p>}
    {quick?<footer className={styles.footer}><span>Changes are recorded in the testing timeline.</span><button type="button" className="bb-button bb-button--primary" onClick={requestClose}>Done</button></footer>:<footer className={styles.footer}><label className={styles.footerLabel}>Intervention label <input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label><div className={styles.footerActions}><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending(old=>old.slice(0,-1));setMessage("");}}>Undo last</button><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending([]);setMessage("");}}>Clear</button><button type="button" className="bb-button bb-button--primary" disabled={!pending.length||busy||Boolean(preview.error)} onClick={()=>void apply()}>{busy?"Applying…":"Apply "+pending.length+" edit"+(pending.length===1?"":"s")}</button></div></footer>}
