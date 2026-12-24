@@ -209,6 +209,30 @@ export function estimateRuleActionValue(action: RuleAction, match: MatchState, c
       const threat = Math.max(0, ...enemy.bakugan.map(b => prospectiveAttackDamage(match, enemy, b, { ignoreIncomingCap: true })));
       return Math.max(0, Math.min(existing, threat) - Math.min(action.maximum, threat)) * 0.9;
     }
+    case "compare-revealed-deck-costs": {
+      const own = match.players.find(player => player.id === controllerId);
+      const enemy = match.players.find(player => player.id !== controllerId);
+      if (!own?.deckCards.length || !enemy?.deckCards.length) return 0;
+      // Use unordered remaining-deck cost distributions, never hidden top-card order.
+      const histogram = (cards: GameCard[]) => {
+        const counts = new Map<number, number>();
+        for (const candidate of cards) {
+          const cost = candidate.cost === "X" ? 0 : candidate.cost;
+          counts.set(cost, (counts.get(cost) ?? 0) + 1);
+        }
+        return counts;
+      };
+      const ownCosts = histogram(own.deckCards);
+      const enemyCosts = histogram(enemy.deckCards);
+      let wins = 0;
+      for (const [ownCost, ownCount] of ownCosts) {
+        for (const [enemyCost, enemyCount] of enemyCosts) {
+          if (ownCost > enemyCost) wins += ownCount * enemyCount;
+        }
+      }
+      const probability = wins / (own.deckCards.length * enemy.deckCards.length);
+      return probability * (action.reward === "draw" ? 2.4 : action.bonus * 0.012);
+    }
     case "draw": return numeric(action.amount) * 2.4;
     case "discard": return -numeric(action.amount) * 1.4;
     case "energize": return numeric(action.amount) * 2;
