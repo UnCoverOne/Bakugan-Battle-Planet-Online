@@ -191,7 +191,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     /(Uncharge\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+Energy cards?[^.]*\.)\s+(They do not recharge at the end of the turn\.)/gi,
     "$1 $2",
   );
-  const clauses = normalized
+  const clauses = normalized.replace(/(\[B\]|\[Damage(?: Rating)?\])\s+(?=If all (?:enemy|opposing|your) Bakugan are the same faction)/gi, "$1. ")
     ? normalized.split(/(?<=\.)\s+(?!(?:They do not recharge at the end of the turn\.|Its controller Energizes it uncharged\.|Its controller must Energize it\.|Your opponent must Energize them uncharged\.|You may copy its effect(?: and make your own selections for it)?\.))/i).map((clause) => clause.trim()).filter(Boolean)
       .flatMap((clause) => {
         // "Attach up to N" is modelled as N optional sequential selections.
@@ -710,7 +710,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     const current = instructions[index];
     if (current.condition.kind === "always" || !/\binstead\s*\.?\s*$/i.test(current.sourceText)) continue;
     const previous = instructions[index - 1];
-    const replacementText = current.sourceText.replace(/\s*\binstead\s*\.?\s*$/i, "");
+    const replacementText = current.sourceText.replace(/\s*\binstead\s*\.?\s*$/i, "").replace(/^If all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/i, "");
     const triggerEffects = previous.effects.filter((effect) => effect.kind === "trigger");
     const baseEffects = previous.effects.filter((effect) => effect.kind !== "trigger");
     let effects: RuleAction[] = [...triggerEffects, {
@@ -805,7 +805,8 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
     : defaultTiming;
   const discardPaysPlayCost = /\bdiscard\s+(?:a|an|one|two|three|\d+)\s+cards?\s+to play this for free\b/i.test(text);
   const takeControlHero = /take control of a hero/i.test(text);
-  const targetOwner = takeControlHero || /enemy|opposing|\bopponent\b/i.test(text)
+  const targetingText = text.replace(/\bif all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/gi, "");
+  const targetOwner = takeControlHero || /enemy|opposing|\bopponent\b/i.test(targetingText)
     ? "opponent" as const
     : /(?:one of )?your (?:open )?(?:Bakugan|Hero|Evo|Energy)/i.test(text)
       ? "controller" as const

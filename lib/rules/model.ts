@@ -29,6 +29,7 @@ export type EntitySelector =
   | "self";
 
 export type RuleCondition =
+  | { kind: "same-faction-team"; owner: "controller" | "opponent" }
   | { kind: "always" }
   | { kind: "team-attack" | "not-team-attack" }
   | { kind: "first-turn" }

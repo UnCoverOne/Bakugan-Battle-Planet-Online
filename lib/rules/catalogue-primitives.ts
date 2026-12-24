@@ -56,6 +56,8 @@ function controlledCardNames(text: string) {
 
 export function conditionFor(text: string): RuleCondition {
   const normalizedText = text.replace(/\s+/g, " ").trim();
+  const sameFaction = normalizedText.match(/\bif all (enemy|opposing|your) Bakugan are the same faction\b/i);
+  if (sameFaction) return { kind: "same-faction-team", owner: sameFaction[1].toLowerCase() === "your" ? "controller" : "opponent" };
   if (/\bif you played this(?: card)? for free this turn\b/i.test(normalizedText)) return { kind: "played-for-free-this-turn" };
   if (/\bplay this(?: card)? for free on the first turn of the game\b/i.test(normalizedText)) return { kind: "first-turn" };
   const attackDamageThreshold = normalizedText.match(/\bif this attacks for (\d+) \[Damage(?: (?:Rating|Power))?\] or more\b/i);
@@ -365,6 +367,7 @@ function dynamicSourceFor(text: string) {
 }
 
 function scopeFor(text: string): "target" | "all-enemy" | "all-friendly" | "all-bakugan" {
+  text = text.replace(/\bif all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/gi, "");
   if (/non-\[(?:Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s+Bakugan/i.test(text)) return "all-bakugan";
   if (/all enemy Bakugan|(?:enemy|opposing) Bakugan (?:have|get)/i.test(text)) return "all-enemy";
   if (/all (?:of )?your Bakugan|your (?:\[[^\]]+\](?:\s*(?:&|and|or|,)\s*\[[^\]]+\])*\s+)?Bakugan (?:have|get)|to your (?:\[[^\]]+\](?:\s*(?:&|and|or|,)\s*\[[^\]]+\])*\s+)?Bakugan|to your attacks|your attacks have/i.test(text)) return "all-friendly";

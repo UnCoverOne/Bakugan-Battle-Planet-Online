@@ -911,6 +911,7 @@ function actionTargetsEnemy(
   text: string,
 ) {
   if (action.kind === "modify-stat" && action.scope === "all-enemy") return true;
+  text = text.replace(/\bif all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/gi, "");
   const targetId = choices.targetBakuganId;
   if (targetId) {
     return Boolean(opponentOf(match, playerId)?.bakugan.some((bakugan) => bakugan.id === targetId));
