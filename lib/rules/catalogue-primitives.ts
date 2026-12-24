@@ -56,6 +56,8 @@ function controlledCardNames(text: string) {
 
 export function conditionFor(text: string): RuleCondition {
   const normalizedText = text.replace(/\s+/g, " ").trim();
+  const statThreshold = normalizedText.match(/\bif (?:the|your|that) Bakugan['’]s \[(B|Damage(?: Rating| Power)?)\] (?:becomes|is) (\d+) or (?:greater|more)\b/i);
+  if (statThreshold) return { kind: "bakugan-stat-threshold", stat: statThreshold[1].toLowerCase() === "b" ? "power" : "damage", minimum: Number(statThreshold[2]) };
   const sameFaction = normalizedText.match(/\bif all (enemy|opposing|your) Bakugan are the same faction\b/i);
   if (sameFaction) return { kind: "same-faction-team", owner: sameFaction[1].toLowerCase() === "your" ? "controller" : "opponent" };
   if (/\bif you played this(?: card)? for free this turn\b/i.test(normalizedText)) return { kind: "played-for-free-this-turn" };
@@ -689,9 +691,9 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   if (generatedEnergy) actions.push({ kind: "generate-energy", amount: numberValueForDynamicAmount(text, Number(generatedEnergy[1]), scale), playerScope: playerScopeForText(text) });
   const paidEnergy = text.match(/\bpay\s+(\d+)\s+\[Energy\]/i);
   if (paidEnergy) actions.unshift({ kind: "pay-energy", amount: Number(paidEnergy[1]) });
-  const setPower = text.match(/\[B\] becomes (\d+)/i);
+  const setPower = text.match(/\[B\] becomes (\d+)\b(?!\s+or\s+(?:greater|more|less|fewer))/i);
   if (setPower) actions.push({ kind: "set-stat", stat: "power", value: Number(setPower[1]) });
-  const setDamage = text.match(/\[Damage Rating\] becomes (\d+)/i);
+  const setDamage = text.match(/\[Damage Rating\] becomes (\d+)\b(?!\s+or\s+(?:greater|more|less|fewer))/i);
   if (setDamage) actions.push({ kind: "set-stat", stat: "damage", value: Number(setDamage[1]) });
   if (/Victor is decided by highest \[Damage Rating\]/i.test(text)) actions.push({ kind: "set-rule", rule: "victor-stat", value: "damage", duration });
   if (/\byou win the game\b/i.test(text)) actions.push({

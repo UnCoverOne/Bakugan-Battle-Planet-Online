@@ -150,7 +150,30 @@ export function activeCardActionEntries(
   const entries: AiCardActionEntry[] = [];
   const instructions = compiledAiCardProgram(card, options.source ?? card.effect).instructions;
   for (const instruction of instructions.slice(options.startInstructionIndex ?? 0)) {
-    if (!aiConditionActive(match, playerId, instruction.condition, choices)) continue;
+    const condition = instruction.condition;
+    if (condition.kind === "bakugan-stat-threshold") {
+      const target = choices.targetBakuganId
+        ? match.players.flatMap(player => player.bakugan).find(candidate => candidate.id === choices.targetBakuganId)
+        : activeBakugan(match, playerId);
+      const owner = target && match.players.find(player => player.bakugan.some(candidate => candidate.id === target.id));
+      if (!target || !owner) continue;
+      let projected = evaluateBakuganCharacteristics(match, target, owner)[condition.stat];
+      for (const { action } of entries) {
+        if (action.kind === "modify-stat" && action.stat === condition.stat) {
+          const applies = action.scope === "all-bakugan"
+            || (action.scope === "all-friendly" && owner.id === playerId)
+            || (action.scope === "all-enemy" && owner.id !== playerId)
+            || (!action.scope || action.scope === "target");
+          if (applies) {
+            const amount = forecastNumberValue(match, action.amount, playerId, card, choices, playerId);
+            if (amount >= 0 || !evaluateBakuganCharacteristics(match, target, owner).shadowStrike) projected += amount;
+          }
+        } else if (action.kind === "set-stat" && action.stat === condition.stat) {
+          projected = forecastNumberValue(match, action.value, playerId, card, choices, playerId);
+        }
+      }
+      if (projected < condition.minimum) continue;
+    } else if (!aiConditionActive(match, playerId, condition, choices)) continue;
     const leaves = instruction.actions.flatMap((action) => (
       activeLeafActions(match, playerId, action, choices)
     ));

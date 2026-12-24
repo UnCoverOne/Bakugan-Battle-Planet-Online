@@ -29,6 +29,7 @@ export type EntitySelector =
   | "self";
 
 export type RuleCondition =
+  | { kind: "bakugan-stat-threshold"; stat: "power" | "damage"; minimum: number }
   | { kind: "same-faction-team"; owner: "controller" | "opponent" }
   | { kind: "always" }
   | { kind: "team-attack" | "not-team-attack" }

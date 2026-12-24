@@ -99,6 +99,13 @@ export function ruleConditionActive(
       return state.players.some((candidate) => candidate.id !== player.id
         && (rules.armorDamageReducedThisTurn?.[candidate.id] ?? 0) > 0);
     }
+    case "bakugan-stat-threshold": {
+      const target = choices.targetBakuganId
+        ? state.players.flatMap(candidate => candidate.bakugan).find(candidate => candidate.id === choices.targetBakuganId)
+        : bakugan;
+      const owner = target && state.players.find(candidate => candidate.bakugan.some(member => member.id === target.id));
+      return Boolean(target && owner && evaluateBakuganCharacteristics(state, target, owner)[condition.stat] >= condition.minimum);
+    }
     case "same-faction-team": {
       const team = (condition.owner === "opponent" ? opponent : player)?.bakugan ?? [];
       return team.length > 0 && (["Aquos", "Pyrus", "Darkus", "Haos", "Ventus", "Aurelus"] as const)
