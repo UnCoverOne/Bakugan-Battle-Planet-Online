@@ -1,3 +1,4 @@
+import {applyDatabaseCardOverrides} from "../../../lib/administration-server";
 import {accountRequestIdentityMatches} from "../../../lib/identity-transition";
 import { getDatabase, getSessionUser } from "../../../lib/account-server";
 import {
@@ -75,6 +76,7 @@ export async function PUT(request: Request) {
     } catch {
       throw new ValidationError("Sync batch is not valid JSON.");
     }
+    await applyDatabaseCardOverrides(db);
     const result = await syncAccountData(db, user.id, body);
     if (result.resetMismatch) {
       return json({ ...result, error: "Account data was reset. Reload the latest account state.", code: "CONFLICT_ERROR", correlationId }, 409);

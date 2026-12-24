@@ -1,3 +1,4 @@
+import { loadPublishedCards } from "../../../lib/card-publication-server";
 import { getDatabase } from "../../../lib/account-server";
 import { loadBakuganRollingOverrides, loadCardOverrides } from "../../../lib/administration-server";
 import { serverErrorResponse } from "../../../lib/server-errors";
@@ -8,11 +9,12 @@ export async function GET(request: Request) {
   const correlationId = request.headers.get("x-correlation-id") ?? crypto.randomUUID();
   try {
     const db = await getDatabase();
-    const [overrides, rollingOverrides] = await Promise.all([
+    const [overrides, rollingOverrides, publishedCards] = await Promise.all([
       loadCardOverrides(db),
       loadBakuganRollingOverrides(db),
+      loadPublishedCards(db),
     ]);
-    return Response.json({ overrides, rollingOverrides, correlationId }, {
+    return Response.json({ overrides, rollingOverrides, publishedCards, correlationId }, {
       headers: { "cache-control": "no-store" },
     });
   } catch (error) {

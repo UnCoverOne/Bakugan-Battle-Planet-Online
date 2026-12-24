@@ -1,3 +1,4 @@
+import { loadPublishedCards } from "./card-publication-server";
 import { auditStatement, ensureAuditSchema, type AuditEventInput } from "./admin-audit-server";
 import { getActiveRankedRuleset } from "./ranked-server";
 import {
@@ -150,9 +151,8 @@ export async function loadBakuganRollingOverrides(db: Database): Promise<Bakugan
 }
 
 export async function applyDatabaseCardOverrides(db: Database) {
-  const cards = await loadCardOverrides(db);
-  const rolling = await loadBakuganRollingOverrides(db);
-  applyCardOverrides(cards);
+  const [cards,rolling,published] = await Promise.all([loadCardOverrides(db),loadBakuganRollingOverrides(db),loadPublishedCards(db)]);
+  applyCardOverrides(cards,published);
   applyBakuganRollingOverrides(rolling);
   return CARDS;
 }
@@ -204,7 +204,7 @@ export async function getCardEditorRecord(db:Database,catalogId:string){
   if(!canonical)throw new ValidationError("The selected printing does not exist.");
   await applyDatabaseCardOverrides(db);
   const card=CARDS.find(card=>card.catalogId===catalogId)!;
-  return {canonical,card:structuredClone(card),reviewed:reviewedRuleDefinitionForAuthoring(catalogId),
+  return {canonical,card:structuredClone(card),reviewed:card.publication?.definition??reviewedRuleDefinitionForAuthoring(catalogId),originalReviewed:reviewedRuleDefinitionForAuthoring(catalogId),publishedRevision:card.publication?.revision??0,
     rolling:listBakuganRollingSettings().find(item=>item.catalogId===catalogId),
     metadataFingerprint:cardMetadataFingerprint(card)};
 }
@@ -215,6 +215,7 @@ export function normalizeCardEdit(value:unknown){
   const original=CARDS.find(card=>card.catalogId===catalogId);
   const canonical=CONTROLLED_CATALOGUE.find(card=>card.id===catalogId);
   if(!original||!canonical)throw new ValidationError("The selected card does not exist.");
+  if(original.publication)throw new ValidationError("Use the card publication workflow for published cards.");
   const expectedFingerprint=candidate.expectedFingerprint;
   const changes=Object.fromEntries(Object.entries(candidate).filter(([key])=>key!=="catalogId"&&key!=="expectedFingerprint"));
   // This endpoint is not a rules publishing mechanism.

@@ -56,6 +56,10 @@ function controlledCardNames(text: string) {
 
 export function conditionFor(text: string): RuleCondition {
   const normalizedText = text.replace(/\s+/g, " ").trim();
+  const statThreshold = normalizedText.match(/\bif (?:the|your|that) Bakugan['’]s \[(B|Damage(?: Rating| Power)?)\] (?:becomes|is) (\d+) or (?:greater|more)\b/i);
+  if (statThreshold) return { kind: "bakugan-stat-threshold", stat: statThreshold[1].toLowerCase() === "b" ? "power" : "damage", minimum: Number(statThreshold[2]) };
+  const sameFaction = normalizedText.match(/\bif all (enemy|opposing|your) Bakugan are the same faction\b/i);
+  if (sameFaction) return { kind: "same-faction-team", owner: sameFaction[1].toLowerCase() === "your" ? "controller" : "opponent" };
   if (/\bif you played this(?: card)? for free this turn\b/i.test(normalizedText)) return { kind: "played-for-free-this-turn" };
   if (/\bplay this(?: card)? for free on the first turn of the game\b/i.test(normalizedText)) return { kind: "first-turn" };
   const attackDamageThreshold = normalizedText.match(/\bif this attacks for (\d+) \[Damage(?: (?:Rating|Power))?\] or more\b/i);
@@ -154,7 +158,8 @@ export function conditionFor(text: string): RuleCondition {
   }
   if (/\bUnderdog\b|if it has lower \[B\] than the opposing Bakugan/i.test(text)) return { kind: "underdog" };
   if (/\bFury\b/i.test(text)) return { kind: "fury" };
-  if (/if your opponent plays a Flip card this turn/i.test(text)) return { kind: "card-type-played", cardType: "Flip", owner: "opponent" };
+  const turnCardPlay = text.match(/\bif (your opponent|the opposing player|you) plays? an? (Action|Hero|Evo|Baku-Gear|Flip) card this turn\b/i);
+  if (turnCardPlay) return { kind: "card-type-played", cardType: (["Action", "Hero", "Evo", "Baku-Gear", "Flip"] as CardType[]).find(type => type.toLowerCase() === turnCardPlay[2].toLowerCase())!, owner: turnCardPlay[1].toLowerCase() === "you" ? "controller" : "opponent" };
   if (/if your opponent has no cards in (?:their|his or her) hand/i.test(text)) return {
     kind: "expression",
     expression: {
@@ -365,6 +370,7 @@ function dynamicSourceFor(text: string) {
 }
 
 function scopeFor(text: string): "target" | "all-enemy" | "all-friendly" | "all-bakugan" {
+  text = text.replace(/\bif all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/gi, "");
   if (/non-\[(?:Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s+Bakugan/i.test(text)) return "all-bakugan";
   if (/all enemy Bakugan|(?:enemy|opposing) Bakugan (?:have|get)/i.test(text)) return "all-enemy";
   if (/all (?:of )?your Bakugan|your (?:\[[^\]]+\](?:\s*(?:&|and|or|,)\s*\[[^\]]+\])*\s+)?Bakugan (?:have|get)|to your (?:\[[^\]]+\](?:\s*(?:&|and|or|,)\s*\[[^\]]+\])*\s+)?Bakugan|to your attacks|your attacks have/i.test(text)) return "all-friendly";
@@ -435,7 +441,9 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
       { kind: "trigger", event: definition.event, definition },
     ];
   }
+  const comparativeDraw = /each player reveals the top card of their deck[;.\s]+if yours costs (?:the most|more),\s*draw it\b/i.test(text.replace(/\s+/g, " "));
   const actions: RuleAction[] = [];
+  if (comparativeDraw) actions.push({ kind: "compare-revealed-deck-costs", reward: "draw" });
   // In “When you <Fusion> another Bakugan, <Fusion> this”, the first token
   // describes the trigger. Only the second token is an executable effect.
   const executableText = text.replace(/^When you\s+<Fusion>[^,]+,\s*/i, "");
@@ -662,6 +670,18 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     producesEnergy: false,
     preventChargeStepRecharge: /do not recharge at the end of the turn|does not recharge at the end of the turn/i.test(text),
   });
+  const rechargePrevention = text.match(/\b(Opposing|Your opponent's|Your) Energy cards do not recharge at the end of (?:this|the) turn\b/i);
+  if (rechargePrevention) actions.push({
+    kind: "prevent-charge-step-recharge",
+    playerScope: rechargePrevention[1].toLowerCase() === "your" ? "controller" : "opponent",
+  });
+  const incomingDamageCap = text.match(/\byou can take a maximum of (\d+) damage from opposing Bakugan\s+attacks\b/i);
+  if (incomingDamageCap) actions.push({
+    kind: "incoming-attack-damage-cap",
+    maximum: Number(incomingDamageCap[1]),
+    attackSource: "bakugan",
+    duration: "while-source-active",
+  });
   const recharge = text.match(/\brecharge\s+(?:(?:all\s+of\s+)?your\s+)?(?:(up to)\s+)?(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)?\s*Energy cards?\b/i);
   if (recharge) actions.push({
     kind: "recharge-energy",
@@ -672,9 +692,9 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   if (generatedEnergy) actions.push({ kind: "generate-energy", amount: numberValueForDynamicAmount(text, Number(generatedEnergy[1]), scale), playerScope: playerScopeForText(text) });
   const paidEnergy = text.match(/\bpay\s+(\d+)\s+\[Energy\]/i);
   if (paidEnergy) actions.unshift({ kind: "pay-energy", amount: Number(paidEnergy[1]) });
-  const setPower = text.match(/\[B\] becomes (\d+)/i);
+  const setPower = text.match(/\[B\] becomes (\d+)\b(?!\s+or\s+(?:greater|more|less|fewer))/i);
   if (setPower) actions.push({ kind: "set-stat", stat: "power", value: Number(setPower[1]) });
-  const setDamage = text.match(/\[Damage Rating\] becomes (\d+)/i);
+  const setDamage = text.match(/\[Damage Rating\] becomes (\d+)\b(?!\s+or\s+(?:greater|more|less|fewer))/i);
   if (setDamage) actions.push({ kind: "set-stat", stat: "damage", value: Number(setDamage[1]) });
   if (/Victor is decided by highest \[Damage Rating\]/i.test(text)) actions.push({ kind: "set-rule", rule: "victor-stat", value: "damage", duration });
   if (/\byou win the game\b/i.test(text)) actions.push({
@@ -865,6 +885,16 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
       ...(factions.length > 1 ? { factions } : {}),
     });
   }
+  const damageAttack = text.match(/\bmakes?\s+an?\s+\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s+attack\s+equal to the\s+\[Damage(?: Rating)?\]\s+of one of your Bakugan\b/i);
+  if (damageAttack) actions.push({
+    kind: "attack",
+    faction: damageAttack[1] as Faction,
+    amount: {
+      kind: "property",
+      subject: { kind: "bakugan", selector: "chosen", owner: "controller", choiceId: "targetBakuganId" },
+      property: "damage",
+    },
+  });
   if (/draw all remaining damage from an attack/i.test(text)) actions.push({ kind: "damage-to-hand" });
   if (/^end the turn|nothing else can happen this turn/i.test(text)) actions.push({ kind: "end-turn", recharge: false });
   if (/shuffle your deck/i.test(text)) actions.push({ kind: "shuffle-deck" });
@@ -912,6 +942,14 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     operation: "reduce",
     duration: "next-card",
     costScope: "empower",
+  });
+  const nextTypedReduction = text.match(/(?:next (Action|Hero|Evo|Baku-Gear|Flip) card you play(?: this turn)?|your next (Action|Hero|Evo|Baku-Gear|Flip) card) costs? (\d+) \[Energy\] less to play/i);
+  if (nextTypedReduction) actions.push({
+    kind: "cost",
+    amount: Number(nextTypedReduction[3]),
+    operation: "reduce",
+    duration: "next-card",
+    cardType: (["Action", "Hero", "Evo", "Baku-Gear", "Flip"] as CardType[]).find(type => type.toLowerCase() === (nextTypedReduction[1] ?? nextTypedReduction[2]).toLowerCase()),
   });
   const nextCardReduction = text.match(/(?:next card you play(?: this turn)?|your next card) costs? (\d+) \[Energy\] less/i);
   if (nextCardReduction && !nextEmpowerReduction) actions.push({

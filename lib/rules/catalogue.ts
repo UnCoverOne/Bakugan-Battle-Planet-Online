@@ -1,7 +1,7 @@
 import { isolatedDefinitionForCard } from "./isolated-definitions";
 import { CONTROLLED_CATALOGUE, textFingerprint } from "../content/catalogue";
 import { CARD_CATALOGUE_VERSION, RULES_PROFILE_VERSION } from "../content/versions";
-import { CARDS, CARD_BY_ID } from "../data";
+import { BASE_CARD_BY_ID } from "../data";
 import type { GameCard } from "../game";
 import type {
   AbilityDefinition,
@@ -271,7 +271,7 @@ function assertActionableRuleCoverage(card: GameCard, abilities: AbilityDefiniti
   const instructions = abilities.flatMap((ability) => ability.instructions);
   for (const instruction of instructions) {
     const source = instruction.sourceText.replace(/\s+/g, " ");
-    const expectedAttack = /\bmakes?\s+an?\s+(?:\[(?:Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s*)+attack\s+for\s+\d+\s+\[Damage/i.test(source);
+    const expectedAttack = /\bmakes?\s+an?\s+(?:\[(?:Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s*)+attack\s+(?:for\s+\d+\s+\[Damage|equal to the\s+\[Damage(?: Rating)?\]\s+of one of your Bakugan)/i.test(source);
     // Only validate standalone mandatory destruction. Conditional, replacement,
     // and granted effects may legitimately compile through different primitives.
     const expectedEnergyDestruction = /^(?:(?:your opponent|they|you)\s+must\s+)?destroy\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:enemy\s+)?energy\s+cards?\b/i.test(source);
@@ -398,7 +398,7 @@ export class UnsupportedCardTextError extends Error {
 export function allRuleDefinitions(): readonly RuleDefinition[] {
   // Full compilation remains available for catalogue validation and tooling,
   // but happens only when those callers explicitly request it.
-  return DEFINITIONS ??= Object.freeze(CARDS.map((card) => ruleDefinitionForCard(card)));
+  return DEFINITIONS ??= Object.freeze(Array.from(BASE_CARD_BY_ID.values(), (card) => ruleDefinitionForCard(card)));
 }
 
 export function ruleDefinitionForCard(card: GameCard): RuleDefinition {
@@ -406,7 +406,14 @@ export function ruleDefinitionForCard(card: GameCard): RuleDefinition {
   if (isolated) return isolated;
   if (card.testingDraft) throw new UnsupportedCardTextError("UNKNOWN_CARD_DEFINITION", "The draft printing is outside its testing session.");
   const cardId = ruleCardId(card);
-  const canonical = CARD_BY_ID.get(cardId);
+  if (card.publication) {
+    const {revision, definition} = card.publication;
+    if (!BASE_CARD_BY_ID.has(cardId) || !Number.isSafeInteger(revision) || revision < 1 || definition.cardId !== cardId || definition.printingId !== cardId || definition.sourceText !== card.effect || definition.sourceTextFingerprint !== textFingerprint(card.effect) || definition.implementationStatus !== "complete" || !definition.provenance.reviewed) {
+      throw new UnsupportedCardTextError("CARD_TEXT_MISMATCH", "Invalid published card snapshot for " + cardId);
+    }
+    return definition;
+  }
+  const canonical = BASE_CARD_BY_ID.get(cardId);
   if (!canonical) throw new UnsupportedCardTextError("UNKNOWN_CARD_DEFINITION", `No typed rule definition exists for ${card.catalogId || card.name}.`);
   // Reject altered printings before caching anything. Compiling the canonical
   // card also prevents mutable caller-provided fields from changing the rules.

@@ -2,7 +2,7 @@ import { CURRENT_GAME_VERSION_PROFILE, type GameVersionProfile } from "../conten
 import type { CompactReplayCommand, ReplayFrame } from "../engine/replay-types";
 import { replayStateHash } from "../engine/replay-codec";
 import { assertStateWithinRuntimeLimits } from "../engine/limits";
-import { CARD_BY_ID } from "../data";
+import { ruleDefinitionForCard } from "../rules/catalogue";
 import type { MatchState } from "../game";
 
 export type ReplayTestReference = {
@@ -74,8 +74,8 @@ export function validateReplayTestCheckpoint(value: ReplayTestCheckpoint | undef
     const cards = [...player.deckCards, ...player.hand, ...player.discard, ...player.heroes, ...player.energyZone,
       ...player.bakugan.flatMap(b => [b.character, ...(b.fusionCharacter ? [b.fusionCharacter] : []), ...b.evoStack, ...(b.bakuGear ?? [])])];
     if (cards.some(card => {
-      const known = CARD_BY_ID.get(card?.catalogId);
-      return !known || known.effect !== card.effect || !card.id || card.testingDraft;
+      if(!card?.id||card.testingDraft)return true;
+      try{ruleDefinitionForCard(card);return false;}catch{return true;}
     })) {
       throw Error("This replay contains a printing whose rules are unavailable in this build.");
     }

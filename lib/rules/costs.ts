@@ -294,6 +294,7 @@ export function normalizeEnergyCardState(player: PlayerState, turn: number) {
   tracked.unchargedEnergyIds = [...new Set(source.filter((id) => legal.has(id)))];
   tracked.energyRechargeLocks = Object.fromEntries(Object.entries(tracked.energyRechargeLocks ?? {})
     .filter(([id, lockedTurn]) => legal.has(id) && Number.isFinite(lockedTurn) && lockedTurn >= turn));
+  if (tracked.energyChargeStepBlockedTurn !== undefined && tracked.energyChargeStepBlockedTurn < turn) delete tracked.energyChargeStepBlockedTurn;
   player.energy = Math.max(0, Math.floor(player.energy));
   return tracked;
 }
@@ -425,6 +426,7 @@ export function rechargeEnergyCards(
   options: { respectChargeStepLocks?: boolean } = {},
 ) {
   const player = normalizeEnergyCardState(playerById(state, playerId), state.turn);
+  if (options.respectChargeStepLocks && player.energyChargeStepBlockedTurn === state.turn) return 0;
   const requested = selectedIds ? new Set(selectedIds) : undefined;
   const locks = player.energyRechargeLocks ?? {};
   const recharged = (player.unchargedEnergyIds ?? []).filter((id) => (

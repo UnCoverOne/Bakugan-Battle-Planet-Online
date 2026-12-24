@@ -14,7 +14,7 @@ type AuthBody={retryAfter?:number;user?:AccountUser;error?:string};
 type AuthResponse = {response:Response;result:AuthBody}|{error:unknown;result?:never};
 type CloudBody=Partial<AccountDataSyncResult> & {error?:string;identityChanged?:boolean;retryAfter?:number;conflict?:boolean};
 type Catalogue=typeof import("../../lib/data");
-type Overrides={overrides:Parameters<Catalogue["applyCardOverrides"]>[0];rollingOverrides:Parameters<Catalogue["applyBakuganRollingOverrides"]>[0]};
+type Overrides={publishedCards?:import("../../lib/game").GameCard[];overrides:Parameters<Catalogue["applyCardOverrides"]>[0];rollingOverrides:Parameters<Catalogue["applyBakuganRollingOverrides"]>[0]};
 type ManagedClaim = {state:MatchState;online:boolean;playerId:string;capability?:string;controllerId?:string;checkpointRevision?:number;isCurrent:()=>boolean};
 import { addDefaultDeckCopies } from "../../lib/default-decks";
 
@@ -358,18 +358,21 @@ function useApplicationState() {
     return () => clearTimeout(id);
   }, [toast]);
   useEffect(() => {
-    if (!ready || !["dashboard", "decks", "deck-detail", "builder", "compendium", "collection", "play", "lobby", "match", "result", "admin"].includes(route)) return;
+    if (!ready || !["dashboard", "decks", "deck-detail", "builder", "compendium", "collection", "play", "lobby", "match", "result", "admin", "history", "placement", "profile"].includes(route)) return;
     let active = true;
+    let requestGeneration=0;
     const refreshCatalogue = async () => {
+      const generation=++requestGeneration;
       try {
         const result = await cachedResponse<Overrides>("card-overrides", "/api/card-overrides");
-        if (!active || !Array.isArray(result.overrides)) return;
+        if (!active || generation!==requestGeneration || !Array.isArray(result.overrides)) return;
         const rollingOverrides = Array.isArray(result.rollingOverrides) ? result.rollingOverrides : [];
-        const signature = JSON.stringify([result.overrides, rollingOverrides]);
+        const publishedCards=Array.isArray(result.publishedCards)?result.publishedCards:[];
+        const signature = JSON.stringify([result.overrides, rollingOverrides,publishedCards]);
         if (signature === appliedOverrideSignature) return;
         const data = await import("../../lib/data");
-        if (!active) return;
-        data.applyCardOverrides(result.overrides);
+        if (!active || generation!==requestGeneration) return;
+        data.applyCardOverrides(result.overrides,publishedCards);
         data.applyBakuganRollingOverrides(rollingOverrides);
         appliedOverrideSignature = signature;
         if (active) setCatalogueRevision((value) => value + 1);
@@ -378,9 +381,12 @@ function useApplicationState() {
     void refreshCatalogue();
     const listener = () => { invalidateResponse("card-overrides"); void refreshCatalogue(); };
     addEventListener("bbp-card-overrides-updated", listener);
+    const interval=window.setInterval(refreshCatalogue,60_000);
+    addEventListener("focus",listener);
     return () => {
       active = false;
       removeEventListener("bbp-card-overrides-updated", listener);
+      removeEventListener("focus",listener);window.clearInterval(interval);
     };
   }, [ready, route]);
 

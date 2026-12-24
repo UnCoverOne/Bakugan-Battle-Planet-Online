@@ -60,6 +60,8 @@ export type GameCard = {
   catalogId: string;
   /** Namespace of an unpublished printing in the isolated testing workspace. */
   testingDraft?: string;
+  /** Immutable administrator-reviewed rule snapshot, pinned to this card instance. */
+  publication?: { revision: number; definition: import("./rules/model").RuleDefinition };
   number: number;
   name: string;
   displayName: string;
@@ -168,6 +170,8 @@ export type PlayerState = {
   unchargedEnergyIds?: string[];
   /** Automatic Charge Step recharge prevention keyed by card id and turn. */
   energyRechargeLocks?: Record<string, number>;
+  /** Player-wide automatic recharge restriction for the specified turn. */
+  energyChargeStepBlockedTurn?: number;
   ready: boolean;
   connected: boolean;
   lastSeen: number;
@@ -2878,12 +2882,16 @@ const executeRuleAction = (
       return;
     }
     case "cost":
-      if (action.duration === "next-card" && action.operation === "free" && action.costScope !== "empower") {
+      if (action.duration === "next-card" && (action.cardType || action.operation === "free") && action.costScope !== "empower") {
         ensureRulesState(state).costModifiers.push({
-          id: `${pending.id}:${instructionIndex}:${actionIndex}:next-free`,
+          id: `${pending.id}:${instructionIndex}:${actionIndex}:cost-next`,
           sourceId: pending.sourceId ?? pending.card.id,
-          controllerId, kind: "free", amount: 0, duration: "next-card",
-          cardType: action.cardType, playerScope: action.playerScope ?? "controller",
+          controllerId,
+          kind: action.operation,
+          amount: resolveNumber(action.amount),
+          duration: "next-card",
+          cardType: action.cardType,
+          playerScope: action.playerScope ?? "controller",
           createdTurn: state.turn,
         });
       } else if (action.duration === "next-card") {
@@ -2983,6 +2991,9 @@ const executeRuleAction = (
         controllerId,
         effect: action,
       });
+      return;
+    case "incoming-attack-damage-cap":
+      // Derived from the active Hero zone, not stored on resolution.
       return;
     case "modify-attack-damage": {
       // Printed static effects are derived from their live source, never stored.
@@ -3237,6 +3248,12 @@ const executeRuleAction = (
 producesEnergy: action.producesEnergy,
 preventChargeStepRecharge: action.preventChargeStepRecharge,
         });
+      }
+      return;
+    }
+    case "prevent-charge-step-recharge": {
+      for (const recipientId of playerIdsForScope(state, action.playerScope, { controllerId, choices, chosenPlayerId: choices.targetPlayerId })) {
+        playerById(state, recipientId).energyChargeStepBlockedTurn = state.turn;
       }
       return;
     }
@@ -3598,6 +3615,11 @@ case "swap-bakucore": {
       const [own] = revealTopDeckCards(state, player, 1, "compare");
       const [other] = revealTopDeckCards(state, opponent, 1, "compare");
       const wins = own && other && (own.cost === "X" ? 0 : own.cost) > (other.cost === "X" ? 0 : other.cost);
+      if (action.reward === "draw") {
+        recordResult({ amount: wins ? 1 : 0 });
+        if (wins) enqueueEffectDraw(state, player, 1, card.displayName || card.name, pending.id);
+        return;
+      }
       const opened = player.bakugan.find(candidate => candidate.id === choices.targetBakuganId);
       recordResult({ amount: wins && opened ? action.bonus : 0 });
       if (wins && opened) {
@@ -4775,7 +4797,9 @@ function beginChargeStep(state: MatchState) {
     player.energy = 0;
   }
   setPhase(state, "charge", "End Phase • Charge Step", state.startingPlayer);
-  entry(state, "game", "Both players charged all Energy cards.");
+  entry(state, "game", state.players.some(player => activeUnchargedEnergyIds(player).length > 0)
+    ? "Eligible Energy cards charged; restricted Energy cards remain uncharged."
+    : "Both players charged all Energy cards.");
 }
 
 function beginResetStep(state: MatchState) {
@@ -4998,6 +5022,7 @@ export const prepareNextSeriesGameLobby = (input: MatchState) => {
     player.energy = 0;
     player.unchargedEnergyIds = [];
     player.energyRechargeLocks = {};
+    delete player.energyChargeStepBlockedTurn;
     player.ready = false;
     player.energizedThisTurn = false;
     player.energizeStepActionsThisTurn = 0;
@@ -5049,6 +5074,7 @@ export const startNextSeriesGame = (input: MatchState) => {
     player.energy = 0;
     player.unchargedEnergyIds = [];
     player.energyRechargeLocks = {};
+    delete player.energyChargeStepBlockedTurn;
     player.ready = true;
     player.energizedThisTurn = false;
     player.energizeStepActionsThisTurn = 0;

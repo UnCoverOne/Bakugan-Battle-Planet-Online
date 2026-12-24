@@ -1,5 +1,6 @@
 "use client";
 import {lazy,Suspense,useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
+import {fetchPublishedCatalogue} from "../../lib/card-publication-client";
 import {TestActionPanel} from "./TestActionPanel";
 import {TestContextMenu} from "./TestContextMenu";
 import {DraftPresetPanel} from "./DraftPresetPanel";
@@ -130,9 +131,14 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     const controller=new AbortController();let installed=false;
     setBusy(true);setError("");setSetupError("");setExecutionError("");setPlaying(false);pauseAi();setAiSeats([]);setAiMessage("");setAiWaitRevision(undefined);
     const open=async()=>{
-      const checkpoint=launch.recipe.replay?await (await import("../../lib/replay-testing-client")).readReplayTestingSource(launch.recipe.replay,accountId,controller.signal):undefined;
+      // Fetch once for new sessions; recovery and simulations keep the same rules.
+      let recipe=launch.recipe;
+      if(!recipe.replay&&!recipe.publications&&!launch.expectedFingerprint){
+        recipe={...recipe,publications:await fetchPublishedCatalogue(controller.signal)};
+      }
+      const checkpoint=recipe.replay?await (await import("../../lib/replay-testing-client")).readReplayTestingSource(recipe.replay,accountId,controller.signal):undefined;
       const verified=launch.recipe.drafts?testDraftRuntime(launch.recipe.sessionId,launch.recipe.drafts.cards):undefined;
-      const handle=await openTestSession(makeTestWorker,launch.recipe,controller.signal,undefined,{history:launch.history,expectedFingerprint:launch.expectedFingerprint,checkpoint});
+      const handle=await openTestSession(makeTestWorker,recipe,controller.signal,undefined,{history:launch.history,expectedFingerprint:launch.expectedFingerprint,checkpoint});
       return {handle,verified};
     };
     void open().then(({handle,verified})=>{

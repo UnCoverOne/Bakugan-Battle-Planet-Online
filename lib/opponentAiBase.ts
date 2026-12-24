@@ -68,13 +68,14 @@ import {
 } from "./rules/effects";
 import { ruleDefinitionForCard } from "./rules/catalogue";
 import { canonicalEvoTargetAllowed } from "./rules/identity";
-import { evaluateBakuganCharacteristics } from "./rules/modifiers";
+import { evaluateBakuganCharacteristics, prospectiveAttackDamage } from "./rules/modifiers";
 import {
   activeCardActionEntries,
   allInstructionLeafActions,
   compiledAiCardProgram,
   cardLeafActions,
   estimateRuleActionValue,
+  cappedDamageActionValue,
   hasNonDeferrablePreRollTiming,
   isTemporaryCombatAction,
   temporaryCombatPotential,
@@ -893,7 +894,8 @@ function deckCardFutureValue(match: MatchState, playerId: string, card: GameCard
 
 function actionBaseValue(action: RuleAction, match: MatchState, playerId: string, card: GameCard, choices: CardChoices = {}, observerId = playerId) {
   if (action.kind === "modify-stat") {
-    return forecastNumberValue(match, action.amount, playerId, card, choices, observerId) * (
+    const amount = forecastNumberValue(match, action.amount, playerId, card, choices, observerId);
+    return (action.stat === "damage" && action.duration !== "while-source-active" ? cappedDamageActionValue(action, match, playerId, choices, amount) : amount) * (
       action.stat === "power" ? 0.012 : action.stat === "damage" ? 0.9 : 0.65
     );
   }
@@ -909,6 +911,7 @@ function actionTargetsEnemy(
   text: string,
 ) {
   if (action.kind === "modify-stat" && action.scope === "all-enemy") return true;
+  text = text.replace(/\bif all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/gi, "");
   const targetId = choices.targetBakuganId;
   if (targetId) {
     return Boolean(opponentOf(match, playerId)?.bakugan.some((bakugan) => bakugan.id === targetId));
@@ -1178,7 +1181,8 @@ function imminentDamageFlipReservationPenalty(
   }
   const opponent = opponentOf(match, playerId);
   if (!opponent || !brawlCurrentlyWon(match, opponent.id)) return 0;
-  const incomingDamage = totalDamage(match, opponent.id);
+  const attacking = opponent.bakugan.find(b => b.id === match.selected[opponent.id]);
+  const incomingDamage = attacking ? prospectiveAttackDamage(match, opponent, attacking) : totalDamage(match, opponent.id);
   if (incomingDamage <= 0) return 0;
 
   // Do not discourage a play that directly restores defensive capacity or

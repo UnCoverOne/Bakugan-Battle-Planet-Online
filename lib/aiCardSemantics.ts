@@ -5,7 +5,7 @@ import {
   type RuleInstruction,
   type RuleProgram,
 } from "./rules/effects";
-import { ruleConditionActive } from "./rules/modifiers";
+import { ruleConditionActive, incomingBakuganAttackDamageCap, prospectiveAttackDamage, evaluateBakuganCharacteristics } from "./rules/modifiers";
 import { forecastNumberValue } from "./ai-rule-values";
 import type { NumberValue } from "./rules/values";
 
@@ -150,7 +150,30 @@ export function activeCardActionEntries(
   const entries: AiCardActionEntry[] = [];
   const instructions = compiledAiCardProgram(card, options.source ?? card.effect).instructions;
   for (const instruction of instructions.slice(options.startInstructionIndex ?? 0)) {
-    if (!aiConditionActive(match, playerId, instruction.condition, choices)) continue;
+    const condition = instruction.condition;
+    if (condition.kind === "bakugan-stat-threshold") {
+      const target = choices.targetBakuganId
+        ? match.players.flatMap(player => player.bakugan).find(candidate => candidate.id === choices.targetBakuganId)
+        : activeBakugan(match, playerId);
+      const owner = target && match.players.find(player => player.bakugan.some(candidate => candidate.id === target.id));
+      if (!target || !owner) continue;
+      let projected = evaluateBakuganCharacteristics(match, target, owner)[condition.stat];
+      for (const { action } of entries) {
+        if (action.kind === "modify-stat" && action.stat === condition.stat) {
+          const applies = action.scope === "all-bakugan"
+            || (action.scope === "all-friendly" && owner.id === playerId)
+            || (action.scope === "all-enemy" && owner.id !== playerId)
+            || (!action.scope || action.scope === "target");
+          if (applies) {
+            const amount = forecastNumberValue(match, action.amount, playerId, card, choices, playerId);
+            if (amount >= 0 || !evaluateBakuganCharacteristics(match, target, owner).shadowStrike) projected += amount;
+          }
+        } else if (action.kind === "set-stat" && action.stat === condition.stat) {
+          projected = forecastNumberValue(match, action.value, playerId, card, choices, playerId);
+        }
+      }
+      if (projected < condition.minimum) continue;
+    } else if (!aiConditionActive(match, playerId, condition, choices)) continue;
     const leaves = instruction.actions.flatMap((action) => (
       activeLeafActions(match, playerId, action, choices)
     ));
@@ -172,14 +195,86 @@ export function activeCardActionEntries(
   return entries;
 }
 
+/** Marginal immediate damage utility, preserving raw stat value in damage-based Brawls. */
+export function cappedDamageActionValue(action: RuleAction, match: MatchState, controllerId: string | undefined, choices: CardChoices, amount: number): number {
+  if (!controllerId || match.victorByDamage) return amount;
+  const targetOwner = choices.targetBakuganId
+    ? match.players.find(player => player.bakugan.some(b => b.id === choices.targetBakuganId))
+    : undefined;
+  const attacker = targetOwner ?? (action.kind === "modify-stat" && action.scope === "all-enemy"
+    ? match.players.find(player => player.id !== controllerId)
+    : playerById(match, controllerId));
+  if (!attacker) return amount;
+  const defender = match.players.find(player => player.id !== attacker.id);
+  if (!defender) return amount;
+  const cap = incomingBakuganAttackDamageCap(match, defender.id);
+  if (!Number.isFinite(cap)) return amount;
+  const active = activeBakugan(match, attacker.id) ?? attacker.bakugan.find(b => b.open);
+  if (!active) return amount;
+  const raw = prospectiveAttackDamage(match, attacker, active, { ignoreIncomingCap: true });
+  const multiplier = action.kind === "modify-stat" && evaluateBakuganCharacteristics(match, active, attacker).doubleStrike ? 2 : 1;
+  const delta = amount * multiplier;
+  return (Math.min(cap, Math.max(0, raw + delta)) - Math.min(cap, raw)) / multiplier;
+}
+
 export function estimateRuleActionValue(action: RuleAction, match: MatchState, controllerId?: string, card?: GameCard, choices: CardChoices = {}, observerId = controllerId): number {
   const numeric = (value: NumberValue) => forecastNumberValue(match, value, controllerId, card, choices, observerId);
   switch (action.kind) {
-    case "modify-attack-damage": return numeric(action.amount) * 0.9;
+    case "modify-attack-damage": return (action.duration === "while-source-active" ? numeric(action.amount) : cappedDamageActionValue(action, match, controllerId, choices, numeric(action.amount))) * 0.9;
     case "modify-stat":
-      return numeric(action.amount) * (
+      return (action.stat === "damage" && action.duration !== "while-source-active" ? cappedDamageActionValue(action, match, controllerId, choices, numeric(action.amount)) : numeric(action.amount)) * (
         action.stat === "power" ? 0.012 : action.stat === "damage" ? 0.9 : 0.65
       );
+    case "incoming-attack-damage-cap": {
+      const enemy = match.players.find(player => player.id !== controllerId);
+      if (!enemy) return 0;
+      const existing = controllerId ? incomingBakuganAttackDamageCap(match, controllerId) : Infinity;
+      const threat = Math.max(0, ...enemy.bakugan.map(b => prospectiveAttackDamage(match, enemy, b, { ignoreIncomingCap: true })));
+      return Math.max(0, Math.min(existing, threat) - Math.min(action.maximum, threat)) * 0.9;
+    }
+    case "compare-revealed-deck-costs": {
+      const own = match.players.find(player => player.id === controllerId);
+      const enemy = match.players.find(player => player.id !== controllerId);
+      if (!own?.deckCards.length || !enemy?.deckCards.length) return 0;
+      // Use unordered remaining-deck cost distributions, never hidden top-card order.
+      const histogram = (cards: GameCard[]) => {
+        const counts = new Map<number, number>();
+        for (const candidate of cards) {
+          const cost = candidate.cost === "X" ? 0 : candidate.cost;
+          counts.set(cost, (counts.get(cost) ?? 0) + 1);
+        }
+        return counts;
+      };
+      const ownCosts = histogram(own.deckCards);
+      const enemyCosts = histogram(enemy.deckCards);
+      let wins = 0;
+      for (const [ownCost, ownCount] of ownCosts) {
+        for (const [enemyCost, enemyCount] of enemyCosts) {
+          if (ownCost > enemyCost) wins += ownCount * enemyCount;
+        }
+      }
+      const probability = wins / (own.deckCards.length * enemy.deckCards.length);
+      return probability * (action.reward === "draw" ? 2.4 : action.bonus * 0.012);
+    }
+    case "watch-turn-event": {
+      if (!controllerId || !card || action.definition.event !== "CARD_PLAYED") return 0;
+      const owner = match.players.find(player => action.definition.relationship === "opponent" ? player.id !== controllerId : player.id === controllerId);
+      if (!owner) return 0;
+      const payoff = compiledAiCardProgram(card).instructions.find(instruction => instruction.sourceText === action.effectText);
+      if (!payoff || aiConditionActive(match, controllerId, payoff.condition, choices)) return 0;
+      // Conservative public-state heuristic, not a peek at the opposing deck.
+      let probability = 0.35;
+      if (action.definition.cardType === "Flip") {
+        const attacker = activeBakugan(match, controllerId);
+        if (!attacker) return 0;
+        const player = playerById(match, controllerId);
+        if (!player) return 0;
+        const frost = evaluateBakuganCharacteristics(match, attacker, player).frostStrike;
+        const addedFrost = compiledAiCardProgram(card).instructions.flatMap(instruction => instruction.actions).filter((effect): effect is Extract<RuleAction, { kind: "modify-stat" }> => effect.kind === "modify-stat" && effect.stat === "frost").reduce((sum, effect) => sum + numeric(effect.amount), 0);
+        probability = owner.energy <= 0 ? 0.05 : 0.45 / (1 + Math.max(0, frost + addedFrost) * 0.25);
+      }
+      return probability * payoff.actions.filter(effect => effect.kind !== "watch-turn-event").reduce((sum, effect) => sum + estimateRuleActionValue(effect, match, controllerId, card, choices, observerId), 0);
+    }
     case "draw": return numeric(action.amount) * 2.4;
     case "discard": return -numeric(action.amount) * 1.4;
     case "energize": return numeric(action.amount) * 2;

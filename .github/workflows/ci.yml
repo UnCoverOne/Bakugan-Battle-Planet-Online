@@ -2,6 +2,7 @@ name: Continuous Integration
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
     branches:
       - main
       - redesign/frontend-clean-slate
@@ -16,6 +17,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+      - run: node scripts/validate-release.mjs
   presentation-retirement:
     runs-on: ubuntu-latest
     timeout-minutes: 5

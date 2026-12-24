@@ -143,7 +143,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
       },
     ];
   }
-  const normalized = source.replace(
+  const normalized = source.replace(/(\[(?:B|Damage(?: Rating)?|FrostStrike)\])\s*\n\s*(?=If (?:your opponent|the opposing player|you) plays? an? (?:Action|Hero|Evo|Baku-Gear|Flip) card this turn)/gi, "$1. ").replace(
     // Whole-hand replacement must finish shuffling before "that many" is read.
     // The coordinated "and draw" printing has the same order as "then draw".
     /(shuffle your (?:entire )?hand into your deck)\s+and\s+(draw that many cards?)/gi,
@@ -153,8 +153,11 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     "$1. ",
   ).replace(
     // Keep a comparative payoff attached to the reveal that supplies both costs.
-    /(each (?:Bakugan|player) reveals the top card of\s+their deck)\.\s*(?=If yours costs more,)/i,
+    /(each (?:Bakugan|player) reveals the top card of\s+their deck)\.\s*(?=If yours costs (?:more|the\s+most),)/i,
     "$1; ",
+  ).replace(
+    /(\[Damage(?: Rating)?\])\s*\n\s*(?=Each player reveals the top card)/gi,
+    "$1. ",
   ).replace(
     // Some printed Actions omit a period between their combat modifier and
     // a distinct self-Energize trigger. Respect the source line break before
@@ -188,7 +191,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     /(Uncharge\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+Energy cards?[^.]*\.)\s+(They do not recharge at the end of the turn\.)/gi,
     "$1 $2",
   );
-  const clauses = normalized
+  const clauses = normalized.replace(/(\[B\]|\[Damage(?: Rating)?\])\s+(?=If all (?:enemy|opposing|your) Bakugan are the same faction)/gi, "$1. ")
     ? normalized.split(/(?<=\.)\s+(?!(?:They do not recharge at the end of the turn\.|Its controller Energizes it uncharged\.|Its controller must Energize it\.|Your opponent must Energize them uncharged\.|You may copy its effect(?: and make your own selections for it)?\.))/i).map((clause) => clause.trim()).filter(Boolean)
       .flatMap((clause) => {
         // "Attach up to N" is modelled as N optional sequential selections.
@@ -415,14 +418,14 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
   // already occurred earlier in the same turn.
   for (let index = 0; index < instructions.length; index += 1) {
     const payoff = instructions[index];
-    if (!/If your opponent plays a Flip card this turn/i.test(payoff.sourceText)) continue;
+    if (payoff.condition.kind !== "card-type-played") continue;
     const watch: RuleAction = {
       kind: "watch-turn-event",
-      definition: { event: "CARD_PLAYED", relationship: "opponent", cardType: "Flip" },
+      definition: { event: "CARD_PLAYED", relationship: payoff.condition.owner, cardType: payoff.condition.cardType },
       effectText: payoff.sourceText,
     };
     instructions.splice(index, 0, {
-      id: `${ruleCardId(card)}:watch-turn-flip:${index}`,
+      id: `${ruleCardId(card)}:watch-turn-card:${index}`,
       condition: { kind: "always" },
       effects: [watch],
       actions: [watch],
@@ -707,7 +710,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     const current = instructions[index];
     if (current.condition.kind === "always" || !/\binstead\s*\.?\s*$/i.test(current.sourceText)) continue;
     const previous = instructions[index - 1];
-    const replacementText = current.sourceText.replace(/\s*\binstead\s*\.?\s*$/i, "");
+    const replacementText = current.sourceText.replace(/\s*\binstead\s*\.?\s*$/i, "").replace(/^If all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/i, "");
     const triggerEffects = previous.effects.filter((effect) => effect.kind === "trigger");
     const baseEffects = previous.effects.filter((effect) => effect.kind !== "trigger");
     let effects: RuleAction[] = [...triggerEffects, {
@@ -802,7 +805,8 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
     : defaultTiming;
   const discardPaysPlayCost = /\bdiscard\s+(?:a|an|one|two|three|\d+)\s+cards?\s+to play this for free\b/i.test(text);
   const takeControlHero = /take control of a hero/i.test(text);
-  const targetOwner = takeControlHero || /enemy|opposing|\bopponent\b/i.test(text)
+  const targetingText = text.replace(/\bif all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/gi, "");
+  const targetOwner = takeControlHero || /enemy|opposing|\bopponent\b/i.test(targetingText)
     ? "opponent" as const
     : /(?:one of )?your (?:open )?(?:Bakugan|Hero|Evo|Energy)/i.test(text)
       ? "controller" as const
@@ -870,7 +874,12 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
   result.push(selected);
 }
 
-  if (cardId === "aa-50") {
+  if (/\bmakes?\s+an?\s+\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s+attack\s+equal to the\s+\[Damage(?: Rating)?\]\s+of one of your Bakugan\b/i.test(text)) {
+    const selected = choice("targetBakuganId", targetTiming, "chosen-bakugan", "Choose one of your Bakugan for the attack");
+    selected.owner = "controller";
+    selected.targetOwner = selected.owner;
+    result.push(selected);
+  } else if (cardId === "aa-50") {
     const enemy = choice("targetBakuganId", "announce", "chosen-bakugan", "Choose the enemy Bakugan");
     enemy.owner = "opponent";
     enemy.targetOwner = enemy.owner;

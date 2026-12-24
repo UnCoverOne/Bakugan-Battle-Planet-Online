@@ -9,7 +9,7 @@ import { normalizeProfileAvatar } from "./profile-customization";
 const records = CONTROLLED_CATALOGUE;
 export const CARDS: GameCard[] = records.map((record) => ({ ...record, id: record.id, catalogId: record.id }));
 export const CARD_BY_ID = new Map(CARDS.map((card) => [card.catalogId, card]));
-const BASE_CARD_BY_ID = new Map(CARDS.map((card) => [card.catalogId, {
+export const BASE_CARD_BY_ID = new Map(CARDS.map((card) => [card.catalogId, {
   ...card,
   factions: [...card.factions],
   mechanics: [...card.mechanics],
@@ -164,6 +164,7 @@ export function defaultBakuganRollingProperties(catalogId: string) {
 // so an existing inspection, match or replay cannot change under its reader.
 export const BAKUGAN_BY_ID = new Map(BAKUGAN.map(item => [item.id, item]));
 const baseBakugan = [...BAKUGAN];
+export const BASE_BAKUGAN_BY_ID = new Map(baseBakugan.map(item=>[item.id,item]));
 let rolling = new Map<string, BakuganRollingOverride>();
 
 function publishBakugan() {
@@ -200,13 +201,16 @@ export type CardOverrideRecord = {
 
 let catalogueGeneration=0;
 export const cardCatalogueGeneration=()=>catalogueGeneration;
-export function applyCardOverrides(overrides: CardOverrideRecord[]) {
+export function applyCardOverrides(overrides: CardOverrideRecord[], published: readonly GameCard[] = []) {
   catalogueGeneration++;
   const next = new Map(BASE_CARD_BY_ID);
   for (const override of overrides) {
     const base = next.get(override.catalogId);
     if (!base || !override.card || typeof override.card !== "object") continue;
     next.set(base.catalogId, {...base, ...safeLiveCardPatch(override.card)});
+  }
+  for (const card of published) {
+    if (card.publication && BASE_CARD_BY_ID.has(card.catalogId) && card.id === card.catalogId) next.set(card.catalogId, card);
   }
   const cards = Array.from(next.values(), card => ({
     ...card, factions: [...card.factions], mechanics: [...card.mechanics], coreTypes: [...card.coreTypes],
@@ -435,6 +439,18 @@ function makePlayerUnchecked(id: string, name: string, deck: DeckRecord): Player
     cardsPlayedThisTurn: 0,
     factionsPlayedThisTurn: [],
   };
+}
+
+/** Re-deal a locked Ranked roster without consulting a mutable catalogue. */
+export function refreshLockedPlayerForRound(locked:PlayerState,name:string):PlayerState {
+  const player=structuredClone(locked);
+  player.name=name;
+  const cards=[...player.deckCards,...player.hand].map((card,index)=>({...card,id:instance(card,player.id,index).id}));
+  shuffleCanonical(cards);
+  player.hand=cards.splice(0,5);player.deckCards=cards;player.deck=cards.length;
+  player.bakugan=player.bakugan.map((bakugan,index)=>({...bakugan,character:instance(bakugan.character,player.id,100+index)}));
+  player.cores=player.cores.map((core,index)=>coreInstance(core,player.id,index));
+  return player;
 }
 
 export const makePlayer = (id: string, name: string, deck: DeckRecord): PlayerState => {

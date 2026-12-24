@@ -35,6 +35,10 @@ import {
 } from "../../../lib/administration-server";
 import { loadAdministratorMatchEngineHistory } from "../../../lib/admin-engine-history-server";
 import { CARDS } from "../../../lib/data";
+import { listCardPublicationRevisions, storeCardPublicationRevision, loadCardPublicationRevision, activeCardPublicationRevision, publishCardRevision } from "../../../lib/card-publication-server";
+import { prepareCardPublication, reviewedPublicationDefinition } from "../../../lib/content/card-publication";
+import type { CardDraft } from "../../../lib/content/card-authoring";
+import type { AuthoredRules } from "../../../lib/content/rule-authoring-schema";
 import {
   getRankedRulesAdministration,
   publishRankedRules,
@@ -275,6 +279,51 @@ export async function POST(request: Request) {
     if (action === "bakugan-roll-reset") {
       await resetBakuganRollingOverride(db, String(body.catalogId ?? ""), administrator.id);
       return json({ ok: true, correlationId });
+    }
+    // Publication requires explicit review and a compare-and-swap on both revision pointers.
+    if (action === "card-publication-read") {
+      const catalogId = String(body.catalogId ?? "");
+      const revision = body.revision;
+      if (!CARDS.some(card => card.id === catalogId)) throw new ValidationError("Unknown printing.");
+      if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) {
+        throw new ValidationError("A valid revision is required.");
+      }
+      return json({ snapshot: await loadCardPublicationRevision(db, catalogId, revision), published: (await activeCardPublicationRevision(db,catalogId))===revision, correlationId });
+    }
+    if (action === "card-publication-history") {
+      const catalogId = String(body.catalogId ?? "");
+      if (!CARDS.some(card => card.id === catalogId)) throw new ValidationError("Unknown printing.");
+      return json({ revisions: await listCardPublicationRevisions(db, catalogId), activeRevision: await activeCardPublicationRevision(db,catalogId), correlationId });
+    }
+    if (action === "card-publication-preview" || action === "card-publication-stage" || action === "card-publication-publish") {
+      const catalogId = String(body.catalogId ?? "");
+      if (!body.draft || typeof body.draft !== "object" || Array.isArray(body.draft)
+        || !body.rules || typeof body.rules !== "object" || Array.isArray(body.rules)) {
+        throw new ValidationError("A card draft and authored rules are required.");
+      }
+      let candidate: ReturnType<typeof prepareCardPublication>;
+      try {
+        candidate = prepareCardPublication(catalogId, body.draft as CardDraft, body.rules as AuthoredRules);
+      } catch (error) {
+        throw new ValidationError(error instanceof Error ? error.message : "Invalid card revision.");
+      }
+      if (action === "card-publication-publish") {
+        const expectedRevision=body.expectedRevision, expectedHead=body.expectedHead;
+        if(typeof expectedRevision!=="number"||typeof expectedHead!=="number"||body.confirmedReview!==true)throw new ValidationError("Explicit review and revision checks are required.");
+        if(body.fingerprint!==candidate.fingerprint)throw new ConflictError("The candidate has changed. Preview it again.");
+        try{reviewedPublicationDefinition(candidate.definition);}catch(error){throw new ValidationError(error instanceof Error?error.message:"Invalid publication provenance.");}
+        return json({...await publishCardRevision(db,catalogId,candidate,expectedRevision,expectedHead,administrator.id),correlationId},201);
+      }
+      if (action === "card-publication-stage") {
+        const expectedRevision = body.expectedRevision;
+        if (typeof expectedRevision !== "number" || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
+          throw new ValidationError("A valid expected revision is required.");
+        }
+        if (body.fingerprint !== candidate.fingerprint) throw new ConflictError("The candidate has changed. Preview it again.");
+        const revision = await storeCardPublicationRevision(db, catalogId, candidate, expectedRevision, administrator.id);
+        return json({ ...revision, published: false, correlationId }, 201);
+      }
+      return json({ candidate, published: false, correlationId });
     }
     if (action === "card-save") return json({ card: await saveCardOverride(db, body.card, administrator.id), correlationId });
     if (action === "card-reset") {

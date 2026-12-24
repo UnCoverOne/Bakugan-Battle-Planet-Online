@@ -1,4 +1,4 @@
-import type { MatchState, PlayerState } from "../game";
+import type { GameCard, MatchState, PlayerState } from "../game";
 import type { GameCommand, GameVersionProfile } from "./types";
 import type { StatePatchOperation } from "./state-patch";
 
@@ -9,6 +9,9 @@ export type CompactCardInstance = {
   i: string;
   /** Immutable catalogue ID used to restore the card definition. */
   c: string;
+  /** Published definition pinned when this instance was created. */
+  s?: GameCard;
+  m?: import("../content/card-editor-live").LiveCardPatch;
   /** Turn this instance entered play, when applicable. */
   p?: number;
   /** Temporary owner-only Energy reveal deadline. */
@@ -23,6 +26,8 @@ export type CompactBakuganInstance = {
   i: string;
   c: string;
   ci: string;
+  cs?: CompactCardInstance;
+  fs?: CompactCardInstance;
   /** Match-specific rolling thresholds, retained even if Administrator values later change. */
   ra?: number;
   dc?: number;

@@ -29,6 +29,8 @@ export type EntitySelector =
   | "self";
 
 export type RuleCondition =
+  | { kind: "bakugan-stat-threshold"; stat: "power" | "damage"; minimum: number }
+  | { kind: "same-faction-team"; owner: "controller" | "opponent" }
   | { kind: "always" }
   | { kind: "team-attack" | "not-team-attack" }
   | { kind: "first-turn" }
@@ -196,6 +198,8 @@ export type RuleAction =
   | { kind: "generate-energy"; amount: NumberValue; playerScope?: PlayerScope }
   | { kind: "pay-energy"; amount: NumberValue }
   | { kind: "uncharge-energy"; amount: NumberValue | "all"; playerScope?: PlayerScope; producesEnergy: boolean; preventChargeStepRecharge?: boolean }
+  | { kind: "prevent-charge-step-recharge"; playerScope: PlayerScope }
+  | { kind: "incoming-attack-damage-cap"; maximum: number; attackSource: "bakugan"; duration: "while-source-active" }
   | { kind: "recharge-energy"; amount: NumberValue | "all" }
   | SwapBakucoreEffect
   | { kind: "set-stat"; stat: "power" | "damage"; value: NumberValue }
@@ -206,7 +210,7 @@ export type RuleAction =
   | { kind: "shuffle-deck" }
   | { kind: "move"; object: "card" | "hero" | "evo" | "energy" | "bakucore" | "baku-gear" | "bakugan"; verb: "destroy" | "return" | "retract" | "attach" | "remove" | "shuffle" | "control"; amount: NumberValue; playerScope?: PlayerScope; subject?: "self" | "chosen"; destination?: "owner-hand" | "owner-deck-bottom"; retainChoiceId?: keyof CardChoices; excludeSource?: boolean; sourceZone?: "hand" | "discard"; all?: boolean }
   | { kind: "reveal"; object: "bakucore" | "deck-top"; amount: NumberValue; sourceOwner?: ZoneOwner }
-  | { kind: "compare-revealed-deck-costs"; bonus: number }
+  | { kind: "compare-revealed-deck-costs"; bonus: number; reward?: "power" } | { kind: "compare-revealed-deck-costs"; reward: "draw" }
   | { kind: "reorder-deck"; amount: NumberValue; sourceOwner?:ZoneOwner; destination?:"top"|"bottom"; order?:"chosen"|"random"; selectedDisposition?:"hand"|"retain-for-play" }
   | { kind: "play"; onSourceBakugan?: boolean; source: "revealed-deck" | "hand" | "discard" | "self" | "self-hand" | "revealed-hand"; free: boolean; requiresDeckSelection?:boolean; randomDiscard?:boolean; cardType?: CardType; excludedCardTypes?: CardType[]; factions?: Faction[]; cardName?: string; cardMechanic?: string; maximumCost?: NumberValue; sourceOwner?: ZoneOwner; destinationOwner?: ZoneOwner }
   | { kind: "attack"; amount: NumberValue; faction?: Faction; factions?: Faction[] }
