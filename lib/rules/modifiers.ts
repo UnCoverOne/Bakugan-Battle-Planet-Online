@@ -470,7 +470,7 @@ export function incomingBakuganAttackDamageCap(state: MatchState, defenderId: st
 }
 
 /** Effective damage the active Bakugan is about to attack for, including Team Attack and DoubleStrike. */
-export function prospectiveAttackDamage(state: MatchState, player: PlayerState, attacking: Bakugan) {
+export function prospectiveAttackDamage(state: MatchState, player: PlayerState, attacking: Bakugan, options: { ignoreIncomingCap?: boolean } = {}) {
   const stats = evaluateBakuganCharacteristics(state, attacking, player);
   const openTeam = player.bakugan.filter((bakugan) => bakugan.open);
   let damage = openTeam.length === 3
@@ -480,7 +480,7 @@ export function prospectiveAttackDamage(state: MatchState, player: PlayerState, 
   // DoubleStrike doubles damage based on Damage Rating; attack bonuses are separate.
   damage += activeAttackDamageModifiers(state, player, attacking).reduce((sum, modifier) => sum + modifier.amount, 0);
   const defender = state.players.find(candidate => candidate.id !== player.id);
-  return Math.max(0, Math.min(damage, defender ? incomingBakuganAttackDamageCap(state, defender.id) : Infinity));
+  return Math.max(0, Math.min(damage, defender && !options.ignoreIncomingCap ? incomingBakuganAttackDamageCap(state, defender.id) : Infinity));
 }
 
 export function activeFrostStrike(state: MatchState, sourceId: string) {

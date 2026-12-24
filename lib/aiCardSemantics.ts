@@ -5,7 +5,7 @@ import {
   type RuleInstruction,
   type RuleProgram,
 } from "./rules/effects";
-import { ruleConditionActive } from "./rules/modifiers";
+import { ruleConditionActive, incomingBakuganAttackDamageCap, prospectiveAttackDamage, evaluateBakuganCharacteristics } from "./rules/modifiers";
 import { forecastNumberValue } from "./ai-rule-values";
 import type { NumberValue } from "./rules/values";
 
@@ -172,14 +172,43 @@ export function activeCardActionEntries(
   return entries;
 }
 
+/** Marginal immediate damage utility, preserving raw stat value in damage-based Brawls. */
+export function cappedDamageActionValue(action: RuleAction, match: MatchState, controllerId: string | undefined, choices: CardChoices, amount: number): number {
+  if (!controllerId || match.victorByDamage) return amount;
+  const targetOwner = choices.targetBakuganId
+    ? match.players.find(player => player.bakugan.some(b => b.id === choices.targetBakuganId))
+    : undefined;
+  const attacker = targetOwner ?? (action.kind === "modify-stat" && action.scope === "all-enemy"
+    ? match.players.find(player => player.id !== controllerId)
+    : playerById(match, controllerId));
+  if (!attacker) return amount;
+  const defender = match.players.find(player => player.id !== attacker.id);
+  if (!defender) return amount;
+  const cap = incomingBakuganAttackDamageCap(match, defender.id);
+  if (!Number.isFinite(cap)) return amount;
+  const active = activeBakugan(match, attacker.id) ?? attacker.bakugan.find(b => b.open);
+  if (!active) return amount;
+  const raw = prospectiveAttackDamage(match, attacker, active, { ignoreIncomingCap: true });
+  const multiplier = action.kind === "modify-stat" && evaluateBakuganCharacteristics(match, active, attacker).doubleStrike ? 2 : 1;
+  const delta = amount * multiplier;
+  return (Math.min(cap, Math.max(0, raw + delta)) - Math.min(cap, raw)) / multiplier;
+}
+
 export function estimateRuleActionValue(action: RuleAction, match: MatchState, controllerId?: string, card?: GameCard, choices: CardChoices = {}, observerId = controllerId): number {
   const numeric = (value: NumberValue) => forecastNumberValue(match, value, controllerId, card, choices, observerId);
   switch (action.kind) {
-    case "modify-attack-damage": return numeric(action.amount) * 0.9;
+    case "modify-attack-damage": return (action.duration === "while-source-active" ? numeric(action.amount) : cappedDamageActionValue(action, match, controllerId, choices, numeric(action.amount))) * 0.9;
     case "modify-stat":
-      return numeric(action.amount) * (
+      return (action.stat === "damage" && action.duration !== "while-source-active" ? cappedDamageActionValue(action, match, controllerId, choices, numeric(action.amount)) : numeric(action.amount)) * (
         action.stat === "power" ? 0.012 : action.stat === "damage" ? 0.9 : 0.65
       );
+    case "incoming-attack-damage-cap": {
+      const enemy = match.players.find(player => player.id !== controllerId);
+      if (!enemy) return 0;
+      const existing = controllerId ? incomingBakuganAttackDamageCap(match, controllerId) : Infinity;
+      const threat = Math.max(0, ...enemy.bakugan.map(b => prospectiveAttackDamage(match, enemy, b, { ignoreIncomingCap: true })));
+      return Math.max(0, Math.min(existing, threat) - Math.min(action.maximum, threat)) * 0.9;
+    }
     case "draw": return numeric(action.amount) * 2.4;
     case "discard": return -numeric(action.amount) * 1.4;
     case "energize": return numeric(action.amount) * 2;
