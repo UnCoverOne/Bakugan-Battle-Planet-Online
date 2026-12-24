@@ -158,7 +158,8 @@ export function conditionFor(text: string): RuleCondition {
   }
   if (/\bUnderdog\b|if it has lower \[B\] than the opposing Bakugan/i.test(text)) return { kind: "underdog" };
   if (/\bFury\b/i.test(text)) return { kind: "fury" };
-  if (/if your opponent plays a Flip card this turn/i.test(text)) return { kind: "card-type-played", cardType: "Flip", owner: "opponent" };
+  const turnCardPlay = text.match(/\bif (your opponent|the opposing player|you) plays? an? (Action|Hero|Evo|Baku-Gear|Flip) card this turn\b/i);
+  if (turnCardPlay) return { kind: "card-type-played", cardType: (["Action", "Hero", "Evo", "Baku-Gear", "Flip"] as CardType[]).find(type => type.toLowerCase() === turnCardPlay[2].toLowerCase())!, owner: turnCardPlay[1].toLowerCase() === "you" ? "controller" : "opponent" };
   if (/if your opponent has no cards in (?:their|his or her) hand/i.test(text)) return {
     kind: "expression",
     expression: {

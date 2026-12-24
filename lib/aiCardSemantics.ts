@@ -256,6 +256,25 @@ export function estimateRuleActionValue(action: RuleAction, match: MatchState, c
       const probability = wins / (own.deckCards.length * enemy.deckCards.length);
       return probability * (action.reward === "draw" ? 2.4 : action.bonus * 0.012);
     }
+    case "watch-turn-event": {
+      if (!controllerId || !card || action.definition.event !== "CARD_PLAYED") return 0;
+      const owner = match.players.find(player => action.definition.relationship === "opponent" ? player.id !== controllerId : player.id === controllerId);
+      if (!owner) return 0;
+      const payoff = compiledAiCardProgram(card).instructions.find(instruction => instruction.sourceText === action.effectText);
+      if (!payoff || aiConditionActive(match, controllerId, payoff.condition, choices)) return 0;
+      // Conservative public-state heuristic, not a peek at the opposing deck.
+      let probability = 0.35;
+      if (action.definition.cardType === "Flip") {
+        const attacker = activeBakugan(match, controllerId);
+        if (!attacker) return 0;
+        const player = playerById(match, controllerId);
+        if (!player) return 0;
+        const frost = evaluateBakuganCharacteristics(match, attacker, player).frostStrike;
+        const addedFrost = compiledAiCardProgram(card).instructions.flatMap(instruction => instruction.actions).filter((effect): effect is Extract<RuleAction, { kind: "modify-stat" }> => effect.kind === "modify-stat" && effect.stat === "frost").reduce((sum, effect) => sum + numeric(effect.amount), 0);
+        probability = owner.energy <= 0 ? 0.05 : 0.45 / (1 + Math.max(0, frost + addedFrost) * 0.25);
+      }
+      return probability * payoff.actions.filter(effect => effect.kind !== "watch-turn-event").reduce((sum, effect) => sum + estimateRuleActionValue(effect, match, controllerId, card, choices, observerId), 0);
+    }
     case "draw": return numeric(action.amount) * 2.4;
     case "discard": return -numeric(action.amount) * 1.4;
     case "energize": return numeric(action.amount) * 2;

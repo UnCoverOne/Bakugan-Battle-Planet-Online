@@ -143,7 +143,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
       },
     ];
   }
-  const normalized = source.replace(
+  const normalized = source.replace(/(\[(?:B|Damage(?: Rating)?|FrostStrike)\])\s*\n\s*(?=If (?:your opponent|the opposing player|you) plays? an? (?:Action|Hero|Evo|Baku-Gear|Flip) card this turn)/gi, "$1. ").replace(
     // Whole-hand replacement must finish shuffling before "that many" is read.
     // The coordinated "and draw" printing has the same order as "then draw".
     /(shuffle your (?:entire )?hand into your deck)\s+and\s+(draw that many cards?)/gi,
@@ -418,14 +418,14 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
   // already occurred earlier in the same turn.
   for (let index = 0; index < instructions.length; index += 1) {
     const payoff = instructions[index];
-    if (!/If your opponent plays a Flip card this turn/i.test(payoff.sourceText)) continue;
+    if (payoff.condition.kind !== "card-type-played") continue;
     const watch: RuleAction = {
       kind: "watch-turn-event",
-      definition: { event: "CARD_PLAYED", relationship: "opponent", cardType: "Flip" },
+      definition: { event: "CARD_PLAYED", relationship: payoff.condition.owner, cardType: payoff.condition.cardType },
       effectText: payoff.sourceText,
     };
     instructions.splice(index, 0, {
-      id: `${ruleCardId(card)}:watch-turn-flip:${index}`,
+      id: `${ruleCardId(card)}:watch-turn-card:${index}`,
       condition: { kind: "always" },
       effects: [watch],
       actions: [watch],
