@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { assertValidPhaseTransition } from "../lib/engine/phase-machine";
 import type { Bakugan, Core, GameCard, PlayerState } from "../lib/game";
 import { applyLobbyConfig } from "../lib/lobby-config";
 import {
@@ -263,4 +264,39 @@ test("internal series forfeiture ends BO3 from gameplay or intermission without 
   assert.equal(late.seriesEnd?.winnerId,"p2");
   assert.equal(late.gameNumber,intermission.gameNumber);
   assert.equal(late.winner,"p2");
+});
+
+test("separate attacks may suspend and restore priority phases without opening arbitrary transitions", () => {
+  const command = { type: "PASS_PRIORITY" } as const;
+  for (const phase of ["preRoll", "postDamage", "endPlay", "reset"] as const) {
+    const before = initialState();
+    before.phase = phase;
+    before.batch = [{ id: "attack-effect", controllerId: "p1", card: card("attack"), choices: {}, kind: "card" }];
+    const damage = structuredClone(before);
+    damage.phase = "damage";
+    damage.pendingEffectDamageResume = {
+      sourceEffectId: "attack-effect", phase, priority: "p1", deadline: 0, stepLabel: "test",
+    };
+    assert.doesNotThrow(() => assertValidPhaseTransition(before, damage, command));
+    const restored = structuredClone(before);
+    restored.batch = [];
+    assert.doesNotThrow(() => assertValidPhaseTransition(damage, restored, command));
+    const missing = structuredClone(damage);
+    delete missing.pendingEffectDamageResume;
+    assert.throws(() => assertValidPhaseTransition(before, missing, command), /invalid phase transition/);
+    const wrong = structuredClone(damage);
+    wrong.pendingEffectDamageResume!.sourceEffectId = "missing-effect";
+    assert.throws(() => assertValidPhaseTransition(before, wrong, command), /invalid phase transition/);
+    wrong.pendingEffectDamageResume!.sourceEffectId = "attack-effect";
+    wrong.pendingEffectDamageResume!.phase = "lobby";
+    assert.throws(() => assertValidPhaseTransition(before, wrong, command), /invalid phase transition/);
+  }
+  const ordinary = initialState();
+  ordinary.phase = "damage";
+  const postDamage = structuredClone(ordinary);
+  postDamage.phase = "postDamage";
+  assert.doesNotThrow(() => assertValidPhaseTransition(ordinary, postDamage, command));
+  const result = structuredClone(ordinary);
+  result.phase = "result";
+  assert.doesNotThrow(() => assertValidPhaseTransition(ordinary, result, command));
 });
