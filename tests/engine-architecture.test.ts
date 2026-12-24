@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CARDS } from "../lib/data";
 import { assertValidPhaseTransition } from "../lib/engine/phase-machine";
 import type { Bakugan, Core, GameCard, PlayerState } from "../lib/game";
 import { applyLobbyConfig } from "../lib/lobby-config";
@@ -299,4 +300,34 @@ test("separate attacks may suspend and restore priority phases without opening a
   const result = structuredClone(ordinary);
   result.phase = "result";
   assert.doesNotThrow(() => assertValidPhaseTransition(ordinary, result, command));
+});
+
+test("Block and Bite resumes incoming damage through the authoritative reducer", () => {
+  let state = initialState();
+  const printed = CARDS.find(candidate => candidate.catalogId === "ff-69");
+  assert.ok(printed);
+  const flip = { ...printed, id: "block-and-bite-test" };
+  state.phase = "damage";
+  state.turn = 1;
+  state.pendingLoser = "p1";
+  state.pendingDamage = 3;
+  state.priority = "p1";
+  state.players[0].deckCards = [flip, card("remaining-damage")];
+  state.players[0].deck = 2;
+  state.players[0].energyZone = [card("payment-energy")];
+  state.players[0].energy = 0;
+  let index = 0;
+  const run = (actorId: string, command: CommandEnvelope["command"]) => {
+    state = reduceMatch(state, envelope(state, { actorId, command, commandId: "block-bite-" + ++index })).state;
+  };
+  run("p1", { type: "REVEAL_DAMAGE_FLIP" });
+  run("p1", { type: "PLAY_DAMAGE_FLIP", cardId: flip.id, choices: {} });
+  assert.equal(state.phase, "postDamage");
+  run("p1", { type: "PASS_PRIORITY" });
+  run("p2", { type: "PASS_PRIORITY" });
+  assert.equal(state.phase, "damage");
+  assert.equal(state.pendingDamage, 2);
+  assert.equal(state.priority, "p1");
+  assert.equal(state.rules?.damageResume, undefined);
+  assert.ok(state.rules?.costModifiers.some(modifier => modifier.kind === "free" && modifier.cardType === "Flip" && modifier.duration === "next-card"));
 });

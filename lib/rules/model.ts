@@ -440,5 +440,6 @@ export type RulesState = {
   ignoreArmorRating?: Record<string, boolean>;
   /** Bonus damage absorbed by Baku-Gear Armor, keyed by the damaged player. */
   armorDamageReducedThisTurn?: Record<string, number>;
+  damageResume?: { playerId: string; previousPhase: "damage"; revealedFlipId: string };
   pendingPayment?: RulesPayment;
 };

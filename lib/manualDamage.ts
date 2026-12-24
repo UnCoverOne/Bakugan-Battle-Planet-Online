@@ -18,7 +18,6 @@ import { emitRuleEvent } from "./rules/triggers";
 const DAMAGE_DECISION_MS = 35_000;
 const POST_DAMAGE_MS = 25_000;
 type DamageResumeRules = ReturnType<typeof ensureRulesState> & {
-  damageResume?: { playerId: string; previousPhase: "damage"; revealedFlipId: string };
   attackDamageSequence?: number;
   attackDamageTracker?: { sequence: number; actorId: string; originId: string; count: number };
 };

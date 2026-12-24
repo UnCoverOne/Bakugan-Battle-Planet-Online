@@ -900,6 +900,11 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   if (/copy the effect of an Action card that was discarded this turn/i.test(text)) actions.push({ kind: "copy", target: "discarded-action-this-turn", independentChoices: true, targetChoiceId: "targetCardId", count: { kind: "constant", value: 1 }, controller: "controller" });
   else if (/copy the effect of an Action card|copy an? Action card(?:'s|’s) effect/i.test(text)) actions.push({ kind: "copy", target: "batch-action", independentChoices: true, targetChoiceId: "targetEffectId", count: { kind: "constant", value: 1 }, controller: "controller" });
 
+  if (/\bthe next flip card you play this turn is free\b/i.test(text)) actions.push({
+    kind: "cost", amount: 0, operation: "free", duration: "next-card",
+    cardType: "Flip", playerScope: "controller",
+  });
+
   const nextEmpowerReduction = text.match(/(?:next card you play(?: this turn)?|your next card) costs? (\d+) \[Energy\] less to Empower/i);
   if (nextEmpowerReduction) actions.push({
     kind: "cost",

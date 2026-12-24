@@ -105,6 +105,16 @@ export function assertValidPhaseTransition(
     && after.phase === resumed.phase
     && before.batch.some(effect => effect.id === resumed.sourceEffectId)) return;
 
+  // A revealed Flip opens a response window without ending the attack.
+  const flipResume = before.rules?.damageResume;
+  if (before.phase === "postDamage" && after.phase === "damage"
+    && flipResume?.previousPhase === "damage" && !after.rules?.damageResume
+    && before.pendingLoser === flipResume.playerId
+    && after.pendingLoser === flipResume.playerId
+    && after.priority === flipResume.playerId && after.pendingDamage > 0
+    && !after.pendingChoice
+    && after.batch.every(effect => effect.id === after.pendingEffectDamageResume?.sourceEffectId)) return;
+
   if (TRANSITIONS[before.phase].includes(after.phase)) return;
   throw new EngineInvariantError(
     "INVALID_PHASE_TRANSITION",
