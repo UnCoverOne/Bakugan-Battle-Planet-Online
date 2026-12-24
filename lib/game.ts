@@ -3615,6 +3615,11 @@ case "swap-bakucore": {
       const [own] = revealTopDeckCards(state, player, 1, "compare");
       const [other] = revealTopDeckCards(state, opponent, 1, "compare");
       const wins = own && other && (own.cost === "X" ? 0 : own.cost) > (other.cost === "X" ? 0 : other.cost);
+      if (action.reward === "draw") {
+        recordResult({ amount: wins ? 1 : 0 });
+        if (wins) enqueueEffectDraw(state, player, 1, card.displayName || card.name, pending.id);
+        return;
+      }
       const opened = player.bakugan.find(candidate => candidate.id === choices.targetBakuganId);
       recordResult({ amount: wins && opened ? action.bonus : 0 });
       if (wins && opened) {

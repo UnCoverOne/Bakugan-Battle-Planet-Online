@@ -435,7 +435,9 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
       { kind: "trigger", event: definition.event, definition },
     ];
   }
+  const comparativeDraw = /each player reveals the top card of their deck[;.\s]+if yours costs (?:the most|more),\s*draw it\b/i.test(text.replace(/\s+/g, " "));
   const actions: RuleAction[] = [];
+  if (comparativeDraw) actions.push({ kind: "compare-revealed-deck-costs", reward: "draw" });
   // In “When you <Fusion> another Bakugan, <Fusion> this”, the first token
   // describes the trigger. Only the second token is an executable effect.
   const executableText = text.replace(/^When you\s+<Fusion>[^,]+,\s*/i, "");

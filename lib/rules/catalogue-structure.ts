@@ -153,8 +153,11 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     "$1. ",
   ).replace(
     // Keep a comparative payoff attached to the reveal that supplies both costs.
-    /(each (?:Bakugan|player) reveals the top card of\s+their deck)\.\s*(?=If yours costs more,)/i,
+    /(each (?:Bakugan|player) reveals the top card of\s+their deck)\.\s*(?=If yours costs (?:more|the\s+most),)/i,
     "$1; ",
+  ).replace(
+    /(\[Damage(?: Rating)?\])\s*\n\s*(?=Each player reveals the top card)/gi,
+    "$1. ",
   ).replace(
     // Some printed Actions omit a period between their combat modifier and
     // a distinct self-Energize trigger. Respect the source line break before
