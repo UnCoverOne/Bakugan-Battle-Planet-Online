@@ -918,6 +918,14 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     duration: "next-card",
     costScope: "empower",
   });
+  const nextTypedReduction = text.match(/(?:next (Action|Hero|Evo|Baku-Gear|Flip) card you play(?: this turn)?|your next (Action|Hero|Evo|Baku-Gear|Flip) card) costs? (\d+) \[Energy\] less to play/i);
+  if (nextTypedReduction) actions.push({
+    kind: "cost",
+    amount: Number(nextTypedReduction[3]),
+    operation: "reduce",
+    duration: "next-card",
+    cardType: (["Action", "Hero", "Evo", "Baku-Gear", "Flip"] as CardType[]).find(type => type.toLowerCase() === (nextTypedReduction[1] ?? nextTypedReduction[2]).toLowerCase()),
+  });
   const nextCardReduction = text.match(/(?:next card you play(?: this turn)?|your next card) costs? (\d+) \[Energy\] less/i);
   if (nextCardReduction && !nextEmpowerReduction) actions.push({
     kind: "cost",

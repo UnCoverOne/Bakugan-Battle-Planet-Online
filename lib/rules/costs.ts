@@ -140,7 +140,7 @@ export function cardCostBreakdown(
 
   const rules = ensureRulesState(state);
   for (const modifier of rules.costModifiers) {
-    if (modifier.duration === "turn" && modifier.createdTurn !== state.turn) continue;
+    if (modifier.createdTurn !== state.turn) continue;
     if (modifier.cardType && !cardTypeMatches(card.type, modifier.cardType)) continue;
     const recipients = playerIdsForScope(state, modifier.playerScope, { controllerId: modifier.controllerId });
     if (!recipients.includes(playerId)) continue;

@@ -1770,6 +1770,7 @@ function commitCardPlayMutable(state: MatchState, request: PendingCardPlay) {
   state.nextCardEmpowerFree[request.controllerId] = false;
   ensureRulesState(state).costModifiers = ensureRulesState(state).costModifiers.filter((modifier) => !(
     modifier.duration === "next-card"
+    && (!modifier.cardType || cardTypeMatches(played.type, modifier.cardType))
     && playerIdsForScope(state, modifier.playerScope, { controllerId: modifier.controllerId }).includes(request.controllerId)
   ));
 
@@ -2879,7 +2880,19 @@ const executeRuleAction = (
       return;
     }
     case "cost":
-      if (action.duration === "next-card") {
+      if (action.duration === "next-card" && action.cardType && action.costScope !== "empower") {
+        ensureRulesState(state).costModifiers.push({
+          id: `${pending.id}:${instructionIndex}:${actionIndex}:cost-next`,
+          sourceId: pending.sourceId ?? pending.card.id,
+          controllerId,
+          kind: action.operation,
+          amount: resolveNumber(action.amount),
+          duration: "next-card",
+          cardType: action.cardType,
+          playerScope: action.playerScope ?? "controller",
+          createdTurn: state.turn,
+        });
+      } else if (action.duration === "next-card") {
         state.nextCardEmpowerReduction ??= {};
         state.nextCardEmpowerFree ??= {};
         if (action.costScope === "empower") {
@@ -4775,7 +4788,7 @@ function beginResetStep(state: MatchState) {
   const rules = ensureRulesState(state);
   rules.modifiers = rules.modifiers.filter((modifier) => modifier.duration !== "turn");
   rules.replacements = rules.replacements.filter((replacement) => replacement.effect.kind !== "prevention");
-  rules.costModifiers = rules.costModifiers.filter((modifier) => modifier.duration !== "turn");
+  rules.costModifiers = rules.costModifiers.filter((modifier) => modifier.duration !== "turn" && modifier.duration !== "next-card");
   rules.triggerUsage = {};
   setPhase(state, "reset", "End Phase • Reset Step", state.startingPlayer);
   entry(state, "game", "Turn-duration modifications were reset.");
