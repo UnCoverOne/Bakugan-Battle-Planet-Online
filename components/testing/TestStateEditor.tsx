@@ -61,8 +61,8 @@ const describe=(e:TestEdit,match:MatchState):{title:string;detail:string}=>{
   case "attach-core":return {title:e.bakuganId?"Attach BakuCore":"Detach BakuCore",detail:e.coreId+(e.bakuganId?" → "+e.bakuganId:"")};
  }
 };
-export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initialTarget}:{
- match:MatchState;cursor:number;busy:boolean;error:string;onClose:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;initialTarget?:Target|null;
+export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initialTarget,onUndo,canUndo}:{
+ match:MatchState;cursor:number;busy:boolean;error:string;onClose:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;initialTarget?:Target|null;onUndo?:()=>void;canUndo?:boolean;
 }){
  const cardFocus=initialTarget?.cardId?resolveCardLocation(match,initialTarget.cardId):null;
  const initialSection:Section=initialTarget?.picker==="character"?"Bakugan":initialTarget?.zone||initialTarget?.cardId?"Cards":initialTarget?.bakuganSlot!==undefined?"Bakugan":initialTarget?.coreId?"Hide Matrix":"Match";
@@ -162,6 +162,15 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   try{const ok=await onApply({label,edits});if(!ok)setMessage("Change could not be applied.");return ok;}catch(cause){setMessage(cause instanceof Error?cause.message:"Change rejected.");return false;}finally{setApplying(false);}
  };
  const moveCard=(id:string,target:TestCardLocation,index?:number)=>void commitCards([{type:"move-card",seat,cardId:id,to:target,...(index===undefined?{}:{index})}],"Move / reorder card");
+ const shuffleZone=()=>{
+  const order=[...cards];
+  for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
+  const current=cards.map(c=>c.id),edits:TestEdit[]=[];
+  order.forEach((card,index)=>{const from=current.indexOf(card.id);if(from!==index){current.splice(from,1);current.splice(index,0,card.id);edits.push({type:"move-card",seat,cardId:card.id,to:location(zone,slot),index});}});
+  if(edits.length>TEST_EDIT_LIMIT){setMessage("Shuffle exceeds the intervention operation limit.");return;}
+  if(edits.length)void commitCards(edits,"Shuffle "+zoneName(zone));
+ };
+ useEffect(()=>{if(!cardMenu)return;const dismiss=(event:PointerEvent)=>{if(event.target instanceof Element&&!event.target.closest("."+styles.cardContext))setCardMenu(null);};document.addEventListener("pointerdown",dismiss);return()=>document.removeEventListener("pointerdown",dismiss);},[cardMenu]);
  const nextLocation=location(destination,destinationSlot);
  const clearZone=()=>{if(cards.length){if(quick)void commitCards([{type:"clear-zone",seat,zone:location(zone,slot)}],"Clear "+zoneName(zone));else setConfirmation("clear-zone");}};
  const acceptConfirmation=()=>{
@@ -189,7 +198,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   <aside ref={dialogRef} className={styles.dialog} data-quick-zone={quick||undefined} role="dialog" aria-modal="true" aria-labelledby="test-state-editor-heading">
    <header className={styles.header}>
     <div><span className={styles.eyebrow}>Testing Area / Intervention workspace</span><h2 className={styles.heading} id="test-state-editor-heading">{quick?"Edit "+zoneName(zone):"Edit Current State"}</h2><p className={styles.subheading}>{quick?`Player ${seat} · ${cards.length} cards · Changes apply immediately`:`Paused at step ${cursor} · Preview changes before creating a new timeline branch`}</p></div>
-    {quick&&<button type="button" className="bb-button bb-button--primary" disabled={busy||applying} onClick={()=>setPicker("add")}>Add from catalogue</button>}
+    {quick&&<><button type="button" className="bb-button" disabled={busy||applying||!canUndo} onClick={onUndo}>Undo</button><button type="button" className="bb-button" disabled={busy||applying||cards.length<2} onClick={shuffleZone}>Shuffle</button><button type="button" className="bb-button bb-button--primary" disabled={busy||applying} onClick={()=>setPicker("add")}>Add from catalogue</button></>}
     <button className={styles.close} type="button" aria-label="Close state editor" onClick={requestClose}><LucideIcon name="x"/></button>
    </header>
    <div className={styles.layout}>
@@ -237,7 +246,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       <section className={styles.group}><h4 className={styles.groupTitle}>{zoneName(zone)} · {cards.length} physical cards</h4>
        <label className={styles.field} style={{marginBottom:12}}>Find in this zone<input type="search" value={cardSearch} placeholder="Filter by card name…" onChange={e=>setCardSearch(e.target.value)}/></label>
        {filtered.length?<div className={styles.cardGrid} role="group" aria-label={zoneName(zone)+" cards"}>{filtered.map(({card,index})=><button type="button" key={card.id} className={styles.cardTile} aria-pressed={selected?.id===card.id} aria-label={"Select "+card.displayName+", position "+(index+1)} draggable onDragStart={()=>setDragId(card.id)} onDragEnd={()=>setDragId(null)} onDragOver={event=>{if(dragId&&dragId!==card.id)event.preventDefault();}} onDrop={event=>{event.preventDefault();if(dragId&&dragId!==card.id)moveCard(dragId,location(zone,slot),index);setDragId(null);}} onContextMenu={event=>{event.preventDefault();setCardId(card.id);setMenuPosition({x:Math.max(8,Math.min(event.clientX,window.innerWidth-220)),y:Math.max(8,Math.min(event.clientY,window.innerHeight-270))});setCardMenu(card.id);}} onClick={()=>{setCardId(card.id);setCardMenu(null);}}><ResponsiveCardImage src={card.art??""} alt="" cardType={card.type}/><span className={styles.cardIndex}>#{index+1}</span><span className={styles.cardName}>{card.displayName}</span></button>)}</div>:<p className={styles.empty}>{cards.length?"No cards match that search.":"This zone is empty. Add cards from the catalogue."}</p>}
-       {cardMenu&&cards.some(c=>c.id===cardMenu)&&<div className={styles.cardContext} style={{left:menuPosition.x,top:menuPosition.y}} role="group" aria-label="Card context actions"><button type="button" className="bb-button" onClick={()=>{void commitCards([{type:"duplicate-card",seat,cardId:cardMenu}],"Duplicate card");setCardMenu(null);}}>Duplicate</button><button type="button" className="bb-button" onClick={()=>{setPicker("replace");setCardMenu(null);}}>Replace</button><button type="button" className="bb-button" onClick={()=>{moveCard(cardMenu,location(zone,slot),0);setCardMenu(null);}}>Move to top</button><button type="button" className="bb-button" onClick={()=>{moveCard(cardMenu,location(zone,slot));setCardMenu(null);}}>Move to bottom</button><button type="button" className="bb-button" onClick={()=>{void commitCards([{type:"remove-card",seat,cardId:cardMenu}],"Delete card");setCardMenu(null);}}>Delete</button><button type="button" className="bb-button" onClick={()=>setCardMenu(null)}>Cancel</button></div>}
+       {cardMenu&&cards.some(c=>c.id===cardMenu)&&<div className={styles.cardContext} style={{left:menuPosition.x,top:menuPosition.y}} role="group" aria-label="Card context actions"><button type="button" className="bb-button" onClick={()=>{void commitCards([{type:"duplicate-card",seat,cardId:cardMenu}],"Duplicate card");setCardMenu(null);}}>Duplicate</button><button type="button" className="bb-button" onClick={()=>{setPicker("replace");setCardMenu(null);}}>Replace</button><button type="button" className="bb-button" onClick={()=>{moveCard(cardMenu,location(zone,slot),0);setCardMenu(null);}}>Move to top</button><button type="button" className="bb-button" onClick={()=>{moveCard(cardMenu,location(zone,slot));setCardMenu(null);}}>Move to bottom</button><label className={styles.field}>Move to<select value="" onChange={e=>{if(e.target.value){moveCard(cardMenu,location(e.target.value as Zone,slot));setCardMenu(null);}}}><option value="">Choose zone</option>{zoneList.filter(z=>z!==zone).map(z=><option key={z} value={z}>{zoneName(z)}</option>)}</select></label><button type="button" className="bb-button" onClick={()=>{void commitCards([{type:"remove-card",seat,cardId:cardMenu}],"Delete card");setCardMenu(null);}}>Delete</button><button type="button" className="bb-button" onClick={()=>setCardMenu(null)}>Cancel</button></div>}
        <div className={styles.actionRow}>{!quick&&<button type="button" className="bb-button bb-button--primary" onClick={()=>setPicker("add")}>Add from catalogue</button>}<button type="button" className={"bb-button "+styles.danger} disabled={!cards.length} onClick={clearZone}>Clear zone…</button></div>
       </section>
       {selected&&<section className={styles.group}><h4 className={styles.groupTitle}>Selected · {selected.displayName}</h4>
