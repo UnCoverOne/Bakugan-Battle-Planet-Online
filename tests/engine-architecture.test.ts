@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CARDS } from "../lib/data";
+import { assertValidPhaseTransition } from "../lib/engine/phase-machine";
 import type { Bakugan, Core, GameCard, PlayerState } from "../lib/game";
 import { applyLobbyConfig } from "../lib/lobby-config";
 import {
@@ -263,4 +265,69 @@ test("internal series forfeiture ends BO3 from gameplay or intermission without 
   assert.equal(late.seriesEnd?.winnerId,"p2");
   assert.equal(late.gameNumber,intermission.gameNumber);
   assert.equal(late.winner,"p2");
+});
+
+test("separate attacks may suspend and restore priority phases without opening arbitrary transitions", () => {
+  const command = { type: "PASS_PRIORITY" } as const;
+  for (const phase of ["preRoll", "postDamage", "endPlay", "reset"] as const) {
+    const before = initialState();
+    before.phase = phase;
+    before.batch = [{ id: "attack-effect", controllerId: "p1", card: card("attack"), choices: {}, kind: "card" }];
+    const damage = structuredClone(before);
+    damage.phase = "damage";
+    damage.pendingEffectDamageResume = {
+      sourceEffectId: "attack-effect", phase, priority: "p1", deadline: 0, stepLabel: "test",
+    };
+    assert.doesNotThrow(() => assertValidPhaseTransition(before, damage, command));
+    const restored = structuredClone(before);
+    restored.batch = [];
+    assert.doesNotThrow(() => assertValidPhaseTransition(damage, restored, command));
+    const missing = structuredClone(damage);
+    delete missing.pendingEffectDamageResume;
+    assert.throws(() => assertValidPhaseTransition(before, missing, command), /invalid phase transition/);
+    const wrong = structuredClone(damage);
+    wrong.pendingEffectDamageResume!.sourceEffectId = "missing-effect";
+    assert.throws(() => assertValidPhaseTransition(before, wrong, command), /invalid phase transition/);
+    wrong.pendingEffectDamageResume!.sourceEffectId = "attack-effect";
+    wrong.pendingEffectDamageResume!.phase = "lobby";
+    assert.throws(() => assertValidPhaseTransition(before, wrong, command), /invalid phase transition/);
+  }
+  const ordinary = initialState();
+  ordinary.phase = "damage";
+  const postDamage = structuredClone(ordinary);
+  postDamage.phase = "postDamage";
+  assert.doesNotThrow(() => assertValidPhaseTransition(ordinary, postDamage, command));
+  const result = structuredClone(ordinary);
+  result.phase = "result";
+  assert.doesNotThrow(() => assertValidPhaseTransition(ordinary, result, command));
+});
+
+test("Block and Bite resumes incoming damage through the authoritative reducer", () => {
+  let state = initialState();
+  const printed = CARDS.find(candidate => candidate.catalogId === "ff-69");
+  assert.ok(printed);
+  const flip = { ...printed, id: "block-and-bite-test" };
+  state.phase = "damage";
+  state.turn = 1;
+  state.pendingLoser = "p1";
+  state.pendingDamage = 3;
+  state.priority = "p1";
+  state.players[0].deckCards = [flip, card("remaining-damage")];
+  state.players[0].deck = 2;
+  state.players[0].energyZone = [card("payment-energy")];
+  state.players[0].energy = 0;
+  let index = 0;
+  const run = (actorId: string, command: CommandEnvelope["command"]) => {
+    state = reduceMatch(state, envelope(state, { actorId, command, commandId: "block-bite-" + ++index })).state;
+  };
+  run("p1", { type: "REVEAL_DAMAGE_FLIP" });
+  run("p1", { type: "PLAY_DAMAGE_FLIP", cardId: flip.id, choices: {} });
+  assert.equal(state.phase, "postDamage");
+  run("p1", { type: "PASS_PRIORITY" });
+  run("p2", { type: "PASS_PRIORITY" });
+  assert.equal(state.phase, "damage");
+  assert.equal(state.pendingDamage, 2);
+  assert.equal(state.priority, "p1");
+  assert.equal(state.rules?.damageResume, undefined);
+  assert.ok(state.rules?.costModifiers.some(modifier => modifier.kind === "free" && modifier.cardType === "Flip" && modifier.duration === "next-card"));
 });

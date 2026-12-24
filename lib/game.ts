@@ -831,6 +831,8 @@ const beginTurn = (state: MatchState) => {
   const rules = ensureRulesState(state);
   rules.delayedCardTriggers = [];
   rules.scheduledActions = [];
+  rules.costModifiers = [];
+  delete rules.damageResume;
   rules.modifiers = rules.modifiers.filter(modifier => modifier.duration !== "turn");
   state.selected = {}; state.targets = {}; state.rolls = {}; state.pendingReroll = undefined; state.pendingCoinFlip = undefined; state.coinFlipResults = {}; state.pendingEffectDamageResume = undefined; state.pendingRerollOpenEvent = undefined; state.rerollOpenedByEffect = {}; state.rerollTargetByEffect = {}; state.rerollUsage = {}; state.rerollSequence = 0; state.repeatRollAfterReroll = false; state.nextCardCostReduction = {}; state.nextCardEmpowerReduction = {}; state.nextCardEmpowerFree = {}; state.temporaryVictorDiscards = {};
   ensureRulesState(state).ignoreArmorRating = {};
@@ -1811,9 +1813,7 @@ function commitCardPlayMutable(state: MatchState, request: PendingCardPlay) {
   });
 
   if (request.origin === "damage") {
-    const rules = ensureRulesState(state) as ReturnType<typeof ensureRulesState> & {
-      damageResume?: { playerId: string; previousPhase: "damage"; revealedFlipId: string };
-    };
+    const rules = ensureRulesState(state);
     rules.damageResume = { playerId: request.controllerId, previousPhase: "damage", revealedFlipId: played.id };
     state.phase = "postDamage";
     state.stepLabel = `Damage Step • Respond to ${played.displayName || played.name}`;
@@ -2882,7 +2882,7 @@ const executeRuleAction = (
       return;
     }
     case "cost":
-      if (action.duration === "next-card" && action.cardType && action.costScope !== "empower") {
+      if (action.duration === "next-card" && (action.cardType || action.operation === "free") && action.costScope !== "empower") {
         ensureRulesState(state).costModifiers.push({
           id: `${pending.id}:${instructionIndex}:${actionIndex}:cost-next`,
           sourceId: pending.sourceId ?? pending.card.id,
@@ -4806,7 +4806,7 @@ function beginResetStep(state: MatchState) {
   const rules = ensureRulesState(state);
   rules.modifiers = rules.modifiers.filter((modifier) => modifier.duration !== "turn");
   rules.replacements = rules.replacements.filter((replacement) => replacement.effect.kind !== "prevention");
-  rules.costModifiers = rules.costModifiers.filter((modifier) => modifier.duration !== "turn" && modifier.duration !== "next-card");
+  rules.costModifiers = [];
   rules.triggerUsage = {};
   setPhase(state, "reset", "End Phase • Reset Step", state.startingPlayer);
   entry(state, "game", "Turn-duration modifications were reset.");

@@ -92,6 +92,29 @@ export function assertValidPhaseTransition(
   command: GameCommand,
 ) {
   if (command.type === "RESOLVE_DEADLINE") return;
+  // Separate attacks suspend an effect instead of advancing the turn.
+  const suspended = after.pendingEffectDamageResume;
+  if (after.phase === "damage" && before.phase !== "damage" && suspended
+    && !before.pendingEffectDamageResume && suspended.phase === before.phase
+    && after.batch.some(effect => effect.id === suspended.sourceEffectId)) return;
+
+  // Finishing separate damage restores the recorded phase, which need not
+  // be a normal successor of the Damage Step.
+  const resumed = before.pendingEffectDamageResume;
+  if (before.phase === "damage" && resumed && !suspended
+    && after.phase === resumed.phase
+    && before.batch.some(effect => effect.id === resumed.sourceEffectId)) return;
+
+  // A revealed Flip opens a response window without ending the attack.
+  const flipResume = before.rules?.damageResume;
+  if (before.phase === "postDamage" && after.phase === "damage"
+    && flipResume?.previousPhase === "damage" && !after.rules?.damageResume
+    && before.pendingLoser === flipResume.playerId
+    && after.pendingLoser === flipResume.playerId
+    && after.priority === flipResume.playerId && after.pendingDamage > 0
+    && !after.pendingChoice
+    && after.batch.every(effect => effect.id === after.pendingEffectDamageResume?.sourceEffectId)) return;
+
   if (TRANSITIONS[before.phase].includes(after.phase)) return;
   throw new EngineInvariantError(
     "INVALID_PHASE_TRANSITION",
