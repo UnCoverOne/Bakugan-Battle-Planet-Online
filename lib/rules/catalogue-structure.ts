@@ -1478,6 +1478,40 @@ function cardEntryInstruction(card: GameCard, trigger: RuleInstruction): RuleIns
 
 export function abilityDefinitionsForCard(card: GameCard): AbilityDefinition[] {
   const normalizedText = card.effect.replace(/\s+/g, " ").trim();
+  // A turn-count threshold can grant a continuous team bonus and a discrete
+  // draw. Keep the bonus source-active and register only the draw as a trigger.
+  const thresholdTeamDraw = card.type === "Hero" && normalizedText.match(
+    /^(If you play (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) or more cards (?:this turn|in the same turn)),\s*(\+\d+ \[B\] to your Bakugan)\s+and\s+(\[Draw\]\s+\d+)\.(?:\s+Instabrawl\s*:\s*For\s+\d+\s+\[Energy\]\s*\([^)]*\)\.?)?$/i,
+  );
+  if (thresholdTeamDraw) {
+    const [, predicate, bonus, draw] = thresholdTeamDraw;
+    const condition = conditionFor(predicate);
+    const staticInstructions = splitInstructions(card, bonus + ".").map(instruction => ({
+      ...instruction,
+      condition,
+      sourceText: predicate + ", " + bonus + ".",
+    }));
+    const drawInstructions = splitInstructions(card, draw + ".").map(instruction => ({
+      ...instruction,
+      id: instruction.id + ":threshold-draw",
+      condition,
+      sourceText: predicate + ", " + draw + ".",
+    }));
+    return [
+      { id: ruleCardId(card) + ":static", kind: "static", instructions: staticInstructions },
+      {
+        id: ruleCardId(card) + ":threshold-draw",
+        kind: "triggered",
+        trigger: {
+          event: "CARD_PLAYED",
+          relationship: "controller",
+          interveningCondition: condition,
+          limit: { kind: "once-per-turn", key: "card-play-threshold-draw" },
+        },
+        instructions: drawInstructions,
+      },
+    ];
+  }
   const grantedVictor = normalizedText.match(
     /^(If you play cards from (?:no|a|an|one|two|three|four|five|six|\d+) different Factions in the same turn),\s*(this gets [\s\S]+?)\s+and\s+["“]Victor\s*:\s*([\s\S]+?)["”]\.?$/i,
   );

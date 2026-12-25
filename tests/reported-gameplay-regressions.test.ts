@@ -792,3 +792,44 @@ test("Fusion-team Evo bonuses and cost reductions require an actually fused frie
     }
   }
 });
+
+test("Shun Flowstate separates the conditional team bonus from its once-per-turn draw", () => {
+  const shun = catalogueCard("ps1-17");
+  const definition = ruleDefinitionForCard(shun);
+  const condition = conditionFor("If you play three or more cards in the same turn");
+  assert.deepEqual(condition, {
+    kind: "expression", expression: {
+      kind: "compare-number", left: { kind: "count", source: "cards-played", owner: "controller" },
+      operator: ">=", right: 3,
+    },
+  });
+  const ongoing = definition.abilities.find(ability => ability.kind === "static");
+  const triggered = definition.abilities.find(ability => ability.kind === "triggered");
+  assert.ok(ongoing);
+  assert.ok(triggered);
+  assert.deepEqual(ongoing.instructions[0].condition, condition);
+  assert.ok(ongoing.instructions[0].effects.some(effect => effect.kind === "modify-stat" && effect.amount === 600 && effect.duration === "while-source-active"));
+  assert.ok(!ongoing.instructions.some(instruction => instruction.effects.some(effect => effect.kind === "draw")));
+  assert.equal(triggered.trigger?.event, "CARD_PLAYED");
+  assert.equal(triggered.trigger?.relationship, "controller");
+  assert.deepEqual(triggered.trigger?.interveningCondition, condition);
+  assert.equal(triggered.trigger?.limit?.kind, "once-per-turn");
+  assert.ok(triggered.instructions.some(instruction => instruction.effects.some(effect => effect.kind === "draw")));
+  assert.ok(!triggered.instructions.some(instruction => instruction.effects.some(effect => effect.kind === "modify-stat")));
+  const controller = player("flowstate-controller", [bakugan("flowstate-a", "Aquos", { open: true }), bakugan("flowstate-b", "Haos")]);
+  const opponent = player("flowstate-opponent", [bakugan("flowstate-enemy", "Pyrus", { open: true })]);
+  const state = matchWith(controller, opponent, "power");
+  const owner = state.players.find(candidate => candidate.id === controller.id)!;
+  const enemy = state.players.find(candidate => candidate.id === opponent.id)!;
+  const baseline = owner.bakugan.map(member => evaluateBakuganCharacteristics(state, member, owner).power);
+  const enemyBaseline = evaluateBakuganCharacteristics(state, enemy.bakugan[0], enemy).power;
+  owner.heroes = [shun];
+  enemy.cardsPlayedThisTurn = 3;
+  for (const count of [0, 1, 2, 3, 4, 6, 0, 3]) {
+    owner.cardsPlayedThisTurn = count;
+    owner.bakugan.forEach((member, index) => assert.equal(evaluateBakuganCharacteristics(state, member, owner).power, baseline[index] + (count >= 3 ? 600 : 0)));
+    assert.equal(evaluateBakuganCharacteristics(state, enemy.bakugan[0], enemy).power, enemyBaseline);
+  }
+  owner.heroes = [];
+  owner.bakugan.forEach((member, index) => assert.equal(evaluateBakuganCharacteristics(state, member, owner).power, baseline[index]));
+});
