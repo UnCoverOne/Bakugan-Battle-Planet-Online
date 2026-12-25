@@ -742,3 +742,53 @@ test("Haos Hyper Garganoid Ultra requires three controlled Heroes for both fixed
     }
   }
 });
+
+test("Fusion-team Evo bonuses and cost reductions require an actually fused friendly Bakugan", () => {
+  const expected = {
+    kind: "expression",
+    expression: {
+      kind: "compare-number",
+      left: { kind: "count", source: "fusion-bakugan", owner: "controller" },
+      operator: ">=",
+      right: 1,
+    },
+  };
+  const pegatrix = catalogueCard("sv-143");
+  const reduction = ruleDefinitionForCard(pegatrix).play.costModifiers.find(modifier => modifier.kind === "cost-reduce");
+  assert.ok(reduction);
+  assert.deepEqual(reduction.condition, expected);
+  for (const id of ["sv-132", "sv-134", "sv-137", "sv-141"]) {
+    const evo = catalogueCard(id);
+    const instruction = ruleDefinitionForCard(evo).abilities.flatMap(ability => ability.instructions)
+      .find(candidate => candidate.effects.some(effect => effect.kind === "modify-stat" || effect.kind === "grant-keyword"));
+    assert.ok(instruction, id);
+    assert.deepEqual(instruction.condition, expected, id);
+    for (const reverse of [false, true]) {
+      const target = bakugan("fusion-evo", evo.faction, { evoStack: [evo], open: true });
+      const teammate = bakugan("fusion-teammate", "Aquos", { fused: false });
+      const reserve = bakugan("fusion-reserve", "Darkus", { fused: false });
+      const controller = player("fusion-team-controller", [target, teammate, reserve]);
+      const opponent = player("fusion-team-opponent", [bakugan("fusion-team-enemy", "Pyrus", { fused: true, open: true })]);
+      const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+      const owner = state.players.find(candidate => candidate.id === controller.id)!;
+      const [evolved, ally, other] = owner.bakugan;
+      // A Fusion-capable teammate is not enough until its fused flag is set.
+      ally.fusionCharacter = { ...ally.character };
+      for (const [first, second, open] of [
+        [false, false, false], [true, false, false], [true, false, true],
+        [true, true, true], [false, true, false], [false, false, false],
+      ]) {
+        ally.fused = first;
+        other.fused = second;
+        ally.open = open;
+        const active = first || second;
+        const stats = evaluateBakuganCharacteristics(state, evolved, owner);
+        assert.equal(stats.power, evo.bPower! + (active && id === "sv-137" ? 600 : 0), id);
+        assert.equal(stats.damage, evo.damage! + (active && id === "sv-134" ? 10 : 0), id);
+        assert.equal(stats.frostStrike, active && id === "sv-132" ? 3 : 0, id);
+        assert.equal(stats.shadowStrike, active && id === "sv-141", id);
+        assert.equal(cardCostBreakdown(state, owner.id, pegatrix).total, active ? 2 : 5, id);
+      }
+    }
+  }
+});

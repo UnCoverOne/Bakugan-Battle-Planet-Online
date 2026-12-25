@@ -138,6 +138,18 @@ export function conditionFor(text: string): RuleCondition {
   };
   const fusionAttachment = /\bif you (?:attach this to|play this on) a\s+<Fusion>\s+Bakugan\b/i.test(normalizedText);
   if (fusionAttachment) return { kind: "fusion", subject: "target" };
+  // Team Fusion requirements depend on actual fused state, not target eligibility.
+  if (/\bif you have a <Fusion> Bakugan on your team\b/i.test(normalizedText)) {
+    return {
+      kind: "expression",
+      expression: {
+        kind: "compare-number",
+        left: { kind: "count", source: "fusion-bakugan", owner: "controller" },
+        operator: ">=",
+        right: 1,
+      },
+    };
+  }
   const attachedGearCount = text.match(
     /\b(?:if|while)\s+(this(?: Bakugan)?|that Bakugan)\s+has\s+(no|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?:\s+(or more))?\s+Baku-Gear(?:s)?\s+attached\s+to\s+(?:it|this)\b/i,
   );
