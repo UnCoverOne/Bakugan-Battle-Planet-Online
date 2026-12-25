@@ -22,7 +22,7 @@ import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { cardCostBreakdown } from "../lib/rules/costs";
 import { createRuleObject } from "../lib/rules/objects";
 import { conditionFor } from "../lib/rules/catalogue-primitives";
-import { evaluateBakuganCharacteristics } from "../lib/rules/modifiers";
+import { evaluateBakuganCharacteristics, ruleConditionActive } from "../lib/rules/modifiers";
 import { extraTurnDrawsForPlayer, turnDrawCountForPlayer } from "../lib/rules/turn-draw";
 import { apiActionToCommand } from "../lib/engine/commands";
 import { dispatchRulesCommand } from "../lib/rules/runtime";
@@ -872,6 +872,34 @@ test("Ventus Hydorous compiles its reveal comparison as a self-opening trigger o
       assert.equal(stats.damage, 1 + (ownCost > enemyCost ? 3 : 0));
       assert.deepEqual(resultOwner.deckCards, friendly.deckCards);
       assert.deepEqual(resolved.players.find(candidate => candidate.id === enemy.id)!.deckCards, enemy.deckCards);
+    }
+  }
+});
+
+test("Brutal Barrage checks either player's empty hand once on its own play trigger", () => {
+  const gear = catalogueCard("ff-102");
+  const condition = conditionFor("If a player has no cards in hand");
+  assert.equal(condition.kind, "expression");
+  if (condition.kind === "expression") assert.equal(typeof condition.expression === "object" && condition.expression.kind, "or");
+  const abilities = ruleDefinitionForCard(gear).abilities;
+  const trigger = abilities.find(ability => ability.kind === "triggered");
+  assert.ok(trigger);
+  assert.equal(trigger.trigger?.event, "CARD_PLAYED");
+  assert.equal(trigger.trigger?.source, "self");
+  assert.deepEqual(trigger.trigger?.interveningCondition, condition);
+  const modifiers = trigger.instructions.flatMap(instruction => instruction.effects.filter(effect => effect.kind === "modify-stat"));
+  assert.deepEqual(modifiers.map(effect => [effect.stat, effect.amount]), [["power", 500], ["damage", 5]]);
+  assert.ok(trigger.instructions.some(instruction => JSON.stringify(instruction.condition) === JSON.stringify(condition)));
+  for (const reverse of [false, true]) {
+    const controller = player("barrage-controller", [bakugan("barrage-target", "Darkus", { open: true })]);
+    const opponent = player("barrage-opponent", [bakugan("barrage-enemy", "Pyrus", { open: true })]);
+    const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+    const owner = state.players.find(candidate => candidate.id === controller.id)!;
+    const enemy = state.players.find(candidate => candidate.id === opponent.id)!;
+    for (const [ownCount, enemyCount] of [[1, 1], [0, 1], [1, 0], [0, 0]]) {
+      owner.hand = Array.from({ length: ownCount }, () => catalogueCard("sv-4"));
+      enemy.hand = Array.from({ length: enemyCount }, () => catalogueCard("sv-4"));
+      assert.equal(ruleConditionActive(state, owner, condition, owner.bakugan[0], {}, gear), ownCount === 0 || enemyCount === 0);
     }
   }
 });

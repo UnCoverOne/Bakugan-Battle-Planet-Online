@@ -71,6 +71,17 @@ export function conditionFor(text: string): RuleCondition {
   }
   if (/\bif heads\b/i.test(text)) return { kind: "coin-result", result: "heads" };
   if (/\bif tails\b/i.test(text)) return { kind: "coin-result", result: "tails" };
+  // "A player" is existential, not a chosen player or the controller alone.
+  if (/\bif (?:a|either) player has no cards in (?:(?:their|his or her) )?hand\b/i.test(normalizedText)) return {
+    kind: "expression",
+    expression: {
+      kind: "or",
+      conditions: [
+        { kind: "compare-number", left: { kind: "property", subject: { kind: "player", owner: "controller" }, property: "hand-size" }, operator: "==", right: 0 },
+        { kind: "compare-number", left: { kind: "property", subject: { kind: "player", owner: "opponent" }, property: "hand-size" }, operator: "==", right: 0 },
+      ],
+    },
+  };
   if (/\bif that player has no cards in their hand\b/i.test(text)) return {
     kind: "expression",
     expression: {
