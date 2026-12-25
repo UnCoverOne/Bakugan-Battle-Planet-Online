@@ -170,6 +170,9 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
   ).replace(
     /\s*\n\s*(?=(?:(?:\d+)\s+\[Energy\]|\[(?:FT|FF|SD|MS|HE)\](?:\s*(?:or|and)\s*\[(?:FT|FF|SD|MS|HE)\])*)\s*:\s*<Fusion>)/gi,
     ". ",
+  ).replace(
+    /(\[(?:B|Damage(?: Rating)?|FrostStrike)\])\s+(?=If you play this on a\s+<Fusion>\s+Bakugan\b)/gi,
+    "$1. ",
   ).replace(/\s*\n\s*/g, " ").replace(
     // Some Draw printings omit a period or use "&" before the next
     // instruction. Create the boundary before scheduling resolution choices.
@@ -713,7 +716,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     const current = instructions[index];
     if (current.condition.kind === "always" || !/\binstead\s*\.?\s*$/i.test(current.sourceText)) continue;
     const previous = instructions[index - 1];
-    const replacementText = current.sourceText.replace(/\s*\binstead\s*\.?\s*$/i, "").replace(/^If all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/i, "");
+    const replacementText = current.sourceText.replace(/\s*\binstead\s*\.?\s*$/i, "").replace(/^If all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/i, "").replace(/^If you play this on a\s+<Fusion>\s+Bakugan\s*,\s*/i, "");
     const triggerEffects = previous.effects.filter((effect) => effect.kind === "trigger");
     const baseEffects = previous.effects.filter((effect) => effect.kind !== "trigger");
     let effects: RuleAction[] = [...triggerEffects, {

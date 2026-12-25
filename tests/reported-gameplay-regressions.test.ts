@@ -626,3 +626,65 @@ test("Aquos Bubble replaces its base bonus without targeting the enemy team", ()
     }
   }
 });
+
+test("Fusion-target Actions preserve base effects and gate only their Fusion payoff", () => {
+  for (const [id, bonus, payoff] of [["sv-4", 500, "draw"], ["sv-25", 600, "reroll"]] as const) {
+    const spell = ruleDefinitionForCard(catalogueCard(id)).abilities.find((ability) => ability.kind === "spell");
+    assert.ok(spell);
+    assert.equal(spell.instructions.length, 2, id);
+    const [base, conditional] = spell.instructions;
+    assert.equal(base.condition.kind, "always");
+    const modifier = base.effects.find((effect) => effect.kind === "modify-stat");
+    assert.ok(modifier?.kind === "modify-stat");
+    assert.equal(modifier.amount, bonus);
+    assert.deepEqual(conditional.condition, { kind: "fusion", subject: "target" });
+    assert.ok(conditional.effects.some((effect) => effect.kind === payoff), id);
+  }
+  for (const [id, normal, fused] of [["sv-12", -2, -8], ["sv-31", 2, 5]] as const) {
+    const spell = ruleDefinitionForCard(catalogueCard(id)).abilities.find((ability) => ability.kind === "spell");
+    assert.ok(spell);
+    assert.equal(spell.instructions.length, 1, id);
+    const effect = spell.instructions[0].effects[0];
+    assert.ok(effect.kind === "conditional" && effect.replacement);
+    assert.deepEqual(effect.condition, { kind: "fusion", subject: "target" });
+    for (const [branch, amount] of [[effect.whenTrue, fused], [effect.whenFalse, normal]] as const) {
+      assert.equal(branch?.length, 1);
+      const modifier = branch?.[0];
+      assert.ok(modifier?.kind === "modify-stat");
+      assert.equal(modifier.stat, "damage");
+      assert.equal(modifier.amount, amount);
+    }
+  }
+});
+
+test("Bakufusion Power draws only for its fused recipient", () => {
+  for (const fused of [false, true]) {
+    for (const reverse of [false, true]) {
+      const card = catalogueCard("sv-4");
+      const controller = player("fusion-controller", [
+        bakugan("fusion-active", "Aquos", { open: true, fused }),
+        bakugan("fusion-reserve", "Darkus", { fused: true }),
+      ]);
+      const opponent = player("fusion-opponent", [
+        bakugan("fusion-enemy", "Pyrus", { open: true, fused: true }),
+      ]);
+      controller.deckCards = [catalogueCard("sv-6")];
+      controller.deck = 1;
+      const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+      const before = totalPower(state, controller.id);
+      const enemyBefore = totalPower(state, opponent.id);
+      const spell = ruleDefinitionForCard(card).abilities.find((ability) => ability.kind === "spell");
+      assert.ok(spell);
+      const resolved = resolveStructuredEffect(state, createRuleObject({
+        controllerId: controller.id,
+        cardOwnerId: controller.id,
+        card,
+        ability: spell,
+        kind: "card",
+      }));
+      assert.equal(totalPower(resolved, controller.id), before + 500);
+      assert.equal(totalPower(resolved, opponent.id), enemyBefore);
+      assert.equal(resolved.players.find((owner) => owner.id === controller.id)!.hand.length, fused ? 1 : 0);
+    }
+  }
+});

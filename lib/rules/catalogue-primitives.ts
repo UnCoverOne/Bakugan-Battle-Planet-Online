@@ -136,7 +136,7 @@ export function conditionFor(text: string): RuleCondition {
       right: numberValue(attachedCoreCount[1], 0),
     },
   };
-  const fusionAttachment = /\bif you attach this to a\s+<Fusion>\s+Bakugan/i.test(text);
+  const fusionAttachment = /\bif you (?:attach this to|play this on) a\s+<Fusion>\s+Bakugan\b/i.test(normalizedText);
   if (fusionAttachment) return { kind: "fusion", subject: "target" };
   const attachedGearCount = text.match(
     /\b(?:if|while)\s+(this(?: Bakugan)?|that Bakugan)\s+has\s+(no|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?:\s+(or more))?\s+Baku-Gear(?:s)?\s+attached\s+to\s+(?:it|this)\b/i,
