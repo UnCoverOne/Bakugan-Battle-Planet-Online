@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { gameSymbolForToken } from "../lib/reference";
 import { CARDS, CORE_COMPENDIUM } from "../lib/data";
 import { CARD_INSPECTOR_TABS, compendiumSearchParams, coreCompendiumSearchParams,
   parseCompendiumState, parseCoreCompendiumState, parseInspectorTab } from "../lib/compendium";
@@ -209,4 +210,13 @@ test("Administrative inspector controls opt into a separate container-responsive
   assert.ok(css.includes('@container admin-inspector (max-width: 760px)'));
   assert.ok(css.includes('.adminHeader .adminActions { grid-column: 1 / -1; grid-row: 2;'));
   assert.ok(css.includes('.headerActions { display: flex; flex: none; gap: 7px; }'));
+});
+
+test("Printed Fusion tokens use the existing Fusion symbol in shared card text", () => {
+  for (const token of ["<Fusion>", "<fusion>", "[Fusion]"]) {
+    assert.equal(gameSymbolForToken(token)?.asset, "/assets/symbols/fusion.png");
+    assert.equal(gameSymbolForToken(token)?.name, "Fusion");
+  }
+  assert.ok(file("components/cards/GameEffectText.tsx").includes('replace(/<Fusion>/gi,"[Fusion]")'));
+  assert.ok(sample("sv-4").effect.includes("<Fusion>"));
 });

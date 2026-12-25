@@ -74,7 +74,7 @@ export const BAKUCORE_SYMBOLS = {
   "Magic Shield": {token:"[MS]",name:"Magic Shield",asset:"/assets/core-backs/magic-shield.png"},
   Helix: {token:"[HE]",name:"Helix",asset:"/assets/core-backs/helix.png"},
 } as const;
-const SYMBOL_ALIASES:Record<string,string>={"[d]":"[Damage Rating]","[damage]":"[Damage Rating]","[v]":"[Victor]","[draw]":"[DrawCard]","[baku-gear]":"[BakuGear]"};
+const SYMBOL_ALIASES:Record<string,string>={"<fusion>":"[Fusion]","[d]":"[Damage Rating]","[damage]":"[Damage Rating]","[v]":"[Victor]","[draw]":"[DrawCard]","[baku-gear]":"[BakuGear]"};
 export function gameSymbolForToken(token:string):{name:string;asset:string}|undefined{
   const canonical=(SYMBOL_ALIASES[token.toLowerCase()]??token).toLowerCase();
   return [...SYMBOL_ENTRIES,...Object.values(BAKUCORE_SYMBOLS)].find(s=>s.token.toLowerCase()===canonical);
