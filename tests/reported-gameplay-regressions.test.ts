@@ -688,3 +688,57 @@ test("Bakufusion Power draws only for its fused recipient", () => {
     }
   }
 });
+
+test("Haos Hyper Garganoid Ultra requires three controlled Heroes for both fixed bonuses", () => {
+  const evo = catalogueCard("bb-251");
+  const expected = {
+    kind: "expression",
+    expression: {
+      kind: "compare-number",
+      left: { kind: "count", source: "hero", owner: "controller" },
+      operator: ">=",
+      right: 3,
+    },
+  };
+  for (const wording of ["Heroes", "Hero cards", "Hero\n cards"]) {
+    assert.deepEqual(conditionFor(`If you have three or more ${wording} in play, +500 [B].`), expected);
+  }
+  const instructions = ruleDefinitionForCard(evo).abilities.flatMap(ability => ability.instructions);
+  const bonus = instructions.find(instruction => instruction.effects.some(effect => effect.kind === "modify-stat"));
+  assert.ok(bonus);
+  assert.deepEqual(bonus.condition, expected);
+  assert.deepEqual(bonus.effects.filter(effect => effect.kind === "modify-stat").map(effect => [effect.stat, effect.amount]), [["power", 500], ["damage", 5]]);
+
+  const character = CARDS.find(card => card.type === "Character" && card.faction === "Haos" && [card.name, card.displayName].includes(evo.evolvesFrom ?? ""));
+  assert.ok(character, "Missing Haos Garganoid Ultra Character");
+  // Use inert Hero fixtures to isolate the Evo from unrelated Hero abilities.
+  const inertHeroes = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => ({
+    ...catalogueCard("bb-10", `${prefix}-${index}`), type: "Hero" as const, effect: "",
+  }));
+  for (const reverse of [false, true]) {
+    const target = bakugan("garganoid", "Haos", {
+      character: { ...character, id: "garganoid-character" },
+      evoStack: [evo], open: true,
+    });
+    const controller = player("garganoid-controller", [target, bakugan("garganoid-ally", "Aquos")]);
+    const opponent = player("garganoid-opponent", [bakugan("garganoid-enemy", "Pyrus", { open: true })]);
+    const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+    const owner = state.players.find(candidate => candidate.id === controller.id)!;
+    const enemy = state.players.find(candidate => candidate.id === opponent.id)!;
+    const evolved = owner.bakugan[0];
+    const ally = owner.bakugan[1];
+    const beforeAlly = evaluateBakuganCharacteristics(state, ally, owner);
+    enemy.heroes = inertHeroes("enemy-hero", 3);
+    owner.hand = inertHeroes("hand-hero", 3);
+    owner.discard = inertHeroes("discard-hero", 3);
+    for (const count of [0, 1, 2, 3, 4, 2, 3, 0]) {
+      owner.heroes = inertHeroes("friendly-hero", count);
+      const stats = evaluateBakuganCharacteristics(state, evolved, owner);
+      assert.equal(stats.power, evo.bPower! + (count >= 3 ? 500 : 0), `power: ${count} Heroes`);
+      assert.equal(stats.damage, evo.damage! + (count >= 3 ? 5 : 0), `damage: ${count} Heroes`);
+      const allyStats = evaluateBakuganCharacteristics(state, ally, owner);
+      assert.equal(allyStats.power, beforeAlly.power);
+      assert.equal(allyStats.damage, beforeAlly.damage);
+    }
+  }
+});
