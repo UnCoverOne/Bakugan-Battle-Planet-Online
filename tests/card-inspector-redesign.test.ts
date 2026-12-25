@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { gameSymbolForToken } from "../lib/reference";
+import { gameSymbolForToken, gameTextForToken, GAME_TEXT_TOKEN_PATTERN } from "../lib/reference";
 import { CARDS, CORE_COMPENDIUM } from "../lib/data";
 import { CARD_INSPECTOR_TABS, compendiumSearchParams, coreCompendiumSearchParams,
   parseCompendiumState, parseCoreCompendiumState, parseInspectorTab } from "../lib/compendium";
@@ -219,4 +219,31 @@ test("Printed Fusion tokens use the existing Fusion symbol in shared card text",
   }
   assert.ok(file("components/cards/GameEffectText.tsx").includes('replace(/<Fusion>/gi,"[Fusion]")'));
   assert.ok(sample("sv-4").effect.includes("<Fusion>"));
+});
+
+test("Printed symbol aliases and wrapped tokens resolve to existing artwork", () => {
+  for (const [alias, canonical] of [
+    ["[Dual]", "[DoubleGear]"], ["[Fist]", "[FT]"],
+    ["[Flaming Fist]", "[FF]"], ["[Shield]", "[SD]"],
+    ["[Magic Shield]", "[MS]"], ["[Helix]", "[HE]"],
+    ["[Damage\nRating]", "[Damage Rating]"],
+  ]) {
+    assert.ok(gameSymbolForToken(canonical), canonical);
+    assert.deepEqual(gameSymbolForToken(alias), gameSymbolForToken(canonical), alias);
+  }
+  assert.equal(gameTextForToken("[Diamond]"), "Diamond");
+  assert.equal(gameTextForToken("[Unknown]"), undefined);
+  assert.deepEqual("a <Fusion> [Damage\nRating] [Diamond]".split(GAME_TEXT_TOKEN_PATTERN).filter((_, i) => i % 2 === 1), ["<Fusion>", "[Damage\nRating]", "[Diamond]"]);
+});
+
+test("Every delimited catalogue effect token has artwork or an intentional text designation", () => {
+  const unresolved = new Set<string>();
+  for (const card of CARDS) {
+    for (const match of card.effect.matchAll(GAME_TEXT_TOKEN_PATTERN)) {
+      if (!gameSymbolForToken(match[0]) && !gameTextForToken(match[0])) {
+        unresolved.add(card.catalogId + ": " + match[0]);
+      }
+    }
+  }
+  assert.deepEqual([...unresolved].sort(), []);
 });
