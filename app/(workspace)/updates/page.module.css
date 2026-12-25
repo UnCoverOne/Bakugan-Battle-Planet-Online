@@ -126,3 +126,23 @@ ul.prose {padding-left:1.4em;list-style:disc}
 .detailPage[data-article-type=hotfix] .notesSection+.notesSection{margin-top:22px;padding-top:16px}
 .detailPage[data-article-type=hotfix] .sectionChanges{gap:9px}
 .detailPage[data-article-type=hotfix] .change{padding:12px;gap:8px}
+
+.patchEntry{box-sizing:border-box;height:132px;overflow:hidden}
+.patchText p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.related{margin-top:32px;padding-top:20px;border-top:1px solid var(--bb-border);min-width:0}
+.relatedHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.relatedHeader h2{margin:0;font:700 23px/1.2 var(--bb-font-display);text-transform:uppercase}
+.relatedHeader button{width:36px;height:36px;margin-left:6px;border:1px solid var(--bb-border);background:var(--bb-panel);color:var(--bb-text);font-size:24px;cursor:pointer}
+.relatedTrack{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:3px 3px 12px}
+.relatedCard{box-sizing:border-box;flex:0 0 calc((100% - 24px)/3);min-width:0;height:280px;display:flex;flex-direction:column;overflow:hidden;scroll-snap-align:start;background:var(--bb-panel);border:1px solid var(--bb-border);color:var(--bb-text);text-decoration:none}
+.relatedCard:hover{border-color:var(--bb-border-hover);background:var(--bb-panel-hover)}
+.relatedCover{height:124px;flex:none;display:grid;place-items:center;background:var(--bb-nav);color:var(--bb-muted);overflow:hidden}
+.relatedCover img{width:100%;height:124px;object-fit:cover;display:block}
+.relatedText{padding:12px;display:flex;flex:1;min-height:0;flex-direction:column;gap:5px;overflow:hidden}
+.relatedText small,.relatedText span{font:400 12px/1.4 var(--bb-font-interface);color:var(--bb-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.relatedText strong{font:700 16px/1.25 var(--bb-font-interface);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.relatedText span{margin-top:auto}
+.relatedText b{font:600 13px/1.4 var(--bb-font-interface);color:var(--bb-link)}
+.relatedCard:focus-visible,.relatedHeader button:focus-visible,.relatedTrack:focus-visible{outline:2px solid var(--bb-focus);outline-offset:1px}
+@media(max-width:850px){.relatedCard{flex-basis:calc((100% - 12px)/2)}}
+@media(max-width:600px){.relatedCard{flex-basis:85%}}

@@ -81,3 +81,9 @@ export function numericPatchComparison(before: string, after: string) {
 export const hotfixParentVersion=(version:string)=>/^\d+\.\d+\.\d+\.[1-9]\d*$/.test(version)?version.slice(0,version.lastIndexOf(".")):null;
 export const compareArticleVersions=(a:string,b:string)=>a.localeCompare(b,undefined,{numeric:true});
 export const nextHotfixVersion=(parent:string,articles:readonly {version:string;articleType?:ArticleType}[])=>parent+"."+(1+Math.max(0,...articles.filter(a=>a.articleType==="hotfix"&&hotfixParentVersion(a.version)===parent).map(a=>Number(a.version.slice(parent.length+1)))));
+
+export function relatedPatches(patches: readonly ManagedPatch[], current: ManagedPatch) {
+  const available = patches.filter(p => p.status === "published" && articleKey(p) !== articleKey(current)).sort((a,b) => (Date.parse(b.publishedAt ?? "") || 0) - (Date.parse(a.publishedAt ?? "") || 0) || compareArticleVersions(b.version,a.version));
+  const chosen = (current.relatedArticles ?? []).flatMap(key => available.filter(p => articleKey(p) === key));
+  return [...new Map([...chosen,...available].map(p => [articleKey(p),p])).values()].slice(0,5);
+}
