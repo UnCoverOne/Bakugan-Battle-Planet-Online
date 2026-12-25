@@ -16,4 +16,6 @@ export function frequencyMap(ids: readonly string[]) {
   for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
   return counts;
 }
-export const cardSearchText = (name: string, card: GameCard) => `${name} ${card.effect ?? ""} ${card.factions.join(" ")} ${card.rarity ?? ""} ${card.mechanics.join(" ")}`.toLowerCase();
+// Search ignores printed symbol delimiters, not the symbol names.
+export const normalizeCardSearchText = (text: string) => text.replace(/[\[\]<>]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+export const cardSearchText = (name: string, card: GameCard) => normalizeCardSearchText(`${name} ${card.effect ?? ""} ${card.factions.join(" ")} ${card.rarity ?? ""} ${card.mechanics.join(" ")}`);

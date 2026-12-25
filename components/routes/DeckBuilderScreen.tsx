@@ -18,7 +18,7 @@ import type { Core, GameCard } from "../../lib/game";
 import type { CardInspectorTab } from "../../lib/compendium";
 import { DECK_LIMIT } from "../../lib/deck-transfer";
 import { invalidateResponse } from "../../lib/response-cache";
-import { cardSearchText, frequencyMap } from "../../lib/catalogue-index";
+import { cardSearchText, frequencyMap, normalizeCardSearchText } from "../../lib/catalogue-index";
 import { useAppFields } from "../application/AppProvider";
 import { copyText } from "../application/ui";
 import { CardInspector } from "../cards/CardInspector";
@@ -352,7 +352,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
     ...BAKUGAN.map(item => [item.id, cardSearchText(item.name, item.character)] as const),
   ]); }, [catalogueRevision]);
   const galleryItems = useMemo(() => {
-    const query = deferredGalleryQuery.trim().toLowerCase();
+    const query = normalizeCardSearchText(deferredGalleryQuery);
     const effectiveFilters = restrictCardFilters(
       effectiveGalleryFilters,
       galleryFilterFacets,
@@ -386,7 +386,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
       const searchable = item.kind === "core"
         ? `${item.name} ${core?.type ?? ""}`
         : searchIndex.get(item.id) ?? "";
-      if (query && !searchable.toLowerCase().includes(query)) return false;
+      if (query && !normalizeCardSearchText(searchable).includes(query)) return false;
       if (core && !coreMatchesFilters(core, effectiveFilters)) return false;
       if (card) {
         const cardFilters = item.kind === "character" && factionFilterAuto
@@ -419,8 +419,8 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
   };
 
   const mainDeckCards = useMemo(() => grouped.filter(({ card }) => {
-    const query = deckQuery.trim().toLowerCase();
-    if (query && !`${card.displayName} ${card.effect}`.toLowerCase().includes(query)) return false;
+    const query = normalizeCardSearchText(deckQuery);
+    if (query && !normalizeCardSearchText(`${card.displayName} ${card.effect}`).includes(query)) return false;
     return cardMatchesFilters(card, deckFilters);
   }).sort((left, right) => sortBuilderItems(
     { kind: "card", id: left.card.catalogId, name: left.card.displayName, card: left.card, count: left.count },

@@ -1,3 +1,4 @@
+import { normalizeCardSearchText } from "./catalogue-index";
 import { cardMatchesFilters, createEmptyCardFilters, type CardFilterState } from "./card-filters";
 import { bakuganRollingValues, type BakuganRollingValues } from "./bakugan-rolling";
 import { cardSetCode, compareCardCollectorOrder } from "./content/catalogue";
@@ -127,7 +128,7 @@ const searchableText = (card: GameCard) => {
   const cached = cardSearchTextCache.get(card);
   if (cached !== undefined) return cached;
 
-  const value = [
+  const value = normalizeCardSearchText([
     card.displayName,
     card.name,
     card.effect,
@@ -139,7 +140,7 @@ const searchableText = (card: GameCard) => {
     card.coreTypes.join(" "),
     card.evolvesFrom ?? "",
     setCodeFor(card),
-  ].join(" ").toLowerCase();
+  ].join(" "));
   cardSearchTextCache.set(card, value);
   return value;
 };
@@ -172,7 +173,7 @@ export function filterAndSortCompendiumCards(
   state: CompendiumState,
   options: { includeFusionBack?: boolean; rollingByCardId?: ReadonlyMap<string, BakuganRollingValues> } = {},
 ) {
-  const query = state.q.trim().toLowerCase();
+  const query = normalizeCardSearchText(state.q);
   const fusionOnly = state.fusionOnly && state.type.length === 1 && state.type[0] === "Character";
   return cards.filter((card) => (
     // Normally one unfused representative per Fusion Bakugan; Fusion-only
