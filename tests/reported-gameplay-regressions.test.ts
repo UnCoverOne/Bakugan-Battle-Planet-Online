@@ -939,3 +939,21 @@ test("Silent Spears AR has optional unrestricted destruction, unlike its RA prin
   assert.ok(!ra.abilities.some(ability => ability.instructions.some(instruction => instruction.effects.some(effect =>
     effect.kind === "move" && effect.verb === "destroy"))));
 });
+
+test("Maximus Hydorous grants optional unrestricted free Gear play while Hyper Pharol remains source-only", () => {
+  for (const [id, event, sourceOnly] of [
+    ["av-126", "CARD_PLAYED", false],
+    ["av-139", "BAKUGAN_OPENED", true],
+  ] as const) {
+    const definition = ruleDefinitionForCard(catalogueCard(id));
+    const trigger = definition.abilities.find(ability => ability.kind === "triggered" && ability.trigger?.event === event);
+    assert.ok(trigger, id);
+    const plays = trigger.instructions.flatMap(instruction => instruction.effects).filter(effect => effect.kind === "play");
+    assert.equal(plays.length, 1, id);
+    assert.equal(plays[0].source, "hand");
+    assert.equal(plays[0].free, true);
+    assert.equal(plays[0].cardType, "Baku-Gear");
+    assert.equal(Boolean(plays[0].onSourceBakugan), sourceOnly);
+    assert.ok(trigger.instructions.some(instruction => /\bmay\b/i.test(instruction.sourceText)));
+  }
+});

@@ -848,8 +848,9 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     cardMechanic: "Rapid Fire",
     sourceOwner: "controller",
   });
-  if (/play a Baku-Gear from your hand on this\s+for free/i.test(text)) actions.push({
-    kind: "play", source: "hand", free: true, cardType: "Baku-Gear", onSourceBakugan: true,
+  const freeGearPlay = text.match(/\bplay a Baku-Gear from your hand(\s+on this)?\s+for free\b/i);
+  if (freeGearPlay) actions.push({
+    kind: "play", source: "hand", free: true, cardType: "Baku-Gear", onSourceBakugan: Boolean(freeGearPlay[1]),
   });
   if (/for the rest of this turn, you may play Baku-Gear cards for free/i.test(text)) actions.push({
     kind: "cost", amount: 0, operation: "free", duration: "turn", cardType: "Baku-Gear", playerScope: "controller",

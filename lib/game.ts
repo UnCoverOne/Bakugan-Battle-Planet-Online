@@ -3830,7 +3830,7 @@ case "swap-bakucore": {
         resumeDeadline: state.deadline,
         resumeStepLabel: state.stepLabel,
         resumePhase: state.phase,
-        optional: /may/i.test(text),
+        optional: /\bmay\b/i.test(text),
         choices: childChoices,
       };
       try {
