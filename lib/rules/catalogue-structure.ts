@@ -153,7 +153,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     "$1. ",
   ).replace(
     // Keep a comparative payoff attached to the reveal that supplies both costs.
-    /(each (?:Bakugan|player) reveals the top card of\s+their deck)\.\s*(?=If yours costs (?:more|the\s+most),)/i,
+    /(each (?:Bakugan|player) reveals the top card of\s+their deck)\.\s*(?=If\s+yours\s+costs\s+(?:more|the\s+most)\s*,)/gi,
     "$1; ",
   ).replace(
     /(\[Damage(?: Rating)?\])\s*\n\s*(?=Each player reveals the top card)/gi,

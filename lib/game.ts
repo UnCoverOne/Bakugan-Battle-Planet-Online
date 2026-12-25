@@ -3622,13 +3622,18 @@ case "swap-bakucore": {
         if (wins) enqueueEffectDraw(state, player, 1, card.displayName || card.name, pending.id);
         return;
       }
-      const opened = player.bakugan.find(candidate => candidate.id === choices.targetBakuganId);
-      recordResult({ amount: wins && opened ? action.bonus : 0 });
+      const targetChoiceId = action.targetChoiceId ?? "targetBakuganId";
+      const opened = player.bakugan.find(candidate => candidate.id === choices[targetChoiceId]);
+      recordResult({ amount: wins && opened ? action.bonus || action.damageBonus || 0 : 0 });
       if (wins && opened) {
-        executeRuleAction(state, pending, instruction, {
+        if (action.bonus) executeRuleAction(state, pending, instruction, {
           kind: "modify-stat", stat: "power", amount: action.bonus, duration: "turn",
-          scope: "target", targetChoiceId: "targetBakuganId",
+          scope: "target", targetChoiceId,
         }, instructionIndex, actionIndex);
+        if (action.damageBonus) executeRuleAction(state, pending, instruction, {
+          kind: "modify-stat", stat: "damage", amount: action.damageBonus, duration: "turn",
+          scope: "target", targetChoiceId,
+        }, instructionIndex, actionIndex + 1);
       }
       return;
     }

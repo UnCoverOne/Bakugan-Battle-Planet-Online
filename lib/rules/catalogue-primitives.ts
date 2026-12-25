@@ -446,13 +446,20 @@ function numberValueForDynamicAmount(text: string, baseAmount: number, dynamicSo
 }
 
 export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
-  const comparison = text.match(/^When your Bakugan opens,\s*each (?:Bakugan|player) reveals the top card of their deck;\s*If yours costs more,\s*\+(\d+) \[B\]\.?$/i);
+  const comparison = text.replace(/\s+/g, " ").trim().match(
+    /^When (this|your Bakugan) opens,\s*each (?:Bakugan|player) reveals the top card of their deck[;.]\s*If yours costs more,\s*(?:this gets\s+)?(\+\d+\s+\[(?:B|Damage(?: Rating)?)\](?:\s+(?:and|&)\s+\+\d+\s+\[(?:B|Damage(?: Rating)?)\])?)\.?$/i,
+  );
   if (comparison) {
     const definition = triggerFor(text);
-    if (definition) return [
-      { kind: "compare-revealed-deck-costs", bonus: Number(comparison[1]) },
-      { kind: "trigger", event: definition.event, definition },
-    ];
+    if (definition) {
+      const self = comparison[1].toLowerCase() === "this";
+      const bonus = Number(comparison[2].match(/\+(\d+)\s+\[B\]/i)?.[1] ?? 0);
+      const damageBonus = Number(comparison[2].match(/\+(\d+)\s+\[Damage(?: Rating)?\]/i)?.[1] ?? 0);
+      return [
+        { kind: "compare-revealed-deck-costs", bonus, ...(damageBonus ? { damageBonus } : {}), ...(self ? { targetChoiceId: "sourceBakuganId" as const } : {}) },
+        { kind: "trigger", event: definition.event, definition: self ? { ...definition, source: "self" } : definition },
+      ];
+    }
   }
   const comparativeDraw = /each player reveals the top card of their deck[;.\s]+if yours costs (?:the most|more),\s*draw it\b/i.test(text.replace(/\s+/g, " "));
   const actions: RuleAction[] = [];

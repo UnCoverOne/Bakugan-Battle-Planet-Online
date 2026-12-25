@@ -833,3 +833,45 @@ test("Shun Flowstate separates the conditional team bonus from its once-per-turn
   owner.heroes = [];
   owner.bakugan.forEach((member, index) => assert.equal(evaluateBakuganCharacteristics(state, member, owner).power, baseline[index]));
 });
+
+test("Ventus Hydorous compiles its reveal comparison as a self-opening trigger only", () => {
+  const card = catalogueCard("ff-237");
+  const abilities = ruleDefinitionForCard(card).abilities;
+  const trigger = abilities.find(ability => ability.kind === "triggered");
+  assert.ok(trigger);
+  assert.equal(trigger.trigger?.event, "BAKUGAN_OPENED");
+  assert.equal(trigger.trigger?.source, "self");
+  assert.deepEqual(trigger.instructions.flatMap(instruction => instruction.effects).filter(effect => effect.kind === "compare-revealed-deck-costs"), [
+    { kind: "compare-revealed-deck-costs", bonus: 300, damageBonus: 3, targetChoiceId: "sourceBakuganId" },
+  ]);
+  assert.ok(!abilities.filter(ability => ability.kind !== "triggered").some(ability => ability.instructions.some(instruction => instruction.effects.some(effect => effect.kind === "modify-stat"))));
+  for (const reverse of [false, true]) {
+    const hydorous = bakugan("hydorous-comparison", "Ventus", { character: card, open: true });
+    const controller = player("hydorous-controller", [hydorous, bakugan("hydorous-ally", "Aquos")]);
+    const opponent = player("hydorous-opponent", [bakugan("hydorous-enemy", "Pyrus", { open: true })]);
+    const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+    const owner = state.players.find(candidate => candidate.id === controller.id)!;
+    const source = owner.bakugan[0];
+    const baseline = evaluateBakuganCharacteristics(state, source, owner);
+    assert.equal(baseline.power, 400);
+    assert.equal(baseline.damage, 1);
+    for (const [ownCost, enemyCost] of [[5, 3], [3, 5], [4, 4], [0, 0]]) {
+      const fresh = structuredClone(state);
+      const friendly = fresh.players.find(candidate => candidate.id === controller.id)!;
+      const enemy = fresh.players.find(candidate => candidate.id === opponent.id)!;
+      friendly.deckCards = [{ ...catalogueCard("sv-4", "hydorous-own-reveal"), cost: ownCost }];
+      enemy.deckCards = [{ ...catalogueCard("sv-4", "hydorous-enemy-reveal"), cost: enemyCost }];
+      friendly.deck = enemy.deck = 1;
+      const resolved = resolveStructuredEffect(fresh, createRuleObject({
+        controllerId: friendly.id, cardOwnerId: friendly.id, card, ability: trigger, kind: "trigger",
+        choices: { sourceBakuganId: source.id, targetBakuganId: friendly.bakugan[1].id },
+      }));
+      const resultOwner = resolved.players.find(candidate => candidate.id === friendly.id)!;
+      const stats = evaluateBakuganCharacteristics(resolved, resultOwner.bakugan[0], resultOwner);
+      assert.equal(stats.power, 400 + (ownCost > enemyCost ? 300 : 0));
+      assert.equal(stats.damage, 1 + (ownCost > enemyCost ? 3 : 0));
+      assert.deepEqual(resultOwner.deckCards, friendly.deckCards);
+      assert.deepEqual(resolved.players.find(candidate => candidate.id === enemy.id)!.deckCards, enemy.deckCards);
+    }
+  }
+});

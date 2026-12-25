@@ -210,7 +210,7 @@ export type RuleAction =
   | { kind: "shuffle-deck" }
   | { kind: "move"; object: "card" | "hero" | "evo" | "energy" | "bakucore" | "baku-gear" | "bakugan"; verb: "destroy" | "return" | "retract" | "attach" | "remove" | "shuffle" | "control"; amount: NumberValue; playerScope?: PlayerScope; subject?: "self" | "chosen"; destination?: "owner-hand" | "owner-deck-bottom"; retainChoiceId?: keyof CardChoices; excludeSource?: boolean; sourceZone?: "hand" | "discard"; all?: boolean }
   | { kind: "reveal"; object: "bakucore" | "deck-top"; amount: NumberValue; sourceOwner?: ZoneOwner }
-  | { kind: "compare-revealed-deck-costs"; bonus: number; reward?: "power" } | { kind: "compare-revealed-deck-costs"; reward: "draw" }
+  | { kind: "compare-revealed-deck-costs"; bonus: number; damageBonus?: number; targetChoiceId?: "sourceBakuganId" | "targetBakuganId"; reward?: "power" } | { kind: "compare-revealed-deck-costs"; reward: "draw" }
   | { kind: "reorder-deck"; amount: NumberValue; sourceOwner?:ZoneOwner; destination?:"top"|"bottom"; order?:"chosen"|"random"; selectedDisposition?:"hand"|"retain-for-play" }
   | { kind: "play"; onSourceBakugan?: boolean; source: "revealed-deck" | "hand" | "discard" | "self" | "self-hand" | "revealed-hand"; free: boolean; requiresDeckSelection?:boolean; randomDiscard?:boolean; cardType?: CardType; excludedCardTypes?: CardType[]; factions?: Faction[]; cardName?: string; cardMechanic?: string; maximumCost?: NumberValue; sourceOwner?: ZoneOwner; destinationOwner?: ZoneOwner }
   | { kind: "attack"; amount: NumberValue; faction?: Faction; factions?: Faction[] }
