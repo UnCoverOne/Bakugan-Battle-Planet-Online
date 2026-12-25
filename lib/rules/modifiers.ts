@@ -89,6 +89,7 @@ export function ruleConditionActive(
     characteristics: (candidate, owner) => evaluateBakuganCharacteristics(state, candidate, owner),
   });
   switch (condition.kind) {
+    case "cards-flipped-this-attack": return state.pendingLoser === player.id && (state.cardsFlippedThisAttack ?? 0) >= condition.minimum;
     case "first-turn": return state.turn === 1;
     case "played-for-free-this-turn": return sourceCard?.playedForFreeTurn === state.turn;
     case "team-attack": return state.teamAttack;

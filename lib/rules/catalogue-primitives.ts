@@ -207,6 +207,8 @@ export function conditionFor(text: string): RuleCondition {
   };
   if (/(?:\[?Victor\]?)[\s]*[-,:]/i.test(text)) return { kind: "victor" };
   if (/\bSacrifice\b/i.test(text)) return { kind: "selection-made", choiceId: "discardCardIds" };
+  const flippedAttackCount = normalizedText.match(/\bif you have flipped (three|\d+) or more cards this attack\b/i);
+  if (flippedAttackCount) return { kind: "cards-flipped-this-attack", minimum: numberValue(flippedAttackCount[1], 3) };
   const playedCardCount = normalizedText.match(/\b(no|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) or more cards (?:this turn|in the same turn)\b/i);
   if (playedCardCount) return { kind: "expression", expression: { kind: "compare-number", left: { kind: "count", source: "cards-played", owner: "controller" }, operator: ">=", right: numberValue(playedCardCount[1], 1) } };
   const playedFactionCount = text.match(/(?:played a card|play cards) from (no|a|an|one|two|three|four|five|six|\d+) different factions? (?:in the same turn|this turn)/i);

@@ -4,6 +4,7 @@ import { CARDS } from "../lib/data";
 import {
   CENTER_CELL,
   createMatch,
+  flipStopsDamage,
   nextTurn,
   resolveStructuredEffect,
   totalPower,
@@ -901,5 +902,27 @@ test("Brutal Barrage checks either player's empty hand once on its own play trig
       enemy.hand = Array.from({ length: enemyCount }, () => catalogueCard("sv-4"));
       assert.equal(ruleConditionActive(state, owner, condition, owner.bakugan[0], {}, gear), ownCount === 0 || enemyCount === 0);
     }
+  }
+});
+
+test("Attack-threshold non-faction Flips require three revealed damage cards", () => {
+  for (const [id, excluded] of [["ff-68", "Aquos"], ["ff-70", "Darkus"], ["ff-72", "Haos"], ["ff-74", "Pyrus"], ["ff-76", "Ventus"]] as const) {
+    const card = catalogueCard(id);
+    const condition = conditionFor(card.effect);
+    assert.deepEqual(condition, { kind: "cards-flipped-this-attack", minimum: 3 });
+    const defender = player("threshold-defender", [bakugan("threshold-defender-b", "Aquos")]);
+    const attacker = player("threshold-attacker", [bakugan("threshold-attacker-b", "Aurelus", { open: true })]);
+    const state = matchWith(defender, attacker, "damage");
+    state.pendingLoser = defender.id;
+    state.damageOrigin = "";
+    state.damageFaction = "Aurelus";
+    for (const count of [0, 1, 2, 3, 4, 0]) {
+      state.cardsFlippedThisAttack = count;
+      assert.equal(flipStopsDamage(state, card), count >= 3, id);
+      assert.equal(ruleConditionActive(state, state.players.find(p => p.id === defender.id)!, condition), count >= 3, id);
+    }
+    state.cardsFlippedThisAttack = 3;
+    state.damageFaction = excluded;
+    assert.equal(flipStopsDamage(state, card), false, id);
   }
 });

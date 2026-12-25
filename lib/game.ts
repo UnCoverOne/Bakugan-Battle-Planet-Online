@@ -472,6 +472,7 @@ export type MatchState = {
   drawRemainingByPlayer?: Record<string, number>;
   victorByDamage: boolean;
   pendingDamage: number;
+  cardsFlippedThisAttack?: number;
   pendingLoser: string;
   damageOrigin: string;
   damageFaction?: Faction;
@@ -3835,6 +3836,7 @@ case "swap-bakucore": {
       };
       state.pendingLoser = opponent.id;
       state.pendingDamage = attackAmount;
+      state.cardsFlippedThisAttack = 0;
       state.damageOrigin = pending.sourceId ?? pending.card.id;
       state.damageFaction = action.faction;
       state.damageFactions = action.factions?.length ? [...action.factions] : undefined;
@@ -4706,7 +4708,7 @@ const beginDamage = (state: MatchState) => {
     ...(state.teamAttack ? openTeam.map((bakugan) => bakugan.id) : []),
   ])];
   const damage = prospectiveAttackDamage(state, winner, attacking);
-  state.pendingLoser = loser.id; state.pendingDamage = Math.max(0, damage); state.damageOrigin = attacking.id; state.damageFaction = attacking.faction; state.damageFactions = undefined;
+  state.pendingLoser = loser.id; state.pendingDamage = Math.max(0, damage); state.cardsFlippedThisAttack = 0; state.damageOrigin = attacking.id; state.damageFaction = attacking.faction; state.damageFactions = undefined;
   setPhase(state, "damage", `Damage Step • ${damage} incoming`, loser.id); entry(state, "game", `${winner.name} attacks for ${damage}${state.teamAttack ? " as a Team Attack" : ""}.`);
   emitGameEvent(state, { id: `${state.turn}:attack:${attacking.id}`, type: "attack", playerId: winner.id, targetBakuganId: attacking.id });
   if (damage > 0) emitGameEvent(state, { id: `${state.turn}:damage-taken:${loser.id}`, type: "damage-taken", playerId: loser.id });
@@ -4715,6 +4717,8 @@ const beginDamage = (state: MatchState) => {
 
 export const flipStopsDamage = (state: MatchState, card: GameCard) => {
   const text = card.effect;
+  const threshold = text.match(/\bif you have flipped (three|\d+) or more cards this attack\b/i);
+  if (threshold && (state.cardsFlippedThisAttack ?? 0) < (threshold[1].toLowerCase() === "three" ? 3 : Number(threshold[1]))) return false;
   const coreTypes = [...text.matchAll(/\[(MS|FF|FT|SD|HE)\]/gi)]
     .map((match) => coreCode[match[1].toUpperCase()])
     .filter((type): type is CoreType => Boolean(type));
@@ -4739,8 +4743,8 @@ export const flipStopsDamage = (state: MatchState, card: GameCard) => {
   // Legacy and hand-built snapshots may omit the attack source. Normal games
   // always carry it; preserve those snapshots rather than rejecting every Flip.
   if (!factions.length) return true;
-  const non = text.match(/\[Stop\] non-\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]/i);
-  if (non) return !factions.includes(non[1] as Faction);
+  const non = text.match(/\[Stop\]\s+non-\s*\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]/i);
+  if (non) return !factions.some(faction => faction.toLowerCase() === non[1].toLowerCase());
   const listed = [...text.matchAll(/\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]/gi)]
     .map((match) => match[1] as Faction);
   return /\[Stop\]/i.test(text) && listed.some((faction) => factions.includes(faction));
