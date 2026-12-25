@@ -2763,7 +2763,9 @@ const executeRuleAction = (
   const opponent = otherPlayer(state, controllerId);
   const text = instruction.sourceText;
   const lower = text.toLowerCase();
-  const preferEnemy = /^-|enemy|opposing|non-\[/.test(lower) && !/one of your/.test(lower);
+  // A faction-team predicate describes the condition, not the effect recipient.
+  const targetingText = lower.replace(/\bif all (?:enemy|opposing|your) bakugan are the same faction\s*,\s*/gi, "");
+  const preferEnemy = /^-|enemy|opposing|non-\[/.test(targetingText) && !/one of your/.test(targetingText);
   const rerollTargetId = state.rerollTargetByEffect[pending.id];
   const allBakugan = state.players.flatMap((candidate) => candidate.bakugan);
   const target = allBakugan.find((bakugan) => bakugan.id === rerollTargetId)

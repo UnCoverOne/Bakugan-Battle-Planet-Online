@@ -191,8 +191,11 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     /(Uncharge\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+Energy cards?[^.]*\.)\s+(They do not recharge at the end of the turn\.)/gi,
     "$1 $2",
   );
-  const clauses = normalized.replace(/(\[B\]|\[Damage(?: Rating)?\])\s+(?=If all (?:enemy|opposing|your) Bakugan are the same faction)/gi, "$1. ")
-    ? normalized.split(/(?<=\.)\s+(?!(?:They do not recharge at the end of the turn\.|Its controller Energizes it uncharged\.|Its controller must Energize it\.|Your opponent must Energize them uncharged\.|You may copy its effect(?: and make your own selections for it)?\.))/i).map((clause) => clause.trim()).filter(Boolean)
+  // Preserve the base modifier before a faction-team conditional, including
+  // printings that use a line break rather than sentence punctuation.
+  const separated = normalized.replace(/(\[B\]|\[Damage(?: Rating)?\])\s+(?=If all (?:enemy|opposing|your) Bakugan are the same faction\b)/gi, "$1. ");
+  const clauses = separated
+    ? separated.split(/(?<=\.)\s+(?!(?:They do not recharge at the end of the turn\.|Its controller Energizes it uncharged\.|Its controller must Energize it\.|Your opponent must Energize them uncharged\.|You may copy its effect(?: and make your own selections for it)?\.))/i).map((clause) => clause.trim()).filter(Boolean)
       .flatMap((clause) => {
         // "Attach up to N" is modelled as N optional sequential selections.
         // This preserves the printed 0..N choice without requiring one giant

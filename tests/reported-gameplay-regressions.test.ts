@@ -5,6 +5,7 @@ import {
   CENTER_CELL,
   createMatch,
   nextTurn,
+  resolveStructuredEffect,
   totalPower,
   type Bakugan,
   type Core,
@@ -19,6 +20,7 @@ import { advanceOpponentAi as advanceBaseOpponentAi } from "../lib/opponentAiBas
 import { buildChoiceSchema } from "../lib/rules/choices";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { cardCostBreakdown } from "../lib/rules/costs";
+import { createRuleObject } from "../lib/rules/objects";
 import { conditionFor } from "../lib/rules/catalogue-primitives";
 import { evaluateBakuganCharacteristics } from "../lib/rules/modifiers";
 import { extraTurnDrawsForPlayer, turnDrawCountForPlayer } from "../lib/rules/turn-draw";
@@ -563,4 +565,64 @@ test("free Empower effects reduce the payable Empower cost to zero", () => {
     cardCostBreakdown(match, controller.id, empowerCard, { empower: "yes" }).empowerCost,
     0,
   );
+});
+
+test("Aquos Bubble replaces its base bonus without targeting the enemy team", () => {
+  const bubble = catalogueCard("av-5");
+  const spell = ruleDefinitionForCard(bubble).abilities.find((ability) => ability.kind === "spell");
+  assert.ok(spell);
+  assert.equal(spell.instructions.length, 1);
+  const instruction = spell.instructions[0];
+  assert.equal(instruction.condition.kind, "always");
+  assert.equal(instruction.effects.length, 1);
+  const effect = instruction.effects[0];
+  assert.ok(effect.kind === "conditional" && effect.replacement);
+  assert.deepEqual(effect.condition, { kind: "same-faction-team", owner: "opponent" });
+  for (const [branch, amount] of [[effect.whenTrue, 1500], [effect.whenFalse, 500]] as const) {
+    assert.equal(branch?.length, 1);
+    const modifier = branch?.[0];
+    assert.ok(modifier?.kind === "modify-stat");
+    assert.equal(modifier.stat, "power");
+    assert.equal(modifier.amount, amount);
+    assert.equal(modifier.scope, "target");
+  }
+
+  const scenarios: { factions: Faction[]; bonus: number }[] = [
+    { factions: ["Aquos", "Aquos", "Aquos"], bonus: 1500 },
+    { factions: ["Pyrus", "Pyrus", "Pyrus"], bonus: 1500 },
+    { factions: ["Aquos", "Aquos", "Pyrus"], bonus: 500 },
+    { factions: ["Aquos", "Pyrus", "Darkus"], bonus: 500 },
+  ];
+  for (const { factions, bonus } of scenarios) {
+    for (const reverse of [false, true]) {
+      const controller = player("bubble-controller", [
+        bakugan("bubble-active", "Aquos", { open: true }),
+        bakugan("bubble-reserve", "Darkus"),
+      ]);
+      const opponent = player("bubble-opponent", factions.map((faction, index) =>
+        bakugan(`bubble-enemy-${index}`, faction, { open: index === 0 }),
+      ));
+      const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+      const before = new Map(state.players.flatMap((owner) => owner.bakugan.map((member) =>
+        [member.id, evaluateBakuganCharacteristics(state, member, owner).power] as const,
+      )));
+      const resolved = resolveStructuredEffect(state, createRuleObject({
+        controllerId: controller.id,
+        cardOwnerId: controller.id,
+        card: bubble,
+        ability: spell,
+        kind: "card",
+      }));
+      assert.equal(resolved.batch.length, 0);
+      for (const owner of resolved.players) {
+        for (const member of owner.bakugan) {
+          assert.equal(
+            evaluateBakuganCharacteristics(resolved, member, owner).power,
+            before.get(member.id)! + (member.id === "bubble-active" ? bonus : 0),
+            `${factions.join(",")} / reverse=${reverse} / ${member.id}`,
+          );
+        }
+      }
+    }
+  }
 });
