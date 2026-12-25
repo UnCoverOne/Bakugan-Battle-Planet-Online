@@ -313,6 +313,7 @@ function optionsFor(
       }));
     case "card-in-play":
       return targetOwners(match, controllerId, spec, chooserId, priorChoices).flatMap((owner) => [
+        ...(spec.includeEnergy ? owner.energyZone.map(energy => option(energy.id, "Face-down Energy", owner.id, "Energy in play")) : []),
         ...owner.heroes
           .filter((candidate) => cardMatchesSpec(candidate, spec))
           .map((candidate) => option(candidate.id, candidate.displayName || candidate.name, owner.id, "Hero in play", cardPreview(candidate))),

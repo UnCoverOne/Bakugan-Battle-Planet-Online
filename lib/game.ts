@@ -3377,7 +3377,32 @@ case "swap-bakucore": {
         ? Object.fromEntries(state.players.map((owner) => [owner.id, destroyCount(owner)]))
         : undefined;
 
-      if (action.verb === "destroy" && action.object === "hero" && /destroy this/i.test(text)) {
+      if (action.verb === "destroy" && action.object === "card") {
+        const id = choices.targetCardId;
+        if (!id || choices.confirmed === false) return;
+        const sourceId = pending.sourceId ?? card.id;
+        for (const owner of state.players) {
+          if (owner.heroes.some(hero => hero.id === id)) {
+            destroyHero(state, controllerId, { ...choices, targetHeroId: id }, false, sourceId);
+            return;
+          }
+          if (owner.energyZone.some(energy => energy.id === id)) {
+            destroyEnergy(state, 1, [id]);
+            return;
+          }
+          if (owner.bakugan.some(member => member.evoStack.at(-1)?.id === id)) {
+            destroyEvo(state, controllerId, { ...choices, targetEvoId: id }, {}, sourceId);
+            return;
+          }
+          for (const member of owner.bakugan) {
+            const index = (member.bakuGear ?? []).findIndex(gear => gear.id === id);
+            if (index < 0) continue;
+            const [destroyed] = member.bakuGear!.splice(index, 1);
+            owner.discard.push(destroyed);
+            return;
+          }
+        }
+      } else if (action.verb === "destroy" && action.object === "hero" && /destroy this/i.test(text)) {
         for (const owner of state.players) {
           const destroyed = owner.heroes.filter((hero) => hero.id === pending.sourceId || hero.id === card.id);
           const destroyedIds = new Set(destroyed.map((hero) => hero.id));

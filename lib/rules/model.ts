@@ -113,6 +113,8 @@ export type ChoiceSpec = {
   energyState?: "charged" | "uncharged";
   /** Limit multi-select in-play choices to one of each printed card type. */
   maxPerCardType?: number;
+  /** Include face-down Energy in unrestricted in-play selections. */
+  includeEnergy?: boolean;
   /** Exclude the Bakugan that created the trigger ("another Bakugan"). */
   excludeSourceBakugan?: boolean;
   /** This selector is choosing a card that an effect will play with base Energy cost 0. */

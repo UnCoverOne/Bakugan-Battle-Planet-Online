@@ -1019,6 +1019,13 @@ if (swapsBakucore) {
     if (attachedCoreTypes.length) selected.coreTypes = attachedCoreTypes;
     result.push(selected);
   }
+  if (/\bdestroy\s+any\s+card\s+in\s+play\b/i.test(text)) {
+    const selected = choice("targetCardId", "resolve", "card-in-play", "Choose a card in play to destroy", /\bmay\b/i.test(text));
+    selected.owner = "any";
+    selected.targetOwner = "any";
+    selected.includeEnergy = true;
+    result.push(selected);
+  }
   if (/choose a non-energy card in play/i.test(text)) {
     const selected = choice("targetCardId", targetTiming, "card-in-play", "Choose a non-Energy card in play");
     selected.owner = targetOwner;

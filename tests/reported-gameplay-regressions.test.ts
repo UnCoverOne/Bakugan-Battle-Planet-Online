@@ -926,3 +926,16 @@ test("Attack-threshold non-faction Flips require three revealed damage cards", (
     assert.equal(flipStopsDamage(state, card), false, id);
   }
 });
+
+test("Silent Spears AR has optional unrestricted destruction, unlike its RA printing", () => {
+  const ar = ruleDefinitionForCard(catalogueCard("av-92-silent-spears-ar"));
+  const ra = ruleDefinitionForCard(catalogueCard("av-92-silent-spears"));
+  const trigger = ar.abilities.find(ability => ability.kind === "triggered");
+  assert.ok(trigger);
+  assert.equal(trigger.trigger?.event, "CARD_PLAYED");
+  assert.equal(trigger.trigger?.source, "self");
+  assert.ok(trigger.instructions.some(instruction => instruction.effects.some(effect =>
+    effect.kind === "move" && effect.verb === "destroy" && effect.object === "card" && effect.amount === 1)));
+  assert.ok(!ra.abilities.some(ability => ability.instructions.some(instruction => instruction.effects.some(effect =>
+    effect.kind === "move" && effect.verb === "destroy"))));
+});
