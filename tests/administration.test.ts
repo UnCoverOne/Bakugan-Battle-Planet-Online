@@ -72,8 +72,9 @@ test("Training selection filters disabled and illegal decks before choosing", as
 });
 
 test("card edits are persisted as overrides and applied to client and authoritative matches", async () => {
-  const [server, data, publicApi, provider, game] = await Promise.all([
+  const [server, data, facade, publicApi, provider, game] = await Promise.all([
     read("lib/administration-server.ts"),
+    read("lib/data-runtime.ts"),
     read("lib/data.ts"),
     read("app/api/card-overrides/route.ts"),
     read("components/application/AppProvider.tsx"),
@@ -81,7 +82,10 @@ test("card edits are persisted as overrides and applied to client and authoritat
   ]);
   assert.match(server, /normalizeCardEdit/);
   assert.match(server, /upsertResource\(db, "card"/);
+  assert.match(facade, /export \* from ["']\.\/data-runtime["']/);
   assert.match(data, /applyCardOverrides/);
+  assert.match(data, /for \(const card of published\)/);
+  assert.match(data, /card\.publication/);
   assert.match(data, /safeLiveCardPatch\(override\.card\)/);
   assert.match(publicApi, /loadCardOverrides/);
   assert.match(provider, /bbp-card-overrides-updated/);

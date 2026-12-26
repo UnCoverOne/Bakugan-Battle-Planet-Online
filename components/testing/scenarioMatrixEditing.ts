@@ -1,4 +1,4 @@
-import {CORES} from "../../lib/data";
+import {CORES} from "../../lib/data-runtime";
 import type {MatchState} from "../../lib/game";
 import type {TestIntervention} from "../../lib/testing/intervention";
 import type {ScenarioConfig,Seat} from "../../lib/testing/scenario";

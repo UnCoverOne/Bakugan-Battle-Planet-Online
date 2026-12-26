@@ -3,7 +3,7 @@ import { ruleDefinitionForCard } from "../rules/catalogue";
 import { CURRENT_GAME_VERSION_PROFILE } from "../content/versions";
 import { validateScenarioConfig } from "./scenario";
 import { validateReplayTestReference } from "./replay-checkpoint";
-import type { TestRecipe } from "./session";
+import type { TestRecipe, TestDraftPreset } from "./session";
 import type { TestDraft } from "./draft-input";
 
 const TEST_SESSION_SCHEMA = 1 as const;

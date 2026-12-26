@@ -1,4 +1,4 @@
-import {createTestRecipe,validateTestRecipe,type TestRecipe} from "./session";
+import {createTestRecipe,validateTestRecipe,type TestRecipe} from "./session-core";
 import {SCENARIO_MAX_BYTES,SCENARIO_MAX_SAVED,validateScenarioConfig} from "./scenario";
 export const SCENARIO_LIBRARY_PREFIX="bbp-testing-library-v1:";
 export type SavedScenario={id:string;recipe:TestRecipe;updatedAt:number};

@@ -163,7 +163,7 @@ test("scenario setup applies and saves a validated custom checkpoint",async({pag
  await expect(workspace.locator(":scope > header h1")).toHaveText("Standard match");
  await setup.getByRole("spinbutton",{name:"Turn",exact:true}).fill("4");
  await setup.getByRole("combobox",{name:"Phase",exact:true}).selectOption("power");
- await setup.getByRole("button",{name:"Players",exact:true}).click();
+ await setup.getByRole("combobox",{name:"Configuration",exact:true}).selectOption("Players");
  await setup.getByRole("spinbutton",{name:"Floating Energy",exact:true}).fill("6");
  await setup.getByRole("button",{name:"Apply setup"}).click();
  await expect(workspace.locator(":scope > header h1")).toHaveText("Power checkpoint",{timeout:45000});
