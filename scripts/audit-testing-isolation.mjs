@@ -61,6 +61,9 @@ function auditWorker(file, eager) {
   if (eager && /\/(?:testing\/(?:draft-input|session|opening|timeline)|content\/(?:card-authoring|rule-authoring-schema))\.[jt]s$/.test(file)) {
     errors.push(file + ": draft and authoring modules must load only on demand.");
   }
+  if (eager && /\/testing\/intervention\.[jt]s$/.test(file)) {
+    errors.push(file + ": advanced intervention execution must load on demand.");
+  }
   function follow(specifier, lazy = false) {
     if (!specifier || !ts.isStringLiteral(specifier)) return;
     const target = ts.resolveModuleName(specifier.text, file, options, ts.sys, cache).resolvedModule;

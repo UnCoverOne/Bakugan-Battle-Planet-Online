@@ -9,7 +9,7 @@ import {projectEventsForPlayer,type PublicGameEvent} from "../engine/projection"
 import {EngineCommandError,EngineInvariantError,type GameCommand,type GameEvent} from "../engine/types";
 import {executeTestTransition,testCommandTime,testFault} from "./transition";
 import type {GameCard,MatchState} from "../game";
-import {applyTestIntervention,normalizeTestIntervention,type TestIntervention} from "./intervention";
+import {normalizeTestIntervention,type TestIntervention} from "./intervention-validation";
 import {createTestOpening,type TestOpening} from "./opening-core";
 import type {TestRecipe} from "./session";
 import {validateTestRecipeCore} from "./session-validation";
@@ -18,6 +18,7 @@ import {checkpointName,emptyTestHistory,historyPath,normalizeTestActor,normalize
 export type TestFrame={match:MatchState;clock:number;fingerprint:string;fault?:string;eventsBySeat?:Record<string,PublicGameEvent[]>};
 export type TestRuntimeView={revision:number;history:TestHistory;frame:TestFrame;diagnostics?:TestStepDiagnostics};
 export type TestIntent={type:"command";actor:TestActor;command:GameCommand}|{type:"seek";node:number}|{type:"checkpoint";name:string}|{type:"remove-checkpoint";node:number}|{type:"intervene";edit:TestIntervention};
+export type TestInterventionExecutor=(parent:MatchState,input:unknown,cards?:ReadonlyMap<string,GameCard>)=>MatchState;
 const MAX_CACHE=8;
 function frameFrom(match:MatchState,clock:number,events?:readonly GameEvent[]):TestFrame{
  const fault=testFault(match);
@@ -33,8 +34,9 @@ export class TestTimeline{
  private cache=new Map<number,TestFrame>();
  private readonly definitions:IsolatedDefinitions;
  private readonly cards:ReadonlyMap<string,GameCard>;
+ private interventionExecutor?:TestInterventionExecutor;
  constructor(recipe:TestRecipe,recovery?:TestHistory,expectedFingerprint?:string,checkpoint?:ReplayTestCheckpoint,
-  runtime?:{cards:ReadonlyMap<string,GameCard>;definitions:IsolatedDefinitions}){
+  runtime?:{cards:ReadonlyMap<string,GameCard>;definitions:IsolatedDefinitions},interventionExecutor?:TestInterventionExecutor){
   const validated=validateTestRecipeCore(recipe, (value) => {
    if(!recipe.drafts||value!==recipe.drafts.cards)throw Error("Drafts must be fully validated before opening.");
    return recipe.drafts.cards;
@@ -42,6 +44,7 @@ export class TestTimeline{
   if(validated.drafts&&!runtime)throw Error("Draft runtime is required.");
   const prepared=runtime??{cards:new Map<string,GameCard>(),definitions:new Map()};
   this.definitions=prepared.definitions;this.cards=prepared.cards;
+  this.interventionExecutor=interventionExecutor;
   this.opening=createTestOpening(validated,checkpoint,prepared);
   if(expectedFingerprint&&expectedFingerprint!==this.opening.fingerprint)throw Error("Saved test opening no longer matches the engine or catalogue.");
   this.history=recovery?validateTestHistory(recovery):emptyTestHistory();
@@ -51,6 +54,8 @@ export class TestTimeline{
   for(const node of this.history.nodes)this.reconstruct(node.id);
   this.moveTo(this.history.cursor);
  }
+ /** Enable advanced state edits only after the optional execution module has loaded. */
+ setInterventionExecutor(executor:TestInterventionExecutor){this.interventionExecutor=executor;}
  private remember(id:number,frame:TestFrame){
   if(id===0)return;this.cache.delete(id);this.cache.set(id,frame);
   while(this.cache.size>MAX_CACHE+1){const victim=[...this.cache.keys()].find(k=>k!==0);if(victim===undefined)break;this.cache.delete(victim);}
@@ -81,7 +86,8 @@ export class TestTimeline{
   const clock=parent.clock+1000;
   if(!Number.isSafeInteger(clock)||clock>1900000000000)throw Error("Test logical clock exceeds its limit.");
   emit?.({kind:"command",label:"Administrator intervention",detail:{label:edit.label,edits:edit.edits.length,clock}},"command");
-  const match=applyTestIntervention(parent.match,edit,this.cards);
+  if(!this.interventionExecutor)throw Error("Administrator intervention executor has not loaded.");
+  const match=this.interventionExecutor(parent.match,edit,this.cards);
   emit?.({kind:"command",label:"Administrator intervention",outcome:"completed",detail:{phase:match.phase,version:match.version}},"command");
   return frameFrom(match,clock);
  }

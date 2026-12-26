@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createTestRecipe,writeTestSession,readTestSession} from "../lib/testing/session";
 import {TestTimeline} from "../lib/testing/timeline";
-import {normalizeTestIntervention} from "../lib/testing/intervention";
+import {TestTimeline as WorkerTestTimeline} from "../lib/testing/timeline-core";
+import {normalizeTestIntervention,applyTestIntervention} from "../lib/testing/intervention";
+import {normalizeTestIntervention as normalizeWorkerTestIntervention} from "../lib/testing/intervention-validation";
 import {validateTestHistory,emptyTestHistory,historyChildren} from "../lib/testing/history";
 import {CARDS,CORES} from "../lib/data";
 import {HEX_CELLS} from "../lib/game";
@@ -12,6 +14,18 @@ const recipe=createTestRecipe("24681357-1234-4234-8234-246813572468","paused-edi
 const timeline=()=>new TestTimeline(recipe);
 const edit=(t:TestTimeline,label:string,edits:ReturnType<typeof normalizeTestIntervention>["edits"])=>t.apply({type:"intervene",edit:{label,edits}},t.view().revision);
 
+test("the lean worker timeline loads its intervention executor only for advanced edits",()=>{
+ const t=new WorkerTestTimeline(recipe),original=t.view();
+ const input={label:"Inspect Energy",edits:[{type:"set",scope:"player",seat:"A",field:"energy",value:5}]};
+ assert.deepEqual(normalizeWorkerTestIntervention(input),normalizeTestIntervention(input));
+ assert.throws(()=>t.apply({type:"intervene",edit:normalizeWorkerTestIntervention(input)},original.revision),/executor has not loaded/);
+ assert.deepEqual(t.view(),original);
+ t.setInterventionExecutor(applyTestIntervention);
+ const updated=t.apply({type:"intervene",edit:normalizeWorkerTestIntervention(input)},original.revision);
+ assert.equal(updated.frame.match.players[0].energy,5);
+ const restored=new WorkerTestTimeline(recipe,updated.history,t.opening.fingerprint,undefined,undefined,applyTestIntervention);
+ assert.equal(restored.view().frame.fingerprint,updated.frame.fingerprint);
+});
 test("administrator edits are atomic, replayable and do not replace the original opening",()=>{
  const t=timeline(),first=t.view(),id=first.frame.match.players[0].hand[0].id;
  const second=edit(t,"Prepare test resources",[

@@ -32,10 +32,16 @@ scope.onmessage=async({data})=>{
    const recipe=await workerRecipe(data.recipe);
    applyCardOverrides([],recipe.publications??[]);
    const runtime=recipe.drafts?(await import("./draft-input")).testDraftRuntime(recipe.sessionId,recipe.drafts.cards):undefined;
-   const next=new TestTimeline(recipe,data.history,data.expectedFingerprint,data.checkpoint,runtime);
+   const interventionExecutor=data.history?.nodes?.some(node=>node?.command?.type==="TEST_INTERVENTION")
+    ? (await import("./intervention")).applyTestIntervention : undefined;
+   const next=new TestTimeline(recipe,data.history,data.expectedFingerprint,data.checkpoint,runtime,interventionExecutor);
    timeline=next;scope.postMessage({type:"opened",requestId:data.requestId,opening:next.opening,view:next.view()});
   }else if(data.type==="operate"){
    if(!timeline)throw Error("Open a test session first.");
+   if(data.intent.type==="intervene"){
+    const {applyTestIntervention}=await import("./intervention");
+    timeline.setInterventionExecutor(applyTestIntervention);
+   }
    scope.postMessage({type:"updated",requestId:data.requestId,view:timeline.apply(data.intent,data.expectedRevision)});
   }else if(data.type==="analyze"){
    if(!timeline)throw Error("Open a test session first.");

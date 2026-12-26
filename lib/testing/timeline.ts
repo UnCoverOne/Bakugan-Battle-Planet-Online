@@ -1,4 +1,5 @@
 import {testDraftRuntime} from "./draft-input";
+import {applyTestIntervention} from "./intervention";
 import {validateTestRecipe,type TestRecipe} from "./session";
 import {TestTimeline as CoreTestTimeline} from "./timeline-core";
 import type {TestHistory} from "./history";
@@ -9,6 +10,6 @@ export type {TestFrame,TestRuntimeView,TestIntent} from "./timeline-core";
 export class TestTimeline extends CoreTestTimeline{
  constructor(recipe:TestRecipe,recovery?:TestHistory,expectedFingerprint?:string,checkpoint?:ReplayTestCheckpoint){
   const validated=validateTestRecipe(recipe);
-  super(validated,recovery,expectedFingerprint,checkpoint,testDraftRuntime(validated.sessionId,validated.drafts?.cards));
+  super(validated,recovery,expectedFingerprint,checkpoint,testDraftRuntime(validated.sessionId,validated.drafts?.cards),applyTestIntervention);
  }
 }
