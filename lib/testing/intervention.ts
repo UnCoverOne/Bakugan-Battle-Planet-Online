@@ -1,6 +1,6 @@
 /** Optional execution of verified Testing interventions; loaded only when needed. */
 import {BAKUGAN,CARD_BY_ID,CORES} from "../data-runtime";
-import {HEX_CELLS,type Core,type GameCard,type MatchState,type PlayerState} from "../game";
+import {HEX_CELLS,type Core,type GameCard,type MatchState,type PlayerState,type Phase} from "../game";
 import {assertStateWithinRuntimeLimits} from "../engine/limits";
 import {ensureEngineMetadata} from "../engine/events";
 import {draftCharacter} from "./draft-presets";
