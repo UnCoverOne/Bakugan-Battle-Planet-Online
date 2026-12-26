@@ -1,0 +1,7 @@
+.overlay{position:absolute;inset:0;z-index:39000;display:grid;place-items:center;background:rgba(0,0,0,.28)}
+.dialog{width:min(380px,calc(100% - 24px));padding:12px;background:var(--bb-nav);color:var(--bb-text);border:1px solid var(--bb-border);border-radius:8px;box-shadow:0 12px 30px #0006;font:.9rem var(--bb-font-interface)}
+.dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.dialog h2{margin:0;font:600 1rem var(--bb-font-interface)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.grid button,.advanced{display:flex;align-items:center;gap:8px;background:var(--bb-panel);color:inherit;border:1px solid var(--bb-border);border-radius:5px;padding:12px;min-height:44px;font:inherit;cursor:pointer;text-align:left}
+.grid button:hover,.advanced:hover{background:var(--bb-panel-hover)}
+.advanced{width:100%;margin-top:12px}.advanced svg:last-child{margin-left:auto}

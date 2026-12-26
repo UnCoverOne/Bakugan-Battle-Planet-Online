@@ -71,6 +71,17 @@ export function conditionFor(text: string): RuleCondition {
   }
   if (/\bif heads\b/i.test(text)) return { kind: "coin-result", result: "heads" };
   if (/\bif tails\b/i.test(text)) return { kind: "coin-result", result: "tails" };
+  // "A player" is existential, not a chosen player or the controller alone.
+  if (/\bif (?:a|either) player has no cards in (?:(?:their|his or her) )?hand\b/i.test(normalizedText)) return {
+    kind: "expression",
+    expression: {
+      kind: "or",
+      conditions: [
+        { kind: "compare-number", left: { kind: "property", subject: { kind: "player", owner: "controller" }, property: "hand-size" }, operator: "==", right: 0 },
+        { kind: "compare-number", left: { kind: "property", subject: { kind: "player", owner: "opponent" }, property: "hand-size" }, operator: "==", right: 0 },
+      ],
+    },
+  };
   if (/\bif that player has no cards in their hand\b/i.test(text)) return {
     kind: "expression",
     expression: {
@@ -80,7 +91,7 @@ export function conditionFor(text: string): RuleCondition {
       right: 0,
     },
   };
-  if (/if you open on the Reroll/i.test(text)) return { kind: "reroll-opened" };
+  if (/(?:if (?:you open|that Bakugan opens) on the Reroll)/i.test(text)) return { kind: "reroll-opened" };
   if (/\bSync:/i.test(text)) return { kind: "selection-made", choiceId: "syncCardId" };
   if (/\bTrifecta:\s*If your Bakugan have three or more BakuCores? (?:attached|attaced) to them\b/i.test(normalizedText)) {
     return {
@@ -136,8 +147,20 @@ export function conditionFor(text: string): RuleCondition {
       right: numberValue(attachedCoreCount[1], 0),
     },
   };
-  const fusionAttachment = /\bif you attach this to a\s+<Fusion>\s+Bakugan/i.test(text);
+  const fusionAttachment = /\bif you (?:attach this to|play this on) a\s+<Fusion>\s+Bakugan\b/i.test(normalizedText);
   if (fusionAttachment) return { kind: "fusion", subject: "target" };
+  // Team Fusion requirements depend on actual fused state, not target eligibility.
+  if (/\bif you have a <Fusion> Bakugan on your team\b/i.test(normalizedText)) {
+    return {
+      kind: "expression",
+      expression: {
+        kind: "compare-number",
+        left: { kind: "count", source: "fusion-bakugan", owner: "controller" },
+        operator: ">=",
+        right: 1,
+      },
+    };
+  }
   const attachedGearCount = text.match(
     /\b(?:if|while)\s+(this(?: Bakugan)?|that Bakugan)\s+has\s+(no|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?:\s+(or more))?\s+Baku-Gear(?:s)?\s+attached\s+to\s+(?:it|this)\b/i,
   );
@@ -184,10 +207,13 @@ export function conditionFor(text: string): RuleCondition {
   };
   if (/(?:\[?Victor\]?)[\s]*[-,:]/i.test(text)) return { kind: "victor" };
   if (/\bSacrifice\b/i.test(text)) return { kind: "selection-made", choiceId: "discardCardIds" };
-  if (/two or more cards this turn/i.test(text)) return { kind: "expression", expression: { kind: "compare-number", left: { kind: "count", source: "cards-played", owner: "controller" }, operator: ">=", right: 2 } };
+  const flippedAttackCount = normalizedText.match(/\bif you have flipped (three|\d+) or more cards this attack\b/i);
+  if (flippedAttackCount) return { kind: "cards-flipped-this-attack", minimum: numberValue(flippedAttackCount[1], 3) };
+  const playedCardCount = normalizedText.match(/\b(no|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) or more cards (?:this turn|in the same turn)\b/i);
+  if (playedCardCount) return { kind: "expression", expression: { kind: "compare-number", left: { kind: "count", source: "cards-played", owner: "controller" }, operator: ">=", right: numberValue(playedCardCount[1], 1) } };
   const playedFactionCount = text.match(/(?:played a card|play cards) from (no|a|an|one|two|three|four|five|six|\d+) different factions? (?:in the same turn|this turn)/i);
   if (playedFactionCount) return { kind: "expression", expression: { kind: "compare-number", left: { kind: "count", source: "factions-played", owner: "controller" }, operator: ">=", right: numberValue(playedFactionCount[1], 1) } };
-  const heroCount = text.match(/if you (?:have|control) (no|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) or more Hero cards? in play/i);
+  const heroCount = normalizedText.match(/\bif you (?:have|control) (no|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) or more (?:Heroes|Hero cards?) in play\b/i);
   if (heroCount) return { kind: "expression", expression: { kind: "compare-number", left: { kind: "count", source: "hero", owner: "controller" }, operator: ">=", right: numberValue(heroCount[1], 1) } };
   const energyCount = text.match(/if you have (no|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)(\s+or more)? Energy cards in play/i);
   if (energyCount) return { kind: "expression", expression: { kind: "compare-number", left: { kind: "count", source: "energy", owner: "controller" }, operator: energyCount[2] ? ">=" : "==", right: numberValue(energyCount[1], 1) } };
@@ -321,7 +347,8 @@ function triggerFor(text: string): TriggerDefinition | undefined {
     [/when you play this(?: card)?|when this is played/i, "CARD_PLAYED", "controller", "self"],
     [/when you play/i, "CARD_PLAYED", "controller"],
     [/when you select a Bakugan/i, "BAKUGAN_SELECTED", "controller"],
-    [/when this opens|when you turn this face up|when you open a Bakugan|when your Bakugan opens/i, "BAKUGAN_OPENED", "controller"],
+    [/when this opens|when you turn this face up/i, "BAKUGAN_OPENED", "controller", "self"],
+    [/when you open a Bakugan|when your Bakugan opens/i, "BAKUGAN_OPENED", "controller"],
     [/when you discard|if this is discarded/i, "CARD_DISCARDED", "controller"],
     [/(?:\[?Victor\]?)[\s]*[-,:]/i, "VICTOR_DECLARED", "controller"],
     [/when one of your Bakugan attacks/i, "ATTACK_CREATED", "controller"],
@@ -433,13 +460,20 @@ function numberValueForDynamicAmount(text: string, baseAmount: number, dynamicSo
 }
 
 export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
-  const comparison = text.match(/^When your Bakugan opens,\s*each (?:Bakugan|player) reveals the top card of their deck;\s*If yours costs more,\s*\+(\d+) \[B\]\.?$/i);
+  const comparison = text.replace(/\s+/g, " ").trim().match(
+    /^When (this|your Bakugan) opens,\s*each (?:Bakugan|player) reveals the top card of their deck[;.]\s*If yours costs more,\s*(?:this gets\s+)?(\+\d+\s+\[(?:B|Damage(?: Rating)?)\](?:\s+(?:and|&)\s+\+\d+\s+\[(?:B|Damage(?: Rating)?)\])?)\.?$/i,
+  );
   if (comparison) {
     const definition = triggerFor(text);
-    if (definition) return [
-      { kind: "compare-revealed-deck-costs", bonus: Number(comparison[1]) },
-      { kind: "trigger", event: definition.event, definition },
-    ];
+    if (definition) {
+      const self = comparison[1].toLowerCase() === "this";
+      const bonus = Number(comparison[2].match(/\+(\d+)\s+\[B\]/i)?.[1] ?? 0);
+      const damageBonus = Number(comparison[2].match(/\+(\d+)\s+\[Damage(?: Rating)?\]/i)?.[1] ?? 0);
+      return [
+        { kind: "compare-revealed-deck-costs", bonus, ...(damageBonus ? { damageBonus } : {}), ...(self ? { targetChoiceId: "sourceBakuganId" as const } : {}) },
+        { kind: "trigger", event: definition.event, definition: self ? { ...definition, source: "self" } : definition },
+      ];
+    }
   }
   const comparativeDraw = /each player reveals the top card of their deck[;.\s]+if yours costs (?:the most|more),\s*draw it\b/i.test(text.replace(/\s+/g, " "));
   const actions: RuleAction[] = [];
@@ -568,7 +602,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     actions.push({ kind: "prevention", event: "DESTROY", object: "hero", playerScope: "controller" });
   }
   const discard = text.match(/\bdiscards?\s+(a|an|one|two|three|any|up to|\d+)(?:\s+(?:Action|Evo|Flip|Hero|Character))?\s+cards?/i);
-  const delayedVictorDiscard = /if you open on the Reroll/i.test(text) && /\bVictor\s*:/i.test(text);
+  const delayedVictorDiscard = /(?:if (?:you open|that Bakugan opens) on the Reroll)/i.test(text) && /\bVictor\s*:/i.test(text);
   const discardPaysPlayCost = /\bdiscard\s+(?:a|an|one|two|three|\d+)\s+cards?\s+to play this for free\b/i.test(text);
   if (discard && !delayedVictorDiscard && !discardPaysPlayCost) {
     const amount = numberValue(discard[1]);
@@ -712,8 +746,9 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
       });
 
       const movement: Array<[RegExp, Extract<RuleAction, { kind: "move" }>["verb"], Extract<RuleAction, { kind: "move" }>["object"]]> = [
+    [/\bdestroy\s+any\s+card\s+in\s+play\b/i, "destroy", "card"],
     [/destroy .*hero/i, "destroy", "hero"], [/destroy .*evo/i, "destroy", "evo"], [/destroy .*energy/i, "destroy", "energy"], [/destroy .*Baku-Gear/i, "destroy", "baku-gear"],
-    [/return (?:one of )?(?:your )?Baku-Gear .*hand/i, "return", "baku-gear"], [/return (?!.*Baku-Gear).*hand/i, "return", "card"], [/retract .*bakugan/i, "retract", "bakugan"], [/attach .*bakucore/i, "attach", "bakucore"], [/attach (?:this|a|an|one) .*Bakugan/i, "attach", "baku-gear"],
+    [/return\s+(?:one of\s+|an?\s+)?(?:your\s+)?Baku-Gear\s+[\s\S]*?\bhand/i, "return", "baku-gear"], [/return (?!.*Baku-Gear).*hand/i, "return", "card"], [/retract .*bakugan/i, "retract", "bakugan"], [/attach .*bakucore/i, "attach", "bakucore"], [/attach (?:this|a|an|one) .*Bakugan/i, "attach", "baku-gear"],
     [/remove .*bakucore/i, "remove", "bakucore"], [/(?:return|place) .*bakucore.*field face down/i, "return", "bakucore"],
     [/shuffle .*?(?:discard|(?:from your hand|your (?:entire )?hand) into your deck)/i, "shuffle", "card"], [/take control and attach .*Baku-Gear/i, "control", "baku-gear"], [/take control .*hero/i, "control", "hero"], [/put this(?: card)? into .*hand/i, "return", "card"],
   ];
@@ -814,8 +849,9 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     cardMechanic: "Rapid Fire",
     sourceOwner: "controller",
   });
-  if (/play a Baku-Gear from your hand on this\s+for free/i.test(text)) actions.push({
-    kind: "play", source: "hand", free: true, cardType: "Baku-Gear", onSourceBakugan: true,
+  const freeGearPlay = text.match(/\bplay a Baku-Gear from your hand(\s+on this)?\s+for free\b/i);
+  if (freeGearPlay) actions.push({
+    kind: "play", source: "hand", free: true, cardType: "Baku-Gear", onSourceBakugan: Boolean(freeGearPlay[1]),
   });
   if (/for the rest of this turn, you may play Baku-Gear cards for free/i.test(text)) actions.push({
     kind: "cost", amount: 0, operation: "free", duration: "turn", cardType: "Baku-Gear", playerScope: "controller",
@@ -942,6 +978,15 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     operation: "reduce",
     duration: "next-card",
     costScope: "empower",
+  });
+  const turnTypedReduction = text.match(/\b(Action|Hero|Evo|Baku-Gear|Flip)(?:\s+cards?|s)?\s+costs?\s+(?:you\s+)?(\d+)\s+\[Energy\]\s+less\s+to\s+play\s+this\s+turn\b/i);
+  if (turnTypedReduction) actions.push({
+    kind: "cost",
+    amount: Number(turnTypedReduction[2]),
+    operation: "reduce",
+    duration: "turn",
+    cardType: (["Action", "Hero", "Evo", "Baku-Gear", "Flip"] as CardType[]).find(type => type.toLowerCase() === turnTypedReduction[1].toLowerCase()),
+    playerScope: "controller",
   });
   const nextTypedReduction = text.match(/(?:next (Action|Hero|Evo|Baku-Gear|Flip) card you play(?: this turn)?|your next (Action|Hero|Evo|Baku-Gear|Flip) card) costs? (\d+) \[Energy\] less to play/i);
   if (nextTypedReduction) actions.push({

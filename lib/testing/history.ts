@@ -1,6 +1,6 @@
 import type {CardChoices} from "../game";
 import type {GameCommand} from "../engine/types";
-import {normalizeTestIntervention,type TestIntervention} from "./intervention";
+import {normalizeTestIntervention,type TestIntervention} from "./intervention-validation";
 
 export const TEST_HISTORY_LIMIT=160;
 export const TEST_HISTORY_BYTES=262144;

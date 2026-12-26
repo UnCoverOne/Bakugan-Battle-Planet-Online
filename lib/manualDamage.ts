@@ -139,6 +139,7 @@ export function flipDamageCard(input: MatchState, playerId: string) {
   if (armorAbsorbed > 0) {
     rules.armorDamageReducedThisTurn![playerId] = (rules.armorDamageReducedThisTurn?.[playerId] ?? 0) + armorAbsorbed;
   }
+  state.cardsFlippedThisAttack = (state.cardsFlippedThisAttack ?? 0) + 1;
   recordDamageCardTaken(state);
   player.discard.push(card);
   const armorNote = printedArmor > 0

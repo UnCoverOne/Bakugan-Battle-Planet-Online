@@ -1,11 +1,22 @@
-import {applyCardOverrides} from "../data";
+import {applyCardOverrides} from "../data-runtime";
 import {validateSimulationOptions} from "./simulation-model";
-import {validateTestRecipe} from "./session";
+import {validateTestRecipeCore} from "./session-validation";
+import type {TestRecipe} from "./session";
 import {TestCommandRejected} from "./diagnostics";
-import {TestTimeline} from "./timeline";
+import {TestTimeline} from "./timeline-core";
 import type {TestWorkerRequest,TestWorkerResponse} from "./protocol";
 type Scope={onmessage:((event:MessageEvent<TestWorkerRequest>)=>void)|null;postMessage:(message:TestWorkerResponse)=>void};
 const scope=self as unknown as Scope;
+// The full authored-card validator and generated rule schema load only for draft sessions.
+async function workerRecipe(value:unknown):Promise<TestRecipe>{
+ const input=value&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:null;
+ if(input?.drafts!==undefined){
+  const {validateTestDrafts}=await import("./draft-input");
+  return validateTestRecipeCore(value,validateTestDrafts);
+ }
+ return validateTestRecipeCore(value,()=>{throw Error("Draft validation required.");});
+}
+
 let timeline:TestTimeline|undefined;
 let processing=false;
 scope.onmessage=async({data})=>{
@@ -18,12 +29,19 @@ scope.onmessage=async({data})=>{
  try{
   if(data.type==="open"){
    if(timeline)throw Error("Test worker already owns a session.");
-   const recipe=validateTestRecipe(data.recipe);
+   const recipe=await workerRecipe(data.recipe);
    applyCardOverrides([],recipe.publications??[]);
-   const next=new TestTimeline(recipe,data.history,data.expectedFingerprint,data.checkpoint);
+   const runtime=recipe.drafts?(await import("./draft-input")).testDraftRuntime(recipe.sessionId,recipe.drafts.cards):undefined;
+   const interventionExecutor=data.history?.nodes?.some(node=>node?.command?.type==="TEST_INTERVENTION")
+    ? (await import("./intervention")).applyTestIntervention : undefined;
+   const next=new TestTimeline(recipe,data.history,data.expectedFingerprint,data.checkpoint,runtime,interventionExecutor);
    timeline=next;scope.postMessage({type:"opened",requestId:data.requestId,opening:next.opening,view:next.view()});
   }else if(data.type==="operate"){
    if(!timeline)throw Error("Open a test session first.");
+   if(data.intent.type==="intervene"){
+    const {applyTestIntervention}=await import("./intervention");
+    timeline.setInterventionExecutor(applyTestIntervention);
+   }
    scope.postMessage({type:"updated",requestId:data.requestId,view:timeline.apply(data.intent,data.expectedRevision)});
   }else if(data.type==="analyze"){
    if(!timeline)throw Error("Open a test session first.");
@@ -39,15 +57,16 @@ scope.onmessage=async({data})=>{
    }else throw Error("Unknown test analysis.");
   }else if(data.type==="simulate"){
    if(timeline)throw Error("Simulation requires a separate worker.");
-   const recipe=validateTestRecipe(data.recipe),options=validateSimulationOptions(data.options);
+   const recipe=await workerRecipe(data.recipe),options=validateSimulationOptions(data.options);
    applyCardOverrides([],recipe.publications??[]);
-   const {runSimulation}=await import("./simulation");
+   const runtime=recipe.drafts?(await import("./draft-input")).testDraftRuntime(recipe.sessionId,recipe.drafts.cards):undefined;
+   const {runSimulation}=await import("./simulation-core");
    for(let run=1;run<=options.runs;run++){
     const seed=options.seed+":"+run;
     scope.postMessage({type:"progress",requestId:data.requestId,run,commands:0});
     const result=runSimulation(recipe,seed,options.maxCommands,data.checkpoint,commands=>{
      scope.postMessage({type:"progress",requestId:data.requestId,run,commands});
-    });
+    },runtime);
     scope.postMessage({type:"progress",requestId:data.requestId,run,commands:result.commands,result});
    }
    scope.postMessage({type:"simulated",requestId:data.requestId});

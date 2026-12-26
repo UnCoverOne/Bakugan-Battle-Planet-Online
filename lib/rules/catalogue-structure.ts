@@ -153,7 +153,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     "$1. ",
   ).replace(
     // Keep a comparative payoff attached to the reveal that supplies both costs.
-    /(each (?:Bakugan|player) reveals the top card of\s+their deck)\.\s*(?=If yours costs (?:more|the\s+most),)/i,
+    /(each (?:Bakugan|player) reveals the top card of\s+their deck)\.\s*(?=If\s+yours\s+costs\s+(?:more|the\s+most)\s*,)/gi,
     "$1; ",
   ).replace(
     /(\[Damage(?: Rating)?\])\s*\n\s*(?=Each player reveals the top card)/gi,
@@ -170,6 +170,9 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
   ).replace(
     /\s*\n\s*(?=(?:(?:\d+)\s+\[Energy\]|\[(?:FT|FF|SD|MS|HE)\](?:\s*(?:or|and)\s*\[(?:FT|FF|SD|MS|HE)\])*)\s*:\s*<Fusion>)/gi,
     ". ",
+  ).replace(
+    /(\[(?:B|Damage(?: Rating)?|FrostStrike)\])\s+(?=If you play this on a\s+<Fusion>\s+Bakugan\b)/gi,
+    "$1. ",
   ).replace(/\s*\n\s*/g, " ").replace(
     // Some Draw printings omit a period or use "&" before the next
     // instruction. Create the boundary before scheduling resolution choices.
@@ -191,8 +194,11 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     /(Uncharge\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+Energy cards?[^.]*\.)\s+(They do not recharge at the end of the turn\.)/gi,
     "$1 $2",
   );
-  const clauses = normalized.replace(/(\[B\]|\[Damage(?: Rating)?\])\s+(?=If all (?:enemy|opposing|your) Bakugan are the same faction)/gi, "$1. ")
-    ? normalized.split(/(?<=\.)\s+(?!(?:They do not recharge at the end of the turn\.|Its controller Energizes it uncharged\.|Its controller must Energize it\.|Your opponent must Energize them uncharged\.|You may copy its effect(?: and make your own selections for it)?\.))/i).map((clause) => clause.trim()).filter(Boolean)
+  // Preserve the base modifier before a faction-team conditional, including
+  // printings that use a line break rather than sentence punctuation.
+  const separated = normalized.replace(/(\[B\]|\[Damage(?: Rating)?\])\s+(?=If all (?:enemy|opposing|your) Bakugan are the same faction\b)/gi, "$1. ");
+  const clauses = separated
+    ? separated.split(/(?<=\.)\s+(?!(?:They do not recharge at the end of the turn\.|Its controller Energizes it uncharged\.|Its controller must Energize it\.|Your opponent must Energize them uncharged\.|You may copy its effect(?: and make your own selections for it)?\.))/i).map((clause) => clause.trim()).filter(Boolean)
       .flatMap((clause) => {
         // "Attach up to N" is modelled as N optional sequential selections.
         // This preserves the printed 0..N choice without requiring one giant
@@ -203,7 +209,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
         // Preserve the Reroll-success condition on every dependent clause.
         // This must run before the generic "and you may Reroll" splitter so
         // cards such as Rip Tide do not turn their optional draw unconditional.
-        const rerollConditional = clause.match(/^(If you open on the Reroll,\s*)(.*?)(?:,?\s+and\s+)(you may\s+.*)$/i);
+        const rerollConditional = clause.match(/^(If (?:you open|that Bakugan opens) on the Reroll,\s*)(.*?)(?:,?\s+and\s+)(you may\s+.*)$/i);
         if (rerollConditional && rerollConditional[2].trim()) {
           return [
             `${rerollConditional[1]}${rerollConditional[2].trim().replace(/[,;:]$/, "")}.`,
@@ -710,7 +716,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
     const current = instructions[index];
     if (current.condition.kind === "always" || !/\binstead\s*\.?\s*$/i.test(current.sourceText)) continue;
     const previous = instructions[index - 1];
-    const replacementText = current.sourceText.replace(/\s*\binstead\s*\.?\s*$/i, "").replace(/^If all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/i, "");
+    const replacementText = current.sourceText.replace(/\s*\binstead\s*\.?\s*$/i, "").replace(/^If all (?:enemy|opposing|your) Bakugan are the same faction\s*,\s*/i, "").replace(/^If you play this on a\s+<Fusion>\s+Bakugan\s*,\s*/i, "");
     const triggerEffects = previous.effects.filter((effect) => effect.kind === "trigger");
     const baseEffects = previous.effects.filter((effect) => effect.kind !== "trigger");
     let effects: RuleAction[] = [...triggerEffects, {
@@ -800,7 +806,7 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
   if (syncChoice) result.push(syncChoice);
   const cardId = ruleCardId(card);
   const timing = /when you play this|\bmay\b|\bSacrifice\b/i.test(text) ? "resolve" : defaultTiming;
-  const targetTiming = /may attach (?:an? )?BakuCore|\bBattle Mastery\b|when this opens|\bVictor\s*[-:]|\bUnderdog\s*:|at (?:the )?end of (?:your |the )?turn/i.test(text)
+  const targetTiming = /\bif (?:you open|that Bakugan opens) on the Reroll\b|may attach\s+(?:an?\s+)?(?:additional\s+|another\s+)?BakuCore|\bBattle Mastery\b|when this opens|\bVictor\s*[-:]|\bUnderdog\s*:|at (?:the )?end of (?:your |the )?turn/i.test(text)
     ? "resolve"
     : defaultTiming;
   const discardPaysPlayCost = /\bdiscard\s+(?:a|an|one|two|three|\d+)\s+cards?\s+to play this for free\b/i.test(text);
@@ -851,7 +857,8 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
     selected.maximumCost = printedMaximum;
     result.push(selected);
   }
-  if (!negateMatch && !/destroy all/i.test(text) && !/Baku-Gear and\/or Hero/i.test(text) && /(?:destroy|return|choose|take control)[^.;]*Baku-Gear/i.test(text)) {
+  const discardGearRecovery = /\breturn\s+a\s+Baku-Gear\s+from\s+(?:your\s+|the\s+)?discard\s+pile\s+to\s+your\s+hand\b/i.test(text);
+  if (!discardGearRecovery && !negateMatch && !/destroy all/i.test(text) && !/Baku-Gear and\/or Hero/i.test(text) && /(?:destroy|return|choose|take control)[^.;]*Baku-Gear/i.test(text)) {
     const selected = choice("targetCardId", targetTiming, "card-in-play", "Choose a Baku-Gear");
     selected.cardTypes = ["Baku-Gear"];
     selected.owner = /your Baku-Gear/i.test(text) ? "controller" : targetOwner;
@@ -1013,6 +1020,13 @@ if (swapsBakucore) {
     if (attachedCoreTypes.length) selected.coreTypes = attachedCoreTypes;
     result.push(selected);
   }
+  if (/\bdestroy\s+any\s+card\s+in\s+play\b/i.test(text)) {
+    const selected = choice("targetCardId", "resolve", "card-in-play", "Choose a card in play to destroy", /\bmay\b/i.test(text));
+    selected.owner = "any";
+    selected.targetOwner = "any";
+    selected.includeEnergy = true;
+    result.push(selected);
+  }
   if (/choose a non-energy card in play/i.test(text)) {
     const selected = choice("targetCardId", targetTiming, "card-in-play", "Choose a non-Energy card in play");
     selected.owner = targetOwner;
@@ -1030,7 +1044,7 @@ if (swapsBakucore) {
   if (/\bsacrifice\b|\bdiscards?\s+(?:a|an|one|two|three|any|up to|\d+)(?:\s+(?:Action|Evo|Flip|Hero|Character))?\s+cards?\b|\bdiscards?\s+cards?\s+from your hand\b/i.test(text)
     && !discardPaysPlayCost
     && !/choose a player to discard/i.test(text)
-    && !(/if you open on the Reroll/i.test(text) && /\bVictor\s*:/i.test(text))) {
+    && !(/if (?:you open|that Bakugan opens) on the Reroll/i.test(text) && /\bVictor\s*:/i.test(text))) {
     const optional = /up to|any number|may discard/i.test(text);
     const eachPlayerChooses = /\beach player\b|\ball players\b|\bboth players\b/i.test(text);
     const opponentOwnsZone = /opponent(?:'s|’s)\s+hand|opponent\s+(?:(?:may|must)\s+)?discards?/i.test(text);
@@ -1060,7 +1074,13 @@ if (swapsBakucore) {
   }
   const shuffleFromDiscard=text.match(/\bshuffle\s+(a|an|one|two|three|\d+)\s+cards?\s+from your discard pile into your deck/i);
   if(shuffleFromDiscard){const amount=({a:1,an:1,one:1,two:2,three:3} as Record<string,number>)[shuffleFromDiscard[1].toLowerCase()]??Number(shuffleFromDiscard[1]);result.push({...choice("discardCardIds","resolve","discard-card","Choose cards to shuffle into deck",false,"controller","private"),owner:"controller",minimum:amount,maximum:amount});}
-  if(/return a Baku-Gear from (?:your |the )?discard pile to your hand/i.test(text)){result.push({...choice("discardCardIds","resolve","discard-card","Choose a Baku-Gear to return",false,"controller","private"),owner:"controller",cardType:"Baku-Gear"});}
+  if (discardGearRecovery) {
+    const selected = choice("discardCardIds", "resolve", "discard-card", "Choose a Baku-Gear to return", /\bmay\b/i.test(text), "controller", "private");
+    selected.owner = "controller";
+    selected.targetOwner = "controller";
+    selected.cardType = "Baku-Gear";
+    result.push(selected);
+  }
   const energizeFromDiscard = text.match(/\benergize\s+(?:(a|an|one|two|three|\d+)\s+)?cards?\s+(?:in|from)\s+(?:your|their)\s+discard\s+pile\b/i);
   if (energizeFromDiscard) {
     const words: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 };
@@ -1221,6 +1241,7 @@ if (swapsBakucore) {
     // Optional selection of a card to Energize already offers a zero-card skip.
     // Do not add a second required confirmation to the same resolution prompt.
     && !(energizeFromHand && directOptionalSelection)
+    && !discardGearRecovery
     && !/\bSync:/i.test(text)
     && !/^Empower\s*:/i.test(text)
     && !syncChoice) {
@@ -1472,6 +1493,40 @@ function cardEntryInstruction(card: GameCard, trigger: RuleInstruction): RuleIns
 
 export function abilityDefinitionsForCard(card: GameCard): AbilityDefinition[] {
   const normalizedText = card.effect.replace(/\s+/g, " ").trim();
+  // A turn-count threshold can grant a continuous team bonus and a discrete
+  // draw. Keep the bonus source-active and register only the draw as a trigger.
+  const thresholdTeamDraw = card.type === "Hero" && normalizedText.match(
+    /^(If you play (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) or more cards (?:this turn|in the same turn)),\s*(\+\d+ \[B\] to your Bakugan)\s+and\s+(\[Draw\]\s+\d+)\.(?:\s+Instabrawl\s*:\s*For\s+\d+\s+\[Energy\]\s*\([^)]*\)\.?)?$/i,
+  );
+  if (thresholdTeamDraw) {
+    const [, predicate, bonus, draw] = thresholdTeamDraw;
+    const condition = conditionFor(predicate);
+    const staticInstructions = splitInstructions(card, bonus + ".").map(instruction => ({
+      ...instruction,
+      condition,
+      sourceText: predicate + ", " + bonus + ".",
+    }));
+    const drawInstructions = splitInstructions(card, draw + ".").map(instruction => ({
+      ...instruction,
+      id: instruction.id + ":threshold-draw",
+      condition,
+      sourceText: predicate + ", " + draw + ".",
+    }));
+    return [
+      { id: ruleCardId(card) + ":static", kind: "static", instructions: staticInstructions },
+      {
+        id: ruleCardId(card) + ":threshold-draw",
+        kind: "triggered",
+        trigger: {
+          event: "CARD_PLAYED",
+          relationship: "controller",
+          interveningCondition: condition,
+          limit: { kind: "once-per-turn", key: "card-play-threshold-draw" },
+        },
+        instructions: drawInstructions,
+      },
+    ];
+  }
   const grantedVictor = normalizedText.match(
     /^(If you play cards from (?:no|a|an|one|two|three|four|five|six|\d+) different Factions in the same turn),\s*(this gets [\s\S]+?)\s+and\s+["“]Victor\s*:\s*([\s\S]+?)["”]\.?$/i,
   );

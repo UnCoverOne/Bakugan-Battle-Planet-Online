@@ -95,3 +95,5 @@
 .aiMenuActions{display:flex;flex-wrap:wrap;gap:6px}
 .aiMenuActions button{flex:1;min-height:36px}
 @media(max-width:360px){.header .iconButton{width:36px;flex-basis:36px}}
+.workspace[data-setup-open]:not([data-execution-open]){--test-panel-width:0px}
+.workspace[data-setup-open]:not([data-execution-open]) .board{visibility:visible}

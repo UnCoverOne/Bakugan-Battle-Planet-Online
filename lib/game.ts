@@ -472,6 +472,7 @@ export type MatchState = {
   drawRemainingByPlayer?: Record<string, number>;
   victorByDamage: boolean;
   pendingDamage: number;
+  cardsFlippedThisAttack?: number;
   pendingLoser: string;
   damageOrigin: string;
   damageFaction?: Faction;
@@ -2695,6 +2696,14 @@ const ruleConditionIsActive = (
   if (instruction.condition.kind === "reroll-opened") return Boolean(state.rerollOpenedByEffect[pending.id]);
   if (instruction.condition.kind === "coin-result") return state.coinFlipResults[pending.id] === instruction.condition.result;
   if (instruction.condition.kind === "printed") return conditionActive(state, player, instruction.condition.text, choices);
+  // A conditional Reroll must refer to the same recipient as the preceding modifier.
+  if (instruction.condition.kind === "fusion" && instruction.condition.subject === "target"
+    && instruction.actions.some(action => action.kind === "reroll")) {
+    const recipient = chooseBakugan(state, pending.controllerId, choices);
+    return Boolean(recipient?.fused
+      && activeBakugan(state, pending.controllerId)?.id === recipient.id
+      && canStartReroll(state, pending.controllerId));
+  }
   const conditionTarget = pending.kind === "trigger" && choices.sourceBakuganId
     ? state.players.flatMap((candidate) => candidate.bakugan)
       .find((bakugan) => bakugan.id === choices.sourceBakuganId)
@@ -2763,7 +2772,9 @@ const executeRuleAction = (
   const opponent = otherPlayer(state, controllerId);
   const text = instruction.sourceText;
   const lower = text.toLowerCase();
-  const preferEnemy = /^-|enemy|opposing|non-\[/.test(lower) && !/one of your/.test(lower);
+  // A faction-team predicate describes the condition, not the effect recipient.
+  const targetingText = lower.replace(/\bif all (?:enemy|opposing|your) bakugan are the same faction\s*,\s*/gi, "");
+  const preferEnemy = /^-|enemy|opposing|non-\[/.test(targetingText) && !/one of your/.test(targetingText);
   const rerollTargetId = state.rerollTargetByEffect[pending.id];
   const allBakugan = state.players.flatMap((candidate) => candidate.bakugan);
   const target = allBakugan.find((bakugan) => bakugan.id === rerollTargetId)
@@ -2903,14 +2914,14 @@ const executeRuleAction = (
           else if (action.operation === "free") state.nextCardEmpowerFree[controllerId] = true;
         } else if (action.operation === "reduce") state.nextCardCostReduction[controllerId] = (state.nextCardCostReduction[controllerId] ?? 0) + resolveNumber(action.amount);
         else if (action.operation === "increase") state.nextCardCostReduction[controllerId] = (state.nextCardCostReduction[controllerId] ?? 0) - resolveNumber(action.amount);
-      } else if (action.operation === "free" && action.duration === "turn") {
+      } else if ((action.operation === "free" || action.operation === "reduce") && action.duration === "turn") {
         const rules = ensureRulesState(state);
         rules.costModifiers.push({
-          id: `${pending.id}:${instructionIndex}:${actionIndex}:cost-free`,
+          id: `${pending.id}:${instructionIndex}:${actionIndex}:cost-turn`,
           sourceId: pending.sourceId ?? pending.card.id,
           controllerId,
-          kind: "free",
-          amount: 0,
+          kind: action.operation,
+          amount: action.operation === "free" ? 0 : resolveNumber(action.amount),
           duration: "turn",
           cardType: action.cardType,
           playerScope: action.playerScope ?? "controller",
@@ -2953,6 +2964,10 @@ const executeRuleAction = (
         throw new Error("The selected Sacrifice must be discarded before the Reroll begins.");
       }
       const rollerId = rerollTargetPlayerId(state, controllerId, action.target);
+      if (instruction.condition.kind === "fusion" && instruction.condition.subject === "target") {
+        const recipient = chooseBakugan(state, controllerId, choices);
+        if (!recipient?.fused || activeBakugan(state, rollerId)?.id !== recipient.id) return;
+      }
       pending.instructionIndex = instructionIndex + 1;
       if (isRuleObject(pending)) pending.cursor.instructionIndex = instructionIndex + 1;
       if (!beginRerollMutable(state, rollerId, {
@@ -3374,7 +3389,32 @@ case "swap-bakucore": {
         ? Object.fromEntries(state.players.map((owner) => [owner.id, destroyCount(owner)]))
         : undefined;
 
-      if (action.verb === "destroy" && action.object === "hero" && /destroy this/i.test(text)) {
+      if (action.verb === "destroy" && action.object === "card") {
+        const id = choices.targetCardId;
+        if (!id || choices.confirmed === false) return;
+        const sourceId = pending.sourceId ?? card.id;
+        for (const owner of state.players) {
+          if (owner.heroes.some(hero => hero.id === id)) {
+            destroyHero(state, controllerId, { ...choices, targetHeroId: id }, false, sourceId);
+            return;
+          }
+          if (owner.energyZone.some(energy => energy.id === id)) {
+            destroyEnergy(state, 1, [id]);
+            return;
+          }
+          if (owner.bakugan.some(member => member.evoStack.at(-1)?.id === id)) {
+            destroyEvo(state, controllerId, { ...choices, targetEvoId: id }, {}, sourceId);
+            return;
+          }
+          for (const member of owner.bakugan) {
+            const index = (member.bakuGear ?? []).findIndex(gear => gear.id === id);
+            if (index < 0) continue;
+            const [destroyed] = member.bakuGear!.splice(index, 1);
+            owner.discard.push(destroyed);
+            return;
+          }
+        }
+      } else if (action.verb === "destroy" && action.object === "hero" && /destroy this/i.test(text)) {
         for (const owner of state.players) {
           const destroyed = owner.heroes.filter((hero) => hero.id === pending.sourceId || hero.id === card.id);
           const destroyedIds = new Set(destroyed.map((hero) => hero.id));
@@ -3620,13 +3660,18 @@ case "swap-bakucore": {
         if (wins) enqueueEffectDraw(state, player, 1, card.displayName || card.name, pending.id);
         return;
       }
-      const opened = player.bakugan.find(candidate => candidate.id === choices.targetBakuganId);
-      recordResult({ amount: wins && opened ? action.bonus : 0 });
+      const targetChoiceId = action.targetChoiceId ?? "targetBakuganId";
+      const opened = player.bakugan.find(candidate => candidate.id === choices[targetChoiceId]);
+      recordResult({ amount: wins && opened ? action.bonus || action.damageBonus || 0 : 0 });
       if (wins && opened) {
-        executeRuleAction(state, pending, instruction, {
+        if (action.bonus) executeRuleAction(state, pending, instruction, {
           kind: "modify-stat", stat: "power", amount: action.bonus, duration: "turn",
-          scope: "target", targetChoiceId: "targetBakuganId",
+          scope: "target", targetChoiceId,
         }, instructionIndex, actionIndex);
+        if (action.damageBonus) executeRuleAction(state, pending, instruction, {
+          kind: "modify-stat", stat: "damage", amount: action.damageBonus, duration: "turn",
+          scope: "target", targetChoiceId,
+        }, instructionIndex, actionIndex + 1);
       }
       return;
     }
@@ -3797,7 +3842,7 @@ case "swap-bakucore": {
         resumeDeadline: state.deadline,
         resumeStepLabel: state.stepLabel,
         resumePhase: state.phase,
-        optional: /may/i.test(text),
+        optional: /\bmay\b/i.test(text),
         choices: childChoices,
       };
       try {
@@ -3828,6 +3873,7 @@ case "swap-bakucore": {
       };
       state.pendingLoser = opponent.id;
       state.pendingDamage = attackAmount;
+      state.cardsFlippedThisAttack = 0;
       state.damageOrigin = pending.sourceId ?? pending.card.id;
       state.damageFaction = action.faction;
       state.damageFactions = action.factions?.length ? [...action.factions] : undefined;
@@ -4699,7 +4745,7 @@ const beginDamage = (state: MatchState) => {
     ...(state.teamAttack ? openTeam.map((bakugan) => bakugan.id) : []),
   ])];
   const damage = prospectiveAttackDamage(state, winner, attacking);
-  state.pendingLoser = loser.id; state.pendingDamage = Math.max(0, damage); state.damageOrigin = attacking.id; state.damageFaction = attacking.faction; state.damageFactions = undefined;
+  state.pendingLoser = loser.id; state.pendingDamage = Math.max(0, damage); state.cardsFlippedThisAttack = 0; state.damageOrigin = attacking.id; state.damageFaction = attacking.faction; state.damageFactions = undefined;
   setPhase(state, "damage", `Damage Step • ${damage} incoming`, loser.id); entry(state, "game", `${winner.name} attacks for ${damage}${state.teamAttack ? " as a Team Attack" : ""}.`);
   emitGameEvent(state, { id: `${state.turn}:attack:${attacking.id}`, type: "attack", playerId: winner.id, targetBakuganId: attacking.id });
   if (damage > 0) emitGameEvent(state, { id: `${state.turn}:damage-taken:${loser.id}`, type: "damage-taken", playerId: loser.id });
@@ -4708,6 +4754,8 @@ const beginDamage = (state: MatchState) => {
 
 export const flipStopsDamage = (state: MatchState, card: GameCard) => {
   const text = card.effect;
+  const threshold = text.match(/\bif you have flipped (three|\d+) or more cards this attack\b/i);
+  if (threshold && (state.cardsFlippedThisAttack ?? 0) < (threshold[1].toLowerCase() === "three" ? 3 : Number(threshold[1]))) return false;
   const coreTypes = [...text.matchAll(/\[(MS|FF|FT|SD|HE)\]/gi)]
     .map((match) => coreCode[match[1].toUpperCase()])
     .filter((type): type is CoreType => Boolean(type));
@@ -4732,8 +4780,8 @@ export const flipStopsDamage = (state: MatchState, card: GameCard) => {
   // Legacy and hand-built snapshots may omit the attack source. Normal games
   // always carry it; preserve those snapshots rather than rejecting every Flip.
   if (!factions.length) return true;
-  const non = text.match(/\[Stop\] non-\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]/i);
-  if (non) return !factions.includes(non[1] as Faction);
+  const non = text.match(/\[Stop\]\s+non-\s*\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]/i);
+  if (non) return !factions.some(faction => faction.toLowerCase() === non[1].toLowerCase());
   const listed = [...text.matchAll(/\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]/gi)]
     .map((match) => match[1] as Faction);
   return /\[Stop\]/i.test(text) && listed.some((faction) => factions.includes(faction));

@@ -4,7 +4,9 @@ import { CARDS } from "../lib/data";
 import {
   CENTER_CELL,
   createMatch,
+  flipStopsDamage,
   nextTurn,
+  resolveStructuredEffect,
   totalPower,
   type Bakugan,
   type Core,
@@ -19,8 +21,9 @@ import { advanceOpponentAi as advanceBaseOpponentAi } from "../lib/opponentAiBas
 import { buildChoiceSchema } from "../lib/rules/choices";
 import { ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { cardCostBreakdown } from "../lib/rules/costs";
+import { createRuleObject } from "../lib/rules/objects";
 import { conditionFor } from "../lib/rules/catalogue-primitives";
-import { evaluateBakuganCharacteristics } from "../lib/rules/modifiers";
+import { evaluateBakuganCharacteristics, ruleConditionActive } from "../lib/rules/modifiers";
 import { extraTurnDrawsForPlayer, turnDrawCountForPlayer } from "../lib/rules/turn-draw";
 import { apiActionToCommand } from "../lib/engine/commands";
 import { dispatchRulesCommand } from "../lib/rules/runtime";
@@ -563,4 +566,454 @@ test("free Empower effects reduce the payable Empower cost to zero", () => {
     cardCostBreakdown(match, controller.id, empowerCard, { empower: "yes" }).empowerCost,
     0,
   );
+});
+
+test("Aquos Bubble replaces its base bonus without targeting the enemy team", () => {
+  const bubble = catalogueCard("av-5");
+  const spell = ruleDefinitionForCard(bubble).abilities.find((ability) => ability.kind === "spell");
+  assert.ok(spell);
+  assert.equal(spell.instructions.length, 1);
+  const instruction = spell.instructions[0];
+  assert.equal(instruction.condition.kind, "always");
+  assert.equal(instruction.effects.length, 1);
+  const effect = instruction.effects[0];
+  assert.ok(effect.kind === "conditional" && effect.replacement);
+  assert.deepEqual(effect.condition, { kind: "same-faction-team", owner: "opponent" });
+  for (const [branch, amount] of [[effect.whenTrue, 1500], [effect.whenFalse, 500]] as const) {
+    assert.equal(branch?.length, 1);
+    const modifier = branch?.[0];
+    assert.ok(modifier?.kind === "modify-stat");
+    assert.equal(modifier.stat, "power");
+    assert.equal(modifier.amount, amount);
+    assert.equal(modifier.scope, "target");
+  }
+
+  const scenarios: { factions: Faction[]; bonus: number }[] = [
+    { factions: ["Aquos", "Aquos", "Aquos"], bonus: 1500 },
+    { factions: ["Pyrus", "Pyrus", "Pyrus"], bonus: 1500 },
+    { factions: ["Aquos", "Aquos", "Pyrus"], bonus: 500 },
+    { factions: ["Aquos", "Pyrus", "Darkus"], bonus: 500 },
+  ];
+  for (const { factions, bonus } of scenarios) {
+    for (const reverse of [false, true]) {
+      const controller = player("bubble-controller", [
+        bakugan("bubble-active", "Aquos", { open: true }),
+        bakugan("bubble-reserve", "Darkus"),
+      ]);
+      const opponent = player("bubble-opponent", factions.map((faction, index) =>
+        bakugan(`bubble-enemy-${index}`, faction, { open: index === 0 }),
+      ));
+      const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+      const before = new Map(state.players.flatMap((owner) => owner.bakugan.map((member) =>
+        [member.id, evaluateBakuganCharacteristics(state, member, owner).power] as const,
+      )));
+      const resolved = resolveStructuredEffect(state, createRuleObject({
+        controllerId: controller.id,
+        cardOwnerId: controller.id,
+        card: bubble,
+        ability: spell,
+        kind: "card",
+      }));
+      assert.equal(resolved.batch.length, 0);
+      for (const owner of resolved.players) {
+        for (const member of owner.bakugan) {
+          assert.equal(
+            evaluateBakuganCharacteristics(resolved, member, owner).power,
+            before.get(member.id)! + (member.id === "bubble-active" ? bonus : 0),
+            `${factions.join(",")} / reverse=${reverse} / ${member.id}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("Fusion-target Actions preserve base effects and gate only their Fusion payoff", () => {
+  for (const [id, bonus, payoff] of [["sv-4", 500, "draw"], ["sv-25", 600, "reroll"]] as const) {
+    const spell = ruleDefinitionForCard(catalogueCard(id)).abilities.find((ability) => ability.kind === "spell");
+    assert.ok(spell);
+    assert.equal(spell.instructions.length, 2, id);
+    const [base, conditional] = spell.instructions;
+    assert.equal(base.condition.kind, "always");
+    const modifier = base.effects.find((effect) => effect.kind === "modify-stat");
+    assert.ok(modifier?.kind === "modify-stat");
+    assert.equal(modifier.amount, bonus);
+    assert.deepEqual(conditional.condition, { kind: "fusion", subject: "target" });
+    assert.ok(conditional.effects.some((effect) => effect.kind === payoff), id);
+  }
+  for (const [id, normal, fused] of [["sv-12", -2, -8], ["sv-31", 2, 5]] as const) {
+    const spell = ruleDefinitionForCard(catalogueCard(id)).abilities.find((ability) => ability.kind === "spell");
+    assert.ok(spell);
+    assert.equal(spell.instructions.length, 1, id);
+    const effect = spell.instructions[0].effects[0];
+    assert.ok(effect.kind === "conditional" && effect.replacement);
+    assert.deepEqual(effect.condition, { kind: "fusion", subject: "target" });
+    for (const [branch, amount] of [[effect.whenTrue, fused], [effect.whenFalse, normal]] as const) {
+      assert.equal(branch?.length, 1);
+      const modifier = branch?.[0];
+      assert.ok(modifier?.kind === "modify-stat");
+      assert.equal(modifier.stat, "damage");
+      assert.equal(modifier.amount, amount);
+    }
+  }
+});
+
+test("Bakufusion Power draws only for its fused recipient", () => {
+  for (const fused of [false, true]) {
+    for (const reverse of [false, true]) {
+      const card = catalogueCard("sv-4");
+      const controller = player("fusion-controller", [
+        bakugan("fusion-active", "Aquos", { open: true, fused }),
+        bakugan("fusion-reserve", "Darkus", { fused: true }),
+      ]);
+      const opponent = player("fusion-opponent", [
+        bakugan("fusion-enemy", "Pyrus", { open: true, fused: true }),
+      ]);
+      controller.deckCards = [catalogueCard("sv-6")];
+      controller.deck = 1;
+      const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+      const before = totalPower(state, controller.id);
+      const enemyBefore = totalPower(state, opponent.id);
+      const spell = ruleDefinitionForCard(card).abilities.find((ability) => ability.kind === "spell");
+      assert.ok(spell);
+      const resolved = resolveStructuredEffect(state, createRuleObject({
+        controllerId: controller.id,
+        cardOwnerId: controller.id,
+        card,
+        ability: spell,
+        kind: "card",
+      }));
+      assert.equal(totalPower(resolved, controller.id), before + 500);
+      assert.equal(totalPower(resolved, opponent.id), enemyBefore);
+      assert.equal(resolved.players.find((owner) => owner.id === controller.id)!.hand.length, fused ? 1 : 0);
+    }
+  }
+});
+
+test("Haos Hyper Garganoid Ultra requires three controlled Heroes for both fixed bonuses", () => {
+  const evo = catalogueCard("bb-251");
+  const expected = {
+    kind: "expression",
+    expression: {
+      kind: "compare-number",
+      left: { kind: "count", source: "hero", owner: "controller" },
+      operator: ">=",
+      right: 3,
+    },
+  };
+  for (const wording of ["Heroes", "Hero cards", "Hero\n cards"]) {
+    assert.deepEqual(conditionFor(`If you have three or more ${wording} in play, +500 [B].`), expected);
+  }
+  const instructions = ruleDefinitionForCard(evo).abilities.flatMap(ability => ability.instructions);
+  const bonus = instructions.find(instruction => instruction.effects.some(effect => effect.kind === "modify-stat"));
+  assert.ok(bonus);
+  assert.deepEqual(bonus.condition, expected);
+  assert.deepEqual(bonus.effects.filter(effect => effect.kind === "modify-stat").map(effect => [effect.stat, effect.amount]), [["power", 500], ["damage", 5]]);
+
+  const character = CARDS.find(card => card.type === "Character" && card.faction === "Haos" && [card.name, card.displayName].includes(evo.evolvesFrom ?? ""));
+  assert.ok(character, "Missing Haos Garganoid Ultra Character");
+  // Use inert Hero fixtures to isolate the Evo from unrelated Hero abilities.
+  const inertHeroes = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => ({
+    ...catalogueCard("bb-10", `${prefix}-${index}`), type: "Hero" as const, effect: "",
+  }));
+  for (const reverse of [false, true]) {
+    const target = bakugan("garganoid", "Haos", {
+      character: { ...character, id: "garganoid-character" },
+      evoStack: [evo], open: true,
+    });
+    const controller = player("garganoid-controller", [target, bakugan("garganoid-ally", "Aquos")]);
+    const opponent = player("garganoid-opponent", [bakugan("garganoid-enemy", "Pyrus", { open: true })]);
+    const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+    const owner = state.players.find(candidate => candidate.id === controller.id)!;
+    const enemy = state.players.find(candidate => candidate.id === opponent.id)!;
+    const evolved = owner.bakugan[0];
+    const ally = owner.bakugan[1];
+    const beforeAlly = evaluateBakuganCharacteristics(state, ally, owner);
+    enemy.heroes = inertHeroes("enemy-hero", 3);
+    owner.hand = inertHeroes("hand-hero", 3);
+    owner.discard = inertHeroes("discard-hero", 3);
+    for (const count of [0, 1, 2, 3, 4, 2, 3, 0]) {
+      owner.heroes = inertHeroes("friendly-hero", count);
+      const stats = evaluateBakuganCharacteristics(state, evolved, owner);
+      assert.equal(stats.power, evo.bPower! + (count >= 3 ? 500 : 0), `power: ${count} Heroes`);
+      assert.equal(stats.damage, evo.damage! + (count >= 3 ? 5 : 0), `damage: ${count} Heroes`);
+      const allyStats = evaluateBakuganCharacteristics(state, ally, owner);
+      assert.equal(allyStats.power, beforeAlly.power);
+      assert.equal(allyStats.damage, beforeAlly.damage);
+    }
+  }
+});
+
+test("Fusion-team Evo bonuses and cost reductions require an actually fused friendly Bakugan", () => {
+  const expected = {
+    kind: "expression",
+    expression: {
+      kind: "compare-number",
+      left: { kind: "count", source: "fusion-bakugan", owner: "controller" },
+      operator: ">=",
+      right: 1,
+    },
+  };
+  const pegatrix = catalogueCard("sv-143");
+  const reduction = ruleDefinitionForCard(pegatrix).play.costModifiers.find(modifier => modifier.kind === "cost-reduce");
+  assert.ok(reduction);
+  assert.deepEqual(reduction.condition, expected);
+  for (const id of ["sv-132", "sv-134", "sv-137", "sv-141"]) {
+    const evo = catalogueCard(id);
+    const instruction = ruleDefinitionForCard(evo).abilities.flatMap(ability => ability.instructions)
+      .find(candidate => candidate.effects.some(effect => effect.kind === "modify-stat" || effect.kind === "grant-keyword"));
+    assert.ok(instruction, id);
+    assert.deepEqual(instruction.condition, expected, id);
+    for (const reverse of [false, true]) {
+      const target = bakugan("fusion-evo", evo.faction, { evoStack: [evo], open: true });
+      const teammate = bakugan("fusion-teammate", "Aquos", { fused: false });
+      const reserve = bakugan("fusion-reserve", "Darkus", { fused: false });
+      const controller = player("fusion-team-controller", [target, teammate, reserve]);
+      const opponent = player("fusion-team-opponent", [bakugan("fusion-team-enemy", "Pyrus", { fused: true, open: true })]);
+      const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+      const owner = state.players.find(candidate => candidate.id === controller.id)!;
+      const [evolved, ally, other] = owner.bakugan;
+      // A Fusion-capable teammate is not enough until its fused flag is set.
+      ally.fusionCharacter = { ...ally.character };
+      for (const [first, second, open] of [
+        [false, false, false], [true, false, false], [true, false, true],
+        [true, true, true], [false, true, false], [false, false, false],
+      ]) {
+        ally.fused = first;
+        other.fused = second;
+        ally.open = open;
+        const active = first || second;
+        const stats = evaluateBakuganCharacteristics(state, evolved, owner);
+        assert.equal(stats.power, evo.bPower! + (active && id === "sv-137" ? 600 : 0), id);
+        assert.equal(stats.damage, evo.damage! + (active && id === "sv-134" ? 10 : 0), id);
+        assert.equal(stats.frostStrike, active && id === "sv-132" ? 3 : 0, id);
+        assert.equal(stats.shadowStrike, active && id === "sv-141", id);
+        assert.equal(cardCostBreakdown(state, owner.id, pegatrix).total, active ? 2 : 5, id);
+      }
+    }
+  }
+});
+
+test("Shun Flowstate separates the conditional team bonus from its once-per-turn draw", () => {
+  const shun = catalogueCard("ps1-17");
+  const definition = ruleDefinitionForCard(shun);
+  const condition = conditionFor("If you play three or more cards in the same turn");
+  assert.deepEqual(condition, {
+    kind: "expression", expression: {
+      kind: "compare-number", left: { kind: "count", source: "cards-played", owner: "controller" },
+      operator: ">=", right: 3,
+    },
+  });
+  const ongoing = definition.abilities.find(ability => ability.kind === "static");
+  const triggered = definition.abilities.find(ability => ability.kind === "triggered");
+  assert.ok(ongoing);
+  assert.ok(triggered);
+  assert.deepEqual(ongoing.instructions[0].condition, condition);
+  assert.ok(ongoing.instructions[0].effects.some(effect => effect.kind === "modify-stat" && effect.amount === 600 && effect.duration === "while-source-active"));
+  assert.ok(!ongoing.instructions.some(instruction => instruction.effects.some(effect => effect.kind === "draw")));
+  assert.equal(triggered.trigger?.event, "CARD_PLAYED");
+  assert.equal(triggered.trigger?.relationship, "controller");
+  assert.deepEqual(triggered.trigger?.interveningCondition, condition);
+  assert.equal(triggered.trigger?.limit?.kind, "once-per-turn");
+  assert.ok(triggered.instructions.some(instruction => instruction.effects.some(effect => effect.kind === "draw")));
+  assert.ok(!triggered.instructions.some(instruction => instruction.effects.some(effect => effect.kind === "modify-stat")));
+  const controller = player("flowstate-controller", [bakugan("flowstate-a", "Aquos", { open: true }), bakugan("flowstate-b", "Haos")]);
+  const opponent = player("flowstate-opponent", [bakugan("flowstate-enemy", "Pyrus", { open: true })]);
+  const state = matchWith(controller, opponent, "power");
+  const owner = state.players.find(candidate => candidate.id === controller.id)!;
+  const enemy = state.players.find(candidate => candidate.id === opponent.id)!;
+  const baseline = owner.bakugan.map(member => evaluateBakuganCharacteristics(state, member, owner).power);
+  const enemyBaseline = evaluateBakuganCharacteristics(state, enemy.bakugan[0], enemy).power;
+  owner.heroes = [shun];
+  enemy.cardsPlayedThisTurn = 3;
+  for (const count of [0, 1, 2, 3, 4, 6, 0, 3]) {
+    owner.cardsPlayedThisTurn = count;
+    owner.bakugan.forEach((member, index) => assert.equal(evaluateBakuganCharacteristics(state, member, owner).power, baseline[index] + (count >= 3 ? 600 : 0)));
+    assert.equal(evaluateBakuganCharacteristics(state, enemy.bakugan[0], enemy).power, enemyBaseline);
+  }
+  owner.heroes = [];
+  owner.bakugan.forEach((member, index) => assert.equal(evaluateBakuganCharacteristics(state, member, owner).power, baseline[index]));
+});
+
+test("Ventus Hydorous compiles its reveal comparison as a self-opening trigger only", () => {
+  const card = catalogueCard("ff-237");
+  const abilities = ruleDefinitionForCard(card).abilities;
+  const trigger = abilities.find(ability => ability.kind === "triggered");
+  assert.ok(trigger);
+  assert.equal(trigger.trigger?.event, "BAKUGAN_OPENED");
+  assert.equal(trigger.trigger?.source, "self");
+  assert.deepEqual(trigger.instructions.flatMap(instruction => instruction.effects).filter(effect => effect.kind === "compare-revealed-deck-costs"), [
+    { kind: "compare-revealed-deck-costs", bonus: 300, damageBonus: 3, targetChoiceId: "sourceBakuganId" },
+  ]);
+  assert.ok(!abilities.filter(ability => ability.kind !== "triggered").some(ability => ability.instructions.some(instruction => instruction.effects.some(effect => effect.kind === "modify-stat"))));
+  for (const reverse of [false, true]) {
+    const hydorous = bakugan("hydorous-comparison", "Ventus", { character: card, open: true });
+    const controller = player("hydorous-controller", [hydorous, bakugan("hydorous-ally", "Aquos")]);
+    const opponent = player("hydorous-opponent", [bakugan("hydorous-enemy", "Pyrus", { open: true })]);
+    const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+    const owner = state.players.find(candidate => candidate.id === controller.id)!;
+    const source = owner.bakugan[0];
+    const baseline = evaluateBakuganCharacteristics(state, source, owner);
+    assert.equal(baseline.power, 400);
+    assert.equal(baseline.damage, 1);
+    for (const [ownCost, enemyCost] of [[5, 3], [3, 5], [4, 4], [0, 0]]) {
+      const fresh = structuredClone(state);
+      const friendly = fresh.players.find(candidate => candidate.id === controller.id)!;
+      const enemy = fresh.players.find(candidate => candidate.id === opponent.id)!;
+      friendly.deckCards = [{ ...catalogueCard("sv-4", "hydorous-own-reveal"), cost: ownCost }];
+      enemy.deckCards = [{ ...catalogueCard("sv-4", "hydorous-enemy-reveal"), cost: enemyCost }];
+      friendly.deck = enemy.deck = 1;
+      const resolved = resolveStructuredEffect(fresh, createRuleObject({
+        controllerId: friendly.id, cardOwnerId: friendly.id, card, ability: trigger, kind: "trigger",
+        choices: { sourceBakuganId: source.id, targetBakuganId: friendly.bakugan[1].id },
+      }));
+      const resultOwner = resolved.players.find(candidate => candidate.id === friendly.id)!;
+      const stats = evaluateBakuganCharacteristics(resolved, resultOwner.bakugan[0], resultOwner);
+      assert.equal(stats.power, 400 + (ownCost > enemyCost ? 300 : 0));
+      assert.equal(stats.damage, 1 + (ownCost > enemyCost ? 3 : 0));
+      assert.deepEqual(resultOwner.deckCards, friendly.deckCards);
+      assert.deepEqual(resolved.players.find(candidate => candidate.id === enemy.id)!.deckCards, enemy.deckCards);
+    }
+  }
+});
+
+test("Brutal Barrage checks either player's empty hand once on its own play trigger", () => {
+  const gear = catalogueCard("ff-102");
+  const condition = conditionFor("If a player has no cards in hand");
+  assert.equal(condition.kind, "expression");
+  if (condition.kind === "expression") assert.equal(typeof condition.expression === "object" && condition.expression.kind, "or");
+  const abilities = ruleDefinitionForCard(gear).abilities;
+  const trigger = abilities.find(ability => ability.kind === "triggered");
+  assert.ok(trigger);
+  assert.equal(trigger.trigger?.event, "CARD_PLAYED");
+  assert.equal(trigger.trigger?.source, "self");
+  assert.deepEqual(trigger.trigger?.interveningCondition, condition);
+  const modifiers = trigger.instructions.flatMap(instruction => instruction.effects.filter(effect => effect.kind === "modify-stat"));
+  assert.deepEqual(modifiers.map(effect => [effect.stat, effect.amount]), [["power", 500], ["damage", 5]]);
+  assert.ok(trigger.instructions.some(instruction => JSON.stringify(instruction.condition) === JSON.stringify(condition)));
+  for (const reverse of [false, true]) {
+    const controller = player("barrage-controller", [bakugan("barrage-target", "Darkus", { open: true })]);
+    const opponent = player("barrage-opponent", [bakugan("barrage-enemy", "Pyrus", { open: true })]);
+    const state = reverse ? matchWith(opponent, controller, "power") : matchWith(controller, opponent, "power");
+    const owner = state.players.find(candidate => candidate.id === controller.id)!;
+    const enemy = state.players.find(candidate => candidate.id === opponent.id)!;
+    for (const [ownCount, enemyCount] of [[1, 1], [0, 1], [1, 0], [0, 0]]) {
+      owner.hand = Array.from({ length: ownCount }, () => catalogueCard("sv-4"));
+      enemy.hand = Array.from({ length: enemyCount }, () => catalogueCard("sv-4"));
+      assert.equal(ruleConditionActive(state, owner, condition, owner.bakugan[0], {}, gear), ownCount === 0 || enemyCount === 0);
+    }
+  }
+});
+
+test("Attack-threshold non-faction Flips require three revealed damage cards", () => {
+  for (const [id, excluded] of [["ff-68", "Aquos"], ["ff-70", "Darkus"], ["ff-72", "Haos"], ["ff-74", "Pyrus"], ["ff-76", "Ventus"]] as const) {
+    const card = catalogueCard(id);
+    const condition = conditionFor(card.effect);
+    assert.deepEqual(condition, { kind: "cards-flipped-this-attack", minimum: 3 });
+    const defender = player("threshold-defender", [bakugan("threshold-defender-b", "Aquos")]);
+    const attacker = player("threshold-attacker", [bakugan("threshold-attacker-b", "Aurelus", { open: true })]);
+    const state = matchWith(defender, attacker, "damage");
+    state.pendingLoser = defender.id;
+    state.damageOrigin = "";
+    state.damageFaction = "Aurelus";
+    for (const count of [0, 1, 2, 3, 4, 0]) {
+      state.cardsFlippedThisAttack = count;
+      assert.equal(flipStopsDamage(state, card), count >= 3, id);
+      assert.equal(ruleConditionActive(state, state.players.find(p => p.id === defender.id)!, condition), count >= 3, id);
+    }
+    state.cardsFlippedThisAttack = 3;
+    state.damageFaction = excluded;
+    assert.equal(flipStopsDamage(state, card), false, id);
+  }
+});
+
+test("Silent Spears AR has optional unrestricted destruction, unlike its RA printing", () => {
+  const ar = ruleDefinitionForCard(catalogueCard("av-92-silent-spears-ar"));
+  const ra = ruleDefinitionForCard(catalogueCard("av-92-silent-spears"));
+  const trigger = ar.abilities.find(ability => ability.kind === "triggered");
+  assert.ok(trigger);
+  assert.equal(trigger.trigger?.event, "CARD_PLAYED");
+  assert.equal(trigger.trigger?.source, "self");
+  assert.ok(trigger.instructions.some(instruction => instruction.effects.some(effect =>
+    effect.kind === "move" && effect.verb === "destroy" && effect.object === "card" && effect.amount === 1)));
+  assert.ok(!ra.abilities.some(ability => ability.instructions.some(instruction => instruction.effects.some(effect =>
+    effect.kind === "move" && effect.verb === "destroy"))));
+});
+
+test("Maximus Hydorous grants optional unrestricted free Gear play while Hyper Pharol remains source-only", () => {
+  for (const [id, event, sourceOnly] of [
+    ["av-126", "CARD_PLAYED", false],
+    ["av-139", "BAKUGAN_OPENED", true],
+  ] as const) {
+    const definition = ruleDefinitionForCard(catalogueCard(id));
+    const trigger = definition.abilities.find(ability => ability.kind === "triggered" && ability.trigger?.event === event);
+    assert.ok(trigger, id);
+    const plays = trigger.instructions.flatMap(instruction => instruction.effects).filter(effect => effect.kind === "play");
+    assert.equal(plays.length, 1, id);
+    assert.equal(plays[0].source, "hand");
+    assert.equal(plays[0].free, true);
+    assert.equal(plays[0].cardType, "Baku-Gear");
+    assert.equal(Boolean(plays[0].onSourceBakugan), sourceOnly);
+    assert.ok(trigger.instructions.some(instruction => /\bmay\b/i.test(instruction.sourceText)));
+  }
+});
+
+test("Hyper Pegatrix recovers one optional Baku-Gear from its own discard pile", () => {
+  const definition = ruleDefinitionForCard(catalogueCard("ff-128"));
+  const trigger = definition.abilities.find(ability => ability.kind === "triggered" && ability.trigger?.event === "CARD_PLAYED");
+  assert.ok(trigger);
+  const instructions = trigger.instructions;
+  assert.ok(instructions.some(instruction => instruction.effects.some(effect =>
+    effect.kind === "move" && effect.verb === "return" && effect.object === "baku-gear"
+    && effect.sourceZone === "discard" && effect.amount === 1)));
+  const choices = instructions.flatMap(instruction => instruction.choices);
+  const recovery = choices.find(choice => choice.id === "discardCardIds");
+  assert.ok(recovery);
+  assert.equal(recovery.selector, "discard-card");
+  assert.equal(recovery.cardType, "Baku-Gear");
+  assert.equal(recovery.owner, "controller");
+  assert.equal(recovery.optional, true);
+  assert.equal(recovery.minimum, 0);
+  assert.equal(recovery.maximum, 1);
+  assert.ok(!choices.some(choice => choice.selector === "card-in-play" || choice.id === "confirmed"));
+});
+
+test("Haos Pharol compiles a self-opening, controller-only turn Gear discount", () => {
+  const definition = ruleDefinitionForCard(catalogueCard("ff-231"));
+  const trigger = definition.abilities.find(ability => ability.kind === "triggered" && ability.trigger?.event === "BAKUGAN_OPENED");
+  assert.ok(trigger);
+  assert.equal(trigger.trigger?.source, "self");
+  const costs = trigger.instructions.flatMap(instruction => instruction.effects).filter(effect => effect.kind === "cost");
+  assert.equal(costs.length, 1);
+  assert.equal(costs[0].operation, "reduce");
+  assert.equal(costs[0].amount, 1);
+  assert.equal(costs[0].duration, "turn");
+  assert.equal(costs[0].cardType, "Baku-Gear");
+  assert.equal(costs[0].playerScope, "controller");
+});
+
+test("Energy Funnel keeps its power bonus separate from the target-Fusion Reroll", () => {
+  const definition = ruleDefinitionForCard(catalogueCard("sv-25"));
+  const instructions = definition.abilities.flatMap(ability => ability.instructions);
+  const bonus = instructions.find(instruction => instruction.effects.some(effect => effect.kind === "modify-stat" && effect.stat === "power" && effect.amount === 600));
+  const reroll = instructions.find(instruction => instruction.effects.some(effect => effect.kind === "reroll"));
+  assert.ok(bonus);
+  assert.ok(reroll);
+  assert.notEqual(bonus.id, reroll.id);
+  assert.equal(bonus.condition.kind, "always");
+  assert.deepEqual(reroll.condition, { kind: "fusion", subject: "target" });
+  assert.ok(reroll.effects.some(effect => effect.kind === "reroll" && !effect.mandatory));
+});
+
+test("Heaven and Earth Strike defers the additional Core until a successful Reroll", () => {
+  const definition = ruleDefinitionForCard(catalogueCard("av-53"));
+  const instructions = definition.abilities.flatMap(ability => ability.instructions);
+  const reroll = instructions.findIndex(instruction => instruction.effects.some(effect => effect.kind === "reroll"));
+  const attachment = instructions.findIndex(instruction => instruction.effects.some(effect => effect.kind === "move" && effect.verb === "attach" && effect.object === "bakucore"));
+  assert.ok(reroll >= 0);
+  assert.ok(attachment > reroll);
+  assert.equal(instructions[attachment].condition.kind, "reroll-opened");
+  assert.ok(!instructions[reroll].choices.some(choice => choice.id === "coreCell"));
+  assert.ok(instructions[attachment].choices.some(choice => choice.id === "coreCell" && choice.timing === "resolve"));
+  assert.ok(!definition.play.choices.some(choice => choice.id === "coreCell" && choice.timing === "announce"));
 });

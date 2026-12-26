@@ -1,3 +1,4 @@
+import { cardSearchText, normalizeCardSearchText } from "../lib/catalogue-index";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -852,4 +853,22 @@ test("Card and BakuCore gallery hover effects follow the physical artwork silhou
     assert.ok(gallery.includes(gradient));
     assert.match(gallery, /transition: opacity var\(--bb-image-transition\)/);
   }
+});
+
+test("Card text search ignores symbol delimiters in both queries and printed effects", () => {
+  const candidate = card({
+    catalogId: "sv-4", displayName: "Bakufusion Power",
+    effect: "+500 [B]\nIf you play this on a <Fusion> Bakugan, [Draw] 1.",
+  });
+  const unrelated = card({ catalogId: "sv-6", displayName: "Flipstrike", effect: "+700 [B]" });
+  for (const q of ["on a Fusion Bakugan", "on a <Fusion> Bakugan", "ON A [FUSION] BAKUGAN", "+500 B If you", "Bakugan, Draw 1", "Bakugan, [Draw] 1"]) {
+    assert.deepEqual(filterAndSortCompendiumCards([candidate, unrelated], {
+      ...DEFAULT_COMPENDIUM_STATE, q,
+    }).map(item => item.catalogId), ["sv-4"], q);
+    assert.ok(cardSearchText(candidate.displayName, candidate).includes(normalizeCardSearchText(q)), q);
+  }
+  assert.equal(normalizeCardSearchText("Pay 2 [Energy] for +3 [Damage] and [FrostStrike]"), "pay 2 energy for +3 damage and froststrike");
+  assert.equal(normalizeCardSearchText("non-[Aquos] Bakugan with [FT]"), "non-aquos bakugan with ft");
+  assert.equal(candidate.effect, "+500 [B]\nIf you play this on a <Fusion> Bakugan, [Draw] 1.");
+  assert.equal(filterAndSortCompendiumCards([candidate], { ...DEFAULT_COMPENDIUM_STATE, q: "on a Pyrus Bakugan" }).length, 0);
 });

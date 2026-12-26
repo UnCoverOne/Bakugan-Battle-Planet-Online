@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import lockJson from "../content/card-content.lock.json";
@@ -11,6 +11,18 @@ import { RULES_SOURCES, validateDefinitionProvenance } from "../lib/rules/proven
 const legacyLock = lockJson as {
   cards: Array<{ cardId: string; textFingerprint: string; implementationFingerprint: string; provenanceSources: string[]; goldenTestId: string }>;
 };
+
+test("compact Battle Brawlers catalogue exactly matches its canonical source", () => {
+  const original = JSON.parse(readFileSync(join(process.cwd(), "lib", "catalog.generated.json"), "utf8")) as Array<Record<string, unknown>>;
+  const compact = JSON.parse(readFileSync(join(process.cwd(), "lib", "catalog.compact.generated.json"), "utf8")) as {keys: string[]; rows: unknown[][]};
+  assert.deepEqual(compact.keys, Object.keys(original[0]));
+  assert.equal(compact.rows.length, original.length);
+  const restored = compact.rows.map((row) => {
+    assert.equal(row.length, compact.keys.length);
+    return Object.fromEntries(compact.keys.map((key, index) => [key, row[index]]));
+  });
+  assert.deepEqual(restored, original);
+});
 
 const newlyProvidedCardArt = [
   "bb-26", "bb-32", "bb-207", "bb-215", "bb-228", "bb-302", "bb-346", "bb-366", "bb-368", "bb-374",

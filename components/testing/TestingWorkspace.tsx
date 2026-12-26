@@ -2,7 +2,10 @@
 import {lazy,Suspense,useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import {fetchPublishedCatalogue} from "../../lib/card-publication-client";
 import {TestActionPanel} from "./TestActionPanel";
-import {TestContextMenu} from "./TestContextMenu";
+import {TestContextMenu,resolveTestContext,type TestContextTarget,type TestEditorTarget} from "./TestContextMenu";
+import {TestMatrixEditor} from "./TestMatrixEditor";
+import {TestEditorLauncher} from "./TestEditorLauncher";
+import {scenarioMatrixPreview,editScenarioMatrix} from "./scenarioMatrixEditing";
 import {DraftPresetPanel} from "./DraftPresetPanel";
 import {testDraftRuntime} from "../../lib/testing/draft-input";
 import {readTestingHandoff,retireTestingHandoff} from "../../lib/testing/testing-handoff";
@@ -68,8 +71,10 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   const applied=useRef<TestOpening|null>(null),runtime=useRef<TestRuntimeHandle|null>(null),currentView=useRef<TestRuntimeView|null>(null),inFlight=useRef(false);
   const [view,setView]=useState<TestRuntimeView|null>(null),[operating,setOperating]=useState(false),[workerLost,setWorkerLost]=useState(false),[executionError,setExecutionError]=useState("");
   const [panel,setPanel]=useState<"actions"|"timeline"|"diagnostics"|"editor"|null>(null),[selectedCard,setSelectedCard]=useState(""),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[blocking,setBlocking]=useState(false),[epoch,setEpoch]=useState(0);
- const [context,setContext]=useState<{x:number;y:number;target:Element|null}|null>(null);
- const [editorContext,setEditorContext]=useState<{seat:"A"|"B";zone?:"hand"|"deck"|"discard"|"energy"|"heroes"|"evo"|"gear";cardId?:string;bakuganSlot?:number;coreId?:string;picker?:"add"|"replace"|"character"}|null>(null);
+ const [context,setContext]=useState<{x:number;y:number;target:TestContextTarget}|null>(null);
+ const [matrixEditing,setMatrixEditing]=useState(false),[matrixRegion,setMatrixRegion]=useState<HTMLElement|null>(null);
+ const interventionPending=useRef(false);
+ const [editorContext,setEditorContext]=useState<TestEditorTarget|null>(null);
   const [aiSeats,setAiSeats]=useState<TestSeat[]>([]),[aiPaused,setAiPaused]=useState(true),[aiMessage,setAiMessage]=useState(""),[aiWaitRevision,setAiWaitRevision]=useState<number>();
   const aiGeneration=useRef(0);
   const pauseAi=useCallback(()=>{aiGeneration.current++;setAiPaused(true);},[]);
@@ -147,7 +152,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       displayRules.current?.();
       displayRules.current=verified?registerDisplayedTestRules(handle.opening.recipe.sessionId,verified.definitions):undefined;
       const result=handle.opening,next=handle.view;
-      applied.current=result;currentView.current=next;setOpening(result);setView(next);setWorkerLost(false);setBusy(false);setBlocking(false);setEpoch(e=>e+1);
+      applied.current=result;currentView.current=next;setOpening(result);setView(next);setWorkerLost(false);setBusy(false);setBlocking(false);setMatrixEditing(false);setContext(null);setEditorContext(null);setEpoch(e=>e+1);
       setRejections([]);setStoppedAt(undefined);
       storedAssertions.current=launch.assertions??[];setAssertions(storedAssertions.current);
       recording.clear();
@@ -163,27 +168,27 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   const operate=useCallback(async(request:TestIntent|{type:"ai";seats:TestSeat[]},playback=false)=>{
     const handle=runtime.current,previous=currentView.current,root=applied.current;
     const ai=request.type==="ai",generation=aiGeneration.current;
-    if(inFlight.current||!handle||!previous||!root)return;
-    if(handle.isClosed()){setWorkerLost(true);setPlaying(false);pauseAi();return;}
+    if(inFlight.current||!handle||!previous||!root||(ai&&interventionPending.current))return false;
+    if(handle.isClosed()){setWorkerLost(true);setPlaying(false);pauseAi();return false;}
     inFlight.current=true;setOperating(true);setExecutionError("");
     try{
       let intent:TestIntent;
       if(request.type==="ai"){
         setAiMessage("Thinking…");
         const answer=await handle.analyze({kind:"ai-next",seats:request.seats},previous.revision);
-        if(runtime.current!==handle||generation!==aiGeneration.current)return;
+        if(runtime.current!==handle||generation!==aiGeneration.current)return false;
         if(answer.kind!=="ai-next")throw Error("Invalid AI decision response.");
         const decision=answer.decision;
         if(!decision){
           if(request.seats.length===2)throw Error("Neither bot has a legal planned action. Inspect diagnostics or continue manually.");
-          setAiWaitRevision(previous.revision);setAiMessage("Waiting for a manual action or supported transition.");return;
+          setAiWaitRevision(previous.revision);setAiMessage("Waiting for a manual action or supported transition.");return false;
         }
         if(!decision.command)throw Error("Cubbo Bot has no command for the active decision. Inspect diagnostics or continue manually.");
         if(decision.actor!=="system"&&!request.seats.includes(decision.actor))throw Error("AI attempted to control a manual player.");
         intent={type:"command",actor:decision.actor,command:decision.command};
       }else intent=request;
       const next=await handle.operate(intent,previous.revision);
-      if(runtime.current!==handle)return;
+      if(runtime.current!==handle)return false;
       if(intent.type==="intervene"||(intent.type==="seek"&&next.history.cursor!==previous.history.cursor&&next.history.nodes[next.history.cursor-1]?.parent!==previous.history.cursor)){setBlocking(false);setEpoch(e=>e+1);}
       currentView.current=next;setView(next);persist(root,next);
       if(intent.type==="command"||intent.type==="seek"||intent.type==="intervene"){
@@ -195,17 +200,19 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       if(ai&&intent.type==="command")setAiMessage((intent.actor==="system"?"System":intent.actor==="test-a"?"Player 1":"Player 2")+" · "+intent.command.type.toLowerCase().replaceAll("_"," "));
       if(next.frame.fault){setPlaying(false);pauseAi();}
       else if(isCompletedSeriesResult(next.frame.match)||next.history.nodes.length>=TEST_HISTORY_LIMIT)pauseAi();
+      return true;
     }catch(cause){
       if(runtime.current===handle){
         if(cause instanceof TestCommandRejected)setRejections(attempts=>[...attempts,cause.diagnostic].slice(-REJECTION_LIMIT));
-        setExecutionError(cause instanceof Error?cause.message:"Test operation failed.");setPlaying(false);pauseAi();if(ai)setAiMessage("AI stopped — inspect the error or continue manually.");setWorkerLost(handle.isClosed());
+        setExecutionError(cause instanceof Error?cause.message:"Test operation failed.");setPlaying(false);if(request.type!=="intervene"||handle.isClosed())pauseAi();if(ai)setAiMessage("AI stopped — inspect the error or continue manually.");setWorkerLost(handle.isClosed());
       }
+      return false;
     }finally{inFlight.current=false;if(runtime.current===handle)setOperating(false);}
   },[persist,pauseAi]);
   const analyze=useCallback<AnalyzeTest>(async query=>{
     const handle=runtime.current,previous=currentView.current;
     if(inFlight.current||!handle||!previous||handle.isClosed())throw Error("The test worker is busy or unavailable.");
-    inFlight.current=true;setOperating(true);setPlaying(false);pauseAi();
+    inFlight.current=true;setOperating(true);
     try{
       const answer=await handle.analyze(query,previous.revision);
       if(runtime.current!==handle)throw Error("The test session changed.");
@@ -214,7 +221,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       inFlight.current=false;
       if(runtime.current===handle){setOperating(false);setWorkerLost(handle.isClosed());}
     }
-  },[pauseAi]);
+  },[]);
   const simulate=useCallback<SimulateTest>((options,signal,report)=>{
     const source=applied.current;
     if(!source)throw Error("Open a test session before simulating.");
@@ -254,16 +261,16 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     return()=>window.clearTimeout(timer);
   },[playing,view,busy,operating,blocking,workerLost,setup,presentation.paused,rate,operate]);
   const restart=async()=>{
-    pauseAi();
     if(!await confirmAction({title:"Start a new test?",consequence:"Replace the local test session and any unapplied setup. Live matches and Training are not affected.",confirmLabel:"New test"}))return;
+    pauseAi();
     try{
       // Do not delete the previous recovery record until the replacement opens successfully.
       setViewer("test-a");savedRef.current=null;setSaveNotice("");setSetup(false);setPanel(null);setPlaying(false);openNew.current=true;setLaunch({recipe:freshRecipe(),attempt:(launch?.attempt??0)+1});setError("");setBusy(true);
     }catch(cause){setError(cause instanceof Error?cause.message:"New test could not be created.");}
   };
   const discard=async()=>{
-    pauseAi();
     if(!await confirmAction({title:"Discard local test?",consequence:"Remove this account’s test recovery from this browser tab.",confirmLabel:"Discard"}))return;
+    pauseAi();
     try{
       if(pendingHandoff.current!==null)retireTestingHandoff(window.sessionStorage,accountId,pendingHandoff.current);
       if(!removeTestSession(window.sessionStorage,accountId)){setStorageWarning("Could not remove local test recovery.");return;}
@@ -300,8 +307,8 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       setSaveNotice("Scenario saved.");
     }catch(cause){setSaveNotice(cause instanceof Error?cause.message:"Scenario could not be saved.");}
   };
-  const closeSetup=()=>{setSetup(false);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-testing-workspace] button[aria-label="Scenario setup"], [data-testing-workspace] button[aria-label="Draft presets"]')?.focus());};
-  const locked=busy||operating||workerLost||Boolean(view?.frame.fault)||setup||dirty||playing||blocking||panel==="editor";
+  const closeSetup=()=>{setMatrixEditing(false);setSetup(false);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-testing-workspace] button[aria-label="Scenario setup"], [data-testing-workspace] button[aria-label="Draft presets"]')?.focus());};
+  const locked=busy||operating||workerLost||Boolean(view?.frame.fault)||setup||playing||blocking||(panel==="editor"&&Boolean(editorContext))||matrixEditing;
   const aiAvailable=Boolean(view&&!locked&&!presentation.paused&&!isCompletedSeriesResult(view.frame.match)&&view.history.nodes.length<TEST_HISTORY_LIMIT);
   const aiOwns=(actor:TestActor)=>!aiPaused&&actor!=="system"&&aiSeats.includes(actor);
   const changeController=(seat:TestSeat,enabled:boolean)=>{
@@ -325,12 +332,12 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     if(aiPaused||!aiAvailable||!view||!aiSeats.length||aiWaitRevision===view.revision)return;
     const generation=aiGeneration.current;
     const timer=window.setTimeout(()=>{
-      if(generation===aiGeneration.current)void operate({type:"ai",seats:aiSeats});
+      if(generation===aiGeneration.current&&!interventionPending.current)void operate({type:"ai",seats:aiSeats});
     },Math.round(600/rate));
     return()=>window.clearTimeout(timer);
   },[aiPaused,aiAvailable,view,aiSeats,aiWaitRevision,rate,operate]);
-  const changeViewer=(id:"test-a"|"test-b")=>{setViewer(id);setSelectedCard("");setBlocking(false);};
-  const togglePanel=(next:"actions"|"timeline"|"diagnostics"|"editor")=>{if(next!=="actions")pauseAi();if(next!=="diagnostics")setPlaying(false);setSetup(false);setPanel(current=>current===next?null:next);};
+  const changeViewer=(id:"test-a"|"test-b")=>{setContext(null);setMatrixEditing(false);setViewer(id);setSelectedCard("");setBlocking(false);};
+  const togglePanel=(next:"actions"|"timeline"|"diagnostics"|"editor")=>{setContext(null);setMatrixEditing(false);setEditorContext(null);setSetup(false);setPanel(current=>current===next?null:next);};
   const closeDiagnostics=()=>{setPanel(null);requestAnimationFrame(()=>diagnosticsButton.current?.focus());};
   const toggleBreakpoint=(boundary:TraceBoundary)=>{
     const current=activeBreakpoints.current;
@@ -338,11 +345,15 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     activeBreakpoints.current=updated;setBreakpoints(updated);
   };
   const applyIntervention=async(edit:Extract<TestIntent,{type:"intervene"}>["edit"])=>{
-    const previous=currentView.current?.revision;
-    if(previous===undefined||busy||operating||workerLost||dirty||setup||playing)return false;
-    pauseAi();setPlaying(false);
-    await operate({type:"intervene",edit});
-    return currentView.current?.revision===previous+1;
+    const handle=runtime.current;
+    if(!handle||busy||workerLost||setup||playing||interventionPending.current)return false;
+    interventionPending.current=true;aiGeneration.current++;
+    try{
+      // Finish the active worker command (or invalidate an unsubmitted AI decision).
+      while(inFlight.current&&runtime.current===handle&&!handle.isClosed())await new Promise<void>(resolve=>window.setTimeout(resolve,16));
+      if(runtime.current!==handle||handle.isClosed())return false;
+      return Boolean(await operate({type:"intervene",edit}));
+    }finally{interventionPending.current=false;}
   };
   const submit=(actor:TestActor,command:GameCommand)=>{if(!locked&&!aiOwns(actor))void operate({type:"command",actor,command});};
   const seek=(node:number)=>{pauseAi();setPlaying(false);if(!busy&&!operating&&!workerLost)void operate({type:"seek",node});};
@@ -350,38 +361,49 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   const visiblePlayer=view?.frame.match.players[viewer==="test-a"?0:1]?.id??viewer;
   const isDraft=Boolean(opening?.recipe.drafts);
   const executeBoard=async(actor:TestActor,command:GameCommand)=>{if(!locked&&!aiOwns(actor))await operate({type:"command",actor,command});};
-  const openEditor=(target?:typeof editorContext)=>{pauseAi();setPlaying(false);setContext(null);setEditorContext(target??null);setPanel("editor");};
+  const openEditor=(target?:TestEditorTarget)=>{setPlaying(false);setContext(null);setMatrixEditing(false);setEditorContext(target??null);setPanel("editor");};
+  const openMatrix=()=>{const region=portalRoot?.querySelector<HTMLElement>("[data-hide-matrix-region]");setContext(null);if(!region)return;setPanel(null);setEditorContext(null);setMatrixRegion(region);setMatrixEditing(true);};
+  const closeMatrix=()=>{setMatrixEditing(false);setMatrixRegion(null);};
+  const matrixMatch=matrixEditing&&view&&setup&&draft?scenarioMatrixPreview(view.frame.match,draft):view?.frame.match;
+  const applyMatrix=async(edit:Extract<TestIntent,{type:"intervene"}>["edit"])=>{
+    if(!setup)return applyIntervention(edit);
+    if(!draft||!matrixMatch)return false;
+    setDraft(editScenarioMatrix(draft,matrixMatch,edit));setSetupError("");return true;
+  };
+  useEffect(()=>{if(!matrixEditing||!portalRoot)return;const region=portalRoot.querySelector<HTMLElement>("[data-hide-matrix-region]");if(region&&region!==matrixRegion)setMatrixRegion(region);},[matrixEditing,portalRoot,view,matrixRegion]);
   return <section className={styles.workspace} data-setup-open={setup||undefined} data-execution-open={(Boolean(panel)&&panel!=="editor")||undefined} data-diagnostics-open={panel==="diagnostics"||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
     <header className={styles.header}>
       <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing" onClick={async e=>{pauseAi();if(!dirty)return;e.preventDefault();if(await confirmAction({title:"Leave setup?",consequence:"Unapplied setup changes will be lost.",confirmLabel:"Leave"}))window.location.assign(back);}}><LucideIcon name="arrow-left"/></Link>
       <h1>{testRecipeTitle(opening?.recipe)}</h1>
-      <button type="button" className={styles.iconButton} disabled={busy||operating||!opening||Boolean(opening.recipe.replay)} aria-label={isDraft?"Draft presets":"Scenario setup"} title={isDraft?"Draft presets":"Scenario setup"} aria-expanded={setup} onClick={()=>{pauseAi();setPlaying(false);setPanel(null);if(setup)closeSetup();else setSetup(true);}}><LucideIcon name="sliders-horizontal"/></button>
+      <button type="button" className={styles.iconButton} disabled={busy||operating||!opening||Boolean(opening.recipe.replay)} aria-label={isDraft?"Draft presets":"Scenario setup"} title={isDraft?"Draft presets":"Scenario setup"} aria-expanded={setup} onClick={()=>{setPlaying(false);setPanel(null);setContext(null);setMatrixEditing(false);if(setup)closeSetup();else setSetup(true);}}><LucideIcon name="sliders-horizontal"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||operating||!opening?.recipe.scenario||dirty} aria-label="Save scenario" title="Save scenario" onClick={()=>save(Date.now())}><LucideIcon name="download"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||operating||!opening||dirty} aria-label="Reset test opening" title="Reset test opening" onClick={retry}><LucideIcon name="refresh-cw"/></button>
       <button type="button" className={styles.iconButton} disabled={busy||operating||playing||!opening} aria-label="Switch player perspective" title={viewer==="test-a"?"Viewing Player A — switch to B":"Viewing Player B — switch to A"} aria-pressed={viewer==="test-b"} onClick={()=>changeViewer(viewer==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
-      <button type="button" className={styles.iconButton} aria-label="Edit current state" title="Edit paused test state" aria-expanded={panel==="editor"} disabled={!view||busy||operating||workerLost||dirty||setup||playing||Boolean(view?.frame.fault)||view.history.nodes.length>=TEST_HISTORY_LIMIT} onClick={()=>togglePanel("editor")}><LucideIcon name="sliders-horizontal"/></button>
+      <button type="button" className={styles.iconButton} aria-label="Edit current state" title="Edit current state" aria-expanded={panel==="editor"} disabled={!view||busy||operating||workerLost||dirty||setup||playing||Boolean(view?.frame.fault)||view.history.nodes.length>=TEST_HISTORY_LIMIT} onClick={()=>togglePanel("editor")}><LucideIcon name="sliders-horizontal"/></button>
       <TestAiControls seats={aiSeats} paused={aiPaused} message={aiMessage} canRun={aiAvailable} canConfigure={Boolean(view&&!busy&&!operating&&!setup&&!dirty&&!workerLost&&!playing)} onChange={changeController} onPause={pauseAi} onResume={resumeAi} onStep={stepAi}/>
-      <details className={styles.more}><summary className={styles.iconButton} aria-label="Test actions" title="Test actions"><LucideIcon name="ellipsis"/></summary><div><button type="button" disabled={busy||operating||!opening?.recipe.scenario||dirty} onClick={()=>save(Date.now(),true)}>Save a copy</button><button type="button" disabled={busy||operating||!opening} onClick={()=>void restart()}>New test</button><button type="button" disabled={locked||!view||["lobby","result"].includes(view.frame.match.phase)} onClick={async()=>{pauseAi();if(await confirmAction({title:"Resolve deadline?",consequence:"Advance the logical clock and apply the engine’s normal timeout behavior, including automatic decisions and timeout penalties.",confirmLabel:"Resolve deadline"}))submit("system",{type:"RESOLVE_DEADLINE"});}}>Resolve deadline</button><button type="button" disabled={busy||operating} onClick={()=>void discard()}>Discard test</button></div></details>
+      <details className={styles.more}><summary className={styles.iconButton} aria-label="Test actions" title="Test actions"><LucideIcon name="ellipsis"/></summary><div><button type="button" disabled={busy||operating||!opening?.recipe.scenario||dirty} onClick={()=>save(Date.now(),true)}>Save a copy</button><button type="button" disabled={busy||operating||!opening} onClick={()=>void restart()}>New test</button><button type="button" disabled={locked||!view||["lobby","result"].includes(view.frame.match.phase)} onClick={async()=>{if(await confirmAction({title:"Resolve deadline?",consequence:"Advance the logical clock and apply the engine’s normal timeout behavior, including automatic decisions and timeout penalties.",confirmLabel:"Resolve deadline"}))submit("system",{type:"RESOLVE_DEADLINE"});}}>Resolve deadline</button><button type="button" disabled={busy||operating} onClick={()=>void discard()}>Discard test</button></div></details>
     </header>
-    <div className={styles.board} ref={setPortalRoot} aria-busy={busy||operating} style={presentation.width?{"--test-board-width":presentation.width+"px"} as CSSProperties:undefined} data-test-session={opening?.recipe.sessionId} data-test-fingerprint={view?.frame.fingerprint} data-test-perspective={viewer} data-test-node={view?.history.cursor} data-test-phase={view?.frame.match.phase} onContextMenu={event=>{if(!view||locked||setup||dirty||playing||busy||operating||workerLost||Boolean(view.frame.fault))return;event.preventDefault();pauseAi();setContext({x:event.clientX,y:event.clientY,target:event.target instanceof Element?event.target:null});}}>
+    <div className={styles.board} ref={setPortalRoot} aria-busy={busy||operating} style={presentation.width?{"--test-board-width":presentation.width+"px"} as CSSProperties:undefined} data-test-session={opening?.recipe.sessionId} data-test-fingerprint={view?.frame.fingerprint} data-test-perspective={viewer} data-test-node={view?.history.cursor} data-test-phase={view?.frame.match.phase} onContextMenu={event=>{if(event.defaultPrevented||!view||busy||workerLost||setup||playing||matrixEditing||Boolean(view.frame.fault))return;const target=event.target instanceof Element?event.target:null;const region=portalRoot?.querySelector<HTMLElement>("[data-hide-matrix-region]");const rect=region?.getBoundingClientRect();const isObject=target?.closest("[data-zone-kind],[data-card-id],[data-target-player-id],[data-turn-progress-tracker]");const inMatrix=Boolean(target?.closest("[data-hide-matrix-region]")||(!isObject&&rect&&event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom));event.preventDefault();setContext({x:event.clientX,y:event.clientY,target:resolveTestContext(view.frame.match,viewer==="test-a"?"A":"B",target,inMatrix)});}}>
       {opening&&view&&portalRoot&&<ReplayBattlefield match={view.frame.match} playerId={visiblePlayer} playbackRate={rate} observedAt={view.frame.clock} paused={presentation.paused} presentationEpoch={epoch} portalRoot={portalRoot} snapshotLabel="Test" containerLayout authoredCheckpoint={Boolean(opening.recipe.scenario||opening.recipe.drafts)} onBlockingChange={setBlocking} diagnostics={{observe:recording.observe,cancelRequest:cancelPresentation,layoutWidth:presentation.width,reduced:presentation.reduced}} testInput={{locked:locked||aiOwns(viewer),onCommand:command=>executeBoard(viewer,command),onOpenActions:()=>togglePanel("actions"),onOpenTimeline:()=>togglePanel("timeline"),onSelectedCardChange:setSelectedCard,selectedCardId:selectedCard,events:view.frame.eventsBySeat?.[visiblePlayer]}}/>}
       {busy&&!opening&&<div className={styles.state}><LoadingScreen variant="section" label="Preparing test session…"/></div>}
       {!busy&&error&&<div className={styles.state}><SystemState variant="section" tone="error" title="Test unavailable" description={error} actions={<>{launch&&<button type="button" className="bb-button" onClick={retry}>Retry</button>}<button type="button" className="bb-button bb-button--primary" onClick={()=>void restart()}>New test</button></>}/></div>}
     </div>
-    {context&&view&&<TestContextMenu key={view.revision+":"+viewer} match={view.frame.match} seat={viewer==="test-a"?"A":"B"} x={context.x} y={context.y} target={context.target} onClose={()=>setContext(null)} onEdit={openEditor} onActions={()=>{setContext(null);togglePanel("actions");}} onTimeline={()=>{setContext(null);togglePanel("timeline");}} onApply={applyIntervention}/>}
+    {context&&view&&<TestContextMenu key={context.x+":"+context.y+":"+viewer} match={view.frame.match} x={context.x} y={context.y} target={context.target} onClose={()=>setContext(null)} onEdit={openEditor} onMatrix={openMatrix} onApply={applyIntervention}/>}
+    {matrixEditing&&matrixRegion&&matrixMatch&&<TestMatrixEditor region={matrixRegion} match={matrixMatch} playerId={visiblePlayer} seat={viewer==="test-a"?"A":"B"} busy={busy||operating||workerLost} fixedInventory={setup} onApply={applyMatrix} onClose={closeMatrix}/>}
+    {panel==="editor"&&!editorContext&&view&&<TestEditorLauncher seat={viewer==="test-a"?"A":"B"} onSelect={openEditor} onMatrix={openMatrix} onClose={()=>setPanel(null)}/>}
     <Suspense fallback={<LoadingScreen variant="section" label="Loading test tools…"/>}>
     {setup&&opening?.recipe.drafts&&<DraftPresetPanel key={opening.recipe.sessionId} value={opening.recipe.drafts} busy={busy} error={setupError} onApply={value=>void applyDraftPreset(value)} onClose={closeSetup}/>}
-    {setup&&draft&&<ScenarioEditor value={draft} seed={draftSeed} busy={busy} dirty={dirty} error={setupError} onChange={v=>{setDraft(v);setSetupError("");setSaveNotice("");}} onSeed={v=>{setDraftSeed(v);setSetupError("");setSaveNotice("");}} onApply={()=>void applySetup()} onRevert={revertSetup} onClose={closeSetup}/>}
-    {!setup&&view&&panel==="editor"&&<TestStateEditor key={editorContext?.zone||editorContext?.cardId?"zone-inspector":epoch+":"+view.history.cursor} match={view.frame.match} cursor={view.history.cursor} busy={busy||operating||workerLost} error={executionError} initialTarget={editorContext} canUndo={view.history.cursor>0} onUndo={()=>seek(parent)} onClose={()=>{setPanel(null);setEditorContext(null);}} onApply={applyIntervention}/>}
+    {setup&&draft&&!matrixEditing&&<ScenarioEditor value={draft} seed={draftSeed} busy={busy} dirty={dirty} error={setupError} onChange={v=>{setDraft(v);setSetupError("");setSaveNotice("");}} onSeed={v=>{setDraftSeed(v);setSetupError("");setSaveNotice("");}} onApply={()=>void applySetup()} onRevert={revertSetup} onClose={closeSetup} onEditMatrix={openMatrix}/>}
+    {!setup&&view&&panel==="editor"&&editorContext&&<TestStateEditor key={JSON.stringify(editorContext)} match={view.frame.match} cursor={view.history.cursor} busy={busy||operating||workerLost} error={executionError} initialTarget={editorContext} canUndo={view.history.cursor>0} onUndo={()=>seek(parent)} onClose={()=>{setPanel(null);setEditorContext(null);}} onApply={applyIntervention}/>}
     {!setup&&view&&panel==="actions"&&<TestActionPanel key={epoch+":"+view.history.cursor+":"+viewer} match={view.frame.match} clock={view.frame.clock} actor={viewer} busy={locked} controllerLocked={aiOwns(viewer)} fault={view.frame.fault} selectedCard={selectedCard} onClose={()=>setPanel(null)} onSelectActor={changeViewer} onSubmit={submit} error={executionError}/>}
     {!setup&&view&&panel==="timeline"&&<TestTimelinePanel history={view.history} busy={busy||operating||workerLost} onClose={()=>setPanel(null)} onOperate={intent=>{pauseAi();setPlaying(false);void operate(intent);}}/>}
-    {!setup&&view&&panel==="diagnostics"&&<TestDiagnosticsPanel view={view} rejections={rejections.filter(attempt=>attempt.cursor===view.history.cursor)} breakpoints={breakpoints} stoppedAt={stoppedAt} error={executionError} onToggleBreakpoint={toggleBreakpoint} onClose={closeDiagnostics} busy={busy||operating||workerLost} seed={opening?.recipe.seed??""} hasReplay={Boolean(opening?.recipe.replay)} analyze={analyze} simulate={simulate} assertions={assertions} onAssertions={saveAssertions} onExport={(source,checkpoint)=>void exportRegression(source,checkpoint)} recording={recording} presentation={presentation} onPresentation={options=>{if(options.paused)pauseAi();setPresentation(options);}} onCancelPresentation={()=>setCancelPresentation(value=>value+1)}/>}
+    {!setup&&view&&panel==="diagnostics"&&<TestDiagnosticsPanel view={view} rejections={rejections.filter(attempt=>attempt.cursor===view.history.cursor)} breakpoints={breakpoints} stoppedAt={stoppedAt} error={executionError} onToggleBreakpoint={toggleBreakpoint} onClose={closeDiagnostics} busy={busy||operating||workerLost} seed={opening?.recipe.seed??""} hasReplay={Boolean(opening?.recipe.replay)} analyze={analyze} simulate={simulate} assertions={assertions} onAssertions={saveAssertions} onExport={(source,checkpoint)=>void exportRegression(source,checkpoint)} recording={recording} presentation={presentation} onPresentation={setPresentation} onCancelPresentation={()=>setCancelPresentation(value=>value+1)}/>}
     </Suspense>
     <footer className={styles.footer}>
       <div className={styles.executionControls}>
-        <button type="button" className={styles.iconButton} aria-label="Previous test step" title="Previous step" disabled={busy||operating||workerLost||setup||dirty||!view?.history.cursor} onClick={()=>seek(parent)}><LucideIcon name="chevron-left"/></button>
-        <button type="button" className={styles.iconButton} aria-label={playing?"Pause playback":"Play timeline"} title={playing?"Pause":"Play timeline"} disabled={!playing&&(busy||operating||workerLost||!children.length||setup||dirty)} onClick={()=>{pauseAi();if(!playing)setStoppedAt(undefined);setPlaying(v=>!v);}}><LucideIcon name={playing?"pause":"play"}/></button>
-        <button type="button" className={styles.iconButton} aria-label="Next test step" title="Next step" disabled={busy||operating||workerLost||setup||dirty||!children.length} onClick={()=>children.length===1?seek(children[0].id):togglePanel("timeline")}><LucideIcon name="chevron-right"/></button>
+        <button type="button" className={styles.iconButton} aria-label="Previous test step" title="Previous step" disabled={busy||operating||workerLost||setup||dirty||matrixEditing||Boolean(editorContext)||!view?.history.cursor} onClick={()=>seek(parent)}><LucideIcon name="chevron-left"/></button>
+        <button type="button" className={styles.iconButton} aria-label={playing?"Pause playback":"Play timeline"} title={playing?"Pause":"Play timeline"} disabled={!playing&&(busy||operating||workerLost||!children.length||setup||dirty||matrixEditing||Boolean(editorContext))} onClick={()=>{pauseAi();if(!playing)setStoppedAt(undefined);setPlaying(v=>!v);}}><LucideIcon name={playing?"pause":"play"}/></button>
+        <button type="button" className={styles.iconButton} aria-label="Next test step" title="Next step" disabled={busy||operating||workerLost||setup||dirty||matrixEditing||Boolean(editorContext)||!children.length} onClick={()=>children.length===1?seek(children[0].id):togglePanel("timeline")}><LucideIcon name="chevron-right"/></button>
         <select aria-label="Playback speed" value={rate} onChange={e=>setRate(Number(e.target.value))}>{[.5,1,2,4].map(v=><option key={v} value={v}>{v}×</option>)}</select>
         <button type="button" className={styles.iconButton} aria-label="Test timeline" title="Timeline" aria-expanded={panel==="timeline"} disabled={!view||busy||operating||dirty} onClick={()=>togglePanel("timeline")}><LucideIcon name="history"/></button>
         <button type="button" className={styles.iconButton} aria-label="Gameplay actions" title="Actions" aria-expanded={panel==="actions"} disabled={!view||busy||operating||dirty} onClick={()=>togglePanel("actions")}><LucideIcon name="gamepad-2"/></button>

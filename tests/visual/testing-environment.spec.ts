@@ -242,7 +242,8 @@ test("paused administrator edits preserve current play, branches and browser rec
  await expect(session).toHaveAttribute("data-test-node","1",{timeout:45000});
  const afterDraw=await session.getAttribute("data-test-fingerprint");
  await workspace.getByRole("button",{name:"Edit current state"}).click();
- const editor=workspace.getByRole("dialog",{name:"Edit Current State"});
+ await workspace.getByRole("dialog",{name:"Edit Current State"}).getByRole("button",{name:"Advanced state inspector"}).click();
+ const editor=workspace.getByRole("dialog",{name:"Advanced state inspector"});
  await expect(editor).toBeVisible();
  await editor.getByRole("button",{name:"Players",exact:true}).click();
  await editor.getByRole("spinbutton",{name:"energy",exact:true}).fill("7");
@@ -259,6 +260,8 @@ test("paused administrator edits preserve current play, branches and browser rec
  await expect(session).toHaveAttribute("data-test-node","2",{timeout:45000});
  await expect(session).toHaveAttribute("data-test-fingerprint",firstBranch!);
  await workspace.getByRole("button",{name:"Edit current state"}).click();
+ await workspace.getByRole("dialog",{name:"Edit Current State"}).getByRole("button",{name:"Advanced state inspector"}).click();
+ await editor.getByRole("button",{name:"Match",exact:true}).click();
  await expect(editor.getByRole("spinbutton",{name:"pending Damage",exact:true})).toHaveValue("3");
  await editor.getByRole("button",{name:"Players",exact:true}).click();
  await expect(editor.getByRole("spinbutton",{name:"energy",exact:true})).toHaveValue("7");
@@ -267,6 +270,7 @@ test("paused administrator edits preserve current play, branches and browser rec
  await expect(session).toHaveAttribute("data-test-node","1");
  await expect(session).toHaveAttribute("data-test-fingerprint",afterDraw!);
  await workspace.getByRole("button",{name:"Edit current state"}).click();
+ await workspace.getByRole("dialog",{name:"Edit Current State"}).getByRole("button",{name:"Advanced state inspector"}).click();
  await editor.getByRole("button",{name:"Players",exact:true}).click();
  await editor.getByRole("spinbutton",{name:"energy",exact:true}).fill("9");
  await editor.getByRole("button",{name:"Match",exact:true}).click();
@@ -318,7 +322,8 @@ test("visual state editor supports navigation, deterministic draft review and sa
  const session=workspace.locator("[data-test-session]");
  await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});
  await workspace.getByRole("button",{name:"Edit current state"}).click();
- const editor=workspace.getByRole("dialog",{name:"Edit Current State"});
+ await workspace.getByRole("dialog",{name:"Edit Current State"}).getByRole("button",{name:"Advanced state inspector"}).click();
+ const editor=workspace.getByRole("dialog",{name:"Advanced state inspector"});
  await expect(editor).toBeVisible();
  for(const section of ["Match","Players","Cards","Bakugan","Hide Matrix","Effects","Advanced"]){
   const button=editor.getByRole("button",{name:section,exact:true});
@@ -330,7 +335,7 @@ test("visual state editor supports navigation, deterministic draft review and sa
  await editor.getByRole("button",{name:"Hide Matrix",exact:true}).click();
  await expect(editor.getByRole("group",{name:"Hide Matrix cells"})).toBeVisible();
  await editor.getByRole("button",{name:"Cards",exact:true}).click();
- await expect(editor.getByRole("button",{name:"Add from catalogue"})).toBeVisible();
+ await expect(editor.getByRole("button",{name:"Add cards",exact:true})).toBeVisible();
  await editor.getByRole("button",{name:"Match",exact:true}).click();
  await editor.getByRole("spinbutton",{name:"pending Damage",exact:true}).fill("2");
  await editor.getByRole("button",{name:"Players",exact:true}).click();
@@ -718,8 +723,8 @@ test("testing battlefield context menu adds cards through the Compendium gallery
  await expect(hand).toBeVisible();
  await hand.click({button:"right"});
  const menu=workspace.getByRole("menu",{name:"Testing context actions"});
- await expect(menu.getByRole("button",{name:"Add cards from catalogue…"})).toBeVisible();
- await menu.getByRole("button",{name:"Add cards from catalogue…"}).click();
+ await expect(menu.getByRole("button",{name:"Add cards",exact:true})).toBeVisible();
+ await menu.getByRole("button",{name:"Add cards",exact:true}).click();
  const gallery=workspace.getByRole("dialog",{name:"Test card catalogue"});
  await expect(gallery).toBeVisible();
  await expect(gallery.locator("[data-cards-gallery]")).toHaveAttribute("data-cards-view","detailed");
@@ -727,9 +732,7 @@ test("testing battlefield context menu adds cards through the Compendium gallery
  await gallery.locator('[data-cards-gallery] button[aria-pressed]').first().click();
  await expect(gallery.getByRole("button",{name:"Add selected cards"})).toBeEnabled();
  await gallery.getByRole("button",{name:"Add selected cards"}).click();
- const editor=workspace.getByRole("dialog",{name:"Edit Current State"});
- await expect(editor.getByText("1 / 32 operations",{exact:false})).toBeVisible();
- await editor.getByRole("button",{name:"Apply 1 edit"}).click();
  await expect(workspace.locator("[data-test-node]")).toHaveAttribute("data-test-node","1",{timeout:45000});
- await expect(editor).toHaveCount(0);
+ await expect(gallery).toHaveCount(0);
+ await expect(workspace.getByRole("dialog",{name:"Edit Current State"})).toHaveCount(0);
 });

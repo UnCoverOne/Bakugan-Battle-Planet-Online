@@ -74,8 +74,17 @@ export const BAKUCORE_SYMBOLS = {
   "Magic Shield": {token:"[MS]",name:"Magic Shield",asset:"/assets/core-backs/magic-shield.png"},
   Helix: {token:"[HE]",name:"Helix",asset:"/assets/core-backs/helix.png"},
 } as const;
-const SYMBOL_ALIASES:Record<string,string>={"[d]":"[Damage Rating]","[damage]":"[Damage Rating]","[v]":"[Victor]","[draw]":"[DrawCard]","[baku-gear]":"[BakuGear]"};
+const SYMBOL_ALIASES:Record<string,string>={"[dual]":"[DoubleGear]","[fist]":"[FT]","[flaming fist]":"[FF]","[shield]":"[SD]","[magic shield]":"[MS]","[helix]":"[HE]","<fusion>":"[Fusion]","[d]":"[Damage Rating]","[damage]":"[Damage Rating]","[v]":"[Victor]","[draw]":"[DrawCard]","[baku-gear]":"[BakuGear]"};
 export function gameSymbolForToken(token:string):{name:string;asset:string}|undefined{
-  const canonical=(SYMBOL_ALIASES[token.toLowerCase()]??token).toLowerCase();
+  const normalized=token.replace(/\s+/g," ").trim().toLowerCase();
+  const canonical=(SYMBOL_ALIASES[normalized]??normalized).toLowerCase();
   return [...SYMBOL_ENTRIES,...Object.values(BAKUCORE_SYMBOLS)].find(s=>s.token.toLowerCase()===canonical);
 }
+
+/** Printed designations intentionally rendered as text rather than artwork. */
+export function gameTextForToken(token:string):string|undefined {
+  return token.trim().toLowerCase()==="[diamond]" ? "Diamond" : undefined;
+}
+
+/** Shared token grammar for rendering and catalogue coverage checks. */
+export const GAME_TEXT_TOKEN_PATTERN = /(\[[^\]]+\]|<[^<>]+>)/g;

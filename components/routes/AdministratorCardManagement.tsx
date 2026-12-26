@@ -77,7 +77,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const file=useRef<HTMLInputElement>(null);
   const transferringDraft=useRef(false);
   const canonical=data.canonical,card=data.card,rolling=data.rolling;
-  const tabs:{id:Tab;label:string}[]=[{id:"properties",label:"Properties"},{id:"printed",label:"Printed Text"},{id:"rules",label:"Rules"},...(card.type==="Character"&&rolling?[{id:"rolling" as const,label:"Rolling"}]:[])];
+  const tabs:{id:Tab;label:string}[]=[{id:"properties",label:"Properties"},{id:"printed",label:"Printed Text"},{id:"rules",label:"Rules"},...(card.type === "Character" && rolling?[{id:"rolling" as const,label:"Rolling"}]:[])];
   const signature=useMemo(()=>serialize(draft,rules),[draft,rules]);
   const pristine=useMemo(()=>serialize(draftFor(data),ruleFor(data)),[data]);
   const changed=signature!==pristine;
@@ -87,6 +87,8 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const errors=validation.issues.filter(issue=>issue.severity==="error");
   const warnings=validation.issues.filter(issue=>issue.severity==="warning");
   const metadata=liveChanges(draft,card),metadataChanged=Object.keys(metadata).length>0;
+  const checksReady=deferredDraft===draft&&deferredRules===rules;
+  const canPublish=!busy&&!stale&&changed&&!errors.length&&checksReady;
   const metadataValid=!data.publishedRevision&&metadataChanged&&!liveCardPatchErrors(metadata).length&&!(draft.hasProvidedScan&&draft.art.endsWith("card-missing.svg"));
   const rollingChanged=Boolean(rolling)&&(accuracy!==String(rolling?.rollAccuracy)||doubleCore!==String(rolling?.doubleCoreChance));
   const rollingValid=percent(accuracy)&&percent(doubleCore);
@@ -279,53 +281,80 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const original:GameCard={...canonical,catalogId:canonical.id,id:canonical.id};
   return <AdminModal title={"Edit Card — "+card.displayName} wide onClose={()=>void close()} busy={busy}>
     <div className={styles.inspector} data-card-editor={canonical.id}>
+      <div className={styles.workspaceHeader}>
+        <div className={styles.workspaceIdentity}>
+          <span className={styles.eyebrow}>Card editor <span aria-hidden="true">/</span> {cardSetCode(canonical)} · {canonical.id}</span>
+          <strong>{card.displayName}</strong>
+          <div className={styles.badges}><StatusChip>{canonical.faction}</StatusChip><StatusChip>{canonical.type}</StatusChip><StatusChip>{data.publishedRevision?"Live · Rev "+data.publishedRevision:"Repository definition"}</StatusChip></div>
+        </div>
+        <div className={styles.workspaceState}>
+          <StatusChip tone={errors.length?"danger":warnings.length?"warning":"success"}>{errors.length?errors.length+" errors":warnings.length?warnings.length+" warnings":"Checks passed"}</StatusChip>
+          <span>{stale?"Draft needs review":changed?"Draft changes":"No draft changes"}</span>
+        </div>
+      </div>
       <div className={styles.inspectorBody}>
         <aside className={styles.preview} aria-label="Original card reference">
+          <div className={styles.previewHeading}><h3>Original card</h3><span>Reference</span></div>
           <ResponsiveCardImage card={original} presentation="inspector" alt={"Original scan of "+canonical.displayName}/>
-          <div className={styles.badges}><StatusChip>{cardSetCode(canonical)}</StatusChip><StatusChip>{canonical.faction}</StatusChip><StatusChip>{canonical.type}</StatusChip></div>
           {rolling&&<div className={styles.rollingSummary} aria-label="Current rolling properties"><BakuganRollingStat kind="rollAccuracy" value={rolling.rollAccuracy} plain/><BakuganRollingStat kind="doubleCoreChance" value={rolling.doubleCoreChance} plain/></div>}
-          <p className={styles.hint}>{canonical.id} · Original repository scan · {data.publishedRevision?"Published revision "+data.publishedRevision:"Repository definition"}</p>
-          <div className={styles.validation}><StatusChip tone={errors.length?"danger":warnings.length?"warning":"success"}>{errors.length?errors.length+" blocking issue"+(errors.length===1?"":"s"):"Structural checks passed"}</StatusChip><span>{warnings.length} warning{warnings.length===1?"":"s"}</span><p className={styles.hint}>Review the source and test rule changes before publishing.</p></div>
+          <span className={styles.hint}>Repository printing · {canonical.id}</span>
         </aside>
         <div className={styles.controls}>
           <div className={styles.inspectorTabs} role="tablist" aria-label="Card editor sections">{tabs.map((item,index)=><button key={item.id} id={id+"-"+item.id} type="button" role="tab" aria-controls={id+"-panel-"+item.id} aria-selected={tab===item.id} tabIndex={tab===item.id?0:-1} onKeyDown={event=>tabKeys(event,index)} onClick={()=>setTab(item.id)}>{item.label}</button>)}</div>
-          {stale&&<div className={styles.notice} role="alert"><p>A previous draft was created against a different reviewed definition.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" onClick={()=>void loadStaleDraft()}>Load for review</ActionButton><ActionButton type="button" tone="quiet" onClick={()=>void resetDraft()}>Discard previous draft</ActionButton></div></div>}
+          {stale&&<div className={styles.notice} role="alert"><strong>Draft from an older version</strong><p>The reviewed card changed. Load your earlier draft for review or discard it.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" onClick={()=>void loadStaleDraft()}>Review old draft</ActionButton><ActionButton type="button" tone="quiet" onClick={()=>void resetDraft()}>Discard old draft</ActionButton></div></div>}
           <div role="tabpanel" id={id+"-panel-"+tab} aria-labelledby={id+"-"+tab} className={styles.editorSection}>
             {tab==="properties"&&<CardPropertiesEditor draft={draft} onChange={patch} disabled={busy||Boolean(stale)}/>}
             {tab==="printed"&&<PrintedTextEditor draft={draft} rules={rules} suggested={suggested} reviewedText={data.reviewed.sourceText} onChange={patch} onRegenerate={()=>void regenerate()} disabled={busy||Boolean(stale)}/>}
             {tab==="rules"&&<section className={styles.editorSection}>
-              <h3>Structured rules</h3><p className={styles.hint}>Edit typed engine primitives. Draft changes do not affect live matches until published. Rule suggestions and reviewed implementations can differ intentionally.</p>
-              <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!suggested} onClick={()=>void regenerate()}>Regenerate suggested rules</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void restoreRules()}>Restore reviewed rules</ActionButton></div>
-              <details className={styles.ruleSection}><summary>Card play, costs and announcement choices</summary><RuleField schema={ruleSchema("CardPlayDefinition")} value={rules.play} label="Card play" onChange={value=>updateRules({play:value as AuthoredRules["play"]})} disabled={busy||!!stale}/></details>
+              <div className={styles.sectionIntro}><h3>Game rules</h3><span className={styles.hint}>Draft only · Review before publishing</span></div>
+              <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!suggested} onClick={()=>void regenerate()}>Suggest rules</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void restoreRules()}>Restore reviewed</ActionButton></div>
+              <details className={styles.ruleSection}><summary>Play, costs & choices</summary><RuleField schema={ruleSchema("CardPlayDefinition")} value={rules.play} label="Card play" onChange={value=>updateRules({play:value as AuthoredRules["play"]})} disabled={busy||!!stale}/></details>
               <RuleField schema={{kind:"array",item:ruleSchema("AbilityDefinition")}} value={rules.abilities} label="Abilities" onChange={value=>updateRules({abilities:value as AuthoredRules["abilities"]})} disabled={busy||!!stale}/>
-              <details className={styles.ruleSection}><summary>Rules sources and provenance</summary><RuleField schema={ruleSchema("RuleProvenance")} value={rules.provenance} label="Provenance (unreviewed)" onChange={value=>updateRules({provenance:value as AuthoredRules["provenance"]})} disabled={busy||!!stale}/></details>
+              <details className={styles.ruleSection}><summary>Sources & provenance</summary><RuleField schema={ruleSchema("RuleProvenance")} value={rules.provenance} label="Provenance (unreviewed)" onChange={value=>updateRules({provenance:value as AuthoredRules["provenance"]})} disabled={busy||!!stale}/></details>
             </section>}
-            {tab==="rolling"&&card.type === "Character" && rolling&&<section className={styles.editorSection}><h3>Rolling properties</h3><p>Changes apply only to newly created matches.</p><Field label="Roll Accuracy (%)" hint={"Default: "+rolling.defaultRollAccuracy+"%"}><input type="number" min={0} max={100} step={1} value={accuracy} disabled={busy} onChange={e=>setAccuracy(e.target.value)}/></Field><Field label="Double Core Chance (%)" hint={"Default: "+rolling.defaultDoubleCoreChance+"%"}><input type="number" min={0} max={100} step={1} value={doubleCore} disabled={busy} onChange={e=>setDoubleCore(e.target.value)}/></Field>{!rollingValid&&<p role="alert">Enter whole-number percentages from 0 to 100.</p>}<div className={styles.actions}><ActionButton type="button" disabled={busy||!rollingValid||!rollingChanged} onClick={()=>void saveRolling()}>Save rolling properties</ActionButton><ActionButton type="button" tone="secondary" disabled={busy||!rollingChanged} onClick={()=>{setAccuracy(String(rolling.rollAccuracy));setDoubleCore(String(rolling.doubleCoreChance));}}>Discard rolling edits</ActionButton><ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void resetRolling()}>Restore rolling defaults</ActionButton></div></section>}
+            {tab==="rolling"&&card.type === "Character" && rolling&&<section className={styles.editorSection}>
+              <div className={styles.sectionIntro}><h3>Rolling</h3><span className={styles.hint}>Live settings · New matches only</span></div>
+              <div className={styles.rollingFields}>
+                <Field label="Roll accuracy (%)" hint={"Default "+rolling.defaultRollAccuracy+"%"}><input type="number" min={0} max={100} step={1} value={accuracy} disabled={busy} onChange={e=>setAccuracy(e.target.value)}/></Field>
+                <Field label="Double Core chance (%)" hint={"Default "+rolling.defaultDoubleCoreChance+"%"}><input type="number" min={0} max={100} step={1} value={doubleCore} disabled={busy} onChange={e=>setDoubleCore(e.target.value)}/></Field>
+              </div>
+              {!rollingValid&&<p role="alert">Use whole numbers from 0 to 100.</p>}
+              <div className={styles.actions}><ActionButton type="button" disabled={busy||!rollingValid||!rollingChanged} onClick={()=>void saveRolling()}>Apply rolling changes</ActionButton><ActionButton type="button" tone="secondary" disabled={busy||!rollingChanged} onClick={()=>{setAccuracy(String(rolling.rollAccuracy));setDoubleCore(String(rolling.doubleCoreChance));}}>Discard changes</ActionButton><ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void resetRolling()}>Restore defaults</ActionButton></div>
+            </section>}
           </div>
-          <section className={styles.editorSection}>
-            <h3>Card revision history</h3>
-            <p className={styles.hint}>Revision history includes staged and published definitions. Restore a revision as a draft, then publish to roll back.</p>
-            <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy} onClick={()=>void loadHistory()}>Load revision history</ActionButton>{data.publishedRevision>0&&<ActionButton type="button" tone="secondary" disabled={busy} onClick={()=>void restoreRepositoryDraft()}>Restore repository as draft</ActionButton>}</div>
-            {history&&<div>{history.length===0?<p>No saved revisions.</p>:<ol>{history.map(entry=><li key={entry.revision}>Revision {entry.revision}{entry.revision===activeRevision?" (Live)":""} · {new Date(entry.created_at).toLocaleString()} · {entry.fingerprint} <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>void restoreRevision(entry.revision)}>Restore as draft</ActionButton></li>)}</ol>}</div>}
-          </section>
-          <details className={styles.validationDetails} open={errors.length>0||undefined}><summary>Validation · {errors.length} errors · {warnings.length} warnings</summary>{validation.issues.map((issue,index)=><p key={issue.code+"-"+index} data-severity={issue.severity}><strong>{issue.severity==="error"?"Error":issue.severity==="warning"?"Warning":"Review"} · {issue.field}</strong>{issue.message}</p>)}</details>
+          <details className={styles.validationDetails} open={errors.length>0||undefined}>
+            <summary><span>Validation</span><span className={styles.validationCount}>{errors.length} errors · {warnings.length} warnings</span></summary>
+            {validation.issues.length===0?<p className={styles.hint}>No structural issues detected. Gameplay still requires review.</p>:validation.issues.map((issue,index)=><p key={issue.code+"-"+index} data-severity={issue.severity}><strong>{issue.severity==="error"?"Error":issue.severity==="warning"?"Warning":"Review"} · {issue.field}</strong>{issue.message}</p>)}
+          </details>
+          <details className={styles.advanced}>
+            <summary>Advanced tools <span>History, bundles & live metadata</span></summary>
+            <div className={styles.advancedBody}>
+              <section className={styles.advancedGroup}>
+                <h3>Revision history</h3>
+                <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy} onClick={()=>void loadHistory()}>Load history</ActionButton>{data.publishedRevision>0&&<ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void restoreRepositoryDraft()}>Use repository version</ActionButton>}</div>
+                {history&&(history.length===0?<p className={styles.hint}>No saved revisions.</p>:<ol className={styles.revisionList}>{history.map(entry=><li key={entry.revision}><div><strong>Revision {entry.revision}</strong>{entry.revision===activeRevision&&<StatusChip>Live</StatusChip>}<span>{new Date(entry.created_at).toLocaleString()}</span></div><ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>void restoreRevision(entry.revision)}>Restore draft</ActionButton></li>)}</ol>)}
+              </section>
+              <section className={styles.advancedGroup}>
+                <h3>Review & transfer</h3>
+                <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>file.current?.click()}>Import bundle</ActionButton><ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={exportDraft}>Export bundle</ActionButton><ActionButton type="button" tone="secondary" disabled={!canPublish} onClick={()=>void previewPublication()}>Server validation</ActionButton><ActionButton type="button" tone="secondary" disabled={!canPublish} onClick={()=>void stagePublication()}>Stage revision</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!changed} onClick={()=>void resetDraft()}>Discard draft</ActionButton></div>
+                <input ref={file} type="file" accept=".json,application/json" hidden onChange={event=>{const selected=event.target.files?.[0];if(selected)void importDraft(selected);}}/>
+              </section>
+              <section className={styles.advancedGroup}>
+                <h3>Live metadata</h3>
+                <p className={styles.hint}>Art and source only. Gameplay changes use Publish.</p>
+                <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!metadataValid} onClick={()=>void saveMetadata()}>Apply metadata</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!data.publishedRevision} onClick={()=>void resetMetadata()}>Restore original</ActionButton></div>
+              </section>
+            </div>
+          </details>
         </div>
       </div>
       {error&&<p className={styles.notice} role="alert">{error}</p>}
       <footer className={styles.footer}>
-        <p role="status">{status}</p>
-        <div className={styles.actions}>
-          <ActionButton type="button" tone="quiet" disabled={busy||!changed} onClick={()=>void resetDraft()}>Discard draft</ActionButton>
-          <ActionButton type="button" tone="quiet" disabled={busy||!!data.publishedRevision} onClick={()=>void resetMetadata()}>Restore original metadata</ActionButton>
-          <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>file.current?.click()}>Import bundle</ActionButton>
-          <input ref={file} type="file" accept=".json,application/json" hidden onChange={event=>{const selected=event.target.files?.[0];if(selected)void importDraft(selected);}}/>
-          <ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={exportDraft}>Export review bundle</ActionButton>
-          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={testCard}>Test Card</ActionButton>
-          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={()=>void previewPublication()}>Validate for publication</ActionButton>
-          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={()=>void stagePublication()}>Stage revision</ActionButton>
-          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!metadataValid} onClick={()=>void saveMetadata()}>Save live metadata</ActionButton>
+        <div className={styles.footerStatus}><span className={styles.statusDot} data-dirty={changed||undefined} aria-hidden="true"/><p role="status">{status}</p></div>
+        <div className={styles.footerActions}>
+          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||errors.length>0||!checksReady} onClick={testCard}>Test card</ActionButton>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed} onClick={()=>persist()}>Save draft</ActionButton>
-          <ActionButton type="button" disabled={busy||!!stale||!changed||errors.length>0||deferredDraft!==draft||deferredRules!==rules} onClick={()=>void publish()}>Publish card</ActionButton>
+          <ActionButton type="button" disabled={!canPublish} onClick={()=>void publish()}>Publish card</ActionButton>
         </div>
       </footer>
     </div>
