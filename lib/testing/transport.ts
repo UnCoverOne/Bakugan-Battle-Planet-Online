@@ -32,7 +32,8 @@ function validateView(view:TestRuntimeView,seatIds:readonly string[]){
  * transport failure or abort, reject the outstanding request and terminate. */
 export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestRecipe,signal:AbortSignal,timeoutMs=TEST_OPEN_TIMEOUT_MS,recovery?:{history?:TestHistory;expectedFingerprint?:string;checkpoint?:ReplayTestCheckpoint}):Promise<TestRuntimeHandle>{
  if(signal.aborted)throw Error("Test session cancelled.");
- const normalized=await validateBrowserTestRecipe(recipe);
+ const validation=validateBrowserTestRecipe(recipe);
+ const normalized=validation instanceof Promise?await validation:validation;
  if(signal.aborted)throw Error("Test session cancelled.");
  const worker=factory();
  let closed=false,seq=0,pending:{id:string;resolve:(response:Response)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}|null=null;
@@ -65,7 +66,9 @@ export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestReci
  try{
   const response=await request({type:"open",recipe:normalized,...recovery});
   if(response.type!=="opened")throw Error("Invalid test opening returned by worker.");
-  const opening=response.opening,returned=await validateBrowserTestRecipe(opening.recipe);
+  const opening=response.opening,validation=validateBrowserTestRecipe(opening.recipe);
+  const returned=validation instanceof Promise?await validation:validation;
+  if(closed)throw Error("Test session cancelled.");
   const source=recovery?.checkpoint;
   const seatIds=normalized.replay?source?.match.players.map(player=>player.id):["test-a","test-b"];
   const draftFocus=normalized.drafts?.cards.find(draft=>draft.card.id===normalized.drafts?.focus)?.card;

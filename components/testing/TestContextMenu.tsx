@@ -1,25 +1,16 @@
 "use client";
-import {useEffect,useState} from "react";
-import {TestCardCataloguePicker} from "./TestCardCataloguePicker";
+import {lazy,Suspense,useEffect,useState} from "react";
+import {LoadingScreen} from "../application/LoadingScreen";
 import {TestNumericPopover} from "./TestNumericPopover";
 import type {TestCardLocation,TestIntervention} from "../../lib/testing/intervention";
 import type {MatchState} from "../../lib/game";
-import type {Seat,ScenarioZone} from "../../lib/testing/scenario";
 import styles from "./TestContextMenu.module.css";
 
+const TestCardCataloguePicker=lazy(()=>import("./TestCardCataloguePicker").then(entry=>({default:entry.TestCardCataloguePicker})));
 function shuffled<T>(items:readonly T[]):T[]{const result=[...items];for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}return result;}
-export type TestEditorTarget={seat:Seat;zone?:ScenarioZone|"evo"|"gear";cardId?:string;bakuganSlot?:number;coreId?:string;picker?:"add"|"replace"|"character";section?:"Match"|"Players"|"Cards"|"Bakugan"|"Hide Matrix"|"Effects"|"Advanced"};
-export type TestContextTarget={seat:Seat;zone?:TestCardLocation["zone"];cardId?:string;bakuganId?:string;coreId?:string;matrix?:boolean;energy?:boolean;stat?:"power"|"damage";match?:boolean;player?:boolean;pendingDamage?:boolean;batch?:boolean};
-export function resolveTestContext(match:MatchState,seat:Seat,target:Element|null,matrix=false):TestContextTarget{
- const owner=target?.closest("[data-zone-owner]")?.getAttribute("data-zone-owner");
- const hudId=target?.closest("[data-target-player-id]")?.getAttribute("data-target-player-id");
- const selectedSeat:Seat=hudId?match.players[1].id===hudId?"B":"A":owner==="opponent"?(seat==="A"?"B":"A"):seat;
- const kind=target?.closest("[data-evo-stack]")?"evo":target?.closest("[data-zone-kind]")?.getAttribute("data-zone-kind");
- const zone:TestContextTarget["zone"]=kind==="discard-pile"?"discard":kind==="hero"?"heroes":kind==="baku-gear"?"gear":kind==="hand"||kind==="deck"||kind==="energy"||kind==="evo"?kind:undefined;
- const cell=target?.closest("[data-core-cell]")?.getAttribute("data-core-cell");
- const stat=target?.closest("[data-test-stat]")?.getAttribute("data-test-stat") as "power"|"damage"|undefined;
- return {seat:selectedSeat,zone,cardId:target?.closest("[data-card-id]")?.getAttribute("data-card-id")??undefined,bakuganId:target?.closest("[data-bakugan-id]")?.getAttribute("data-bakugan-id")??(stat?match.selected[match.players[selectedSeat==="A"?0:1].id]:undefined),coreId:match.placements.find(p=>p.cell===cell)?.core.id,matrix:matrix||Boolean(target?.closest("[data-hide-matrix-region]")),energy:Boolean(target?.closest("[data-floating-energy]")),stat,pendingDamage:Boolean(target?.closest("[data-damage-indicator]")),batch:Boolean(target?.closest("[data-batch-presentation]")),match:Boolean(target?.closest("[data-turn-progress-tracker]")),player:Boolean(hudId)};
-}
+export {resolveTestContext} from "./testContextTarget";
+export type {TestContextTarget,TestEditorTarget} from "./testContextTarget";
+import type {TestContextTarget,TestEditorTarget} from "./testContextTarget";
 export function TestContextMenu({match,x,y,target,onClose,onEdit,onMatrix,onApply}:{match:MatchState;x:number;y:number;target:TestContextTarget;onClose:()=>void;onEdit:(target:TestEditorTarget)=>void;onMatrix:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>}){
  const [error,setError]=useState(""),[busy,setBusy]=useState(false),[moving,setMoving]=useState(false),[clearing,setClearing]=useState(false);
  const [catalogue,setCatalogue]=useState<{mode:"add"|"replace"|"character";location:TestCardLocation}|null>(null);
@@ -36,7 +27,7 @@ export function TestContextMenu({match,x,y,target,onClose,onEdit,onMatrix,onAppl
  if(numeric==="energy")return <TestNumericPopover label="Floating Energy" value={player.energy} x={x} y={y} onClose={onClose} onApply={value=>value===player.energy?Promise.resolve(true):apply({label:"Set floating Energy",edits:[{type:"set",scope:"player",seat:target.seat,field:"energy",value}]},false)}/>;
  if(numeric==="pendingDamage"||numeric==="turn"){const field=numeric;return <TestNumericPopover label={field==="turn"?"Turn":"Pending damage"} value={match[field]} min={0} max={100000} x={x} y={y} onClose={onClose} onApply={value=>value===match[field]?Promise.resolve(true):apply({label:field==="turn"?"Set turn":"Set pending damage",edits:[{type:"set",scope:"match",field,value}]},false)}/>;}
  if(numeric&&bakugan)return <TestNumericPopover label={numeric==="power"?"B-Power adjustment":"Damage adjustment"} value={0} min={-10000} max={10000} commitOnStep={false} step={numeric==="power"?100:1} x={x} y={y} onClose={onClose} onApply={amount=>amount===0?Promise.resolve(true):apply({label:"Adjust "+numeric,edits:[{type:"adjust",bakuganId:bakugan.id,stat:numeric,amount}]},false)}/>;
- if(catalogue)return <><TestCardCataloguePicker mode={catalogue.mode} zone={catalogue.location} bakugan={bakugan} onClose={()=>{if(!busy)onClose();}} onSelect={async selection=>{const edits=selection.map(({card:chosen,quantity})=>catalogue.mode==="replace"?{type:"replace-card" as const,seat:target.seat,cardId:target.cardId!,catalogId:chosen.catalogId}:catalogue.mode==="character"?{type:"replace-bakugan" as const,seat:target.seat,slot,catalogId:chosen.catalogId}:{type:"add-card" as const,seat:target.seat,catalogId:chosen.catalogId,to:catalogue.location,quantity});await apply({label:catalogue.mode==="add"?"Add cards":"Replace card",edits});}}/>{error&&<p role="alert" style={{position:"fixed",bottom:8,left:8,zIndex:51000,background:"var(--bb-page)",padding:12}}>{error}</p>}</>;
+ if(catalogue)return <Suspense fallback={<div className={styles.overlay}><LoadingScreen variant="section" label="Loading catalogue…"/></div>}><TestCardCataloguePicker mode={catalogue.mode} zone={catalogue.location} bakugan={bakugan} onClose={()=>{if(!busy)onClose();}} onSelect={async selection=>{const edits=selection.map(({card:chosen,quantity})=>catalogue.mode==="replace"?{type:"replace-card" as const,seat:target.seat,cardId:target.cardId!,catalogId:chosen.catalogId}:catalogue.mode==="character"?{type:"replace-bakugan" as const,seat:target.seat,slot,catalogId:chosen.catalogId}:{type:"add-card" as const,seat:target.seat,catalogId:chosen.catalogId,to:catalogue.location,quantity});await apply({label:catalogue.mode==="add"?"Add cards":"Replace card",edits});}}/>{error&&<p role="alert" style={{position:"fixed",bottom:8,left:8,zIndex:51000,background:"var(--bb-page)",padding:12}}>{error}</p>}</Suspense>;
  return <div className={styles.overlay} onPointerDown={e=>{if(e.target===e.currentTarget&&!busy)onClose();}} onContextMenu={e=>{e.preventDefault();e.stopPropagation();}}><div className={styles.menu} role="menu" aria-label="Testing context actions" style={{left:Math.max(8,Math.min(x,window.innerWidth-275)),top:Math.max(8,Math.min(y,window.innerHeight-340))}}>
  <strong>{target.matrix?"Hide Matrix":card?.displayName??bakugan?.name??core?.core.name??(zone?zone[0].toUpperCase()+zone.slice(1):target.match?"Match":target.player?player.name:"Testing")}</strong>
  {target.matrix&&option("Edit",onMatrix)}
