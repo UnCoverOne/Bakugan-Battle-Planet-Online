@@ -85,6 +85,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const [destinationIndex,setDestinationIndex]=useState("");
  const [cardSearch,setCardSearch]=useState("");
  const [dragId,setDragId]=useState<string|null>(null);
+ const [selectedMenu,setSelectedMenu]=useState<{id:string;x:number;y:number}|null>(null);
  const [picker,setPicker]=useState<"add"|"replace"|"character"|null>(initialTarget?.picker??null);
  const [coreId,setCoreId]=useState(initialTarget?.coreId??match.placements[0]?.core.id??"");
  const [cell,setCell]=useState(match.placements[0]?.cell??"");
@@ -98,7 +99,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const [modifierInputs,setModifierInputs]=useState<Record<string,string>>({});
  const [confirmation,setConfirmation]=useState<"discard"|"clear-zone"|null>(null);
  const {pending,setPending,preview,message,setMessage,stageBatch:stageDraftBatch,stage:stageDraft,stageSet:stageSetWithTarget,stagedValue:stagedValueWithTarget}=useInterventionDraft(match);
- const direct=!advanced&&section==="Cards"&&!pending.length;
+ const direct=!advanced&&(["Cards","Players","Bakugan"] as Section[]).includes(section)&&!pending.length;
  const commit=async(edits:TestEdit[],label:string)=>{if(busy||applying)return false;setApplying(true);setMessage("");try{const ok=await onApply({label,edits});if(!ok)setMessage("Change could not be applied.");return ok;}catch(cause){setMessage(cause instanceof Error?cause.message:"Change could not be applied.");return false;}finally{setApplying(false);}};
  const stage=(edit:TestEdit)=>{if(!direct)return stageDraft(edit);void commit([edit],edit.type.replaceAll("-"," "));return true;};
  const view=preview.value;
@@ -125,7 +126,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   }}/>;
  };
  const toggle=(targetScope:"player"|"bakugan",key:string,base:boolean)=><label className={styles.toggle}><span>{readable(key)}</span><input type="checkbox" checked={stagedValue(targetScope,key,base)} onChange={event=>stageSet(targetScope,key,event.target.checked)}/></label>;
- const requestClose=()=>{if(pending.length)setConfirmation("discard");else onClose();};
+ const requestClose=()=>{if(applying)return;if(pending.length)setConfirmation("discard");else onClose();};
  useEffect(()=>{
   const previous=document.activeElement;
   dialogRef.current?.querySelector<HTMLButtonElement>('button[aria-label="Close state editor"]')?.focus();
@@ -134,6 +135,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  useEffect(()=>{
   const handle=(event:KeyboardEvent)=>{
    if(picker)return;
+   if(event.key==="Escape"&&selectedMenu){event.preventDefault();setSelectedMenu(null);return;}
    if(confirmation){
     if(event.key==="Escape"){event.preventDefault();setConfirmation(null);return;}
     if(event.key==="Tab"){
@@ -152,7 +154,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
   };
   window.addEventListener("keydown",handle);return()=>window.removeEventListener("keydown",handle);
- },[picker,pending.length,onClose,confirmation]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[picker,pending.length,onClose,confirmation,selectedMenu,applying]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{setCell(selectedCore?.cell??"");setHolder(selectedCore?.attachedTo??"");setCoreReplacement("");},[selectedCore?.core.id,selectedCore?.cell,selectedCore?.attachedTo]);
  useEffect(()=>{
   const target=scope==="match"?view:scope==="rules"?view.rules:scope==="player"?player:bakugan;
@@ -223,7 +225,15 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       {(zone==="evo"||zone==="gear")&&<label className={styles.field} style={{marginBottom:14}}>Attached to Bakugan<select value={slot} onChange={e=>{setSlot(Number(e.target.value));setCardId("");}}>{player.bakugan.map((b,i)=><option key={b.id} value={i}>{i+1}. {b.name}</option>)}</select></label>}
       <section className={styles.group}><h4 className={styles.groupTitle}>{zoneName(zone)} · {cards.length} physical cards</h4>
        <label className={styles.field} style={{marginBottom:12}}>Find in this zone<input type="search" value={cardSearch} placeholder="Filter by card name…" onChange={e=>setCardSearch(e.target.value)}/></label>
-       {filtered.length?<div className={styles.cardGrid} role="group" aria-label={zoneName(zone)+" cards"}>{filtered.map(({card,index})=><button type="button" key={card.id} className={styles.cardTile} aria-pressed={selected?.id===card.id} aria-label={"Select "+card.displayName+", position "+(index+1)} draggable onDragStart={()=>setDragId(card.id)} onDragEnd={()=>setDragId(null)} onDragOver={event=>{if(dragId&&dragId!==card.id)event.preventDefault();}} onDrop={event=>{event.preventDefault();if(dragId&&dragId!==card.id)moveCard(dragId,location(zone,slot),index);setDragId(null);}} onClick={()=>setCardId(card.id)}><ResponsiveCardImage src={card.art??""} alt="" cardType={card.type}/><span className={styles.cardIndex}>#{index+1}</span><span className={styles.cardName}>{card.displayName}</span></button>)}</div>:<p className={styles.empty}>{cards.length?"No cards match that search.":"This zone is empty. Add cards from the catalogue."}</p>}
+       {filtered.length?<div className={styles.cardGrid} role="group" aria-label={zoneName(zone)+" cards"}>{filtered.map(({card,index})=><button type="button" key={card.id} className={styles.cardTile} aria-pressed={selected?.id===card.id} aria-label={"Select "+card.displayName+", position "+(index+1)} draggable onDragStart={()=>setDragId(card.id)} onDragEnd={()=>setDragId(null)} onDragOver={event=>{if(dragId&&dragId!==card.id)event.preventDefault();}} onDrop={event=>{event.preventDefault();if(dragId&&dragId!==card.id)moveCard(dragId,location(zone,slot),index);setDragId(null);}} onContextMenu={event=>{event.preventDefault();event.stopPropagation();setCardId(card.id);setSelectedMenu({id:card.id,x:event.clientX,y:event.clientY});}} onClick={()=>{setCardId(card.id);setSelectedMenu(null);}}><ResponsiveCardImage src={card.art??""} alt="" cardType={card.type}/><span className={styles.cardIndex}>#{index+1}</span><span className={styles.cardName}>{card.displayName}</span></button>)}</div>:<p className={styles.empty}>{cards.length?"No cards match that search.":"This zone is empty. Add cards from the catalogue."}</p>}
+       {selectedMenu&&selected&&<div className={styles.inlineCardMenu} role="menu" style={{left:Math.max(8,Math.min(selectedMenu.x,window.innerWidth-220)),top:Math.max(8,Math.min(selectedMenu.y,window.innerHeight-230))}}>
+        <button type="button" onClick={()=>{stage({type:"duplicate-card",seat,cardId:selectedMenu.id});setSelectedMenu(null);}}>Duplicate</button>
+        <button type="button" onClick={()=>{setPicker("replace");setSelectedMenu(null);}}>Replace</button>
+        <button type="button" onClick={()=>{moveCard(selectedMenu.id,location(zone,slot),0);setSelectedMenu(null);}}>Move to top</button>
+        <button type="button" onClick={()=>{moveCard(selectedMenu.id,location(zone,slot));setSelectedMenu(null);}}>Move to bottom</button>
+        <button type="button" onClick={()=>{stage({type:"remove-card",seat,cardId:selectedMenu.id});setSelectedMenu(null);}}>Delete</button>
+        <button type="button" onClick={()=>setSelectedMenu(null)}>Cancel</button>
+       </div>}
        <div className={styles.actionRow}><button type="button" className="bb-button bb-button--primary" onClick={()=>setPicker("add")}>Add cards</button><button type="button" className="bb-button" disabled={busy||applying||cards.length<2} onClick={shuffle}>Shuffle</button><button type="button" className={"bb-button "+styles.danger} disabled={!cards.length} onClick={clearZone}>Clear zone…</button></div>
       </section>
       {selected&&<section className={styles.group}><h4 className={styles.groupTitle}>Selected · {selected.displayName}</h4>
@@ -261,7 +271,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       </section>
       <section className={styles.group}><h4 className={styles.groupTitle}>Administrator adjustments</h4>
        <div className={styles.metrics}><div className={styles.metric}><span className={styles.metricValue}>{bakugan.bPower}</span><span className={styles.metricLabel}>Base B-Power</span></div><div className={styles.metric}><span className={styles.metricValue}>{bakugan.damage}</span><span className={styles.metricLabel}>Base damage</span></div><div className={styles.metric}><span className={styles.metricValue}>{bakugan.heldCoreCells.length}</span><span className={styles.metricLabel}>Held cores</span></div></div>
-       {(["power","damage","FrostStrike","DoubleStrike","ShadowStrike"] as const).map(stat=><div key={stat} className={styles.modifier}><strong>{readable(stat)}</strong><input type="number" aria-label={stat+" modifier"} min={-10000} max={10000} value={modifierInputs[stat]??"0"} onChange={e=>setModifierInputs(old=>({...old,[stat]:e.target.value}))}/><button type="button" className="bb-button" onClick={()=>setModifier(stat)}>Stage</button></div>)}
+       {(["power","damage","FrostStrike","DoubleStrike","ShadowStrike"] as const).map(stat=><div key={stat} className={styles.modifier}><strong>{readable(stat)}</strong><input type="number" aria-label={stat+" modifier"} min={-10000} max={10000} value={modifierInputs[stat]??"0"} onChange={e=>setModifierInputs(old=>({...old,[stat]:e.target.value}))}/><button type="button" className="bb-button" onClick={()=>setModifier(stat)}>{direct?"Apply":"Stage"}</button></div>)}
        <p className={styles.note}>These adjustments use an independent administrator modifier source. They do not execute card effects.</p>
       </section>
      </>}

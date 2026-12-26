@@ -40,7 +40,7 @@ function RollIndicator({view}:{view:BrawlCombatantView}){
 }
 function Combatant({view,owner,compact,selected,onSelect,deciding,standing,version,reduced,disabled=false}:{version:number;reduced:boolean;view:BrawlCombatantView;owner:"player"|"opponent";compact:boolean;selected:boolean;onSelect:()=>void;disabled?:boolean;deciding:"power"|"damage";standing:BrawlStanding}){
   const leading=standing.playerId===view.playerId;
-  return <article className={styles.combatant} data-owner={owner} data-participating={view.participating} data-leading={leading} data-victor={leading&&standing.kind==="victor"}>
+  return <article className={styles.combatant} data-owner={owner} data-target-player-id={view.playerId} data-participating={view.participating} data-leading={leading} data-victor={leading&&standing.kind==="victor"}>
     <button className={styles.identity} type="button" aria-expanded={selected} aria-controls={selected?"brawl-breakdown":undefined} disabled={disabled} aria-label={`${owner}: ${view.bakuganName}, ${view.roll.label}. Show effects`} onClick={onSelect}>
       {!compact&&<CardToken card={view.card} className={styles.portrait}/>}
       <span className={styles.identityCopy}>
@@ -50,7 +50,7 @@ function Combatant({view,owner,compact,selected,onSelect,deciding,standing,versi
       {leading&&standing.kind==="victor"?<Symbol token="[Victor]"/>:<LucideIcon name={selected?"chevron-right":"chevron-left"} size={16}/>}
     </button>
     <div className={styles.stats}>
-      {(["power","damage"] as const).map(stat=><div key={stat} className={styles.stat} data-deciding={deciding===stat} role="group" aria-label={(stat==="power"?"B-Power":"Damage Rating")+": "+(view.statsAvailable?view[stat]:"Not participating")}>
+      {(["power","damage"] as const).map(stat=><div key={stat} className={styles.stat} data-test-stat={view.statsAvailable?stat:undefined} data-deciding={deciding===stat} role="group" aria-label={(stat==="power"?"B-Power":"Damage Rating")+": "+(view.statsAvailable?view[stat]:"Not participating")}>
         <Symbol token={statTokens[stat]}/><TweenedStatValue stat={stat} value={view.statsAvailable?view[stat]:null} version={version} reduced={reduced}/>
       </div>)}
     </div>
@@ -65,8 +65,8 @@ function StandingIndicator({standing,local,opponent,label,announce=true}:{standi
       </span>;
 }
 function MinimalCombatant({view,owner,standing,deciding,version,reduced}:{version:number;reduced:boolean;view:BrawlCombatantView;owner:"player"|"opponent";standing:BrawlStanding;deciding:"power"|"damage"}){
-  return <span className={styles.minimalCombatant} data-owner={owner} data-leading={standing.playerId===view.playerId}>
-    {(["power","damage"] as const).map(stat=><span key={stat} className={styles.minimalStat} data-deciding={deciding===stat}>
+  return <span className={styles.minimalCombatant} data-owner={owner} data-target-player-id={view.playerId} data-leading={standing.playerId===view.playerId}>
+    {(["power","damage"] as const).map(stat=><span key={stat} className={styles.minimalStat} data-test-stat={view.statsAvailable?stat:undefined} data-deciding={deciding===stat}>
       <Symbol token={statTokens[stat]}/><TweenedStatValue stat={stat} value={view.statsAvailable?view[stat]:null} version={version} reduced={reduced}/>
     </span>)}
   </span>;

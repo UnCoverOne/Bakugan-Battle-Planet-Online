@@ -8,7 +8,7 @@ import type {Seat,ScenarioZone} from "../../lib/testing/scenario";
 import styles from "./TestContextMenu.module.css";
 
 export type TestEditorTarget={seat:Seat;zone?:ScenarioZone|"evo"|"gear";cardId?:string;bakuganSlot?:number;coreId?:string;picker?:"add"|"replace"|"character";section?:"Match"|"Players"|"Cards"|"Bakugan"|"Hide Matrix"|"Effects"|"Advanced"};
-export type TestContextTarget={seat:Seat;zone?:TestCardLocation["zone"];cardId?:string;bakuganId?:string;coreId?:string;matrix?:boolean;energy?:boolean;stat?:"power"|"damage";match?:boolean;player?:boolean};
+export type TestContextTarget={seat:Seat;zone?:TestCardLocation["zone"];cardId?:string;bakuganId?:string;coreId?:string;matrix?:boolean;energy?:boolean;stat?:"power"|"damage";match?:boolean;player?:boolean;pendingDamage?:boolean;batch?:boolean};
 export function resolveTestContext(match:MatchState,seat:Seat,target:Element|null,matrix=false):TestContextTarget{
  const owner=target?.closest("[data-zone-owner]")?.getAttribute("data-zone-owner");
  const hudId=target?.closest("[data-target-player-id]")?.getAttribute("data-target-player-id");
@@ -16,12 +16,13 @@ export function resolveTestContext(match:MatchState,seat:Seat,target:Element|nul
  const kind=target?.closest("[data-evo-stack]")?"evo":target?.closest("[data-zone-kind]")?.getAttribute("data-zone-kind");
  const zone:TestContextTarget["zone"]=kind==="discard-pile"?"discard":kind==="hero"?"heroes":kind==="baku-gear"?"gear":kind==="hand"||kind==="deck"||kind==="energy"||kind==="evo"?kind:undefined;
  const cell=target?.closest("[data-core-cell]")?.getAttribute("data-core-cell");
- return {seat:selectedSeat,zone,cardId:target?.closest("[data-card-id]")?.getAttribute("data-card-id")??undefined,bakuganId:target?.closest("[data-bakugan-id]")?.getAttribute("data-bakugan-id")??undefined,coreId:match.placements.find(p=>p.cell===cell)?.core.id,matrix:matrix||Boolean(target?.closest("[data-hide-matrix-region]")),energy:Boolean(target?.closest("[data-floating-energy]")),stat:target?.closest("[data-test-stat]")?.getAttribute("data-test-stat") as "power"|"damage"|undefined,match:Boolean(target?.closest("[data-turn-progress-tracker]")),player:Boolean(hudId)};
+ const stat=target?.closest("[data-test-stat]")?.getAttribute("data-test-stat") as "power"|"damage"|undefined;
+ return {seat:selectedSeat,zone,cardId:target?.closest("[data-card-id]")?.getAttribute("data-card-id")??undefined,bakuganId:target?.closest("[data-bakugan-id]")?.getAttribute("data-bakugan-id")??(stat?match.selected[match.players[selectedSeat==="A"?0:1].id]:undefined),coreId:match.placements.find(p=>p.cell===cell)?.core.id,matrix:matrix||Boolean(target?.closest("[data-hide-matrix-region]")),energy:Boolean(target?.closest("[data-floating-energy]")),stat,pendingDamage:Boolean(target?.closest("[data-damage-indicator]")),batch:Boolean(target?.closest("[data-batch-presentation]")),match:Boolean(target?.closest("[data-turn-progress-tracker]")),player:Boolean(hudId)};
 }
 export function TestContextMenu({match,x,y,target,onClose,onEdit,onMatrix,onApply}:{match:MatchState;x:number;y:number;target:TestContextTarget;onClose:()=>void;onEdit:(target:TestEditorTarget)=>void;onMatrix:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>}){
  const [error,setError]=useState(""),[busy,setBusy]=useState(false),[moving,setMoving]=useState(false),[clearing,setClearing]=useState(false);
  const [catalogue,setCatalogue]=useState<{mode:"add"|"replace"|"character";location:TestCardLocation}|null>(null);
- const [numeric,setNumeric]=useState<"energy"|"power"|"damage"|null>(target.energy?"energy":target.stat??null);
+ const [numeric,setNumeric]=useState<"energy"|"power"|"damage"|"pendingDamage"|"turn"|null>(target.pendingDamage?"pendingDamage":target.energy?"energy":target.stat??null);
  const player=match.players[target.seat==="A"?0:1],slot=player.bakugan.findIndex(b=>b.id===target.bakuganId),bakugan=player.bakugan[slot];
  const zone=target.zone;
  const location:TestCardLocation|undefined=zone==="evo"||zone==="gear"?slot>=0?{zone,slot}:undefined:zone?{zone}:undefined;
@@ -32,6 +33,7 @@ export function TestContextMenu({match,x,y,target,onClose,onEdit,onMatrix,onAppl
  const apply=async(edit:TestIntervention,close=true)=>{if(busy)return false;setBusy(true);setError("");try{const ok=await onApply(edit);if(ok&&close)onClose();else if(!ok)setError("Change could not be applied. Check the target and try again.");return ok;}catch(e){setError(e instanceof Error?e.message:"Change could not be applied.");return false;}finally{setBusy(false);}};
  const option=(label:string,action:()=>void,disabled=false)=><button type="button" onClick={action} disabled={disabled||busy}>{label}</button>;
  if(numeric==="energy")return <TestNumericPopover label="Floating Energy" value={player.energy} x={x} y={y} onClose={onClose} onApply={value=>value===player.energy?Promise.resolve(true):apply({label:"Set floating Energy",edits:[{type:"set",scope:"player",seat:target.seat,field:"energy",value}]},false)}/>;
+ if(numeric==="pendingDamage"||numeric==="turn"){const field=numeric;return <TestNumericPopover label={field==="turn"?"Turn":"Pending damage"} value={match[field]} min={0} max={100000} x={x} y={y} onClose={onClose} onApply={value=>value===match[field]?Promise.resolve(true):apply({label:field==="turn"?"Set turn":"Set pending damage",edits:[{type:"set",scope:"match",field,value}]},false)}/>;}
  if(numeric&&bakugan)return <TestNumericPopover label={numeric==="power"?"B-Power adjustment":"Damage adjustment"} value={0} min={-10000} max={10000} commitOnStep={false} step={numeric==="power"?100:1} x={x} y={y} onClose={onClose} onApply={amount=>amount===0?Promise.resolve(true):apply({label:"Adjust "+numeric,edits:[{type:"adjust",bakuganId:bakugan.id,stat:numeric,amount}]},false)}/>;
  if(catalogue)return <><TestCardCataloguePicker mode={catalogue.mode} zone={catalogue.location} bakugan={bakugan} onClose={()=>{if(!busy)onClose();}} onSelect={async selection=>{const edits=selection.map(({card:chosen,quantity})=>catalogue.mode==="replace"?{type:"replace-card" as const,seat:target.seat,cardId:target.cardId!,catalogId:chosen.catalogId}:catalogue.mode==="character"?{type:"replace-bakugan" as const,seat:target.seat,slot,catalogId:chosen.catalogId}:{type:"add-card" as const,seat:target.seat,catalogId:chosen.catalogId,to:catalogue.location,quantity});await apply({label:catalogue.mode==="add"?"Add cards":"Replace card",edits});}}/>{error&&<p role="alert" style={{position:"fixed",bottom:8,left:8,zIndex:51000,background:"var(--bb-page)",padding:12}}>{error}</p>}</>;
  return <div className={styles.overlay} onPointerDown={e=>{if(e.target===e.currentTarget&&!busy)onClose();}} onContextMenu={e=>{e.preventDefault();e.stopPropagation();}}><div className={styles.menu} role="menu" aria-label="Testing context actions" style={{left:Math.max(8,Math.min(x,window.innerWidth-275)),top:Math.max(8,Math.min(y,window.innerHeight-340))}}>
@@ -63,9 +65,10 @@ export function TestContextMenu({match,x,y,target,onClose,onEdit,onMatrix,onAppl
  {option("Add Evolution",()=>setCatalogue({mode:"add",location:{zone:"evo",slot}}))}
  {option("Add Baku-Gear",()=>setCatalogue({mode:"add",location:{zone:"gear",slot}}))}
  </>}
- {target.player&&<>{option("Edit player",()=>onEdit({...focus,section:"Players"}))}{option("Floating Energy",()=>setNumeric("energy"))}</>}
- {target.match&&option("Edit match",()=>onEdit({...focus,section:"Match"}))}
- {!target.matrix&&!card&&!bakugan&&!location&&!target.player&&!target.match&&!core&&option("Edit current state",()=>onEdit({seat:target.seat,section:"Match"}))}
+ {target.player&&<>{option("Edit player",()=>onEdit({...focus,section:"Players"}))}{option("Floating Energy",()=>setNumeric("energy"))}{option("Set priority",()=>void apply({label:"Set priority",edits:[{type:"set",scope:"match",field:"priority",value:player.id}]}),match.priority===player.id)}</>}
+ {target.match&&<>{option("Edit turn",()=>setNumeric("turn"))}{option("Edit match",()=>onEdit({...focus,section:"Match"}))}</>}
+ {target.batch&&option("Edit Batch",()=>onEdit({...focus,section:"Effects"}))}
+ {!target.matrix&&!card&&!bakugan&&!location&&!target.player&&!target.match&&!target.batch&&!core&&option("Edit current state",()=>onEdit({seat:target.seat,section:"Match"}))}
  {error&&<p role="alert">{error}</p>}
  </div></div>;
 }
