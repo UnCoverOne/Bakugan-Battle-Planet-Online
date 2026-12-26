@@ -1,4 +1,10 @@
-import battleBrawlersJson from "../catalog.generated.json";
+import compactBattleBrawlersJson from "../catalog.compact.generated.json";
+
+// Decode the generated, lossless positional BB catalogue. The full source JSON
+// remains the canonical input for edits, content locks and parity tests.
+const battleBrawlersJson = compactBattleBrawlersJson.rows.map((row) =>
+  Object.fromEntries(compactBattleBrawlersJson.keys.map((key, index) => [key, row[index]]))
+);
 import type { GameCard } from "../game";
 import { recordsFromRows } from "./card-set-extensions";
 import { AA_CARD_ROWS, AV_CARD_ROWS, BR_CARD_ROWS, CP_CARD_ROWS, DI_CARD_ROWS, EX_CARD_ROWS, FF_CARD_ROWS, PS1_CARD_ROWS, SV_CARD_ROWS } from "./card-set-rows";
