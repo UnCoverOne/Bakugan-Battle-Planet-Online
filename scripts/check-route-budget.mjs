@@ -38,5 +38,9 @@ for (const [name,maximum] of Object.entries(budgets)) {
   }
   const bytes=[...seen].reduce((n,f)=>n+cache.get(f).size,0);
   console.log(bytes<=maximum?"PASS":"FAIL",name,bytes,"/",maximum,"gzip bytes");
-  if(bytes>maximum)process.exitCode=1;
+  if(bytes>maximum){
+    process.exitCode=1;
+    for(const file of [...seen].sort((a,b)=>cache.get(b).size-cache.get(a).size).slice(0,12))
+      console.log(`  ${cache.get(file).size} gzip bytes: ${file}`);
+  }
 }

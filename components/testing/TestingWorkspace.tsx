@@ -1,22 +1,15 @@
 "use client";
 import {lazy,Suspense,useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import {fetchPublishedCatalogue} from "../../lib/card-publication-client";
-import {TestActionPanel} from "./TestActionPanel";
 import {TestContextMenu,resolveTestContext,type TestContextTarget,type TestEditorTarget} from "./TestContextMenu";
-import {TestMatrixEditor} from "./TestMatrixEditor";
-import {TestEditorLauncher} from "./TestEditorLauncher";
 import {scenarioMatrixPreview,editScenarioMatrix} from "./scenarioMatrixEditing";
-import {DraftPresetPanel} from "./DraftPresetPanel";
-import {testDraftRuntime} from "../../lib/testing/draft-input";
-import {readTestingHandoff,retireTestingHandoff} from "../../lib/testing/testing-handoff";
+import {retireTestingHandoff} from "../../lib/testing/testing-handoff-storage";
 import {registerDisplayedTestRules} from "../../lib/rules/isolated-definitions";
 import {PresentationRecording} from "./PresentationRecording";
 import type {AnalyzeTest,PresentationOptions,SimulateTest} from "./TestAdvancedDiagnostics";
 import type {TestAssertion} from "../../lib/testing/assertions";
-import {regressionTestSource,validateTestRegression} from "../../lib/testing/regression-model";
 import {hitTestBreakpoint,REJECTION_LIMIT,TestCommandRejected,type TestRejection} from "../../lib/testing/diagnostics";
 import type {TraceBoundary} from "../../lib/engine/execution-trace";
-import {TestTimelinePanel} from "./TestTimelinePanel";
 import {historyChildren,type TestActor,type TestHistory} from "../../lib/testing/history";
 import type {TestIntent,TestRuntimeView} from "../../lib/testing/timeline";
 import type {GameCommand} from "../../lib/engine/types";
@@ -35,11 +28,17 @@ import {LoadingScreen} from "../application/LoadingScreen";
 import {SystemState} from "../application/SystemState";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {ReplayBattlefield} from "../replay/ReplayBattlefield";
-import {createTestRecipe,readTestSession,writeTestSession,removeTestSession,testRecipeTitle,type TestDraftPreset,type TestRecipe} from "../../lib/testing/session";
+import {createTestRecipe,readTestSession,writeTestSession,removeTestSession,testRecipeTitle,loadDraftValidation} from "../../lib/testing/browser-session";
+import type {TestDraftPreset,TestRecipe} from "../../lib/testing/session-core";
 import {openTestSession,simulateTestGames,type TestWorkerPort,type TestRuntimeHandle} from "../../lib/testing/transport";
 import type {TestOpening} from "../../lib/testing/opening";
 import styles from "./TestingWorkspace.module.css";
 
+const DraftPresetPanel=lazy(()=>import("./DraftPresetPanel").then(module=>({default:module.DraftPresetPanel})));
+const TestMatrixEditor=lazy(()=>import("./TestMatrixEditor").then(module=>({default:module.TestMatrixEditor})));
+const TestEditorLauncher=lazy(()=>import("./TestEditorLauncher").then(module=>({default:module.TestEditorLauncher})));
+const TestActionPanel=lazy(()=>import("./TestActionPanel").then(module=>({default:module.TestActionPanel})));
+const TestTimelinePanel=lazy(()=>import("./TestTimelinePanel").then(module=>({default:module.TestTimelinePanel})));
 const ScenarioEditor=lazy(()=>import("./ScenarioEditor").then(module=>({default:module.ScenarioEditor})));
 const TestStateEditor=lazy(()=>import("./TestStateEditor").then(module=>({default:module.TestStateEditor})));
 const TestDiagnosticsPanel=lazy(()=>import("./TestDiagnosticsPanel").then(module=>({default:module.TestDiagnosticsPanel})));
@@ -104,9 +103,12 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   },[accountId]);
   useEffect(()=>{
     backRef.current?.focus();
+    let cancelled=false;
+    const initialize=async()=>{
     try{
       if(entryKey&&(entryKey.length>200||!/^[a-zA-Z0-9:-]+$/.test(entryKey)))throw Error("Invalid scenario entry.");
-      const recovery=readTestSession(window.sessionStorage,accountId);
+      const recovery=await readTestSession(window.sessionStorage,accountId);
+      if(cancelled)return;
       if(recovery.kind==="ready"&&(!entryKey||recovery.record.entryKey===entryKey)){
         const record=recovery.record;sourceRef.current=record.entryKey;
         savedRef.current=record.savedScenarioId&&record.savedRevision!==undefined?{id:record.savedScenarioId,revision:record.savedRevision}:null;
@@ -114,7 +116,10 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
         setLaunch({recipe:record.recipe,expectedFingerprint:record.fingerprint,history:record.history,assertions:record.assertions,attempt:0});return;
       }
       if(handoff!==null){
+        const {readTestingHandoff}=await import("../../lib/testing/testing-handoff");
         const source=readTestingHandoff(window.sessionStorage,accountId,handoff,Date.now());
+        if("draft" in source)await loadDraftValidation();
+        if(cancelled)return;
         const recipe=createTestRecipe(crypto.randomUUID(),crypto.randomUUID(),undefined,
           "draft" in source?{drafts:{cards:[source.draft],focus:source.draft.card.id}}:{replay:source.replay});
         setLaunch({recipe,attempt:0});return;
@@ -125,11 +130,15 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       if(recovery.kind==="unavailable")setStorageWarning(recovery.message);
       setLaunch({recipe:freshRecipe(),attempt:0});
     }catch(cause){
+      if(cancelled)return;
       if(scenarioId||handoff!==null){setError(cause instanceof Error?cause.message:"Saved scenario unavailable.");setBusy(false);return;}
       // Access to sessionStorage itself can throw in privacy-restricted browsers.
       try{setStorageWarning("Session storage is unavailable. This test will not be restored.");setLaunch({recipe:freshRecipe(),attempt:0});}
       catch{setError(cause instanceof Error?cause.message:"Unable to create a test session.");setBusy(false);}
     }
+    };
+    void initialize();
+    return()=>{cancelled=true;};
   },[accountId,scenarioId,newScenario,entryKey,handoff]);
   useEffect(()=>{
     if(!launch)return;
@@ -142,7 +151,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
         recipe={...recipe,publications:await fetchPublishedCatalogue(controller.signal)};
       }
       const checkpoint=recipe.replay?await (await import("../../lib/replay-testing-client")).readReplayTestingSource(recipe.replay,accountId,controller.signal):undefined;
-      const verified=launch.recipe.drafts?testDraftRuntime(launch.recipe.sessionId,launch.recipe.drafts.cards):undefined;
+      const verified=launch.recipe.drafts?(await loadDraftValidation()).testDraftRuntime(launch.recipe.sessionId,launch.recipe.drafts.cards):undefined;
       const handle=await openTestSession(makeTestWorker,recipe,controller.signal,undefined,{history:launch.history,expectedFingerprint:launch.expectedFingerprint,checkpoint});
       return {handle,verified};
     };
@@ -239,6 +248,8 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     if(containsPrivateSource&&!await confirmAction({title:"Include private replay data?",consequence:"This file includes both players’ private cards, deck order and recorded identities.",confirmLabel:"Include checkpoint"}))return;
     if(applied.current!==source||currentView.current!==snapshot)return;
     try{
+      const {regressionTestSource,validateTestRegression}=await import("../../lib/testing/regression-model");
+      if(applied.current!==source||currentView.current!==snapshot)return;
       const regression=validateTestRegression({schema:1,recipe:source.recipe,fingerprint:source.fingerprint,history:snapshot.history,
         assertions:storedAssertions.current,checkpoint:containsPrivateSource?{match:source.match,clock:source.clock,fingerprint:source.fingerprint}:undefined});
       const contents=sourceCode?regressionTestSource(regression):JSON.stringify(regression,null,2);
@@ -292,6 +303,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     if(!opening?.recipe.drafts||busy||operating)return;
     if(view?.history.nodes.length&&!await confirmAction({title:"Replace draft preset?",consequence:"Applying the preset starts a new command timeline.",confirmLabel:"Apply preset"}))return;
     try{
+      await loadDraftValidation();
       const recipe=createTestRecipe(crypto.randomUUID(),opening.recipe.seed,undefined,{drafts:preset});
       setBusy(true);setSetupError("");setLaunch({recipe,attempt:(launch?.attempt??0)+1});
     }catch(cause){setSetupError(cause instanceof Error?cause.message:"Invalid draft preset.");}
@@ -389,9 +401,9 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       {!busy&&error&&<div className={styles.state}><SystemState variant="section" tone="error" title="Test unavailable" description={error} actions={<>{launch&&<button type="button" className="bb-button" onClick={retry}>Retry</button>}<button type="button" className="bb-button bb-button--primary" onClick={()=>void restart()}>New test</button></>}/></div>}
     </div>
     {context&&view&&<TestContextMenu key={context.x+":"+context.y+":"+viewer} match={view.frame.match} x={context.x} y={context.y} target={context.target} onClose={()=>setContext(null)} onEdit={openEditor} onMatrix={openMatrix} onApply={applyIntervention}/>}
+    <Suspense fallback={<LoadingScreen variant="section" label="Loading test tools…"/>}>
     {matrixEditing&&matrixRegion&&matrixMatch&&<TestMatrixEditor region={matrixRegion} match={matrixMatch} playerId={visiblePlayer} seat={viewer==="test-a"?"A":"B"} busy={busy||operating||workerLost} fixedInventory={setup} onApply={applyMatrix} onClose={closeMatrix}/>}
     {panel==="editor"&&!editorContext&&view&&<TestEditorLauncher seat={viewer==="test-a"?"A":"B"} onSelect={openEditor} onMatrix={openMatrix} onClose={()=>setPanel(null)}/>}
-    <Suspense fallback={<LoadingScreen variant="section" label="Loading test tools…"/>}>
     {setup&&opening?.recipe.drafts&&<DraftPresetPanel key={opening.recipe.sessionId} value={opening.recipe.drafts} busy={busy} error={setupError} onApply={value=>void applyDraftPreset(value)} onClose={closeSetup}/>}
     {setup&&draft&&!matrixEditing&&<ScenarioEditor value={draft} seed={draftSeed} busy={busy} dirty={dirty} error={setupError} onChange={v=>{setDraft(v);setSetupError("");setSaveNotice("");}} onSeed={v=>{setDraftSeed(v);setSetupError("");setSaveNotice("");}} onApply={()=>void applySetup()} onRevert={revertSetup} onClose={closeSetup} onEditMatrix={openMatrix}/>}
     {!setup&&view&&panel==="editor"&&editorContext&&<TestStateEditor key={JSON.stringify(editorContext)} match={view.frame.match} cursor={view.history.cursor} busy={busy||operating||workerLost} error={executionError} initialTarget={editorContext} canUndo={view.history.cursor>0} onUndo={()=>seek(parent)} onClose={()=>{setPanel(null);setEditorContext(null);}} onApply={applyIntervention}/>}

@@ -4,8 +4,8 @@ import { CARD_CATALOGUE_VERSION, CONTENT_SCHEMA_VERSION, RULES_PROFILE_VERSION }
 import type { GameCard } from "../game";
 import type { RuleDefinition } from "../rules/model";
 
-export const DRAFT_LIMIT = 4;
-export const DRAFT_BYTES = 192_000;
+import { DRAFT_LIMIT, DRAFT_BYTES } from "./draft-limits";
+export { DRAFT_LIMIT, DRAFT_BYTES } from "./draft-limits";
 
 export type TestDraft = {
   card: CardDraft;

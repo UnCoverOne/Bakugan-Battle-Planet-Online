@@ -2,7 +2,8 @@ import type {ReplayTestCheckpoint} from "./replay-checkpoint";
 import {CHANGE_LIMIT,TRACE_LIMIT,TestCommandRejected} from "./diagnostics";
 import type {TestOpening} from "./opening";
 import type {TestAnalysis,TestQuery,TestWorkerRequest,TestWorkerResponse} from "./protocol";
-import {validateTestRecipe,type TestRecipe} from "./session";
+import {validateBrowserTestRecipe} from "./browser-session";
+import type {TestRecipe} from "./session-core";
 import {validateTestHistory,type TestHistory} from "./history";
 import type {TestIntent,TestRuntimeView} from "./timeline";
 import {validateSimulationOptions,type SimulationOptions,type SimulationRun} from "./simulation-model";
@@ -31,7 +32,9 @@ function validateView(view:TestRuntimeView,seatIds:readonly string[]){
  * transport failure or abort, reject the outstanding request and terminate. */
 export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestRecipe,signal:AbortSignal,timeoutMs=TEST_OPEN_TIMEOUT_MS,recovery?:{history?:TestHistory;expectedFingerprint?:string;checkpoint?:ReplayTestCheckpoint}):Promise<TestRuntimeHandle>{
  if(signal.aborted)throw Error("Test session cancelled.");
- const normalized=validateTestRecipe(recipe),worker=factory();
+ const normalized=await validateBrowserTestRecipe(recipe);
+ if(signal.aborted)throw Error("Test session cancelled.");
+ const worker=factory();
  let closed=false,seq=0,pending:{id:string;resolve:(response:Response)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}|null=null;
  const finish=(error:Error)=>{const job=pending;pending=null;if(job){clearTimeout(job.timer);job.reject(error);}};
  const close=(error=new Error("Test session cancelled."))=>{
@@ -62,7 +65,7 @@ export async function openTestSession(factory:()=>TestWorkerPort,recipe:TestReci
  try{
   const response=await request({type:"open",recipe:normalized,...recovery});
   if(response.type!=="opened")throw Error("Invalid test opening returned by worker.");
-  const opening=response.opening,returned=validateTestRecipe(opening.recipe);
+  const opening=response.opening,returned=await validateBrowserTestRecipe(opening.recipe);
   const source=recovery?.checkpoint;
   const seatIds=normalized.replay?source?.match.players.map(player=>player.id):["test-a","test-b"];
   const draftFocus=normalized.drafts?.cards.find(draft=>draft.card.id===normalized.drafts?.focus)?.card;

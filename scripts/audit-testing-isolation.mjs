@@ -15,7 +15,7 @@ if (!workspace.length) throw Error("Testing implementation not found.");
 for (const file of workspace) {
   const source = read(file);
   const checked = file === "lib/testing/session.worker.ts"
-    ? source.replace('import {applyCardOverrides} from "../data";', "").replaceAll("applyCardOverrides([],recipe.publications??[]);", "")
+    ? source.replace('import {applyCardOverrides} from "../data-runtime";', "").replaceAll("applyCardOverrides([],recipe.publications??[]);", "")
     : source;
   if ((file !== "lib/testing/browser-library.ts" && /\blocalStorage\b/.test(source)) ||
       /\b(?:installManagedMatch|clearManagedMatch|setMatch|setReplay|finalizeTrainingResult|flushTraining|applyCardOverrides|matchStore|GameplayRuntime|MatchStateCoordinator|fetch|WebSocket)\b|bbp-active-match-v1|bbp-player-id|\/api\/(?:game|match|lobby|replay|user-data)/.test(checked)) {
