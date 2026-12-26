@@ -1,6 +1,6 @@
 {
   "name": "bakugan-battle-planet-online",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -13,7 +13,7 @@
     "bundle:budget": "node scripts/check-bundle-budget.mjs && node scripts/check-route-budget.mjs",
     "start": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext start",
     "audit:architecture": "node scripts/audit-architecture.mjs",
-    "test": "npm run audit:architecture && npm run audit:lobby && npm run check:palette && npm run build && npm run bundle:budget && npm run test:core && npm run test:auth-email && npm run test:rendered-html",
+    "test": "npm run audit:architecture && npm run audit:lobby && npm run check:palette && npm run test:assets && npm run build && npm run bundle:budget && npm run test:core && npm run test:auth-email && npm run test:rendered-html",
     "test:auth-email": "node --import tsx --test tests/account-email.test.ts",
     "test:visual": "playwright test --config playwright.visual.config.ts",
     "test:social": "node --import tsx --test tests/social-feature.test.ts tests/lobby-invite-delivery.test.ts",
@@ -59,7 +59,10 @@
     "test:tie-break": "node --import tsx --test tests/tie-break-presentation.test.ts tests/manual-tie-break.test.ts tests/tie-break-hud-victor-highlight.test.ts",
     "audit:decisions": "node scripts/audit-decision-retirement.mjs",
     "test:decisions": "npm run audit:decisions && node --import tsx --test tests/decision-session.test.ts tests/targeting-state.test.ts tests/batch-presentation.test.ts tests/card-drag.test.ts",
-    "test:regression": "node --import tsx scripts/check-testing-regression.mts"
+    "test:regression": "node --import tsx scripts/check-testing-regression.mts",
+    "assets:thumbnails": "node scripts/generate-card-thumbnails.mjs",
+    "predev": "npm run assets:thumbnails",
+    "test:assets": "node --test tests/card-thumbnail-generation.test.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",

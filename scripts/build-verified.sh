@@ -38,6 +38,8 @@ if [[ ! -x "${vinext}" ]]; then
 fi
 
 cd "${SITES_PROJECT_ROOT}"
+echo "Synchronizing card thumbnails..."
+node scripts/generate-card-thumbnails.mjs
 echo "Generating compact card illustrations..."
 node --import tsx scripts/generate-card-illustrations.mts
 echo "Running bounded vinext build..."
