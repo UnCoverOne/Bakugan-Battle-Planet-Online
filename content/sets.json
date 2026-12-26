@@ -1,0 +1,109 @@
+{
+  "catalogueOrder": [
+    "BB",
+    "BR",
+    "AA",
+    "EX",
+    "AV",
+    "FF",
+    "DI",
+    "PS1",
+    "SV",
+    "CP"
+  ],
+  "displayOrder": [
+    "BB",
+    "BR",
+    "AA",
+    "AV",
+    "FF",
+    "DI",
+    "PS1",
+    "SV",
+    "CP",
+    "EX"
+  ],
+  "sets": {
+    "BB": {
+      "name": "Battle Brawlers",
+      "collectorTotal": 374,
+      "recordCount": 374,
+      "completeCollectorRange": true,
+      "duplicateCollectorNumbers": []
+    },
+    "BR": {
+      "name": "Bakugan Resurgence",
+      "collectorTotal": 248,
+      "recordCount": 249,
+      "completeCollectorRange": true,
+      "duplicateCollectorNumbers": [
+        221
+      ]
+    },
+    "AA": {
+      "name": "Age of Aurelus",
+      "collectorTotal": 220,
+      "recordCount": 220,
+      "completeCollectorRange": true,
+      "duplicateCollectorNumbers": []
+    },
+    "EX": {
+      "name": "EX",
+      "collectorTotal": 2,
+      "recordCount": 2,
+      "completeCollectorRange": true,
+      "duplicateCollectorNumbers": []
+    },
+    "AV": {
+      "name": "Armored Elite",
+      "collectorTotal": 271,
+      "recordCount": 272,
+      "completeCollectorRange": false,
+      "duplicateCollectorNumbers": "any"
+    },
+    "FF": {
+      "name": "Fusion Force",
+      "collectorTotal": 241,
+      "recordCount": 276,
+      "completeCollectorRange": false,
+      "duplicateCollectorNumbers": "any"
+    },
+    "DI": {
+      "name": "Dragonoid Infinity",
+      "collectorTotal": 5,
+      "recordCount": 4,
+      "completeCollectorRange": false,
+      "duplicateCollectorNumbers": []
+    },
+    "PS1": {
+      "name": "Blind Box 1 Exclusives",
+      "collectorTotal": 21,
+      "recordCount": 21,
+      "completeCollectorRange": false,
+      "duplicateCollectorNumbers": []
+    },
+    "SV": {
+      "name": "Shields of Vestroia",
+      "collectorTotal": 261,
+      "recordCount": 310,
+      "completeCollectorRange": false,
+      "duplicateCollectorNumbers": "any"
+    },
+    "CP": {
+      "name": "Cubbo Promo",
+      "collectorTotal": 6,
+      "recordCount": 6,
+      "completeCollectorRange": false,
+      "duplicateCollectorNumbers": []
+    }
+  },
+  "typeCounts": {
+    "Action": 448,
+    "Character": 644,
+    "Evo": 336,
+    "Flip": 128,
+    "Hero": 83,
+    "Flip Hero": 5,
+    "Baku-Gear": 90
+  }
+}

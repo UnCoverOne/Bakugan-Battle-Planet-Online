@@ -38,6 +38,8 @@ if [[ ! -x "${vinext}" ]]; then
 fi
 
 cd "${SITES_PROJECT_ROOT}"
+echo "Validating unified card catalogue..."
+node scripts/generate-compact-catalogue.mjs --check
 echo "Synchronizing card thumbnails..."
 node scripts/generate-card-thumbnails.mjs
 echo "Generating compact card illustrations..."

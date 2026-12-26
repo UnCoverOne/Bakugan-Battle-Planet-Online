@@ -1,6 +1,6 @@
 {
   "name": "bakugan-battle-planet-online",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -36,8 +36,8 @@
     "cf:deploy": "npm run build && npm run cf:publish",
     "lint": "bash scripts/sites-env.sh -- eslint . --max-warnings=0 --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "bash scripts/sites-env.sh -- drizzle-kit generate",
-    "content:lock": "node --import tsx scripts/content-lock.mts --write",
-    "validate:content": "node --import tsx scripts/validate-content.mts",
+    "content:lock": "npm run catalogue:compact && node --import tsx scripts/content-lock.mts --write",
+    "validate:content": "node scripts/generate-compact-catalogue.mjs --check && node --import tsx scripts/validate-content.mts",
     "test:content": "node --import tsx --test tests/content-pipeline.test.ts tests/card-art-contract.test.ts tests/card-set-extensions.test.ts tests/armored-alliance-cores.test.ts",
     "test:quality": "node --import tsx --test tests/quality-assurance.test.ts tests/platform-hardening.test.ts",
     "card:author": "node --import tsx scripts/card-author.mts",
@@ -61,7 +61,7 @@
     "test:decisions": "npm run audit:decisions && node --import tsx --test tests/decision-session.test.ts tests/targeting-state.test.ts tests/batch-presentation.test.ts tests/card-drag.test.ts",
     "test:regression": "node --import tsx scripts/check-testing-regression.mts",
     "assets:thumbnails": "node scripts/generate-card-thumbnails.mjs",
-    "predev": "npm run assets:thumbnails",
+    "predev": "npm run catalogue:compact && npm run assets:thumbnails",
     "test:assets": "node --test tests/card-thumbnail-generation.test.mjs"
   },
   "dependencies": {

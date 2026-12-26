@@ -12,6 +12,6 @@ The catalogue now includes Armored Elite (AV), Fusion Force (FF), Shields of Ves
 
 ## Reproducible import
 
-Run `scripts/import-armored-alliance.py` with the supplied PDFs and image archives to rebuild the generated TypeScript rows and optimized full/thumbnail WebP scans. Records without a supplied image use the repository's missing-card artwork.
+Run `scripts/import-armored-alliance.py` with the supplied PDFs and image archives to export named JSON review candidates to a separate directory. Pass `--output <draft-directory>`; `--write-images` optionally imports the scans. Merge reviewed candidates into `content/cards/<code>.json` and regenerate the runtime catalogue with `npm run catalogue:compact`. The historic workbook is not a replacement for reviewed production corrections. Records without a supplied image use the repository's missing-card artwork.
 
 The importer preserves collector suffixes such as `203a`, creates stable unique catalogue IDs, and contains explicit corrections for cards whose spreadsheet rows were incomplete but whose printed scans were readable.

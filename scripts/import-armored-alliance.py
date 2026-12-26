@@ -4,8 +4,7 @@
 The source PDFs are Google Sheets printouts scaled onto a single page.  PyMuPDF
 retains their text coordinates, so each record can be reconstructed by using
 the collector-number cell as the vertical centre of a row and clipping the
-known spreadsheet columns.  This script emits the compact TypeScript tuples
-consumed by lib/content/card-set-extensions.ts and repository-sized WebP art.
+known spreadsheet columns.  This script exports named JSON review candidates and optionally repository-sized WebP art.
 """
 
 from __future__ import annotations
@@ -328,29 +327,82 @@ def apply_known_scan_overrides(code: str, rows: list[dict[str, object]]) -> None
             row.update(override)
 
 
-def emit_typescript(repo: Path, code: str, rows: list[dict[str, object]], chunk_size: int = 55) -> None:
-    generated = repo / "lib/content/generated"
-    generated.mkdir(parents=True, exist_ok=True)
-    chunks = [rows[i:i + chunk_size] for i in range(0, len(rows), chunk_size)]
-    for index, chunk in enumerate(chunks, 1):
-        constant = f"{code}_ROWS" if len(chunks) == 1 else f"{code}_ROWS_{index}"
-        tuples = []
-        for row in chunk:
-            collector = str(row["collector"])
-            fusion_face = collector[-1] if collector.endswith(("a", "b")) else ""
-            fusion_pair = f"{code.lower()}-{collector[:-1]}" if fusion_face else ""
-            scan = row.get("scan")
-            filename = scan["filename"] if isinstance(scan, dict) else ""
-            values = [
-                row["id"], row["number"], row["rarity"], row["name"], row["faction"], row["type"], row["cost"],
-                row["effect"], row["power"], row["damage"], row["coreOne"], row["coreTwo"], row["evolves"], filename,
-                row["factionTwo"], row["armor"], collector, fusion_pair, fusion_face,
-            ]
-            tuples.append(json.dumps(values, ensure_ascii=False, separators=(",", ":")))
-        body = 'import type { ExtensionCardRow } from "../card-set-extensions";\n\n'
-        body += f"export const {constant} = [\n  " + ",\n  ".join(tuples) + "\n] as const satisfies readonly ExtensionCardRow[];\n"
-        target = generated / (f"{code.lower()}.ts" if len(chunks) == 1 else f"{code.lower()}-{index}.ts")
-        target.write_text(body)
+def emit_review_json(output: Path, code: str, rows: list[dict[str, object]]) -> None:
+    rarity_names = {"CC": "Character Card", "CO": "Common", "RA": "Rare", "SR": "Super Rare", "AR": "Awesome Rare", "BE": "Bakugan Elite", "EC": "Epic Character", "P": "Promo"}
+    core_names = {"FT": "Fist", "FF": "Flaming Fist", "SD": "Shield", "MS": "Magic Shield", "HE": "Helix"}
+    set_names = {"AV": "Armored Elite", "FF": "Fusion Force", "SV": "Shields of Vestroia", "PS1": "Blind Box 1 Exclusives", "CP": "Cubbo Promo", "DI": "Diamond Baku-Gear"}
+    checks = [
+        (r"[+-]\d+\s*\[B\]", "B-Power"),
+        (r"[+-]\d+\s*\[Damage(?: (?:Rating|Power))?\]", "Damage"),
+        (r"\[FrostStrike\]", "FrostStrike"),
+        (r"\[ShadowStrike\]", "ShadowStrike"),
+        (r"\[DoubleStrike\]", "DoubleStrike"),
+        (r"\[Stop\]", "Stop"),
+        (r"\bReroll\b", "Reroll"),
+        (r"\bDraw\b", "Draw"),
+        (r"\bdiscard\b", "Discard"),
+        (r"\bEnergize\b|\bEnergy cards?\b", "Energy"),
+        (r"\bBakuCore\b|\[(?:FT|FF|SD|MS|HE)\]", "BakuCore"),
+        (r"\bNegate\b", "Negate"),
+        (r"\bCopy\b", "Copy"),
+        (r"\bsearch your deck\b", "Search"),
+        (r"\bVictor\b", "Victor"),
+        (r"\bFury\b", "Fury"),
+        (r"\bFlow\b", "Flow"),
+        (r"\bTurbo\b", "Turbo"),
+        (r"\bDomination\b", "Domination"),
+        (r"\bSacrifice\b", "Sacrifice"),
+        (r"\bAurelus Power\b", "Aurelus Power"),
+        (r"\bBattle Mastery\b", "Battle Mastery"),
+        (r"\bUnderdog\b", "Underdog"),
+        (r"\bBoost\b", "Boost"),
+        (r"\bSync\b", "Sync"),
+        (r"\bTrifecta\b", "Trifecta"),
+        (r"\bRapid Fire\b", "Rapid Fire"),
+        (r"\bEmpower\b", "Empower"),
+        (r"\bBaku-Gear\b", "Baku-Gear"),
+        (r"<Fusion>|\bFusion\b", "Fusion"),
+        (r"\bInstabrawl\b", "Instabrawl"),
+        (r"\bwin the game\b", "Alternate Win"),
+        (r"\bWhen\b|\bAt the end\b", "Triggered"),
+        (r"\bYour Bakugan\b|\bOpposing Bakugan\b|\bTreat all\b", "Static"),
+    ]
+    records = []
+    for row in rows:
+        card_id = str(row["id"])
+        collector = str(row["collector"])
+        display_name = str(row["name"])
+        faction = str(row["faction"])
+        card_type = str(row["type"])
+        effect = str(row["effect"])
+        scan = isinstance(row.get("scan"), dict)
+        tags = [tag for pattern, tag in checks if re.search(pattern, effect, re.I)]
+        if re.search(r"\benergiz(?:e|es|ed|ing)\b", effect, re.I):
+            tags.append("Energize")
+        prefix = f"{code.lower()}-{collector}"
+        suffix = "-" + slugify(card_id[len(prefix):]) if card_id.startswith(prefix) and card_id != prefix else ""
+        record = {
+            "id": card_id, "number": row["number"],
+            "name": f"{faction} {display_name}" if card_type in {"Character", "Evo"} else display_name,
+            "displayName": display_name, "faction": faction,
+            "factions": [faction] + ([row["factionTwo"]] if row["factionTwo"] else []),
+            "type": card_type, "cost": row["cost"], "rarity": rarity_names.get(str(row["rarity"]), row["rarity"]),
+            "effect": effect, "mechanics": list(dict.fromkeys(tags)),
+            "bPower": row["power"], "damage": row["damage"],
+            "coreTypes": [core_names[token] for value in (row["coreOne"], row["coreTwo"]) if (token := str(value).strip("[]")) in core_names],
+            "evolvesFrom": row["evolves"] or None,
+            "art": f"/assets/cards/sets/{code.lower()}/full/{card_id}.webp" if scan else "/assets/cards/card-missing.svg",
+            "hasProvidedScan": scan, "source": set_names[code] + " supplied workbook" + (" and card scan" if scan else ""),
+            "slug": f"{prefix}-{slugify(display_name)}{suffix}", "collectorNumber": collector,
+        }
+        if row["armor"] is not None:
+            record["armorRating"] = row["armor"]
+        if collector.endswith(("a", "b")):
+            record["fusionPairId"] = f"{code.lower()}-{collector[:-1]}"
+            record["fusionFace"] = collector[-1]
+        records.append(record)
+    output.mkdir(parents=True, exist_ok=True)
+    (output / f"{code.lower()}.json").write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def convert_scans(repo: Path, code: str, rows: list[dict[str, object]]) -> None:
@@ -393,8 +445,12 @@ def main() -> None:
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--sources", type=Path, required=True)
     parser.add_argument("--recovered", type=Path, required=True)
-    parser.add_argument("--skip-images", action="store_true")
+    parser.add_argument("--output", type=Path, required=True, help="Separate review-candidate JSON directory")
+    parser.add_argument("--write-images", action="store_true", help="Also write artwork variants (may replace existing files)")
+    parser.add_argument("--skip-images", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.output.resolve().is_relative_to((args.repo / "content/cards").resolve()):
+        parser.error("Export review candidates outside the canonical catalogue")
     upload = args.sources
     recovered = args.recovered
     sources = (
@@ -420,8 +476,8 @@ def main() -> None:
             rows.extend(scan_only_row(source.code, image) for image in unmatched)
         apply_known_scan_overrides(source.code, rows)
         assign_ids(source.code, rows)
-        emit_typescript(args.repo, source.code, rows)
-        if not args.skip_images:
+        emit_review_json(args.output, source.code, rows)
+        if args.write_images and not args.skip_images:
             scan_count = sum(1 for row in rows if "scan" in row)
             print(f"{source.code}: converting {scan_count} scans...", flush=True)
             convert_scans(args.repo, source.code, rows)
