@@ -7,6 +7,7 @@ import type {MatchState} from "../../lib/game";
 import type {Seat,ScenarioZone} from "../../lib/testing/scenario";
 import styles from "./TestContextMenu.module.css";
 
+function shuffled<T>(items:readonly T[]):T[]{const result=[...items];for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}return result;}
 export type TestEditorTarget={seat:Seat;zone?:ScenarioZone|"evo"|"gear";cardId?:string;bakuganSlot?:number;coreId?:string;picker?:"add"|"replace"|"character";section?:"Match"|"Players"|"Cards"|"Bakugan"|"Hide Matrix"|"Effects"|"Advanced"};
 export type TestContextTarget={seat:Seat;zone?:TestCardLocation["zone"];cardId?:string;bakuganId?:string;coreId?:string;matrix?:boolean;energy?:boolean;stat?:"power"|"damage";match?:boolean;player?:boolean;pendingDamage?:boolean;batch?:boolean};
 export function resolveTestContext(match:MatchState,seat:Seat,target:Element|null,matrix=false):TestContextTarget{
@@ -52,7 +53,7 @@ export function TestContextMenu({match,x,y,target,onClose,onEdit,onMatrix,onAppl
  {location&&<>
  {option("Browse / edit zone",()=>onEdit({...focus,section:"Cards"}))}
  {option("Add cards",()=>setCatalogue({mode:"add",location}))}
- {zone==="deck"&&option("Shuffle",()=>{const ids=player.deckCards.map(c=>c.id);for(let i=ids.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]];}void apply({label:"Shuffle deck",edits:[{type:"reorder-zone",seat:target.seat,zone:location,cardIds:ids}]});},player.deckCards.length<2)}
+ {zone==="deck"&&option("Shuffle",()=>{const ids=shuffled(player.deckCards.map(c=>c.id));void apply({label:"Shuffle deck",edits:[{type:"reorder-zone",seat:target.seat,zone:location,cardIds:ids}]});},player.deckCards.length<2)}
  {option("Clear zone",()=>setClearing(v=>!v))}
  {clearing&&option("Confirm clear zone",()=>void apply({label:"Clear zone",edits:[{type:"clear-zone",seat:target.seat,zone:location}]}))}
  </>}

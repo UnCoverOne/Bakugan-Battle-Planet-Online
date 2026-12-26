@@ -17,6 +17,7 @@ type Section="Match"|"Players"|"Cards"|"Bakugan"|"Hide Matrix"|"Effects"|"Advanc
 type Scope="match"|"player"|"bakugan"|"rules";
 type Zone=ScenarioZone|"evo"|"gear";
 type Target=TestEditorTarget;
+function shuffled<T>(items:readonly T[]):T[]{const result=[...items];for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}return result;}
 const sections:Section[]=["Match","Players","Cards","Bakugan","Hide Matrix","Effects","Advanced"];
 const readable=(s:string)=>s.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/([a-z])([0-9])/g,"$1 $2");
 const short=(v:unknown)=>{const s=JSON.stringify(v);return s===undefined?"undefined":s.length>100?s.slice(0,97)+"…":s;};
@@ -166,8 +167,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   catch(cause){setMessage(cause instanceof Error?cause.message:"Intervention rejected.");}
  };
  const shuffle=()=>{
-  const desired=[...cards];
-  for(let i=desired.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[desired[i],desired[j]]=[desired[j],desired[i]];}
+  const desired=shuffled(cards);
   // Use one semantic action for reproducible replay, including large decks.
   const edit:TestEdit={type:"reorder-zone",seat,zone:location(zone,slot),cardIds:desired.map(c=>c.id)};
   if(direct)void commit([edit],"Shuffle "+zoneName(zone));else stageDraft(edit);
