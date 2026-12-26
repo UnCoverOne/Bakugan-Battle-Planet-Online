@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {CARDS,BAKUGAN,STARTER_DECKS} from "../lib/data";
 import {createTestOpening,TEST_GENESIS_TIME} from "../lib/testing/opening";
+import {createTestOpening as createWorkerTestOpening} from "../lib/testing/opening-core";
+import {validateTestRecipeCore} from "../lib/testing/session-validation";
 import {createTestRecipe,readTestSession,writeTestSession,removeTestSession,testSessionKey,validateTestRecipe,TEST_SESSION_PREFIX,type TestSessionRecord} from "../lib/testing/session";
 import {openTestSession,type TestWorkerPort} from "../lib/testing/transport";
 import type {TestWorkerRequest,TestWorkerResponse} from "../lib/testing/protocol";
@@ -37,6 +39,11 @@ test("standard opening uses actual legal reducer transitions and deterministic s
  assert.ok(a.match.players.every(player=>player.bakugan.length===3&&player.hand.length===5&&player.deckCards.length+player.hand.length===40));
  assert.equal(JSON.stringify({cards:CARDS,bakugan:BAKUGAN,decks:STARTER_DECKS}),before);
  assert.equal(Date.now,date);assert.equal(Math.random,random);assert.equal(globalThis.crypto?.randomUUID,uuid);
+});
+test("worker-only standard session path matches the fully validated synchronous opening",()=>{
+ const checked=validateTestRecipeCore(recipe,()=>{throw Error("Unexpected draft validation.");});
+ assert.deepEqual(checked,validateTestRecipe(recipe));
+ assert.deepEqual(createWorkerTestOpening(checked),createTestOpening(recipe));
 });
 test("different seeds produce independent match snapshots and reset does not inherit mutations",()=>{
  const a=opening(),other=createTestOpening(createTestRecipe(recipe.sessionId,"another-seed"));

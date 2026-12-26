@@ -1,10 +1,10 @@
 import type {GameCard} from "../game";
-import {ruleDefinitionForCard} from "../rules/catalogue";
+import {validateTestRecipeCore} from "./session-validation";
 import {validateTestAssertions,type TestAssertion} from "./assertions";
 import {DRAFT_BYTES,validateTestDrafts,type TestDraft} from "./draft-input";
-import {validateReplayTestReference,type ReplayTestReference} from "./replay-checkpoint";
+import type {ReplayTestReference} from "./replay-checkpoint";
 import {CURRENT_GAME_VERSION_PROFILE,type GameVersionProfile} from "../content/versions";
-import {SCENARIO_MAX_BYTES,validateScenarioConfig,type ScenarioConfig} from "./scenario";
+import {SCENARIO_MAX_BYTES,type ScenarioConfig} from "./scenario";
 import {TEST_HISTORY_BYTES,emptyTestHistory,validateTestHistory,type TestHistory} from "./history";
 
 export const TEST_SESSION_SCHEMA=1 as const;
@@ -16,42 +16,15 @@ export type TestSessionRecovery={kind:"empty"}|{kind:"ready";record:TestSessionR
 type SessionStorage=Pick<Storage,"getItem"|"setItem"|"removeItem">;
 const isRecord=(value:unknown):value is Record<string,unknown>=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const seedPattern=/^[a-zA-Z0-9._:-]{1,128}$/;
 const fingerprintPattern=/^[0-9a-f]{16}$/;
 
 export function createTestRecipe(sessionId:string,seed:string,scenario?:ScenarioConfig,source?:{drafts:TestDraftPreset}|{replay:ReplayTestReference}):TestRecipe{
   return validateTestRecipe({schema:TEST_SESSION_SCHEMA,sessionId,seed,template:"standard-opening",versions:CURRENT_GAME_VERSION_PROFILE,...(scenario?{scenario}:{}),...source});
 }
 export function validateTestRecipe(value:unknown):TestRecipe{
-  if(!isRecord(value)||value.schema!==TEST_SESSION_SCHEMA||value.template!=="standard-opening"
-    ||typeof value.sessionId!=="string"||!uuid.test(value.sessionId)||typeof value.seed!=="string"||!seedPattern.test(value.seed))
-    throw new Error("Invalid test session recipe.");
-  const versions=value.versions;
-  if(!isRecord(versions)||Object.entries(CURRENT_GAME_VERSION_PROFILE).some(([key,version])=>versions[key]!==version))
-    throw new Error("This test session belongs to a different game version.");
-  if (Number(value.scenario!==undefined)+Number(value.drafts!==undefined)+Number(value.replay!==undefined)>1)
-    throw Error("Choose one testing source.");
-  let drafts:TestDraftPreset|undefined;
-  if(value.drafts!==undefined){
-    if(!isRecord(value.drafts))throw Error("Invalid draft preset.");
-    const cards=validateTestDrafts(value.drafts.cards),focus=value.drafts.focus;
-    if(typeof focus!=="string"||!cards.some(draft=>draft.card.id===focus))throw Error("The selected draft is unavailable.");
-    const selected=cards.find(draft=>draft.card.id===focus)!;
-    if(value.drafts.activeHero!==undefined&&(value.drafts.activeHero!==true||!["Hero","Flip Hero"].includes(selected.card.type)))
-      throw Error("Only a Hero can start in play.");
-    drafts={cards,focus,...(value.drafts.activeHero?{activeHero:true}:{})};
-  }
-  let publications:GameCard[]|undefined;
-  if(value.publications!==undefined){
-    if(!Array.isArray(value.publications)||value.publications.length>2000||JSON.stringify(value.publications).length>2_000_000)throw Error("Invalid published catalogue snapshot.");
-    publications=value.publications as GameCard[];
-    if(new Set(publications.map(c=>c.catalogId)).size!==publications.length||publications.some(c=>!c.publication||c.testingDraft||c.id!==c.catalogId))throw Error("Invalid published card snapshot.");
-    for(const card of publications)ruleDefinitionForCard(card);
-  }
-  return {schema:TEST_SESSION_SCHEMA,sessionId:value.sessionId,seed:value.seed,template:"standard-opening",versions:{...CURRENT_GAME_VERSION_PROFILE},
-    ...(value.scenario===undefined?{}:{scenario:validateScenarioConfig(value.scenario)}),...(drafts?{drafts}:{}),
-    ...(value.replay===undefined?{}:{replay:validateReplayTestReference(value.replay)}),...(publications?{publications}:{})};
+  return validateTestRecipeCore(value,validateTestDrafts);
 }
+
 export function testRecipeTitle(recipe?: TestRecipe): string {
   if (recipe?.replay) return "Replay checkpoint · v" + recipe.replay.before;
   const draft = recipe?.drafts?.cards.find(entry => entry.card.id === recipe.drafts?.focus);
