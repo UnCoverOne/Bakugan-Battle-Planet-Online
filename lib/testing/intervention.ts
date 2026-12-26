@@ -24,9 +24,14 @@ export type TestEdit=
  | {type:"remove-card";seat:Seat;cardId:string}
  | {type:"duplicate-card";seat:Seat;cardId:string;to?:TestCardLocation;index?:number;quantity?:number}
  | {type:"clear-zone";seat:Seat;zone:TestCardLocation}
+ | {type:"reorder-zone";seat:Seat;zone:TestCardLocation;cardIds:string[]}
  | {type:"replace-bakugan";seat:Seat;slot:number;catalogId:string}
  | {type:"replace-core";seat:Seat;slot:number;catalogId:string}
  | {type:"move-core";coreId:string;cell:string}
+ | {type:"add-core";seat:Seat;catalogId:string;cell:string}
+ | {type:"duplicate-core";coreId:string;cell:string}
+ | {type:"remove-core";coreId:string}
+ | {type:"replace-matrix-core";coreId:string;catalogId:string}
  | {type:"attach-core";coreId:string;bakuganId:string|null}
  | {type:"adjust";bakuganId:string;stat:"power"|"damage"|"FrostStrike"|"DoubleStrike"|"ShadowStrike";amount:number};
 export type TestIntervention={label:string;edits:TestEdit[]};
@@ -114,9 +119,14 @@ export function normalizeTestIntervention(input:unknown):TestIntervention{
    case "add-card":return {type:"add-card",seat:seat(e.seat),catalogId:scalar(e.catalogId,"catalogue card"),to:location(e.to),...(e.index===undefined?{}:{index:amount(e.index,0,1000)}),...(e.quantity===undefined?{}:{quantity:amount(e.quantity,1,32)})};
    case "remove-card":return {type:"remove-card",seat:seat(e.seat),cardId:scalar(e.cardId,"card instance")};
    case "duplicate-card":return {type:"duplicate-card",seat:seat(e.seat),cardId:scalar(e.cardId,"card instance"),...(e.to===undefined?{}:{to:location(e.to)}),...(e.index===undefined?{}:{index:amount(e.index,0,1000)}),...(e.quantity===undefined?{}:{quantity:amount(e.quantity,1,32)})};
+   case "reorder-zone":{if(!Array.isArray(e.cardIds)||e.cardIds.length>1000)throw Error("Invalid zone order.");return {type:"reorder-zone",seat:seat(e.seat),zone:location(e.zone),cardIds:e.cardIds.map(id=>scalar(id,"card instance"))};}
    case "clear-zone":return {type:"clear-zone",seat:seat(e.seat),zone:location(e.zone)};
    case "replace-bakugan":return {type:"replace-bakugan",seat:seat(e.seat),slot:slot(e.slot,3),catalogId:scalar(e.catalogId,"Character")};
-   case "replace-core":return {type:"replace-core",seat:seat(e.seat),slot:slot(e.slot,6),catalogId:scalar(e.catalogId,"BakuCore")};
+   case "replace-core":return {type:"replace-core",seat:seat(e.seat),slot:slot(e.slot,HEX_CELLS.length),catalogId:scalar(e.catalogId,"BakuCore")};
+   case "add-core":return {type:"add-core",seat:seat(e.seat),catalogId:scalar(e.catalogId,"BakuCore"),cell:scalar(e.cell,"Hide Matrix cell")};
+   case "duplicate-core":return {type:"duplicate-core",coreId:scalar(e.coreId,"BakuCore"),cell:scalar(e.cell,"Hide Matrix cell")};
+   case "remove-core":return {type:"remove-core",coreId:scalar(e.coreId,"BakuCore")};
+   case "replace-matrix-core":return {type:"replace-matrix-core",coreId:scalar(e.coreId,"BakuCore"),catalogId:scalar(e.catalogId,"BakuCore")};
    case "move-core":return {type:"move-core",coreId:scalar(e.coreId,"BakuCore"),cell:scalar(e.cell,"Hide Matrix cell")};
    case "attach-core":return {type:"attach-core",coreId:scalar(e.coreId,"BakuCore"),bakuganId:e.bakuganId===null?null:scalar(e.bakuganId,"Bakugan")};
    case "adjust":return {type:"adjust",bakuganId:scalar(e.bakuganId,"Bakugan"),stat:(["power","damage","FrostStrike","DoubleStrike","ShadowStrike"].includes(e.stat as string)?e.stat:(()=>{throw Error("Unknown adjustment.");})()) as "power"|"damage"|"FrostStrike"|"DoubleStrike"|"ShadowStrike",amount:amount(e.amount,-10000,10000)};
@@ -161,7 +171,7 @@ function allPhysical(state:MatchState){
 }
 function validateState(next:MatchState,before:MatchState){
  if(next.id!==before.id||next.version!==before.version+1||next.players.length!==2
-  ||next.players.some((p,i)=>p.id!==before.players[i].id||p.bakugan.length!==before.players[i].bakugan.length||p.cores.length!==before.players[i].cores.length))
+  ||next.players.some((p,i)=>p.id!==before.players[i].id||p.bakugan.length!==before.players[i].bakugan.length))
   throw Error("Intervention must preserve the match and physical identities.");
  if(!TEST_PHASES.includes(next.phase))throw Error("Unsupported game phase.");
  if(!Number.isSafeInteger(next.turn)||next.turn<0||next.turn>100000)throw Error("Invalid turn.");
@@ -175,7 +185,7 @@ function validateState(next:MatchState,before:MatchState){
  const allBakugan=next.players.flatMap(p=>p.bakugan),bakuganIds=new Set(allBakugan.map(b=>b.id));
  for(const p of next.players){
   if(p.energy<0||!Number.isSafeInteger(p.energy)||p.energy>1000)throw Error("Invalid floating Energy.");
-  if(p.bakugan.length!==3||p.cores.length!==6)throw Error("A player must retain three Bakugan and six BakuCores.");
+  if(p.bakugan.length!==3||p.cores.length<6||p.cores.length>HEX_CELLS.length)throw Error("Invalid testing Bakugan or BakuCore inventory.");
   if(p.deck!==p.deckCards.length)throw Error("Deck count disagrees with physical cards.");
   if(p.unchargedEnergyIds?.some(id=>!p.energyZone.some(c=>c.id===id))||new Set(p.unchargedEnergyIds??[]).size!==(p.unchargedEnergyIds??[]).length)
    throw Error("Uncharged Energy must reference a unique card in the Energy zone.");
@@ -189,10 +199,12 @@ function validateState(next:MatchState,before:MatchState){
  }
  if(Object.values(next.selected).some(id=>id&&!bakuganIds.has(id)))throw Error("Selected Bakugan is missing.");
  if(Object.values(next.targets).some(cell=>cell&&!HEX_CELLS.some(c=>c.id===cell)))throw Error("Unknown target cell.");
- const owners=new Set(next.players.flatMap(p=>p.cores.map(c=>c.id)));
+ const ownerIds=next.players.flatMap(p=>p.cores.map(c=>c.id));
+ const owners=new Set(ownerIds);
+ if(owners.size!==ownerIds.length||ownerIds.length>HEX_CELLS.length)throw Error("Invalid testing BakuCore inventory.");
  const cells=new Set<string>(),cores=new Set<string>(),attached=new Map<string,string[]>();
  for(const placement of next.placements){
-  if(!owners.has(placement.core.id)||cores.has(placement.core.id)||cells.has(placement.cell)||!HEX_CELLS.some(c=>c.id===placement.cell))
+  if(!next.players.some(p=>p.id===placement.playerId&&p.cores.some(c=>c.id===placement.core.id))||cores.has(placement.core.id)||cells.has(placement.cell)||!HEX_CELLS.some(c=>c.id===placement.cell))
    throw Error("BakuCore placements must refer to distinct existing cores and cells.");
   cores.add(placement.core.id);cells.add(placement.cell);
   if(placement.attachedTo){
@@ -283,6 +295,11 @@ export function applyTestIntervention(parent:MatchState,input:unknown,cards?:Rea
    destination.splice(index,0,...added);
   }else if(edit.type==="remove-card"){
    remove(playerAt(next,edit.seat),edit.cardId);
+  }else if(edit.type==="reorder-zone"){
+   const p=playerAt(next,edit.seat),cards=cardsAt(p,edit.zone);
+   const byId=new Map(cards.map(c=>[c.id,c]));
+   if(edit.cardIds.length!==cards.length||new Set(edit.cardIds).size!==cards.length||edit.cardIds.some(id=>!byId.has(id)))throw Error("Zone changed; reopen the editor to reorder.");
+   cards.splice(0,cards.length,...edit.cardIds.map(id=>byId.get(id)!));
   }else if(edit.type==="clear-zone"){
    const p=playerAt(next,edit.seat);
    const ids=cardsAt(p,edit.zone).map(c=>c.id);
@@ -300,9 +317,40 @@ export function applyTestIntervention(parent:MatchState,input:unknown,cards?:Rea
    const p=playerAt(next,edit.seat),old=p.cores[edit.slot];
    const source=CORES.find(c=>c.id===edit.catalogId||(c.catalogId??c.id)===edit.catalogId);
    if(!source)throw Error("Unknown BakuCore.");
+   if(!old)throw Error("Unknown BakuCore slot.");
    const updated:Core={...structuredClone(source),id:old.id,catalogId:source.catalogId??source.id};
    p.cores[edit.slot]=updated;
    for(const placement of next.placements)if(placement.core.id===old.id)placement.core=updated;
+  }else if(edit.type==="replace-matrix-core"){
+   const owner=next.players.find(p=>p.cores.some(c=>c.id===edit.coreId));
+   const source=CORES.find(c=>c.id===edit.catalogId||(c.catalogId??c.id)===edit.catalogId);
+   if(!owner||!source)throw Error("Unknown BakuCore or printing.");
+   const updated:Core={...structuredClone(source),id:edit.coreId,catalogId:source.catalogId??source.id};
+   owner.cores[owner.cores.findIndex(c=>c.id===edit.coreId)]=updated;
+   for(const placement of next.placements)if(placement.core.id===edit.coreId)placement.core=updated;
+  }else if(edit.type==="add-core"||edit.type==="duplicate-core"){
+   if(["lobby","startingPlayer","placement","retract"].includes(next.phase))throw Error("Finish normal Core placement or return before changing the inventory.");
+   if(!HEX_CELLS.some(c=>c.id===edit.cell)||next.placements.some(p=>p.cell===edit.cell))throw Error("Choose an empty Hide Matrix cell.");
+   const original=edit.type==="duplicate-core"?next.placements.find(p=>p.core.id===edit.coreId):undefined;
+   const owner=edit.type==="add-core"?playerAt(next,edit.seat):next.players.find(p=>p.id===original?.playerId);
+   const source=edit.type==="add-core"?CORES.find(c=>c.id===edit.catalogId||(c.catalogId??c.id)===edit.catalogId):original?.core;
+   if(!owner||!source)throw Error("Unknown BakuCore.");
+   const unused=owner.cores.find(c=>!next.placements.some(p=>p.core.id===c.id));
+   let id=unused?.id;
+   if(!id){do{id=`test-core:${parent.id}:${parent.version+1}:${sequence++}`;}while(next.players.some(p=>p.cores.some(c=>c.id===id)));}
+   const core:Core={...structuredClone(source),id,catalogId:source.catalogId??source.id};
+   if(unused)owner.cores[owner.cores.findIndex(c=>c.id===unused.id)]=core;else owner.cores.push(core);
+   next.placements.push({playerId:owner.id,core,cell:edit.cell,order:Math.max(0,...next.placements.map(p=>p.order))+1,revealed:true});
+  }else if(edit.type==="remove-core"){
+   if(["lobby","startingPlayer","placement","retract"].includes(next.phase))throw Error("Finish normal Core placement or return before changing the inventory.");
+   const placement=next.placements.find(p=>p.core.id===edit.coreId);
+   const owner=next.players.find(p=>p.cores.some(c=>c.id===edit.coreId));
+   if(!placement||!owner)throw Error("Unknown placed BakuCore.");
+   if(placement.attachedTo)throw Error("Detach the BakuCore before deleting it.");
+   if(["target","reroll"].includes(next.phase)&&Object.values(next.targets).includes(placement.cell))throw Error("Clear the active roll target before deleting this BakuCore.");
+   next.placements=next.placements.filter(p=>p.core.id!==edit.coreId);
+   // Preserve the six physical roster slots required by the next standard game.
+   if(owner.cores.length>6)owner.cores=owner.cores.filter(c=>c.id!==edit.coreId);
   }else if(edit.type==="move-core"){
    const placement=next.placements.find(p=>p.core.id===edit.coreId);
    if(!placement||!HEX_CELLS.some(c=>c.id===edit.cell))throw Error("Unknown BakuCore or cell.");

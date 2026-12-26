@@ -4,7 +4,8 @@ import {createTestRecipe,writeTestSession,readTestSession} from "../lib/testing/
 import {TestTimeline} from "../lib/testing/timeline";
 import {normalizeTestIntervention} from "../lib/testing/intervention";
 import {validateTestHistory,emptyTestHistory,historyChildren} from "../lib/testing/history";
-import {CARDS} from "../lib/data";
+import {CARDS,CORES} from "../lib/data";
+import {HEX_CELLS} from "../lib/game";
 import {temporaryAmount} from "../lib/rules/temporary";
 
 const recipe=createTestRecipe("24681357-1234-4234-8234-246813572468","paused-edits");
@@ -180,4 +181,35 @@ test("physical edits are validated before or during replay without corrupting hi
   assert.throws(()=>edit(t,"Invalid physical card edit",edits as ReturnType<typeof normalizeTestIntervention>["edits"]));
   assert.deepEqual(t.view(),snapshot);
  }
+});
+
+test("test matrix edits add, duplicate, move, replace and delete physical cores deterministically",()=>{
+ const t=timeline(),first=t.view().frame.match;
+ const empty=HEX_CELLS.filter(c=>!first.placements.some(p=>p.cell===c.id));
+ assert.ok(empty.length>=2);
+ const original=first.placements[0],printing=CORES.find(c=>(c.catalogId??c.id)!==(original.core.catalogId??original.core.id))!;
+ const added=edit(t,"Add Core",[{type:"add-core",seat:"A",catalogId:printing.catalogId??printing.id,cell:empty[0].id}]);
+ const extra=added.frame.match.placements.find(p=>p.cell===empty[0].id)!;
+ assert.notEqual(extra.core.id,original.core.id);
+ const duplicated=edit(t,"Duplicate Core",[{type:"duplicate-core",coreId:original.core.id,cell:empty[1].id}]);
+ const duplicate=duplicated.frame.match.placements.find(p=>p.cell===empty[1].id)!;
+ assert.notEqual(duplicate.core.id,original.core.id);
+ assert.notEqual(duplicate.core.id,extra.core.id);
+ const swapped=edit(t,"Swap and replace",[
+  {type:"move-core",coreId:extra.core.id,cell:empty[1].id},
+  {type:"replace-matrix-core",coreId:extra.core.id,catalogId:original.core.catalogId??original.core.id},
+ ]);
+ assert.equal(swapped.frame.match.placements.find(p=>p.core.id===extra.core.id)?.cell,empty[1].id);
+ const removed=edit(t,"Delete extra",[{type:"remove-core",coreId:extra.core.id}]);
+ assert.ok(!removed.frame.match.placements.some(p=>p.core.id===extra.core.id));
+ assert.equal(removed.frame.match.placements.length,first.placements.length+1);
+ assert.equal(first.placements.length,12);
+ const replay=new TestTimeline(recipe,removed.history);
+ assert.equal(replay.view().frame.fingerprint,removed.frame.fingerprint);
+});
+test("zone reorder uses the full physical order and rejects stale IDs",()=>{
+ const t=timeline(),state=t.view(),ids=state.frame.match.players[0].deckCards.map(c=>c.id).reverse();
+ const result=edit(t,"Shuffle",[{type:"reorder-zone",seat:"A",zone:{zone:"deck"},cardIds:ids}]);
+ assert.deepEqual(result.frame.match.players[0].deckCards.map(c=>c.id),ids);
+ assert.throws(()=>edit(t,"Stale shuffle",[{type:"reorder-zone",seat:"A",zone:{zone:"deck"},cardIds:ids.slice(1)}]));
 });

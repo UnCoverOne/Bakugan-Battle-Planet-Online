@@ -105,3 +105,14 @@
 .confirmDialog p{margin:0;color:var(--bb-text);font:400 .9rem/1.5 var(--bb-font-content)}
 .confirmDialog .actionRow{justify-content:flex-end;margin-top:20px}
 @media(max-width:440px){.confirmDialog{padding:17px}.confirmDialog .actionRow button{flex:1}}
+.dialog[data-compact=true]{width:min(650px,calc(100% - 24px));height:auto;max-height:calc(100% - 24px);margin:auto;border:1px solid var(--bb-border);border-radius:8px;box-shadow:0 12px 30px #0006}
+.dialog[data-compact=true] .layout{display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - 200px)}
+.dialog[data-compact=true] .workspace{padding:10px 12px}
+.dialog[data-compact=true] .header{padding:8px 12px;background:var(--bb-nav)}
+.dialog[data-compact=true] .heading{font:600 1rem var(--bb-font-interface);text-transform:none}
+.dialog[data-compact=true] .group{background:transparent;border:0;padding:0;margin-bottom:12px}
+.dialog[data-compact=true] .groupTitle{font:600 .85rem var(--bb-font-interface);text-transform:none;letter-spacing:normal}
+.dialog[data-compact=true] .footer{justify-content:flex-end}
+.dialog[data-compact=true] .cardGrid{grid-template-columns:repeat(auto-fill,minmax(78px,1fr));max-height: min(38vh,320px)}
+.dialog[data-compact=true] .cardTile{padding:3px;background:transparent;border-radius:4px}
+.dialog[data-compact=true] .cardName{display:none}
