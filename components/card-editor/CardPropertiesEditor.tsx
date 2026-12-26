@@ -13,10 +13,9 @@ export function CardPropertiesEditor({draft,onChange,disabled}:{draft:CardDraft;
   const combat=draft.type==="Character"||draft.type==="Evo";
   const set=cardSetCode(draft);
   return <section className={styles.editorSection}>
-    <h3>Card properties</h3>
+    <div className={styles.sectionIntro}><h3>Properties</h3><span className={styles.hint}>Printing identity is fixed</span></div>
     <div className={styles.identity}><span>Printing <strong>{draft.id}</strong></span><span>{CARD_SET_INFO[set].name} · {cardCollectorLabel({...draft,catalogId:draft.id})}</span></div>
-    <p className={styles.hint}>Identity and collector number are fixed. Gameplay changes are development drafts, not live overrides.</p>
-    <fieldset className={styles.fields} disabled={disabled}><legend>Characteristics</legend>
+    <fieldset className={styles.fields} disabled={disabled}><legend>Card details</legend>
       <Field label="Display name"><input value={draft.displayName} onChange={e=>onChange({displayName:e.target.value})}/></Field>
       <Field label="Internal name"><input value={draft.name} onChange={e=>onChange({name:e.target.value})}/></Field>
       <Field label="Card type"><select value={draft.type} onChange={e=>{const type=e.target.value as GameCard["type"];onChange({type,...(type!=="Character"&&type!=="Evo"?{bPower:null,damage:null,coreTypes:[]}:{}),...(type!=="Evo"?{evolvesFrom:null}:{}),...(type!=="Baku-Gear"?{armorRating:undefined}:{})});}}>{types.map(value=><option key={value}>{value}</option>)}</select></Field>
@@ -33,7 +32,7 @@ export function CardPropertiesEditor({draft,onChange,disabled}:{draft:CardDraft;
       </div>}
       {(combat||draft.fusionPairId)&&<><Field label="Fusion pair ID"><input value={draft.fusionPairId??""} onChange={e=>onChange({fusionPairId:e.target.value||undefined})}/></Field><Field label="Fusion face"><select value={draft.fusionFace??""} onChange={e=>onChange({fusionFace:e.target.value==="a"||e.target.value==="b"?e.target.value:undefined})}><option value="">None</option><option value="a">Front (A)</option><option value="b">Fused (B)</option></select></Field></>}
     </fieldset>
-    <fieldset className={styles.fields} disabled={disabled}><legend>Artwork and reference metadata</legend>
+    <fieldset className={styles.fields} disabled={disabled}><legend>Art & source</legend>
       <Field label="Artwork path" className={styles.full}><input value={draft.art} onChange={e=>onChange({art:e.target.value})}/></Field>
       <Field label="Source" className={styles.full}><input value={draft.source??""} onChange={e=>onChange({source:e.target.value})}/></Field>
       <label className={styles.check+" "+styles.full}><input type="checkbox" checked={Boolean(draft.hasProvidedScan)} onChange={e=>onChange({hasProvidedScan:e.target.checked})}/>Provided scan available</label>
