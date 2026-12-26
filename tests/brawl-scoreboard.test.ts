@@ -29,7 +29,7 @@ test("printed aliases resolve to shared game and Core symbols",()=>{
   assert.equal(gameSymbolForToken("[Damage]")?.asset,gameSymbolForToken("[D]")?.asset);
   assert.equal(gameSymbolForToken("[V]")?.asset,gameSymbolForToken("[Victor]")?.asset);
   assert.equal(gameSymbolForToken("[Draw]")?.asset,gameSymbolForToken("[DrawCard]")?.asset);
-  assert.equal(gameSymbolForToken("[SD]")?.asset,"/assets/core-backs/shield.png");
+  assert.equal(gameSymbolForToken("[SD]")?.asset,"/assets/bakucores/backs/full/shield.png");
   assert.equal(gameSymbolForToken("[unknown]"),undefined);
 });
 

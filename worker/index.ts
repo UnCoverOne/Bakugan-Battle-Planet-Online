@@ -1,3 +1,4 @@
+import { canonicalAssetPath } from "../lib/asset-paths";
 import {withInvitationNotificationContext} from "../lib/invitation-notification-context";
 import { withSecurityHeaders } from "../lib/security-headers";
 /** Cloudflare Worker entry point for the vinext-starter template. */
@@ -924,7 +925,11 @@ const worker = {
     if (url.pathname === "/_vinext/image") {
       const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
       const optimized = await handleImageOptimization(sanitizedRequest, {
-        fetchAsset: (path) => env.ASSETS.fetch(new Request(new URL(path, sanitizedRequest.url))),
+        fetchAsset: (path) => {
+          const assetUrl = new URL(path, sanitizedRequest.url);
+          assetUrl.pathname = canonicalAssetPath(assetUrl.pathname);
+          return env.ASSETS.fetch(new Request(assetUrl));
+        },
         transformImage: async (body, { width, format, quality }) => {
           const result = await env.IMAGES.input(body).transform(width > 0 ? { width } : {}).output({ format, quality });
           return result.response();
@@ -937,10 +942,13 @@ const worker = {
       sanitizedRequest.method === "GET"
       && (url.pathname.startsWith("/assets/") || url.pathname === "/favicon.svg" || url.pathname === "/sw.js")
     ) {
-      const asset = await env.ASSETS.fetch(sanitizedRequest);
+      const canonical = canonicalAssetPath(url.pathname);
+      const assetUrl = new URL(url);
+      assetUrl.pathname = canonical;
+      const asset = await env.ASSETS.fetch(canonical === url.pathname ? sanitizedRequest : new Request(assetUrl, sanitizedRequest));
       if (asset.status !== 404) {
         const immutable = isFingerprintedAsset(url.pathname, url.searchParams) && url.pathname !== "/sw.js";
-        const artwork = /^\/assets\/(?:cards|cores)\//.test(url.pathname);
+        const artwork = /^\/assets\/(?:cards|cores|bakucores)\//.test(url.pathname);
         return withCacheHeaders(
           asset,
           immutable

@@ -20,7 +20,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/1.webp",
+    "art": "/assets/cards/sets/bb/full/bb-1.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "absorb"
@@ -46,7 +46,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/2.webp",
+    "art": "/assets/cards/sets/bb/full/bb-2.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-shield"
@@ -72,7 +72,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/3.webp",
+    "art": "/assets/cards/sets/bb/full/bb-3.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-slam"
@@ -100,7 +100,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/4.webp",
+    "art": "/assets/cards/sets/bb/full/bb-4.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "bubble-net"
@@ -126,7 +126,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/5.webp",
+    "art": "/assets/cards/sets/bb/full/bb-5.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cycling-thoughts"
@@ -151,7 +151,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/6.webp",
+    "art": "/assets/cards/sets/bb/full/bb-6.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "deep-illusion"
@@ -177,7 +177,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/7.webp",
+    "art": "/assets/cards/sets/bb/full/bb-7.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ebb"
@@ -202,7 +202,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/8.webp",
+    "art": "/assets/cards/sets/bb/full/bb-8.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "fixation"
@@ -227,7 +227,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/9.webp",
+    "art": "/assets/cards/sets/bb/full/bb-9.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "flooding-waters"
@@ -252,7 +252,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/10.webp",
+    "art": "/assets/cards/sets/bb/full/bb-10.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "greater-water-boost"
@@ -279,7 +279,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/11.webp",
+    "art": "/assets/cards/sets/bb/full/bb-11.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "hurricane-slash"
@@ -305,7 +305,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/12.webp",
+    "art": "/assets/cards/sets/bb/full/bb-12.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "hydro-blast"
@@ -330,7 +330,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/13.webp",
+    "art": "/assets/cards/sets/bb/full/bb-13.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ice-barrier"
@@ -355,7 +355,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/14.webp",
+    "art": "/assets/cards/sets/bb/full/bb-14.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ice-elation"
@@ -380,7 +380,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/15.webp",
+    "art": "/assets/cards/sets/bb/full/bb-15.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ice-sickle"
@@ -405,7 +405,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/16.webp",
+    "art": "/assets/cards/sets/bb/full/bb-16.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ice-wall"
@@ -431,7 +431,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/17.webp",
+    "art": "/assets/cards/sets/bb/full/bb-17.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "inspire"
@@ -456,7 +456,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/18.webp",
+    "art": "/assets/cards/sets/bb/full/bb-18.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "liquid-strike"
@@ -481,7 +481,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/19.webp",
+    "art": "/assets/cards/sets/bb/full/bb-19.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "mind-flood"
@@ -507,7 +507,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/20.webp",
+    "art": "/assets/cards/sets/bb/full/bb-20.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "shuryuken"
@@ -532,7 +532,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/21.webp",
+    "art": "/assets/cards/sets/bb/full/bb-21.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "solitude"
@@ -558,7 +558,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/22.webp",
+    "art": "/assets/cards/sets/bb/full/bb-22.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "think-again"
@@ -583,7 +583,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/23.webp",
+    "art": "/assets/cards/sets/bb/full/bb-23.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "tidal-wave"
@@ -609,7 +609,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/24.webp",
+    "art": "/assets/cards/sets/bb/full/bb-24.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "tides"
@@ -634,7 +634,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/25.webp",
+    "art": "/assets/cards/sets/bb/full/bb-25.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "triple-blast-cannon"
@@ -659,7 +659,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/26.svg",
+    "art": "/assets/cards/sets/bb/full/bb-26.svg",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "water-slash"
@@ -685,7 +685,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/27.webp",
+    "art": "/assets/cards/sets/bb/full/bb-27.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "wave-slash"
@@ -712,7 +712,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/28.webp",
+    "art": "/assets/cards/sets/bb/full/bb-28.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "whirlpool"
@@ -737,7 +737,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/29.webp",
+    "art": "/assets/cards/sets/bb/full/bb-29.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "chaotic-darkness"
@@ -763,7 +763,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/30.webp",
+    "art": "/assets/cards/sets/bb/full/bb-30.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cloak-in-shadow"
@@ -790,7 +790,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/31.webp",
+    "art": "/assets/cards/sets/bb/full/bb-31.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "corrupting-mist"
@@ -817,7 +817,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/32.svg",
+    "art": "/assets/cards/sets/bb/full/bb-32.svg",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "curse-of-darkus"
@@ -844,7 +844,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/33.webp",
+    "art": "/assets/cards/sets/bb/full/bb-33.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cycling-madness"
@@ -869,7 +869,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/34.webp",
+    "art": "/assets/cards/sets/bb/full/bb-34.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "dark-boost"
@@ -894,7 +894,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/35.webp",
+    "art": "/assets/cards/sets/bb/full/bb-35.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "dark-fire"
@@ -920,7 +920,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/36.webp",
+    "art": "/assets/cards/sets/bb/full/bb-36.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-strike"
@@ -946,7 +946,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/37.webp",
+    "art": "/assets/cards/sets/bb/full/bb-37.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "garganoid-s-gaze"
@@ -972,7 +972,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/38.webp",
+    "art": "/assets/cards/sets/bb/full/bb-38.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "gravity-shift"
@@ -997,7 +997,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/39.webp",
+    "art": "/assets/cards/sets/bb/full/bb-39.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "hero-s-demise"
@@ -1025,7 +1025,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/40.webp",
+    "art": "/assets/cards/sets/bb/full/bb-40.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "might-of-night"
@@ -1053,7 +1053,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/41.webp",
+    "art": "/assets/cards/sets/bb/full/bb-41.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "night-lightning"
@@ -1079,7 +1079,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/42.webp",
+    "art": "/assets/cards/sets/bb/full/bb-42.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "prismatic-bolt"
@@ -1104,7 +1104,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/43.webp",
+    "art": "/assets/cards/sets/bb/full/bb-43.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "prismatic-shield"
@@ -1129,7 +1129,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/44.webp",
+    "art": "/assets/cards/sets/bb/full/bb-44.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "rite-of-darkus"
@@ -1154,7 +1154,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/45.webp",
+    "art": "/assets/cards/sets/bb/full/bb-45.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "shade-blade"
@@ -1181,7 +1181,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/46.webp",
+    "art": "/assets/cards/sets/bb/full/bb-46.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "shadow-coil"
@@ -1207,7 +1207,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/47.webp",
+    "art": "/assets/cards/sets/bb/full/bb-47.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "shadow-hue"
@@ -1234,7 +1234,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/48.webp",
+    "art": "/assets/cards/sets/bb/full/bb-48.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "shadow-trap"
@@ -1259,7 +1259,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/49.webp",
+    "art": "/assets/cards/sets/bb/full/bb-49.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "smoke-armor"
@@ -1286,7 +1286,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/50.webp",
+    "art": "/assets/cards/sets/bb/full/bb-50.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "stoneskin"
@@ -1314,7 +1314,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/51.webp",
+    "art": "/assets/cards/sets/bb/full/bb-51.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "storm-generator"
@@ -1341,7 +1341,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/52.webp",
+    "art": "/assets/cards/sets/bb/full/bb-52.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "tainted-touch"
@@ -1366,7 +1366,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/53.webp",
+    "art": "/assets/cards/sets/bb/full/bb-53.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "terrify"
@@ -1391,7 +1391,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/54.webp",
+    "art": "/assets/cards/sets/bb/full/bb-54.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "thought-decay"
@@ -1417,7 +1417,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/55.webp",
+    "art": "/assets/cards/sets/bb/full/bb-55.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "umbral-slash"
@@ -1442,7 +1442,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/56.webp",
+    "art": "/assets/cards/sets/bb/full/bb-56.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "unrivaled-jump"
@@ -1467,7 +1467,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/57.webp",
+    "art": "/assets/cards/sets/bb/full/bb-57.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "wither"
@@ -1495,7 +1495,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/58.webp",
+    "art": "/assets/cards/sets/bb/full/bb-58.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "beaming-blaster"
@@ -1521,7 +1521,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/59.webp",
+    "art": "/assets/cards/sets/bb/full/bb-59.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "blinding-glam"
@@ -1547,7 +1547,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/60.webp",
+    "art": "/assets/cards/sets/bb/full/bb-60.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "body-guard"
@@ -1572,7 +1572,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/61.webp",
+    "art": "/assets/cards/sets/bb/full/bb-61.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "bone-defense"
@@ -1597,7 +1597,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/62.webp",
+    "art": "/assets/cards/sets/bb/full/bb-62.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "consort"
@@ -1626,7 +1626,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/63.webp",
+    "art": "/assets/cards/sets/bb/full/bb-63.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cutepocalypse"
@@ -1651,7 +1651,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/64.webp",
+    "art": "/assets/cards/sets/bb/full/bb-64.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cycling-light"
@@ -1676,7 +1676,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/65.webp",
+    "art": "/assets/cards/sets/bb/full/bb-65.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "dream-illusion"
@@ -1701,7 +1701,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/66.webp",
+    "art": "/assets/cards/sets/bb/full/bb-66.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "fragile-to-light"
@@ -1726,7 +1726,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/67.webp",
+    "art": "/assets/cards/sets/bb/full/bb-67.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "heroic-strength"
@@ -1751,7 +1751,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/68.webp",
+    "art": "/assets/cards/sets/bb/full/bb-68.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "light-break"
@@ -1779,7 +1779,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/69.webp",
+    "art": "/assets/cards/sets/bb/full/bb-69.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "light-s-courage"
@@ -1804,7 +1804,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/70.webp",
+    "art": "/assets/cards/sets/bb/full/bb-70.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "luminous-armor"
@@ -1830,7 +1830,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/71.webp",
+    "art": "/assets/cards/sets/bb/full/bb-71.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pandoxx-punch"
@@ -1855,7 +1855,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/72.webp",
+    "art": "/assets/cards/sets/bb/full/bb-72.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "reflection-rays"
@@ -1880,7 +1880,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/73.webp",
+    "art": "/assets/cards/sets/bb/full/bb-73.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "revitalize"
@@ -1905,7 +1905,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/74.webp",
+    "art": "/assets/cards/sets/bb/full/bb-74.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "shine"
@@ -1933,7 +1933,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/75.webp",
+    "art": "/assets/cards/sets/bb/full/bb-75.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "stoic-shot"
@@ -1958,7 +1958,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/76.webp",
+    "art": "/assets/cards/sets/bb/full/bb-76.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "super-shot"
@@ -1983,7 +1983,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/77.webp",
+    "art": "/assets/cards/sets/bb/full/bb-77.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "surge-of-light"
@@ -2013,7 +2013,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/78.webp",
+    "art": "/assets/cards/sets/bb/full/bb-78.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "the-sky-s-hymn"
@@ -2038,7 +2038,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/79.webp",
+    "art": "/assets/cards/sets/bb/full/bb-79.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "thunder-sword"
@@ -2063,7 +2063,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/80.webp",
+    "art": "/assets/cards/sets/bb/full/bb-80.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "wane"
@@ -2088,7 +2088,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/81.webp",
+    "art": "/assets/cards/sets/bb/full/bb-81.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "wax"
@@ -2113,7 +2113,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/82.webp",
+    "art": "/assets/cards/sets/bb/full/bb-82.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "whiteout"
@@ -2142,7 +2142,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/83.webp",
+    "art": "/assets/cards/sets/bb/full/bb-83.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "wing-cutter"
@@ -2167,7 +2167,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/84.webp",
+    "art": "/assets/cards/sets/bb/full/bb-84.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cinder-coil"
@@ -2193,7 +2193,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/85.webp",
+    "art": "/assets/cards/sets/bb/full/bb-85.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cycling-warmth"
@@ -2218,7 +2218,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/86.webp",
+    "art": "/assets/cards/sets/bb/full/bb-86.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cyndeus-stand"
@@ -2245,7 +2245,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/87.webp",
+    "art": "/assets/cards/sets/bb/full/bb-87.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "drago-s-fury"
@@ -2271,7 +2271,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/88.webp",
+    "art": "/assets/cards/sets/bb/full/bb-88.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "engulfing-embers"
@@ -2297,7 +2297,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/89.webp",
+    "art": "/assets/cards/sets/bb/full/bb-89.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "fierce-boost"
@@ -2324,7 +2324,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/90.webp",
+    "art": "/assets/cards/sets/bb/full/bb-90.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "fiery-rage"
@@ -2349,7 +2349,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/91.webp",
+    "art": "/assets/cards/sets/bb/full/bb-91.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "fire-boost"
@@ -2375,7 +2375,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/92.webp",
+    "art": "/assets/cards/sets/bb/full/bb-92.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "fire-vortex"
@@ -2400,7 +2400,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/93.webp",
+    "art": "/assets/cards/sets/bb/full/bb-93.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "fireball"
@@ -2427,7 +2427,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/94.webp",
+    "art": "/assets/cards/sets/bb/full/bb-94.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "furious-blast"
@@ -2453,7 +2453,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/95.webp",
+    "art": "/assets/cards/sets/bb/full/bb-95.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "hot-potato"
@@ -2478,7 +2478,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/96.webp",
+    "art": "/assets/cards/sets/bb/full/bb-96.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "impact-lazer"
@@ -2505,7 +2505,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/97.webp",
+    "art": "/assets/cards/sets/bb/full/bb-97.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "implosion"
@@ -2530,7 +2530,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/98.webp",
+    "art": "/assets/cards/sets/bb/full/bb-98.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "inferno"
@@ -2557,7 +2557,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/99.webp",
+    "art": "/assets/cards/sets/bb/full/bb-99.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "inferno-wings"
@@ -2582,7 +2582,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/100.webp",
+    "art": "/assets/cards/sets/bb/full/bb-100.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "lava-boost"
@@ -2607,7 +2607,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/101.webp",
+    "art": "/assets/cards/sets/bb/full/bb-101.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "magma-boost"
@@ -2633,7 +2633,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/102.webp",
+    "art": "/assets/cards/sets/bb/full/bb-102.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "meltdown"
@@ -2658,7 +2658,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/103.webp",
+    "art": "/assets/cards/sets/bb/full/bb-103.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "meteoric-lance"
@@ -2685,7 +2685,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/104.webp",
+    "art": "/assets/cards/sets/bb/full/bb-104.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "might-of-cyndeus"
@@ -2711,7 +2711,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/105.webp",
+    "art": "/assets/cards/sets/bb/full/bb-105.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "molten-helix"
@@ -2738,7 +2738,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/106.webp",
+    "art": "/assets/cards/sets/bb/full/bb-106.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "power-ritual"
@@ -2763,7 +2763,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/107.webp",
+    "art": "/assets/cards/sets/bb/full/bb-107.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-strike"
@@ -2789,7 +2789,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/108.webp",
+    "art": "/assets/cards/sets/bb/full/bb-108.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "sifting-ashes"
@@ -2814,7 +2814,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/109.webp",
+    "art": "/assets/cards/sets/bb/full/bb-109.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "song-of-fire"
@@ -2840,7 +2840,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/110.webp",
+    "art": "/assets/cards/sets/bb/full/bb-110.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "talon-slash"
@@ -2865,7 +2865,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/111.webp",
+    "art": "/assets/cards/sets/bb/full/bb-111.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cocoon-shield"
@@ -2890,7 +2890,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/112.webp",
+    "art": "/assets/cards/sets/bb/full/bb-112.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "crushing-grasp"
@@ -2916,7 +2916,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/113.webp",
+    "art": "/assets/cards/sets/bb/full/bb-113.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cycling-ichor"
@@ -2941,7 +2941,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/114.webp",
+    "art": "/assets/cards/sets/bb/full/bb-114.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "deafening-roar"
@@ -2968,7 +2968,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/115.webp",
+    "art": "/assets/cards/sets/bb/full/bb-115.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "endless-growth"
@@ -2996,7 +2996,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/116.webp",
+    "art": "/assets/cards/sets/bb/full/bb-116.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "envenom"
@@ -3022,7 +3022,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/117.webp",
+    "art": "/assets/cards/sets/bb/full/bb-117.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "invigoration-blast"
@@ -3047,7 +3047,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/118.webp",
+    "art": "/assets/cards/sets/bb/full/bb-118.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "lazer-claw"
@@ -3073,7 +3073,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/119.webp",
+    "art": "/assets/cards/sets/bb/full/bb-119.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "mulch"
@@ -3098,7 +3098,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/120.webp",
+    "art": "/assets/cards/sets/bb/full/bb-120.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "nature-s-power"
@@ -3125,7 +3125,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/121.webp",
+    "art": "/assets/cards/sets/bb/full/bb-121.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "oaken-shield"
@@ -3150,7 +3150,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/122.webp",
+    "art": "/assets/cards/sets/bb/full/bb-122.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "one-with-nature"
@@ -3175,7 +3175,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/123.webp",
+    "art": "/assets/cards/sets/bb/full/bb-123.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "paralyzing-potion"
@@ -3200,7 +3200,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/124.webp",
+    "art": "/assets/cards/sets/bb/full/bb-124.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "piercing-scream"
@@ -3227,7 +3227,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/125.webp",
+    "art": "/assets/cards/sets/bb/full/bb-125.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "razor-claws"
@@ -3255,7 +3255,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/126.webp",
+    "art": "/assets/cards/sets/bb/full/bb-126.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "recycling-boost"
@@ -3280,7 +3280,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/127.webp",
+    "art": "/assets/cards/sets/bb/full/bb-127.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "shell-shield"
@@ -3306,7 +3306,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/128.webp",
+    "art": "/assets/cards/sets/bb/full/bb-128.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "shock-and-awe"
@@ -3331,7 +3331,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/129.webp",
+    "art": "/assets/cards/sets/bb/full/bb-129.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "smash"
@@ -3357,7 +3357,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/130.webp",
+    "art": "/assets/cards/sets/bb/full/bb-130.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "sonic-howl"
@@ -3385,7 +3385,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/131.webp",
+    "art": "/assets/cards/sets/bb/full/bb-131.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "stomping-quake"
@@ -3410,7 +3410,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/132.webp",
+    "art": "/assets/cards/sets/bb/full/bb-132.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "strength-of-maxotaur"
@@ -3435,7 +3435,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/133.webp",
+    "art": "/assets/cards/sets/bb/full/bb-133.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "toxify"
@@ -3460,7 +3460,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/134.webp",
+    "art": "/assets/cards/sets/bb/full/bb-134.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "turn-to-energy"
@@ -3485,7 +3485,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/135.webp",
+    "art": "/assets/cards/sets/bb/full/bb-135.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "venom-blast"
@@ -3512,7 +3512,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/136.webp",
+    "art": "/assets/cards/sets/bb/full/bb-136.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-moonbeam"
@@ -3538,7 +3538,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/137.webp",
+    "art": "/assets/cards/sets/bb/full/bb-137.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "wild-strike"
@@ -3566,7 +3566,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/138.webp",
+    "art": "/assets/cards/sets/bb/full/bb-138.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "brain-geyser"
@@ -3591,7 +3591,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/139.webp",
+    "art": "/assets/cards/sets/bb/full/bb-139.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "counter-aggression"
@@ -3616,7 +3616,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/140.webp",
+    "art": "/assets/cards/sets/bb/full/bb-140.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "counter-aquos"
@@ -3641,7 +3641,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/141.webp",
+    "art": "/assets/cards/sets/bb/full/bb-141.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "counter-haos"
@@ -3666,7 +3666,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/142.webp",
+    "art": "/assets/cards/sets/bb/full/bb-142.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "counter-outsiders"
@@ -3691,7 +3691,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/143.webp",
+    "art": "/assets/cards/sets/bb/full/bb-143.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "counter-pyrus"
@@ -3716,7 +3716,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/144.webp",
+    "art": "/assets/cards/sets/bb/full/bb-144.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "exhilarate"
@@ -3743,7 +3743,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/145.webp",
+    "art": "/assets/cards/sets/bb/full/bb-145.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "fading-dash"
@@ -3770,7 +3770,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/146.webp",
+    "art": "/assets/cards/sets/bb/full/bb-146.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "blackhole"
@@ -3795,7 +3795,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/147.webp",
+    "art": "/assets/cards/sets/bb/full/bb-147.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cease-darkus"
@@ -3820,7 +3820,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/148.webp",
+    "art": "/assets/cards/sets/bb/full/bb-148.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cease-haos"
@@ -3845,7 +3845,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/149.webp",
+    "art": "/assets/cards/sets/bb/full/bb-149.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cease-outsiders"
@@ -3870,7 +3870,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/150.webp",
+    "art": "/assets/cards/sets/bb/full/bb-150.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cease-serenity"
@@ -3895,7 +3895,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/151.webp",
+    "art": "/assets/cards/sets/bb/full/bb-151.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cease-ventus"
@@ -3922,7 +3922,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/152.webp",
+    "art": "/assets/cards/sets/bb/full/bb-152.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pact-of-darkness"
@@ -3947,7 +3947,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/153.webp",
+    "art": "/assets/cards/sets/bb/full/bb-153.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "punish"
@@ -3972,7 +3972,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/154.webp",
+    "art": "/assets/cards/sets/bb/full/bb-154.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "shadow-breath"
@@ -3997,7 +3997,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/155.webp",
+    "art": "/assets/cards/sets/bb/full/bb-155.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "halt-aquos"
@@ -4022,7 +4022,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/156.webp",
+    "art": "/assets/cards/sets/bb/full/bb-156.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "halt-darkus"
@@ -4047,7 +4047,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/157.webp",
+    "art": "/assets/cards/sets/bb/full/bb-157.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "halt-haos"
@@ -4072,7 +4072,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/158.webp",
+    "art": "/assets/cards/sets/bb/full/bb-158.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "halt-outsiders"
@@ -4097,7 +4097,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/159.webp",
+    "art": "/assets/cards/sets/bb/full/bb-159.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "halt-unknown"
@@ -4123,7 +4123,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/160.webp",
+    "art": "/assets/cards/sets/bb/full/bb-160.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-ascendancy"
@@ -4148,7 +4148,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/161.webp",
+    "art": "/assets/cards/sets/bb/full/bb-161.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "heroic-inspiration"
@@ -4174,7 +4174,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/162.webp",
+    "art": "/assets/cards/sets/bb/full/bb-162.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "light-as-a-feather"
@@ -4199,7 +4199,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/163.webp",
+    "art": "/assets/cards/sets/bb/full/bb-163.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "luck-aura"
@@ -4224,7 +4224,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/164.webp",
+    "art": "/assets/cards/sets/bb/full/bb-164.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "razor-wings"
@@ -4252,7 +4252,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/165.webp",
+    "art": "/assets/cards/sets/bb/full/bb-165.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "stand-together"
@@ -4277,7 +4277,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/166.webp",
+    "art": "/assets/cards/sets/bb/full/bb-166.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "block-aquos"
@@ -4302,7 +4302,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/167.webp",
+    "art": "/assets/cards/sets/bb/full/bb-167.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "block-growth"
@@ -4327,7 +4327,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/168.webp",
+    "art": "/assets/cards/sets/bb/full/bb-168.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "block-outsiders"
@@ -4352,7 +4352,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/169.webp",
+    "art": "/assets/cards/sets/bb/full/bb-169.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "block-pyrus"
@@ -4377,7 +4377,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/170.webp",
+    "art": "/assets/cards/sets/bb/full/bb-170.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "block-ventus"
@@ -4403,7 +4403,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/171.webp",
+    "art": "/assets/cards/sets/bb/full/bb-171.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "fierce-termination"
@@ -4428,7 +4428,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/172.webp",
+    "art": "/assets/cards/sets/bb/full/bb-172.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "lava-flow"
@@ -4455,7 +4455,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/173.webp",
+    "art": "/assets/cards/sets/bb/full/bb-173.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-dominance"
@@ -4481,7 +4481,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/174.webp",
+    "art": "/assets/cards/sets/bb/full/bb-174.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "spark"
@@ -4506,7 +4506,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/175.webp",
+    "art": "/assets/cards/sets/bb/full/bb-175.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "hyperdrive"
@@ -4532,7 +4532,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/176.webp",
+    "art": "/assets/cards/sets/bb/full/bb-176.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "nature-assimilation"
@@ -4557,7 +4557,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/177.webp",
+    "art": "/assets/cards/sets/bb/full/bb-177.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "photosynthesis"
@@ -4582,7 +4582,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/178.webp",
+    "art": "/assets/cards/sets/bb/full/bb-178.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "repel-darkus"
@@ -4607,7 +4607,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/179.webp",
+    "art": "/assets/cards/sets/bb/full/bb-179.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "repel-destruction"
@@ -4632,7 +4632,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/180.webp",
+    "art": "/assets/cards/sets/bb/full/bb-180.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "repel-outsiders"
@@ -4657,7 +4657,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/181.webp",
+    "art": "/assets/cards/sets/bb/full/bb-181.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "repel-pyrus"
@@ -4682,7 +4682,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/182.webp",
+    "art": "/assets/cards/sets/bb/full/bb-182.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "repel-ventus"
@@ -4709,7 +4709,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/183.webp",
+    "art": "/assets/cards/sets/bb/full/bb-183.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "sowing-seeds"
@@ -4736,7 +4736,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/184.webp",
+    "art": "/assets/cards/sets/bb/full/bb-184.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "tiger-reflex"
@@ -4761,7 +4761,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/185.webp",
+    "art": "/assets/cards/sets/bb/full/bb-185.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "trox-s-moxy"
@@ -4787,7 +4787,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/186.webp",
+    "art": "/assets/cards/sets/bb/full/bb-186.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-power"
@@ -4813,7 +4813,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/187.webp",
+    "art": "/assets/cards/sets/bb/full/bb-187.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "bee"
@@ -4840,7 +4840,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/188.webp",
+    "art": "/assets/cards/sets/bb/full/bb-188.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "everett-ray"
@@ -4865,7 +4865,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/189.webp",
+    "art": "/assets/cards/sets/bb/full/bb-189.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "maggie"
@@ -4890,7 +4890,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/190.webp",
+    "art": "/assets/cards/sets/bb/full/bb-190.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "masato-kazami"
@@ -4916,7 +4916,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/191.webp",
+    "art": "/assets/cards/sets/bb/full/bb-191.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "shun-kazami"
@@ -4941,7 +4941,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/192.webp",
+    "art": "/assets/cards/sets/bb/full/bb-192.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "strata"
@@ -4968,7 +4968,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/193.webp",
+    "art": "/assets/cards/sets/bb/full/bb-193.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "toshi"
@@ -4996,7 +4996,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/194.webp",
+    "art": "/assets/cards/sets/bb/full/bb-194.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "benton-dusk"
@@ -5023,7 +5023,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/195.webp",
+    "art": "/assets/cards/sets/bb/full/bb-195.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "cee"
@@ -5051,7 +5051,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/196.webp",
+    "art": "/assets/cards/sets/bb/full/bb-196.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "china-riot"
@@ -5077,7 +5077,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/197.webp",
+    "art": "/assets/cards/sets/bb/full/bb-197.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "kurin"
@@ -5103,7 +5103,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/198.webp",
+    "art": "/assets/cards/sets/bb/full/bb-198.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "lightning"
@@ -5133,7 +5133,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/199.webp",
+    "art": "/assets/cards/sets/bb/full/bb-199.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "magnus"
@@ -5160,7 +5160,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/200.webp",
+    "art": "/assets/cards/sets/bb/full/bb-200.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "col-armstrong-tripp"
@@ -5186,7 +5186,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/201.webp",
+    "art": "/assets/cards/sets/bb/full/bb-201.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "dee"
@@ -5214,7 +5214,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/202.webp",
+    "art": "/assets/cards/sets/bb/full/bb-202.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "lia-venegas"
@@ -5243,7 +5243,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/203.webp",
+    "art": "/assets/cards/sets/bb/full/bb-203.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "philomena-dusk"
@@ -5271,7 +5271,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/204.webp",
+    "art": "/assets/cards/sets/bb/full/bb-204.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "veronica-venegas"
@@ -5298,7 +5298,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/205.webp",
+    "art": "/assets/cards/sets/bb/full/bb-205.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "barbara-kouzo"
@@ -5324,7 +5324,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/206.webp",
+    "art": "/assets/cards/sets/bb/full/bb-206.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "bill-kouzo"
@@ -5349,7 +5349,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/207.svg",
+    "art": "/assets/cards/sets/bb/full/bb-207.svg",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "dan-kouzo"
@@ -5377,7 +5377,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/208.webp",
+    "art": "/assets/cards/sets/bb/full/bb-208.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "duran-dane"
@@ -5403,7 +5403,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/209.webp",
+    "art": "/assets/cards/sets/bb/full/bb-209.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "e"
@@ -5431,7 +5431,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/210.webp",
+    "art": "/assets/cards/sets/bb/full/bb-210.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "mac"
@@ -5458,7 +5458,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/211.webp",
+    "art": "/assets/cards/sets/bb/full/bb-211.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "marco"
@@ -5486,7 +5486,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/212.webp",
+    "art": "/assets/cards/sets/bb/full/bb-212.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aay"
@@ -5513,7 +5513,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/213.webp",
+    "art": "/assets/cards/sets/bb/full/bb-213.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "max"
@@ -5538,7 +5538,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/214.webp",
+    "art": "/assets/cards/sets/bb/full/bb-214.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "olivia-styles"
@@ -5566,7 +5566,7 @@
     "damage": null,
     "coreTypes": [],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/215.svg",
+    "art": "/assets/cards/sets/bb/full/bb-215.svg",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "wynton-styles"
@@ -5589,7 +5589,7 @@
     "damage": 10,
     "coreTypes": [],
     "evolvesFrom": "Hydorous",
-    "art": "/assets/cards/full/216.webp",
+    "art": "/assets/cards/sets/bb/full/bb-216.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-hydorous"
@@ -5612,7 +5612,7 @@
     "damage": 8,
     "coreTypes": [],
     "evolvesFrom": "Hydorous Ultra",
-    "art": "/assets/cards/full/217.webp",
+    "art": "/assets/cards/sets/bb/full/bb-217.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-hydorous-ultra"
@@ -5639,7 +5639,7 @@
     "damage": 5,
     "coreTypes": [],
     "evolvesFrom": "Serpenteze",
-    "art": "/assets/cards/full/218.webp",
+    "art": "/assets/cards/sets/bb/full/bb-218.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-serpenteze"
@@ -5666,7 +5666,7 @@
     "damage": 3,
     "coreTypes": [],
     "evolvesFrom": "Pegatrix",
-    "art": "/assets/cards/full/219.webp",
+    "art": "/assets/cards/sets/bb/full/bb-219.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-hyper-pegatrix"
@@ -5692,7 +5692,7 @@
     "damage": 3,
     "coreTypes": [],
     "evolvesFrom": "Fangzor",
-    "art": "/assets/cards/full/220.webp",
+    "art": "/assets/cards/sets/bb/full/bb-220.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-hyper-fangzor"
@@ -5718,7 +5718,7 @@
     "damage": 10,
     "coreTypes": [],
     "evolvesFrom": "Hydorous",
-    "art": "/assets/cards/full/221.webp",
+    "art": "/assets/cards/sets/bb/full/bb-221.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-hyper-hydorous"
@@ -5744,7 +5744,7 @@
     "damage": 5,
     "coreTypes": [],
     "evolvesFrom": "Hydorous Ultra",
-    "art": "/assets/cards/full/222.webp",
+    "art": "/assets/cards/sets/bb/full/bb-222.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-hyper-hydorous-ultra"
@@ -5767,7 +5767,7 @@
     "damage": 4,
     "coreTypes": [],
     "evolvesFrom": "Mantonoid Ultra",
-    "art": "/assets/cards/full/223.webp",
+    "art": "/assets/cards/sets/bb/full/bb-223.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-hyper-mantonoid-ultra"
@@ -5792,7 +5792,7 @@
     "damage": 8,
     "coreTypes": [],
     "evolvesFrom": "Serpenteze Ultra",
-    "art": "/assets/cards/full/224.webp",
+    "art": "/assets/cards/sets/bb/full/bb-224.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-hyper-serpenteze-ultra"
@@ -5815,7 +5815,7 @@
     "damage": 3,
     "coreTypes": [],
     "evolvesFrom": "Trox",
-    "art": "/assets/cards/full/225.webp",
+    "art": "/assets/cards/sets/bb/full/bb-225.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-hyper-trox"
@@ -5840,7 +5840,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Hydorous Ultra",
-    "art": "/assets/cards/full/226.webp",
+    "art": "/assets/cards/sets/bb/full/bb-226.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-maximus-hydorous-ultra"
@@ -5863,7 +5863,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Dragonoid",
-    "art": "/assets/cards/full/227.webp",
+    "art": "/assets/cards/sets/bb/full/bb-227.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-titan-dragonoid"
@@ -5889,7 +5889,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Garganoid Ultra",
-    "art": "/assets/cards/full/228.svg",
+    "art": "/assets/cards/sets/bb/full/bb-228.svg",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-titan-garganoid-ultra"
@@ -5912,7 +5912,7 @@
     "damage": 8,
     "coreTypes": [],
     "evolvesFrom": "Dragonoid",
-    "art": "/assets/cards/full/229.webp",
+    "art": "/assets/cards/sets/bb/full/bb-229.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-hyper-dragonoid"
@@ -5938,7 +5938,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Howlkor Ultra",
-    "art": "/assets/cards/full/230.webp",
+    "art": "/assets/cards/sets/bb/full/bb-230.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-hyper-howlkor-ultra"
@@ -5965,7 +5965,7 @@
     "damage": 5,
     "coreTypes": [],
     "evolvesFrom": "Maxotaur Ultra",
-    "art": "/assets/cards/full/231.webp",
+    "art": "/assets/cards/sets/bb/full/bb-231.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-hyper-maxotaur-ultra"
@@ -5990,7 +5990,7 @@
     "damage": 8,
     "coreTypes": [],
     "evolvesFrom": "Nillious",
-    "art": "/assets/cards/full/232.webp",
+    "art": "/assets/cards/sets/bb/full/bb-232.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-hyper-nillious"
@@ -6016,7 +6016,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Pegatrix",
-    "art": "/assets/cards/full/233.webp",
+    "art": "/assets/cards/sets/bb/full/bb-233.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-hyper-pegatrix"
@@ -6042,7 +6042,7 @@
     "damage": 5,
     "coreTypes": [],
     "evolvesFrom": "Garganoid Ultra",
-    "art": "/assets/cards/full/234.webp",
+    "art": "/assets/cards/sets/bb/full/bb-234.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-hyper-garganoid-ultra"
@@ -6068,7 +6068,7 @@
     "damage": 4,
     "coreTypes": [],
     "evolvesFrom": "Fangzor",
-    "art": "/assets/cards/full/235.webp",
+    "art": "/assets/cards/sets/bb/full/bb-235.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-titan-fangzor"
@@ -6095,7 +6095,7 @@
     "damage": 3,
     "coreTypes": [],
     "evolvesFrom": "Hydorous",
-    "art": "/assets/cards/full/236.webp",
+    "art": "/assets/cards/sets/bb/full/bb-236.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-titan-hydorous"
@@ -6121,7 +6121,7 @@
     "damage": 9,
     "coreTypes": [],
     "evolvesFrom": "Garganoid Ultra",
-    "art": "/assets/cards/full/237.webp",
+    "art": "/assets/cards/sets/bb/full/bb-237.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-garganoid-ultra"
@@ -6144,7 +6144,7 @@
     "damage": 8,
     "coreTypes": [],
     "evolvesFrom": "Nillious",
-    "art": "/assets/cards/full/238.webp",
+    "art": "/assets/cards/sets/bb/full/bb-238.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-nillious"
@@ -6167,7 +6167,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Dragonoid",
-    "art": "/assets/cards/full/239.webp",
+    "art": "/assets/cards/sets/bb/full/bb-239.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-hyper-dragonoid"
@@ -6192,7 +6192,7 @@
     "damage": 5,
     "coreTypes": [],
     "evolvesFrom": "Fangzor",
-    "art": "/assets/cards/full/240.webp",
+    "art": "/assets/cards/sets/bb/full/bb-240.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-hyper-fangzor"
@@ -6218,7 +6218,7 @@
     "damage": 9,
     "coreTypes": [],
     "evolvesFrom": "Hydorous",
-    "art": "/assets/cards/full/241.webp",
+    "art": "/assets/cards/sets/bb/full/bb-241.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-hyper-hydorous"
@@ -6245,7 +6245,7 @@
     "damage": 3,
     "coreTypes": [],
     "evolvesFrom": "Hydorous Ultra",
-    "art": "/assets/cards/full/242.webp",
+    "art": "/assets/cards/sets/bb/full/bb-242.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-hyper-hydorous-ultra"
@@ -6271,7 +6271,7 @@
     "damage": 7,
     "coreTypes": [],
     "evolvesFrom": "Trox",
-    "art": "/assets/cards/full/243.webp",
+    "art": "/assets/cards/sets/bb/full/bb-243.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-hyper-trox"
@@ -6298,7 +6298,7 @@
     "damage": 3,
     "coreTypes": [],
     "evolvesFrom": "Nillious",
-    "art": "/assets/cards/full/244.webp",
+    "art": "/assets/cards/sets/bb/full/bb-244.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-hyper-nillious"
@@ -6321,7 +6321,7 @@
     "damage": 1,
     "coreTypes": [],
     "evolvesFrom": "Howlkor Ultra",
-    "art": "/assets/cards/full/245.webp",
+    "art": "/assets/cards/sets/bb/full/bb-245.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-titan-howlkor-ultra"
@@ -6348,7 +6348,7 @@
     "damage": 10,
     "coreTypes": [],
     "evolvesFrom": "Mantonoid Ultra",
-    "art": "/assets/cards/full/246.webp",
+    "art": "/assets/cards/sets/bb/full/bb-246.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-titan-mantonoid-ultra"
@@ -6371,7 +6371,7 @@
     "damage": 4,
     "coreTypes": [],
     "evolvesFrom": "Nillious",
-    "art": "/assets/cards/full/247.webp",
+    "art": "/assets/cards/sets/bb/full/bb-247.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-titan-nillious"
@@ -6394,7 +6394,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Gorthion Ultra",
-    "art": "/assets/cards/full/248.webp",
+    "art": "/assets/cards/sets/bb/full/bb-248.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-gorthion-ultra"
@@ -6417,7 +6417,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Pegatrix",
-    "art": "/assets/cards/full/249.webp",
+    "art": "/assets/cards/sets/bb/full/bb-249.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-pegatrix"
@@ -6445,7 +6445,7 @@
     "damage": 8,
     "coreTypes": [],
     "evolvesFrom": "Fangzor",
-    "art": "/assets/cards/full/250.webp",
+    "art": "/assets/cards/sets/bb/full/bb-250.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-hyper-fangzor"
@@ -6471,7 +6471,7 @@
     "damage": 5,
     "coreTypes": [],
     "evolvesFrom": "Garganoid Ultra",
-    "art": "/assets/cards/full/251.webp",
+    "art": "/assets/cards/sets/bb/full/bb-251.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-hyper-garganoid-ultra"
@@ -6498,7 +6498,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Nillious",
-    "art": "/assets/cards/full/252.webp",
+    "art": "/assets/cards/sets/bb/full/bb-252.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-hyper-nillious"
@@ -6524,7 +6524,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Hydorous Ultra",
-    "art": "/assets/cards/full/253.webp",
+    "art": "/assets/cards/sets/bb/full/bb-253.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-hyper-hydorous-ultra"
@@ -6550,7 +6550,7 @@
     "damage": 3,
     "coreTypes": [],
     "evolvesFrom": "Serpenteze Ultra",
-    "art": "/assets/cards/full/254.webp",
+    "art": "/assets/cards/sets/bb/full/bb-254.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-hyper-serpenteze-ultra"
@@ -6576,7 +6576,7 @@
     "damage": 8,
     "coreTypes": [],
     "evolvesFrom": "Hydorous Ultra",
-    "art": "/assets/cards/full/255.webp",
+    "art": "/assets/cards/sets/bb/full/bb-255.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-maximus-hydorous-ultra"
@@ -6602,7 +6602,7 @@
     "damage": 5,
     "coreTypes": [],
     "evolvesFrom": "Howlkor Ultra",
-    "art": "/assets/cards/full/256.webp",
+    "art": "/assets/cards/sets/bb/full/bb-256.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-titan-howlkor-ultra"
@@ -6629,7 +6629,7 @@
     "damage": 8,
     "coreTypes": [],
     "evolvesFrom": "Nillious",
-    "art": "/assets/cards/full/257.webp",
+    "art": "/assets/cards/sets/bb/full/bb-257.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-titan-nillious"
@@ -6656,7 +6656,7 @@
     "damage": 4,
     "coreTypes": [],
     "evolvesFrom": "Pegatrix",
-    "art": "/assets/cards/full/258.webp",
+    "art": "/assets/cards/sets/bb/full/bb-258.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-titan-pegatrix"
@@ -6683,7 +6683,7 @@
     "damage": 9,
     "coreTypes": [],
     "evolvesFrom": "Dragonoid",
-    "art": "/assets/cards/full/259.webp",
+    "art": "/assets/cards/sets/bb/full/bb-259.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-dragonoid"
@@ -6706,7 +6706,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Fangzor",
-    "art": "/assets/cards/full/260.webp",
+    "art": "/assets/cards/sets/bb/full/bb-260.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-fangzor"
@@ -6732,7 +6732,7 @@
     "damage": 4,
     "coreTypes": [],
     "evolvesFrom": "Hydorous",
-    "art": "/assets/cards/full/261.webp",
+    "art": "/assets/cards/sets/bb/full/bb-261.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-hyper-hydorous"
@@ -6755,7 +6755,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Hydorous Ultra",
-    "art": "/assets/cards/full/262.webp",
+    "art": "/assets/cards/sets/bb/full/bb-262.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-hyper-hydorous-ultra"
@@ -6781,7 +6781,7 @@
     "damage": 4,
     "coreTypes": [],
     "evolvesFrom": "Maxotaur Ultra",
-    "art": "/assets/cards/full/263.webp",
+    "art": "/assets/cards/sets/bb/full/bb-263.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-hyper-maxotaur-ultra"
@@ -6807,7 +6807,7 @@
     "damage": 2,
     "coreTypes": [],
     "evolvesFrom": "Trox",
-    "art": "/assets/cards/full/264.webp",
+    "art": "/assets/cards/sets/bb/full/bb-264.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-hyper-trox"
@@ -6834,7 +6834,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Dragonoid",
-    "art": "/assets/cards/full/265.webp",
+    "art": "/assets/cards/sets/bb/full/bb-265.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-hyper-dragonoid"
@@ -6857,7 +6857,7 @@
     "damage": 5,
     "coreTypes": [],
     "evolvesFrom": "Mantonoid Ultra",
-    "art": "/assets/cards/full/266.webp",
+    "art": "/assets/cards/sets/bb/full/bb-266.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-hyper-mantonoid-ultra"
@@ -6884,7 +6884,7 @@
     "damage": 7,
     "coreTypes": [],
     "evolvesFrom": "Serpenteze Ultra",
-    "art": "/assets/cards/full/267.webp",
+    "art": "/assets/cards/sets/bb/full/bb-267.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-hyper-serpenteze-ultra"
@@ -6911,7 +6911,7 @@
     "damage": 3,
     "coreTypes": [],
     "evolvesFrom": "Fangzor",
-    "art": "/assets/cards/full/268.webp",
+    "art": "/assets/cards/sets/bb/full/bb-268.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-titan-fangzor"
@@ -6938,7 +6938,7 @@
     "damage": 7,
     "coreTypes": [],
     "evolvesFrom": "Hydorous Ultra",
-    "art": "/assets/cards/full/269.webp",
+    "art": "/assets/cards/sets/bb/full/bb-269.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-titan-hydorous-ultra"
@@ -6964,7 +6964,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Dragonoid",
-    "art": "/assets/cards/full/270.webp",
+    "art": "/assets/cards/sets/bb/full/bb-270.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-titan-dragonoid"
@@ -6987,7 +6987,7 @@
     "damage": 10,
     "coreTypes": [],
     "evolvesFrom": "Maxotaur Ultra",
-    "art": "/assets/cards/full/271.webp",
+    "art": "/assets/cards/sets/bb/full/bb-271.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-maxotaur-ultra"
@@ -7013,7 +7013,7 @@
     "damage": 3,
     "coreTypes": [],
     "evolvesFrom": "Trox",
-    "art": "/assets/cards/full/272.webp",
+    "art": "/assets/cards/sets/bb/full/bb-272.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-trox"
@@ -7036,7 +7036,7 @@
     "damage": 8,
     "coreTypes": [],
     "evolvesFrom": "Trox Ultra",
-    "art": "/assets/cards/full/273.webp",
+    "art": "/assets/cards/sets/bb/full/bb-273.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "diamond-trox-ultra"
@@ -7064,7 +7064,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Dragonoid",
-    "art": "/assets/cards/full/274.webp",
+    "art": "/assets/cards/sets/bb/full/bb-274.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-hyper-dragonoid"
@@ -7091,7 +7091,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Fangzor",
-    "art": "/assets/cards/full/275.webp",
+    "art": "/assets/cards/sets/bb/full/bb-275.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-hyper-fangzor"
@@ -7119,7 +7119,7 @@
     "damage": 5,
     "coreTypes": [],
     "evolvesFrom": "Nillious",
-    "art": "/assets/cards/full/276.webp",
+    "art": "/assets/cards/sets/bb/full/bb-276.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-hyper-nillious"
@@ -7145,7 +7145,7 @@
     "damage": 6,
     "coreTypes": [],
     "evolvesFrom": "Pegatrix",
-    "art": "/assets/cards/full/277.webp",
+    "art": "/assets/cards/sets/bb/full/bb-277.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-hyper-pegatrix"
@@ -7171,7 +7171,7 @@
     "damage": 1,
     "coreTypes": [],
     "evolvesFrom": "Mantonoid Ultra",
-    "art": "/assets/cards/full/278.webp",
+    "art": "/assets/cards/sets/bb/full/bb-278.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-hyper-mantonoid-ultra"
@@ -7194,7 +7194,7 @@
     "damage": 8,
     "coreTypes": [],
     "evolvesFrom": "Howlkor Ultra",
-    "art": "/assets/cards/full/279.webp",
+    "art": "/assets/cards/sets/bb/full/bb-279.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-titan-howlkor-ultra"
@@ -7217,7 +7217,7 @@
     "damage": 8,
     "coreTypes": [],
     "evolvesFrom": "Maxotaur Ultra",
-    "art": "/assets/cards/full/280.webp",
+    "art": "/assets/cards/sets/bb/full/bb-280.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-titan-maxotaur-ultra"
@@ -7243,7 +7243,7 @@
     "damage": 4,
     "coreTypes": [],
     "evolvesFrom": "Trox",
-    "art": "/assets/cards/full/281.webp",
+    "art": "/assets/cards/sets/bb/full/bb-281.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-titan-trox"
@@ -7271,7 +7271,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/282.webp",
+    "art": "/assets/cards/sets/bb/full/bb-282.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-cyndeous-ultra"
@@ -7297,7 +7297,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/283.webp",
+    "art": "/assets/cards/sets/bb/full/bb-283.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-dragonoid"
@@ -7323,7 +7323,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/284.webp",
+    "art": "/assets/cards/sets/bb/full/bb-284.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-fangzor"
@@ -7349,7 +7349,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/285.webp",
+    "art": "/assets/cards/sets/bb/full/bb-285.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-garganoid-ultra"
@@ -7375,7 +7375,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/286.webp",
+    "art": "/assets/cards/sets/bb/full/bb-286.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-krakelios-ultra"
@@ -7401,7 +7401,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/287.webp",
+    "art": "/assets/cards/sets/bb/full/bb-287.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-hydorous"
@@ -7427,7 +7427,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/288.webp",
+    "art": "/assets/cards/sets/bb/full/bb-288.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-hydorous-ultra"
@@ -7456,7 +7456,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/289.webp",
+    "art": "/assets/cards/sets/bb/full/bb-289.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-krakelios-ultra"
@@ -7482,7 +7482,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/290.webp",
+    "art": "/assets/cards/sets/bb/full/bb-290.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-mantonoid-ultra"
@@ -7512,7 +7512,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/291.webp",
+    "art": "/assets/cards/sets/bb/full/bb-291.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-nillious"
@@ -7542,7 +7542,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/292.webp",
+    "art": "/assets/cards/sets/bb/full/bb-292.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-pegatrix"
@@ -7568,7 +7568,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/293.webp",
+    "art": "/assets/cards/sets/bb/full/bb-293.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-serpenteze"
@@ -7596,7 +7596,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/294.webp",
+    "art": "/assets/cards/sets/bb/full/bb-294.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-serpenteze-ultra"
@@ -7622,7 +7622,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/295.webp",
+    "art": "/assets/cards/sets/bb/full/bb-295.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-trox"
@@ -7651,7 +7651,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/296.webp",
+    "art": "/assets/cards/sets/bb/full/bb-296.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-turtonium"
@@ -7681,7 +7681,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/297.webp",
+    "art": "/assets/cards/sets/bb/full/bb-297.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aquos-trox-ultra"
@@ -7707,7 +7707,7 @@
       "Flaming Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/298.webp",
+    "art": "/assets/cards/sets/bb/full/bb-298.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-dragonoid"
@@ -7736,7 +7736,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/299.webp",
+    "art": "/assets/cards/sets/bb/full/bb-299.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-fangzor"
@@ -7762,7 +7762,7 @@
       "Flaming Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/300.webp",
+    "art": "/assets/cards/sets/bb/full/bb-300.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-fangzor-ultra"
@@ -7791,7 +7791,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/301.webp",
+    "art": "/assets/cards/sets/bb/full/bb-301.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-garganoid-ultra"
@@ -7820,7 +7820,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/302.svg",
+    "art": "/assets/cards/sets/bb/full/bb-302.svg",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-howlkor-ultra"
@@ -7846,7 +7846,7 @@
       "Helix"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/303.webp",
+    "art": "/assets/cards/sets/bb/full/bb-303.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-hydorous"
@@ -7872,7 +7872,7 @@
       "Helix"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/304.webp",
+    "art": "/assets/cards/sets/bb/full/bb-304.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-hydorous-ultra"
@@ -7898,7 +7898,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/305.webp",
+    "art": "/assets/cards/sets/bb/full/bb-305.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-mantonoid"
@@ -7928,7 +7928,7 @@
       "Helix"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/306.webp",
+    "art": "/assets/cards/sets/bb/full/bb-306.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-maxotaur-ultra"
@@ -7954,7 +7954,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/307.webp",
+    "art": "/assets/cards/sets/bb/full/bb-307.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-nillious"
@@ -7983,7 +7983,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/308.webp",
+    "art": "/assets/cards/sets/bb/full/bb-308.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-pegatrix"
@@ -8009,7 +8009,7 @@
       "Helix"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/309.webp",
+    "art": "/assets/cards/sets/bb/full/bb-309.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-trox-ultra"
@@ -8039,7 +8039,7 @@
       "Flaming Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/310.webp",
+    "art": "/assets/cards/sets/bb/full/bb-310.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-turtonium"
@@ -8068,7 +8068,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/311.webp",
+    "art": "/assets/cards/sets/bb/full/bb-311.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-cyndeous-ultra"
@@ -8094,7 +8094,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/312.webp",
+    "art": "/assets/cards/sets/bb/full/bb-312.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-dragonoid"
@@ -8122,7 +8122,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/313.webp",
+    "art": "/assets/cards/sets/bb/full/bb-313.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-fangzor"
@@ -8150,7 +8150,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/314.webp",
+    "art": "/assets/cards/sets/bb/full/bb-314.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-fangzor-ultra"
@@ -8176,7 +8176,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/315.webp",
+    "art": "/assets/cards/sets/bb/full/bb-315.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-garganoid-ultra"
@@ -8202,7 +8202,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/316.webp",
+    "art": "/assets/cards/sets/bb/full/bb-316.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-krakelios-ultra"
@@ -8228,7 +8228,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/317.webp",
+    "art": "/assets/cards/sets/bb/full/bb-317.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-howlkor-ultra"
@@ -8254,7 +8254,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/318.webp",
+    "art": "/assets/cards/sets/bb/full/bb-318.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-hydorous"
@@ -8283,7 +8283,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/319.webp",
+    "art": "/assets/cards/sets/bb/full/bb-319.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-hydorous-ultra"
@@ -8309,7 +8309,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/320.webp",
+    "art": "/assets/cards/sets/bb/full/bb-320.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-mantonoid-ultra"
@@ -8335,7 +8335,7 @@
       "Helix"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/321.webp",
+    "art": "/assets/cards/sets/bb/full/bb-321.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-nillious"
@@ -8364,7 +8364,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/322.webp",
+    "art": "/assets/cards/sets/bb/full/bb-322.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-nillious-ultra"
@@ -8390,7 +8390,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/323.webp",
+    "art": "/assets/cards/sets/bb/full/bb-323.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-pegatrix"
@@ -8420,7 +8420,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/324.webp",
+    "art": "/assets/cards/sets/bb/full/bb-324.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-serpenteze"
@@ -8446,7 +8446,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/325.webp",
+    "art": "/assets/cards/sets/bb/full/bb-325.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-trox"
@@ -8472,7 +8472,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/326.webp",
+    "art": "/assets/cards/sets/bb/full/bb-326.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "darkus-turtonium-ultra"
@@ -8498,7 +8498,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/327.webp",
+    "art": "/assets/cards/sets/bb/full/bb-327.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-dragonoid"
@@ -8529,7 +8529,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/328.webp",
+    "art": "/assets/cards/sets/bb/full/bb-328.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-fangzor"
@@ -8555,7 +8555,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/329.webp",
+    "art": "/assets/cards/sets/bb/full/bb-329.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-garganoid-ultra"
@@ -8581,7 +8581,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/330.webp",
+    "art": "/assets/cards/sets/bb/full/bb-330.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-gorthion-ultra"
@@ -8610,7 +8610,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/331.webp",
+    "art": "/assets/cards/sets/bb/full/bb-331.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-howlkor-ultra"
@@ -8638,7 +8638,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/332.webp",
+    "art": "/assets/cards/sets/bb/full/bb-332.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-hydorous"
@@ -8664,7 +8664,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/333.webp",
+    "art": "/assets/cards/sets/bb/full/bb-333.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-hydorous-ultra"
@@ -8690,7 +8690,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/334.webp",
+    "art": "/assets/cards/sets/bb/full/bb-334.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-mantonoid"
@@ -8716,7 +8716,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/335.webp",
+    "art": "/assets/cards/sets/bb/full/bb-335.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-mantonoid-ultra"
@@ -8742,7 +8742,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/336.webp",
+    "art": "/assets/cards/sets/bb/full/bb-336.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-maxotaur-ultra"
@@ -8768,7 +8768,7 @@
       "Flaming Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/337.webp",
+    "art": "/assets/cards/sets/bb/full/bb-337.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-nillious"
@@ -8794,7 +8794,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/338.webp",
+    "art": "/assets/cards/sets/bb/full/bb-338.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-nillious-ultra"
@@ -8824,7 +8824,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/339.webp",
+    "art": "/assets/cards/sets/bb/full/bb-339.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-pegatrix"
@@ -8850,7 +8850,7 @@
       "Flaming Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/340.webp",
+    "art": "/assets/cards/sets/bb/full/bb-340.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-serpenteze"
@@ -8879,7 +8879,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/341.webp",
+    "art": "/assets/cards/sets/bb/full/bb-341.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-serpenteze-ultra"
@@ -8908,7 +8908,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/342.webp",
+    "art": "/assets/cards/sets/bb/full/bb-342.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "haos-trox"
@@ -8934,7 +8934,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/343.webp",
+    "art": "/assets/cards/sets/bb/full/bb-343.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-dragonoid"
@@ -8964,7 +8964,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/344.webp",
+    "art": "/assets/cards/sets/bb/full/bb-344.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-fangzor"
@@ -8990,7 +8990,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/345.webp",
+    "art": "/assets/cards/sets/bb/full/bb-345.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-fangzor-ultra"
@@ -9016,7 +9016,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/346.svg",
+    "art": "/assets/cards/sets/bb/full/bb-346.svg",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-garganoid-ultra"
@@ -9046,7 +9046,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/347.webp",
+    "art": "/assets/cards/sets/bb/full/bb-347.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-gorthion"
@@ -9072,7 +9072,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/348.webp",
+    "art": "/assets/cards/sets/bb/full/bb-348.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-gorthion-ultra"
@@ -9098,7 +9098,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/349.webp",
+    "art": "/assets/cards/sets/bb/full/bb-349.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-howlkor-ultra"
@@ -9124,7 +9124,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/350.webp",
+    "art": "/assets/cards/sets/bb/full/bb-350.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-hydorous"
@@ -9150,7 +9150,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/351.webp",
+    "art": "/assets/cards/sets/bb/full/bb-351.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-hydorous-ultra"
@@ -9179,7 +9179,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/352.webp",
+    "art": "/assets/cards/sets/bb/full/bb-352.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-cyndeous-ultra"
@@ -9205,7 +9205,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/353.webp",
+    "art": "/assets/cards/sets/bb/full/bb-353.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-mantonoid-ultra"
@@ -9234,7 +9234,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/354.webp",
+    "art": "/assets/cards/sets/bb/full/bb-354.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-maxotaur-ultra"
@@ -9260,7 +9260,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/355.webp",
+    "art": "/assets/cards/sets/bb/full/bb-355.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-serpenteze-ultra"
@@ -9289,7 +9289,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/356.webp",
+    "art": "/assets/cards/sets/bb/full/bb-356.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-trox"
@@ -9315,7 +9315,7 @@
       "Flaming Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/357.webp",
+    "art": "/assets/cards/sets/bb/full/bb-357.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "pyrus-dragonoid-ultra"
@@ -9341,7 +9341,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/358.webp",
+    "art": "/assets/cards/sets/bb/full/bb-358.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-gorthion-ultra"
@@ -9370,7 +9370,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/359.webp",
+    "art": "/assets/cards/sets/bb/full/bb-359.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-dragonoid"
@@ -9400,7 +9400,7 @@
       "Flaming Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/360.webp",
+    "art": "/assets/cards/sets/bb/full/bb-360.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-fangzor"
@@ -9430,7 +9430,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/361.webp",
+    "art": "/assets/cards/sets/bb/full/bb-361.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-fangzor-ultra"
@@ -9456,7 +9456,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/362.webp",
+    "art": "/assets/cards/sets/bb/full/bb-362.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-garganoid-ultra"
@@ -9482,7 +9482,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/363.webp",
+    "art": "/assets/cards/sets/bb/full/bb-363.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-gorthion"
@@ -9508,7 +9508,7 @@
       "Flaming Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/364.webp",
+    "art": "/assets/cards/sets/bb/full/bb-364.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-howlkor-ultra"
@@ -9534,7 +9534,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/365.webp",
+    "art": "/assets/cards/sets/bb/full/bb-365.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-mantonoid"
@@ -9560,7 +9560,7 @@
       "Helix"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/366.svg",
+    "art": "/assets/cards/sets/bb/full/bb-366.svg",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-mantonoid-ultra"
@@ -9586,7 +9586,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/367.webp",
+    "art": "/assets/cards/sets/bb/full/bb-367.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-maxotaur-ultra"
@@ -9612,7 +9612,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/368.svg",
+    "art": "/assets/cards/sets/bb/full/bb-368.svg",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-nillious"
@@ -9641,7 +9641,7 @@
       "Shield"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/369.webp",
+    "art": "/assets/cards/sets/bb/full/bb-369.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-pegatrix"
@@ -9670,7 +9670,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/370.webp",
+    "art": "/assets/cards/sets/bb/full/bb-370.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-serpenteze"
@@ -9696,7 +9696,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/371.webp",
+    "art": "/assets/cards/sets/bb/full/bb-371.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-serpenteze-ultra"
@@ -9722,7 +9722,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/372.webp",
+    "art": "/assets/cards/sets/bb/full/bb-372.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-trox"
@@ -9751,7 +9751,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/373.webp",
+    "art": "/assets/cards/sets/bb/full/bb-373.webp",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "ventus-trox-ultra"
@@ -9777,7 +9777,7 @@
       "Fist"
     ],
     "evolvesFrom": null,
-    "art": "/assets/cards/full/374.svg",
+    "art": "/assets/cards/sets/bb/full/bb-374.svg",
     "hasProvidedScan": true,
     "source": "Provided card scan",
     "slug": "aurelus-serpenteze"

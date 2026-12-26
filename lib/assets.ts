@@ -1,4 +1,5 @@
 import { BUILD_ID } from "./build";
+import { canonicalAssetPath } from "./asset-paths";
 declare const __BBP_ASSET_REVISIONS__: Record<string, string>;
 
 function shortHash(value: string) {
@@ -11,6 +12,7 @@ function shortHash(value: string) {
 }
 
 export function fingerprintedAsset(source: string) {
+  source = canonicalAssetPath(source);
   if (!source.startsWith("/") || source.startsWith("//") || source.includes("?v=")) return source;
   const separator = source.includes("?") ? "&" : "?";
   const path = source.split("?")[0];

@@ -81,7 +81,7 @@ export function HomeScreen() {
         <div className={styles.heroInner}>
           <div data-site-motion="art" className={styles.artwork} aria-hidden="true">
             <OriginalImage
-              src="/assets/home/Dragonoid%20Hero%20Art.webp"
+              src="/assets/backgrounds/home/dragonoid-hero-art.webp"
               alt=""
               width={960}
               height={920}

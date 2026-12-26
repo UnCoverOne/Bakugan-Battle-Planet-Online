@@ -25,7 +25,7 @@ import {handDropActions} from "./cardDragState";
 import { LikelyCardImagePreloader, ResponsiveCardImage } from "./ResponsiveCardImage";
 import { useAdministratorAiVisibility } from "../application/useAdministratorAiVisibility";
 
-const CARD_BACK_ART = "/assets/card-back.png";
+const CARD_BACK_ART = "/assets/cards/card-back.png";
 const MIN_ZONE_GAP = 16;
 const MAX_ZONE_GAP = 24;
 

@@ -5197,8 +5197,8 @@ export const redactForPlayer = (input: MatchState, playerId: string) => {
     if (!placement.attachedTo && !placement.revealed && placement.playerId !== playerId) {
       const type = placement.core.type;
       const backs: Record<CoreType, string> = {
-        Fist: "/assets/core-backs/fist.png", "Flaming Fist": "/assets/core-backs/flaming-fist.png",
-        Shield: "/assets/core-backs/shield.png", "Magic Shield": "/assets/core-backs/magic-shield.png", Helix: "/assets/core-backs/helix.png",
+        Fist: "/assets/bakucores/backs/full/fist.png", "Flaming Fist": "/assets/bakucores/backs/full/flaming-fist.png",
+        Shield: "/assets/bakucores/backs/full/shield.png", "Magic Shield": "/assets/bakucores/backs/full/magic-shield.png", Helix: "/assets/bakucores/backs/full/helix.png",
       };
       placement.core = {
         id: `hidden-core-${placement.cell}`,

@@ -193,7 +193,7 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
         if(target.card.catalogId==="hidden"||!target.card.art||target.card.art.includes("/card-back.png"))continue;
         targets.push(target.key.startsWith("effect:")?{kind:"effect",id:target.key.slice(7),key:target.key}:{kind:"card",id:target.card.id,key:target.key});
       }else{
-        if(target.core.catalogId==="hidden"||!target.core.art||target.core.art.includes("/core-backs/"))continue;
+        if(target.core.catalogId==="hidden"||!target.core.art||/(?:\/core-backs\/|\/bakucores\/backs\/)/.test(target.core.art))continue;
         const placement=current.placements.find(p=>p.core.id===target.core.id&&(p.revealed||p.attachedTo));
         if(placement)targets.push({kind:"core",id:placement.cell,key:target.key});
       }

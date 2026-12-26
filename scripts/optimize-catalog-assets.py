@@ -14,13 +14,13 @@ for source in sorted(card_source.glob("*.png")):
     with Image.open(source) as image:
         save_card_variants(
             image,
-            Path("public/assets/cards/full") / f"{number}.webp",
-            Path("public/assets/cards/thumb") / f"{number}.webp",
+            Path("public/assets/cards/sets/bb/full") / f"bb-{number}.webp",
+            Path("public/assets/cards/sets/bb/thumb") / f"bb-{number}.webp",
             flip=138 <= number <= 186,
         )
 
 core_source = Path("/tmp/bbp_cores_v2/Bakucores")
-core_output = Path("public/assets/cores/full")
+core_output = Path("public/assets/bakucores/sets/bb/full")
 core_output.mkdir(parents=True, exist_ok=True)
 for source in sorted(core_source.glob("*.png")):
     number = int(re.search(r"_(\d+)\.png$", source.name).group(1))

@@ -82,7 +82,7 @@ This is a full-stack application, not a static export. Room-code multiplayer cal
 - `lib/persistence.ts` — versioned browser/cloud snapshots and conflict merging
 - `lib/account-server.ts` — password hashing, session cookies, and account helpers
 - `lib/catalog.generated.json` — Battle Brawlers card catalogue
-- `public/assets/` — Battle Brawlers card, BakuCore, playmat, logo, symbol, and visual assets
+- `public/assets/` — organized game assets; see [asset layout](docs/asset-layout.md)
 - `migrations/` — ordered D1 migrations used by Wrangler
 - `tests/` — engine and rendered-app checks
 - `worker/` — Cloudflare Worker entry

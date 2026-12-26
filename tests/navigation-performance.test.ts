@@ -94,14 +94,14 @@ test("fresh artwork stays cached, while stale artwork revalidates without delayi
 });
 
 test("Home hero and display font use valid binary assets", () => {
-  const hero = readFileSync("public/assets/home/Dragonoid Hero Art.webp");
+  const hero = readFileSync("public/assets/backgrounds/home/dragonoid-hero-art.webp");
   assert.equal(hero.toString("ascii",0,4),"RIFF");
   assert.equal(hero.toString("ascii",8,12),"WEBP");
   assert.equal(hero.readUInt32LE(4)+8,hero.length);
   const font = readFileSync("public/fonts/RBNo3.1-BoldItalic.woff2");
   assert.equal(font.toString("ascii",0,4),"wOF2");
   assert.equal(font.readUInt32BE(8),font.length);
-  assert.match(source("components/routes/HomeScreen.tsx"), /Dragonoid%20Hero%20Art\.webp/);
+  assert.match(source("components/routes/HomeScreen.tsx"), /dragonoid-hero-art\.webp/);
 });
 
 test("local compendium controls and section tabs avoid server navigation", () => {

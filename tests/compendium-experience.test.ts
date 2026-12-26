@@ -57,7 +57,7 @@ const core = (overrides: Partial<Core> & Pick<Core, "id" | "number" | "name">): 
   type: "Fist",
   bonus: 0,
   damageBonus: 1,
-  art: "/assets/cores/full/1.webp",
+  art: "/assets/bakucores/sets/bb/full/1.webp",
   ...overrides,
 });
 
@@ -400,12 +400,12 @@ test("Core multi-select fields combine OR within a facet and AND between facets"
 test("Core alternate printings follow the chosen set and never duplicate playable identities", () => {
   const candidate = core({ id: "core-7", number: 7, name: "Reprinted Fist",
     set: "Battle Brawlers", printings: [
-      { id: "aa-printing-24", set: "Armored Alliance", number: 24, art: "/assets/cores/armored-alliance/aa-24.png" },
+      { id: "aa-printing-24", set: "Armored Alliance", number: 24, art: "/assets/bakucores/sets/aa/full/aa-24.png" },
     ],
   });
   assert.equal(coreForSet(candidate, []).number, 7);
   assert.equal(coreForSet(candidate, ["Armored Alliance"]).number, 24);
-  assert.equal(coreForSet(candidate, ["Armored Alliance"]).art, "/assets/cores/armored-alliance/aa-24.png");
+  assert.equal(coreForSet(candidate, ["Armored Alliance"]).art, "/assets/bakucores/sets/aa/full/aa-24.png");
   assert.equal(coreForSet(candidate, ["Battle Brawlers", "Armored Alliance"]).number, 7);
   assert.deepEqual(filterAndSortCompendiumCores([candidate],
     { ...DEFAULT_CORE_COMPENDIUM_STATE, set: ["Armored Alliance"] }).map((core) => core.id), ["core-7"]);
@@ -479,7 +479,7 @@ test("BakuCore collector ordering groups sets and sorts each set numerically", (
   const candidates = [
     core({ id: "aa-core-10", name: "AA 10", number: 10, set: "Armored Alliance" }),
     core({ id: "core-11", name: "BB 11", number: 11, set: "Battle Brawlers", printings: [
-      { id: "aa-printing-4", set: "Armored Alliance", number: 4, art: "/assets/cores/armored-alliance/aa-04.png" },
+      { id: "aa-printing-4", set: "Armored Alliance", number: 4, art: "/assets/bakucores/sets/aa/full/aa-04.png" },
     ] }),
     core({ id: "aa-core-2", name: "AA 2", number: 2, set: "Armored Alliance" }),
     core({ id: "core-2", name: "BB 2", number: 2, set: "Battle Brawlers" }),

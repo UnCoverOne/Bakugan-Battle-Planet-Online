@@ -28,12 +28,8 @@ EXPECTED = {
 
 
 def target_paths(repo: Path, set_code: str, number: int) -> tuple[Path, Path]:
-    if set_code == "BB":
-        root = repo / "public/assets/cards"
-        asset_id = str(number)
-    else:
-        root = repo / "public/assets/cards/sets" / set_code.lower()
-        asset_id = f"{set_code.lower()}-{number}"
+    root = repo / "public/assets/cards/sets" / set_code.lower()
+    asset_id = f"{set_code.lower()}-{number}"
     return root / "full" / f"{asset_id}.webp", root / "thumb" / f"{asset_id}.webp"
 
 

@@ -5,7 +5,7 @@ import ts from "typescript";
 import type {MatchState,PendingEffect,GameCard,MatchLogEntry} from "../lib/game";
 import {orderedBatchEffects,batchDepartures,batchEffectStatus,batchTargeting,batchEffectIsPublic,batchTokenLabel} from "../components/gameplay/batchPresentationState";
 
-const card={id:"card",catalogId:"bb-1",name:"Test card",displayName:"Test card",art:"/assets/cards/full/test.png"} as GameCard;
+const card={id:"card",catalogId:"bb-1",name:"Test card",displayName:"Test card",art:"/assets/cards/sets/bb/full/test.png"} as GameCard;
 const effect=(id:string,controllerId="p",kind:PendingEffect["kind"]="card"):PendingEffect=>({id,controllerId,card,kind,choices:{}});
 const state=(batch:PendingEffect[],version=1,log:MatchLogEntry[]=[]):MatchState=>({id:"match",gameNumber:1,version,phase:"power",priority:"p",batch,log,players:[{id:"p"},{id:"o"}]}) as unknown as MatchState;
 const terminal=(id:string,status:"resolved"|"negated",effectId:string):MatchLogEntry=>({id,at:0,kind:"game",message:"test",interaction:{effectId,source:card,targets:[],status}});

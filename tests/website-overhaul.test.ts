@@ -55,7 +55,7 @@ test("Home uses the current Dragonoid hero and shared dashboard", () => {
   const dashboard=source("components/routes/HomeScreen.tsx");
   const css=source("components/routes/HomeScreen.module.css");
   assert.match(dashboard,/aria-labelledby="battle-planet-title"/);
-  assert.match(dashboard,/Dragonoid%20Hero%20Art\.webp/);
+  assert.match(dashboard,/dragonoid-hero-art\.webp/);
   assert.match(dashboard,/Start a New Game/);
   assert.match(dashboard,/Build and Manage Decks/);
   assert.match(dashboard,/id="home-achievements-title"/);
@@ -67,7 +67,7 @@ test("Home uses the current Dragonoid hero and shared dashboard", () => {
   assert.match(css,/grid-template-columns:minmax\(0,42fr\) minmax\(0,58fr\)/);
   assert.match(css,/@media\(max-width:980px\)\{\.dashboard\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(css,/prefers-reduced-motion:reduce/);
-  assert.equal(existsSync("public/assets/home/Dragonoid Hero Art.webp"),true);
+  assert.equal(existsSync("public/assets/backgrounds/home/dragonoid-hero-art.webp"),true);
   assert.doesNotMatch(dashboard,/data:image\/avif;base64|loadTextParts|HeroSpeedLines/);
 });
 

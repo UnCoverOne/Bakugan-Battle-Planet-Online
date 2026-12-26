@@ -20,7 +20,7 @@ test("only the 28 unique Armored Alliance BakuCores are playable", () => {
   assert.equal(aaCores.find((core) => core.number === 69)?.frostStrike, 1);
   assert.equal(aaCores.find((core) => core.number === 78)?.fusionFrostStrike, 2);
   assert.equal(aaCores.find((core) => core.number === 79)?.fusionBonus, 500);
-  assert.equal(aaCores.find((core) => core.number === 1)?.art, "/assets/cores/armored-alliance/aa-01.webp");
+  assert.equal(aaCores.find((core) => core.number === 1)?.art, "/assets/bakucores/sets/aa/full/aa-01.webp");
 });
 
 test("AA artwork references stay attached to canonical gameplay cores", () => {
@@ -31,7 +31,7 @@ test("AA artwork references stay attached to canonical gameplay cores", () => {
   assert.equal(CORE_COMPENDIUM.length, 80);
   assert.equal(CORE_COMPENDIUM.some((core) => core.id.startsWith("aa-reprint-")), false);
   assert.equal(CORE_COMPENDIUM.find((core) => core.number === 12)?.printings?.find((printing) => printing.number === 29)?.set, "Armored Alliance");
-  assert.equal(CORE_COMPENDIUM.find((core) => core.number === 13)?.printings?.find((printing) => printing.number === 30)?.art, "/assets/cores/armored-alliance/aa-30.webp");
+  assert.equal(CORE_COMPENDIUM.find((core) => core.number === 13)?.printings?.find((printing) => printing.number === 30)?.art, "/assets/bakucores/sets/aa/full/aa-30.webp");
   assert.ok(printings.every((printing) => printing.set === "Armored Alliance" && printing.art.endsWith(".webp")));
 });
 
@@ -46,7 +46,7 @@ test("AA Core art uses the nearest available same-type front", () => {
     const closest = entries.filter((other) => other.type === entry.type && available.has(other.number))
       .sort((a, b) => Math.abs(a.number - entry.number) - Math.abs(b.number - entry.number) || a.number - b.number)[0];
     assert.ok(closest);
-    assert.equal(entry.art, `/assets/cores/armored-alliance/aa-${String(closest.number).padStart(2, "0")}.webp`);
+    assert.equal(entry.art, `/assets/bakucores/sets/aa/full/aa-${String(closest.number).padStart(2, "0")}.webp`);
     const asset = fileURLToPath(new URL(`../public${entry.art}`, import.meta.url));
     assert.equal(existsSync(asset), true, `missing AA art for Core ${entry.number}`);
   }

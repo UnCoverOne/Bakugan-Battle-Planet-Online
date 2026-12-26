@@ -65,12 +65,12 @@ test("builder and Compendium share the same non-repeating BakuCore preview stats
     bonus: 150,
     damageBonus: -1,
     bakuGearCostReduction: 2,
-    art: "/assets/cores/full/2.webp",
+    art: "/assets/bakucores/sets/bb/full/2.webp",
     printings: [{
       id: "aa-printing-19",
       set: "Armored Alliance",
       number: 19,
-      art: "/assets/cores/armored-alliance/aa-19.png",
+      art: "/assets/bakucores/sets/aa/full/aa-19.png",
     }],
   };
   assert.deepEqual(corePreviewStats(source), ["+150 B", "-1 D", "Baku-Gear −2 Energy"]);
@@ -78,7 +78,7 @@ test("builder and Compendium share the same non-repeating BakuCore preview stats
   const aa = coreForSet(source, "Armored Alliance");
   assert.equal(aa.set, "Armored Alliance");
   assert.equal(aa.number, 19);
-  assert.equal(aa.art, "/assets/cores/armored-alliance/aa-19.png");
+  assert.equal(aa.art, "/assets/bakucores/sets/aa/full/aa-19.png");
   assert.deepEqual(corePreviewStats(aa), corePreviewStats(source));
   assert.equal(source.number, 2);
   assert.strictEqual(coreForSet(source, "All"), source);

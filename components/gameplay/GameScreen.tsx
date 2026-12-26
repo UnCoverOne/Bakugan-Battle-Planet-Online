@@ -52,7 +52,7 @@ import {playableDiscardCards} from "./matchHudState";
 
 const styles = { ...gameStyles, ...coreStyles, ...characterStyles };
 
-const CARD_BACK_ART = "/assets/card-back.png";
+const CARD_BACK_ART = "/assets/cards/card-back.png";
 const ENERGY_SYMBOL_ART = "/assets/symbols/energy.svg";
 const CARD_PREVIEW_CLEAR_EVENT = "bbp-card-preview-clear";
 

@@ -203,7 +203,7 @@ test("two legacy duplicate Magic Shield copies can both be returned while anothe
     type: "Magic Shield",
     bonus: 500,
     damageBonus: 0,
-    art: "/assets/cores/full/37.webp",
+    art: "/assets/bakucores/sets/bb/full/37.webp",
   });
 
   state.phase = "retract";

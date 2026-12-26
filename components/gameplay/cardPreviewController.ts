@@ -6,6 +6,7 @@ import type { CardType, Core, GameCard, MatchState } from "../../lib/game";
 import {CARD_BY_ID} from "../../lib/data";
 import {placementItems} from "./corePlacementState";
 import { fingerprintedAsset } from "../../lib/assets";
+import { canonicalAssetPath } from "../../lib/asset-paths";
 import {
   cardPreviewOrientation,
   cardPreviewSideForZone,
@@ -89,7 +90,7 @@ export function canonicalPreviewPath(source: string): string {
       const original = url.searchParams.get("url");
       if (original && original !== source) return canonicalPreviewPath(original);
     }
-    return url.pathname.replace("/thumb/", "/full/");
+    return canonicalAssetPath(url.pathname).replace("/thumb/", "/full/");
   } catch {
     return source.split(/[?#]/, 1)[0] ?? "";
   }
@@ -303,7 +304,7 @@ function describeCorePreview(
     Boolean(placement.attachedTo),
   );
   const brawlCore=elementData(element,"brawlCore")==="true"&&Boolean(placement.revealed||placement.attachedTo||match?.players.some(p=>p.bakugan.some(b=>b.heldCoreCells.includes(cell))));
-  if ((!revealed&&!brawlCore) || placement.core.catalogId==="hidden" || placement.core.art.includes("/core-backs/")) return null;
+  if ((!revealed&&!brawlCore) || placement.core.catalogId==="hidden" || /(?:\/core-backs\/|\/bakucores\/backs\/)/.test(placement.core.art)) return null;
   const core = placement.core;
   const identity = [cell, core.id, core.art, core.name, "left", "core"].join("\u0000");
   return {
@@ -330,7 +331,7 @@ export function describePreviewElement(
     const rail=element.closest("[data-core-placement-rail]");
     if(!match||!viewer||rail?.getAttribute("data-placement-viewer")!==viewer||elementData(element,"placementDragging")==="true")return null;
     const core=placementItems(match,viewer).find(item=>item.key===inventoryKey)?.core;
-    if(!core||core.catalogId==="hidden"||core.art.includes("/core-backs/")||!corePreviewSourceIsRevealed(coreImageSource(element),core.art))return null;
+    if(!core||core.catalogId==="hidden"||/(?:\/core-backs\/|\/bakucores\/backs\/)/.test(core.art)||!corePreviewSourceIsRevealed(coreImageSource(element),core.art))return null;
     return {targetId:elementToken+":placement:"+inventoryKey,src:core.art,label:core.name,side:"left",orientation:"core",previewKind:"core",details:detailsForCore(core)};
   }
   if (elementData(element, "coreCell")) {

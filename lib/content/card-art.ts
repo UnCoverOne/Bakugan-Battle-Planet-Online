@@ -1,4 +1,5 @@
 import type { GameCard } from "../game";
+import { canonicalAssetPath } from "../asset-paths";
 
 export const CARD_ART_PLACEHOLDER = "/assets/cards/card-missing.svg";
 export type CardArtVariant = "full" | "thumbnail";
@@ -18,13 +19,12 @@ export function cardArtSource(
   card: Pick<GameCard, "art" | "hasProvidedScan">,
   variant: CardArtVariant = "full",
 ) {
-  const source = card.art || CARD_ART_PLACEHOLDER;
+  const source = canonicalAssetPath(card.art || CARD_ART_PLACEHOLDER);
   if (
     variant === "thumbnail"
     && card.hasProvidedScan
     && (
-      source.startsWith("/assets/cards/full/")
-      || /^\/assets\/cards\/sets\/[a-z0-9-]+\/full\//.test(source)
+      /^\/assets\/cards\/sets\/[a-z0-9-]+\/full\//.test(source)
     )
   ) {
     return source.replace("/full/", "/thumb/");

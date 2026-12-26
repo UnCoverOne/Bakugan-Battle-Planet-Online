@@ -171,13 +171,13 @@ test("tall viewports move the hand with the playmat instead of below it", () => 
 });
 
 test("card previews recognise card artwork without calculating a viewport side", () => {
-  assert.equal(cardPreviewKind("/assets/cards/full/001.webp"), "face");
+  assert.equal(cardPreviewKind("/assets/cards/sets/bb/full/bb-001.webp"), "face");
   assert.equal(
-    cardPreviewKind("https://example.test/assets/cards/full/002.webp?revision=3"),
+    cardPreviewKind("https://example.test/assets/cards/sets/bb/full/bb-002.webp?revision=3"),
     "face",
   );
-  assert.equal(cardPreviewKind("/assets/card-back.png"), "back");
-  assert.equal(cardPreviewKind("/assets/core-backs/fist.png"), null);
+  assert.equal(cardPreviewKind("/assets/cards/card-back.png"), "back");
+  assert.equal(cardPreviewKind("/assets/bakucores/backs/full/fist.png"), null);
 
   assert.equal(cardPreviewZoneAllowed("character-card"), true);
   assert.equal(cardPreviewZoneAllowed("hero"), true);

@@ -270,7 +270,7 @@ test("content-revision art caches survive builds and evict oldest entries within
   const second = runWorker("two");
   assert.equal(await (await second(path)).text(), "new art");
   assert.equal(networkRequests, 1);
-  await first("/assets/logo.png");
-  await second("/assets/logo.png");
+  await first("/assets/branding/logo.png");
+  await second("/assets/branding/logo.png");
   assert.equal(networkRequests, 3, "unversioned artwork remains build-scoped and refreshes after deployment");
 });

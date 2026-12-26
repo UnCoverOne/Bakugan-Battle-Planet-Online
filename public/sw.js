@@ -75,7 +75,7 @@ self.addEventListener("fetch", (event) => {
         || /[.-][a-f0-9]{8,}\./i.test(url.pathname)
         || url.searchParams.has("v");
       const savedAt = cached ? Number(cached.headers.get("x-bbp-cached-at") || 0) : 0;
-      const maxAge = /\/assets\/(cards|cores)\//.test(url.pathname) ? 7 * 86400_000 : 86400_000;
+      const maxAge = /\/assets\/(cards|cores|bakucores)\//.test(url.pathname) ? 7 * 86400_000 : 86400_000;
       if (cached && (immutable || Date.now() - savedAt < maxAge)) return cached;
       const update = fetch(request).then(async (response) => {
         if (response.ok) {

@@ -65,7 +65,7 @@ test("card art resolution preserves set-qualified local scan sources", () => {
   const resurgence = CARDS.find((card) => card.catalogId === "br-1")!;
   const ageOfAurelus = CARDS.find((card) => card.catalogId === "aa-1")!;
 
-  assert.equal(cardArtSource(battleBrawlers, "thumbnail"), "/assets/cards/thumb/1.webp");
+  assert.equal(cardArtSource(battleBrawlers, "thumbnail"), "/assets/cards/sets/bb/thumb/bb-1.webp");
   assert.equal(cardArtSource(resurgence, "thumbnail"), "/assets/cards/sets/br/thumb/br-1.webp");
   assert.equal(cardArtSource(ageOfAurelus, "thumbnail"), "/assets/cards/sets/aa/thumb/aa-1.webp");
 });
