@@ -2696,6 +2696,14 @@ const ruleConditionIsActive = (
   if (instruction.condition.kind === "reroll-opened") return Boolean(state.rerollOpenedByEffect[pending.id]);
   if (instruction.condition.kind === "coin-result") return state.coinFlipResults[pending.id] === instruction.condition.result;
   if (instruction.condition.kind === "printed") return conditionActive(state, player, instruction.condition.text, choices);
+  // A conditional Reroll must refer to the same recipient as the preceding modifier.
+  if (instruction.condition.kind === "fusion" && instruction.condition.subject === "target"
+    && instruction.actions.some(action => action.kind === "reroll")) {
+    const recipient = chooseBakugan(state, pending.controllerId, choices);
+    return Boolean(recipient?.fused
+      && activeBakugan(state, pending.controllerId)?.id === recipient.id
+      && canStartReroll(state, pending.controllerId));
+  }
   const conditionTarget = pending.kind === "trigger" && choices.sourceBakuganId
     ? state.players.flatMap((candidate) => candidate.bakugan)
       .find((bakugan) => bakugan.id === choices.sourceBakuganId)
@@ -2956,6 +2964,10 @@ const executeRuleAction = (
         throw new Error("The selected Sacrifice must be discarded before the Reroll begins.");
       }
       const rollerId = rerollTargetPlayerId(state, controllerId, action.target);
+      if (instruction.condition.kind === "fusion" && instruction.condition.subject === "target") {
+        const recipient = chooseBakugan(state, controllerId, choices);
+        if (!recipient?.fused || activeBakugan(state, rollerId)?.id !== recipient.id) return;
+      }
       pending.instructionIndex = instructionIndex + 1;
       if (isRuleObject(pending)) pending.cursor.instructionIndex = instructionIndex + 1;
       if (!beginRerollMutable(state, rollerId, {

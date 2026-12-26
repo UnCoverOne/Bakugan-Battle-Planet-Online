@@ -991,3 +991,16 @@ test("Haos Pharol compiles a self-opening, controller-only turn Gear discount", 
   assert.equal(costs[0].cardType, "Baku-Gear");
   assert.equal(costs[0].playerScope, "controller");
 });
+
+test("Energy Funnel keeps its power bonus separate from the target-Fusion Reroll", () => {
+  const definition = ruleDefinitionForCard(catalogueCard("sv-25"));
+  const instructions = definition.abilities.flatMap(ability => ability.instructions);
+  const bonus = instructions.find(instruction => instruction.effects.some(effect => effect.kind === "modify-stat" && effect.stat === "power" && effect.amount === 600));
+  const reroll = instructions.find(instruction => instruction.effects.some(effect => effect.kind === "reroll"));
+  assert.ok(bonus);
+  assert.ok(reroll);
+  assert.notEqual(bonus.id, reroll.id);
+  assert.equal(bonus.condition.kind, "always");
+  assert.deepEqual(reroll.condition, { kind: "fusion", subject: "target" });
+  assert.ok(reroll.effects.some(effect => effect.kind === "reroll" && !effect.mandatory));
+});
