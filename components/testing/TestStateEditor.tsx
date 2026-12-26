@@ -67,8 +67,8 @@ const describe=(e:TestEdit,match:MatchState):{title:string;detail:string}=>{
   case "attach-core":return {title:e.bakuganId?"Attach BakuCore":"Detach BakuCore",detail:e.coreId+(e.bakuganId?" → "+e.bakuganId:"")};
  }
 };
-export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initialTarget}:{
- match:MatchState;cursor:number;busy:boolean;error:string;onClose:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;initialTarget?:Target|null;
+export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initialTarget,onUndo,canUndo}:{
+ match:MatchState;cursor:number;busy:boolean;error:string;onClose:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;initialTarget?:Target|null;onUndo?:()=>void;canUndo?:boolean;
 }){
  const cardFocus=initialTarget?.cardId?resolveCardLocation(match,initialTarget.cardId):null;
  const initialSection:Section=initialTarget?.section??(initialTarget?.picker==="character"?"Bakugan":initialTarget?.zone||initialTarget?.cardId?"Cards":initialTarget?.bakuganSlot!==undefined?"Bakugan":initialTarget?.coreId?"Hide Matrix":"Match");
@@ -173,6 +173,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   if(direct)void commit([edit],"Shuffle "+zoneName(zone));else stageDraft(edit);
  };
  const moveCard=(id:string,target:TestCardLocation,index?:number)=>stage({type:"move-card",seat,cardId:id,to:target,...(index===undefined?{}:{index})});
+ useEffect(()=>{if(!selectedMenu)return;const dismiss=(event:PointerEvent)=>{if(event.target instanceof Element&&!event.target.closest("."+styles.inlineCardMenu))setSelectedMenu(null);};document.addEventListener("pointerdown",dismiss);return()=>document.removeEventListener("pointerdown",dismiss);},[selectedMenu]);
  const nextLocation=location(destination,destinationSlot);
  const clearZone=()=>{if(cards.length)setConfirmation("clear-zone");};
  const acceptConfirmation=()=>{
@@ -221,7 +222,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       </section>
      </>}
      {section==="Cards"&&<>
-      <div className={styles.zoneNav} role="group" aria-label="Card zones">{zoneList.map(z=><button type="button" key={z} aria-pressed={zone===z} onClick={()=>{setZone(z);setCardId("");setCardSearch("");}} onDragOver={event=>{if(dragId)event.preventDefault();}} onDrop={event=>{event.preventDefault();if(dragId){moveCard(dragId,location(z,slot));setDragId(null);}}}>{zoneName(z)} <span>{zoneCards(view,seat,z,slot).length}</span></button>)}</div>
+      <div className={styles.zoneNav} role="group" aria-label="Card zones">{zoneList.map(z=><button type="button" key={z} aria-pressed={zone===z} onClick={()=>{setZone(z);setCardId("");setCardSearch("");setSelectedMenu(null);}} onDragOver={event=>{if(dragId)event.preventDefault();}} onDrop={event=>{event.preventDefault();if(dragId){moveCard(dragId,location(z,slot));setDragId(null);}}}>{zoneName(z)} <span>{zoneCards(view,seat,z,slot).length}</span></button>)}</div>
       {(zone==="evo"||zone==="gear")&&<label className={styles.field} style={{marginBottom:14}}>Attached to Bakugan<select value={slot} onChange={e=>{setSlot(Number(e.target.value));setCardId("");}}>{player.bakugan.map((b,i)=><option key={b.id} value={i}>{i+1}. {b.name}</option>)}</select></label>}
       <section className={styles.group}><h4 className={styles.groupTitle}>{zoneName(zone)} · {cards.length} physical cards</h4>
        <label className={styles.field} style={{marginBottom:12}}>Find in this zone<input type="search" value={cardSearch} placeholder="Filter by card name…" onChange={e=>setCardSearch(e.target.value)}/></label>
@@ -234,7 +235,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
         <button type="button" onClick={()=>{stage({type:"remove-card",seat,cardId:selectedMenu.id});setSelectedMenu(null);}}>Delete</button>
         <button type="button" onClick={()=>setSelectedMenu(null)}>Cancel</button>
        </div>}
-       <div className={styles.actionRow}><button type="button" className="bb-button bb-button--primary" onClick={()=>setPicker("add")}>Add cards</button><button type="button" className="bb-button" disabled={busy||applying||cards.length<2} onClick={shuffle}>Shuffle</button><button type="button" className={"bb-button "+styles.danger} disabled={!cards.length} onClick={clearZone}>Clear zone…</button></div>
+       <div className={styles.actionRow}><button type="button" className="bb-button bb-button--primary" onClick={()=>setPicker("add")}>Add cards</button><button type="button" className="bb-button" disabled={busy||applying||cards.length<2} onClick={shuffle}>Shuffle</button>{direct&&onUndo&&<button type="button" className="bb-button" disabled={busy||applying||!canUndo} onClick={onUndo}>Undo</button>}<button type="button" className={"bb-button "+styles.danger} disabled={!cards.length} onClick={clearZone}>Clear zone…</button></div>
       </section>
       {selected&&<section className={styles.group}><h4 className={styles.groupTitle}>Selected · {selected.displayName}</h4>
        <div className={styles.fields}>

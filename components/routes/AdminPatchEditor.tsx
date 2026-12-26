@@ -554,6 +554,12 @@ export function AdminPatchEditor({
                     />
                   </label>
                   <div className={styles.media}>
+                    <strong>More articles carousel</strong>
+                    <label>Selection mode<select disabled={busy} value={patch.relatedArticles ? "manual" : "latest"} onChange={event=>update(p=>({...p,relatedArticles:event.target.value==="manual"?[]:undefined}))}><option value="latest">Latest five articles</option><option value="manual">Hand-picked articles</option></select></label>
+                    {patch.relatedArticles && Array.from({length:5},(_,index)=><label key={index}>Article {index+1}<select disabled={busy} value={patch.relatedArticles?.[index]??""} onChange={event=>{const key=event.target.value;update(p=>{const keys=[...(p.relatedArticles??[])];if(key)keys[index]=key;else keys.splice(index,1);return {...p,relatedArticles:keys.filter(Boolean)};});}}><option value="">Automatic selection</option>{listing.patches.filter(item=>(item.status==="published"||item.hasLive)&&articleKey(item)!==articleKey(patch)&&(!patch.relatedArticles?.includes(articleKey(item))||patch.relatedArticles[index]===articleKey(item))).map(item=><option key={articleKey(item)} value={articleKey(item)}>{articleTypeLabel(item.articleType)} · v{item.version} — {item.title}</option>)}</select></label>)}
+                    <small>Only published articles appear publicly. Empty or unavailable selections are filled with the latest articles.</small>
+                  </div>
+                  <div className={styles.media}>
                     <strong>Cover artwork (optional)</strong>
                     {patch.cover?.src&&<><OriginalImage src={patch.cover.src} alt={patch.cover.alt}/><button type="button" disabled={busy} onClick={()=>update(p=>({...p,cover:undefined}))}>Remove cover</button>
                     <label>Alternative text (required)<input maxLength={250} value={patch.cover.alt} onChange={event=>update(p=>({...p,cover:{...p.cover!,alt:event.target.value}}))}/></label>
@@ -586,6 +592,7 @@ export function AdminPatchEditor({
                           summary: old.summary,
                           sections: old.sections,
                           cover: old.cover,
+                          relatedArticles: old.relatedArticles,
                           publishedAt: old.publishedAt,
                           status: "draft",
                         });

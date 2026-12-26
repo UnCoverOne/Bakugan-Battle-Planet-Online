@@ -35,6 +35,7 @@ export type ManagedPatch = {
   articleType?: ArticleType;
   parentVersion?: string;
   cover?: PatchImage;
+  relatedArticles?: string[];
   version: string;
   title: string;
   summary: string;
@@ -179,6 +180,7 @@ export function normalizePatch(raw: unknown): ManagedPatch {
     articleType,
     parentVersion,
     cover,
+    relatedArticles: Array.isArray(x.relatedArticles) ? [...new Set(x.relatedArticles.filter((key): key is string => typeof key === "string" && key.length <= 100 && key !== articleKey({version, articleType})))].slice(0, 5) : undefined,
     version,
     title,
     summary: text(x.summary, 1000),
@@ -316,6 +318,7 @@ export async function saveManagedPatch(
     articleType:item.articleType,
     parentVersion:item.parentVersion,
     cover:item.cover,
+    relatedArticles:item.relatedArticles,
     title: item.title,
     summary: item.summary,
     status: item.status,

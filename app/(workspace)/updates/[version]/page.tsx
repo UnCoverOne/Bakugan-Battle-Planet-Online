@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { publicWebsitePatches } from "../../../../lib/patch-notes-public";
-import { adjacentPatches, articleHref, articleKey, articleTypeLabel } from "../../../../lib/patch-notes-presentation";
+import { adjacentPatches, articleHref, articleKey, articleTypeLabel, relatedPatches } from "../../../../lib/patch-notes-presentation";
 import { PatchManagementAction } from "../../../../components/routes/PatchManagementAction";
 import { PatchArticleContents } from "../../../../components/routes/PatchArticleContents";
 import { PatchHeading, PatchBody } from "../../../../components/routes/PatchBody";
 import { LucideIcon } from "../../../../components/design-system/LucideIcon";
 import styles from "../page.module.css";
+import { RelatedArticles } from "../../../../components/routes/RelatedArticles";
 
 type Props = { params: Promise<{ version: string }> };
 export const dynamic = "force-dynamic";
@@ -44,6 +45,7 @@ export default async function WebsitePatchDetailPage({ params }: Props) {
       >
         <PatchBody patch={patch} />
       </PatchArticleContents>
+      <RelatedArticles articles={relatedPatches(patches,patch).map(p=>({key:articleKey(p),href:articleHref(p),title:p.title,version:p.version,type:articleTypeLabel(p.articleType),date:p.publishedAt,cover:p.cover?.src}))} />
       <nav className={styles.articleNavigation} aria-label="Update navigation">
         <div className={styles.adjacent}>
           {older && (
