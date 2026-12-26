@@ -209,7 +209,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
         // Preserve the Reroll-success condition on every dependent clause.
         // This must run before the generic "and you may Reroll" splitter so
         // cards such as Rip Tide do not turn their optional draw unconditional.
-        const rerollConditional = clause.match(/^(If you open on the Reroll,\s*)(.*?)(?:,?\s+and\s+)(you may\s+.*)$/i);
+        const rerollConditional = clause.match(/^(If (?:you open|that Bakugan opens) on the Reroll,\s*)(.*?)(?:,?\s+and\s+)(you may\s+.*)$/i);
         if (rerollConditional && rerollConditional[2].trim()) {
           return [
             `${rerollConditional[1]}${rerollConditional[2].trim().replace(/[,;:]$/, "")}.`,
@@ -806,7 +806,7 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
   if (syncChoice) result.push(syncChoice);
   const cardId = ruleCardId(card);
   const timing = /when you play this|\bmay\b|\bSacrifice\b/i.test(text) ? "resolve" : defaultTiming;
-  const targetTiming = /may attach (?:an? )?BakuCore|\bBattle Mastery\b|when this opens|\bVictor\s*[-:]|\bUnderdog\s*:|at (?:the )?end of (?:your |the )?turn/i.test(text)
+  const targetTiming = /\bif (?:you open|that Bakugan opens) on the Reroll\b|may attach\s+(?:an?\s+)?(?:additional\s+|another\s+)?BakuCore|\bBattle Mastery\b|when this opens|\bVictor\s*[-:]|\bUnderdog\s*:|at (?:the )?end of (?:your |the )?turn/i.test(text)
     ? "resolve"
     : defaultTiming;
   const discardPaysPlayCost = /\bdiscard\s+(?:a|an|one|two|three|\d+)\s+cards?\s+to play this for free\b/i.test(text);
@@ -1044,7 +1044,7 @@ if (swapsBakucore) {
   if (/\bsacrifice\b|\bdiscards?\s+(?:a|an|one|two|three|any|up to|\d+)(?:\s+(?:Action|Evo|Flip|Hero|Character))?\s+cards?\b|\bdiscards?\s+cards?\s+from your hand\b/i.test(text)
     && !discardPaysPlayCost
     && !/choose a player to discard/i.test(text)
-    && !(/if you open on the Reroll/i.test(text) && /\bVictor\s*:/i.test(text))) {
+    && !(/if (?:you open|that Bakugan opens) on the Reroll/i.test(text) && /\bVictor\s*:/i.test(text))) {
     const optional = /up to|any number|may discard/i.test(text);
     const eachPlayerChooses = /\beach player\b|\ball players\b|\bboth players\b/i.test(text);
     const opponentOwnsZone = /opponent(?:'s|’s)\s+hand|opponent\s+(?:(?:may|must)\s+)?discards?/i.test(text);

@@ -91,7 +91,7 @@ export function conditionFor(text: string): RuleCondition {
       right: 0,
     },
   };
-  if (/if you open on the Reroll/i.test(text)) return { kind: "reroll-opened" };
+  if (/(?:if (?:you open|that Bakugan opens) on the Reroll)/i.test(text)) return { kind: "reroll-opened" };
   if (/\bSync:/i.test(text)) return { kind: "selection-made", choiceId: "syncCardId" };
   if (/\bTrifecta:\s*If your Bakugan have three or more BakuCores? (?:attached|attaced) to them\b/i.test(normalizedText)) {
     return {
@@ -602,7 +602,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     actions.push({ kind: "prevention", event: "DESTROY", object: "hero", playerScope: "controller" });
   }
   const discard = text.match(/\bdiscards?\s+(a|an|one|two|three|any|up to|\d+)(?:\s+(?:Action|Evo|Flip|Hero|Character))?\s+cards?/i);
-  const delayedVictorDiscard = /if you open on the Reroll/i.test(text) && /\bVictor\s*:/i.test(text);
+  const delayedVictorDiscard = /(?:if (?:you open|that Bakugan opens) on the Reroll)/i.test(text) && /\bVictor\s*:/i.test(text);
   const discardPaysPlayCost = /\bdiscard\s+(?:a|an|one|two|three|\d+)\s+cards?\s+to play this for free\b/i.test(text);
   if (discard && !delayedVictorDiscard && !discardPaysPlayCost) {
     const amount = numberValue(discard[1]);

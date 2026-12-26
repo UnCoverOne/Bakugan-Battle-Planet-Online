@@ -1004,3 +1004,16 @@ test("Energy Funnel keeps its power bonus separate from the target-Fusion Reroll
   assert.deepEqual(reroll.condition, { kind: "fusion", subject: "target" });
   assert.ok(reroll.effects.some(effect => effect.kind === "reroll" && !effect.mandatory));
 });
+
+test("Heaven and Earth Strike defers the additional Core until a successful Reroll", () => {
+  const definition = ruleDefinitionForCard(catalogueCard("av-53"));
+  const instructions = definition.abilities.flatMap(ability => ability.instructions);
+  const reroll = instructions.findIndex(instruction => instruction.effects.some(effect => effect.kind === "reroll"));
+  const attachment = instructions.findIndex(instruction => instruction.effects.some(effect => effect.kind === "move" && effect.verb === "attach" && effect.object === "bakucore"));
+  assert.ok(reroll >= 0);
+  assert.ok(attachment > reroll);
+  assert.equal(instructions[attachment].condition.kind, "reroll-opened");
+  assert.ok(!instructions[reroll].choices.some(choice => choice.id === "coreCell"));
+  assert.ok(instructions[attachment].choices.some(choice => choice.id === "coreCell" && choice.timing === "resolve"));
+  assert.ok(!definition.play.choices.some(choice => choice.id === "coreCell" && choice.timing === "announce"));
+});
