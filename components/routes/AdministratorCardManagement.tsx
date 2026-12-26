@@ -77,7 +77,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const file=useRef<HTMLInputElement>(null);
   const transferringDraft=useRef(false);
   const canonical=data.canonical,card=data.card,rolling=data.rolling;
-  const tabs:{id:Tab;label:string}[]=[{id:"properties",label:"Properties"},{id:"printed",label:"Printed Text"},{id:"rules",label:"Rules"},...(card.type==="Character"&&rolling?[{id:"rolling" as const,label:"Rolling"}]:[])];
+  const tabs:{id:Tab;label:string}[]=[{id:"properties",label:"Properties"},{id:"printed",label:"Printed Text"},{id:"rules",label:"Rules"},...(card.type === "Character" && rolling?[{id:"rolling" as const,label:"Rolling"}]:[])];
   const signature=useMemo(()=>serialize(draft,rules),[draft,rules]);
   const pristine=useMemo(()=>serialize(draftFor(data),ruleFor(data)),[data]);
   const changed=signature!==pristine;
@@ -312,7 +312,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
               <RuleField schema={{kind:"array",item:ruleSchema("AbilityDefinition")}} value={rules.abilities} label="Abilities" onChange={value=>updateRules({abilities:value as AuthoredRules["abilities"]})} disabled={busy||!!stale}/>
               <details className={styles.ruleSection}><summary>Sources & provenance</summary><RuleField schema={ruleSchema("RuleProvenance")} value={rules.provenance} label="Provenance (unreviewed)" onChange={value=>updateRules({provenance:value as AuthoredRules["provenance"]})} disabled={busy||!!stale}/></details>
             </section>}
-            {tab==="rolling"&&card.type==="Character"&&rolling&&<section className={styles.editorSection}>
+            {tab==="rolling"&&card.type === "Character" && rolling&&<section className={styles.editorSection}>
               <div className={styles.sectionIntro}><h3>Rolling</h3><span className={styles.hint}>Live settings · New matches only</span></div>
               <div className={styles.rollingFields}>
                 <Field label="Roll accuracy (%)" hint={"Default "+rolling.defaultRollAccuracy+"%"}><input type="number" min={0} max={100} step={1} value={accuracy} disabled={busy} onChange={e=>setAccuracy(e.target.value)}/></Field>

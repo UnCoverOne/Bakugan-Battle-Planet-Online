@@ -33,7 +33,7 @@ export function ruleVariantLabel(schema:RuleSchema):string{
   return node.kind==="number"?"Fixed number":node.kind==="boolean"?"Boolean":node.kind==="array"?"List":node.kind;
 }
 export function selectRuleVariant(items:RuleSchema[],value:unknown):number{
-  let fallback=-1;
+  let fallback=-1,matchedKind=-1,matchedScore=-Infinity;
   for(let i=0;i<items.length;i++){
     const node=resolveRuleSchema(items[i]);
     if(node.kind==="literal"&&Object.is(node.value,value))return i;
@@ -42,11 +42,20 @@ export function selectRuleVariant(items:RuleSchema[],value:unknown):number{
     if(node.kind==="object"&&isRuleObject(value)){
       const discriminator=node.fields.find(f=>f.name==="kind");
       if(discriminator){
-        if(ruleVariants(discriminator.schema).some(s=>s.kind==="literal"&&s.value===value.kind))return i;
+        if(ruleVariants(discriminator.schema).some(s=>s.kind==="literal"&&s.value===value.kind)){
+          let score=0;
+          for(const field of node.fields){
+            if(field.name==="kind")continue;
+            const variants=ruleVariants(field.schema),present=value[field.name]!==undefined;
+            if(!present){if(!field.optional)score--;continue;}
+            if(variants.every(s=>s.kind==="literal"))score+=variants.some(s=>s.kind==="literal"&&Object.is(s.value,value[field.name]))?2:-4;
+          }
+          if(score>matchedScore){matchedKind=i;matchedScore=score;}
+        }
       }else if(fallback<0)fallback=i;
     }
   }
-  return fallback;
+  return matchedKind>=0?matchedKind:fallback;
 }
 export function defaultRuleValue(schema:RuleSchema,depth=0):unknown{
   if(depth>32)throw Error("Rule type requires an explicit value.");
