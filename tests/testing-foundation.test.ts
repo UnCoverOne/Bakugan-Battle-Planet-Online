@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {CARDS,BAKUGAN,STARTER_DECKS} from "../lib/data";
+import {CARDS as RUNTIME_CARDS, BAKUGAN as RUNTIME_BAKUGAN, STARTER_DECKS as RUNTIME_STARTER_DECKS} from "../lib/data-runtime";
 import {createTestOpening,TEST_GENESIS_TIME} from "../lib/testing/opening";
 import {createTestOpening as createWorkerTestOpening} from "../lib/testing/opening-core";
 import {validateTestRecipeCore} from "../lib/testing/session-validation";
@@ -23,6 +24,11 @@ function fakeWorker(response?:(request:TestWorkerRequest,port:TestWorkerPort)=>v
 }
 const deliver=(port:TestWorkerPort,data:TestWorkerResponse)=>port.onmessage?.({data} as MessageEvent<TestWorkerResponse>);
 
+test("public data barrel preserves gameplay catalogue singleton identities",()=>{
+ assert.strictEqual(CARDS,RUNTIME_CARDS);
+ assert.strictEqual(BAKUGAN,RUNTIME_BAKUGAN);
+ assert.strictEqual(STARTER_DECKS,RUNTIME_STARTER_DECKS);
+});
 test("standard opening uses actual legal reducer transitions and deterministic setup",()=>{
  const before=JSON.stringify({cards:CARDS,bakugan:BAKUGAN,decks:STARTER_DECKS});
  const date=Date.now,random=Math.random,uuid=globalThis.crypto?.randomUUID;

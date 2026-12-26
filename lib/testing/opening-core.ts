@@ -2,7 +2,7 @@ import {withIsolatedTestRules,type IsolatedDefinitions} from "../rules/isolated-
 import {draftPreset} from "./draft-presets";
 import {validateReplayTestCheckpoint,type ReplayTestCheckpoint} from "./replay-checkpoint";
 import type {GameCard} from "../game";
-import {makePlayer,STARTER_DECKS} from "../data";
+import {makePlayer,STARTER_DECKS} from "../data-runtime";
 import {legalPlacementCells,type MatchState} from "../game";
 import {initializeMatch,reduceMatch} from "../engine/reducer";
 import {withDeterministicRuntime} from "../engine/runtime";

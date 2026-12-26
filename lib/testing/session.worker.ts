@@ -1,4 +1,4 @@
-import {applyCardOverrides} from "../data";
+import {applyCardOverrides} from "../data-runtime";
 import {validateSimulationOptions} from "./simulation-model";
 import {validateTestRecipeCore} from "./session-validation";
 import type {TestRecipe} from "./session";
