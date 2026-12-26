@@ -957,3 +957,23 @@ test("Maximus Hydorous grants optional unrestricted free Gear play while Hyper P
     assert.ok(trigger.instructions.some(instruction => /\bmay\b/i.test(instruction.sourceText)));
   }
 });
+
+test("Hyper Pegatrix recovers one optional Baku-Gear from its own discard pile", () => {
+  const definition = ruleDefinitionForCard(catalogueCard("ff-128"));
+  const trigger = definition.abilities.find(ability => ability.kind === "triggered" && ability.trigger?.event === "CARD_PLAYED");
+  assert.ok(trigger);
+  const instructions = trigger.instructions;
+  assert.ok(instructions.some(instruction => instruction.effects.some(effect =>
+    effect.kind === "move" && effect.verb === "return" && effect.object === "baku-gear"
+    && effect.sourceZone === "discard" && effect.amount === 1)));
+  const choices = instructions.flatMap(instruction => instruction.choices);
+  const recovery = choices.find(choice => choice.id === "discardCardIds");
+  assert.ok(recovery);
+  assert.equal(recovery.selector, "discard-card");
+  assert.equal(recovery.cardType, "Baku-Gear");
+  assert.equal(recovery.owner, "controller");
+  assert.equal(recovery.optional, true);
+  assert.equal(recovery.minimum, 0);
+  assert.equal(recovery.maximum, 1);
+  assert.ok(!choices.some(choice => choice.selector === "card-in-play" || choice.id === "confirmed"));
+});

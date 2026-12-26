@@ -857,7 +857,8 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
     selected.maximumCost = printedMaximum;
     result.push(selected);
   }
-  if (!negateMatch && !/destroy all/i.test(text) && !/Baku-Gear and\/or Hero/i.test(text) && /(?:destroy|return|choose|take control)[^.;]*Baku-Gear/i.test(text)) {
+  const discardGearRecovery = /\breturn\s+a\s+Baku-Gear\s+from\s+(?:your\s+|the\s+)?discard\s+pile\s+to\s+your\s+hand\b/i.test(text);
+  if (!discardGearRecovery && !negateMatch && !/destroy all/i.test(text) && !/Baku-Gear and\/or Hero/i.test(text) && /(?:destroy|return|choose|take control)[^.;]*Baku-Gear/i.test(text)) {
     const selected = choice("targetCardId", targetTiming, "card-in-play", "Choose a Baku-Gear");
     selected.cardTypes = ["Baku-Gear"];
     selected.owner = /your Baku-Gear/i.test(text) ? "controller" : targetOwner;
@@ -1073,7 +1074,13 @@ if (swapsBakucore) {
   }
   const shuffleFromDiscard=text.match(/\bshuffle\s+(a|an|one|two|three|\d+)\s+cards?\s+from your discard pile into your deck/i);
   if(shuffleFromDiscard){const amount=({a:1,an:1,one:1,two:2,three:3} as Record<string,number>)[shuffleFromDiscard[1].toLowerCase()]??Number(shuffleFromDiscard[1]);result.push({...choice("discardCardIds","resolve","discard-card","Choose cards to shuffle into deck",false,"controller","private"),owner:"controller",minimum:amount,maximum:amount});}
-  if(/return a Baku-Gear from (?:your |the )?discard pile to your hand/i.test(text)){result.push({...choice("discardCardIds","resolve","discard-card","Choose a Baku-Gear to return",false,"controller","private"),owner:"controller",cardType:"Baku-Gear"});}
+  if (discardGearRecovery) {
+    const selected = choice("discardCardIds", "resolve", "discard-card", "Choose a Baku-Gear to return", /\bmay\b/i.test(text), "controller", "private");
+    selected.owner = "controller";
+    selected.targetOwner = "controller";
+    selected.cardType = "Baku-Gear";
+    result.push(selected);
+  }
   const energizeFromDiscard = text.match(/\benergize\s+(?:(a|an|one|two|three|\d+)\s+)?cards?\s+(?:in|from)\s+(?:your|their)\s+discard\s+pile\b/i);
   if (energizeFromDiscard) {
     const words: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 };
@@ -1234,6 +1241,7 @@ if (swapsBakucore) {
     // Optional selection of a card to Energize already offers a zero-card skip.
     // Do not add a second required confirmation to the same resolution prompt.
     && !(energizeFromHand && directOptionalSelection)
+    && !discardGearRecovery
     && !/\bSync:/i.test(text)
     && !/^Empower\s*:/i.test(text)
     && !syncChoice) {

@@ -747,7 +747,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
       const movement: Array<[RegExp, Extract<RuleAction, { kind: "move" }>["verb"], Extract<RuleAction, { kind: "move" }>["object"]]> = [
     [/\bdestroy\s+any\s+card\s+in\s+play\b/i, "destroy", "card"],
     [/destroy .*hero/i, "destroy", "hero"], [/destroy .*evo/i, "destroy", "evo"], [/destroy .*energy/i, "destroy", "energy"], [/destroy .*Baku-Gear/i, "destroy", "baku-gear"],
-    [/return (?:one of )?(?:your )?Baku-Gear .*hand/i, "return", "baku-gear"], [/return (?!.*Baku-Gear).*hand/i, "return", "card"], [/retract .*bakugan/i, "retract", "bakugan"], [/attach .*bakucore/i, "attach", "bakucore"], [/attach (?:this|a|an|one) .*Bakugan/i, "attach", "baku-gear"],
+    [/return\s+(?:one of\s+|an?\s+)?(?:your\s+)?Baku-Gear\s+[\s\S]*?\bhand/i, "return", "baku-gear"], [/return (?!.*Baku-Gear).*hand/i, "return", "card"], [/retract .*bakugan/i, "retract", "bakugan"], [/attach .*bakucore/i, "attach", "bakucore"], [/attach (?:this|a|an|one) .*Bakugan/i, "attach", "baku-gear"],
     [/remove .*bakucore/i, "remove", "bakucore"], [/(?:return|place) .*bakucore.*field face down/i, "return", "bakucore"],
     [/shuffle .*?(?:discard|(?:from your hand|your (?:entire )?hand) into your deck)/i, "shuffle", "card"], [/take control and attach .*Baku-Gear/i, "control", "baku-gear"], [/take control .*hero/i, "control", "hero"], [/put this(?: card)? into .*hand/i, "return", "card"],
   ];
