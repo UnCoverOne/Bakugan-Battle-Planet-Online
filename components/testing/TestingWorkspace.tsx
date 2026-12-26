@@ -221,7 +221,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       inFlight.current=false;
       if(runtime.current===handle){setOperating(false);setWorkerLost(handle.isClosed());}
     }
-  },[pauseAi]);
+  },[]);
   const simulate=useCallback<SimulateTest>((options,signal,report)=>{
     const source=applied.current;
     if(!source)throw Error("Open a test session before simulating.");
