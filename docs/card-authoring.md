@@ -29,6 +29,6 @@ npm run card:author -- patch fireball-authoring.json
 npm run test:authoring
 ```
 
-Review bundles retain base identity, changed and removed fields, generated and manually authored definitions, issues, provenance, fingerprint and golden-test scaffold. A valid structural definition is not proof of correct gameplay. Review against original scans and rules authorities, implement changes in source control, add behavioural tests, update the content lock, run all production gates and deploy a versioned revision. Canonical card data and the engine's reviewed rules remain authoritative.
+Review bundles retain base identity, changed and removed fields, generated and manually authored definitions, issues, provenance, fingerprint and golden-test scaffold. A valid structural definition is not proof of correct gameplay. Review against original scans and rules authorities, implement changes in source control, add behavioural tests, update the content lock, run all production gates and deploy a versioned revision. Canonical card data lives in `content/cards/<set>.json` with shared named properties; edit those files and run `npm run catalogue:compact` before committing. The engine's reviewed rules remain independently authoritative.
 
 The schema generator reads the engine's existing data-only type declarations; run node scripts/generate-rule-authoring-schema.mjs after changing those declarations. The authoring suite checks the generated schema is current, the retirement boundary, supported rule variants and live override safety.

@@ -1,21 +1,12 @@
-import compactBattleBrawlersJson from "../catalog.compact.generated.json";
-
-// Decode the generated, lossless positional BB catalogue. The full source JSON
-// remains the canonical input for edits, content locks and parity tests.
-const battleBrawlersJson = compactBattleBrawlersJson.rows.map((row) =>
-  Object.fromEntries(compactBattleBrawlersJson.keys.map((key, index) => [key, row[index]]))
-);
+import compactCatalogue from "../catalog.compact.generated.json";
+import { CARD_SET_CODES, CARD_SET_INFO, CARD_SET_POLICY, EXPECTED_TYPE_COUNTS, CATALOGUE_SET_ORDER, type CardSetCode } from "./card-sets.generated";
+export { CARD_SET_CODES, CARD_SET_INFO, type CardSetCode } from "./card-sets.generated";
 import type { GameCard } from "../game";
-import { recordsFromRows } from "./card-set-extensions";
-import { AA_CARD_ROWS, AV_CARD_ROWS, BR_CARD_ROWS, CP_CARD_ROWS, DI_CARD_ROWS, EX_CARD_ROWS, FF_CARD_ROWS, PS1_CARD_ROWS, SV_CARD_ROWS } from "./card-set-rows";
 import { constructionIdentityForCard } from "./construction-identity";
 import {
   CARD_CATALOGUE_VERSION,
   CONTENT_SCHEMA_VERSION,
 } from "./versions";
-
-export const CARD_SET_CODES = Object.freeze(["BB", "BR", "AA", "AV", "FF", "DI", "PS1", "SV", "CP", "EX"] as const);
-export type CardSetCode = (typeof CARD_SET_CODES)[number];
 
 export type ControlledCardRecord = Omit<GameCard, "id" | "catalogId" | "testingDraft" | "publication"> & {
   id: string;
@@ -25,31 +16,10 @@ export type ControlledCardRecord = Omit<GameCard, "id" | "catalogId" | "testingD
   slug?: string;
 };
 
-export const CARD_SET_INFO = Object.freeze({
-  BB: Object.freeze({ code: "BB" as const, name: "Battle Brawlers", collectorTotal: 374 }),
-  BR: Object.freeze({ code: "BR" as const, name: "Bakugan Resurgence", collectorTotal: 248 }),
-  AA: Object.freeze({ code: "AA" as const, name: "Age of Aurelus", collectorTotal: 220 }),
-  AV: Object.freeze({ code: "AV" as const, name: "Armored Elite", collectorTotal: 271 }),
-  FF: Object.freeze({ code: "FF" as const, name: "Fusion Force", collectorTotal: 241 }),
-  DI: Object.freeze({ code: "DI" as const, name: "Dragonoid Infinity", collectorTotal: 5 }),
-  PS1: Object.freeze({ code: "PS1" as const, name: "Blind Box 1 Exclusives", collectorTotal: 21 }),
-  SV: Object.freeze({ code: "SV" as const, name: "Shields of Vestroia", collectorTotal: 261 }),
-  CP: Object.freeze({ code: "CP" as const, name: "Cubbo Promo", collectorTotal: 6 }),
-  EX: Object.freeze({ code: "EX" as const, name: "EX", collectorTotal: 2 }),
-});
-
 export function cardSetCode(card: Pick<GameCard, "catalogId"> | Pick<ControlledCardRecord, "id">): CardSetCode {
   const id = "catalogId" in card ? card.catalogId : card.id;
-  if (id.startsWith("br-")) return "BR";
-  if (id.startsWith("aa-")) return "AA";
-  if (id.startsWith("av-")) return "AV";
-  if (id.startsWith("ff-")) return "FF";
-  if (id.startsWith("di-")) return "DI";
-  if (id.startsWith("ps1-")) return "PS1";
-  if (id.startsWith("sv-")) return "SV";
-  if (id.startsWith("cp-")) return "CP";
-  if (id.startsWith("ex-")) return "EX";
-  return "BB";
+  const prefix = id.split("-", 1)[0].toUpperCase();
+  return CARD_SET_CODES.find(code => code === prefix) ?? "BB";
 }
 
 export function cardCollectorLabel(card: Pick<GameCard, "catalogId" | "number" | "collectorNumber">) {
@@ -69,51 +39,23 @@ export function compareCardCollectorOrder(
     || left.catalogId.localeCompare(right.catalogId);
 }
 
-const VERIFIED_CARD_CORRECTIONS: Partial<Record<string, Partial<ControlledCardRecord>>> = {
-  "bb-330": { damage: 2 },
-  "bb-373": { coreTypes: ["Shield", "Helix"] },
-};
-
-const battleBrawlers = (battleBrawlersJson as unknown as Array<
-  Omit<ControlledCardRecord, "constructionIdentity"> & { constructionIdentity?: string }
->).map((record) => ({
-  ...record,
-  ...VERIFIED_CARD_CORRECTIONS[record.id],
-  id: record.id,
-  constructionIdentity: VERIFIED_CARD_CORRECTIONS[record.id]?.constructionIdentity
-    ?? record.constructionIdentity
-    ?? constructionIdentityForCard(record),
-}));
-
-// The printed Energize keyword is not interchangeable with Energy cards,
-// Energy costs, or the [Energy] icon. The original BB import conflates them,
-// while later set imports can omit Energize from their inferred mechanics.
-const ENERGIZE_WORD = /\benergiz(?:e|es|ed|ing)\b/i;
-
-function accurateEnergizeMechanics(effect: string, mechanics: readonly string[]) {
-  return [
-    ...mechanics.filter((mechanic) => mechanic !== "Energize"),
-    ...(ENERGIZE_WORD.test(effect) ? ["Energize"] : []),
-  ];
+const compact = compactCatalogue as unknown as { strings: string[]; layouts: string[][]; rows: [number, ...unknown[]][] };
+function decode(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(decode);
+  if (typeof value !== "string" || !value.startsWith("~")) return value;
+  return value.startsWith("~~") ? value.slice(1) : compact.strings[Number(value.slice(1))];
 }
 
-export const CONTROLLED_CATALOGUE = Object.freeze(
-  [
-    ...battleBrawlers,
-    ...recordsFromRows("BR", BR_CARD_ROWS),
-    ...recordsFromRows("AA", AA_CARD_ROWS),
-    ...recordsFromRows("EX", EX_CARD_ROWS),
-    ...recordsFromRows("AV", AV_CARD_ROWS),
-    ...recordsFromRows("FF", FF_CARD_ROWS),
-    ...recordsFromRows("DI", DI_CARD_ROWS),
-    ...recordsFromRows("PS1", PS1_CARD_ROWS),
-    ...recordsFromRows("SV", SV_CARD_ROWS),
-    ...recordsFromRows("CP", CP_CARD_ROWS),
-  ].map((record) => Object.freeze({
-    ...record,
-    mechanics: accurateEnergizeMechanics(record.effect, record.mechanics),
-  })),
-);
+export const CONTROLLED_CATALOGUE = Object.freeze(compact.rows.map(([layout, ...values]) => {
+  const keys = compact.layouts[layout];
+  const id = decode(values[keys.indexOf("id")]) as string;
+  const record = Object.fromEntries(keys.map((key, index) => {
+    const value = values[index];
+    if (key === "art" && (value === "~aw" || value === "~as")) return [key, "/assets/cards/sets/" + id.split("-")[0] + "/full/" + id + (value === "~aw" ? ".webp" : ".svg")];
+    return [key, decode(value)];
+  })) as Omit<ControlledCardRecord, "constructionIdentity">;
+  return Object.freeze({ ...record, constructionIdentity: constructionIdentityForCard(record) });
+}));
 
 export function textFingerprint(value: string) {
   let hash = 0x811c9dc5;
@@ -128,40 +70,18 @@ export const CONTENT_MANIFEST = Object.freeze({
   schemaVersion: CONTENT_SCHEMA_VERSION,
   catalogueVersion: CARD_CATALOGUE_VERSION,
   cardCount: CONTROLLED_CATALOGUE.length,
-  sets: Object.freeze({
-    BB: CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === "BB").length,
-    BR: CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === "BR").length,
-    AA: CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === "AA").length,
-    EX: CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === "EX").length,
-    AV: CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === "AV").length,
-    FF: CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === "FF").length,
-    DI: CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === "DI").length,
-    PS1: CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === "PS1").length,
-    SV: CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === "SV").length,
-    CP: CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === "CP").length,
-  }),
+  sets: Object.freeze(Object.fromEntries(CATALOGUE_SET_ORDER.map(set => [set, CONTROLLED_CATALOGUE.filter(card => cardSetCode(card) === set).length])) as Record<CardSetCode, number>),
   textFingerprint: textFingerprint(
     CONTROLLED_CATALOGUE.map((card) => `${card.id}\u001f${card.effect}`).join("\u001e"),
   ),
 });
 
-const EXPECTED_TYPE_COUNTS = Object.freeze({
-  Action: 448,
-  Character: 644,
-  Evo: 336,
-  Flip: 128,
-  Hero: 83,
-  "Flip Hero": 5,
-  "Baku-Gear": 90,
-});
-
-const EXPECTED_SET_COUNTS = Object.freeze({ BB: 374, BR: 249, AA: 220, EX: 2, AV: 272, FF: 276, DI: 4, PS1: 21, SV: 310, CP: 6 });
-
 export function validateControlledCatalogue(
   records: readonly ControlledCardRecord[] = CONTROLLED_CATALOGUE,
 ) {
   const errors: string[] = [];
-  if (records.length !== 1734) errors.push(`Expected 1734 cards, found ${records.length}.`);
+  const expectedTotal = Object.values(CARD_SET_POLICY).reduce((total, policy) => total + policy.recordCount, 0);
+  if (records.length !== expectedTotal) errors.push(`Expected ${expectedTotal} cards, found ${records.length}.`);
   const ids = new Set<string>();
   const slugs = new Set<string>();
   const typeCounts = new Map<string, number>();
@@ -169,7 +89,7 @@ export function validateControlledCatalogue(
   const setNumbers = new Map<CardSetCode, Map<number, number>>();
   for (const card of records) {
     const set = cardSetCode(card);
-    if (!/^(?:bb|br|aa|ex|av|ff|di|ps1|sv|cp)-\d+[ab]?(?:-[a-z0-9-]+)?$/.test(card.id)) errors.push(`${card.id || "<missing>"}: invalid canonical ID.`);
+    if (!/^[a-z0-9]+-\d+[ab]?(?:-[a-z0-9-]+)?$/.test(card.id) || !card.id.startsWith(set.toLowerCase() + "-")) errors.push(`${card.id || "<missing>"}: invalid canonical ID.`);
     if (ids.has(card.id)) errors.push(`${card.id}: duplicate canonical ID.`);
     ids.add(card.id);
     if (!Number.isInteger(card.number) || card.number < 1 || card.number > CARD_SET_INFO[set].collectorTotal) errors.push(`${card.id}: invalid collector number.`);
@@ -177,7 +97,8 @@ export function validateControlledCatalogue(
     numbers.set(card.number, (numbers.get(card.number) ?? 0) + 1);
     setNumbers.set(set, numbers);
     if (set === "BB" && card.id !== `bb-${card.number}`) errors.push(`${card.id}: Battle Brawlers ID does not match card number ${card.number}.`);
-    if (!["AV", "FF", "SV"].includes(set) && (set !== "BR" || card.number !== 221)) {
+    const duplicatePolicy: readonly number[] | "any" = CARD_SET_POLICY[set].duplicateCollectorNumbers;
+    if (duplicatePolicy !== "any" && !duplicatePolicy.includes(card.number)) {
       if ((numbers.get(card.number) ?? 0) > 1) errors.push(`${card.id}: duplicate ${set} collector number ${card.number}.`);
     }
     if (!card.name?.trim() || !card.displayName?.trim()) errors.push(`${card.id}: missing display name.`);
@@ -193,13 +114,13 @@ export function validateControlledCatalogue(
     typeCounts.set(card.type, (typeCounts.get(card.type) ?? 0) + 1);
     setCounts.set(set, (setCounts.get(set) ?? 0) + 1);
   }
-  for (const [set, expected] of Object.entries(EXPECTED_SET_COUNTS) as Array<[CardSetCode, number]>) {
-    if ((setCounts.get(set) ?? 0) !== expected) errors.push(`${set}: expected ${expected}, found ${setCounts.get(set) ?? 0}.`);
+  for (const set of CARD_SET_CODES) {
+    const policy = CARD_SET_POLICY[set];
+    if ((setCounts.get(set) ?? 0) !== policy.recordCount) errors.push(`${set}: expected ${policy.recordCount}, found ${setCounts.get(set) ?? 0}.`);
+    if (policy.completeCollectorRange) for (let number = 1; number <= policy.collectorTotal; number++) {
+      if (!setNumbers.get(set)?.has(number)) errors.push(`Missing ${set} card number ${number}.`);
+    }
   }
-  for (let number = 1; number <= 374; number += 1) if (!(setNumbers.get("BB")?.has(number))) errors.push(`Missing BB card number ${number}.`);
-  for (let number = 1; number <= 248; number += 1) if (!(setNumbers.get("BR")?.has(number))) errors.push(`Missing BR card number ${number}.`);
-  for (let number = 1; number <= 220; number += 1) if (!(setNumbers.get("AA")?.has(number))) errors.push(`Missing AA card number ${number}.`);
-  for (let number = 1; number <= 2; number += 1) if (!(setNumbers.get("EX")?.has(number))) errors.push(`Missing EX card number ${number}.`);
   if ((setNumbers.get("BR")?.get(221) ?? 0) !== 2) errors.push("BR collector number 221 must contain both known printings.");
   if (records.find((card) => card.id === "bb-330")?.damage !== 2) errors.push("bb-330: Haos Gorthion Ultra must have 2 base Damage.");
   const ventusTroxUltra = records.find((card) => card.id === "bb-373");

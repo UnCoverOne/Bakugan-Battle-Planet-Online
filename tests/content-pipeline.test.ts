@@ -12,16 +12,16 @@ const legacyLock = lockJson as {
   cards: Array<{ cardId: string; textFingerprint: string; implementationFingerprint: string; provenanceSources: string[]; goldenTestId: string }>;
 };
 
-test("compact Battle Brawlers catalogue exactly matches its canonical source", () => {
-  const original = JSON.parse(readFileSync(join(process.cwd(), "lib", "catalog.generated.json"), "utf8")) as Array<Record<string, unknown>>;
-  const compact = JSON.parse(readFileSync(join(process.cwd(), "lib", "catalog.compact.generated.json"), "utf8")) as {keys: string[]; rows: unknown[][]};
-  assert.deepEqual(compact.keys, Object.keys(original[0]));
-  assert.equal(compact.rows.length, original.length);
-  const restored = compact.rows.map((row) => {
-    assert.equal(row.length, compact.keys.length);
-    return Object.fromEntries(compact.keys.map((key, index) => [key, row[index]]));
+test("every set uses the same canonical source and the runtime is lossless", () => {
+  const metadata = JSON.parse(readFileSync(join(process.cwd(), "content", "sets.json"), "utf8")) as { catalogueOrder: string[] };
+  const source = metadata.catalogueOrder.flatMap(set => JSON.parse(readFileSync(join(process.cwd(), "content", "cards", set.toLowerCase() + ".json"), "utf8")) as Record<string, unknown>[]);
+  const runtime = CONTROLLED_CATALOGUE.map(card => {
+    const record = { ...card } as Record<string, unknown>;
+    delete record.constructionIdentity;
+    return record;
   });
-  assert.deepEqual(restored, original);
+  assert.deepEqual(runtime, source);
+  assert.equal(new Set(source.map(card => card.id)).size, source.length);
 });
 
 const newlyProvidedCardArt = [
