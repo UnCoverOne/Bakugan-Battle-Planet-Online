@@ -977,3 +977,17 @@ test("Hyper Pegatrix recovers one optional Baku-Gear from its own discard pile",
   assert.equal(recovery.maximum, 1);
   assert.ok(!choices.some(choice => choice.selector === "card-in-play" || choice.id === "confirmed"));
 });
+
+test("Haos Pharol compiles a self-opening, controller-only turn Gear discount", () => {
+  const definition = ruleDefinitionForCard(catalogueCard("ff-231"));
+  const trigger = definition.abilities.find(ability => ability.kind === "triggered" && ability.trigger?.event === "BAKUGAN_OPENED");
+  assert.ok(trigger);
+  assert.equal(trigger.trigger?.source, "self");
+  const costs = trigger.instructions.flatMap(instruction => instruction.effects).filter(effect => effect.kind === "cost");
+  assert.equal(costs.length, 1);
+  assert.equal(costs[0].operation, "reduce");
+  assert.equal(costs[0].amount, 1);
+  assert.equal(costs[0].duration, "turn");
+  assert.equal(costs[0].cardType, "Baku-Gear");
+  assert.equal(costs[0].playerScope, "controller");
+});

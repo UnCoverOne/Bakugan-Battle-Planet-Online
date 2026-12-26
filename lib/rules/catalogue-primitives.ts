@@ -347,7 +347,8 @@ function triggerFor(text: string): TriggerDefinition | undefined {
     [/when you play this(?: card)?|when this is played/i, "CARD_PLAYED", "controller", "self"],
     [/when you play/i, "CARD_PLAYED", "controller"],
     [/when you select a Bakugan/i, "BAKUGAN_SELECTED", "controller"],
-    [/when this opens|when you turn this face up|when you open a Bakugan|when your Bakugan opens/i, "BAKUGAN_OPENED", "controller"],
+    [/when this opens|when you turn this face up/i, "BAKUGAN_OPENED", "controller", "self"],
+    [/when you open a Bakugan|when your Bakugan opens/i, "BAKUGAN_OPENED", "controller"],
     [/when you discard|if this is discarded/i, "CARD_DISCARDED", "controller"],
     [/(?:\[?Victor\]?)[\s]*[-,:]/i, "VICTOR_DECLARED", "controller"],
     [/when one of your Bakugan attacks/i, "ATTACK_CREATED", "controller"],
@@ -977,6 +978,15 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     operation: "reduce",
     duration: "next-card",
     costScope: "empower",
+  });
+  const turnTypedReduction = text.match(/\b(Action|Hero|Evo|Baku-Gear|Flip)(?:\s+cards?|s)?\s+costs?\s+(?:you\s+)?(\d+)\s+\[Energy\]\s+less\s+to\s+play\s+this\s+turn\b/i);
+  if (turnTypedReduction) actions.push({
+    kind: "cost",
+    amount: Number(turnTypedReduction[2]),
+    operation: "reduce",
+    duration: "turn",
+    cardType: (["Action", "Hero", "Evo", "Baku-Gear", "Flip"] as CardType[]).find(type => type.toLowerCase() === turnTypedReduction[1].toLowerCase()),
+    playerScope: "controller",
   });
   const nextTypedReduction = text.match(/(?:next (Action|Hero|Evo|Baku-Gear|Flip) card you play(?: this turn)?|your next (Action|Hero|Evo|Baku-Gear|Flip) card) costs? (\d+) \[Energy\] less to play/i);
   if (nextTypedReduction) actions.push({

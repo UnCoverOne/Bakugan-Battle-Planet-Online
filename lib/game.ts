@@ -2906,14 +2906,14 @@ const executeRuleAction = (
           else if (action.operation === "free") state.nextCardEmpowerFree[controllerId] = true;
         } else if (action.operation === "reduce") state.nextCardCostReduction[controllerId] = (state.nextCardCostReduction[controllerId] ?? 0) + resolveNumber(action.amount);
         else if (action.operation === "increase") state.nextCardCostReduction[controllerId] = (state.nextCardCostReduction[controllerId] ?? 0) - resolveNumber(action.amount);
-      } else if (action.operation === "free" && action.duration === "turn") {
+      } else if ((action.operation === "free" || action.operation === "reduce") && action.duration === "turn") {
         const rules = ensureRulesState(state);
         rules.costModifiers.push({
-          id: `${pending.id}:${instructionIndex}:${actionIndex}:cost-free`,
+          id: `${pending.id}:${instructionIndex}:${actionIndex}:cost-turn`,
           sourceId: pending.sourceId ?? pending.card.id,
           controllerId,
-          kind: "free",
-          amount: 0,
+          kind: action.operation,
+          amount: action.operation === "free" ? 0 : resolveNumber(action.amount),
           duration: "turn",
           cardType: action.cardType,
           playerScope: action.playerScope ?? "controller",
