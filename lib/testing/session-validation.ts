@@ -2,7 +2,7 @@ import type { GameCard } from "../game";
 import { ruleDefinitionForCard } from "../rules/catalogue";
 import { CURRENT_GAME_VERSION_PROFILE } from "../content/versions";
 import { validateScenarioConfig } from "./scenario";
-import { validateReplayTestReference } from "./replay-checkpoint";
+import { validateReplayTestReference } from "./replay-reference";
 import type { TestRecipe, TestDraftPreset } from "./session";
 import type { TestDraft } from "./draft-input";
 

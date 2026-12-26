@@ -7,14 +7,17 @@ import type {ReplayTestReference} from "./replay-checkpoint";
 type SessionStorage=Pick<Storage,"getItem"|"setItem"|"removeItem">;
 let validator:DraftValidator|undefined;
 export async function loadDraftValidation(){
- const module=await import("./draft-input");validator=module.validateTestDrafts;return module;
+ const draftModule=await import("./draft-input");validator=draftModule.validateTestDrafts;return draftModule;
 }
 export {removeTestSession,testRecipeTitle} from "./session-core";
 export function createTestRecipe(sessionId:string,seed:string,scenario?:ScenarioConfig,source?:{drafts:TestDraftPreset}|{replay:ReplayTestReference}){
  return core.createTestRecipe(sessionId,seed,scenario,source,validator);
 }
-export async function validateBrowserTestRecipe(value:unknown){
- if(value&&typeof value==="object"&&!Array.isArray(value)&&"drafts" in value&&value.drafts!==undefined&&!validator)await loadDraftValidation();
+/** Standard sessions must validate synchronously so transport cancellation owns
+ * the worker immediately; only first-time draft validation requires a load. */
+export function validateBrowserTestRecipe(value:unknown){
+ if(value&&typeof value==="object"&&!Array.isArray(value)&&"drafts" in value&&value.drafts!==undefined&&!validator)
+  return loadDraftValidation().then(()=>core.validateTestRecipe(value,validator));
  return core.validateTestRecipe(value,validator);
 }
 export async function readTestSession(storage:SessionStorage,accountId:string){

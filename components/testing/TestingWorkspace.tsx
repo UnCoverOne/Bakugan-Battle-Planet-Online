@@ -1,7 +1,7 @@
 "use client";
 import {lazy,Suspense,useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import {fetchPublishedCatalogue} from "../../lib/card-publication-client";
-import {TestContextMenu,resolveTestContext,type TestContextTarget,type TestEditorTarget} from "./TestContextMenu";
+import {resolveTestContext,type TestContextTarget,type TestEditorTarget} from "./testContextTarget";
 import {scenarioMatrixPreview,editScenarioMatrix} from "./scenarioMatrixEditing";
 import {retireTestingHandoff} from "../../lib/testing/testing-handoff-storage";
 import {registerDisplayedTestRules} from "../../lib/rules/isolated-definitions";
@@ -34,6 +34,7 @@ import {openTestSession,simulateTestGames,type TestWorkerPort,type TestRuntimeHa
 import type {TestOpening} from "../../lib/testing/opening";
 import styles from "./TestingWorkspace.module.css";
 
+const TestContextMenu=lazy(()=>import("./TestContextMenu").then(entry=>({default:entry.TestContextMenu})));
 const DraftPresetPanel=lazy(()=>import("./DraftPresetPanel").then(module=>({default:module.DraftPresetPanel})));
 const TestMatrixEditor=lazy(()=>import("./TestMatrixEditor").then(module=>({default:module.TestMatrixEditor})));
 const TestEditorLauncher=lazy(()=>import("./TestEditorLauncher").then(module=>({default:module.TestEditorLauncher})));
@@ -400,7 +401,9 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       {busy&&!opening&&<div className={styles.state}><LoadingScreen variant="section" label="Preparing test session…"/></div>}
       {!busy&&error&&<div className={styles.state}><SystemState variant="section" tone="error" title="Test unavailable" description={error} actions={<>{launch&&<button type="button" className="bb-button" onClick={retry}>Retry</button>}<button type="button" className="bb-button bb-button--primary" onClick={()=>void restart()}>New test</button></>}/></div>}
     </div>
+    <Suspense fallback={null}>
     {context&&view&&<TestContextMenu key={context.x+":"+context.y+":"+viewer} match={view.frame.match} x={context.x} y={context.y} target={context.target} onClose={()=>setContext(null)} onEdit={openEditor} onMatrix={openMatrix} onApply={applyIntervention}/>}
+    </Suspense>
     <Suspense fallback={<LoadingScreen variant="section" label="Loading test tools…"/>}>
     {matrixEditing&&matrixRegion&&matrixMatch&&<TestMatrixEditor region={matrixRegion} match={matrixMatch} playerId={visiblePlayer} seat={viewer==="test-a"?"A":"B"} busy={busy||operating||workerLost} fixedInventory={setup} onApply={applyMatrix} onClose={closeMatrix}/>}
     {panel==="editor"&&!editorContext&&view&&<TestEditorLauncher seat={viewer==="test-a"?"A":"B"} onSelect={openEditor} onMatrix={openMatrix} onClose={()=>setPanel(null)}/>}

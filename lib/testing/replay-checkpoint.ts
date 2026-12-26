@@ -5,13 +5,8 @@ import { assertStateWithinRuntimeLimits } from "../engine/limits";
 import { ruleDefinitionForCard } from "../rules/catalogue";
 import type { MatchState } from "../game";
 
-export type ReplayTestReference = {
-  id: string;
-  storage: "local" | "server";
-  before: number;
-  after: number;
-  command: string;
-};
+import {type ReplayTestReference} from "./replay-reference";
+export {validateReplayTestReference,type ReplayTestReference} from "./replay-reference";
 
 export type ReplayTestCheckpoint = { match: MatchState; clock: number; fingerprint: string };
 const MAX_CHECKPOINT_BYTES = 1_000_000;
@@ -19,17 +14,6 @@ const playablePhases: readonly MatchState["phase"][] = [
   "startingPlayer", "placement", "draw", "energize", "selection", "preRoll", "target", "reroll", "power",
   "victor", "damage", "postDamage", "retract", "endPlay", "charge", "reset", "handLimit",
 ];
-
-export function validateReplayTestReference(value: unknown): ReplayTestReference {
-  const ref = value as Partial<ReplayTestReference> | null;
-  if (!ref || typeof ref.id !== "string" || !/^[\w.:-]{1,160}$/.test(ref.id)
-    || (ref.storage !== "local" && ref.storage !== "server")
-    || !Number.isSafeInteger(ref.before) || ref.before! < 1 || !Number.isSafeInteger(ref.after) || ref.after! <= ref.before!
-    || typeof ref.command !== "string" || !/^[A-Z_]{1,48}$/.test(ref.command) || ref.command === "CREATE_MATCH") {
-    throw Error("The replay needs a recorded command after the selected position.");
-  }
-  return { id: ref.id, storage: ref.storage, before: ref.before!, after: ref.after!, command: ref.command };
-}
 
 export function assertReplayTestVersion(versions: GameVersionProfile) {
   if (Object.entries(CURRENT_GAME_VERSION_PROFILE).some(([key, version]) => key !== "applicationVersion" && versions?.[key as keyof GameVersionProfile] !== version)) {
