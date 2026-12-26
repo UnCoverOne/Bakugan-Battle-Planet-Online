@@ -86,7 +86,7 @@ for (const route of routes) {
     expect(undersizedMetadata, "metadata must remain at least 12px").toEqual([]);
 
     const enlargedFullScans = await page.evaluate(() =>
-      Array.from(document.querySelectorAll<HTMLImageElement>("img[src*='/assets/cards/full/']"))
+      Array.from(document.querySelectorAll<HTMLImageElement>("img[src*='/assets/cards/sets/bb/full/']"))
         .filter((image) => image.complete && image.naturalWidth > 0)
         .map((image) => ({
           alt: image.alt,

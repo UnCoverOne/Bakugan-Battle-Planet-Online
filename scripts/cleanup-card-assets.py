@@ -33,7 +33,7 @@ SCAN_FILENAME = re.compile(
     r'(?:\([^)]*\))?\.(?:png|jpe?g))',
     re.IGNORECASE,
 )
-DEFAULT_KEEP = {"card-missing.svg"}
+DEFAULT_KEEP = {"card-missing.svg", "card-back.png"}
 
 
 def normalise_reference(raw: str) -> str:
@@ -79,7 +79,7 @@ def referenced_assets(repo: Path) -> set[str]:
                 if set_code == "bb":
                     number_match = re.match(r"bb-(\d+)", card_id)
                     if number_match:
-                        full = f"full/{number_match.group(1)}.webp"
+                        full = f"sets/bb/full/bb-{number_match.group(1)}.webp"
                     else:
                         continue
                 else:

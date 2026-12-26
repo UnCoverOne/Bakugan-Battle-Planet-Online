@@ -112,7 +112,7 @@ export function brawlCombatantView(match:MatchState,player:PlayerState,publicCar
   const cards=new Map(publicCards.map(c=>[c.id,c]));
   const cores=new Map(effectiveBakucoreCells(match,bakugan,player).flatMap(cell=>{
     const p=match.placements.find(x=>x.cell===cell);
-    return p&&p.core.catalogId!=="hidden"&&!p.core.art.includes("/core-backs/")?[[p.core.id,{kind:"core",id:p.core.id,core:p.core,cell} as const]]:[];
+    return p&&p.core.catalogId!=="hidden"&&!/(?:\/core-backs\/|\/bakucores\/backs\/)/.test(p.core.art)?[[p.core.id,{kind:"core",id:p.core.id,core:p.core,cell} as const]]:[];
   }));
   const rows=new Map<string,BrawlSourceRow>();
   const row=(source:BrawlSource)=>{

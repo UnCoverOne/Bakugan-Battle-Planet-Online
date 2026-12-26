@@ -113,8 +113,8 @@ def target(
 ) -> tuple[Path, Path]:
     code = set_code.lower()
     if set_code == "BB":
-        stem = str(number)
-        root = repo / "public/assets/cards"
+        stem = f"bb-{number}"
+        root = repo / "public/assets/cards/sets/bb"
     elif set_code == "BR" and number == 221:
         stem = "br-221-pyravian-ultra" if "Pyravian" in name else "br-221-artulean-ultra"
         root = repo / "public/assets/cards/sets/br"

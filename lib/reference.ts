@@ -68,11 +68,11 @@ export const SYMBOL_ENTRIES = [
 
 /** Printed abbreviations and the canonical type artwork used on the Hide Matrix. */
 export const BAKUCORE_SYMBOLS = {
-  Fist: {token:"[FT]",name:"Fist",asset:"/assets/core-backs/fist.png"},
-  "Flaming Fist": {token:"[FF]",name:"Flaming Fist",asset:"/assets/core-backs/flaming-fist.png"},
-  Shield: {token:"[SD]",name:"Shield",asset:"/assets/core-backs/shield.png"},
-  "Magic Shield": {token:"[MS]",name:"Magic Shield",asset:"/assets/core-backs/magic-shield.png"},
-  Helix: {token:"[HE]",name:"Helix",asset:"/assets/core-backs/helix.png"},
+  Fist: {token:"[FT]",name:"Fist",asset:"/assets/bakucores/backs/full/fist.png"},
+  "Flaming Fist": {token:"[FF]",name:"Flaming Fist",asset:"/assets/bakucores/backs/full/flaming-fist.png"},
+  Shield: {token:"[SD]",name:"Shield",asset:"/assets/bakucores/backs/full/shield.png"},
+  "Magic Shield": {token:"[MS]",name:"Magic Shield",asset:"/assets/bakucores/backs/full/magic-shield.png"},
+  Helix: {token:"[HE]",name:"Helix",asset:"/assets/bakucores/backs/full/helix.png"},
 } as const;
 const SYMBOL_ALIASES:Record<string,string>={"[dual]":"[DoubleGear]","[fist]":"[FT]","[flaming fist]":"[FF]","[shield]":"[SD]","[magic shield]":"[MS]","[helix]":"[HE]","<fusion>":"[Fusion]","[d]":"[Damage Rating]","[damage]":"[Damage Rating]","[v]":"[Victor]","[draw]":"[DrawCard]","[baku-gear]":"[BakuGear]"};
 export function gameSymbolForToken(token:string):{name:string;asset:string}|undefined{

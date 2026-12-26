@@ -40,11 +40,11 @@ test("Play uses a static background and shared foreground artwork composition", 
     read("app/(workspace)/play/page.tsx"),
   ]);
   assert.match(creation, /Choose Your Mode/);
-  for (const asset of ["aquos.png", "pyrus.png", "darkus.png"]) assert.ok(creation.includes("/assets/" + asset));
+  for (const asset of ["aquos.png", "pyrus.png", "darkus.png"]) assert.ok(creation.includes("/assets/factions/" + asset));
   assert.match(creation, /src=\{candidate.art\}/);
   assert.match(creation, /data-mode-art=\{candidate.id\}/);
-  assert.match(css, /Background%20Art%201\.webp/);
-  assert.doesNotMatch(css, /linear-gradient|radial-gradient|Red%20Gradient|::before|::after/);
+  assert.match(css, /background-art-1\.webp/);
+  assert.doesNotMatch(css, /linear-gradient|radial-gradient|red-gradient|::before|::after/);
   assert.match(css, /background:var\(--bb-selection\)/);
   assert.match(creation, /bb-button--primary/);
   assert.match(css, /grid-template-areas:"artwork" "controls"/);

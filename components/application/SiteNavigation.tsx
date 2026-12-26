@@ -65,7 +65,7 @@ export function SiteNavigation({ onLogout }:{onLogout:()=>void}) {
   return <>
     <header className={styles.topRail}>
       <Link href="/" className={styles.brand} onClick={closeMenus} aria-label="Bakugan Online home">
-        <OriginalImage src="/assets/logo.png" alt="" width="58" height="58" className={styles.brandImage} />
+        <OriginalImage src="/assets/branding/logo.png" alt="" width="58" height="58" className={styles.brandImage} />
       </Link>
       <Destinations onNavigate={closeMenus} />
       <div className={styles.actions}>

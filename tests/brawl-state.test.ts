@@ -178,7 +178,7 @@ test("reviewed Mc Q granted Victor text is attributed to the actual Hero",()=>{
 test("closed redacted opponent does not invoke unknown card definitions",()=>{
   const match=engagedPowerMatch(),[player,opponent]=match.players,b=opponent.bakugan[0];
   b.open=false;match.rolls[opponent.id].result="miss-closed";
-  b.character={...b.character,catalogId:"hidden",name:"Hidden Card",displayName:"Hidden Card",effect:"",art:"/assets/card-back.png"};
+  b.character={...b.character,catalogId:"hidden",name:"Hidden Card",displayName:"Hidden Card",effect:"",art:"/assets/cards/card-back.png"};
   const views=brawlCombatants(match,player.id);
   assert.equal(views.length,2);
   assert.equal(views[1].statsAvailable,false);

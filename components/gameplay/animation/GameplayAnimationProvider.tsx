@@ -22,7 +22,7 @@ import {prepareArtwork} from "./resources/artworkCache";
 import {flightPose,type CardFlight} from "./primitives/cardFlight";
 import styles from "./GameplayAnimationLayer.module.css";
 
-const CARD_BACK="/assets/card-back.png";
+const CARD_BACK="/assets/cards/card-back.png";
 type DragOrigin={matchId:string;gameNumber:number;version:number;cardId:string;rect:MotionRect;expires:number;onClaim?:()=>void};
 type FlightEntry={frame:AnimationFrame<CardFlight>;cancel:()=>void;release:()=>void;claim:PresentationResources["hide"]};
 type RuntimeApi={rememberDragOrigin:(origin:Omit<DragOrigin,"expires">)=>void;forgetDragOrigin:(cardId:string)=>void};

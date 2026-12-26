@@ -68,7 +68,7 @@ const coreName = (type: CoreType, bonus: number, damageBonus: number, extra: Par
 const baseCores = seeds.map(([number, type, bonus, damageBonus, extra = {}]) => ({
   id: `core-${number}`, catalogId: `core-${number}`, set: "Battle Brawlers" as const, number, type, bonus, damageBonus, ...extra,
   name: coreName(type, bonus, damageBonus, extra),
-  art: `/assets/cores/full/${number}.webp`,
+  art: `/assets/bakucores/sets/bb/full/${number}.webp`,
 }));
 /** Available AA WebP fronts, grouped by the catalogue's core type. */
 const armoredAllianceFronts: Record<CoreType, number[]> = {
@@ -82,7 +82,7 @@ const armoredAllianceArt = (number: number, type: CoreType) => {
   const fronts = armoredAllianceFronts[type];
   const closest = fronts.reduce((best, candidate) =>
     Math.abs(candidate - number) < Math.abs(best - number) ? candidate : best);
-  return `/assets/cores/armored-alliance/aa-${String(closest).padStart(2, "0")}.webp`;
+  return `/assets/bakucores/sets/aa/full/aa-${String(closest).padStart(2, "0")}.webp`;
 };
 const armoredAllianceCores: Core[] = armoredAllianceSeeds.map(([number, type, bonus, damageBonus, extra = {}]) => ({
   id: `aa-core-${number}`, catalogId: `aa-core-${number}`, set: "Armored Alliance" as const, number, type, bonus, damageBonus, ...extra,

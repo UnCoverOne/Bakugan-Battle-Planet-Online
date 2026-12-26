@@ -4,13 +4,13 @@ import type {CoreReturnMatchState,PendingCoreReturn} from "../../lib/coreReturns
 import {placementSnapshotIsAdjacent,placementItems} from "./corePlacementState";
 
 export const CORE_BACK_ART:Record<CoreType,string>={
-  Fist:"/assets/core-backs/fist.png","Flaming Fist":"/assets/core-backs/flaming-fist.png",
-  Shield:"/assets/core-backs/shield.png","Magic Shield":"/assets/core-backs/magic-shield.png",Helix:"/assets/core-backs/helix.png",
+  Fist:"/assets/bakucores/backs/full/fist.png","Flaming Fist":"/assets/bakucores/backs/full/flaming-fist.png",
+  Shield:"/assets/bakucores/backs/full/shield.png","Magic Shield":"/assets/bakucores/backs/full/magic-shield.png",Helix:"/assets/bakucores/backs/full/helix.png",
 };
 export type CorePlacementAnchor={kind:"rail"|"field"|"held"|"player";key:string;actorId:string};
 export type CorePlacementMovement={id:string;resource:string;from:CorePlacementAnchor;to:CorePlacementAnchor;sourceArt:string;destinationArt:string;kind:"place"|"release"|"transfer";itemKey?:string;cell?:string};
 const returns=(match:MatchState):readonly PendingCoreReturn[]=>(match as CoreReturnMatchState).pendingCoreReturns??[];
-const knownFace=(core:Core)=>core.catalogId!=="hidden"&&core.art&&!core.art.includes("/core-backs/")?core.art:null;
+const knownFace=(core:Core)=>core.catalogId!=="hidden"&&core.art&&!/(?:\/core-backs\/|\/bakucores\/backs\/)/.test(core.art)?core.art:null;
 const anchor=(kind:CorePlacementAnchor["kind"],key:string,actorId:string):CorePlacementAnchor=>({kind,key,actorId});
 
 /** Only authoritative changes create movement. Cell/order identify publicly

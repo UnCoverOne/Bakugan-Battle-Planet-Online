@@ -44,7 +44,7 @@ test("card movement is deterministic and independent of presentation timing",()=
 });
 test("projected evidence cannot supply concealed artwork or arbitrary engine data",()=>{
  const a=state(),b=structuredClone(a);a.players[1].deckCards=[];b.players[1].deckCards=[];
- b.version=2;b.players[1].deck--;b.players[1].hand=[{...card("hidden-hand-0"),catalogId:"hidden",art:"/assets/card-back.png"}];
+ b.version=2;b.players[1].deck--;b.players[1].hand=[{...card("hidden-hand-0"),catalogId:"hidden",art:"/assets/cards/card-back.png"}];
  const evidence={gameId:"match",type:"CARD_MOVED",payload:{cardId:"hidden-hand-0",ownerId:"q",from:"deck",to:"hand",art:"secret-art",cardName:"secret-name"}} as unknown as PublicGameEvent;
  const transition=resolvePresentationTransition(a,b,{...options,projectedEvents:[evidence]});
  const events=eventsOf(transition,"card-movement");assert.equal(events.length,1);
@@ -135,7 +135,7 @@ test("coin and result descriptors distinguish static baselines from new events",
 });
 test("Batch terminal event carries only safe rendering fields and exact status",()=>{
  const a=state(),b=state(2);
- const hidden={...card("private-card"),catalogId:"hidden",name:"private-name",art:"/assets/card-back.png"};
+ const hidden={...card("private-card"),catalogId:"hidden",name:"private-name",art:"/assets/cards/card-back.png"};
  a.batch=[{id:"hidden-effect",controllerId:"p",card:hidden,kind:"trigger",choices:{target:"private-answer"},createdByEventId:"game-start:1"}] as unknown as MatchState["batch"];
  b.log=[{id:"terminal",at:100,kind:"game",message:"private-log",interaction:{effectId:"hidden-effect",source:hidden,targets:[],status:"negated"}}];
  const event=eventsOf(resolve(a,b),"batch-terminal")[0];assert.ok(event);

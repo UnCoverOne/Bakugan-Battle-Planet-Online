@@ -27,7 +27,7 @@ export const EMPTY_CARD_PREVIEW_OWNERSHIP: CardPreviewOwnership = {
 };
 
 const CARD_FACE_PATH = /\/assets\/cards\/(?:sets\/[a-z0-9-]+\/)?(?:full|thumb)\//i;
-const CARD_BACK_PATH = "/assets/card-back.png";
+const CARD_BACK_PATH = "/assets/cards/card-back.png";
 const ALLOWED_PREVIEW_ZONES = new Set<CardPreviewZoneKind>([
   "character-card",
   "baku-gear",
@@ -55,7 +55,7 @@ function sourcePathname(source: string): string {
 export function cardPreviewKind(source: string): CardPreviewKind | null {
   const pathname = sourcePathname(source);
   if (CARD_FACE_PATH.test(pathname)) return "face";
-  if (pathname.endsWith(CARD_BACK_PATH)) return "back";
+  if (pathname.endsWith(CARD_BACK_PATH) || pathname.endsWith("/assets/card-back.png")) return "back";
   return null;
 }
 

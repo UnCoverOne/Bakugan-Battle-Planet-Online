@@ -1,6 +1,6 @@
 /* The Play hero retains a static background and one foreground artwork composition. */
 .route{width:100%;min-width:0;min-height:100%;padding-bottom:48px;background:var(--bb-page);color:var(--bb-text)}
-.hero{background:var(--bb-page) url("/assets/home/Background%20Art%201.webp") center center / cover no-repeat;overflow:hidden}
+.hero{background:var(--bb-page) url("/assets/backgrounds/home/background-art-1.webp") center center / cover no-repeat;overflow:hidden}
 .heroInner{isolation:isolate;width:min(1440px,calc(100% - 2 * clamp(16px,3vw,32px)));min-height:440px;margin-inline:auto;display:grid;grid-template-columns:minmax(0,48fr) minmax(0,52fr);grid-template-areas:"controls artwork";align-items:center;gap:24px}
 .artwork{--mode-art-distance:14px;grid-area:artwork;min-width:0;align-self:stretch;display:grid;grid-template-columns:minmax(0,1fr);place-items:center end;position:relative;z-index:0;isolation:isolate;pointer-events:none}
 .artwork img{grid-area:1/1;display:block;width:100%;height:auto;max-height:440px;object-fit:contain;object-position:center right;pointer-events:none;opacity:0}

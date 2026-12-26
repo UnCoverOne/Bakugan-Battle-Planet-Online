@@ -77,7 +77,7 @@ const cards = rows.map((row) => {
     damage: stats.damage ?? null,
     coreTypes,
     evolvesFrom: type === "Evo" ? evolvesFrom(String(name)) : null,
-    art: imageByNumber.has(number) ? `/assets/cards/full/${number}.webp` : "/assets/cards/card-missing.svg",
+    art: imageByNumber.has(number) ? `/assets/cards/sets/bb/full/bb-${number}.webp` : "/assets/cards/card-missing.svg",
     hasProvidedScan: imageByNumber.has(number),
     source: imageByNumber.has(number) ? "Provided card scan" : missingStats[number] ? "Catalogue row; printed stats verified from card reference" : "Catalogue row",
     slug: slug(String(name)),

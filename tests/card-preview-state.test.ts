@@ -62,7 +62,7 @@ test("Flip previews use the canonical readable landscape orientation", () => {
 });
 
 test("framework image proxies preserve the canonical artwork path used by Hero previews", () => {
-  const artwork = "/assets/cards/full/77.webp";
+  const artwork = "/assets/cards/sets/bb/full/bb-77.webp";
   const fingerprinted = `${artwork}?v=preview-hash`;
   const encoded = encodeURIComponent(fingerprinted);
 
@@ -78,10 +78,10 @@ test("framework image proxies preserve the canonical artwork path used by Hero p
 });
 
 test("BakuCore previews follow rendered front artwork rather than mutable choice labels", () => {
-  const artwork = "/assets/cores/full/4.webp";
+  const artwork = "/assets/bakucores/sets/bb/full/4.webp";
 
   assert.equal(
-    corePreviewSourceIsRevealed("/assets/core-backs/fist.png", artwork),
+    corePreviewSourceIsRevealed("/assets/bakucores/backs/full/fist.png", artwork),
     false,
     "A face-down Field Core must remain hidden while it is a legal choice target",
   );

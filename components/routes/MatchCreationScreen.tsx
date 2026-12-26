@@ -13,9 +13,9 @@ import styles from "./MatchCreationScreen.module.css";
 
 type MatchModeChoice = "training" | "casual" | "ranked";
 const MODES: readonly { id: MatchModeChoice; label: string; icon: LucideIconName; art: string; description: string }[] = [
-  { id: "training", label: "Training", icon: "bot", art: "/assets/aquos.png", description: "Practise against Mira Nova and put your decks to the test." },
-  { id: "casual", label: "Casual", icon: "swords", art: "/assets/pyrus.png", description: "Challenge another Brawler in a private online battle using your own decks and rules." },
-  { id: "ranked", label: "Ranked", icon: "trophy", art: "/assets/darkus.png", description: "Compete for Brawler Points in a three-deck Competitive Conquest series." },
+  { id: "training", label: "Training", icon: "bot", art: "/assets/factions/aquos.png", description: "Practise against Mira Nova and put your decks to the test." },
+  { id: "casual", label: "Casual", icon: "swords", art: "/assets/factions/pyrus.png", description: "Challenge another Brawler in a private online battle using your own decks and rules." },
+  { id: "ranked", label: "Ranked", icon: "trophy", art: "/assets/factions/darkus.png", description: "Compete for Brawler Points in a three-deck Competitive Conquest series." },
 ];
 
 type ArtworkState = { active: MatchModeChoice; outgoing: MatchModeChoice[] };

@@ -16,7 +16,7 @@ import {resolveAnchor,type MotionRect} from "./animation/geometry/boardAnchors";
 import {TIE_BREAK_MOTION as T,tieBreakArrivalPose,tieBreakComparison,tieBreakDeparturePose,tieBreakLayout,type TieBreakBox,type TieBreakOwner,type TieBreakSide,type TieBreakView} from "./tieBreakPresentationState";
 import styles from "./TieBreakLayer.module.css";
 
-const CARD_BACK="/assets/card-back.png";
+const CARD_BACK="/assets/cards/card-back.png";
 const clamp=(p:number)=>Math.max(0,Math.min(1,p));
 type Props={match:MatchState|null;playerId?:string;mode?:"live"|"replay";portalRoot?:HTMLElement|null};
 type Scene={event:PresentationEvent<"tie-break">;view:TieBreakView;starts:Record<string,number>;elapsed:number;arrival:number;depart:number;end:number;announcementStart:number;motion:boolean;staticResult:boolean};

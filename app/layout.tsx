@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   },
   description: "Build a Battle Planet deck, construct the Hide Matrix, and play a rules-guided online Bakugan TCG match.",
   icons: {
-    icon: { url: "/assets/logo.png", type: "image/png" },
+    icon: { url: "/assets/branding/logo.png", type: "image/png" },
   },
 };
 
