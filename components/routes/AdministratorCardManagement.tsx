@@ -300,7 +300,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   };
   const original:GameCard={...canonical,catalogId:canonical.id,id:canonical.id};
   const goToIssue=(field:string,message:string)=>{
-    if(field==="rules"){const match=message.match(/^Abilities\[(\d+)\]/);const ability=match?rules.abilities[Number(match[1])]:rules.abilities.find(item=>message.startsWith(item.id+":")||item.instructions.some(instruction=>message.startsWith(instruction.id+":")));if(ability)setFocusAbility({id:ability.id,request:Date.now()});}
+    if(field==="rules"){const match=message.match(/^Abilities\[(\d+)\]/);const ability=match?rules.abilities[Number(match[1])]:rules.abilities.find(item=>message.startsWith(item.id+":")||item.instructions.some(instruction=>message.startsWith(instruction.id+":")));if(ability)setFocusAbility(previous=>({id:ability.id,request:(previous?.request??0)+1}));}
     setTab(issueTab(field));setShowValidation(false);
     window.requestAnimationFrame(()=>{const target=Array.from(document.querySelectorAll<HTMLElement>("[data-editor-field]")).find(node=>node.dataset.editorField===field);if(target){for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.setAttribute("open","");if(target.tagName==="DETAILS")target.setAttribute("open","");target.scrollIntoView({block:"center"});target.querySelector<HTMLElement>("input,select,textarea,button")?.focus({preventScroll:true});}else document.getElementById(id+"-panel-"+issueTab(field))?.focus();});
   };

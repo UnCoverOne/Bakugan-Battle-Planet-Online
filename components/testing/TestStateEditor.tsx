@@ -70,7 +70,7 @@ const describe=(e:TestEdit,match:MatchState):{title:string;detail:string}=>{
   case "attach-core":return {title:e.bakuganId?"Attach BakuCore":"Detach BakuCore",detail:e.coreId+(e.bakuganId?" → "+e.bakuganId:"")};
  }
 };
-export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initialTarget,onUndo,canUndo}:{
+export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initialTarget}:{
  match:MatchState;cursor:number;busy:boolean;error:string;onClose:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;initialTarget?:Target|null;onUndo?:()=>void;canUndo?:boolean;
 }){
  const cardFocus=initialTarget?.cardId?resolveCardLocation(match,initialTarget.cardId):null;

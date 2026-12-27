@@ -26,7 +26,7 @@ import {
   type CoreCompendiumState,
   type CompendiumState,
 } from "../../lib/compendium";
-import { CARD_PUBLICATION_LABEL, importedPreview, type ImportedCard, type CardPublicationStatus } from "../../lib/content/card-import";
+import { importedPreview, type ImportedCard, type CardPublicationStatus } from "../../lib/content/card-import";
 import { fetchCardImports,submitCardImports } from "../../lib/card-import-client";
 import { CARDS, CORE_COMPENDIUM } from "../../lib/data";
 import { updateCollection, type CollectionField } from "../../lib/collection";

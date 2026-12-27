@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState,type ClipboardEvent} from "react";
-import {cleanReference,cleanRichText,safeArticleHref,type RichNode,type CatalogueReference} from "../../lib/patch-rich-text";
+import {cleanReference,cleanRichText,safeArticleHref,type RichNode} from "../../lib/patch-rich-text";
 import type {PatchElement} from "../../lib/patch-notes-server";
 import {LucideIcon} from "../design-system/LucideIcon";
 import styles from "./AdminPatchEditor.module.css";

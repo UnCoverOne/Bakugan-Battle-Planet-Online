@@ -26,7 +26,7 @@ function fitSingle(ctx: CanvasRenderingContext2D, value: string, region: TextReg
 }
 function effectLines(ctx: CanvasRenderingContext2D, text: string, size: number, width: number, assets: Assets) {
   let bold = false, italic = false, lineWidth = 0;
-  let lines: Piece[][] = [[]];
+  const lines: Piece[][] = [[]];
   const next = () => { lines.push([]); lineWidth = 0; };
   const append = (piece: Piece) => {
     if (lineWidth + piece.width > width && lineWidth > 0) next();
