@@ -4,10 +4,21 @@ import { ValidationError, ConflictError } from "./server-errors";
 import { WEBSITE_PATCHES, type WebsitePatch } from "./content/website-updates";
 import {articleKey,articleTypeLabel,hotfixParentVersion,compareArticleVersions,type ArticleType} from "./patch-notes-presentation";
 
-export type PatchElement = { id: string; name: string; kind: "card" | "bakugan" | "core"; art?: string };
+import { cleanReference, cleanRichText, richPlainText, hasArticleContent, type RichNode, type CatalogueReference, type ArticleComparison } from "./patch-rich-text";
+
+export type PatchElement = { id: string; name: string; kind: "card" | "bakugan" | "core"; art?: string; effect?: string };
 export type PatchImage = { src: string; alt: string; caption: string };
 export type PatchChange = {
   images?: PatchImage[];
+  rich?: RichNode[];
+  references?: CatalogueReference[];
+  presentation?: "inline"|"list"|"artwork";
+  showArt?: boolean;
+  showClassification?: boolean;
+  columns?: number;
+  uniform?: boolean;
+  galleryCaption?: string;
+  comparisons?: ArticleComparison[];
   id: string;
   type:
     | "card"
@@ -22,7 +33,7 @@ export type PatchChange = {
     | "notice"
     | "image"
     | "comparison"
-    | "textComparison";
+    | "textComparison" | "richText" | "media" | "compare" | "references" | "catalogueChange";
   title: string;
   elementId: string;
   before: string;
@@ -35,6 +46,9 @@ export type ManagedPatch = {
   articleType?: ArticleType;
   parentVersion?: string;
   cover?: PatchImage;
+  bannerMode?: "overlay"|"separate"|"cover";
+  bannerPosition?: number;
+  summaryRich?: RichNode[];
   relatedArticles?: string[];
   version: string;
   title: string;
@@ -63,7 +77,7 @@ const types = new Set([
   "notice",
   "image",
   "comparison",
-  "textComparison",
+  "textComparison", "richText", "media", "compare", "references", "catalogueChange",
 ]);
 const classifications = new Set(["buff", "nerf", "adjustment", "fix", "new"]);
 const text = (value: unknown, max: number) => {
@@ -79,6 +93,11 @@ function cleanImage(value:unknown):PatchImage {
   return {src,alt:text(img.alt,250),caption:text(img.caption,250)};
 }
 function cleanImages(x: Record<string, unknown>): PatchImage[] | undefined {
+  if(x.type==="media"){
+    if(!Array.isArray(x.images))return [];
+    if(x.images.length>24)throw new ValidationError("Maximum 24 images per gallery.");
+    return x.images.map(cleanImage);
+  }
   if (x.type !== "image" && x.type !== "comparison") return;
   return Array.from({length:x.type==="image"?1:2},(_,i)=>cleanImage(Array.isArray(x.images)?x.images[i]:null));
 }
@@ -100,10 +119,33 @@ function importComparisons(version: string, sections: PatchSection[]) {
   }
 }
 
+function normalizedRich(raw:unknown) {
+  if(!Array.isArray(raw))return undefined;
+  try{return cleanRichText(raw);}catch(e){throw new ValidationError(e instanceof Error?e.message:"Invalid rich text.");}
+}
+function normalizeComparisons(raw:unknown):ArticleComparison[]|undefined {
+  if(!Array.isArray(raw))return;
+  if(raw.length>20)throw new ValidationError("Maximum 20 comparisons per block.");
+  return raw.map(value=>{
+    const c=value&&typeof value==="object"?value as Record<string,unknown>:{};
+    const mode=c.mode==="image"?"image":c.mode==="value"?"value":"text";
+    return {title:text(c.title,160),before:text(c.before,4000),after:text(c.after,4000),beforeLabel:text(c.beforeLabel,80)||"Before",afterLabel:text(c.afterLabel,80)||"After",mode,highlight:c.highlight===true,
+      ...(mode==="image"?{images:Array.from({length:2},(_,i)=>cleanImage(Array.isArray(c.images)?c.images[i]:null))}:{})};
+  });
+}
 function cleanChange(value: unknown, i: number): PatchChange {
   const x = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   return {
     images: cleanImages(x),
+    rich: normalizedRich(x.rich),
+    references: Array.isArray(x.references)?[...new Map(x.references.slice(0,200).map(cleanReference).filter((r):r is CatalogueReference=>!!r).map(r=>[r.kind+":"+r.id,r])).values()]:undefined,
+    presentation: x.presentation==="inline"||x.presentation==="artwork"?x.presentation:x.presentation==="list"?"list":undefined,
+    showArt: typeof x.showArt==="boolean"?x.showArt:undefined,
+    showClassification: typeof x.showClassification==="boolean"?x.showClassification:undefined,
+    columns: typeof x.columns==="number"&&[0,1,2,3,4].includes(x.columns)?x.columns:undefined,
+    uniform: typeof x.uniform==="boolean"?x.uniform:undefined,
+    galleryCaption: typeof x.galleryCaption==="string"?text(x.galleryCaption,1000):undefined,
+    comparisons: normalizeComparisons(x.comparisons),
     id: text(x.id, 64) || `change-${i}`,
     type: typeof x.type === "string" && types.has(x.type) ? (x.type as PatchChange["type"]) : "general",
     title: text(x.title, 160),
@@ -144,11 +186,23 @@ export function normalizePatch(raw: unknown): ManagedPatch {
         };
       })
     : [];
+  const summaryRich=normalizedRich(x.summaryRich);
   const status = x.status === "published" || x.status === "archived" ? x.status : "draft";
   if (!x.format&&articleType==="patch") importComparisons(version, sections);
   if(status==="published"&&cover&&(!cover.src||!cover.alt))throw new ValidationError("Add cover artwork and its alternative text before publishing.");
+  if(status==="published"&&x.format===2)for(const section of sections)section.changes=section.changes.filter(c=>{
+    if(c.type==="richText")return !!richPlainText(c.rich??[]).trim();
+    if(c.type==="media")return !!c.images?.length;
+    if(c.type==="references")return !!c.references?.length;
+    return true;
+  });
   if (status === "published")
     for (const block of sections.flatMap((s) => s.changes)) {
+      if(block.type==="catalogueChange"&&!block.references?.length)throw new ValidationError("Choose a catalogue element.");
+      if(block.type==="compare"&&!block.comparisons?.length)throw new ValidationError("Add a comparison.");
+      for(const c of block.comparisons??[]){
+        if(c.mode==="image"?c.images?.some(i=>!i.src||!i.alt):!c.before.trim()||!c.after.trim())throw new ValidationError("Complete both comparison fields and image alternative text.");
+      }
       if (block.images?.some((img) => !img.src || !img.alt))
         throw new ValidationError("Add each image and its alternative text before publishing.");
       if (["paragraph", "list", "notice"].includes(block.type) && !block.explanation)
@@ -166,24 +220,31 @@ export function normalizePatch(raw: unknown): ManagedPatch {
       s.changes.some(
         (c) =>
           c.images?.length ||
+          (c.type==="richText"&&hasArticleContent(c.rich??[])) ||
+          (c.type==="references"&&!!c.references?.length) ||
+          (c.type==="catalogueChange"&&!!c.references?.length&&(hasArticleContent(c.rich??[])||!!c.comparisons?.length)) ||
+          (c.type==="compare"&&!!c.comparisons?.length) ||
           c.type === "textComparison" ||
           c.type === "heading" ||
           (["list", "paragraph", "notice"].includes(c.type) && c.explanation) ||
-          (c.title && (c.explanation || c.before || c.after || bundled)),
+          (!["richText","media","compare","references","catalogueChange"].includes(c.type) && c.title && (c.explanation || c.before || c.after || bundled)),
       ),
     )
   ) {
     throw new ValidationError("Add at least one described change before publishing.");
   }
   return {
-    format: 1,
+    format: x.format===2?2:1,
+    bannerMode: x.bannerMode==="overlay"||x.bannerMode==="separate"||x.bannerMode==="cover"?x.bannerMode:undefined,
+    bannerPosition: typeof x.bannerPosition==="number"&&Number.isFinite(x.bannerPosition)?Math.max(0,Math.min(100,x.bannerPosition)):undefined,
+    summaryRich,
     articleType,
     parentVersion,
     cover,
     relatedArticles: Array.isArray(x.relatedArticles) ? [...new Set(x.relatedArticles.filter((key): key is string => typeof key === "string" && key.length <= 100 && key !== articleKey({version, articleType})))].slice(0, 5) : undefined,
     version,
     title,
-    summary: text(x.summary, 1000),
+    summary: summaryRich?text(richPlainText(summaryRich),1000):text(x.summary, 1000),
     status,
     publishedAt: typeof x.publishedAt === "string" ? x.publishedAt : null,
     sections,

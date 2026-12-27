@@ -124,3 +124,21 @@ test("hotfix requires an existing published parent before publication",async()=>
   await deleteManagedArticle(db,"hotfix-1.0.0.1",archived.revision,"admin");
   sql.close();
 });
+
+test("version two editorial blocks preserve rich text, references and galleries", () => {
+  const img={src:"/updates/1.0.0/home-legacy.webp",alt:"Home screen",caption:"Before"};
+  const result=normalizePatch({...original,format:2,summaryRich:[{tag:"p",children:[{tag:"text",text:"Summary"}]}],bannerMode:"cover",sections:[{title:"Overview",changes:[
+    {type:"richText",rich:[{tag:"p",children:[{tag:"strong",children:[{tag:"text",text:"Update"}]},{tag:"a",href:"javascript:alert(1)",children:[{tag:"text",text:" Safe text"}]}]}]},
+    {type:"references",references:[{kind:"card",id:"av-5"},{kind:"card",id:"av-5"},{kind:"core",id:"core-1"}],presentation:"artwork"},
+    {type:"media",images:[img,img,img,img],columns:4,uniform:true},
+    {type:"catalogueChange",references:[{kind:"card",id:"av-5"}],comparisons:[{mode:"text",before:"Old ability",after:"New ability",highlight:true}]},
+  ]}]});
+  assert.equal(result.format,2);
+  assert.equal(result.summary,"Summary");
+  assert.equal(result.sections[0].changes[1].references?.length,2);
+  assert.equal(result.sections[0].changes[2].images?.length,4);
+  assert.equal(result.sections[0].changes[3].comparisons?.[0].before,"Old ability");
+  assert.equal(JSON.stringify(result).includes("javascript:"),false);
+  assert.deepEqual(normalizePatch(result).sections,result.sections);
+  assert.throws(()=>normalizePatch({...original,format:2,sections:[{title:"Empty",changes:[{type:"richText",rich:[{tag:"h3",children:[{tag:"text",text:"Heading only"}]}]}]}]}),/described change/);
+});

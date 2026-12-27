@@ -1,3 +1,4 @@
+import {richPlainText} from "./patch-rich-text";
 import type { ManagedPatch, PatchChange } from "./patch-notes-server";
 
 export function patchDate(value: string | null) {
@@ -41,6 +42,10 @@ export function patchSearchText(
         change.before,
         change.after,
         change.explanation,
+        richPlainText(change.rich??[]),
+        ...(change.references??[]).map(r=>r.id),
+        ...(change.comparisons??[]).flatMap(c=>[c.title,c.before,c.after,...(c.images??[]).flatMap(i=>[i.alt,i.caption])]),
+        change.galleryCaption,
         ...(change.images ?? []).flatMap((image) => [image.alt, image.caption]),
         elementName(change),
       ]),

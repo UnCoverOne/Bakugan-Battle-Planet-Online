@@ -1,6 +1,7 @@
 import { getDatabase, requireAdministrator } from "../../../../lib/account-server";
 import { patchHistory, listManagedPatches, saveManagedPatch, deleteManagedArticle } from "../../../../lib/patch-notes-server";
-import { CARDS, BAKUGAN, CORES } from "../../../../lib/data";
+import {listCardPublicationRevisions,loadCardPublicationRevision,loadPublishedCards} from "../../../../lib/card-publication-server";
+import { CARDS, CORES } from "../../../../lib/data";
 import { assertSameOrigin, enforceD1RateLimit, requestClientKey } from "../../../../lib/request-security";
 import { serverErrorResponse, ValidationError } from "../../../../lib/server-errors";
 
@@ -14,20 +15,24 @@ export async function GET(request: Request) {
     await requireAdministrator(request);
     const db = await getDatabase();
     const params = new URL(request.url).searchParams;
+    const cardId=params.get("card");
+    if(cardId){
+      if(!/^[A-Za-z0-9_.:-]{1,160}$/.test(cardId))throw new ValidationError("Invalid catalogue reference.");
+      if(params.has("cardRevision")){
+        const revision=await loadCardPublicationRevision(db,cardId,Number(params.get("cardRevision")));
+        return json({effect:revision.card.effect});
+      }
+      return json({revisions:await listCardPublicationRevisions(db,cardId)});
+    }
     const version = params.get("history");
     if (version)
       return json(
         await patchHistory(db, version, params.has("revision") ? Number(params.get("revision")) : undefined),
       );
     const patches = await listManagedPatches(db);
+    const publicCards=[...new Map([...CARDS,...await loadPublishedCards(db)].map(c=>[c.catalogId,c])).values()];
     const elements = [
-      ...CARDS.filter((c) => c.type !== "Character").map((c) => ({
-        id: c.catalogId,
-        name: c.displayName || c.name,
-        kind: "card",
-        art: c.art,
-      })),
-      ...BAKUGAN.map((b) => ({ id: b.id, name: b.name, kind: "bakugan", art: b.art })),
+      ...publicCards.map(c=>({id:c.catalogId,name:c.displayName||c.name,kind:c.type==="Character"?"bakugan":"card",art:c.art,effect:c.effect})),
       ...CORES.map((c) => ({ id: c.catalogId || c.id, name: c.name, kind: "core", art: c.art })),
     ];
     return json({ patches, elements });
