@@ -12,6 +12,7 @@ import {
   deleteManagedArticle,
 } from "../lib/patch-notes-server";
 import { WEBSITE_PATCHES } from "../lib/content/website-updates";
+import {articleKey,articleVersionKey,articleHref} from "../lib/patch-notes-presentation";
 
 const original = defaultAsManaged(WEBSITE_PATCHES.find((p) => p.version === "1.0.0")!);
 test("imported images survive renames and reordering, but never return after removal", () => {
@@ -92,7 +93,7 @@ test("draft isolation, optimistic revisions, archive and restoration use real SQ
   assert.equal(await live(),undefined);
   assert.equal((await patchHistory(db,original.version)).history?.length,0);
   await assert.rejects(save(archived),/changed elsewhere/);
-  const release=await saveManagedPatch(db,{...original,articleType:"release",title:"Release",status:"draft",version:"1.0.1"},"admin",0);
+  const release=await saveManagedPatch(db,{...original,articleId:undefined,articleType:"release",title:"Release",status:"draft",version:"1.0.1"},"admin",0);
   const published=await saveManagedPatch(db,{...release,status:"published"},"admin",release.revision);
   assert.equal((await listPublishedPatches(db)).filter(p=>p.version==="1.0.1").length,2);
   await assert.rejects(deleteManagedArticle(db,"release-1.0.1",published.revision,"admin"),/Archive/);
@@ -107,6 +108,33 @@ test("draft isolation, optimistic revisions, archive and restoration use real SQ
   assert.ok(recreated.revision>releaseArchive.revision);
   await deleteManagedArticle(db,"release-1.0.1",recreated.revision,"admin");
   assert.equal(sql.prepare("SELECT COUNT(*) AS count FROM admin_audit_events WHERE action='Deleted article'").get()?.count,3);
+  // A published article may be reassigned without changing its resource ID,
+  // URLs, publication date, or the live copy until explicitly published.
+  const base={...original,articleId:undefined,articleType:"release" as const,version:"2.0.0",
+    status:"draft" as const,title:"Reassign me",publishedAt:"2026-01-02T00:00:00.000Z",
+    sections:[{id:"section",title:"Overview",changes:[{...original.sections[0].changes[0],explanation:"Details"}]}]};
+  const first=await saveManagedPatch(db,base,"admin",0);
+  const firstLive=await saveManagedPatch(db,{...first,status:"published"},"admin",first.revision);
+  const moved=await saveManagedPatch(db,{...firstLive,status:"draft",articleType:"patch",version:"2.0.1"},"admin",firstLive.revision);
+  assert.equal(articleKey(moved),articleKey(firstLive));
+  assert.equal(articleHref(moved),articleHref(firstLive));
+  assert.equal(articleVersionKey(moved),"2.0.1");
+  assert.equal((await listPublishedPatches(db)).find(p=>articleKey(p)===articleKey(moved))?.version,"2.0.0");
+  assert.equal((await listManagedPatches(db)).find(p=>articleKey(p)===articleKey(moved))?.version,"2.0.1");
+  await assert.rejects(saveManagedPatch(db,base,"admin",0),/already exists/);
+  await assert.rejects(saveManagedPatch(db,{...base,articleType:"patch",version:"2.0.1"},"admin",0),/already exists/);
+  await assert.rejects(saveManagedPatch(db,{...moved,version:"1.0.1"},"admin",moved.revision),/already exists/);
+  const movedLive=await saveManagedPatch(db,{...moved,status:"published"},"admin",moved.revision);
+  assert.equal(movedLive.publishedAt,firstLive.publishedAt);
+  assert.deepEqual(movedLive.sections,firstLive.sections);
+  assert.equal((await listPublishedPatches(db)).find(p=>articleKey(p)===articleKey(movedLive))?.version,"2.0.1");
+  const oldRevision=await patchHistory(db,articleKey(movedLive),firstLive.revision);
+  assert.equal(oldRevision.patch?.version,"2.0.0");
+  assert.equal(oldRevision.patch?.articleType,"release");
+  assert.equal(articleKey(oldRevision.patch!),articleKey(movedLive));
+  const reuse=await saveManagedPatch(db,base,"admin",0);
+  assert.notEqual(articleKey(reuse),articleKey(movedLive),"The old link must not be reassigned.");
+  assert.equal(articleVersionKey(reuse),"release-2.0.0");
   sql.close();
 });
 
@@ -121,6 +149,7 @@ test("hotfix requires an existing published parent before publication",async()=>
   assert.equal(saved.parentVersion,"1.0.0");
   const live=await saveManagedPatch(db,{...saved,status:"published"},"admin",saved.revision);
   assert.ok((await listPublishedPatches(db)).some(p=>p.articleType==="hotfix"));
+  await assert.rejects(saveManagedPatch(db,{...original,version:"1.0.2",status:"draft"},"admin",0),/Reassign this Patch/);
   const archived=await saveManagedPatch(db,{...live,status:"archived"},"admin",live.revision);
   await deleteManagedArticle(db,"hotfix-1.0.0.1",archived.revision,"admin");
   sql.close();

@@ -23,10 +23,12 @@ Section and change order can be adjusted with the adjacent Up/Down controls on d
 ## Publishing and URLs
 
 - `/updates`: Published patch history, newest version first.
-- `/updates/<version>`: Permanent patch-detail URL.
+- `/updates/<article-id>`: Permanent article-detail URL. Existing version-based URLs remain valid even after an article is reassigned.
 - Homepage: Shows deployed application version from `lib/content/versions.ts` and dynamically links to the latest *published* patch.
 - Drafts and archived patches are not visible to visitors.
 - The bundled v0.4.0 development update remains available until overridden by a saved administrator record.
+
+Administrators can change a saved or published article's type, version, or Hotfix parent in Overview. Saving the reassignment as a draft leaves the current public article unchanged; publishing updates the displayed metadata but preserves the permanent URL, original publication date (unless explicitly edited), content, related references, and revision history. A type/version pair must be unique across drafts and live articles. Reassign dependent Hotfixes before changing their parent Patch's type or version.
 
 Publishing notes **does not deploy code or modify card/gameplay data**. Catalogue references only document affected elements.
 

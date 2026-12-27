@@ -13,7 +13,7 @@ import { LucideIcon } from "../design-system/LucideIcon";
 import { useEffectEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ManagedPatch, PatchChange, PatchElement, PatchSection } from "../../lib/patch-notes-server";
 import styles from "./AdminPatchEditor.module.css";
-import {articleKey,articleTypeLabel,hotfixParentVersion,nextHotfixVersion,type ArticleType} from "../../lib/patch-notes-presentation";
+import {articleKey,articleVersionKey,articleTypeLabel,hotfixParentVersion,nextHotfixVersion,type ArticleType} from "../../lib/patch-notes-presentation";
 
 const newId = () => crypto.randomUUID();
 const newSection = (): PatchSection => ({ id: newId(), title: "New section", changes: [] });
@@ -159,9 +159,7 @@ export function AdminPatchEditor({
       return;
     }
     if (
-      !patch.revision &&
-      patch.status === "draft" &&
-      listing.patches.some((p) => articleKey(p) === articleKey(patch))
+      listing.patches.some((p) => articleKey(p) !== patch.articleId && articleVersionKey(p) === articleVersionKey(patch))
     ) {
       setError("An article of this type already exists for that version. Open it instead.");
       return;
@@ -207,6 +205,7 @@ export function AdminPatchEditor({
           current
             ? {
                 ...current,
+                articleId: result.patch.articleId,
                 revision: result.patch.revision,
                 status: result.patch.status,
                 hasLive: result.patch.hasLive,
@@ -443,15 +442,15 @@ export function AdminPatchEditor({
                 <div className={styles.overviewForm}>
                   <div className={styles.detailsFields}>
                   <h2>Article details</h2>
-                  <label>Article type<select value={patch.articleType??"patch"} disabled={busy||patch.revision>0||patch.status==="published"} onChange={event=>update(p=>{const articleType=event.target.value as ArticleType;return {...p,articleType,version:"",parentVersion:undefined,sections:articleType==="hotfix"&&p.sections.length===1&&!p.sections[0].changes.length?[{...p.sections[0],title:"Bug Fixes"}]:p.sections};})}><option value="patch">Patch Notes</option><option value="release">Release Notes</option><option value="hotfix">Hotfix</option></select></label>
-                  {patch.articleType==="hotfix"&&<label>Parent Patch *<select value={patch.parentVersion??""} disabled={busy||patch.revision>0} onChange={event=>update(p=>({...p,parentVersion:event.target.value,version:event.target.value?nextHotfixVersion(event.target.value,listing.patches):""}))}><option value="">Select parent Patch…</option>{listing.patches.filter(item=>(item.articleType??"patch")==="patch").map(item=><option key={item.version} value={item.version}>v{item.version} — {item.title}{item.status==="published"?"":" (not published)"}</option>)}</select><small>The next available number is suggested. The parent must be published before its Hotfix.</small></label>}
+                  <label>Article type<select value={patch.articleType??"patch"} disabled={busy} onChange={event=>update(p=>{const articleType=event.target.value as ArticleType;return {...p,articleType,version:articleType==="hotfix"?"":p.articleType==="hotfix"?p.parentVersion??"":p.version,parentVersion:undefined,sections:articleType==="hotfix"&&p.sections.length===1&&!p.sections[0].changes.length?[{...p.sections[0],title:"Bug Fixes"}]:p.sections};})}><option value="patch">Patch Notes</option><option value="release">Release Notes</option><option value="hotfix">Hotfix</option></select></label>
+                  {patch.articleType==="hotfix"&&<label>Parent Patch *<select value={patch.parentVersion??""} disabled={busy} onChange={event=>update(p=>({...p,parentVersion:event.target.value,version:event.target.value?(p.parentVersion===event.target.value?p.version:nextHotfixVersion(event.target.value,listing.patches.filter(item=>articleKey(item)!==p.articleId))):""}))}><option value="">Select parent Patch…</option>{listing.patches.filter(item=>(item.articleType??"patch")==="patch"&&articleKey(item)!==patch.articleId).map(item=><option key={item.version} value={item.version}>v{item.version} — {item.title}{item.status==="published"?"":" (not published)"}</option>)}</select><small>The next available number is suggested. The parent must be published before its Hotfix.</small></label>}
                   <label>
                     Version{" "}
                     <input
                       placeholder={patch.articleType==="hotfix"?"1.2.0.1":"0.4.1"}
                       value={patch.version}
                       maxLength={40}
-                      disabled={busy || patch.revision > 0 || patch.status === "published"}
+                      disabled={busy}
                       onChange={(e) => update((p) => ({ ...p, version: e.target.value }))}
                     />
                   </label>
@@ -483,7 +482,7 @@ export function AdminPatchEditor({
                   </div>
                   <div className={styles.overviewSummary}><h3>Summary</h3><PatchRichEditor compact label="Article summary" value={patch.summaryRich??[]} onChange={summaryRich=>update(p=>({...p,summaryRich,summary:richPlainText(summaryRich).trim()}))} disabled={busy}/></div>
                   <p className={styles.hint}>
-                    Article type and version cannot be changed after the first save, so existing links remain stable.
+                    The article's link and revision history stay the same when its type or version changes.
                     Publishing does not change the deployed software version.
                   </p>
                   <button
@@ -542,6 +541,9 @@ export function AdminPatchEditor({
                           return;
                         await save("draft", {
                           ...patch,
+                          version: old.version,
+                          articleType: old.articleType,
+                          parentVersion: old.parentVersion,
                           title: old.title,
                           summary: old.summary,
                           sections: upgradeArticle(old).sections,

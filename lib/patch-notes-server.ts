@@ -2,7 +2,7 @@ import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
 import { ensureAdministrationSchema, type AccountDatabase } from "./account-server";
 import { ValidationError, ConflictError } from "./server-errors";
 import { WEBSITE_PATCHES, type WebsitePatch } from "./content/website-updates";
-import {articleKey,articleTypeLabel,hotfixParentVersion,compareArticleVersions,type ArticleType} from "./patch-notes-presentation";
+import {articleKey,articleVersionKey,articleTypeLabel,hotfixParentVersion,compareArticleVersions,type ArticleType} from "./patch-notes-presentation";
 
 import { cleanReference, cleanRichText, richPlainText, hasArticleContent, type RichNode, type CatalogueReference, type ArticleComparison } from "./patch-rich-text";
 
@@ -43,6 +43,7 @@ export type PatchChange = {
 };
 export type PatchSection = { id: string; title: string; changes: PatchChange[] };
 export type ManagedPatch = {
+  articleId?: string;
   articleType?: ArticleType;
   parentVersion?: string;
   cover?: PatchImage;
@@ -64,6 +65,7 @@ export type ManagedPatch = {
 };
 
 const RESOURCE = "website-patch";
+const validArticleId = (id: string) => id.length <= 64 && /^(?:(?:release-)?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?|hotfix-\d+\.\d+\.\d+\.[1-9]\d*|article-[0-9a-f-]{36})$/.test(id);
 const types = new Set([
   "card",
   "bakugan",
@@ -165,6 +167,8 @@ export function normalizePatch(raw: unknown): ManagedPatch {
   const x = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   if(x.articleType!==undefined&&x.articleType!=="patch"&&x.articleType!=="release"&&x.articleType!=="hotfix")throw new ValidationError("Invalid article type.");
   const articleType:ArticleType=x.articleType==="release"?"release":x.articleType==="hotfix"?"hotfix":"patch";
+  const articleId=x.articleId===undefined?undefined:text(x.articleId,64);
+  if(articleId!==undefined&&!validArticleId(articleId))throw new ValidationError("Invalid article identifier.");
   const cover=x.cover?cleanImage(x.cover):undefined;
   const version = text(x.version, 40);
   if (articleType==="hotfix"?!hotfixParentVersion(version):!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
@@ -189,7 +193,7 @@ export function normalizePatch(raw: unknown): ManagedPatch {
     : [];
   const summaryRich=normalizedRich(x.summaryRich);
   const status = x.status === "published" || x.status === "archived" ? x.status : "draft";
-  if (!x.format&&articleType==="patch") importComparisons(version, sections);
+  if (!x.format&&articleType==="patch") importComparisons(articleId??version, sections);
   if(status==="published"&&cover&&(!cover.src||!cover.alt))throw new ValidationError("Add cover artwork and its alternative text before publishing.");
   if(status==="published"&&x.format===2)for(const section of sections)section.changes=section.changes.filter(c=>{
     if(c.type==="richText")return !!richPlainText(c.rich??[]).trim();
@@ -215,7 +219,7 @@ export function normalizePatch(raw: unknown): ManagedPatch {
     }
   if (x.publishedAt && (typeof x.publishedAt !== "string" || !Number.isFinite(Date.parse(x.publishedAt))))
     throw new ValidationError("Invalid publication date.");
-  const bundled = articleType==="patch"&&WEBSITE_PATCHES.some((p) => p.version === version);
+  const bundled = WEBSITE_PATCHES.some(p => p.version === (articleId ?? (articleType==="patch"?version:undefined)));
   if (
     status === "published" &&
     !sections.some((s) =>
@@ -240,10 +244,11 @@ export function normalizePatch(raw: unknown): ManagedPatch {
     bannerMode: x.bannerMode==="overlay"||x.bannerMode==="separate"||x.bannerMode==="cover"?x.bannerMode:undefined,
     bannerPosition: typeof x.bannerPosition==="number"&&Number.isFinite(x.bannerPosition)?Math.max(0,Math.min(100,x.bannerPosition)):undefined,
     summaryRich,
+    articleId,
     articleType,
     parentVersion,
     cover,
-    relatedArticles: Array.isArray(x.relatedArticles) ? [...new Set(x.relatedArticles.filter((key): key is string => typeof key === "string" && key.length <= 100 && key !== articleKey({version, articleType})))].slice(0, 5) : undefined,
+    relatedArticles: Array.isArray(x.relatedArticles) ? [...new Set(x.relatedArticles.filter((key): key is string => typeof key === "string" && key.length <= 100 && key !== articleKey({version, articleType, articleId})))].slice(0, 5) : undefined,
     version,
     title,
     summary: summaryRich?text(richPlainText(summaryRich),1000):text(x.summary, 1000),
@@ -277,7 +282,7 @@ function parseRow(row: Row): ManagedPatch | null {
   try {
     const stored=JSON.parse(row.data_json);
     if(stored.deleted===true)return null;
-    const patch = normalizePatch(stored);
+    const patch = normalizePatch({...stored,articleId:row.resource_id});
     return { ...patch, hasLive: !!row.enabled, updatedAt: row.updated_at, updatedBy: row.updated_by };
   } catch {
     return null;
@@ -293,6 +298,7 @@ export async function listManagedPatches(db: AccountDatabase) {
 }
 export function defaultAsManaged(p: WebsitePatch): ManagedPatch {
   return normalizePatch({
+    articleId: p.version,
     version: p.version,
     title: p.title,
     summary: p.summary,
@@ -324,7 +330,7 @@ export async function listPublishedPatches(db: AccountDatabase): Promise<Managed
     try {
       const stored = JSON.parse(row.data_json);
       if(stored.deleted===true)return [];
-      const live = normalizePatch(stored.status === "draft" ? stored.live : stored);
+      const live = normalizePatch({...((stored.status === "draft" ? stored.live : stored)??{}),articleId:row.resource_id});
       return live.status === "published" ? [live] : [];
     } catch {
       // Keep other releases available if a legacy record is unreadable.
@@ -342,29 +348,51 @@ export async function saveManagedPatch(
   administratorId: string,
   expectedRevision: number,
 ) {
-  const patch = normalizePatch(input);
-  const key=articleKey(patch);
-  if(patch.articleType==="hotfix"){
-    const parent=(await listManagedPatches(db)).find(p=>(p.articleType??"patch")==="patch"&&p.version===patch.parentVersion);
-    if(!parent)throw new ValidationError("Parent Patch does not exist.");
-    if(patch.status==="published"&&!(await listPublishedPatches(db)).some(p=>(p.articleType??"patch")==="patch"&&p.version===patch.parentVersion))throw new ValidationError("Parent Patch must be published before its Hotfix.");
-  }
+  const proposed = normalizePatch(input);
   if (!Number.isInteger(expectedRevision) || expectedRevision < 0)
     throw new ValidationError("Revision is invalid.");
   await ensureAdministrationSchema(db);
-  const prior = await db
+  const find = (key:string) => db
     .prepare("SELECT data_json FROM admin_resources WHERE resource_type=? AND resource_id=?")
-    .bind(RESOURCE, key)
-    .first<{ data_json: string }>();
-  const stored=prior?JSON.parse(prior.data_json):null;
+    .bind(RESOURCE, key).first<{ data_json: string }>();
+  // Existing articles always submit their permanent key. A first save normally
+  // keeps the familiar version URL; if that URL belongs to an article that has
+  // since moved, allocate a new opaque URL rather than stealing the old link.
+  let key=articleKey(proposed);
+  let prior=await find(key);
+  let stored=prior?JSON.parse(prior.data_json):null;
+  if (!proposed.articleId && expectedRevision===0 && stored && !stored.deleted
+    && articleVersionKey(normalizePatch(stored))!==articleVersionKey(proposed)) {
+    key="article-"+crypto.randomUUID();
+    prior=null;
+    stored=null;
+  }
   const deleted=stored?.deleted===true;
   const oldRevision=stored?Number(stored.revision)||0:0;
-  // A new draft may reuse a deleted identifier, but stale editors cannot.
   if((deleted?0:oldRevision)!==expectedRevision)throw new ConflictError("This article was changed elsewhere. Reload before saving.");
-  const bundled=patch.articleType==="patch"?WEBSITE_PATCHES.find(p=>p.version===patch.version):undefined;
-  const priorPatch=deleted?null:stored?normalizePatch(stored):bundled?defaultAsManaged(bundled):null;
-  const publicCopy = priorPatch?.status === "published" ? priorPatch : stored?.live;
-  const live = patch.status === "draft" ? publicCopy : undefined;
+  const bundled=WEBSITE_PATCHES.find(p=>p.version===key);
+  if(proposed.articleId&&!prior&&!bundled)throw new ConflictError("This article no longer exists. Reload before saving.");
+  const priorPatch=deleted?null:stored?normalizePatch({...stored,articleId:key}):bundled?defaultAsManaged(bundled):null;
+  const patch={...proposed,articleId:key};
+  const publicCopy=priorPatch?.status==="published"?priorPatch:stored?.live?normalizePatch({...stored.live,articleId:key}):undefined;
+  const managed=await listManagedPatches(db);
+  const published=await listPublishedPatches(db);
+  const others=[...managed,...published].filter(item=>articleKey(item)!==key);
+  if(others.some(item=>articleVersionKey(item)===articleVersionKey(patch)))throw new ConflictError("An article of this type already exists for that version.");
+  // A new article without an identity cannot overwrite a bundled article.
+  if(!proposed.articleId&&expectedRevision===0&&priorPatch)throw new ConflictError("An article of this type already exists for that version. Open it instead.");
+  if(patch.articleType==="hotfix"){
+    if(!others.some(p=>(p.articleType??"patch")==="patch"&&p.version===patch.parentVersion))throw new ValidationError("Parent Patch does not exist.");
+    if(patch.status==="published"&&!published.some(p=>articleKey(p)!==key&&(p.articleType??"patch")==="patch"&&p.version===patch.parentVersion))throw new ValidationError("Parent Patch must be published before its Hotfix.");
+  }
+  // Do not silently orphan a hotfix when changing the version/type of its
+  // parent. Administrators may reassign those hotfixes first.
+  for(const previous of [priorPatch,publicCopy]){
+    if(previous&&(previous.articleType??"patch")==="patch"&&articleVersionKey(previous)!==articleVersionKey(patch)
+      && others.some(p=>p.articleType==="hotfix"&&p.parentVersion===previous.version))
+      throw new ValidationError("Reassign this Patch's Hotfix articles before changing its version or type.");
+  }
+  const live=patch.status==="draft"?publicCopy:undefined;
   const now = Date.now();
   const next = {
     ...patch,
@@ -373,11 +401,13 @@ export async function saveManagedPatch(
     updatedBy: administratorId,
     hasLive: patch.status === "published" || !!live,
     publishedAt:
-      patch.status === "published" ? patch.publishedAt || new Date(now).toISOString() : patch.publishedAt,
+      patch.status === "published" ? patch.publishedAt || publicCopy?.publishedAt || new Date(now).toISOString() : patch.publishedAt,
   };
   const data = JSON.stringify({ ...next, live });
   if (new TextEncoder().encode(data).length > 600000) throw new ValidationError("Article is too large.");
   const snapshot = (item: ManagedPatch) => ({
+    articleId:item.articleId,
+    version:item.version,
     articleType:item.articleType,
     parentVersion:item.parentVersion,
     cover:item.cover,
@@ -415,27 +445,37 @@ export async function saveManagedPatch(
           ),
       ]
     : [];
+  // Check both the saved draft and its live snapshot atomically with the
+  // write; neither semantic slot can be claimed by another article.
+  const slotFree = `NOT EXISTS (SELECT 1 FROM admin_resources AS other
+    WHERE other.resource_type=? AND other.resource_id<>?
+    AND COALESCE(json_extract(other.data_json,'$.deleted'),0)=0
+    AND ((json_extract(other.data_json,'$.version')=? AND COALESCE(json_extract(other.data_json,'$.articleType'),'patch')=?)
+      OR (other.enabled=1 AND json_extract(other.data_json,'$.status')='draft'
+        AND json_extract(other.data_json,'$.live.version')=? AND COALESCE(json_extract(other.data_json,'$.live.articleType'),'patch')=?)))`;
+  const slotArgs=[RESOURCE,key,patch.version,patch.articleType??"patch",patch.version,patch.articleType??"patch"];
   if (prior) {
     const [result] = await db.batch([
       db
         .prepare(
-          "UPDATE admin_resources SET data_json=?,enabled=?,updated_by=?,updated_at=? WHERE resource_type=? AND resource_id=? AND json_extract(data_json,'$.revision')=?",
+          "UPDATE admin_resources SET data_json=?,enabled=?,updated_by=?,updated_at=? WHERE resource_type=? AND resource_id=? AND json_extract(data_json,'$.revision')=? AND "+slotFree,
         )
-        .bind(data, next.hasLive ? 1 : 0, administratorId, now, RESOURCE, key, oldRevision),
+        .bind(data, next.hasLive ? 1 : 0, administratorId, now, RESOURCE, key, oldRevision, ...slotArgs),
       ...history,
       auditStatement(db, event, true),
     ]);
-    if (!result.meta.changes) throw new ConflictError("A newer revision exists. Reload before saving.");
+    if (!result.meta.changes) throw new ConflictError("A newer revision exists or another article claimed this version. Reload before saving.");
   } else {
-    await db.batch([
+    const [result] = await db.batch([
       db
         .prepare(
-          "INSERT INTO admin_resources (resource_type,resource_id,data_json,enabled,updated_by,updated_at) VALUES (?,?,?,?,?,?)",
+          "INSERT OR IGNORE INTO admin_resources (resource_type,resource_id,data_json,enabled,updated_by,updated_at) SELECT ?,?,?,?,?,? WHERE "+slotFree,
         )
-        .bind(RESOURCE, key, data, next.hasLive ? 1 : 0, administratorId, now),
+        .bind(RESOURCE, key, data, next.hasLive ? 1 : 0, administratorId, now, ...slotArgs),
       ...history,
-      auditStatement(db, event),
+      auditStatement(db, event,true),
     ]);
+    if(!result.meta.changes)throw new ConflictError("Another article claimed this version. Reload before saving.");
   }
   return next;
 }
@@ -443,7 +483,7 @@ export async function saveManagedPatch(
 /** Tombstones prevent bundled articles from silently returning and keep stale
  * editors from recreating deleted content. Article data and revisions are removed. */
 export async function deleteManagedArticle(db:AccountDatabase,key:string,expectedRevision:number,administratorId:string){
-  if(!/^(?:(?:release-)?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?|hotfix-\d+\.\d+\.\d+\.[1-9]\d*)$/.test(key)||key.length>48||!Number.isSafeInteger(expectedRevision)||expectedRevision<1)throw new ValidationError("Invalid article or revision.");
+  if(!validArticleId(key)||!Number.isSafeInteger(expectedRevision)||expectedRevision<1)throw new ValidationError("Invalid article or revision.");
   await ensureAdministrationSchema(db);
   const row=await db.prepare("SELECT resource_id,data_json,enabled,updated_at,updated_by FROM admin_resources WHERE resource_type=? AND resource_id=?").bind(RESOURCE,key).first<Row>();
   const article=row?parseRow(row):null;
@@ -468,7 +508,7 @@ export async function patchHistory(db: AccountDatabase, version: string, revisio
       .bind(type, String(revision))
       .first<{ data_json: string }>();
     if (!row) throw new ValidationError("Revision not found.");
-    return { patch: normalizePatch(JSON.parse(row.data_json)) };
+    return { patch: normalizePatch({...JSON.parse(row.data_json),articleId:version}) };
   }
   const result = await db
     .prepare(

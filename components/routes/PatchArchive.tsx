@@ -7,7 +7,7 @@ import { matchesPatch, articleHref, articleKey, articleTypeLabel, type ArticleTy
 import styles from "../../app/(workspace)/updates/page.module.css";
 import toolbar from "./CompendiumToolbar.module.css";
 
-type Preview = { articleType?:ArticleType; version: string; title: string; summary: string; date: string | null; latest: boolean; searchText: string };
+type Preview = { articleId?:string; articleType?:ArticleType; version: string; title: string; summary: string; date: string | null; latest: boolean; searchText: string };
 
 export function PatchArchive({ patches }: { patches: readonly Preview[] }) {
   const [query, setQuery] = useState("");
