@@ -1,6 +1,6 @@
 import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
 import { reviewedPublicationDefinition } from "./content/card-publication";
-import { textFingerprint } from "./content/catalogue";
+import { CONTROLLED_CATALOGUE, textFingerprint } from "./content/catalogue";
 import type { AccountDatabase } from "./account-server";
 import type { prepareCardPublication } from "./content/card-publication";
 import { ConflictError } from "./server-errors";
@@ -55,7 +55,7 @@ export async function loadPublishedCards(db: AccountDatabase): Promise<import(".
   const rows = await db.prepare(
     "SELECT r.catalog_id, r.revision, r.fingerprint, r.card_json, r.rules_json FROM card_publication_heads h JOIN card_publication_revisions r ON r.catalog_id=h.catalog_id AND r.revision=h.revision ORDER BY r.catalog_id"
   ).all<{catalog_id:string;revision:number;fingerprint:string;card_json:string;rules_json:string}>();
-  return (rows.results ?? []).map(row => {
+  const published = (rows.results ?? []).map(row => {
     const card = JSON.parse(row.card_json) as Candidate["card"];
     const definition = JSON.parse(row.rules_json) as Candidate["definition"];
     if (card.id !== row.catalog_id || definition.cardId !== row.catalog_id ||
@@ -64,6 +64,9 @@ export async function loadPublishedCards(db: AccountDatabase): Promise<import(".
     return {...card,id:row.catalog_id,catalogId:row.catalog_id,
       publication:{revision:row.revision,definition:reviewedPublicationDefinition(definition)}};
   });
+  // New linked Fusion faces activate only after both revisions are approved.
+  const available=[...CONTROLLED_CATALOGUE,...published];
+  return published.filter(card=>!card.fusionPairId || CONTROLLED_CATALOGUE.some(base=>base.id===card.catalogId) || available.some(other=>other.fusionPairId===card.fusionPairId&&other.fusionFace!==card.fusionFace));
 }
 
 export async function activeCardPublicationRevision(db: AccountDatabase, catalogId: string): Promise<number> {

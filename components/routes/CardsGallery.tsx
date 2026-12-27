@@ -11,6 +11,8 @@ import { CARD_SET_INFO, cardSetCode } from "../../lib/content/catalogue";
 import { ResponsiveCardImage } from "../cards/ResponsiveCardImage";
 import { BakuganRollingStat } from "../cards/BakuganRollingStats";
 import { bakuganRollingValues } from "../../lib/bakugan-rolling";
+import { CARD_PUBLICATION_LABEL, type CardPublicationStatus } from "../../lib/content/card-import";
+import { StatusChip } from "../design-system/primitives";
 import { CardFactionTag } from "./CardFactionTag";
 import styles from "./CardsGallery.module.css";
 
@@ -24,11 +26,12 @@ type CardsGalleryProps = {
   renderControls?: (card: GameCard) => ReactNode;
   contextActions?: (card: GameCard) => ContextAction[];
   collection?: boolean;
+  publicationStatus?: (card: GameCard) => CardPublicationStatus;
   resolveCard?: (card: GameCard) => GameCard;
 };
 
 /** The Cards catalogue's two visual modes, independent of BakuCores and the inspector. */
-export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect, renderControls, resolveCard, contextActions, collection = false }: CardsGalleryProps) {
+export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect, renderControls, resolveCard, contextActions, publicationStatus, collection = false }: CardsGalleryProps) {
   const menu = useContextMenu();
   const compact = density === "compact";
 
@@ -41,6 +44,7 @@ export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect
       const set = cardSetCode(displayed);
       const setName = CARD_SET_INFO[set].name;
       const rolling = bakuganRollingValues(displayed);
+      const status=publicationStatus?.(displayed);
 
       const tile = <button key={card.catalogId} type="button" className={styles.tile}
         aria-label={`Inspect ${displayed.displayName}, ${factions.join(" / ")}, ${displayed.type}, ${setName}${rolling ? `, Roll Accuracy ${rolling.rollAccuracy}%, Double Core Chance ${rolling.doubleCoreChance}%` : ""}`}
@@ -50,6 +54,7 @@ export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect
         <ArtworkFrame source={displayed.art} className={styles.artwork} data-card-preview>
           <ResponsiveCardImage card={displayed} presentation="tile" alt="" />
         </ArtworkFrame>
+        {status&&<StatusChip tone={status==="live"?"success":status==="incomplete"?"danger":"warning"}>{CARD_PUBLICATION_LABEL[status]}</StatusChip>}
         {!compact && <span className={styles.details} data-card-details data-collection-details={collection || undefined}>
           <strong className={styles.name} data-card-name title={displayed.displayName}>{displayed.displayName}</strong>
           {!collection && <span className={`${styles.metadata} ${rolling ? styles.metadataWithRolling : ""}`} data-card-meta>

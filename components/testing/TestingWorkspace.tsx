@@ -122,7 +122,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
         if("draft" in source)await loadDraftValidation();
         if(cancelled)return;
         const recipe=createTestRecipe(crypto.randomUUID(),crypto.randomUUID(),undefined,
-          "draft" in source?{drafts:{cards:[source.draft],focus:source.draft.card.id}}:{replay:source.replay});
+          "draft" in source?{drafts:{cards:[source.draft,...(source.companions??[])],focus:source.draft.card.id}}:{replay:source.replay});
         setLaunch({recipe,attempt:0});return;
       }
       if(scenarioId){const record=loadSavedScenarios(accountId).find(r=>r.id===scenarioId);if(!record)throw Error("Saved scenario was not found.");savedRef.current={id:record.id,revision:record.updatedAt};setLaunch({recipe:createTestRecipe(crypto.randomUUID(),record.recipe.seed,record.recipe.scenario),attempt:0});return;}

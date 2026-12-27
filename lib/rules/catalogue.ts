@@ -408,7 +408,7 @@ export function ruleDefinitionForCard(card: GameCard): RuleDefinition {
   const cardId = ruleCardId(card);
   if (card.publication) {
     const {revision, definition} = card.publication;
-    if (!BASE_CARD_BY_ID.has(cardId) || !Number.isSafeInteger(revision) || revision < 1 || definition.cardId !== cardId || definition.printingId !== cardId || definition.sourceText !== card.effect || definition.sourceTextFingerprint !== textFingerprint(card.effect) || definition.implementationStatus !== "complete" || !definition.provenance.reviewed) {
+    if (!Number.isSafeInteger(revision) || revision < 1 || definition.cardId !== cardId || definition.printingId !== cardId || definition.sourceText !== card.effect || definition.sourceTextFingerprint !== textFingerprint(card.effect) || definition.implementationStatus !== "complete" || !definition.provenance.reviewed) {
       throw new UnsupportedCardTextError("CARD_TEXT_MISMATCH", "Invalid published card snapshot for " + cardId);
     }
     return definition;

@@ -62,7 +62,8 @@
     "test:regression": "node --import tsx scripts/check-testing-regression.mts",
     "assets:thumbnails": "node scripts/generate-card-thumbnails.mjs",
     "predev": "npm run catalogue:compact && npm run assets:thumbnails",
-    "test:assets": "node --test tests/card-thumbnail-generation.test.mjs"
+    "test:assets": "node --test tests/card-thumbnail-generation.test.mjs",
+    "cards:import": "python3 scripts/import-cards.py"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",

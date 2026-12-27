@@ -3,7 +3,9 @@ import {useCallback,useDeferredValue,useEffect,useId,useMemo,useRef,useState,typ
 import type {GameCard} from "../../lib/game";
 import type {RuleDefinition} from "../../lib/rules/model";
 import type {ControlledCardRecord} from "../../lib/content/catalogue";
-import {cardSetCode,textFingerprint} from "../../lib/content/catalogue";
+import {fetchCardImports} from "../../lib/card-import-client";
+import {CARD_PUBLICATION_LABEL,type CardPublicationStatus} from "../../lib/content/card-import";
+import {CONTROLLED_CATALOGUE,cardSetCode,textFingerprint} from "../../lib/content/catalogue";
 import {CARD_EDITOR_VERSION,cardDraftFromCatalogue,createCardAuthoringBundle,parseCardAuthoringBundle,serializeCardAuthoringBundle,validateCardDraft,type CardDraft} from "../../lib/content/card-authoring";
 import {authoredRulesFromDefinition,isRuleObject,ruleSchema,synchronizeRuleAliases,type AuthoredRules} from "../../lib/content/rule-authoring-schema";
 import {LIVE_CARD_FIELDS,liveCardPatchErrors,type LiveCardPatch} from "../../lib/content/card-editor-live";
@@ -21,7 +23,7 @@ import {RuleField} from "../card-editor/RuleFields";
 import styles from "./AdministratorCardManagement.module.css";
 
 type RollingSettings={catalogId:string;rollAccuracy:number;doubleCoreChance:number;defaultRollAccuracy:number;defaultDoubleCoreChance:number};
-type EditorRecord={canonical:ControlledCardRecord;card:GameCard;reviewed:RuleDefinition;originalReviewed:RuleDefinition;rolling?:RollingSettings;metadataFingerprint:string;publishedRevision:number};
+type EditorRecord={status?:CardPublicationStatus;imported?:boolean;importIssues?:import("../../lib/content/card-authoring").CardAuthoringIssue[];canonical:ControlledCardRecord;card:GameCard;reviewed:RuleDefinition;originalReviewed:RuleDefinition;rolling?:RollingSettings;metadataFingerprint:string;publishedRevision:number};
 type Tab="properties"|"printed"|"rules"|"rolling";
 type LocalDraft={version:string;baseFingerprint:string;draft:CardDraft;rules:AuthoredRules;updatedAt:number};
 const storageKey=(accountId:string,cardId:string)=>"bbp-card-editor-draft-v2:"+encodeURIComponent(accountId)+":"+encodeURIComponent(cardId);
@@ -82,14 +84,16 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const pristine=useMemo(()=>serialize(draftFor(data),ruleFor(data)),[data]);
   const changed=signature!==pristine;
   const deferredDraft=useDeferredValue(draft),deferredRules=useDeferredValue(rules);
-  const validation=useMemo(()=>validateCardDraft(deferredDraft,{baseCardId:canonical.id,authoredRules:deferredRules}),[canonical.id,deferredDraft,deferredRules]);
+  const authoringOptions=useMemo(()=>({baseCardId:canonical.id,...(data.imported?{catalogue:[...CONTROLLED_CATALOGUE,canonical]}:{})}),[canonical,data.imported]);
+  const validation=useMemo(()=>validateCardDraft(deferredDraft,{...authoringOptions,authoredRules:deferredRules}),[authoringOptions,deferredDraft,deferredRules]);
   const suggested=useMemo(()=>validation.generatedDefinition?authoredRulesFromDefinition(validation.generatedDefinition):undefined,[validation.generatedDefinition]);
   const errors=validation.issues.filter(issue=>issue.severity==="error");
   const warnings=validation.issues.filter(issue=>issue.severity==="warning");
   const metadata=liveChanges(draft,card),metadataChanged=Object.keys(metadata).length>0;
   const checksReady=deferredDraft===draft&&deferredRules===rules;
-  const canPublish=!busy&&!stale&&changed&&!errors.length&&checksReady;
-  const metadataValid=!data.publishedRevision&&metadataChanged&&!liveCardPatchErrors(metadata).length&&!(draft.hasProvidedScan&&draft.art.endsWith("card-missing.svg"));
+  const unpublished=data.status==="pending-review"||data.status==="incomplete";
+  const canPublish=!busy&&!stale&&(changed||unpublished)&&!errors.length&&checksReady;
+  const metadataValid=!data.imported&&!data.publishedRevision&&metadataChanged&&!liveCardPatchErrors(metadata).length&&!(draft.hasProvidedScan&&draft.art.endsWith("card-missing.svg"));
   const rollingChanged=Boolean(rolling)&&(accuracy!==String(rolling?.rollAccuracy)||doubleCore!==String(rolling?.doubleCoreChance));
   const rollingValid=percent(accuracy)&&percent(doubleCore);
   const patch=(changes:Partial<CardDraft>)=>setDraft(current=>({...current,...changes}));
@@ -139,7 +143,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     setDraft(stale.draft);setRules(stale.rules);setStale(undefined);setStatus("Previous draft loaded for manual review.");
   };
   const regenerate=async()=>{
-    const result=validateCardDraft(draft,{baseCardId:canonical.id}).generatedDefinition;
+    const result=validateCardDraft(draft,authoringOptions).generatedDefinition;
     if(!result){setError("Rule suggestion unavailable until card validation errors are resolved.");return;}
     if(!await confirmAction({title:"Replace draft rules with compiler suggestion?",consequence:"This replaces the current authored rules, including manual corrections. The published definition is unchanged.",confirmLabel:"Regenerate rules"}))return;
     setRules(authoredRulesFromDefinition(result));setTab("rules");setStatus("Compiler suggestion loaded as an unreviewed draft.");
@@ -148,7 +152,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     if(!await confirmAction({title:"Restore reviewed rules?",consequence:"Discard only the authored ability and play-definition changes. Printed text and properties remain in the draft.",confirmLabel:"Restore rules"}))return;
     setRules(ruleFor(data));setStatus("Reviewed rules copied into the development draft.");
   };
-  const bundle=()=>createCardAuthoringBundle(draft,canonical.id,rules);
+  const bundle=()=>createCardAuthoringBundle(draft,data.imported?undefined:canonical.id,rules);
   const exportDraft=()=>{
     try{const review=bundle();download(canonical.id+"-authoring.json",serializeCardAuthoringBundle(review));setStatus(review.issues.some(issue=>issue.severity==="error")?"Draft exported with unresolved validation errors.":"Unreviewed source-control bundle exported.");}catch(cause){setError(cause instanceof Error?cause.message:"Export failed.");}
   };
@@ -157,7 +161,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
       if(selected.size>2_000_000)throw Error("The review bundle is too large.");
       const imported=parseCardAuthoringBundle(await selected.text());
       if(imported.issues.some(issue=>issue.severity==="error"&&issue.field!=="rules"&&issue.field!=="provenance"))throw Error("The imported card has invalid properties. Correct the source bundle before importing.");
-      if(imported.card.id!==canonical.id||imported.baseCardId!==canonical.id)throw Error("This bundle belongs to another printing. Open that printing in the Compendium.");
+      if(imported.card.id!==canonical.id||imported.baseCardId!==(data.imported?undefined:canonical.id))throw Error("This bundle belongs to another printing. Open that printing in the Compendium.");
       if(imported.authoredRules&&!safeRules(imported.authoredRules))throw Error("The imported authored rules are malformed.");
       if(!await confirmAction({title:"Import development draft?",consequence:"Replace this local draft with the imported data. Imported rules are unreviewed and revalidated against the current catalogue.",confirmLabel:"Import"}))return;
       setDraft(imported.card);setRules(imported.authoredRules??(imported.generatedDefinition?authoredRulesFromDefinition(imported.generatedDefinition):ruleFor(data)));setStale(undefined);setStatus("Imported draft; review the validation and rules before export.");
@@ -170,7 +174,8 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
       const fresh=await onSaved();
       if(metadataOnly)setDraft(current=>({...current,art:fresh.card.art,source:fresh.card.source,hasProvidedScan:fresh.card.hasProvidedScan}));
       else{setAccuracy(String(fresh.rolling?.rollAccuracy??""));setDoubleCore(String(fresh.rolling?.doubleCoreChance??""));}
-      window.dispatchEvent(new Event("bbp-card-overrides-updated"));notify(message);setStatus(message);
+      window.dispatchEvent(new Event("bbp-card-overrides-updated"));
+      window.dispatchEvent(new Event("bbp-card-imports-updated"));notify(message);setStatus(message);
     }catch(cause){setError(cause instanceof Error?cause.message:"Administrator change failed.");}finally{setBusy(false);}
   };
   const previewPublication=async()=>{
@@ -200,7 +205,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
       const snapshot=result.snapshot;
       if(!snapshot||snapshot.catalogId!==canonical.id||snapshot.revision!==revision||snapshot.card.id!==canonical.id)throw Error("Invalid revision snapshot.");
       const restoredRules=authoredRulesFromDefinition(snapshot.definition);
-      const validation=validateCardDraft(snapshot.card,{baseCardId:canonical.id,authoredRules:restoredRules});
+      const validation=validateCardDraft(snapshot.card,{...authoringOptions,authoredRules:restoredRules});
       if(validation.issues.some(issue=>issue.severity==="error"))throw Error("This revision no longer passes current validation.");
       if(!await confirmAction({title:"Restore revision "+revision+" as draft?",objectName:card.displayName,consequence:"Replace the local draft with this saved revision. Live cards and matches are unchanged.",confirmLabel:"Restore draft"}))return;
       setDraft(snapshot.card);setRules(restoredRules);setStatus("Revision "+revision+" restored as a local draft.");
@@ -208,7 +213,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     finally{setBusy(false);}
   };
   const stagePublication=async()=>{
-    if(busy||stale||!changed)return;
+    if(!canPublish)return;
     setBusy(true);setError("");
     try{
       const history=await mutate({action:"card-publication-history",catalogId:canonical.id});
@@ -221,11 +226,12 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
       setStatus("Server revision "+result.revision+" saved. Not published.");
       setHistory(null);
       notify("Card revision staged.");
+      if(data.imported){await onSaved();window.dispatchEvent(new Event("bbp-card-imports-updated"));}
     }catch(cause){setError(cause instanceof Error?cause.message:"Revision staging failed.");}
     finally{setBusy(false);}
   };
   const publish=async()=>{
-    if(busy||stale||!changed||errors.length)return;
+    if(!canPublish)return;
     const expectedHead=data.publishedRevision??0;
     setBusy(true);setError("");
     try{
@@ -241,7 +247,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
       try{localStorage.removeItem(key);}catch{/* published server revision remains authoritative */}
       setDraft(next);setRules(nextRules);setSaved(serialize(next,nextRules));setStale(undefined);setHistory(null);setActiveRevision(result.revision??0);
       window.dispatchEvent(new Event("bbp-card-overrides-updated"));
-      notify("Card published.");setStatus("Published revision "+result.revision+".");
+      notify(fresh.status==="pending-review"?"Approved; waiting for the other Fusion face.":"Card published.");setStatus(fresh.status==="pending-review"?"Approved; waiting for the other Fusion face.":"Published revision "+result.revision+".");
     }catch(cause){setError(cause instanceof Error?cause.message:"Publication failed.");}
     finally{setBusy(false);}
   };
@@ -263,13 +269,14 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     if(!rolling||!await confirmAction({title:"Restore rolling defaults?",consequence:"Restore the original probabilities for new matches.",confirmLabel:"Restore"}))return;
     await changeLive("bakugan-roll-reset",{catalogId:rolling.catalogId},"Rolling defaults restored.");
   };
-  const testCard=()=>{
+  const testCard=async()=>{
     try{
       if(rolling&&!rollingValid)throw Error("Enter valid rolling probabilities before testing.");
       if(!persist())throw Error("Save or export the local draft before leaving the editor.");
-      const unpublished=testDraftFromBundle(bundle(),rolling?{accuracy:Number(accuracy),doubleCore:Number(doubleCore)}:undefined);
+      const unpublished=data.imported&&data.status==="incomplete"?{card:draft,authoredRules:rules,allowUnresolved:true as const}:testDraftFromBundle(bundle(),rolling?{accuracy:Number(accuracy),doubleCore:Number(doubleCore)}:undefined);
       // The rolling edits travel with the unpublished preview without a live save.
-      const destination=prepareTestingHandoff(sessionStorage,accountId,{draft:unpublished},crypto.randomUUID(),Date.now());
+      const companions=data.imported&&draft.fusionPairId?(await fetchCardImports()).filter(entry=>entry.status!=="live"&&entry.card.fusionPairId===draft.fusionPairId&&entry.card.id!==draft.id).map(entry=>({card:entry.card,authoredRules:authoredRulesFromDefinition(entry.definition),...(entry.status==="incomplete"?{allowUnresolved:true as const}:{})})):[];
+      const destination=prepareTestingHandoff(sessionStorage,accountId,{draft:unpublished,companions},crypto.randomUUID(),Date.now());
       transferringDraft.current=true;
       window.location.assign(destination);
     }catch(cause){transferringDraft.current=false;setError(cause instanceof Error?cause.message:"Test handoff failed.");}
@@ -285,9 +292,10 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
         <div className={styles.workspaceIdentity}>
           <span className={styles.eyebrow}>Card editor <span aria-hidden="true">/</span> {cardSetCode(canonical)} · {canonical.id}</span>
           <strong>{card.displayName}</strong>
-          <div className={styles.badges}><StatusChip>{canonical.faction}</StatusChip><StatusChip>{canonical.type}</StatusChip><StatusChip>{data.publishedRevision?"Live · Rev "+data.publishedRevision:"Repository definition"}</StatusChip></div>
+          <div className={styles.badges}><StatusChip>{canonical.faction}</StatusChip><StatusChip>{canonical.type}</StatusChip><StatusChip>{CARD_PUBLICATION_LABEL[data.status??"live"]}{data.publishedRevision?" · Rev "+data.publishedRevision:""}</StatusChip></div>
         </div>
         <div className={styles.workspaceState}>
+          {data.importIssues?.length? <details><summary>Import diagnostics</summary><ul>{data.importIssues.map((issue,index)=><li key={index}>{issue.message}</li>)}</ul></details>:null}
           <StatusChip tone={errors.length?"danger":warnings.length?"warning":"success"}>{errors.length?errors.length+" errors":warnings.length?warnings.length+" warnings":"Checks passed"}</StatusChip>
           <span>{stale?"Draft needs review":changed?"Draft changes":"No draft changes"}</span>
         </div>
@@ -297,7 +305,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
           <div className={styles.previewHeading}><h3>Original card</h3><span>Reference</span></div>
           <ResponsiveCardImage card={original} presentation="inspector" alt={"Original scan of "+canonical.displayName}/>
           {rolling&&<div className={styles.rollingSummary} aria-label="Current rolling properties"><BakuganRollingStat kind="rollAccuracy" value={rolling.rollAccuracy} plain/><BakuganRollingStat kind="doubleCoreChance" value={rolling.doubleCoreChance} plain/></div>}
-          <span className={styles.hint}>Repository printing · {canonical.id}</span>
+          <span className={styles.hint}>{data.imported?"Imported printing":"Repository printing"} · {canonical.id}</span>
         </aside>
         <div className={styles.controls}>
           <div className={styles.inspectorTabs} role="tablist" aria-label="Card editor sections">{tabs.map((item,index)=><button key={item.id} id={id+"-"+item.id} type="button" role="tab" aria-controls={id+"-panel-"+item.id} aria-selected={tab===item.id} tabIndex={tab===item.id?0:-1} onKeyDown={event=>tabKeys(event,index)} onClick={()=>setTab(item.id)}>{item.label}</button>)}</div>
@@ -352,7 +360,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
       <footer className={styles.footer}>
         <div className={styles.footerStatus}><span className={styles.statusDot} data-dirty={changed||undefined} aria-hidden="true"/><p role="status">{status}</p></div>
         <div className={styles.footerActions}>
-          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||errors.length>0||!checksReady} onClick={testCard}>Test card</ActionButton>
+          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||(errors.length>0&&data.status!=="incomplete")||!checksReady} onClick={testCard}>Test card</ActionButton>
           <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed} onClick={()=>persist()}>Save draft</ActionButton>
           <ActionButton type="button" disabled={!canPublish} onClick={()=>void publish()}>Publish card</ActionButton>
         </div>

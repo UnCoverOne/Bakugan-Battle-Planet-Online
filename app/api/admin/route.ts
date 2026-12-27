@@ -1,3 +1,4 @@
+import { importCardBatch, listImportedCards, importedCardBase } from "../../../lib/card-import-server";
 import { auditStatement, ensureAuditSchema } from "../../../lib/admin-audit-server";
 import {
   ACCOUNT_ROLES,
@@ -124,6 +125,7 @@ export async function GET(request: Request) {
     const id = url.searchParams.get("id");
     const code = url.searchParams.get("code");
     if (section === "users") return json({ ...(await listUsers(db,url.searchParams)), correlationId });
+    if (section === "card-imports") return json({imports:await listImportedCards(db),correlationId});
     if (section === "card-editor") {
       if(!id)throw new ValidationError("Select a card printing.");
       return json({...(await getCardEditorRecord(db,id)),correlationId});
@@ -179,6 +181,7 @@ export async function POST(request: Request) {
       throw new ValidationError("Administrator request is not valid JSON.");
     }
     const action = String(body.action ?? "");
+    if(action==="card-import")return json({results:await importCardBatch(db,body.cards,administrator.id),correlationId},201);
     const accountAudit = async (target: {id:string;display_name:string}, label:string, before:Record<string,unknown>|null, after:Record<string,unknown>|null, reason?:string) => {
       await ensureAuditSchema(db);
       return auditStatement(db,{actorId:administrator.id,category:"Brawlers",action:label,resourceId:target.id,resourceName:target.display_name,before,after,reason});
@@ -284,7 +287,7 @@ export async function POST(request: Request) {
     if (action === "card-publication-read") {
       const catalogId = String(body.catalogId ?? "");
       const revision = body.revision;
-      if (!CARDS.some(card => card.id === catalogId)) throw new ValidationError("Unknown printing.");
+      if (!CARDS.some(card => card.id === catalogId) && !await importedCardBase(db,catalogId)) throw new ValidationError("Unknown printing.");
       if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) {
         throw new ValidationError("A valid revision is required.");
       }
@@ -292,7 +295,7 @@ export async function POST(request: Request) {
     }
     if (action === "card-publication-history") {
       const catalogId = String(body.catalogId ?? "");
-      if (!CARDS.some(card => card.id === catalogId)) throw new ValidationError("Unknown printing.");
+      if (!CARDS.some(card => card.id === catalogId) && !await importedCardBase(db,catalogId)) throw new ValidationError("Unknown printing.");
       return json({ revisions: await listCardPublicationRevisions(db, catalogId), activeRevision: await activeCardPublicationRevision(db,catalogId), correlationId });
     }
     if (action === "card-publication-preview" || action === "card-publication-stage" || action === "card-publication-publish") {
@@ -303,7 +306,8 @@ export async function POST(request: Request) {
       }
       let candidate: ReturnType<typeof prepareCardPublication>;
       try {
-        candidate = prepareCardPublication(catalogId, body.draft as CardDraft, body.rules as AuthoredRules);
+        const importedBase=await importedCardBase(db,catalogId);
+        candidate = prepareCardPublication(catalogId, body.draft as CardDraft, body.rules as AuthoredRules, importedBase, importedBase?(await listImportedCards(db)).map(entry=>entry.card):[]);
       } catch (error) {
         throw new ValidationError(error instanceof Error ? error.message : "Invalid card revision.");
       }
@@ -311,6 +315,10 @@ export async function POST(request: Request) {
         const expectedRevision=body.expectedRevision, expectedHead=body.expectedHead;
         if(typeof expectedRevision!=="number"||typeof expectedHead!=="number"||body.confirmedReview!==true)throw new ValidationError("Explicit review and revision checks are required.");
         if(body.fingerprint!==candidate.fingerprint)throw new ConflictError("The candidate has changed. Preview it again.");
+        if(candidate.card.type==="Evo"&&!CARDS.some(card=>card.catalogId===catalogId)){
+          await applyDatabaseCardOverrides(db);
+          if(candidate.definition.play.evolvesFrom.some(id=>!CARDS.some(card=>card.catalogId===id&&card.type==="Character")))throw new ValidationError("All Evolution targets must be live Character cards.");
+        }
         try{reviewedPublicationDefinition(candidate.definition);}catch(error){throw new ValidationError(error instanceof Error?error.message:"Invalid publication provenance.");}
         return json({...await publishCardRevision(db,catalogId,candidate,expectedRevision,expectedHead,administrator.id),correlationId},201);
       }

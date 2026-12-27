@@ -3,7 +3,7 @@
   "$id": "https://bakugan-battle-planet-online.invalid/schemas/card-catalogue-v2.json",
   "title": "Unified set card catalogue",
   "type": "array",
-  "minItems": 1,
+  "minItems": 0,
   "items": {
     "type": "object",
     "required": [

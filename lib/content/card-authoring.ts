@@ -13,11 +13,13 @@ import {
 import {
   CONTROLLED_CATALOGUE,
   CARD_SET_INFO,
+  CARD_SET_CODES,
   type CardSetCode,
   cardSetCode,
   textFingerprint,
   type ControlledCardRecord,
 } from "./catalogue";
+import { CARD_SET_POLICY } from "./card-sets.generated";
 import { constructionIdentityForCard } from "./construction-identity";
 
 export const CARD_EDITOR_VERSION = "card-editor-v2" as const;
@@ -194,15 +196,15 @@ export function compileCardDraft(draft: CardDraft): DraftRuleDefinition {
 
 export function validateCardDraft(
   draftInput: CardDraft,
-  options: { baseCardId?: string; catalogue?: readonly ControlledCardRecord[]; authoredRules?: AuthoredRules } = {},
+  options: { baseCardId?: string; catalogue?: readonly ControlledCardRecord[]; authoredRules?: AuthoredRules; testingUnresolved?: boolean } = {},
 ) {
   const draft = normalizeCardDraft(draftInput);
   const catalogue = options.catalogue ?? CONTROLLED_CATALOGUE;
   const issues: CardAuthoringIssue[] = [];
   const set=cardSetCode(draft);
   const base=options.baseCardId?catalogue.find(card=>card.id===options.baseCardId):undefined;
-  const identity=/^(?:bb|br|aa|ex|av|ff|di|ps1|sv|cp)-\d+[ab]?(?:-[a-z0-9-]+)?$/;
-  if (!identity.test(draft.id)) issues.push(issue("error", "CARD_ID_FORMAT", "id", "Use a set-qualified canonical ID such as bb-93 or br-221-artulean-ultra."));
+  const identity=/^[a-z0-9]+-[1-9]\d*[ab]?(?:-[a-z0-9-]+)?$/;
+  if (!identity.test(draft.id) || !CARD_SET_CODES.some(code=>draft.id.startsWith(code.toLowerCase()+"-"))) issues.push(issue("error", "CARD_ID_FORMAT", "id", "Use a set-qualified canonical ID such as bb-93 or br-221-artulean-ultra."));
   if (!Number.isInteger(draft.number) || draft.number < 1 || draft.number > CARD_SET_INFO[set].collectorTotal)
     issues.push(issue("error", "CARD_NUMBER_RANGE", "number", "Collector number is outside the selected set."));
   if ((set==="BB" && draft.id!=="bb-"+draft.number)||(base&&(draft.id!==base.id||draft.number!==base.number||draft.collectorNumber!==base.collectorNumber)))
@@ -225,7 +227,8 @@ export function validateCardDraft(
   const otherCards = catalogue.filter((card) => card.id !== options.baseCardId);
   if (otherCards.some((card) => card.id === draft.id)) issues.push(issue("error", "DUPLICATE_CARD_ID", "id", `${draft.id} already belongs to another catalogue record.`));
   // Existing expansion variants intentionally share collector numbers; identity remains unique.
-  if (!base && otherCards.some(card=>cardSetCode(card)===set&&card.number===draft.number) && !["AV","FF","SV"].includes(set) && !(set==="BR"&&draft.number===221)) issues.push(issue("error", "DUPLICATE_CARD_NUMBER", "number", "Collector number already belongs to another printing in this set."));
+  const duplicatePolicy:readonly number[]|"any"=CARD_SET_POLICY[set].duplicateCollectorNumbers;
+  if (!base && otherCards.some(card=>cardSetCode(card)===set&&card.number===draft.number) && duplicatePolicy!=="any" && !duplicatePolicy.includes(draft.number)) issues.push(issue("error", "DUPLICATE_CARD_NUMBER", "number", "Collector number already belongs to another printing in this set."));
   if (otherCards.some((card) => card.slug === draft.slug)) issues.push(issue("error", "DUPLICATE_CARD_SLUG", "slug", `${draft.slug} is already used by another card.`));
 
   if (["Character", "Evo"].includes(draft.type)) {
@@ -256,7 +259,7 @@ export function validateCardDraft(
   let authoredDefinition:DraftRuleDefinition|undefined;
   if(options.authoredRules){
     const rules=synchronizeRuleAliases(options.authoredRules);
-    const errors=validateAuthoredRules(rules);
+    const errors=validateAuthoredRules(rules, options.testingUnresolved===true);
     if(!errors.length){
       for(const citation of rules.provenance.citations)if(!RULES_SOURCE_BY_ID.has(citation.sourceId)||!citation.locator.trim())errors.push("Invalid rules citation: "+citation.sourceId);
       if(!rules.provenance.citations.some(citation=>citation.sourceId==="bp-card-printing"))errors.push("A printed-card source citation is required.");

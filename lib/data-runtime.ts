@@ -120,8 +120,8 @@ export const CORES: Core[] = [...canonicalBaseCores, ...armoredAllianceCores];
 /** Backward-compatible name for the canonical compendium source. */
 export const CORE_COMPENDIUM: Core[] = CORES;
 
-const characterCards = CARDS.filter((card) => card.type === "Character" && card.fusionFace !== "b" && card.bPower != null && card.damage != null);
-export const BAKUGAN: Bakugan[] = characterCards.map((character) => ({
+const playableCharacters = (cards: readonly GameCard[]) => cards.filter((card) => card.type === "Character" && card.fusionFace !== "b" && card.bPower != null && card.damage != null);
+const makeBakugan = (cards: readonly GameCard[]): Bakugan[] => playableCharacters(cards).map((character) => ({
   id: character.catalogId,
   name: character.displayName,
   faction: character.faction,
@@ -136,10 +136,12 @@ export const BAKUGAN: Bakugan[] = characterCards.map((character) => ({
   evoStack: [],
   bakuGear: [],
   fusionCharacter: character.fusionPairId
-    ? CARDS.find((candidate) => candidate.fusionPairId === character.fusionPairId && candidate.fusionFace === "b")
+    ? cards.find((candidate) => candidate.fusionPairId === character.fusionPairId && candidate.fusionFace === "b")
     : undefined,
   fused: false,
 }));
+
+export const BAKUGAN: Bakugan[] = makeBakugan(CARDS);
 
 export type BakuganRollingOverride = {
   catalogId: string;
@@ -166,7 +168,8 @@ export const BASE_BAKUGAN_BY_ID = new Map(baseBakugan.map(item=>[item.id,item]))
 let rolling = new Map<string, BakuganRollingOverride>();
 
 function publishBakugan() {
-  const next = baseBakugan.map(base => {
+  const next = makeBakugan(CARDS).map(base => {
+    if (!DEFAULT_BAKUGAN_ROLLING.has(base.id)) DEFAULT_BAKUGAN_ROLLING.set(base.id,{rollAccuracy:base.rollAccuracy,doubleCoreChance:base.doubleCoreChance});
     const character = CARD_BY_ID.get(base.id)!;
     const values = rolling.get(base.id) ?? base;
     return {
@@ -177,6 +180,7 @@ function publishBakugan() {
     };
   });
   BAKUGAN.splice(0, BAKUGAN.length, ...next);
+  BAKUGAN_BY_ID.clear();
   for (const item of next) BAKUGAN_BY_ID.set(item.id, item);
   return BAKUGAN;
 }
@@ -208,12 +212,13 @@ export function applyCardOverrides(overrides: CardOverrideRecord[], published: r
     next.set(base.catalogId, {...base, ...safeLiveCardPatch(override.card)});
   }
   for (const card of published) {
-    if (card.publication && BASE_CARD_BY_ID.has(card.catalogId) && card.id === card.catalogId) next.set(card.catalogId, card);
+    if (card.publication && !card.testingDraft && card.id === card.catalogId) next.set(card.catalogId, card);
   }
   const cards = Array.from(next.values(), card => ({
     ...card, factions: [...card.factions], mechanics: [...card.mechanics], coreTypes: [...card.coreTypes],
   }));
   CARDS.splice(0, CARDS.length, ...cards);
+  CARD_BY_ID.clear();
   for (const card of cards) CARD_BY_ID.set(card.catalogId, card);
   publishBakugan();
   return CARDS;

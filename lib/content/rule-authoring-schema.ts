@@ -120,7 +120,7 @@ export function synchronizeRuleAliases<T>(value:T,depth=0):T{
   if(Array.isArray(next.effects)&&Array.isArray(next.choices)&&typeof next.sourceText==="string"&&typeof next.id==="string")next.actions=structuredClone(next.effects);
   return next as T;
 }
-export function validateAuthoredRules(value:unknown):string[]{
+export function validateAuthoredRules(value:unknown, allowUnresolved=false):string[]{
   if(!isRuleObject(value))return ["Rules: expected an authored definition."];
   const errors=[
     ...validateRuleValue(ruleSchema("CardPlayDefinition"),value.play,"Play"),
@@ -145,7 +145,7 @@ export function validateAuthoredRules(value:unknown):string[]{
   const walk=(item:unknown)=>{
     if(Array.isArray(item)){item.forEach(walk);return;}
     if(!isRuleObject(item))return;
-    if(item.kind==="unsupported"||item.kind==="printed")errors.push("Unsupported or unresolved rule: "+String(item.text??item.code??""));
+    if(!allowUnresolved&&(item.kind==="unsupported"||item.kind==="printed"))errors.push("Unsupported or unresolved rule: "+String(item.text??item.code??""));
     for(const [key,child] of Object.entries(item))if(key!=="actions")walk(child);
   };
   walk(rules.play);walk(rules.abilities);
