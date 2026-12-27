@@ -13,7 +13,7 @@ export function requiredAssets(design: Design, template: Template) {
 const fonts = [
   ["CardCreatorHeading", "/assets/card-creator/fonts/Swiss721BT-Medium.ttf"],
   ["CardCreatorEffect", "/assets/card-creator/fonts/HelveticaNeueLTPro-Roman.otf"],
-  ["CardCreatorCollection", "/assets/card-creator/fonts/HelveticaNeueLTPro-Lt.otf"],
+  ["CardCreatorCollection", "/assets/card-creator/fonts/HelveticaNeueLTPro-LtCn.otf"],
 ] as const;
 let fontPromise: Promise<void> | undefined;
 export function loadCardFonts() {
