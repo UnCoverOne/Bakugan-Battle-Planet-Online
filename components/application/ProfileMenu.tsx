@@ -18,10 +18,11 @@ const personalDestinations:readonly {href:string;label:string;icon:LucideIconNam
   {href:"/profile/achievements",label:"Achievements",icon:"trophy"},
   {href:"/profile/records",label:"Match Records",icon:"history"},
   {href:"/collection",label:"Collection",icon:"layers"},
+  {href:"/card-creator",label:"Card Creator",icon:"file-pen-line"},
 ];
 
 function MenuLink({href,label,icon,onClose}:{href:string;label:string;icon:LucideIconName;onClose:()=>void}){
-  return <Link href={href} className={styles.row} onClick={onClose}>
+  return <Link href={href} prefetch={href==="/card-creator"?false:undefined} className={styles.row} onClick={onClose}>
     <LucideIcon name={icon}/><span>{label}</span>
   </Link>;
 }
@@ -153,6 +154,7 @@ export function ProfileMenu({open,onClose,triggerRef,onLogout}:{
         <button type="button" className="bb-button" onClick={()=>access("login")}>Log In</button>
       </div>}
       <nav aria-label="Utilities" className={styles.group} data-section="utilities">
+        {!authUser&&<MenuLink href="/card-creator" label="Card Creator" icon="file-pen-line" onClose={onClose}/>}
         <MenuAction label="Settings" icon="settings" onClick={()=>{onClose();openSettings(triggerRef.current);}}/>
         <MenuAction label={feedbackLoading?"Loading feedback…":"Feedback & Reports"} icon="message-square" disabled={feedbackLoading} onClick={()=>void showFeedback()}/>
         {feedbackError&&<p className={styles.error} role="alert">{feedbackError}</p>}
@@ -165,3 +167,4 @@ export function ProfileMenu({open,onClose,triggerRef,onLogout}:{
     {feedbackOpen&&FeedbackDialog&&<FeedbackDialog onClose={closeFeedback}/>}
   </>;
 }
+
