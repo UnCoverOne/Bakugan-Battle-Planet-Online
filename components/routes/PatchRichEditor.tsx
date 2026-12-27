@@ -6,7 +6,7 @@ import {LucideIcon} from "../design-system/LucideIcon";
 import styles from "./AdminPatchEditor.module.css";
 
 const aliases:Record<string,string>={b:"strong",i:"em",strike:"s",div:"p",h1:"h3",h2:"h3",h5:"h4",h6:"h4",thead:"tbody",tfoot:"tbody"};
-function readDOM(parent:ParentNode):RichNode[]{
+function readDOM(parent:Pick<Node,"childNodes">):RichNode[]{
   const walk=(node:Node):RichNode[]=>{
     if(node.nodeType===Node.TEXT_NODE)return [{tag:"text",text:node.textContent??""}];
     if(!(node instanceof HTMLElement))return [];
@@ -39,7 +39,7 @@ function makeDOM(nodes:RichNode[],elements:readonly PatchElement[]):DocumentFrag
       el.textContent=elements.find(e=>e.id===n.reference.id&&e.kind===n.reference.kind)?.name??n.reference.id;result.append(el);continue;
     }
     const el=document.createElement(n.tag);if(n.tag==="a"&&n.href)el.setAttribute("href",n.href);
-    el.append(makeDOM(n.children,elements));result.append(el);
+    el.appendChild(makeDOM(n.children,elements));result.append(el);
   }
   return result;
 }
@@ -54,7 +54,7 @@ export function PatchRichEditor({value,onChange,elements=[],label="Article text"
   function focus(){area.current?.focus();const s=window.getSelection();if(range.current&&area.current?.contains(range.current.commonAncestorContainer)){s?.removeAllRanges();s?.addRange(range.current);}}
   function emit(){if(!area.current)return;try{const nodes=readDOM(area.current);last.current=JSON.stringify(nodes);onChange(nodes);setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid text.");}}
   function command(name:string,arg?:string){focus();document.execCommand(name,false,arg);remember();emit();}
-  function insert(nodes:RichNode[]){focus();const wrapper=document.createElement("div");wrapper.append(makeDOM(nodes,elements));document.execCommand("insertHTML",false,wrapper.innerHTML);remember();emit();}
+  function insert(nodes:RichNode[]){focus();const wrapper=document.createElement("div");wrapper.appendChild(makeDOM(nodes,elements));document.execCommand("insertHTML",false,wrapper.innerHTML);remember();emit();}
   function paste(event:ClipboardEvent<HTMLDivElement>){
     event.preventDefault();
     const html=event.clipboardData.getData("text/html");

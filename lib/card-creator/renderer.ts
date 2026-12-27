@@ -119,6 +119,6 @@ export async function downloadCard(canvas: HTMLCanvasElement, design: Design, fo
   const filename = design.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "custom-card";
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  try { link.href = url; link.download = `${filename}.${format}`; document.body.append(link); link.click(); }
+  try { link.href = url; link.download = `${filename}.${format}`; document.body.appendChild(link); link.click(); }
   finally { link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 10_000); }
 }
