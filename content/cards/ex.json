@@ -1,0 +1,4 @@
+[
+  {"id":"ex-1","number":1,"name":"Pyrus Titan Dragonoid","displayName":"Titan Dragonoid","faction":"Pyrus","factions":["Pyrus"],"type":"Character","cost":0,"rarity":"Character Card","effect":"","mechanics":[],"bPower":700,"damage":3,"coreTypes":["Shield","Fist"],"evolvesFrom":null,"art":"/assets/cards/sets/ex/full/ex-1.webp","hasProvidedScan":true,"source":"EX supplied workbook and card scan","slug":"ex-1-titan-dragonoid"},
+  {"id":"ex-2","number":2,"name":"Pyrus Dragonoid Maximus","displayName":"Dragonoid Maximus","faction":"Pyrus","factions":["Pyrus"],"type":"Evo","cost":10,"rarity":"Bakugan Elite","effect":"If you control Dan, Wynton, and Lia, you win the game.","mechanics":["Alternate Win"],"bPower":2500,"damage":10,"coreTypes":[],"evolvesFrom":"Titan Dragonoid","art":"/assets/cards/sets/ex/full/ex-2.webp","hasProvidedScan":true,"source":"EX supplied workbook and card scan","slug":"ex-2-dragonoid-maximus"}
+]

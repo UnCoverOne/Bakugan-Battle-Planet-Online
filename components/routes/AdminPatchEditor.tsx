@@ -1,5 +1,10 @@
 "use client";
-import { blocks, PatchBlockEditor, History, ArticlePreview } from "./PatchBlockEditor";
+import { History, ArticlePreview } from "./PatchBlockEditor";
+import { modernBlocks, PatchModernBlock } from "./PatchModernBlock";
+import { PatchRichEditor } from "./PatchRichEditor";
+import {richPlainText} from "../../lib/patch-rich-text";
+import { makeArticleBlock, upgradeArticle, emptyImage } from "../../lib/patch-editor-model";
+import { AdminModal } from "./AdminModal";
 import { OriginalImage } from "../media/OriginalImage";
 import { LoadingStatus } from "../application/LoadingIndicator";
 import { useConfirmation } from "../application/ConfirmationProvider";
@@ -8,38 +13,14 @@ import { LucideIcon } from "../design-system/LucideIcon";
 import { useEffectEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ManagedPatch, PatchChange, PatchElement, PatchSection } from "../../lib/patch-notes-server";
 import styles from "./AdminPatchEditor.module.css";
-import {articleKey,articleTypeLabel,hotfixParentVersion,nextHotfixVersion,type ArticleType} from "../../lib/patch-notes-presentation";
+import {articleKey,articleVersionKey,articleTypeLabel,hotfixParentVersion,nextHotfixVersion,type ArticleType} from "../../lib/patch-notes-presentation";
 
-const TYPES: { value: PatchChange["type"]; label: string }[] = [
-  { value: "card", label: "Card" },
-  { value: "bakugan", label: "Bakugan" },
-  { value: "core", label: "BakuCore" },
-  { value: "mechanic", label: "Mechanic" },
-  { value: "fix", label: "Bug fix" },
-  { value: "general", label: "General" },
-];
 const newId = () => crypto.randomUUID();
-function newChange(type: PatchChange["type"]): PatchChange {
-  const images =
-    type === "image" || type === "comparison"
-      ? Array.from({ length: type === "image" ? 1 : 2 }, () => ({ src: "", caption: "", alt: "" }))
-      : undefined;
-  return {
-    images,
-    id: newId(),
-    type,
-    title: "",
-    elementId: "",
-    before: "",
-    after: "",
-    explanation: "",
-    classification: type === "fix" ? "fix" : type === "general" ? "new" : "adjustment",
-  };
-}
 const newSection = (): PatchSection => ({ id: newId(), title: "New section", changes: [] });
 function newPatch(articleType:ArticleType="patch"): ManagedPatch {
   return {
-    format: 1,
+    format: 2,
+    summaryRich: [],
     articleType,
     version: "",
     title: "",
@@ -66,7 +47,6 @@ export function AdminPatchEditor({
   const [patch, setPatch] = useState<ManagedPatch | null>(null);
   const [selected, setSelected] = useState("");
   const [view, setView] = useState<"edit" | "preview">("edit");
-  const [outlineOpen, setOutlineOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -74,8 +54,14 @@ export function AdminPatchEditor({
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
   useEffect(() => onState?.({ dirty, busy }), [onState, dirty, busy]);
-  const [search, setSearch] = useState("");
-  const [elementPicker, setElementPicker] = useState<string | false>(false);
+  const [sectionQuery,setSectionQuery]=useState("");
+  const [organizer,setOrganizer]=useState(false);
+  const [sectionSelection,setSectionSelection]=useState<string[]>([]);
+  const [actions,setActions]=useState(false);
+  const [settings,setSettings]=useState(false);
+  const [historyOpen,setHistoryOpen]=useState(false);
+  const [dragSection,setDragSection]=useState<string|null>(null);
+  const [dragBlock,setDragBlock]=useState<string|null>(null);
   const edits = useRef(0);
   const saveLock = useRef(false);
   const initialOpened = useRef(false);
@@ -102,7 +88,7 @@ export function AdminPatchEditor({
     initialOpened.current = true;
     const item =
       initialVersion === "new" ? newPatch() : listing.patches.find((p) => articleKey(p) === initialVersion);
-    if (item) setPatch(structuredClone(item));
+    if (item) setPatch(upgradeArticle(structuredClone(item)));
   }, [loading, initialVersion, listing.patches]);
   useEffect(() => {
     if (!dirty) return;
@@ -152,14 +138,14 @@ export function AdminPatchEditor({
       }))
     )
       return;
-    const copy = structuredClone(p);
+    const copy = upgradeArticle(structuredClone(p));
     setPatch(copy);
     setSelected("");
     setDirty(false);
     setError("");
     setMessage("");
     setView("edit");
-    setOutlineOpen(false);
+    setSectionQuery("");setActions(false);setSettings(false);setHistoryOpen(false);
   };
   const save = async (mode: "draft" | "published" | "archived", source = patch) => {
     const patch = source;
@@ -173,9 +159,7 @@ export function AdminPatchEditor({
       return;
     }
     if (
-      !patch.revision &&
-      patch.status === "draft" &&
-      listing.patches.some((p) => articleKey(p) === articleKey(patch))
+      listing.patches.some((p) => articleKey(p) !== patch.articleId && articleVersionKey(p) === articleVersionKey(patch))
     ) {
       setError("An article of this type already exists for that version. Open it instead.");
       return;
@@ -214,13 +198,14 @@ export function AdminPatchEditor({
       const result = (await response.json()) as { patch: ManagedPatch; error?: string };
       if (!response.ok) throw new Error(result.error || "Unable to save patch.");
       if (generation === edits.current) {
-        setPatch(result.patch);
+        setPatch(upgradeArticle(result.patch));
         setDirty(false);
       } else
         setPatch((current) =>
           current
             ? {
                 ...current,
+                articleId: result.patch.articleId,
                 revision: result.patch.revision,
                 status: result.patch.status,
                 hasLive: result.patch.hasLive,
@@ -264,30 +249,26 @@ export function AdminPatchEditor({
     }catch(error){setError(error instanceof Error?error.message:"Unable to delete article.");}
     finally{saveLock.current=false;setBusy(false);}
   };
-  async function upload(file: File, sid: string, id: string, index: number) {
-    if (saveLock.current) return;
-    setError("");
-    setMessage("");
-    saveLock.current = true;
-    setBusy(true);
-    try {
-      if (file.size > 5 * 1024 * 1024) throw Error("Choose an image up to 5 MB.");
-      const bitmap = await createImageBitmap(file);
-      bitmap.close();
-      const res = await fetch("/api/admin/patch-media", { method: "POST", body: file });
-      const result = (await res.json()) as { src: string; error?: string };
-      if (!res.ok) throw Error(result.error || "Upload failed.");
-      if(sid==="cover")update(p=>({...p,cover:{alt:p.cover?.alt??"",caption:p.cover?.caption??"",src:result.src}}));
-      else editChange(sid, id, (c) => ({
-        ...c,
-        images: c.images?.map((img, i) => (i === index ? { ...img, src: result.src } : img)),
-      }));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed.");
-    } finally {
-      saveLock.current = false;
-      setBusy(false);
-    }
+  async function upload(files: File[], sid: string, id: string, index: number, comparison?:number) {
+    if(saveLock.current||!files.length)return;
+    setError("");setMessage("");saveLock.current=true;setBusy(true);
+    try{
+      for(const [offset,file] of files.entries()){
+        if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>5*1024*1024)throw Error("Choose PNG, JPEG or WebP images up to 5 MB.");
+        const bitmap=await createImageBitmap(file);bitmap.close();
+        const res=await fetch("/api/admin/patch-media",{method:"POST",body:file});
+        const result=await res.json() as {src:string;error?:string};
+        if(!res.ok)throw Error(result.error||"Upload failed.");
+        if(sid==="cover")update(p=>({...p,cover:{alt:p.cover?.alt??"",caption:p.cover?.caption??"",src:result.src}}));
+        else editChange(sid,id,c=>{
+          const at=index+offset;
+          if(comparison!==undefined)return {...c,comparisons:c.comparisons?.map((v,i)=>i===comparison?{...v,images:[0,1].map(j=>j===at?{...(v.images?.[j]??emptyImage()),src:result.src}:v.images?.[j]??emptyImage())}:v)};
+          const images=[...(c.images??[])];if(at>=images.length)images.push({...emptyImage(),src:result.src});else images[at]={...images[at],src:result.src};
+          return {...c,images};
+        });
+      }
+    }catch(e){setError(e instanceof Error?e.message:"Upload failed.");}
+    finally{saveLock.current=false;setBusy(false);}
   }
   const autosave = useEffectEvent(() => save("draft"));
   // Saved drafts autosave after the administrator stops typing. Published
@@ -300,7 +281,7 @@ export function AdminPatchEditor({
       !dirty ||
       busy ||
       error ||
-      !validVersion(patch.version) ||
+      !validVersion(patch.version,patch.articleType) ||
       !patch.title.trim()
     )
       return;
@@ -310,6 +291,7 @@ export function AdminPatchEditor({
     return () => window.clearTimeout(timer);
   }, [patch, dirty, busy, error]);
 
+  useEffect(()=>{if(selected)document.getElementById("patch-outline-"+selected)?.scrollIntoView({block:"nearest"});},[selected]);
   const active = patch?.sections.find((s) => s.id === selected) ?? patch?.sections[0];
   const filtered = useMemo(
     () =>
@@ -318,18 +300,13 @@ export function AdminPatchEditor({
       ),
     [listing.patches, query],
   );
-  const pickerType = patch?.sections.flatMap((s) => s.changes).find((c) => c.id === elementPicker)?.type;
-  const catalog = useMemo(
-    () =>
-      listing.elements
-        .filter(
-          (e) =>
-            (!pickerType || e.kind === pickerType) &&
-            `${e.name} ${e.id}`.toLowerCase().includes(search.toLowerCase()),
-        )
-        .slice(0, 35),
-    [listing.elements, search, pickerType],
-  );
+  const selectSection=(id:string)=>{setView("edit");setSelected(id);};
+  const addSection=()=>{const s=newSection();update(p=>({...p,sections:[...p.sections,s]}));selectSection(s.id);};
+  const sectionMove=(from:string,to:string)=>update(p=>{const sections=[...p.sections],i=sections.findIndex(s=>s.id===from),j=sections.findIndex(s=>s.id===to);if(i<0||j<0||i===j)return p;sections.splice(j,0,...sections.splice(i,1));return {...p,sections};});
+  const removeSection=async(id:string)=>{if(await confirmAction({title:"Remove section",consequence:"Remove this section and all its content?",confirmLabel:"Remove section"})){update(p=>({...p,sections:p.sections.filter(s=>s.id!==id)}));if(selected===id)setSelected("");}};
+  const cloneSection=(id:string)=>{const s=patch?.sections.find(s=>s.id===id);if(!s)return;const copy={...structuredClone(s),id:newId(),title:s.title+" (copy)",changes:s.changes.map(c=>({...structuredClone(c),id:newId()}))};update(p=>{const sections=[...p.sections];sections.splice(sections.findIndex(s=>s.id===id)+1,0,copy);return {...p,sections};});selectSection(copy.id);};
+  const insertBlock=(sid:string,index:number,type:PatchChange["type"])=>editSection(sid,s=>{const changes=[...s.changes];changes.splice(index,0,makeArticleBlock(type));return {...s,changes};});
+  const addMenu=(sid:string,index:number,disabled:boolean)=><select className={styles.addBlock} aria-label="Insert block" disabled={disabled||busy} value="" onChange={e=>{if(e.target.value)insertBlock(sid,index,e.target.value as PatchChange["type"]);}}><option value="">+ Add block</option>{modernBlocks.map(b=><option key={b.value} value={b.value}>{b.label}</option>)}</select>;
   const duplicate = (s: PatchSection, c: PatchChange) =>
     editSection(s.id, (x) => ({
       ...x,
@@ -429,9 +406,8 @@ export function AdminPatchEditor({
               </div>
             </div>
             <div className={styles.toolbarActions}>
-              <button onClick={() => setOutlineOpen((v) => !v)} className={styles.outlineToggle}>
-                Outline
-              </button>
+              <button type="button" onClick={()=>setActions(v=>!v)} aria-expanded={actions} title="Article actions"><LucideIcon name="ellipsis" size={18}/></button>
+              {actions&&<div className={styles.articleActions}><button onClick={()=>{setActions(false);setSettings(true);}}>Article settings</button>{patch.revision>0&&<button onClick={()=>{setActions(false);setHistoryOpen(true);}}>Revision history</button>}{patch.status!=="archived"&&(patch.revision>0||patch.status==="published")&&<button onClick={()=>{setActions(false);void save("archived");}}>Archive article</button>}{patch.revision>0&&!patch.hasLive&&patch.status!=="published"&&<button onClick={()=>{setActions(false);void removeArticle();}}>Delete article</button>}</div>}
               <button onClick={() => setView((v) => (v === "edit" ? "preview" : "edit"))}>
                 {view === "edit" ? "Preview" : "Edit"}
               </button>
@@ -443,85 +419,38 @@ export function AdminPatchEditor({
               </button>
             </div>
           </div>
+          <div className={styles.sectionNavigator}>
+            <button type="button" disabled={!selected} onClick={()=>{const i=patch.sections.findIndex(s=>s.id===selected);selectSection(patch.sections[i-1]?.id??"");}}>‹</button>
+            <select aria-label="Navigate to section" value={selected} onChange={e=>selectSection(e.target.value)}><option value="">Article overview</option>{patch.sections.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select>
+            <button type="button" disabled={selected===patch.sections.at(-1)?.id||!patch.sections.length} onClick={()=>{const i=patch.sections.findIndex(s=>s.id===selected);selectSection(patch.sections[i+1]?.id??"");}}>›</button>
+            <button type="button" onClick={()=>setOrganizer(true)}>Organize</button>
+          </div>
           <div className={styles.editorLayout} aria-busy={busy}>
-            <aside className={`${styles.outline} ${outlineOpen ? styles.outlineVisible : ""}`}>
-              <strong className={styles.eyebrow}>ARTICLE OUTLINE</strong>
-              <button
-                className={selected === "" ? styles.selected : ""}
-                onClick={() => {
-                  setView("edit");
-                  setSelected("");
-                  setOutlineOpen(false);
-                }}
-              >
-                Overview
-              </button>
-              {patch.sections.map((s, i) => (
-                <div className={styles.outlineEntry} key={s.id}>
-                  <button
-                    className={selected === s.id ? styles.selected : ""}
-                    onClick={() => {
-                      setView("edit");
-                      setSelected(s.id);
-                      setOutlineOpen(false);
-                    }}
-                  >
-                    {s.title} <small>{s.changes.length}</small>
-                  </button>
-                  <div className={styles.miniActions}>
-                    <button
-                      title="Move section up"
-                      aria-label={`Move ${s.title} up`}
-                      disabled={!i}
-                      onClick={() => update((p) => ({ ...p, sections: move(p.sections, i, -1) }))}
-                    >
-                      <LucideIcon name="arrow-up" size={16} />
-                    </button>
-                    <button
-                      title="Move section down"
-                      aria-label={`Move ${s.title} down`}
-                      disabled={i === patch.sections.length - 1}
-                      onClick={() => update((p) => ({ ...p, sections: move(p.sections, i, 1) }))}
-                    >
-                      <LucideIcon name="arrow-down" size={16} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-              <button
-                disabled={patch.sections.length >= 30}
-                className={styles.addLink}
-                onClick={() => {
-                  const s = newSection();
-                  update((p) => ({ ...p, sections: [...p.sections, s] }));
-                  setView("edit");
-                  setSelected(s.id);
-                  setOutlineOpen(false);
-                }}
-              >
-                + Add section · {patch.sections.length}/30
-              </button>
-              {patch.status !== "archived" && (patch.revision > 0 || patch.status === "published") ? (
-                <button className={styles.archive} disabled={busy} onClick={() => void save("archived")}>
-                  Archive article
-                </button>
-              ) : null}
+            <aside className={styles.outline}>
+              <div className={styles.outlineTop}><strong>Sections</strong><button type="button" onClick={()=>setOrganizer(true)} title="Organize sections">Organize</button></div>
+              <input aria-label="Find section" placeholder="Find section…" value={sectionQuery} onChange={e=>setSectionQuery(e.target.value)}/>
+              <button className={!selected?styles.selected:""} onClick={()=>selectSection("")}>Article overview</button>
+              <div className={styles.outlineList}>
+                {patch.sections.filter(s=>s.title.toLowerCase().includes(sectionQuery.toLowerCase())).map(s=><div key={s.id} id={"patch-outline-"+s.id} className={styles.outlineEntry} draggable={!busy} onDragStart={e=>{setDragSection(s.id);e.dataTransfer.setData("text/plain",s.id);}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(dragSection)sectionMove(dragSection,s.id);setDragSection(null);}} onDragEnd={()=>setDragSection(null)}><span aria-hidden="true">⋮⋮</span><button title={s.title} className={selected===s.id?styles.selected:""} onClick={()=>selectSection(s.id)}>{s.title}</button></div>)}
+              </div>
+              <button className={styles.addLink} disabled={patch.sections.length>=30||busy} onClick={addSection}>+ Add section</button>
             </aside>
             <div className={styles.canvas}>
               {view === "preview" ? (
                 <ArticlePreview patch={patch} />
               ) : selected === "" ? (
-                <div className={styles.form}>
-                  <h2>Article Details</h2>
-                  <label>Article type<select value={patch.articleType??"patch"} disabled={busy||patch.revision>0||patch.status==="published"} onChange={event=>update(p=>{const articleType=event.target.value as ArticleType;return {...p,articleType,version:"",parentVersion:undefined,sections:articleType==="hotfix"?[{...newSection(),title:"Bug Fixes"}]:p.sections};})}><option value="patch">Patch Notes</option><option value="release">Release Notes</option><option value="hotfix">Hotfix</option></select></label>
-                  {patch.articleType==="hotfix"&&<label>Parent Patch *<select value={patch.parentVersion??""} disabled={busy||patch.revision>0} onChange={event=>update(p=>({...p,parentVersion:event.target.value,version:event.target.value?nextHotfixVersion(event.target.value,listing.patches):""}))}><option value="">Select parent Patch…</option>{listing.patches.filter(item=>(item.articleType??"patch")==="patch").map(item=><option key={item.version} value={item.version}>v{item.version} — {item.title}{item.status==="published"?"":" (not published)"}</option>)}</select><small>The next available number is suggested. The parent must be published before its Hotfix.</small></label>}
+                <div className={styles.overviewForm}>
+                  <div className={styles.detailsFields}>
+                  <h2>Article details</h2>
+                  <label>Article type<select value={patch.articleType??"patch"} disabled={busy} onChange={event=>update(p=>{const articleType=event.target.value as ArticleType;return {...p,articleType,version:articleType==="hotfix"?"":p.articleType==="hotfix"?p.parentVersion??"":p.version,parentVersion:undefined,sections:articleType==="hotfix"&&p.sections.length===1&&!p.sections[0].changes.length?[{...p.sections[0],title:"Bug Fixes"}]:p.sections};})}><option value="patch">Patch Notes</option><option value="release">Release Notes</option><option value="hotfix">Hotfix</option></select></label>
+                  {patch.articleType==="hotfix"&&<label>Parent Patch *<select value={patch.parentVersion??""} disabled={busy} onChange={event=>update(p=>({...p,parentVersion:event.target.value,version:event.target.value?(p.parentVersion===event.target.value?p.version:nextHotfixVersion(event.target.value,listing.patches.filter(item=>articleKey(item)!==p.articleId))):""}))}><option value="">Select parent Patch…</option>{listing.patches.filter(item=>(item.articleType??"patch")==="patch"&&articleKey(item)!==patch.articleId).map(item=><option key={item.version} value={item.version}>v{item.version} — {item.title}{item.status==="published"?"":" (not published)"}</option>)}</select><small>The next available number is suggested. The parent must be published before its Hotfix.</small></label>}
                   <label>
                     Version{" "}
                     <input
                       placeholder={patch.articleType==="hotfix"?"1.2.0.1":"0.4.1"}
                       value={patch.version}
                       maxLength={40}
-                      disabled={busy || patch.revision > 0 || patch.status === "published"}
+                      disabled={busy}
                       onChange={(e) => update((p) => ({ ...p, version: e.target.value }))}
                     />
                   </label>
@@ -543,34 +472,58 @@ export function AdminPatchEditor({
                       placeholder="Article title"
                     />
                   </label>
-                  <label>
-                    Summary{" "}
-                    <textarea
-                      maxLength={1000}
-                      value={patch.summary}
-                      rows={3}
-                      onChange={(e) => update((p) => ({ ...p, summary: e.target.value }))}
-                      placeholder="What should players know about this update?"
-                    />
-                  </label>
+                  </div>
                   <div className={styles.media}>
+                    <strong>Cover artwork (optional)</strong>{patch.cover?.src&&<><label>Banner presentation<select value={patch.bannerMode??"separate"} onChange={e=>update(p=>({...p,bannerMode:e.target.value as ManagedPatch["bannerMode"]}))}><option value="overlay">Title over banner</option><option value="separate">Title below banner</option><option value="cover">Cover only (article cards)</option></select></label><label>Vertical crop position<input type="range" min={0} max={100} value={patch.bannerPosition??50} onChange={e=>update(p=>({...p,bannerPosition:Number(e.target.value)}))}/></label></>}
+                    {patch.cover?.src&&<><OriginalImage src={patch.cover.src} alt={patch.cover.alt}/><button type="button" disabled={busy} onClick={()=>update(p=>({...p,cover:undefined}))}>Remove cover</button>
+                    <label>Alternative text (required)<input maxLength={250} value={patch.cover.alt} onChange={event=>update(p=>({...p,cover:{...p.cover!,alt:event.target.value}}))}/></label>
+                    <label>Caption<input maxLength={250} value={patch.cover.caption} onChange={event=>update(p=>({...p,cover:{...p.cover!,caption:event.target.value}}))}/></label></>}
+                    <label>{patch.cover?.src?"Replace":"Upload"} cover · PNG, JPEG or WebP up to 5 MB<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void upload([file],"cover","",0);}}/></label>
+                  </div>
+                  <div className={styles.overviewSummary}><h3>Summary</h3><PatchRichEditor compact label="Article summary" value={patch.summaryRich??[]} onChange={summaryRich=>update(p=>({...p,summaryRich,summary:richPlainText(summaryRich).trim()}))} disabled={busy}/></div>
+                  <p className={styles.hint}>
+                    The article's link and revision history stay the same when its type or version changes.
+                    Publishing does not change the deployed software version.
+                  </p>
+                  <button
+                    onClick={() => setSelected(patch.sections[0]?.id || "")}
+                    disabled={!patch.sections.length}
+                  >
+                    Edit sections <LucideIcon name="arrow-right" size={16} />
+                  </button>
+                </div>
+              ) : active ? (
+                <div className={styles.form}>
+                  <div className={styles.sectionHead}><label>Section title<input maxLength={120} value={active.title} onChange={e=>editSection(active.id,s=>({...s,title:e.target.value}))}/></label><button type="button" onClick={()=>setOrganizer(true)}>Organize</button></div>
+                  {active.changes.map((c,i)=><div key={c.id} className={styles.blockSlot}>
+                    {addMenu(active.id,i,active.changes.length>=100)}
+                    <article className={styles.changeEditor} onDragOver={e=>e.preventDefault()} onDrop={e=>{if(!dragBlock)return;e.preventDefault();editSection(active.id,s=>{const changes=[...s.changes],from=changes.findIndex(x=>x.id===dragBlock);if(from>=0&&from!==i)changes.splice(i,0,...changes.splice(from,1));return {...s,changes};});setDragBlock(null);}}>
+                      <div className={styles.changeHeader}><span draggable={!busy} onDragStart={e=>{setDragBlock(c.id);e.dataTransfer.setData("text/plain",c.id);}} onDragEnd={()=>setDragBlock(null)} className={styles.dragHandle}><span aria-hidden="true">⋮⋮</span>{modernBlocks.find(b=>b.value===c.type)?.label??c.type}</span><details className={styles.blockActions}><summary aria-label="Block actions"><LucideIcon name="ellipsis" size={18}/></summary><div><button disabled={!i||busy} onClick={()=>editSection(active.id,s=>({...s,changes:move(s.changes,i,-1)}))}>Move up</button><button disabled={i===active.changes.length-1||busy} onClick={()=>editSection(active.id,s=>({...s,changes:move(s.changes,i,1)}))}>Move down</button><button disabled={active.changes.length>=100||busy} onClick={()=>duplicate(active,c)}>Duplicate</button><button disabled={busy} onClick={async()=>{if(await confirmAction({title:"Delete block",consequence:"Remove this content block?",confirmLabel:"Delete"}))editSection(active.id,s=>({...s,changes:s.changes.filter(x=>x.id!==c.id)}));}}>Delete</button></div></details></div>
+                      <fieldset disabled={busy} className={styles.blockFields}><PatchModernBlock block={c} edit={fields=>editChange(active.id,c.id,v=>({...v,...fields}))} elements={listing.elements} busy={busy} upload={(files,index,comparison)=>upload(files,active.id,c.id,index,comparison)}/></fieldset>
+                    </article>
+                  </div>)}
+                  {addMenu(active.id,active.changes.length,active.changes.length>=100)}
+                </div>
+              ) : (
+                <p>Select a section from the outline.</p>
+              )}
+            </div>
+          </div>
+          <div className={styles.mobileActions}>
+            <button onClick={() => void save("draft")} disabled={busy || (!dirty && patch.revision > 0)}>
+              Save Draft
+            </button>
+            <button className={styles.primary} onClick={() => void save("published")} disabled={busy}>
+              Publish
+            </button>
+          </div>
+          {settings&&<AdminModal title="Article settings" onClose={()=>setSettings(false)}>{<div className={styles.media}>
                     <strong>More articles carousel</strong>
                     <label>Selection mode<select disabled={busy} value={patch.relatedArticles ? "manual" : "latest"} onChange={event=>update(p=>({...p,relatedArticles:event.target.value==="manual"?[]:undefined}))}><option value="latest">Latest five articles</option><option value="manual">Hand-picked articles</option></select></label>
                     {patch.relatedArticles && Array.from({length:5},(_,index)=><label key={index}>Article {index+1}<select disabled={busy} value={patch.relatedArticles?.[index]??""} onChange={event=>{const key=event.target.value;update(p=>{const keys=[...(p.relatedArticles??[])];if(key)keys[index]=key;else keys.splice(index,1);return {...p,relatedArticles:keys.filter(Boolean)};});}}><option value="">Automatic selection</option>{listing.patches.filter(item=>(item.status==="published"||item.hasLive)&&articleKey(item)!==articleKey(patch)&&(!patch.relatedArticles?.includes(articleKey(item))||patch.relatedArticles[index]===articleKey(item))).map(item=><option key={articleKey(item)} value={articleKey(item)}>{articleTypeLabel(item.articleType)} · v{item.version} — {item.title}</option>)}</select></label>)}
                     <small>Only published articles appear publicly. Empty or unavailable selections are filled with the latest articles.</small>
-                  </div>
-                  <div className={styles.media}>
-                    <strong>Cover artwork (optional)</strong>
-                    {patch.cover?.src&&<><OriginalImage src={patch.cover.src} alt={patch.cover.alt}/><button type="button" disabled={busy} onClick={()=>update(p=>({...p,cover:undefined}))}>Remove cover</button>
-                    <label>Alternative text (required)<input maxLength={250} value={patch.cover.alt} onChange={event=>update(p=>({...p,cover:{...p.cover!,alt:event.target.value}}))}/></label>
-                    <label>Caption<input maxLength={250} value={patch.cover.caption} onChange={event=>update(p=>({...p,cover:{...p.cover!,caption:event.target.value}}))}/></label></>}
-                    <label>{patch.cover?.src?"Replace":"Upload"} cover · PNG, JPEG or WebP up to 5 MB<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void upload(file,"cover","",0);}}/></label>
-                  </div>
-                  <p className={styles.hint}>
-                    Article type and version cannot be changed after the first save, so existing links remain stable.
-                    Publishing does not change the deployed software version.
-                  </p>
-                  {patch.revision > 0 && (
+                  </div>}</AdminModal>}
+          {historyOpen&&<AdminModal title="Revision history" wide onClose={()=>setHistoryOpen(false)}>                  {patch.revision > 0 && (
                     <History
                       key={patch.revision}
                       patch={patch}
@@ -588,9 +541,13 @@ export function AdminPatchEditor({
                           return;
                         await save("draft", {
                           ...patch,
+                          version: old.version,
+                          articleType: old.articleType,
+                          parentVersion: old.parentVersion,
                           title: old.title,
                           summary: old.summary,
-                          sections: old.sections,
+                          sections: upgradeArticle(old).sections,
+                          format:2, summaryRich:upgradeArticle(old).summaryRich, bannerMode:old.bannerMode, bannerPosition:old.bannerPosition,
                           cover: old.cover,
                           relatedArticles: old.relatedArticles,
                           publishedAt: old.publishedAt,
@@ -599,307 +556,15 @@ export function AdminPatchEditor({
                       }}
                     />
                   )}
-                  {patch.revision>0&&!patch.hasLive&&patch.status!=="published"&&<button type="button" className={styles.danger} disabled={busy} onClick={()=>void removeArticle()}>Delete article permanently</button>}
-                  <button
-                    onClick={() => setSelected(patch.sections[0]?.id || "")}
-                    disabled={!patch.sections.length}
-                  >
-                    Edit sections <LucideIcon name="arrow-right" size={16} />
-                  </button>
-                </div>
-              ) : active ? (
-                <div className={styles.form}>
-                  <div className={styles.sectionHead}>
-                    <label>
-                      Section title{" "}
-                      <input
-                        maxLength={120}
-                        value={active.title}
-                        onChange={(e) => editSection(active.id, (s) => ({ ...s, title: e.target.value }))}
-                      />
-                    </label>
-                    <button
-                      className={styles.danger}
-                      onClick={async () => {
-                        if (
-                          !(await confirmAction({
-                            title: "Remove section",
-                            consequence: "Remove this section and all its entries?",
-                            confirmLabel: "Remove Section",
-                          }))
-                        )
-                          return;
-                        update((p) => ({ ...p, sections: p.sections.filter((s) => s.id !== active.id) }));
-                        setSelected("");
-                      }}
-                    >
-                      Remove section
-                    </button>
-                  </div>
-                  {active.changes.map((c, i) => (
-                    <article className={styles.changeEditor} key={c.id}>
-                      <div className={styles.changeHeader}>
-                        <strong>
-                          {i + 1} · {[...blocks, ...TYPES].find((t) => t.value === c.type)?.label}
-                        </strong>
-                        <div className={styles.miniActions}>
-                          <button
-                            title="Move up"
-                            disabled={!i}
-                            onClick={() =>
-                              editSection(active.id, (s) => ({ ...s, changes: move(s.changes, i, -1) }))
-                            }
-                          >
-                            <LucideIcon name="arrow-up" size={16} />
-                          </button>
-                          <button
-                            title="Move down"
-                            disabled={i === active.changes.length - 1}
-                            onClick={() =>
-                              editSection(active.id, (s) => ({ ...s, changes: move(s.changes, i, 1) }))
-                            }
-                          >
-                            <LucideIcon name="arrow-down" size={16} />
-                          </button>
-                          <button
-                            title="Duplicate"
-                            disabled={active.changes.length >= 100}
-                            onClick={() => duplicate(active, c)}
-                          >
-                            Duplicate
-                          </button>
-                          <button
-                            title="Delete"
-                            onClick={async () => {
-                              if (
-                                await confirmAction({
-                                  title: "Delete change",
-                                  consequence: "Delete this change?",
-                                  confirmLabel: "Delete",
-                                })
-                              )
-                                editSection(active.id, (s) => ({
-                                  ...s,
-                                  changes: s.changes.filter((x) => x.id !== c.id),
-                                }));
-                            }}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </div>
-                      {blocks.some((b) => b.value === c.type) ? (
-                        <PatchBlockEditor
-                          block={c}
-                          edit={(fields) => editChange(active.id, c.id, (v) => ({ ...v, ...fields }))}
-                          upload={(file, index) => void upload(file, active.id, c.id, index)}
-                        />
-                      ) : (
-                        <>
-                          <div className={styles.two}>
-                            <label>
-                              Type{" "}
-                              <select
-                                value={c.type}
-                                onChange={(e) =>
-                                  editChange(active.id, c.id, (v) => ({
-                                    ...v,
-                                    elementId: "",
-                                    type: e.target.value as PatchChange["type"],
-                                  }))
-                                }
-                              >
-                                {TYPES.map((t) => (
-                                  <option value={t.value} key={t.value}>
-                                    {t.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <label>
-                              Classification{" "}
-                              <select
-                                value={c.classification}
-                                onChange={(e) =>
-                                  editChange(active.id, c.id, (v) => ({
-                                    ...v,
-                                    classification: e.target.value as PatchChange["classification"],
-                                  }))
-                                }
-                              >
-                                {["adjustment", "buff", "nerf", "fix", "new"].map((v) => (
-                                  <option key={v}>{v}</option>
-                                ))}
-                              </select>
-                            </label>
-                          </div>
-                          <label>
-                            Change title{" "}
-                            <input
-                              maxLength={160}
-                              value={c.title}
-                              onChange={(e) =>
-                                editChange(active.id, c.id, (v) => ({ ...v, title: e.target.value }))
-                              }
-                              placeholder="Describe the change briefly"
-                            />
-                          </label>
-                          {["card", "bakugan", "core"].includes(c.type) ? (
-                            <div className={styles.elementSelect}>
-                              <label>
-                                Catalogue element{" "}
-                                <input
-                                  readOnly
-                                  value={
-                                    listing.elements.find((e) => e.id === c.elementId)?.name || c.elementId
-                                  }
-                                  placeholder="Select an element…"
-                                  onClick={() => {
-                                    setElementPicker(c.id);
-                                    setSearch("");
-                                  }}
-                                />
-                              </label>
-                              <button
-                                onClick={() => {
-                                  setElementPicker(c.id);
-                                  setSearch("");
-                                }}
-                              >
-                                Find
-                              </button>
-                              {c.elementId ? (
-                                <button
-                                  onClick={() =>
-                                    editChange(active.id, c.id, (v) => ({ ...v, elementId: "" }))
-                                  }
-                                >
-                                  Clear
-                                </button>
-                              ) : null}
-                            </div>
-                          ) : null}
-                          <div className={styles.two}>
-                            <label>
-                              Before{" "}
-                              <textarea
-                                maxLength={4000}
-                                rows={3}
-                                value={c.before}
-                                onChange={(e) =>
-                                  editChange(active.id, c.id, (v) => ({ ...v, before: e.target.value }))
-                                }
-                                placeholder="Previous stat, effect or behaviour"
-                              />
-                            </label>
-                            <label>
-                              After{" "}
-                              <textarea
-                                maxLength={4000}
-                                rows={3}
-                                value={c.after}
-                                onChange={(e) =>
-                                  editChange(active.id, c.id, (v) => ({ ...v, after: e.target.value }))
-                                }
-                                placeholder="New stat, effect or behaviour"
-                              />
-                            </label>
-                          </div>
-                          <label>
-                            Explanation{" "}
-                            <textarea
-                              maxLength={8000}
-                              rows={4}
-                              value={c.explanation}
-                              onChange={(e) =>
-                                editChange(active.id, c.id, (v) => ({ ...v, explanation: e.target.value }))
-                              }
-                              placeholder="Impact, reasoning, edge cases or examples…"
-                            />
-                          </label>
-                        </>
-                      )}
-                    </article>
-                  ))}
-                  <div className={styles.quickAdd}>
-                    <span>Add block · {active.changes.length}/100</span>
-                    {[...blocks, ...TYPES].map((t) => (
-                      <button
-                        disabled={active.changes.length >= 100}
-                        key={t.value}
-                        onClick={() =>
-                          editSection(active.id, (s) => ({
-                            ...s,
-                            changes: [...s.changes, newChange(t.value)],
-                          }))
-                        }
-                      >
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <p>Select a section from the outline.</p>
-              )}
+</AdminModal>}
+          {organizer&&<AdminModal title="Organize sections" wide onClose={()=>{setOrganizer(false);setSectionSelection([]);}}>
+            <div className={styles.organizer}><input aria-label="Find sections" placeholder="Find section…" value={sectionQuery} onChange={e=>setSectionQuery(e.target.value)}/>
+              <div className={styles.inlineTools}><button type="button" onClick={()=>setSectionSelection(patch.sections.map(s=>s.id))}>Select all</button><button type="button" disabled={!sectionSelection.length} onClick={()=>setSectionSelection([])}>Clear selection</button><button type="button" disabled={!sectionSelection.length} onClick={()=>{update(p=>({...p,sections:[...p.sections.filter(s=>sectionSelection.includes(s.id)),...p.sections.filter(s=>!sectionSelection.includes(s.id))]}));setSectionSelection([]);}}>Move to top</button><button type="button" disabled={!sectionSelection.length} onClick={()=>{update(p=>({...p,sections:[...p.sections.filter(s=>!sectionSelection.includes(s.id)),...p.sections.filter(s=>sectionSelection.includes(s.id))]}));setSectionSelection([]);}}>Move to bottom</button><button type="button" disabled={!sectionSelection.length} onClick={async()=>{if(await confirmAction({title:"Delete selected sections",consequence:"Remove the selected sections and their content?",confirmLabel:"Delete sections"})){update(p=>({...p,sections:p.sections.filter(s=>!sectionSelection.includes(s.id))}));if(sectionSelection.includes(selected))setSelected("");setSectionSelection([]);}}}>Delete selected ({sectionSelection.length})</button></div>
+              <div className={styles.organizerGrid}>{patch.sections.filter(s=>s.title.toLowerCase().includes(sectionQuery.toLowerCase())).map(s=>{const i=patch.sections.findIndex(x=>x.id===s.id);return <div key={s.id} className={styles.organizerTile} draggable={!busy} onDragStart={e=>{setDragSection(s.id);e.dataTransfer.setData("text/plain",s.id);}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(dragSection)sectionMove(dragSection,s.id);setDragSection(null);}} onDragEnd={()=>setDragSection(null)}>
+                <div className={styles.organizerName}><input type="checkbox" aria-label={"Select "+s.title} checked={sectionSelection.includes(s.id)} onChange={e=>setSectionSelection(old=>e.target.checked?[...old,s.id]:old.filter(id=>id!==s.id))}/><input aria-label="Section title" maxLength={120} value={s.title} onChange={e=>editSection(s.id,x=>({...x,title:e.target.value}))}/></div><div className={styles.inlineTools}><button type="button" onClick={()=>{selectSection(s.id);setOrganizer(false);}}>Edit</button><select aria-label="Move to position" value={i} onChange={e=>sectionMove(s.id,patch.sections[Number(e.target.value)].id)}>{patch.sections.map((x,j)=><option key={x.id} value={j}>{j+1}</option>)}</select><button disabled={patch.sections.length>=30} onClick={()=>cloneSection(s.id)}>Duplicate</button><button onClick={()=>void removeSection(s.id)}>Delete</button></div>
+              </div>;})}</div><button disabled={patch.sections.length>=30} onClick={addSection}>+ Add section</button>
             </div>
-          </div>
-          <div className={styles.mobileActions}>
-            <button onClick={() => void save("draft")} disabled={busy || (!dirty && patch.revision > 0)}>
-              Save Draft
-            </button>
-            <button className={styles.primary} onClick={() => void save("published")} disabled={busy}>
-              Publish
-            </button>
-          </div>
-          {elementPicker ? (
-            <div
-              className={styles.modalBackdrop}
-              role="presentation"
-              onMouseDown={(e) => {
-                if (e.target === e.currentTarget) setElementPicker(false);
-              }}
-            >
-              <div
-                className={styles.modal}
-                role="dialog"
-                aria-modal="true"
-                aria-label="Select a catalogue element"
-              >
-                <div className={styles.modalHeader}>
-                  <strong>Select game element</strong>
-                  <button onClick={() => setElementPicker(false)}>Close</button>
-                </div>
-                <input
-                  autoFocus
-                  placeholder="Search by name or catalogue ID…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <div className={styles.catalogResults}>
-                  {catalog.map((e) => (
-                    <button
-                      key={e.id}
-                      onClick={() => {
-                        editChange(active!.id, elementPicker, (v) => ({
-                          ...v,
-                          elementId: e.id,
-                          title: v.title || e.name,
-                        }));
-                        setElementPicker(false);
-                      }}
-                    >
-                      {e.art ? <OriginalImage src={e.art} alt="" loading="lazy" /> : null}
-                      <span>
-                        <strong>{e.name}</strong>
-                        <small>{e.id}</small>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ) : null}
+          </AdminModal>}
         </>
       )}
     </section>

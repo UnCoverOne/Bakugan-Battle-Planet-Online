@@ -73,7 +73,7 @@ test("public deck details expose creator identity through the established Brawle
 
 test("all legality boundaries delegate to the centralized engine", async () => {
   const [data, play, server, decks] = await Promise.all([
-    read("lib/data.ts"),
+    read("lib/data-runtime.ts"),
     read("lib/lobby-preparation.ts"),
     read("lib/user-data-server.ts"),
     deckRouteSource(),
@@ -151,7 +151,7 @@ test("Builder uses the same Main Deck card grid in Browse and Deck", async () =>
 test("Save preserves preferred artwork without reinstating a preselected play deck", async () => {
   const [builder, deck, transfer, session, page] = await Promise.all([
     read("components/routes/DeckBuilderScreen.tsx"),
-    read("lib/data.ts"),
+    read("lib/data-runtime.ts"),
     read("lib/deck-code-v2.ts"),
     read("lib/builder-session.ts"),
     read("app/(workspace)/builder/[id]/page.tsx"),

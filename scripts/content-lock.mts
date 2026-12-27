@@ -31,5 +31,5 @@ const counts = Object.fromEntries(CARD_SET_CODES.map((set) => [
 ]));
 console.log(`Validated ${CONTROLLED_CATALOGUE.length} cards (${JSON.stringify(counts)}) and ${allRuleDefinitions().length} typed rule definitions.`);
 if (process.argv.includes("--write")) {
-  console.log("The Battle Brawlers legacy lock is preserved; BR/AA/EX definitions are generated from the checked set-row sources.");
+  console.log("The Battle Brawlers legacy lock is preserved; All sets use the unified, checked card sources.");
 }

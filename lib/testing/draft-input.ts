@@ -10,6 +10,8 @@ export { DRAFT_LIMIT, DRAFT_BYTES } from "./draft-limits";
 export type TestDraft = {
   card: CardDraft;
   baseCardId?: string;
+  /** Explicitly unresolved rules are executable only in the isolated test worker, where they fault. */
+  allowUnresolved?: true;
   authoredRules: AuthoredRules;
   rolling?: { accuracy: number; doubleCore: number };
 };
@@ -35,7 +37,8 @@ export function validateTestDrafts(value: unknown): TestDraft[] {
   return value.map(input => {
     if (!input || typeof input !== "object" || !input.card || !input.authoredRules) throw Error("Invalid test draft.");
     const baseCardId = typeof input.baseCardId === "string" ? input.baseCardId : undefined;
-    const review = validateCardDraft(input.card, { baseCardId, authoredRules: input.authoredRules });
+    const allowUnresolved=input.allowUnresolved===true;
+    const review = validateCardDraft(input.card, { baseCardId, authoredRules: input.authoredRules, testingUnresolved:allowUnresolved });
     if (!review.authoredDefinition || review.issues.some(issue => issue.severity === "error")) {
       throw Error("Invalid authored rules for " + review.draft.displayName + ".");
     }
@@ -46,7 +49,7 @@ export function validateTestDrafts(value: unknown): TestDraft[] {
     if (rolling !== undefined && (!rolling || card.type !== "Character" || ![rolling.accuracy, rolling.doubleCore].every(n => Number.isInteger(n) && n >= 0 && n <= 100))) {
       throw Error("Invalid draft rolling probabilities.");
     }
-    return { card, baseCardId, authoredRules: {
+    return { card, baseCardId, ...(allowUnresolved?{allowUnresolved:true as const}:{}), authoredRules: {
       play: review.authoredDefinition.play, abilities: review.authoredDefinition.abilities, provenance: review.authoredDefinition.provenance,
     }, ...(rolling ? { rolling: { accuracy: rolling.accuracy, doubleCore: rolling.doubleCore } } : {}) };
   });
@@ -56,7 +59,7 @@ export function testDraftRuntime(key: string, drafts: readonly TestDraft[] = [])
   const cards = new Map<string, GameCard>();
   const definitions = new Map<string, RuleDefinition>();
   for (const draft of drafts) {
-    const { draft: card, authoredDefinition } = validateCardDraft(draft.card, draft);
+    const { draft: card, authoredDefinition } = validateCardDraft(draft.card, {...draft,testingUnresolved:draft.allowUnresolved===true});
     if (!authoredDefinition) throw Error("Draft rules are unavailable for " + card.id + ".");
     cards.set(card.id, { ...card, id: card.id, catalogId: card.id, testingDraft: key });
     definitions.set(card.id, authoredDefinition);

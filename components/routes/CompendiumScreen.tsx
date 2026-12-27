@@ -26,6 +26,8 @@ import {
   type CoreCompendiumState,
   type CompendiumState,
 } from "../../lib/compendium";
+import { importedPreview, type ImportedCard, type CardPublicationStatus } from "../../lib/content/card-import";
+import { fetchCardImports,submitCardImports } from "../../lib/card-import-client";
 import { CARDS, CORE_COMPENDIUM } from "../../lib/data";
 import { updateCollection, type CollectionField } from "../../lib/collection";
 import { useAppFields } from "../application/AppProvider";
@@ -62,6 +64,33 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   const coreState = useMemo(() => parseCoreCompendiumState(searchParams.toString()), [searchParams]);
   const [searchQuery, setSearchQuery] = useState(state.q);
   const deferredSearchQuery = useDeferredValue(searchQuery);
+  const administrator=authUser?.roles?.includes("administrator")===true;
+  const [publicationFilter,setPublicationFilter]=useState<CardPublicationStatus|"all">("live");
+  const [imports,setImports]=useState<ImportedCard[]>([]);
+  const [importMessage,setImportMessage]=useState("");
+  const [importing,setImporting]=useState(false);
+  const importFile=useRef<HTMLInputElement>(null);
+  useEffect(()=>{
+    if(!administrator)return;
+    const controller=new AbortController();
+    const refresh=()=>void fetchCardImports(controller.signal).then(result=>{if(!controller.signal.aborted)setImports(result);}).catch(error=>{if(!controller.signal.aborted)setImportMessage(error.message);});
+    refresh();window.addEventListener("bbp-card-imports-updated",refresh);
+    return()=>{controller.abort();window.removeEventListener("bbp-card-imports-updated",refresh);};
+  },[administrator]);
+  const importCards=async(file:File)=>{
+    setImporting(true);setImportMessage("");
+    try{const parsed=JSON.parse(await file.text());const cards=Array.isArray(parsed)?parsed:parsed.cards;
+      if(!Array.isArray(cards))throw Error("Choose a unified card JSON file or import manifest.");
+      const result=await submitCardImports(cards,completed=>setImportMessage("Imported "+completed+" of "+cards.length));
+      setImportMessage(result.filter(item=>item.status==="pending-review").length+" pending review · "+result.filter(item=>item.status==="incomplete").length+" incomplete");
+      setPublicationFilter("all");
+    }catch(error){setImportMessage(error instanceof Error?error.message:"Import failed.");}
+    finally{setImporting(false);window.dispatchEvent(new Event("bbp-card-imports-updated"));if(importFile.current)importFile.current.value="";}
+  };
+  const scopedCards=useMemo(()=>{void catalogueRevision;if(!administrator||publicationFilter==="live")return [...CARDS];
+    const staged=imports.filter(entry=>entry.status!=="live"&&(publicationFilter==="all"||entry.status===publicationFilter)).map(importedPreview).filter(card=>!CARDS.some(live=>live.catalogId===card.catalogId));
+    return publicationFilter==="all"?[...CARDS,...staged]:staged;
+  },[administrator,publicationFilter,imports,catalogueRevision]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editingCard,setEditingCard]=useState<import("../../lib/game").GameCard|null>(null);
   const [desktopSidebarVisible, setDesktopSidebarVisible] = useState(true);
@@ -77,14 +106,14 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     setSearchQuery(value);
   }, []);
 
-  const filterOptions = useMemo(() => {void catalogueRevision;return createCardFilterOptionCatalogue(CARDS);}, [catalogueRevision]);
+  const filterOptions = useMemo(() => {void catalogueRevision;return createCardFilterOptionCatalogue(scopedCards);}, [catalogueRevision,scopedCards]);
   const searchState = useMemo(
     () => ({ ...state, q: deferredSearchQuery }),
     [deferredSearchQuery, state],
   );
   const cards = useMemo(
-    () => {void catalogueRevision;return section === "cards" ? filterAndSortCompendiumCards(CARDS, searchState) : [];} ,
-    [searchState, section, catalogueRevision],
+    () => {void catalogueRevision;return section === "cards" ? filterAndSortCompendiumCards(scopedCards, searchState) : [];} ,
+    [searchState, section, catalogueRevision,scopedCards],
   );
   const cores = useMemo(
     () => section === "cores" ? filterAndSortCompendiumCores(CORE_COMPENDIUM, { ...coreState, q: deferredSearchQuery }) : [],
@@ -97,7 +126,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   const corePage = Math.min(coreState.page, corePages);
   const visibleCores = cores.slice((corePage - 1) * CORE_COMPENDIUM_PAGE_SIZE, corePage * CORE_COMPENDIUM_PAGE_SIZE);
   const selected = section === "cards"
-    ? selectedCompendiumCard(CARDS, state.card, state.fusionOnly)
+    ? selectedCompendiumCard(scopedCards, state.card, state.fusionOnly)
     : null;
   const selectedCore = section === "cores" ? selectedCompendiumCore(CORE_COMPENDIUM, coreState.core) : null;
 
@@ -203,7 +232,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     return () => removeEventListener("keydown", closeOverlays);
   }, [closeInspector, sidebarOpen, navigateCore, selected, selectedCore]);
 
-  const activeFilterCount = activeCardFilterCount(state) + (state.fusionOnly ? 1 : 0);
+  const activeFilterCount = activeCardFilterCount(state) + (state.fusionOnly ? 1 : 0) + (administrator&&publicationFilter!=="live"?1:0);
   const activeCoreFilterCount = (["set", "type", "bonus", "damage", "effects", "faction"] as const)
     .reduce((total, key) => total + coreState[key].length, 0);
 
@@ -225,7 +254,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     };
     navigate(patch, { resetPage: true });
   };
-  const clearFilters = () => navigate({
+  const clearFilters = () => {setPublicationFilter("live");navigate({
     set: [],
     type: [],
     fusionOnly: false,
@@ -236,12 +265,13 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     cost: [],
     rarity: [],
     keyword: [],
-  }, { resetPage: true });
+  }, { resetPage: true });};
   const clearCoreFilters = () => navigateCore({
     set: [], type: [], bonus: [], damage: [], effects: [], faction: [],
   }, { resetPage: true });
   const selectCard = (card: typeof CARDS[number], trigger?: HTMLElement | null) => {
     inspectorTrigger.current = trigger ?? inspectorTrigger.current;
+    if(administrator&&imports.some(entry=>entry.card.id===card.catalogId&&entry.status!=="live")){setEditingCard(card);return;}
     navigate({ card: card.slug ?? card.catalogId, printing: "", tab: "overview" }, { push: true });
   };
   const selectCore = (core: typeof CORE_COMPENDIUM[number], trigger?: HTMLElement | null) => {
@@ -301,6 +331,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
         <>
           <div className={`${styles.workspace} ${desktopSidebarVisible ? "" : styles.withoutSidebar}`}>
             <CompendiumSidebar label="Filters & Sort" open={sidebarOpen} desktopVisible={desktopSidebarVisible} onClose={closeSidebar} onClear={clearFilters} activeCount={activeFilterCount} footer={<button type="button" onClick={closeSidebar}>Show {cards.length.toLocaleString()} cards</button>}>
+              {administrator&&<div className={styles.adminPublication}><label>Publication status<select value={publicationFilter} onChange={event=>{setPublicationFilter(event.target.value as CardPublicationStatus|"all");navigate({card:"",printing:""},{resetPage:true});}}><option value="live">Live</option><option value="pending-review">Pending Review</option><option value="incomplete">Incomplete</option><option value="all">All cards</option></select></label><button className="bb-button" type="button" disabled={importing} onClick={()=>importFile.current?.click()}>{importing?"Importing…":"Import cards"}</button><input ref={importFile} type="file" accept=".json,application/json" hidden onChange={event=>{const file=event.target.files?.[0];if(file)void importCards(file);}}/>{importMessage&&<p role="status">{importMessage}</p>}</div>}
               <FilterControls
                 state={state}
                 filterOptions={filterOptions}
@@ -317,6 +348,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
               </div>
               {visible.length ? (
                 <CardsGallery cards={visible} density={state.density} selectedId={selected?.catalogId}
+                  publicationStatus={administrator?card=>imports.find(entry=>entry.card.id===card.catalogId)?.status??"live":undefined}
                   contextActions={card=>[{label:"Filter by card type",run:()=>setFilter("type",[card.type])},{label:"Filter by faction",run:()=>setFilter("faction",card.factions.length?[...card.factions]:[card.faction])}]}
                   onSelect={(card, trigger) => selectCard(card, trigger)} />
               ) : (
@@ -327,10 +359,10 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
                   pageSize={COMPENDIUM_PAGE_SIZE} noun="cards" onPageChange={next => changeResultsPage(next, "cards")} />
               </div>}
             </main>
-            {selected && (editingCard && authUser?.roles?.includes("administrator") ? <AdminCardEditor key={editingCard.catalogId} card={editingCard} onClose={()=>setEditingCard(null)}/> :
+            {editingCard && administrator ? <AdminCardEditor key={editingCard.catalogId} card={editingCard} onClose={()=>setEditingCard(null)}/> : selected && (
               <CardInspector
                 card={selected}
-                allCards={CARDS}
+                allCards={scopedCards}
                 tab={state.tab}
                 printingId={state.printing}
                 onPrintingChange={(printing) => navigate({ printing }, { push: true })}
@@ -341,7 +373,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
                 onShare={() => void copyCurrentLink(selected.displayName)}
                 onEdit={authUser?.roles?.includes("administrator")?setEditingCard:undefined}
                 onManageRestriction={authUser?.roles?.includes("administrator")&&selected.type!=="Character"?()=>{window.location.assign(`/admin?tab=ranked&card=${encodeURIComponent(selected.catalogId)}`)}:undefined}
-                collectionEnabled={Boolean(authUser)}
+                collectionEnabled={Boolean(authUser)&&(!administrator||!imports.some(entry=>entry.card.id===selected.catalogId&&entry.status!=="live"))}
                 collection={collection}
                 onCollectionChange={changeCollection}
               />

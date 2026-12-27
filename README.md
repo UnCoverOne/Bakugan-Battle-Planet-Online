@@ -76,12 +76,12 @@ This is a full-stack application, not a static export. Room-code multiplayer cal
 - `app/` — UI, routes, and server API
 - `lib/engine/` — typed commands, deterministic reduction, phase validation, domain events, idempotency, persistence, and client projections
 - `lib/game.ts` — Battle Planet rules and state transitions used behind the engine boundary
-- `lib/content/generated/` — generated card records for all post-Battle Brawlers sets
-- `lib/content/card-set-extensions.ts` — set-row normalization, scan mapping, mechanics tags, and provenance
+- `content/cards/<set>.json` — canonical named card records for every registered set
+- `content/sets.json` — set metadata, order and validation counts
 - `docs/engine-architecture.md` — command, reducer, event-store, projection, and migration architecture
 - `lib/persistence.ts` — versioned browser/cloud snapshots and conflict merging
 - `lib/account-server.ts` — password hashing, session cookies, and account helpers
-- `lib/catalog.generated.json` — Battle Brawlers card catalogue
+- `lib/catalog.compact.generated.json` — generated compact runtime catalogue; run `npm run catalogue:compact` after source edits
 - `public/assets/` — organized game assets; see [asset layout](docs/asset-layout.md)
 - `migrations/` — ordered D1 migrations used by Wrangler
 - `tests/` — engine and rendered-app checks

@@ -183,7 +183,7 @@ test("typed server errors retain the required status mapping", () => {
 
 test("multiplayer reconnect policy is two minutes everywhere", () => {
   assert.equal(MATCH_RECONNECT_GRACE_MS, 120_000);
-  assert.match(source("lib/data.ts"), /MATCH_RECONNECT_GRACE_SECONDS \/ 60/);
+  assert.match(source("lib/rule-help.ts"), /MATCH_RECONNECT_GRACE_SECONDS \/ 60/);
   assert.match(source("worker/index.ts"), /MATCH_RECONNECT_GRACE_MS/);
 });
 

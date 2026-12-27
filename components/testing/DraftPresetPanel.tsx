@@ -1,4 +1,5 @@
 "use client";
+import {TestingWindow} from "./TestingWindow";
 
 import { useEffect, useRef, useState } from "react";
 import { DRAFT_BYTES, DRAFT_LIMIT, testDraftFromBundle, validateTestDrafts, type TestDraft } from "../../lib/testing/draft-input";
@@ -56,7 +57,7 @@ export function DraftPresetPanel({ value, busy, error, onApply, onClose }: {
     if (draft.card.id === focus) { setFocus(next[0].card.id); setActiveHero(false); }
     setProblem("");
   };
-  return <aside className={styles.panel} aria-label="Draft presets">
+  return <TestingWindow label="Draft presets" onClose={onClose} className={styles.panel}>
     <header>
       <h2>Draft presets</h2>
       <button ref={close} type="button" className={styles.icon} aria-label="Close setup" onClick={onClose}><LucideIcon name="x" /></button>
@@ -86,5 +87,5 @@ export function DraftPresetPanel({ value, busy, error, onApply, onClose }: {
       {(problem || error) && <p role="alert" className={styles.error}>{problem || error}</p>}
       <button type="button" className="bb-button bb-button--primary" disabled={!selected} onClick={() => onApply({ cards, focus, ...(hero&&activeHero?{activeHero:true}:{}) })}>Apply preset</button>
     </fieldset>
-  </aside>;
+  </TestingWindow>;
 }

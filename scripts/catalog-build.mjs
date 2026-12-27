@@ -1,4 +1,10 @@
 import fs from "node:fs";
+import path from "node:path";
+
+const outputIndex = process.argv.indexOf("--output");
+if (outputIndex < 0 || !process.argv[outputIndex + 1]) throw new Error("Specify --output <draft-json>; review before merging into content/cards/bb.json.");
+const output = process.argv[outputIndex + 1];
+if (path.resolve(output).startsWith(path.resolve("content/cards") + path.sep)) throw new Error("Export to a draft path, not the canonical catalogue.");
 
 const rows = JSON.parse(fs.readFileSync("/tmp/bbp_sheet_analysis/cards.json", "utf8")).slice(1);
 const scannedStats = JSON.parse(fs.readFileSync("/tmp/bbp_sheet_analysis/vision-stats.json", "utf8"));
@@ -84,5 +90,5 @@ const cards = rows.map((row) => {
   };
 });
 
-fs.writeFileSync("lib/catalog.generated.json", `${JSON.stringify(cards, null, 2)}\n`);
+fs.writeFileSync(output, `${JSON.stringify(cards, null, 2)}\n`);
 console.log(`Generated ${cards.length} cards (${cards.filter((card) => card.hasProvidedScan).length} scans).`);

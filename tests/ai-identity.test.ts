@@ -15,7 +15,8 @@ test("new Training matches retain the bot seat and assigned deck under Cubbo BOT
   assert.equal(state.players.find(p=>p.id==="training-bot")?.name,AI_IDENTITY.name);
   assert.equal(AI_IDENTITY.faction,"Haos");
   assert.ok(existsSync("public"+AI_IDENTITY.art));
-  assert.match(readFileSync("lib/content/generated/cp.ts","utf8"),/"cp-5",5,"P","Cubbo","Haos","Character"/);
+  const cubbo = JSON.parse(readFileSync("content/cards/cp.json", "utf8")).find((card: {id:string}) => card.id === "cp-5");
+  assert.deepEqual([cubbo.number, cubbo.rarity, cubbo.displayName, cubbo.faction, cubbo.type], [5, "Promo", "Cubbo", "Haos", "Character"]);
 });
 test("legacy display changes are scoped to bot seats and Training records, without mutation",()=>{
   const bot={id:"training-bot",name:"Mira Nova • Training AI"},human={id:"human",name:"Mira Nova"};

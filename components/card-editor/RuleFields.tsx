@@ -1,6 +1,7 @@
 "use client";
 import {useId,useState} from "react";
 import {ActionButton,Field} from "../design-system/primitives";
+import {LucideIcon} from "../design-system/LucideIcon";
 import {defaultRuleValue,isRuleObject,resolveRuleSchema,ruleVariantLabel,ruleVariants,safeRuleKey,selectRuleVariant,type RuleSchema} from "../../lib/content/rule-authoring-schema";
 import styles from "./RuleFields.module.css";
 
@@ -17,6 +18,7 @@ function newEntry(schema:RuleSchema){
 }
 export function RuleField({schema,value,onChange,label,depth=0,disabled=false}:Props){
   const node=resolveRuleSchema(schema);
+  const [filter,setFilter]=useState("");
   const props={depth:depth+1,disabled};
   if(depth>32)return <div role="alert">This nested value exceeds the editor depth limit.</div>;
   if(node.kind==="union"){
@@ -24,10 +26,11 @@ export function RuleField({schema,value,onChange,label,depth=0,disabled=false}:P
     const selected=match<0&&value===null?variants.findIndex(option=>option.kind==="number"):match;
     const allLiterals=variants.every(option=>option.kind==="literal");
     return <div className={styles.group}>
+      {variants.length>12&&<input aria-label={"Filter "+label+" types"} placeholder="Find mechanic…" value={filter} disabled={disabled} onChange={event=>setFilter(event.target.value)}/>}
       <Field label={allLiterals?label:label+" type"}>
-        <select disabled={disabled} value={selected<0?"":String(selected)} onChange={event=>{const index=Number(event.target.value);if(event.target.value!==""&&variants[index])onChange(newEntry(variants[index]));}}>
+        <select disabled={disabled} value={selected<0?"":String(selected)} onChange={event=>{const index=Number(event.target.value);if(event.target.value!==""&&variants[index]){onChange(newEntry(variants[index]));setFilter("");}}}>
           {selected<0&&<option value="">Select a supported value</option>}
-          {variants.map((variant,index)=><option key={index} value={index}>{human(ruleVariantLabel(variant))}</option>)}
+          {variants.map((variant,index)=>({variant,index})).filter(({variant,index})=>index===selected||human(ruleVariantLabel(variant)).toLowerCase().includes(filter.toLowerCase())).map(({variant,index})=><option key={index} value={index}>{human(ruleVariantLabel(variant))}</option>)}
         </select>
       </Field>
       {selected>=0&&!allLiterals&&variants[selected].kind!=="literal"&&<RuleField {...props} schema={variants[selected]} value={value} onChange={onChange} label={label}/>}
@@ -44,14 +47,18 @@ export function RuleField({schema,value,onChange,label,depth=0,disabled=false}:P
     const record=isRuleObject(value)?value:{};
     const aliases=node.fields.some(field=>field.name==="effects")&&node.fields.some(field=>field.name==="actions");
     const fields=node.fields.filter(field=>!(aliases&&field.name==="actions")&&field.name!=="reviewed");
+    const instruction=aliases&&fields.some(field=>field.name==="sourceText");
+    const technical=instruction?fields.filter(field=>["id","sourceText","repeatWhileSelected"].includes(field.name)&&(!field.optional||record[field.name]!==undefined)):[];
+    const visibleFields=fields.filter(field=>!technical.includes(field));
     const optional=fields.filter(field=>field.optional&&record[field.name]===undefined);
     const unknown=Object.keys(record).filter(key=>!node.fields.some(field=>field.name===key)&&record[key]!==undefined);
     return <fieldset className={styles.object} disabled={disabled}>
       <legend>{label}</legend>
-      {fields.filter(field=>!field.optional||record[field.name]!==undefined).map(field=><div key={field.name} className={styles.field}>
+      {visibleFields.filter(field=>!field.optional||record[field.name]!==undefined).map(field=><div key={field.name} className={styles.field}>
         {field.optional&&<ActionButton type="button" className={styles.removeField} tone="quiet" aria-label={"Remove "+human(field.name)} onClick={()=>onChange(without(record,field.name))}>Remove</ActionButton>}
         <RuleField {...props} schema={field.schema} value={record[field.name]} label={human(field.name)} onChange={next=>onChange({...record,[field.name]:next})}/>
       </div>)}
+      {technical.length>0&&<details className={styles.technical}><summary>Instruction details</summary>{technical.map(field=><div key={field.name} className={styles.field}>{field.optional&&<ActionButton type="button" tone="quiet" onClick={()=>onChange(without(record,field.name))}>Remove {human(field.name)}</ActionButton>}<RuleField {...props} schema={field.schema} value={record[field.name]} label={human(field.name)} onChange={next=>onChange({...record,[field.name]:next})}/></div>)}</details>}
       {optional.length>0&&<Field label={"Add optional field to "+label}><select value="" onChange={event=>{const field=optional.find(f=>f.name===event.target.value);if(field)onChange({...record,[field.name]:newEntry(field.schema)});}}><option value="">Choose field…</option>{optional.map(field=><option key={field.name} value={field.name}>{human(field.name)}</option>)}</select></Field>}
       {unknown.map(key=><div key={key} className={styles.warning} role="alert">Unsupported field: {key}<ActionButton type="button" tone="quiet" onClick={()=>onChange(without(record,key))}>Remove field</ActionButton></div>)}
     </fieldset>;
@@ -60,18 +67,23 @@ export function RuleField({schema,value,onChange,label,depth=0,disabled=false}:P
 }
 function RuleList({item,value,onChange,label,depth,disabled}:{item:RuleSchema;value:unknown;onChange:(value:unknown)=>void;label:string;depth:number;disabled:boolean}){
   const values=Array.isArray(value)?value:[];
+  const [drag,setDrag]=useState<number|null>(null);
+  const reorder=(from:number,to:number)=>{if(disabled||from===to||from<0||to<0||from>=values.length||to>=values.length)return;const next=[...values];const [entry]=next.splice(from,1);next.splice(to,0,entry);onChange(next);};
+  const duplicate=(index:number)=>{const copy=structuredClone(values[index]);if(label==="Instructions"&&isRuleObject(copy)&&typeof copy.id==="string")copy.id="instruction-"+crypto.randomUUID().slice(0,12);const next=[...values];next.splice(index+1,0,copy);onChange(next);};
   const move=(index:number,offset:number)=>{const copy=[...values];[copy[index],copy[index+offset]]=[copy[index+offset],copy[index]];onChange(copy);};
   const itemName=label==="Abilities"?"ability":label==="Instructions"?"instruction":label==="Choices"?"choice":label==="Effects"?"effect":"item";
   return <section className={styles.list} aria-label={label}>
     <div className={styles.listHeader}><strong>{label} ({values.length})</strong><ActionButton type="button" tone="secondary" disabled={disabled||values.length>=500} onClick={()=>onChange([...values,newEntry(item)])}>Add {itemName}</ActionButton></div>
     {!values.length&&<p className={styles.muted}>No {label.toLowerCase()}.</p>}
-    {values.map((entry,index)=><details key={index} className={styles.entry} open={index===0||undefined}>
-      <summary>{index+1}. {itemLabel(entry,human(itemName))}</summary>
+    {values.map((entry,index)=><details key={isRuleObject(entry)&&typeof entry.id==="string"?entry.id:index} className={styles.entry} open={index===0||undefined} onDragOver={event=>{if(drag!==null&&!disabled)event.preventDefault();}} onDrop={event=>{event.preventDefault();event.stopPropagation();if(drag!==null)reorder(drag,index);setDrag(null);}}>
+      <summary>{index+1}. {itemLabel(entry,human(itemName))}{label==="Instructions"&&isRuleObject(entry)&&Array.isArray(entry.effects)&&<small>{entry.effects.map(effect=>itemLabel(effect,"Effect")).join(" · ")}</small>}</summary>
       <div className={styles.entryBody}>
         <div className={styles.listActions}>
-          <ActionButton type="button" tone="quiet" disabled={disabled||index===0} onClick={()=>move(index,-1)} aria-label={"Move "+itemName+" "+(index+1)+" up"}>Up</ActionButton>
-          <ActionButton type="button" tone="quiet" disabled={disabled||index===values.length-1} onClick={()=>move(index,1)} aria-label={"Move "+itemName+" "+(index+1)+" down"}>Down</ActionButton>
-          <ActionButton type="button" tone="danger" disabled={disabled} onClick={()=>onChange(values.filter((_,i)=>i!==index))} aria-label={"Remove "+itemName+" "+(index+1)}>Remove</ActionButton>
+          <button type="button" className={styles.dragHandle} draggable={!disabled} disabled={disabled} aria-label="Drag to reorder" title="Drag to reorder" onDragStart={event=>{setDrag(index);event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",String(index));}} onDragEnd={()=>setDrag(null)}><LucideIcon name="list" size={16}/></button>
+          {["Instructions","Effects"].includes(label)&&<ActionButton type="button" tone="quiet" disabled={disabled||values.length>=500} aria-label={"Duplicate "+itemName+" "+(index+1)} onClick={()=>duplicate(index)}><LucideIcon name="copy" size={16}/></ActionButton>}
+          <ActionButton type="button" tone="quiet" disabled={disabled||index===0} onClick={()=>move(index,-1)} aria-label={"Move "+itemName+" "+(index+1)+" up"}><LucideIcon name="arrow-up" size={16}/></ActionButton>
+          <ActionButton type="button" tone="quiet" disabled={disabled||index===values.length-1} onClick={()=>move(index,1)} aria-label={"Move "+itemName+" "+(index+1)+" down"}><LucideIcon name="arrow-down" size={16}/></ActionButton>
+          <ActionButton type="button" tone="danger" disabled={disabled} onClick={()=>onChange(values.filter((_,i)=>i!==index))} aria-label={"Remove "+itemName+" "+(index+1)}><LucideIcon name="trash-2" size={16}/></ActionButton>
         </div>
         <RuleField schema={item} value={entry} onChange={next=>onChange(values.map((old,i)=>i===index?next:old))} label={human(itemName)+" "+(index+1)} depth={depth} disabled={disabled}/>
       </div>

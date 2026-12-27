@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CARDS } from "../lib/data";
+import { activePendingDraw, drawPendingCard } from "../lib/drawQueue";
 import {
   CENTER_CELL,
   createMatch,
@@ -676,7 +677,7 @@ test("Bakufusion Power draws only for its fused recipient", () => {
       const enemyBefore = totalPower(state, opponent.id);
       const spell = ruleDefinitionForCard(card).abilities.find((ability) => ability.kind === "spell");
       assert.ok(spell);
-      const resolved = resolveStructuredEffect(state, createRuleObject({
+      let resolved = resolveStructuredEffect(state, createRuleObject({
         controllerId: controller.id,
         cardOwnerId: controller.id,
         card,
@@ -685,6 +686,9 @@ test("Bakufusion Power draws only for its fused recipient", () => {
       }));
       assert.equal(totalPower(resolved, controller.id), before + 500);
       assert.equal(totalPower(resolved, opponent.id), enemyBefore);
+      assert.equal(activePendingDraw(resolved)?.playerId, fused ? controller.id : undefined);
+      if (fused) resolved = drawPendingCard(resolved, controller.id);
+      assert.equal(activePendingDraw(resolved), null);
       assert.equal(resolved.players.find((owner) => owner.id === controller.id)!.hand.length, fused ? 1 : 0);
     }
   }
@@ -714,7 +718,7 @@ test("Haos Hyper Garganoid Ultra requires three controlled Heroes for both fixed
   assert.ok(character, "Missing Haos Garganoid Ultra Character");
   // Use inert Hero fixtures to isolate the Evo from unrelated Hero abilities.
   const inertHeroes = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => ({
-    ...catalogueCard("bb-10", `${prefix}-${index}`), type: "Hero" as const, effect: "",
+    ...catalogueCard("bb-191", `${prefix}-${index}`),
   }));
   for (const reverse of [false, true]) {
     const target = bakugan("garganoid", "Haos", {

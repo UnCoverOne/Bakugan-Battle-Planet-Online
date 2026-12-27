@@ -22,7 +22,7 @@ import {useBakuCorePresentation} from "../gameplay/BakuCorePresentation";
 import {TestMatchHud,type TestHudInput} from "../testing/TestMatchHud";
 import type {PublicGameEvent} from "../../lib/engine/projection";
 
-type TestSnapshotInput=TestHudInput&{events?:readonly PublicGameEvent[]};
+type TestSnapshotInput=TestHudInput&{events?:readonly PublicGameEvent[];onEditZone?:(owner:"player"|"opponent",zone:"discard")=>void};
 type ReplayBattlefieldProps = {
   match: MatchState;
   playerId?: string;
@@ -94,6 +94,7 @@ function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLa
         playerId={playerId}
         presentationMode="replay"
         enableSnapshotActions={Boolean(testInput)}
+        onEditTestZone={testInput?.onEditZone}
         containerLayout={containerLayout}
         logicalClock={testInput?Math.max(observedAt,match.drawReadyAt??observedAt):undefined}
         onDrawCard={submit?()=>submit({type:"DRAW_TURN_CARD"}):undefined}

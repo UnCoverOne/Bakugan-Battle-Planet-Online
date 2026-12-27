@@ -17,7 +17,7 @@ export default async function WebsiteUpdatesPage() {
       <p>Explore the latest features, balance changes and improvements to Battle Planet Online.</p>
     </header>
     <PatchArchive patches={patches.map((patch, index) => ({
-      articleType:patch.articleType, version: patch.version, title: patch.title, summary: patch.summary,
+      articleId:patch.articleId, articleType:patch.articleType, version: patch.version, title: patch.title, summary: patch.summary,
       date: patchDate(patch.publishedAt), latest: patch.articleType!=="hotfix" && index===patches.findIndex(item=>item.articleType!=="hotfix"),
       searchText: patchSearchText(patch, change => patchElement(change)?.name ?? ""),
     }))} />

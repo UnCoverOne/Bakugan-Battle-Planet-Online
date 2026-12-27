@@ -1,21 +1,20 @@
 "use client";
+import {TestingWindow} from "./TestingWindow";
+import {TestNumberField as NumberField,TestSeatSwitch} from "./TestPropertyControls";
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import {BAKUGAN,CARD_BY_ID} from "../../lib/data";
 import {PHASE_LABELS,SCENARIO_PHASES,ZONES,ZONE_LABELS,scenarioCardCount,type Seat,type ScenarioConfig,type ScenarioPlayer,type ScenarioZone,type ScenarioBakugan} from "../../lib/testing/scenario";
 import {changeScenarioPhase,moveScenarioCard} from "../../lib/testing/scenario-model";
 import {LucideIcon} from "../design-system/LucideIcon";
-import {ResponsiveCardImage} from "../gameplay/ResponsiveCardImage";
+import {ZoneCardGallery} from "../gameplay/CardZoneBrowser";
 import styles from "./ScenarioEditor.module.css";
 import {TestCardCataloguePicker} from "./TestCardCataloguePicker";
 import {createPortal} from "react-dom";
 
-type Section="Match"|"Players"|"Card zones"|"Bakugan"|"Hide Matrix"|"Effects & Batch"|"Randomness";
+type Section="Match"|"Players"|"Card zones"|"Bakugan"|"Hide Matrix"|"Effects & Batch";
 const sections:Section[]=["Match","Players","Card zones","Bakugan","Hide Matrix","Effects & Batch"];
 const cardName=(id:string)=>CARD_BY_ID.get(id)?.displayName??id;
 function Row({label,children}:{label:string;children:ReactNode}){return <div className={styles.property}><span>{label}</span><div>{children}</div></div>;}
-function NumberField({label,value,min,max,onChange}:{label:string;value:number;min:number;max:number;onChange:(n:number)=>void}){
- return <input aria-label={label} type="number" min={min} max={max} step={1} value={value} onChange={e=>{const n=e.currentTarget.valueAsNumber;if(Number.isFinite(n))onChange(n);}}/>;
-}
 function Check({label,checked,onChange}:{label:string;checked:boolean;onChange:(v:boolean)=>void}){return <input aria-label={label} type="checkbox" checked={checked} onChange={e=>onChange(e.target.checked)}/>;}
 function SeatSelect({label,value,onChange}:{label:string;value:Seat;onChange:(s:Seat)=>void}){return <select aria-label={label} value={value} onChange={e=>onChange(e.target.value as Seat)}><option value="A">Player A</option><option value="B">Player B</option></select>;}
 export function ScenarioEditor({value,seed,busy,dirty,error,onChange,onSeed,onApply,onRevert,onClose,onEditMatrix}:{value:ScenarioConfig;seed:string;busy:boolean;dirty:boolean;error:string;onChange:(v:ScenarioConfig)=>void;onSeed:(s:string)=>void;onApply:()=>void;onRevert:()=>void;onClose:()=>void;onEditMatrix:()=>void}){
@@ -27,16 +26,16 @@ export function ScenarioEditor({value,seed,busy,dirty,error,onChange,onSeed,onAp
  function change(fn:(next:ScenarioConfig)=>void){const next=structuredClone(value);fn(next);onChange(next);setLocalError("");}
  function player(fn:(next:ScenarioPlayer)=>void,clearBatch=false){change(next=>{fn(next.players[seat]);if(clearBatch&&next.batch.length){next.batch=[];}});if(clearBatch&&value.batch.length)setLocalError("Batch queue cleared after changing card assignments.");}
  function bakugan(fn:(next:ScenarioBakugan)=>void){player(next=>fn(next.bakugan[slot]));}
- function move(target:ScenarioZone,toIndex?:number){
-  try{const next=structuredClone(value);next.players[seat]=moveScenarioCard(p,zone,selected,target,toIndex);next.batch=[];onChange(next);setIndex(toIndex===undefined?Math.max(0,selected-1):toIndex);setLocalError(value.batch.length?"Batch queue cleared after changing card order.":"");}catch(cause){setLocalError(String(cause));}
+ function move(target:ScenarioZone,toIndex?:number,sourceIndex=selected){
+  try{const next=structuredClone(value);next.players[seat]=moveScenarioCard(p,zone,sourceIndex,target,toIndex);next.batch=[];onChange(next);setIndex(toIndex===undefined?Math.max(0,selected-1):toIndex);setLocalError(value.batch.length?"Batch queue cleared after changing card order.":"");}catch(cause){setLocalError(String(cause));}
  }
  function changeSection(s:Section){setSection(s);setLocalError("");setAttachFrom("");}
- const sharedSeat=<SeatSelect label="Configure player" value={seat} onChange={s=>{setSeat(s);setIndex(0);setSlot(0);setAttachFrom("");}}/>;
+ const sharedSeat=<TestSeatSwitch label="Configure player" value={seat} onChange={s=>{setSeat(s);setIndex(0);setSlot(0);setAttachFrom("");}}/>;
  const attachmentChoices=ZONES.flatMap(z=>p.zones[z].flatMap((id,i)=>CARD_BY_ID.get(id)?.type==="Evo"||CARD_BY_ID.get(id)?.type==="Baku-Gear"?[{zone:z,index:i,id}]:[]));
  const priorityWindow=["preRoll","power","endPlay"].includes(value.phase);
- return <aside className={styles.editor} aria-label="Scenario setup">
+ return <TestingWindow label="Scenario setup" onClose={onClose} hidden={Boolean(picker)} className={styles.editor}>
   <header className={styles.header}><h2>Setup</h2><button ref={first} type="button" className={styles.icon} aria-label="Close setup" onClick={onClose}><LucideIcon name="x"/></button></header>
-  <div className={styles.tabs}><label htmlFor="test-setup-section">Configuration</label><select id="test-setup-section" value={section} onChange={e=>changeSection(e.target.value as Section)}>{sections.map(s=><option key={s} value={s}>{s==="Match"?"Match setup":s==="Randomness"?"Random seed":s}</option>)}</select></div>
+  <nav className={styles.tabs} aria-label="Configuration">{sections.map(s=><button type="button" key={s} aria-current={section===s?"page":undefined} onClick={()=>changeSection(s)}>{s}</button>)}</nav>
   <fieldset className={styles.body} disabled={busy}>
    {section==="Match"&&<>
     <Row label="Name"><input aria-label="Scenario name" value={value.name} maxLength={80} onChange={e=>change(n=>{n.name=e.target.value;})}/></Row>
@@ -58,7 +57,7 @@ export function ScenarioEditor({value,seed,busy,dirty,error,onChange,onSeed,onAp
    {section==="Card zones"&&<>
     <Row label="Player">{sharedSeat}</Row>
     <div className={styles.zones} aria-label="Card zones">{ZONES.map(z=><button type="button" key={z} aria-current={zone===z?"page":undefined} onClick={()=>{setZone(z);setIndex(0);}}>{ZONE_LABELS[z]} <small>{p.zones[z].length}</small></button>)}</div>
-    {cards.length?<div className={styles.cards} role="group" aria-label={ZONE_LABELS[zone]+" cards"}>{cards.map((id,i)=><button type="button" key={i} aria-label={cardName(id)+", card "+(i+1)} aria-pressed={i===selected} onClick={()=>{setIndex(i);}}><ResponsiveCardImage src={CARD_BY_ID.get(id)?.art??""} alt="" cardType={CARD_BY_ID.get(id)?.type}/><small>{i+1}</small></button>)}</div>:<p className={styles.empty}>Empty zone</p>}
+    {cards.length?<ZoneCardGallery cards={cards.flatMap((id,i)=>{const entry=CARD_BY_ID.get(id);return entry?[{...entry,id:String(i)}]:[];})} selectedId={String(selected)} busy={busy} onSelect={id=>setIndex(Number(id))} onContextMenu={(id,event)=>{event.preventDefault();setIndex(Number(id));}} onMove={(id,at)=>move(zone,at,Number(id))}/>:<p className={styles.empty}>Empty zone</p>}
     {card&&<>
      <strong className={styles.cardTitle}>{card.displayName}</strong>
      <div className={styles.actions}><button type="button" className={styles.icon} aria-label="Move card earlier" disabled={!selected} onClick={()=>move(zone,selected-1)}><LucideIcon name="arrow-left"/></button><button type="button" className={styles.icon} aria-label="Move card later" disabled={selected===cards.length-1} onClick={()=>move(zone,selected+1)}><LucideIcon name="arrow-right"/></button><select aria-label="Destination zone" value={moveTo} onChange={e=>setMoveTo(e.target.value as ScenarioZone)}>{ZONES.map(z=><option key={z} value={z}>{ZONE_LABELS[z]}</option>)}</select><button type="button" className="bb-button" disabled={zone===moveTo} onClick={()=>move(moveTo)}>Move</button></div>
@@ -92,13 +91,9 @@ export function ScenarioEditor({value,seed,busy,dirty,error,onChange,onSeed,onAp
     {priorityWindow?<><SeatSelect label="Batch player" value={batchSeat} onChange={s=>{setBatchSeat(s);setBatchIndex("");}}/><select aria-label="Batch Action card" value={batchIndex} onChange={e=>setBatchIndex(e.target.value)}><option value="">Action from hand</option>{value.players[batchSeat].zones.hand.map((id,i)=>CARD_BY_ID.get(id)?.type==="Action"&&!value.batch.some(b=>b.seat===batchSeat&&b.handIndex===i)?<option key={i} value={i}>{cardName(id)} · {i+1}</option>:null)}</select><button type="button" className="bb-button" disabled={batchIndex===""||value.batch.length>=8} onClick={()=>{change(n=>{n.batch.push({seat:batchSeat,handIndex:Number(batchIndex)});});setBatchIndex("");}}>Queue Action</button></>:<p className={styles.hint}>Choose a priority window to queue Actions.</p>}
     <p className={styles.hint}>Actions pay their actual costs. Cards needing announce or payment choices are reserved for interactive testing.</p>
    </>}
-   {section==="Randomness"&&<>
-    <Row label="Seed"><input aria-label="Random seed" value={seed} maxLength={128} onChange={e=>onSeed(e.target.value)}/></Row>
-    <button type="button" className="bb-button" onClick={()=>onSeed(crypto.randomUUID())}><LucideIcon name="refresh-cw" size={16}/> New seed</button>
-
-   </>}
+   
   </fieldset>
   <footer className={styles.footer}>{(error||localError)&&<p role="alert">{error||localError}</p>}<div className={styles.footerActions}>{dirty&&<button type="button" className="bb-button bb-button--quiet" disabled={busy} onClick={()=>{onRevert();setLocalError("");}}>Revert</button>}<button type="button" className="bb-button bb-button--primary" disabled={busy} onClick={onApply}>{busy?"Applying…":"Apply setup"}</button></div></footer>
  {picker&&createPortal(<TestCardCataloguePicker mode={picker} zone={{zone}} maxSelections={1} onClose={()=>setPicker(null)} onSelect={selection=>{const chosen=selection[0]?.card;if(!chosen)return;if(picker==="character"){const base=BAKUGAN.find(x=>x.character.catalogId===chosen.catalogId);if(!base){setLocalError("Unknown Character.");return;}bakugan(n=>{n.character=base.character.catalogId;n.accuracy=base.rollAccuracy;n.doubleCore=base.doubleCoreChance;});}else player(n=>{n.zones[zone][selected]=chosen.catalogId;},true);setPicker(null);}}/>,document.body)}
- </aside>;
+ </TestingWindow>;
 }

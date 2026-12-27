@@ -23,10 +23,12 @@ Section and change order can be adjusted with the adjacent Up/Down controls on d
 ## Publishing and URLs
 
 - `/updates`: Published patch history, newest version first.
-- `/updates/<version>`: Permanent patch-detail URL.
+- `/updates/<article-id>`: Permanent article-detail URL. Existing version-based URLs remain valid even after an article is reassigned.
 - Homepage: Shows deployed application version from `lib/content/versions.ts` and dynamically links to the latest *published* patch.
 - Drafts and archived patches are not visible to visitors.
 - The bundled v0.4.0 development update remains available until overridden by a saved administrator record.
+
+Administrators can change a saved or published article's type, version, or Hotfix parent in Overview. Saving the reassignment as a draft leaves the current public article unchanged; publishing updates the displayed metadata but preserves the permanent URL, original publication date (unless explicitly edited), content, related references, and revision history. A type/version pair must be unique across drafts and live articles. Reassign dependent Hotfixes before changing their parent Patch's type or version.
 
 Publishing notes **does not deploy code or modify card/gameplay data**. Catalogue references only document affected elements.
 
@@ -40,3 +42,9 @@ This initial release includes structured entries, catalogue search, comparisons,
 ## Hotfix articles
 
 Choose **+ Hotfix** from Website Updates. Every Hotfix requires an existing parent Patch, selected in the editor. Its version is a four-part identifier such as `1.2.0.1`, derived from the first three components of its parent Patch; the editor suggests the next available suffix. The server validates the association and requires the parent to be published before its Hotfix can be published. Hotfix articles start with an editable **Bug Fixes** section and offer the full structured article editor, draft, preview, publication and archiving tools. Their public URL is `/updates/hotfix-1.2.0.1`. Published Hotfixes appear individually in Update History and link to their parent Patch, but never replace the homepage's featured Release/Patch or change the deployed application version. Delete associated Hotfixes before deleting a parent Patch.
+
+## Redesigned editor (format 2)
+
+The five insertion types are Rich text, Media, Comparison, Catalogue references and Catalogue change. Use the section selector or searchable outline to switch sections; Organize provides reordering, renaming and duplication. Existing articles are upgraded in memory when opened for editing; their live record remains unchanged until publication. Rich text is stored as a constrained node tree rather than arbitrary HTML. Catalogue references store only the public catalogue identifier, and comparison values are immutable article snapshots. Galleries accept up to 24 uploads with a responsive maximum column count. Use Article settings for related articles and the article actions menu for revision history and archiving. Cover artwork can be displayed above the title, behind it, or only on article cards.
+
+Comparison text can use optional rich formatting or automatic differences (plain ability text); saved card revisions can populate either side. Use the organizer's selection actions to move several sections to the top or bottom, or remove them together.

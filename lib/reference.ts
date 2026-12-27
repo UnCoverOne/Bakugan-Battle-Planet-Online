@@ -74,7 +74,7 @@ export const BAKUCORE_SYMBOLS = {
   "Magic Shield": {token:"[MS]",name:"Magic Shield",asset:"/assets/bakucores/backs/full/magic-shield.png"},
   Helix: {token:"[HE]",name:"Helix",asset:"/assets/bakucores/backs/full/helix.png"},
 } as const;
-const SYMBOL_ALIASES:Record<string,string>={"[dual]":"[DoubleGear]","[fist]":"[FT]","[flaming fist]":"[FF]","[shield]":"[SD]","[magic shield]":"[MS]","[helix]":"[HE]","<fusion>":"[Fusion]","[d]":"[Damage Rating]","[damage]":"[Damage Rating]","[v]":"[Victor]","[draw]":"[DrawCard]","[baku-gear]":"[BakuGear]"};
+const SYMBOL_ALIASES:Record<string,string>={"[dual]":"[DoubleGear]","[fist]":"[FT]","[flaming fist]":"[FF]","[shield]":"[SD]","[magic shield]":"[MS]","[helix]":"[HE]","<fusion>":"[Fusion]","[d]":"[Damage Rating]","[damage]":"[Damage Rating]","[damage power]":"[Damage Rating]","[double strike]":"[DoubleStrike]","[v]":"[Victor]","[draw]":"[DrawCard]","[baku-gear]":"[BakuGear]"};
 export function gameSymbolForToken(token:string):{name:string;asset:string}|undefined{
   const normalized=token.replace(/\s+/g," ").trim().toLowerCase();
   const canonical=(SYMBOL_ALIASES[normalized]??normalized).toLowerCase();

@@ -1,3 +1,4 @@
+import {richPlainText} from "./patch-rich-text";
 import type { ManagedPatch, PatchChange } from "./patch-notes-server";
 
 export function patchDate(value: string | null) {
@@ -14,10 +15,14 @@ export function patchDate(value: string | null) {
 
 export type ArticleType="patch"|"release"|"hotfix";
 export const articleTypeLabel=(type?:ArticleType)=>type==="release"?"Release Notes":type==="hotfix"?"Hotfix":"Patch Notes";
-/** Legacy patch identifiers remain bare semantic versions. */
-export const articleKey=(article:{version:string;articleType?:ArticleType})=>article.articleType==="release"?"release-"+article.version:article.articleType==="hotfix"?"hotfix-"+article.version:article.version;
+type ArticleIdentity = {version:string;articleType?:ArticleType;articleId?:string};
+/** Semantic slot: distinct article types may share a version. */
+export const articleVersionKey=(article:ArticleIdentity)=>article.articleType==="release"?"release-"+article.version:article.articleType==="hotfix"?"hotfix-"+article.version:article.version;
+/** The permanent resource/URL key survives version and type changes.
+ * Older records use their original semantic key until the first save. */
+export const articleKey=(article:ArticleIdentity)=>article.articleId??articleVersionKey(article);
 export const patchHref = (key: string) => "/updates/" + encodeURIComponent(key);
-export const articleHref=(article:{version:string;articleType?:ArticleType})=>patchHref(articleKey(article));
+export const articleHref=(article:ArticleIdentity)=>patchHref(articleKey(article));
 
 export function patchSearchText(
   patch: ManagedPatch,
@@ -41,6 +46,10 @@ export function patchSearchText(
         change.before,
         change.after,
         change.explanation,
+        richPlainText(change.rich??[]),
+        ...(change.references??[]).map(r=>r.id),
+        ...(change.comparisons??[]).flatMap(c=>[c.title,c.before,c.after,...(c.images??[]).flatMap(i=>[i.alt,i.caption])]),
+        change.galleryCaption,
         ...(change.images ?? []).flatMap((image) => [image.alt, image.caption]),
         elementName(change),
       ]),

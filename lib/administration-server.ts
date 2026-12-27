@@ -1,3 +1,4 @@
+import { importedCard, importedCardBase } from "./card-import-server";
 import { loadPublishedCards } from "./card-publication-server";
 import { auditStatement, ensureAuditSchema, type AuditEventInput } from "./admin-audit-server";
 import { getActiveRankedRuleset } from "./ranked-server";
@@ -200,11 +201,17 @@ function cardMetadataFingerprint(card:GameCard){
   return textFingerprint(JSON.stringify(safeLiveCardPatch(card)));
 }
 export async function getCardEditorRecord(db:Database,catalogId:string){
-  const canonical=CONTROLLED_CATALOGUE.find(card=>card.id===catalogId);
+  const imported=await importedCard(db,catalogId);
+  const canonical=CONTROLLED_CATALOGUE.find(card=>card.id===catalogId)??(imported?await importedCardBase(db,catalogId):undefined);
   if(!canonical)throw new ValidationError("The selected printing does not exist.");
   await applyDatabaseCardOverrides(db);
+  if(imported){
+    const live=CARDS.find(card=>card.catalogId===catalogId);
+    const card=live??{...imported.card,id:catalogId,catalogId};
+    return {canonical,card:structuredClone(card),reviewed:live?.publication?.definition??imported.definition,originalReviewed:imported.definition,publishedRevision:imported.approvedRevision,status:imported.status,imported:true,importIssues:imported.issues,rolling:live?listBakuganRollingSettings().find(item=>item.catalogId===catalogId):undefined,metadataFingerprint:cardMetadataFingerprint(card)};
+  }
   const card=CARDS.find(card=>card.catalogId===catalogId)!;
-  return {canonical,card:structuredClone(card),reviewed:card.publication?.definition??reviewedRuleDefinitionForAuthoring(catalogId),originalReviewed:reviewedRuleDefinitionForAuthoring(catalogId),publishedRevision:card.publication?.revision??0,
+  return {canonical,card:structuredClone(card),status:"live" as const,imported:false,reviewed:card.publication?.definition??reviewedRuleDefinitionForAuthoring(catalogId),originalReviewed:reviewedRuleDefinitionForAuthoring(catalogId),publishedRevision:card.publication?.revision??0,
     rolling:listBakuganRollingSettings().find(item=>item.catalogId===catalogId),
     metadataFingerprint:cardMetadataFingerprint(card)};
 }

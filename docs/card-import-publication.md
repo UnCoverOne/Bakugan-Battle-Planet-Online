@@ -1,0 +1,13 @@
+# Unified card import and approval
+
+All repository catalogue cards are live by default. Import new printings through the administrator-only Compendium publication filter; never append unreviewed content to content/cards. Candidate records use the same named schema. They are stored in D1, separately from the public runtime catalogue, and do not enter CARDS, CARD_BY_ID or deck validation until manually approved.
+
+## Prepare a set
+
+Run npm run cards:import -- --input cards.csv --archive scans.zip --output /private/path/import.json. JSON arrays are also accepted. CSV headers use canonical JSON field names; array fields accept semicolon-delimited values or JSON arrays. Scans are optional and named by stable printing ID, e.g. gg-12.png. Existing art is never overwritten. For new sets add --register-set GG "Geogan Generations" 300 (use the actual collector total), then regenerate catalogue metadata and deploy it alongside the generated artwork. This registers metadata only, not playable printings. Format eligibility is configured separately. Upload the generated manifest through the administrator Compendium filter. The prepared scans use the existing static asset pipeline; the unpublished card records themselves never appear in public data or gameplay. Do not put the private manifest in public/ or commit it to a public repository.
+
+The server validates identity, required characteristics, duplicates and schema, compiles each card in bounded batches, records diagnostic messages and marks each new candidate Pending Review or Incomplete. Failed batches are atomic; completed batches remain staged. No import operation publishes a card. Pending review means structurally executable, not guaranteed behaviourally correct. Unsupported or unresolved rules must be corrected and validated before publication.
+
+Administrator users can filter Live, Pending Review, Incomplete or All cards. Select a staged card to open Card Editor; inspect diagnostics, edit and stage an executable revision, test it in isolation and explicitly approve it. A linked Fusion pair requires approval of both faces before entering the public catalogue. An incomplete printing can be handed to the isolated Testing Environment with an explicit unsupported rule that faults if executed; it cannot resolve silently or publish. Existing live cards retain their previous rules until a revision is approved. Publication uses immutable revision/head records, actor, time, and the existing audit transaction.
+
+Use the existing public catalogue refresh for newly approved cards. Imported cards remain in D1; do not duplicate them in canonical sources. Existing match snapshots retain their pinned definition. Archive import is an offline preparation step, not a browser ZIP upload.

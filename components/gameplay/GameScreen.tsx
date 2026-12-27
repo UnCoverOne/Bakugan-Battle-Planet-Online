@@ -735,6 +735,7 @@ export function GameScreen({
   playerId,
   presentationMode = "live",
   enableSnapshotActions = false,
+  onEditTestZone,
   containerLayout = false,
   logicalClock,
   playmatId,
@@ -754,6 +755,7 @@ export function GameScreen({
   playerId?: string;
   presentationMode?: "live" | "replay";
   enableSnapshotActions?:boolean;
+  onEditTestZone?:(owner:"player"|"opponent",zone:"discard")=>void;
   containerLayout?: boolean;
   logicalClock?:number;
   playmatId?: string;
@@ -965,7 +967,7 @@ export function GameScreen({
       </div>
       {!placementLocked&&!deckBrowserActive&&openDiscardOwner && openDiscardCards.length ? (
         <CardZoneBrowser zone="discard" owner={openDiscardOwner} cards={[...openDiscardCards].reverse()}
-          onClose={discardTargeting?undefined:closeDiscard} targeting={Boolean(discardTargeting)} hudControlled={Boolean(discardTargeting)} busy={Boolean(discardTargeting?.busy||discardPlayBusy)}
+          onEdit={onEditTestZone&&!discardTargeting?()=>onEditTestZone(openDiscardOwner,"discard"):undefined} onClose={discardTargeting?undefined:closeDiscard} targeting={Boolean(discardTargeting)} hudControlled={Boolean(discardTargeting)} busy={Boolean(discardTargeting?.busy||discardPlayBusy)}
           playable={discardPlayable} onPlay={id=>void playDiscard(id)}
           owners={discardTargeting?.discardOwners} onSwitch={openDiscard}
           selection={discardTargeting?.field?{selected:discardTargeting.selectedIds??[],eligible:new Set(discardTargeting.field.options.filter(o=>!o.disabled).map(o=>o.id)),minimum:discardTargeting.field.minimum,maximum:discardTargeting.field.maximum,instruction:discardTargeting.field.label}:undefined}

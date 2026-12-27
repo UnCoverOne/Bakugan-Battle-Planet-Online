@@ -1,7 +1,7 @@
 import { DRAFT_BYTES, validateTestDrafts, type TestDraft } from "./draft-input";
 import { validateReplayTestReference, type ReplayTestReference } from "./replay-checkpoint";
 
-type TestingSource = { draft: TestDraft } | { replay: ReplayTestReference };
+type TestingSource = { draft: TestDraft; companions?:TestDraft[] } | { replay: ReplayTestReference };
 type HandoffStorage = Pick<Storage, "getItem" | "setItem">;
 const DAY = 86_400_000;
 import {key,tokenPattern} from "./testing-handoff-storage";
@@ -14,8 +14,8 @@ export function prepareTestingHandoff(storage: HandoffStorage, account: string, 
 }
 
 function normalizeSource(value: unknown): TestingSource {
-  const source = value as Partial<{ draft: TestDraft; replay: ReplayTestReference }> | null;
-  if (source?.draft && !source.replay) return { draft: validateTestDrafts([source.draft])[0] };
+  const source = value as Partial<{ draft: TestDraft; companions:TestDraft[]; replay: ReplayTestReference }> | null;
+  if (source?.draft && !source.replay) {const [draft,...companions]=validateTestDrafts([source.draft,...(Array.isArray(source.companions)?source.companions:[])]);return {draft,...(companions.length?{companions}:{})};}
   if (source?.replay && !source.draft) return { replay: validateReplayTestReference(source.replay) };
   throw Error("Invalid testing handoff source.");
 }

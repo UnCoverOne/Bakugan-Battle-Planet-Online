@@ -809,7 +809,11 @@ test("Cards has frameless Detailed and Compact galleries with artwork-only compa
   assert.match(galleryCss, /\.artwork::after \{[^}]*linear-gradient\(135deg/);
   assert.match(galleryCss, /\.tile:hover \.artwork::after/);
   assert.match(galleryCss, /prefers-reduced-motion: reduce/);
-  assert.doesNotMatch(gallery, /BakuganRollingOverlay|FusionSymbol|StatusChip|card\.cost|card\.rarity/);
+  assert.doesNotMatch(gallery, /BakuganRollingOverlay|FusionSymbol|card\.cost|card\.rarity/);
+  // Only administrator Compendium views receive publication metadata.
+  assert.match(route, /publicationStatus=\{administrator\?[^\n]+:undefined\}/);
+  assert.match(gallery, /const status\s*=\s*publicationStatus\?\.\(displayed\)/);
+  assert.match(gallery, /\{status\s*&&\s*<StatusChip\b/);
   assert.doesNotMatch(route, /styles\.cardArtFrame|styles\.fusionBadge|styles\.cardBadges/);
 });
 

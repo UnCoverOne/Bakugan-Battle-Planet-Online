@@ -1,42 +1,56 @@
 "use client";
+import {useId,useMemo,type ReactNode} from "react";
 import {Field,ActionButton} from "../design-system/primitives";
-import {cardCollectorLabel,cardSetCode,CARD_SET_INFO} from "../../lib/content/catalogue";
-import type {CardDraft} from "../../lib/content/card-authoring";
+import {LucideIcon} from "../design-system/LucideIcon";
+import {GameSymbol} from "../cards/GameEffectText";
+import {OriginalImage} from "../media/OriginalImage";
+import {cardCollectorLabel,cardSetCode,CARD_SET_INFO,CONTROLLED_CATALOGUE} from "../../lib/content/catalogue";
+import {BAKUCORE_SYMBOLS} from "../../lib/reference";
+import type {CardDraft,CardAuthoringIssue} from "../../lib/content/card-authoring";
 import type {GameCard,CoreType,Faction} from "../../lib/game";
 import styles from "../routes/AdministratorCardManagement.module.css";
 
-const factions: Faction[]=["Aquos","Pyrus","Darkus","Haos","Ventus","Aurelus"];
+const factions:Faction[]=["Aquos","Pyrus","Darkus","Haos","Ventus","Aurelus"];
 const types:GameCard["type"][]=["Action","Flip","Flip Hero","Hero","Baku-Gear","Evo","Character"];
 const cores:CoreType[]=["Fist","Flaming Fist","Shield","Magic Shield","Helix"];
 const rarities=["Common","Rare","Super Rare","Awesome Rare","Bakugan Elite","Character Card","Epic Character","Promo","N/A"];
-export function CardPropertiesEditor({draft,onChange,disabled}:{draft:CardDraft;onChange:(patch:Partial<CardDraft>)=>void;disabled:boolean}){
-  const combat=draft.type==="Character"||draft.type==="Evo";
-  const set=cardSetCode(draft);
+function Property({field,issues,children,full=false}:{field:keyof CardDraft;issues:CardAuthoringIssue[];children:ReactNode;full?:boolean}){
+  const messages=issues.filter(issue=>issue.field===field&&issue.severity!=="info");
+  return <div data-editor-field={field} className={full?styles.full:styles.property} data-invalid={messages.some(issue=>issue.severity==="error")||undefined}>{children}{messages.map((issue,index)=><small key={issue.code+"-"+index} className={styles.fieldIssue} data-severity={issue.severity}>{issue.message}</small>)}</div>;
+}
+export function CardPropertiesEditor({draft,onChange,disabled,issues=[]}:{draft:CardDraft;onChange:(patch:Partial<CardDraft>)=>void;disabled:boolean;issues?:CardAuthoringIssue[]}){
+  const combat=draft.type==="Character"||draft.type==="Evo",set=cardSetCode(draft),id=useId();
+  const names=useMemo(()=>[...new Set(CONTROLLED_CATALOGUE.filter(card=>card.type==="Character").map(card=>card.name))].sort(),[]);
+  const pairs=useMemo(()=>[...new Set(CONTROLLED_CATALOGUE.flatMap(card=>card.fusionPairId?[card.fusionPairId]:[]))].sort(),[]);
+  const prop=(field:keyof CardDraft,children:ReactNode,full=false)=><Property field={field} issues={issues} full={full}>{children}</Property>;
+  const factionIcon=(faction:Faction)=><OriginalImage src={"/assets/symbols/factions/"+faction.toLowerCase()+".png"} alt="" width={24} height={24}/>;
   return <section className={styles.editorSection}>
-    <div className={styles.sectionIntro}><h3>Properties</h3><span className={styles.hint}>Printing identity is fixed</span></div>
-    <div className={styles.identity}><span>Printing <strong>{draft.id}</strong></span><span>{CARD_SET_INFO[set].name} · {cardCollectorLabel({...draft,catalogId:draft.id})}</span></div>
     <fieldset className={styles.fields} disabled={disabled}><legend>Card details</legend>
-      <Field label="Display name"><input value={draft.displayName} onChange={e=>onChange({displayName:e.target.value})}/></Field>
-      <Field label="Internal name"><input value={draft.name} onChange={e=>onChange({name:e.target.value})}/></Field>
-      <Field label="Card type"><select value={draft.type} onChange={e=>{const type=e.target.value as GameCard["type"];onChange({type,...(type!=="Character"&&type!=="Evo"?{bPower:null,damage:null,coreTypes:[]}:{}),...(type!=="Evo"?{evolvesFrom:null}:{}),...(type!=="Baku-Gear"?{armorRating:undefined}:{})});}}>{types.map(value=><option key={value}>{value}</option>)}</select></Field>
-      <Field label="Primary faction"><select value={draft.faction} onChange={e=>{const faction=e.target.value as Faction;onChange({faction,factions:[...new Set([faction,...draft.factions.filter(value=>value!==draft.faction)])]});}}>{factions.map(value=><option key={value}>{value}</option>)}</select></Field>
-      <Field label="Rarity"><select value={draft.rarity} onChange={e=>onChange({rarity:e.target.value})}>{[...new Set([...rarities,draft.rarity])].map(value=><option key={value}>{value}</option>)}</select></Field>
-      <Field label="Energy cost"><input inputMode="text" value={draft.cost==="X"||typeof draft.cost==="number"&&Number.isFinite(draft.cost)?draft.cost:""} onChange={e=>{const value=e.target.value.toUpperCase();onChange({cost:value==="X"?"X":value.trim()===""?NaN:Number(value)});}}/></Field>
-      {combat&&<><Field label="B-Power"><input type="number" min={0} step={1} value={draft.bPower??""} onChange={e=>onChange({bPower:e.target.value===""?null:Number(e.target.value)})}/></Field><Field label="Damage Rating"><input type="number" min={0} step={1} value={draft.damage??""} onChange={e=>onChange({damage:e.target.value===""?null:Number(e.target.value)})}/></Field></>}
-      {draft.type==="Baku-Gear"&&<Field label="Armor Rating"><input type="number" min={0} step={1} value={draft.armorRating??""} onChange={e=>onChange({armorRating:e.target.value===""?undefined:Number(e.target.value)})}/></Field>}
-      {draft.type==="Evo"&&<Field label="Evolves from"><input value={draft.evolvesFrom??""} onChange={e=>onChange({evolvesFrom:e.target.value||null})}/></Field>}
-      <div className={styles.full}><span className={styles.label}>Faction identity</span><div className={styles.chips}>{factions.map(faction=><label className={styles.check} key={faction}><input type="checkbox" disabled={faction===draft.faction} checked={draft.factions.includes(faction)} onChange={e=>onChange({factions:e.target.checked?[...draft.factions,faction]:draft.factions.filter(value=>value!==faction)})}/>{faction}</label>)}</div></div>
-      {(combat||draft.coreTypes.length>0)&&<div className={styles.full}><span className={styles.label}>BakuCore indicators</span>
-        {draft.coreTypes.map((core,index)=><div className={styles.coreRow} key={index}><Field label={"Indicator "+(index+1)}><select value={core} onChange={e=>onChange({coreTypes:draft.coreTypes.map((value,i)=>i===index?e.target.value as CoreType:value)})}>{cores.map(value=><option key={value}>{value}</option>)}</select></Field><ActionButton type="button" tone="quiet" onClick={()=>onChange({coreTypes:draft.coreTypes.filter((_,i)=>i!==index)})}>Remove</ActionButton></div>)}
-        <ActionButton type="button" tone="secondary" disabled={draft.coreTypes.length>=2} onClick={()=>onChange({coreTypes:[...draft.coreTypes,"Fist"]})}>Add BakuCore indicator</ActionButton>
-      </div>}
-      {(combat||draft.fusionPairId)&&<><Field label="Fusion pair ID"><input value={draft.fusionPairId??""} onChange={e=>onChange({fusionPairId:e.target.value||undefined})}/></Field><Field label="Fusion face"><select value={draft.fusionFace??""} onChange={e=>onChange({fusionFace:e.target.value==="a"||e.target.value==="b"?e.target.value:undefined})}><option value="">None</option><option value="a">Front (A)</option><option value="b">Fused (B)</option></select></Field></>}
+      {prop("displayName",<Field label="Display name"><input value={draft.displayName} onChange={e=>onChange({displayName:e.target.value})}/></Field>,true)}
+      {prop("type",<Field label="Card type"><select value={draft.type} onChange={e=>{const type=e.target.value as GameCard["type"];onChange({type,...(type!=="Character"&&type!=="Evo"?{bPower:null,damage:null,coreTypes:[]}:{}),...(type!=="Evo"?{evolvesFrom:null}:{}),...(type!=="Baku-Gear"?{armorRating:undefined}:{})});}}>{types.map(value=><option key={value}>{value}</option>)}</select></Field>)}
+      {prop("rarity",<Field label="Rarity"><select value={draft.rarity} onChange={e=>onChange({rarity:e.target.value})}>{[...new Set([...rarities,draft.rarity])].map(value=><option key={value}>{value}</option>)}</select></Field>)}
+      {prop("faction",<><span className={styles.label}>Primary faction</span><div className={styles.iconChoices}>{factions.map(faction=><button type="button" key={faction} title={faction} aria-pressed={draft.faction===faction} onClick={()=>onChange({faction,factions:[...new Set([faction,...draft.factions.filter(value=>value!==draft.faction)])]})}>{factionIcon(faction)}<span>{faction}</span></button>)}</div></>,true)}
+      {prop("factions",<><span className={styles.label}>Additional factions</span><div className={styles.iconChoices}>{factions.filter(faction=>faction!==draft.faction).map(faction=><button type="button" key={faction} title={faction} aria-pressed={draft.factions.includes(faction)} onClick={()=>onChange({factions:draft.factions.includes(faction)?draft.factions.filter(value=>value!==faction):[...draft.factions,faction]})}>{factionIcon(faction)}<span>{faction}</span></button>)}</div></>,true)}
     </fieldset>
-    <fieldset className={styles.fields} disabled={disabled}><legend>Art & source</legend>
-      <Field label="Artwork path" className={styles.full}><input value={draft.art} onChange={e=>onChange({art:e.target.value})}/></Field>
-      <Field label="Source" className={styles.full}><input value={draft.source??""} onChange={e=>onChange({source:e.target.value})}/></Field>
+    <fieldset className={styles.fields} disabled={disabled}><legend>Game characteristics</legend>
+      {prop("cost",<Field label={<><GameSymbol token="[Energy]"/> Energy cost</>}><input inputMode="text" value={draft.cost==="X"||typeof draft.cost==="number"&&Number.isFinite(draft.cost)?draft.cost:""} onChange={e=>{const value=e.target.value.toUpperCase();onChange({cost:value==="X"?"X":value.trim()===""?NaN:Number(value)});}}/></Field>)}
+      {combat&&<>{prop("bPower",<Field label={<><GameSymbol token="[B]"/> B-Power</>}><input type="number" min={0} step={1} value={draft.bPower??""} onChange={e=>onChange({bPower:e.target.value===""?null:Number(e.target.value)})}/></Field>)}{prop("damage",<Field label={<><GameSymbol token="[Damage Rating]"/> Damage Rating</>}><input type="number" min={0} step={1} value={draft.damage??""} onChange={e=>onChange({damage:e.target.value===""?null:Number(e.target.value)})}/></Field>)}</>}
+      {draft.type==="Baku-Gear"&&prop("armorRating",<Field label="Armor Rating"><input type="number" min={0} step={1} value={draft.armorRating??""} onChange={e=>onChange({armorRating:e.target.value===""?undefined:Number(e.target.value)})}/></Field>)}
+      {(combat||draft.coreTypes.length>0)&&prop("coreTypes",<><span className={styles.label}>BakuCore indicators</span>
+        {draft.coreTypes.map((core,index)=><div className={styles.coreRow} key={index}><div className={styles.iconChoices} aria-label={"Indicator "+(index+1)}>{cores.map(value=><button type="button" key={value} title={value} aria-label={value+" for indicator "+(index+1)} aria-pressed={core===value} onClick={()=>onChange({coreTypes:draft.coreTypes.map((old,i)=>i===index?value:old)})}><GameSymbol token={BAKUCORE_SYMBOLS[value].token}/></button>)}</div><ActionButton type="button" tone="quiet" aria-label={"Remove indicator "+(index+1)} onClick={()=>onChange({coreTypes:draft.coreTypes.filter((_,i)=>i!==index)})}><LucideIcon name="trash-2" size={18}/></ActionButton></div>)}
+        <ActionButton type="button" tone="secondary" disabled={draft.coreTypes.length>=2} onClick={()=>onChange({coreTypes:[...draft.coreTypes,"Fist"]})}><LucideIcon name="plus" size={15}/> Add indicator</ActionButton></>,true)}
+    </fieldset>
+    {(combat||draft.fusionPairId)&&<fieldset className={styles.fields} disabled={disabled}><legend>Evolution & Fusion</legend>
+      {draft.type==="Evo"&&prop("evolvesFrom",<Field label="Evolves from"><input list={id+"-evolves"} value={draft.evolvesFrom??""} onChange={e=>onChange({evolvesFrom:e.target.value||null})}/><datalist id={id+"-evolves"}>{names.map(name=><option key={name} value={name}/>)}</datalist></Field>,true)}
+      {prop("fusionPairId",<Field label="Fusion pair ID"><input list={id+"-pairs"} value={draft.fusionPairId??""} onChange={e=>onChange({fusionPairId:e.target.value||undefined})}/><datalist id={id+"-pairs"}>{pairs.map(pair=><option key={pair} value={pair}/>)}</datalist></Field>)}
+      {prop("fusionFace",<Field label="Fusion face"><select value={draft.fusionFace??""} onChange={e=>onChange({fusionFace:e.target.value==="a"||e.target.value==="b"?e.target.value:undefined})}><option value="">None</option><option value="a">Front (A)</option><option value="b">Fused (B)</option></select></Field>)}
+    </fieldset>}
+    <fieldset className={styles.fields} disabled={disabled}><legend>Artwork & source</legend>
+      {prop("art",<Field label="Artwork path"><input value={draft.art} onChange={e=>onChange({art:e.target.value})}/></Field>,true)}
+      {prop("source",<Field label="Source"><input value={draft.source??""} onChange={e=>onChange({source:e.target.value})}/></Field>,true)}
       <label className={styles.check+" "+styles.full}><input type="checkbox" checked={Boolean(draft.hasProvidedScan)} onChange={e=>onChange({hasProvidedScan:e.target.checked})}/>Provided scan available</label>
     </fieldset>
-    <details><summary>Technical identity</summary><dl className={styles.identityDetails}><dt>Catalogue ID</dt><dd>{draft.id}</dd><dt>Stable slug</dt><dd>{draft.slug}</dd><dt>Construction identity</dt><dd>{draft.constructionIdentity}</dd></dl></details>
+    <div className={styles.identity}><h3>Printing</h3><dl className={styles.identityDetails}><dt>Catalogue ID</dt><dd>{draft.id}</dd><dt>Set</dt><dd>{CARD_SET_INFO[set].name} · {cardCollectorLabel({...draft,catalogId:draft.id})}</dd></dl></div>
+    <details className={styles.ruleSection}><summary>Technical identity</summary>{prop("name",<Field label="Internal name"><input disabled={disabled} value={draft.name} onChange={e=>onChange({name:e.target.value})}/></Field>)}<dl className={styles.identityDetails}><dt>Stable slug</dt><dd>{draft.slug}</dd><dt>Construction identity</dt><dd>{draft.constructionIdentity}</dd></dl></details>
   </section>;
 }
