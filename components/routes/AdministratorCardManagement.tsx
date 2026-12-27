@@ -16,7 +16,9 @@ import {useAppFields} from "../application/AppProvider";
 import {ResponsiveCardImage} from "../cards/ResponsiveCardImage";
 import {BakuganRollingStat} from "../cards/BakuganRollingStats";
 import {ActionButton,Field,StatusChip} from "../design-system/primitives";
-import {AdminModal} from "./AdminModal";
+import {CardEditorDialog} from "../card-editor/CardEditorDialog";
+import {AbilityBuilder} from "../card-editor/AbilityBuilder";
+import {LucideIcon,type LucideIconName} from "../design-system/LucideIcon";
 import {CardPropertiesEditor} from "../card-editor/CardPropertiesEditor";
 import {PrintedTextEditor} from "../card-editor/PrintedTextEditor";
 import {RuleField} from "../card-editor/RuleFields";
@@ -24,7 +26,8 @@ import styles from "./AdministratorCardManagement.module.css";
 
 type RollingSettings={catalogId:string;rollAccuracy:number;doubleCoreChance:number;defaultRollAccuracy:number;defaultDoubleCoreChance:number};
 type EditorRecord={status?:CardPublicationStatus;imported?:boolean;importIssues?:import("../../lib/content/card-authoring").CardAuthoringIssue[];canonical:ControlledCardRecord;card:GameCard;reviewed:RuleDefinition;originalReviewed:RuleDefinition;rolling?:RollingSettings;metadataFingerprint:string;publishedRevision:number};
-type Tab="properties"|"printed"|"rules"|"rolling";
+type Tab="properties"|"printed"|"rules"|"rolling"|"history";
+const issueTab=(field:string):Tab=>field==="effect"||field==="mechanics"?"printed":field==="rules"||field==="provenance"?"rules":"properties";
 type LocalDraft={version:string;baseFingerprint:string;draft:CardDraft;rules:AuthoredRules;updatedAt:number};
 const storageKey=(accountId:string,cardId:string)=>"bbp-card-editor-draft-v2:"+encodeURIComponent(accountId)+":"+encodeURIComponent(cardId);
 const draftFingerprint=(data:EditorRecord)=>textFingerprint(JSON.stringify({card:data.card,reviewed:data.reviewed,publishedRevision:data.publishedRevision}));
@@ -73,13 +76,14 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const [draft,setDraft]=useState(initial.draft),[rules,setRules]=useState(initial.rules);
   const [stale,setStale]=useState(initial.stale),[status,setStatus]=useState(initial.message),[saved,setSaved]=useState(initial.message.startsWith("Recovered the previous")?serialize(draftFor(data),ruleFor(data)):serialize(initial.draft,initial.rules));
   const [tab,setTab]=useState<Tab>("properties"),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [showValidation,setShowValidation]=useState(false),[zoom,setZoom]=useState(false),[compare,setCompare]=useState<{title:string;card:CardDraft;rules:AuthoredRules}|null>(null);
   const [activeRevision,setActiveRevision]=useState(data.publishedRevision??0);
   const [history,setHistory]=useState<NonNullable<Awaited<ReturnType<typeof mutate>>["revisions"]>|null>(null);
   const [accuracy,setAccuracy]=useState(String(data.rolling?.rollAccuracy??"")),[doubleCore,setDoubleCore]=useState(String(data.rolling?.doubleCoreChance??""));
   const file=useRef<HTMLInputElement>(null);
   const transferringDraft=useRef(false);
   const canonical=data.canonical,card=data.card,rolling=data.rolling;
-  const tabs:{id:Tab;label:string}[]=[{id:"properties",label:"Properties"},{id:"printed",label:"Printed Text"},{id:"rules",label:"Rules"},...(card.type === "Character" && rolling?[{id:"rolling" as const,label:"Rolling"}]:[])];
+  const tabs:{id:Tab;label:string;icon:LucideIconName}[]=[{id:"properties",label:"Properties",icon:"sliders-horizontal"},{id:"printed",label:"Effect",icon:"file-text"},{id:"rules",label:"Rules",icon:"waypoints"},...(card.type === "Character" && rolling?[{id:"rolling" as const,label:"Rolling",icon:"locate-fixed" as const}]:[]),{id:"history",label:"History",icon:"history"}];
   const signature=useMemo(()=>serialize(draft,rules),[draft,rules]);
   const pristine=useMemo(()=>serialize(draftFor(data),ruleFor(data)),[data]);
   const changed=signature!==pristine;
@@ -197,6 +201,13 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     }catch(cause){setError(cause instanceof Error?cause.message:"Revision history failed.");}
     finally{setBusy(false);}
   };
+  const compareRevision=async(revision:number)=>{
+    if(busy)return;setBusy(true);setError("");
+    try{const result=await mutate({action:"card-publication-read",catalogId:canonical.id,revision});const snapshot=result.snapshot;
+      if(!snapshot||snapshot.card.id!==canonical.id||snapshot.revision!==revision)throw Error("Invalid revision snapshot.");
+      setCompare({title:"Revision "+revision,card:snapshot.card,rules:authoredRulesFromDefinition(snapshot.definition)});
+    }catch(cause){setError(cause instanceof Error?cause.message:"Comparison failed.");}finally{setBusy(false);}
+  };
   const restoreRevision=async(revision:number)=>{
     if(busy||stale)return;
     setBusy(true);setError("");
@@ -247,6 +258,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
       try{localStorage.removeItem(key);}catch{/* published server revision remains authoritative */}
       setDraft(next);setRules(nextRules);setSaved(serialize(next,nextRules));setStale(undefined);setHistory(null);setActiveRevision(result.revision??0);
       window.dispatchEvent(new Event("bbp-card-overrides-updated"));
+      window.dispatchEvent(new Event("bbp-card-imports-updated"));
       notify(fresh.status==="pending-review"?"Approved; waiting for the other Fusion face.":"Card published.");setStatus(fresh.status==="pending-review"?"Approved; waiting for the other Fusion face.":"Published revision "+result.revision+".");
     }catch(cause){setError(cause instanceof Error?cause.message:"Publication failed.");}
     finally{setBusy(false);}
@@ -283,90 +295,87 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   };
   const tabKeys=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
     const next=event.key==="ArrowRight"?(index+1)%tabs.length:event.key==="ArrowLeft"?(index+tabs.length-1)%tabs.length:event.key==="Home"?0:event.key==="End"?tabs.length-1:-1;
-    if(next<0)return;event.preventDefault();setTab(tabs[next].id);document.getElementById(id+"-"+tabs[next].id)?.focus();
+    if(next<0)return;event.preventDefault();openTab(tabs[next].id);document.getElementById(id+"-"+tabs[next].id)?.focus();
   };
   const original:GameCard={...canonical,catalogId:canonical.id,id:canonical.id};
-  return <AdminModal title={"Edit Card — "+card.displayName} wide onClose={()=>void close()} busy={busy}>
-    <div className={styles.inspector} data-card-editor={canonical.id}>
+  const goToIssue=(field:string)=>{
+    setTab(issueTab(field));setShowValidation(false);
+    window.requestAnimationFrame(()=>{const target=Array.from(document.querySelectorAll<HTMLElement>("[data-editor-field]")).find(node=>node.dataset.editorField===field);if(target){for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.setAttribute("open","");if(target.tagName==="DETAILS")target.setAttribute("open","");target.scrollIntoView({block:"center"});target.querySelector<HTMLElement>("input,select,textarea,button")?.focus({preventScroll:true});}else document.getElementById(id+"-panel-"+issueTab(field))?.focus();});
+  };
+  const openTab=(next:Tab)=>{setTab(next);if(next==="history"&&history===null&&!busy)void loadHistory();};
+  const comparePublished=()=>{setCompare({title:"Published definition",card:draftFor(data),rules:ruleFor(data)});openTab("history");};
+  const differenceKeys=compare?Object.keys({...compare.card,...draft}).filter(key=>JSON.stringify(compare.card[key as keyof CardDraft])!==JSON.stringify(draft[key as keyof CardDraft])):[];
+  const ruleDifferences=compare?(["play","abilities","provenance"] as const).filter(key=>JSON.stringify(compare.rules[key])!==JSON.stringify(rules[key])):[];
+  const issueList=(items:typeof validation.issues)=>items.map((issue,index)=><button type="button" className={styles.issue} data-severity={issue.severity} key={issue.code+"-"+index} onClick={()=>goToIssue(issue.field)}><LucideIcon name={issue.severity==="error"?"circle-alert":issue.severity==="warning"?"info":"check"} size={17}/><span><strong>{issue.field.replace(/([a-z])([A-Z])/g,"$1 $2")}</strong>{issue.message}</span><LucideIcon name="chevron-right" size={15}/></button>);
+  return <CardEditorDialog title="Edit Card" onClose={()=>{if(zoom)setZoom(false);else void close();}} busy={busy}>
+    <div className={styles.inspector} data-card-editor={canonical.id} aria-busy={busy}>
       <div className={styles.workspaceHeader}>
-        <div className={styles.workspaceIdentity}>
-          <span className={styles.eyebrow}>Card editor <span aria-hidden="true">/</span> {cardSetCode(canonical)} · {canonical.id}</span>
-          <strong>{card.displayName}</strong>
-          <div className={styles.badges}><StatusChip>{canonical.faction}</StatusChip><StatusChip>{canonical.type}</StatusChip><StatusChip>{CARD_PUBLICATION_LABEL[data.status??"live"]}{data.publishedRevision?" · Rev "+data.publishedRevision:""}</StatusChip></div>
-        </div>
+        <div className={styles.workspaceIdentity}><strong>{draft.displayName||card.displayName}</strong><span>{canonical.id.toUpperCase()} · {cardSetCode(canonical)}</span></div>
         <div className={styles.workspaceState}>
-          {data.importIssues?.length? <details><summary>Import diagnostics</summary><ul>{data.importIssues.map((issue,index)=><li key={index}>{issue.message}</li>)}</ul></details>:null}
-          <StatusChip tone={errors.length?"danger":warnings.length?"warning":"success"}>{errors.length?errors.length+" errors":warnings.length?warnings.length+" warnings":"Checks passed"}</StatusChip>
-          <span>{stale?"Draft needs review":changed?"Draft changes":"No draft changes"}</span>
+          <StatusChip tone={data.status==="incomplete"?"danger":data.status==="pending-review"?"warning":"success"}>{CARD_PUBLICATION_LABEL[data.status??"live"]}{data.publishedRevision?" · Rev "+data.publishedRevision:""}</StatusChip>
+          {changed&&<StatusChip tone="info">Draft changes</StatusChip>}
+          <details className={styles.menu}><summary aria-label="Editor actions" title="Editor actions"><LucideIcon name="ellipsis"/></summary><div className={styles.menuList} onClick={event=>{if((event.target as HTMLElement).closest("button"))event.currentTarget.closest("details")?.removeAttribute("open");}}>
+            <button type="button" disabled={busy||!!stale} onClick={()=>file.current?.click()}><LucideIcon name="files"/>Import draft</button>
+            <button type="button" disabled={busy||!!stale} onClick={exportDraft}><LucideIcon name="download"/>Export bundle</button>
+            <button type="button" disabled={!canPublish} onClick={()=>void previewPublication()}><LucideIcon name="check"/>Server validation</button>
+            <button type="button" disabled={!canPublish} onClick={()=>void stagePublication()}><LucideIcon name="layers"/>Stage revision</button>
+            <button type="button" disabled={busy} onClick={comparePublished}><LucideIcon name="history"/>Compare with published</button>
+            <button type="button" disabled={busy||!changed} onClick={()=>void resetDraft()}><LucideIcon name="undo-2"/>Discard draft</button>
+          </div></details>
         </div>
       </div>
+      <input ref={file} type="file" accept=".json,application/json" hidden onChange={event=>{const selected=event.target.files?.[0];if(selected)void importDraft(selected);}}/>
       <div className={styles.inspectorBody}>
         <aside className={styles.preview} aria-label="Original card reference">
-          <div className={styles.previewHeading}><h3>Original card</h3><span>Reference</span></div>
-          <ResponsiveCardImage card={original} presentation="inspector" alt={"Original scan of "+canonical.displayName}/>
-          {rolling&&<div className={styles.rollingSummary} aria-label="Current rolling properties"><BakuganRollingStat kind="rollAccuracy" value={rolling.rollAccuracy} plain/><BakuganRollingStat kind="doubleCoreChance" value={rolling.doubleCoreChance} plain/></div>}
-          <span className={styles.hint}>{data.imported?"Imported printing":"Repository printing"} · {canonical.id}</span>
+          <button type="button" className={styles.previewImage} onClick={()=>setZoom(!zoom)} aria-label={zoom?"Close enlarged card":"Enlarge original card"} aria-expanded={zoom}><ResponsiveCardImage card={original} presentation="inspector" alt={"Original scan of "+canonical.displayName}/><span><LucideIcon name="image" size={16}/> Original scan</span></button>
+          <div className={styles.referenceDetails}><span>{draft.faction} · {draft.type}</span>{rolling&&<div className={styles.rollingSummary}><BakuganRollingStat kind="rollAccuracy" value={rolling.rollAccuracy} plain/><BakuganRollingStat kind="doubleCoreChance" value={rolling.doubleCoreChance} plain/></div>}{changed&&<span className={styles.hint}>Draft differs from published definition</span>}</div>
+          {data.importIssues?.length?<details className={styles.importIssues}><summary>Import diagnostics ({data.importIssues.length})</summary><ul>{data.importIssues.map((issue,index)=><li key={index}>{issue.message}</li>)}</ul></details>:null}
         </aside>
+        {zoom&&<div className={styles.zoom} role="group" aria-label="Enlarged card"><button type="button" className={styles.iconButton} onClick={()=>setZoom(false)} aria-label="Close enlarged card"><LucideIcon name="x"/></button><ResponsiveCardImage card={original} presentation="inspector" alt={"Enlarged scan of "+canonical.displayName}/></div>}
         <div className={styles.controls}>
-          <div className={styles.inspectorTabs} role="tablist" aria-label="Card editor sections">{tabs.map((item,index)=><button key={item.id} id={id+"-"+item.id} type="button" role="tab" aria-controls={id+"-panel-"+item.id} aria-selected={tab===item.id} tabIndex={tab===item.id?0:-1} onKeyDown={event=>tabKeys(event,index)} onClick={()=>setTab(item.id)}>{item.label}</button>)}</div>
-          {stale&&<div className={styles.notice} role="alert"><strong>Draft from an older version</strong><p>The reviewed card changed. Load your earlier draft for review or discard it.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" onClick={()=>void loadStaleDraft()}>Review old draft</ActionButton><ActionButton type="button" tone="quiet" onClick={()=>void resetDraft()}>Discard old draft</ActionButton></div></div>}
-          <div role="tabpanel" id={id+"-panel-"+tab} aria-labelledby={id+"-"+tab} className={styles.editorSection}>
-            {tab==="properties"&&<CardPropertiesEditor draft={draft} onChange={patch} disabled={busy||Boolean(stale)}/>}
-            {tab==="printed"&&<PrintedTextEditor draft={draft} rules={rules} suggested={suggested} reviewedText={data.reviewed.sourceText} onChange={patch} onRegenerate={()=>void regenerate()} disabled={busy||Boolean(stale)}/>}
-            {tab==="rules"&&<section className={styles.editorSection}>
-              <div className={styles.sectionIntro}><h3>Game rules</h3><span className={styles.hint}>Draft only · Review before publishing</span></div>
-              <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!suggested} onClick={()=>void regenerate()}>Suggest rules</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void restoreRules()}>Restore reviewed</ActionButton></div>
-              <details className={styles.ruleSection}><summary>Play, costs & choices</summary><RuleField schema={ruleSchema("CardPlayDefinition")} value={rules.play} label="Card play" onChange={value=>updateRules({play:value as AuthoredRules["play"]})} disabled={busy||!!stale}/></details>
-              <RuleField schema={{kind:"array",item:ruleSchema("AbilityDefinition")}} value={rules.abilities} label="Abilities" onChange={value=>updateRules({abilities:value as AuthoredRules["abilities"]})} disabled={busy||!!stale}/>
-              <details className={styles.ruleSection}><summary>Sources & provenance</summary><RuleField schema={ruleSchema("RuleProvenance")} value={rules.provenance} label="Provenance (unreviewed)" onChange={value=>updateRules({provenance:value as AuthoredRules["provenance"]})} disabled={busy||!!stale}/></details>
-            </section>}
-            {tab==="rolling"&&card.type === "Character" && rolling&&<section className={styles.editorSection}>
-              <div className={styles.sectionIntro}><h3>Rolling</h3><span className={styles.hint}>Live settings · New matches only</span></div>
-              <div className={styles.rollingFields}>
+          <div className={styles.inspectorTabs} role="tablist" aria-label="Card editor sections">{tabs.map((item,index)=>{const count=errors.filter(issue=>issueTab(issue.field)===item.id).length;const warn=warnings.filter(issue=>issueTab(issue.field)===item.id).length;return <button key={item.id} id={id+"-"+item.id} type="button" role="tab" aria-controls={id+"-panel-"+item.id} aria-selected={tab===item.id} tabIndex={tab===item.id?0:-1} onKeyDown={event=>tabKeys(event,index)} onClick={()=>openTab(item.id)}><LucideIcon name={item.icon} size={19}/><span>{item.label}</span>{count+warn>0&&<span className={styles.tabCount} data-error={count>0}>{count+warn}</span>}</button>;})}</div>
+          <div className={styles.scrollPane}>
+            {stale&&<div className={styles.notice} role="alert"><strong>Draft from an older version</strong><p>The reviewed card changed. Review or discard the previous draft.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" onClick={()=>void loadStaleDraft()}>Review old draft</ActionButton><ActionButton type="button" tone="quiet" onClick={()=>void resetDraft()}>Discard old draft</ActionButton></div></div>}
+            <div role="tabpanel" tabIndex={-1} id={id+"-panel-"+tab} aria-labelledby={id+"-"+tab} className={styles.editorSection}>
+              {tab==="properties"&&<><CardPropertiesEditor draft={draft} onChange={patch} disabled={busy||Boolean(stale)} issues={validation.issues}/>{!data.imported&&!data.publishedRevision&&<details className={styles.ruleSection}><summary>Live artwork override</summary><p className={styles.hint}>Applies only artwork and reference metadata. Other changes remain in the draft.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!metadataValid} onClick={()=>void saveMetadata()}>Apply metadata only</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void resetMetadata()}>Restore artwork</ActionButton></div></details>}</>}
+              {tab==="printed"&&<PrintedTextEditor draft={draft} rules={rules} suggested={suggested} reviewedText={data.reviewed.sourceText} onChange={patch} onRegenerate={()=>void regenerate()} disabled={busy||Boolean(stale)}/>}
+              {tab==="rules"&&<section className={styles.editorSection} data-editor-field="rules">
+                <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!suggested} onClick={()=>void regenerate()}><LucideIcon name="sparkles" size={16}/> Generate rules</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void restoreRules()}>Restore reviewed</ActionButton></div>
+                <details className={styles.ruleSection}><summary>Play, costs & choices</summary><RuleField schema={ruleSchema("CardPlayDefinition")} value={rules.play} label="Card play" onChange={value=>updateRules({play:value as AuthoredRules["play"]})} disabled={busy||!!stale}/></details>
+                <AbilityBuilder value={rules.abilities} onChange={abilities=>updateRules({abilities})} disabled={busy||!!stale}/>
+                <details className={styles.ruleSection} data-editor-field="provenance"><summary>Sources & provenance</summary><RuleField schema={ruleSchema("RuleProvenance")} value={rules.provenance} label="Provenance" onChange={value=>updateRules({provenance:value as AuthoredRules["provenance"]})} disabled={busy||!!stale}/></details>
+              </section>}
+              {tab==="rolling"&&card.type==="Character"&&rolling&&<section className={styles.editorSection}>
+                <h3>Rolling probabilities</h3><div className={styles.rollingFields}>
                 <Field label="Roll accuracy (%)" hint={"Default "+rolling.defaultRollAccuracy+"%"}><input type="number" min={0} max={100} step={1} value={accuracy} disabled={busy} onChange={e=>setAccuracy(e.target.value)}/></Field>
-                <Field label="Double Core chance (%)" hint={"Default "+rolling.defaultDoubleCoreChance+"%"}><input type="number" min={0} max={100} step={1} value={doubleCore} disabled={busy} onChange={e=>setDoubleCore(e.target.value)}/></Field>
-              </div>
-              {!rollingValid&&<p role="alert">Use whole numbers from 0 to 100.</p>}
-              <div className={styles.actions}><ActionButton type="button" disabled={busy||!rollingValid||!rollingChanged} onClick={()=>void saveRolling()}>Apply rolling changes</ActionButton><ActionButton type="button" tone="secondary" disabled={busy||!rollingChanged} onClick={()=>{setAccuracy(String(rolling.rollAccuracy));setDoubleCore(String(rolling.doubleCoreChance));}}>Discard changes</ActionButton><ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void resetRolling()}>Restore defaults</ActionButton></div>
-            </section>}
-          </div>
-          <details className={styles.validationDetails} open={errors.length>0||undefined}>
-            <summary><span>Validation</span><span className={styles.validationCount}>{errors.length} errors · {warnings.length} warnings</span></summary>
-            {validation.issues.length===0?<p className={styles.hint}>No structural issues detected. Gameplay still requires review.</p>:validation.issues.map((issue,index)=><p key={issue.code+"-"+index} data-severity={issue.severity}><strong>{issue.severity==="error"?"Error":issue.severity==="warning"?"Warning":"Review"} · {issue.field}</strong>{issue.message}</p>)}
-          </details>
-          <details className={styles.advanced}>
-            <summary>Advanced tools <span>History, bundles & live metadata</span></summary>
-            <div className={styles.advancedBody}>
-              <section className={styles.advancedGroup}>
-                <h3>Revision history</h3>
-                <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy} onClick={()=>void loadHistory()}>Load history</ActionButton>{data.publishedRevision>0&&<ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void restoreRepositoryDraft()}>Use repository version</ActionButton>}</div>
-                {history&&(history.length===0?<p className={styles.hint}>No saved revisions.</p>:<ol className={styles.revisionList}>{history.map(entry=><li key={entry.revision}><div><strong>Revision {entry.revision}</strong>{entry.revision===activeRevision&&<StatusChip>Live</StatusChip>}<span>{new Date(entry.created_at).toLocaleString()}</span></div><ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>void restoreRevision(entry.revision)}>Restore draft</ActionButton></li>)}</ol>)}
-              </section>
-              <section className={styles.advancedGroup}>
-                <h3>Review & transfer</h3>
-                <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>file.current?.click()}>Import bundle</ActionButton><ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={exportDraft}>Export bundle</ActionButton><ActionButton type="button" tone="secondary" disabled={!canPublish} onClick={()=>void previewPublication()}>Server validation</ActionButton><ActionButton type="button" tone="secondary" disabled={!canPublish} onClick={()=>void stagePublication()}>Stage revision</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!changed} onClick={()=>void resetDraft()}>Discard draft</ActionButton></div>
-                <input ref={file} type="file" accept=".json,application/json" hidden onChange={event=>{const selected=event.target.files?.[0];if(selected)void importDraft(selected);}}/>
-              </section>
-              <section className={styles.advancedGroup}>
-                <h3>Live metadata</h3>
-                <p className={styles.hint}>Art and source only. Gameplay changes use Publish.</p>
-                <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!metadataValid} onClick={()=>void saveMetadata()}>Apply metadata</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!data.publishedRevision} onClick={()=>void resetMetadata()}>Restore original</ActionButton></div>
-              </section>
+                <Field label="Double Core chance (%)" hint={"Default "+rolling.defaultDoubleCoreChance+"%"}><input type="number" min={0} max={100} step={1} value={doubleCore} disabled={busy} onChange={e=>setDoubleCore(e.target.value)}/></Field></div>
+                {!rollingValid&&<p role="alert">Use whole numbers from 0 to 100.</p>}
+                <p className={styles.hint}>Rolling overrides apply separately to new matches. The test handoff includes unsaved rolling values.</p>
+                <div className={styles.actions}><ActionButton type="button" disabled={busy||!rollingValid||!rollingChanged} onClick={()=>void saveRolling()}>Apply rolling changes</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!rollingChanged} onClick={()=>{setAccuracy(String(rolling.rollAccuracy));setDoubleCore(String(rolling.doubleCoreChance));}}>Discard changes</ActionButton><ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void resetRolling()}>Restore defaults</ActionButton></div>
+              </section>}
+              {tab==="history"&&<section className={styles.editorSection}>
+                <div className={styles.sectionIntro}><h3>Revision history</h3><ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void loadHistory()}><LucideIcon name="refresh-cw" size={17}/> Refresh</ActionButton></div>
+                <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy} onClick={comparePublished}>Compare with published</ActionButton>{data.publishedRevision>0&&<ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void restoreRepositoryDraft()}>Use repository version</ActionButton>}</div>
+                {compare&&<div className={styles.comparison}><div className={styles.sectionIntro}><h3>{compare.title} vs draft</h3><button className={styles.iconButton} type="button" aria-label="Close comparison" onClick={()=>setCompare(null)}><LucideIcon name="x" size={17}/></button></div>{differenceKeys.length+ruleDifferences.length===0?<p>No differences.</p>:<>{differenceKeys.map(key=><details key={key}><summary>{key}</summary><div className={styles.compareColumns}><div><small>{compare.title}</small><pre>{JSON.stringify(compare.card[key as keyof CardDraft],null,2)??"—"}</pre></div><div><small>Draft</small><pre>{JSON.stringify(draft[key as keyof CardDraft],null,2)??"—"}</pre></div></div></details>)}{ruleDifferences.map(key=><details key={key}><summary>{key}</summary><div className={styles.compareColumns}><div><small>{compare.title}</small><pre>{JSON.stringify(compare.rules[key],null,2)}</pre></div><div><small>Draft</small><pre>{JSON.stringify(rules[key],null,2)}</pre></div></div></details>)}</>}</div>}
+                {history===null?<p className={styles.hint}>{busy?"Loading revisions…":"No revisions loaded."}</p>:history.length===0?<p className={styles.hint}>No saved revisions.</p>:<ol className={styles.revisionList}>{history.map(entry=><li key={entry.revision}><div><strong>Revision {entry.revision}</strong><StatusChip tone={entry.revision===activeRevision?"success":"neutral"}>{entry.revision===activeRevision?"Live":"Saved"}</StatusChip><span>{new Date(entry.created_at).toLocaleString()} · {entry.actor_id}</span></div><div className={styles.actions}><ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void compareRevision(entry.revision)}>Compare</ActionButton><ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>void restoreRevision(entry.revision)}>Restore draft</ActionButton></div></li>)}</ol>}
+              </section>}
             </div>
-          </details>
+            {tab!=="history"&&validation.issues.some(issue=>issueTab(issue.field)===tab&&issue.severity!=="info")&&<div className={styles.tabIssues}>{issueList(validation.issues.filter(issue=>issueTab(issue.field)===tab&&issue.severity!=="info"))}</div>}
+          </div>
         </div>
       </div>
-      {error&&<p className={styles.notice} role="alert">{error}</p>}
+      {showValidation&&<section className={styles.validationDrawer} aria-label="Validation issues"><div className={styles.sectionIntro}><h3>Validation</h3><button className={styles.iconButton} type="button" aria-label="Close validation" onClick={()=>setShowValidation(false)}><LucideIcon name="x"/></button></div>{validation.issues.length?issueList(validation.issues):<p>No structural issues detected. Gameplay still requires review.</p>}</section>}
+      {error&&<p className={styles.error} role="alert">{error}</p>}
       <footer className={styles.footer}>
-        <div className={styles.footerStatus}><span className={styles.statusDot} data-dirty={changed||undefined} aria-hidden="true"/><p role="status">{status}</p></div>
+        <div className={styles.footerStatus}><button type="button" className={styles.validationButton} aria-expanded={showValidation} onClick={()=>setShowValidation(!showValidation)}><LucideIcon name={errors.length||warnings.length?"circle-alert":"check"} size={18}/><StatusChip tone={errors.length?"danger":warnings.length?"warning":"success"}>{!checksReady?"Checking…":errors.length?errors.length+" errors":warnings.length?warnings.length+" warnings":"Checks passed"}</StatusChip></button><p role="status">{status}</p></div>
         <div className={styles.footerActions}>
-          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||(errors.length>0&&data.status!=="incomplete")||!checksReady} onClick={testCard}>Test card</ActionButton>
-          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed} onClick={()=>persist()}>Save draft</ActionButton>
-          <ActionButton type="button" disabled={!canPublish} onClick={()=>void publish()}>Publish card</ActionButton>
+          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||(errors.length>0&&data.status!=="incomplete")||!checksReady} onClick={testCard}><LucideIcon name="play" size={16}/> Test Card</ActionButton>
+          <ActionButton type="button" tone="secondary" disabled={busy||!!stale||!changed} onClick={()=>persist()}>Save Draft</ActionButton>
+          <ActionButton type="button" disabled={!canPublish} onClick={()=>void publish()}>{unpublished?"Approve & Publish":"Publish Changes"}</ActionButton>
         </div>
       </footer>
     </div>
-  </AdminModal>;
+  </CardEditorDialog>;
 }
 export function AdminCardEditor({card,onClose}:{card:GameCard;onClose:()=>void}){
   const {authUser}=useAppFields(["authUser"]);
@@ -377,7 +386,7 @@ export function AdminCardEditor({card,onClose}:{card:GameCard;onClose:()=>void})
     request(card.catalogId,controller.signal).then(result=>{if(!controller.signal.aborted){setData(result);setError("");}}).catch(cause=>{if(!controller.signal.aborted)setError(cause instanceof Error?cause.message:"Unable to load card.");});
     return()=>controller.abort();
   },[card.catalogId,attempt]);
-  if(!authUser?.roles?.includes("administrator"))return <AdminModal title="Card editor" onClose={onClose}><p role="alert">Administrator access is required.</p></AdminModal>;
-  if(!data)return <AdminModal title={"Edit Card — "+card.displayName} onClose={onClose}>{error?<p role="alert">{error}</p>:<p role="status">Loading card properties…</p>}{error&&<ActionButton type="button" onClick={()=>setAttempt(value=>value+1)}>Retry</ActionButton>}</AdminModal>;
+  if(!authUser?.roles?.includes("administrator"))return <CardEditorDialog title="Card editor" onClose={onClose}><p className={styles.loading} role="alert">Administrator access is required.</p></CardEditorDialog>;
+  if(!data)return <CardEditorDialog title={"Edit Card — "+card.displayName} onClose={onClose}><div className={styles.loading}>{error?<p role="alert">{error}</p>:<p role="status">Loading card properties…</p>}{error&&<ActionButton type="button" onClick={()=>setAttempt(value=>value+1)}>Retry</ActionButton>}</div></CardEditorDialog>;
   return <AdministratorInspector key={data.canonical.id+":"+authUser.id} data={data} accountId={authUser.id} onClose={onClose} onSaved={reload}/>;
 }
