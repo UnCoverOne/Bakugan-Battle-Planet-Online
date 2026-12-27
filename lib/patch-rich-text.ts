@@ -4,7 +4,7 @@ export type RichNode = { tag: "text"; text: string } | { tag: "reference"; refer
   tag: "p"|"h3"|"h4"|"strong"|"em"|"u"|"s"|"ul"|"ol"|"li"|"blockquote"|"aside"|"hr"|"br"|"table"|"tbody"|"tr"|"td"|"th"|"a";
   children: RichNode[]; href?: string;
 };
-export type ArticleComparison = { title: string; before: string; after: string; beforeLabel: string; afterLabel: string; mode: "text"|"value"|"image"; highlight: boolean; images?: {src:string;alt:string;caption:string}[] };
+export type ArticleComparison = { title: string; before: string; after: string; beforeRich?: RichNode[]; afterRich?: RichNode[]; beforeLabel: string; afterLabel: string; mode: "text"|"value"|"image"; highlight: boolean; images?: {src:string;alt:string;caption:string}[] };
 const tags = new Set(["p","h3","h4","strong","em","u","s","ul","ol","li","blockquote","aside","hr","br","table","tbody","tr","td","th","a"]);
 export function safeArticleHref(value: unknown): string | undefined {
   if(typeof value !== "string" || value.length > 2000 || /[\s\\]/.test(value)) return;

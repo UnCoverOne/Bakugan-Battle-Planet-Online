@@ -44,3 +44,5 @@ Choose **+ Hotfix** from Website Updates. Every Hotfix requires an existing pare
 ## Redesigned editor (format 2)
 
 The five insertion types are Rich text, Media, Comparison, Catalogue references and Catalogue change. Use the section selector or searchable outline to switch sections; Organize provides reordering, renaming and duplication. Existing articles are upgraded in memory when opened for editing; their live record remains unchanged until publication. Rich text is stored as a constrained node tree rather than arbitrary HTML. Catalogue references store only the public catalogue identifier, and comparison values are immutable article snapshots. Galleries accept up to 24 uploads with a responsive maximum column count. Use Article settings for related articles and the article actions menu for revision history and archiving. Cover artwork can be displayed above the title, behind it, or only on article cards.
+
+Comparison text can use optional rich formatting or automatic differences (plain ability text); saved card revisions can populate either side. Use the organizer's selection actions to move several sections to the top or bottom, or remove them together.

@@ -40,13 +40,13 @@ export function patchArticleImages(change:PatchChange,groupId:string):ImageViewe
   return [...(change.images??[]).map((image,index)=>({...image,id:groupId+":"+index,
     caption:image.caption||(change.type==="comparison"?(index?"After":"Before"):"")})),...(change.comparisons??[]).flatMap((c,j)=>(c.images??[]).map((image,i)=>({...image,id:groupId+":comparison:"+j+":"+i,caption:image.caption||(i?c.afterLabel:c.beforeLabel)})))];
 }
-function ModernComparison({comparison:c,groupId}:{comparison:ArticleComparison;groupId:string}){
-  const diff=c.highlight&&c.mode==="text"?comparisonDiff(c.before,c.after):null;
+function ModernComparison({comparison:c,groupId,preview}:{comparison:ArticleComparison;groupId:string;preview?:boolean}){
+  const diff=c.highlight&&c.mode==="text"&&!c.beforeRich&&!c.afterRich?comparisonDiff(c.before,c.after):null;
   return <div className={styles.modernComparison}>{c.title&&<h3>{c.title}</h3>}
     <div className={styles.comparison} data-mode={c.mode}>
       {(["before","after"] as const).map((side,i)=><div key={side}><h4>{i?c.afterLabel:c.beforeLabel}</h4>
         {c.mode==="image"?(c.images?.[i]?.src?<ImageViewerTrigger className={styles.imageTrigger} image={{...c.images[i],id:groupId+":"+i}}/>:<span>Choose an image</span>):
-          <div className={styles.comparisonText}>{diff?diff[side].map((part,k)=>part.changed?<mark key={k} data-side={side}><GameEffectText text={part.text}/></mark>:<GameEffectText key={k} text={part.text}/>):<GameEffectText text={c[side]||"—"}/>}</div>}
+          <div className={styles.comparisonText}>{c[side+"Rich" as "beforeRich"|"afterRich"]?<PatchRichContent nodes={c[side+"Rich" as "beforeRich"|"afterRich"]??[]} preview={preview}/>:diff?diff[side].map((part,k)=>part.changed?<mark key={k} data-side={side}><GameEffectText text={part.text}/></mark>:<GameEffectText key={k} text={part.text}/>):<GameEffectText text={c[side]||"—"}/>}</div>}
       </div>)}
     </div>
   </div>;
@@ -60,7 +60,7 @@ export function PatchArticleChange({ change, preview, imageGroupId=change.id }: 
     {change.galleryCaption&&<figcaption>{change.galleryCaption}</figcaption>}</figure>;
   if(change.type==="compare"||change.type==="catalogueChange")return <div id={id} className={styles.modernChange} data-catalogue={change.type==="catalogueChange"}>{change.type==="catalogueChange"&&<div className={styles.catalogueHeader}>{(change.references??[]).map(r=><PatchCatalogueReference key={r.kind+r.id} reference={r} art={change.showArt!==false} preview={preview}/>)}{change.showClassification&&<span className={styles.classification} data-classification={change.classification}>{labels[change.classification]}</span>}</div>}
     {change.title&&change.type==="catalogueChange"&&<h3>{change.title}</h3>}
-    <PatchRichContent nodes={change.rich??[]} preview={preview}/>{(change.comparisons??[]).map((c,i)=><ModernComparison key={i} comparison={c} groupId={imageGroupId+":comparison:"+i}/>)}</div>;
+    <PatchRichContent nodes={change.rich??[]} preview={preview}/>{(change.comparisons??[]).map((c,i)=><ModernComparison key={i} comparison={c} groupId={imageGroupId+":comparison:"+i} preview={preview}/>)}</div>;
   if (change.images)
     return (
       <div id={id} className={styles.comparisons}>

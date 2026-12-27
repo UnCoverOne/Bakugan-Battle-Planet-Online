@@ -142,3 +142,10 @@ test("version two editorial blocks preserve rich text, references and galleries"
   assert.deepEqual(normalizePatch(result).sections,result.sections);
   assert.throws(()=>normalizePatch({...original,format:2,sections:[{title:"Empty",changes:[{type:"richText",rich:[{tag:"h3",children:[{tag:"text",text:"Heading only"}]}]}]}]}),/described change/);
 });
+
+test("formatted before and after text persists as independent snapshots",()=>{
+  const rich=[{tag:"p",children:[{tag:"strong",children:[{tag:"text",text:"Historical effect"}]}]}];
+  const result=normalizePatch({...original,format:2,sections:[{title:"Comparison",changes:[{type:"compare",comparisons:[{mode:"text",beforeRich:rich,after:"New effect"}]}]}]});
+  assert.equal(result.sections[0].changes[0].comparisons?.[0].before,"Historical effect");
+  assert.deepEqual(result.sections[0].changes[0].comparisons?.[0].beforeRich,rich);
+});

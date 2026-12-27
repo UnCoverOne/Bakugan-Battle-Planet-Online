@@ -129,7 +129,8 @@ function normalizeComparisons(raw:unknown):ArticleComparison[]|undefined {
   return raw.map(value=>{
     const c=value&&typeof value==="object"?value as Record<string,unknown>:{};
     const mode=c.mode==="image"?"image":c.mode==="value"?"value":"text";
-    return {title:text(c.title,160),before:text(c.before,4000),after:text(c.after,4000),beforeLabel:text(c.beforeLabel,80)||"Before",afterLabel:text(c.afterLabel,80)||"After",mode,highlight:c.highlight===true,
+    const beforeRich=mode==="text"?normalizedRich(c.beforeRich):undefined,afterRich=mode==="text"?normalizedRich(c.afterRich):undefined;
+    return {title:text(c.title,160),before:text(beforeRich?richPlainText(beforeRich):c.before,4000),after:text(afterRich?richPlainText(afterRich):c.after,4000),beforeRich,afterRich,beforeLabel:text(c.beforeLabel,80)||"Before",afterLabel:text(c.afterLabel,80)||"After",mode,highlight:c.highlight===true,
       ...(mode==="image"?{images:Array.from({length:2},(_,i)=>cleanImage(Array.isArray(c.images)?c.images[i]:null))}:{})};
   });
 }
@@ -199,6 +200,7 @@ export function normalizePatch(raw: unknown): ManagedPatch {
   if (status === "published")
     for (const block of sections.flatMap((s) => s.changes)) {
       if(block.type==="catalogueChange"&&!block.references?.length)throw new ValidationError("Choose a catalogue element.");
+      if(block.type==="catalogueChange"&&!hasArticleContent(block.rich??[])&&!block.comparisons?.length&&!block.title.trim())throw new ValidationError("Describe the catalogue change or add a comparison.");
       if(block.type==="compare"&&!block.comparisons?.length)throw new ValidationError("Add a comparison.");
       for(const c of block.comparisons??[]){
         if(c.mode==="image"?c.images?.some(i=>!i.src||!i.alt):!c.before.trim()||!c.after.trim())throw new ValidationError("Complete both comparison fields and image alternative text.");
@@ -222,7 +224,7 @@ export function normalizePatch(raw: unknown): ManagedPatch {
           c.images?.length ||
           (c.type==="richText"&&hasArticleContent(c.rich??[])) ||
           (c.type==="references"&&!!c.references?.length) ||
-          (c.type==="catalogueChange"&&!!c.references?.length&&(hasArticleContent(c.rich??[])||!!c.comparisons?.length)) ||
+          (c.type==="catalogueChange"&&!!c.references?.length&&(hasArticleContent(c.rich??[])||!!c.comparisons?.length||!!c.title.trim())) ||
           (c.type==="compare"&&!!c.comparisons?.length) ||
           c.type === "textComparison" ||
           c.type === "heading" ||
