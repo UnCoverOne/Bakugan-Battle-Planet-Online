@@ -71,3 +71,14 @@ export function testActions(match:MatchState,actor:"test-a"|"test-b",clock:numbe
  if(match.priority===playerId&&!match.batch.length&&!match.pendingEffectPlay&&(match.phase==="charge"||match.phase==="reset"||match.phase==="handLimit"&&!handDiscardRequirement(match,playerId)))add("Advance step",{type:"NEXT_TURN"});
  return actions;
 }
+
+/** Commands that the ordinary live runtime normally advances automatically. Testing exposes these at the HUD rather than in a duplicate gameplay menu. */
+export function testLifecycleActions(match:MatchState,actor:"test-a"|"test-b"):TestAction[]{
+ const player=match.players[actor==="test-a"?0:1];if(!player)return [];
+ if(match.pendingCoinFlip)return match.pendingCoinFlip.controllerId===player.id?[{label:"Complete coin flip",actor,command:{type:"COMPLETE_COIN_FLIP"}}]:[];
+ if(match.pendingChoice||match.triggerOrders.some(r=>!r.orderedIds))return [];
+ if(match.phase==="startingPlayer")return [{label:"Begin Core placement",actor:"system",command:{type:"BEGIN_CORE_PLACEMENT"}}];
+ if(match.phase==="lobby")return [{label:player.ready?"Not ready":"Ready",actor,command:{type:"SET_LOBBY_READY",ready:!player.ready}},...(match.players.every(p=>p.ready)?[{label:"Start match",actor,command:{type:"START_MATCH" as const}}]:[])];
+ if(match.priority===player.id&&!match.batch.length&&!match.pendingEffectPlay&&(match.phase==="charge"||match.phase==="reset"||match.phase==="handLimit"&&!handDiscardRequirement(match,player.id)))return [{label:"Advance step",actor,command:{type:"NEXT_TURN"}}];
+ return [];
+}

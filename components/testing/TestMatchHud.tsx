@@ -5,7 +5,7 @@ import type {CardChoices,MatchState} from "../../lib/game";
 import type {GameCommand} from "../../lib/engine/types";
 import {handDiscardRequirement,type HandActionMode} from "../gameplay/matchHudState";
 import hudLayout from "../gameplay/PersistentGameplayHud.module.css";
-import {testActions} from "./testActions";
+import {testLifecycleActions} from "./testActions";
 import {isCompletedSeriesResult} from "../../lib/match-result-navigation";
 import type {useCorePlacement} from "../gameplay/useCorePlacement";
 import {matchEndView} from "../../lib/match-result-navigation";
@@ -93,7 +93,7 @@ export function TestMatchHud({match,playerId,clock,portalRoot,input,placement}:{
         interactionLocked={input.locked||dragActive||setup}
         externalActionError={dragError}
       >
-      {testActions(match,local===match.players[1]?.id?"test-b":"test-a",clock).filter(action=>["SET_LOBBY_READY","START_MATCH","BEGIN_CORE_PLACEMENT","COMPLETE_COIN_FLIP","NEXT_TURN"].includes(action.command.type)).map(action=><div key={action.command.type} className={hudLayout.utilityGroup} data-hud-region="lower"><button type="button" className="bb-button" disabled={input.locked} onClick={()=>void (action.actor==="system"&&input.onSystemCommand?input.onSystemCommand(action.command):command(action.command))}>{action.label}</button></div>)}
+      {testLifecycleActions(match,local===match.players[1]?.id?"test-b":"test-a").map(action=><div key={action.command.type} className={hudLayout.utilityGroup} data-hud-region="lower"><button type="button" className="bb-button" disabled={input.locked} onClick={()=>void (action.actor==="system"&&input.onSystemCommand?input.onSystemCommand(action.command):command(action.command))}>{action.label}</button></div>)}
     </MatchControls>
     {result&&!input.locked&&dismissed!==result.key&&<MatchEndWindow
       view={result} busy={false} error="" continueLabel={isCompletedSeriesResult(match)?"Open test timeline":"Continue"}

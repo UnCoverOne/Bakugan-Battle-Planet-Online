@@ -6,7 +6,7 @@ import {BAKUGAN,CARD_BY_ID} from "../../lib/data";
 import {PHASE_LABELS,SCENARIO_PHASES,ZONES,ZONE_LABELS,scenarioCardCount,type Seat,type ScenarioConfig,type ScenarioPlayer,type ScenarioZone,type ScenarioBakugan} from "../../lib/testing/scenario";
 import {changeScenarioPhase,moveScenarioCard} from "../../lib/testing/scenario-model";
 import {LucideIcon} from "../design-system/LucideIcon";
-import {ResponsiveCardImage} from "../gameplay/ResponsiveCardImage";
+import {ZoneCardGallery} from "../gameplay/CardZoneBrowser";
 import styles from "./ScenarioEditor.module.css";
 import {TestCardCataloguePicker} from "./TestCardCataloguePicker";
 import {createPortal} from "react-dom";
@@ -26,8 +26,8 @@ export function ScenarioEditor({value,seed,busy,dirty,error,onChange,onSeed,onAp
  function change(fn:(next:ScenarioConfig)=>void){const next=structuredClone(value);fn(next);onChange(next);setLocalError("");}
  function player(fn:(next:ScenarioPlayer)=>void,clearBatch=false){change(next=>{fn(next.players[seat]);if(clearBatch&&next.batch.length){next.batch=[];}});if(clearBatch&&value.batch.length)setLocalError("Batch queue cleared after changing card assignments.");}
  function bakugan(fn:(next:ScenarioBakugan)=>void){player(next=>fn(next.bakugan[slot]));}
- function move(target:ScenarioZone,toIndex?:number){
-  try{const next=structuredClone(value);next.players[seat]=moveScenarioCard(p,zone,selected,target,toIndex);next.batch=[];onChange(next);setIndex(toIndex===undefined?Math.max(0,selected-1):toIndex);setLocalError(value.batch.length?"Batch queue cleared after changing card order.":"");}catch(cause){setLocalError(String(cause));}
+ function move(target:ScenarioZone,toIndex?:number,sourceIndex=selected){
+  try{const next=structuredClone(value);next.players[seat]=moveScenarioCard(p,zone,sourceIndex,target,toIndex);next.batch=[];onChange(next);setIndex(toIndex===undefined?Math.max(0,selected-1):toIndex);setLocalError(value.batch.length?"Batch queue cleared after changing card order.":"");}catch(cause){setLocalError(String(cause));}
  }
  function changeSection(s:Section){setSection(s);setLocalError("");setAttachFrom("");}
  const sharedSeat=<TestSeatSwitch label="Configure player" value={seat} onChange={s=>{setSeat(s);setIndex(0);setSlot(0);setAttachFrom("");}}/>;
@@ -57,7 +57,7 @@ export function ScenarioEditor({value,seed,busy,dirty,error,onChange,onSeed,onAp
    {section==="Card zones"&&<>
     <Row label="Player">{sharedSeat}</Row>
     <div className={styles.zones} aria-label="Card zones">{ZONES.map(z=><button type="button" key={z} aria-current={zone===z?"page":undefined} onClick={()=>{setZone(z);setIndex(0);}}>{ZONE_LABELS[z]} <small>{p.zones[z].length}</small></button>)}</div>
-    {cards.length?<div className={styles.cards} role="group" aria-label={ZONE_LABELS[zone]+" cards"}>{cards.map((id,i)=><button type="button" key={i} aria-label={cardName(id)+", card "+(i+1)} aria-pressed={i===selected} onClick={()=>{setIndex(i);}}><ResponsiveCardImage src={CARD_BY_ID.get(id)?.art??""} alt="" cardType={CARD_BY_ID.get(id)?.type}/><small>{i+1}</small></button>)}</div>:<p className={styles.empty}>Empty zone</p>}
+    {cards.length?<ZoneCardGallery cards={cards.flatMap((id,i)=>{const entry=CARD_BY_ID.get(id);return entry?[{...entry,id:String(i)}]:[];})} selectedId={String(selected)} busy={busy} onSelect={id=>setIndex(Number(id))} onContextMenu={(id,event)=>{event.preventDefault();setIndex(Number(id));}} onMove={(id,at)=>move(zone,at,Number(id))}/>:<p className={styles.empty}>Empty zone</p>}
     {card&&<>
      <strong className={styles.cardTitle}>{card.displayName}</strong>
      <div className={styles.actions}><button type="button" className={styles.icon} aria-label="Move card earlier" disabled={!selected} onClick={()=>move(zone,selected-1)}><LucideIcon name="arrow-left"/></button><button type="button" className={styles.icon} aria-label="Move card later" disabled={selected===cards.length-1} onClick={()=>move(zone,selected+1)}><LucideIcon name="arrow-right"/></button><select aria-label="Destination zone" value={moveTo} onChange={e=>setMoveTo(e.target.value as ScenarioZone)}>{ZONES.map(z=><option key={z} value={z}>{ZONE_LABELS[z]}</option>)}</select><button type="button" className="bb-button" disabled={zone===moveTo} onClick={()=>move(moveTo)}>Move</button></div>
