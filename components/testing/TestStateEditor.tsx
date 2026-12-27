@@ -1,11 +1,13 @@
 "use client";
+import {TestingWindow} from "./TestingWindow";
+import {createPortal} from "react-dom";
+import {TestNumberField,TestSeatSwitch} from "./TestPropertyControls";
 
 import {useEffect,useRef,useState} from "react";
 import type {GameCard,MatchState} from "../../lib/game";
-import {HEX_CELLS} from "../../lib/game";
-import {CORES} from "../../lib/data";
 import {TEST_EDIT_BAKUGAN_FIELDS,TEST_EDIT_LIMIT,TEST_EDIT_MATCH_FIELDS,TEST_EDIT_PLAYER_FIELDS,TEST_EDIT_RULE_FIELDS,TEST_PHASES,type TestCardLocation,type TestEdit,type TestIntervention} from "../../lib/testing/intervention";
 import {ZONE_LABELS,type Seat,type ScenarioZone} from "../../lib/testing/scenario";
+import {ZoneCardGallery} from "../gameplay/CardZoneBrowser";
 import {ResponsiveCardImage} from "../gameplay/ResponsiveCardImage";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {TestCardCataloguePicker} from "./TestCardCataloguePicker";
@@ -18,7 +20,7 @@ type Scope="match"|"player"|"bakugan"|"rules";
 type Zone=ScenarioZone|"evo"|"gear";
 type Target=TestEditorTarget;
 function shuffled<T>(items:readonly T[]):T[]{const result=[...items];for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}return result;}
-const sections:Section[]=["Match","Players","Cards","Bakugan","Hide Matrix","Effects","Advanced"];
+
 const readable=(s:string)=>s.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/([a-z])([0-9])/g,"$1 $2");
 const short=(v:unknown)=>{const s=JSON.stringify(v);return s===undefined?"undefined":s.length>100?s.slice(0,97)+"…":s;};
 const location=(zone:Zone,slot:number):TestCardLocation=>zone==="evo"||zone==="gear"?{zone,slot}:{zone};
@@ -88,11 +90,6 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const [dragId,setDragId]=useState<string|null>(null);
  const [selectedMenu,setSelectedMenu]=useState<{id:string;x:number;y:number}|null>(null);
  const [picker,setPicker]=useState<"add"|"replace"|"character"|null>(initialTarget?.picker??null);
- const [coreId,setCoreId]=useState(initialTarget?.coreId??match.placements[0]?.core.id??"");
- const [cell,setCell]=useState(match.placements[0]?.cell??"");
- const [holder,setHolder]=useState("");
- const [coreReplacement,setCoreReplacement]=useState("");
- const [placing,setPlacing]=useState(false);
  const [scope,setScope]=useState<Scope>("match");
  const [field,setField]=useState<string>("pendingDamage");
  const [json,setJson]=useState("0");
@@ -100,7 +97,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const [modifierInputs,setModifierInputs]=useState<Record<string,string>>({});
  const [confirmation,setConfirmation]=useState<"discard"|"clear-zone"|null>(null);
  const {pending,setPending,preview,message,setMessage,stageBatch:stageDraftBatch,stage:stageDraft,stageSet:stageSetWithTarget,stagedValue:stagedValueWithTarget}=useInterventionDraft(match);
- const direct=!advanced&&(["Cards","Players","Bakugan"] as Section[]).includes(section)&&!pending.length;
+ const direct=!advanced&&section!=="Advanced"&&!pending.length;
  const commit=async(edits:TestEdit[],label:string)=>{if(busy||applying)return false;setApplying(true);setMessage("");try{const ok=await onApply({label,edits});if(!ok)setMessage("Change could not be applied.");return ok;}catch(cause){setMessage(cause instanceof Error?cause.message:"Change could not be applied.");return false;}finally{setApplying(false);}};
  const stage=(edit:TestEdit)=>{if(!direct)return stageDraft(edit);void commit([edit],edit.type.replaceAll("-"," "));return true;};
  const view=preview.value;
@@ -109,8 +106,6 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const cards=zoneCards(view,seat,zone,slot);
  const selected=cards.find(c=>c.id===cardId)??cards[0];
  const filtered=cards.map((card,index)=>({card,index})).filter(({card})=>!cardSearch||card.displayName.toLowerCase().includes(cardSearch.toLowerCase()));
- const selectedCore=view.placements.find(c=>c.core.id===coreId)??view.placements[0];
- const allBakugan=view.players.flatMap(p=>p.bakugan);
  const fields=scope==="match"?TEST_EDIT_MATCH_FIELDS:scope==="player"?TEST_EDIT_PLAYER_FIELDS:scope==="bakugan"?TEST_EDIT_BAKUGAN_FIELDS:TEST_EDIT_RULE_FIELDS;
  const stagedValue=<T,>(targetScope:Scope,key:string,defaultValue:T,targetSeat=seat,targetSlot=slot):T=>
   stagedValueWithTarget(targetScope,key,defaultValue,targetSeat,targetSlot);
@@ -120,11 +115,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  };
  const number=(targetScope:"match"|"player"|"bakugan",key:string,base:number,min:number,max:number)=>{
   const value=stagedValue(targetScope,key,base);
-  return <input key={targetScope+key+seat+slot+":"+cursor+":"+value} type="number" step={1} min={min} max={max} defaultValue={value} aria-label={readable(key)} onBlur={event=>{
-   const n=event.currentTarget.valueAsNumber;
-   if(Number.isSafeInteger(n)&&n>=min&&n<=max){if(n!==value)stageSet(targetScope,key,n);}
-   else{event.currentTarget.value=String(value);setMessage("Enter a whole number between "+min+" and "+max+".");}
-  }}/>;
+  return <TestNumberField key={targetScope+key+seat+slot+":"+cursor+":"+value} label={readable(key)} value={value} min={min} max={max} commitOnBlur onChange={n=>stageSet(targetScope,key,n)}/>;
  };
  const toggle=(targetScope:"player"|"bakugan",key:string,base:boolean)=><label className={styles.toggle}><span>{readable(key)}</span><input type="checkbox" checked={stagedValue(targetScope,key,base)} onChange={event=>stageSet(targetScope,key,event.target.checked)}/></label>;
  const requestClose=()=>{if(applying)return;if(pending.length)setConfirmation("discard");else onClose();};
@@ -156,7 +147,6 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   };
   window.addEventListener("keydown",handle);return()=>window.removeEventListener("keydown",handle);
  },[picker,pending.length,onClose,confirmation,selectedMenu,applying]); // eslint-disable-line react-hooks/exhaustive-deps
- useEffect(()=>{setCell(selectedCore?.cell??"");setHolder(selectedCore?.attachedTo??"");setCoreReplacement("");},[selectedCore?.core.id,selectedCore?.cell,selectedCore?.attachedTo]);
  useEffect(()=>{
   const target=scope==="match"?view:scope==="rules"?view.rules:scope==="player"?player:bakugan;
   setJson(JSON.stringify((target as Record<string,unknown>|undefined)?.[field]??null,null,2));
@@ -187,15 +177,12 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   if(stage({type:"adjust",bakuganId:bakugan.id,stat,amount:value}))setModifierInputs(old=>({...old,[stat]:"0"}));
  };
  const zoneList=(["hand","deck","discard","energy","heroes","evo","gear"] as const);
- return <div className={styles.shell} role="presentation">
-  <button type="button" className={styles.backdrop} aria-label="Dismiss state editor backdrop" onClick={requestClose}/>
-  <aside ref={dialogRef} className={styles.dialog} data-compact={!advanced||undefined} role="dialog" aria-modal="true" aria-labelledby="test-state-editor-heading">
+ return <TestingWindow label={advanced?"Advanced state inspector":"Edit "+section} size={advanced||section==="Cards"?"wide":"standard"} panelRef={dialogRef} className={styles.dialog} hidden={Boolean(picker)} onClose={requestClose}>
    <header className={styles.header}>
     <h2 className={styles.heading} id="test-state-editor-heading">{advanced?"Advanced state inspector":section==="Cards"?"Edit "+zoneName(zone):"Edit "+section}</h2>
     <button className={styles.close} type="button" aria-label="Close state editor" onClick={requestClose}><LucideIcon name="x"/></button>
    </header>
-   <div className={styles.layout}>
-    {advanced&&<nav className={styles.navigation} aria-label="Editor sections">{sections.map(s=><button type="button" key={s} className={styles.navButton} aria-label={s} aria-current={section===s?"page":undefined} onClick={()=>{setSection(s);setMessage("");}}><span>{s}</span></button>)}</nav>}
+   <div className={styles.layout} data-advanced={advanced||section==="Advanced"}>
     <main className={styles.workspace}>
      {advanced&&<h3 className={styles.sectionHeading}>{section}</h3>}
      {section==="Match"&&<>
@@ -209,7 +196,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
        </div>
       </section>
      </>}
-     {(["Players","Cards","Bakugan"] as Section[]).includes(section)&&<div className={styles.seatSwitch} role="group" aria-label="Choose player">{view.players.map((p,i)=>{const s:Seat=i===0?"A":"B";return <button key={p.id} type="button" aria-pressed={seat===s} onClick={()=>{setSeat(s);setCardId("");setSlot(0);setModifierInputs({});}}><span>Player {s} · {p.energy} Energy</span><small>{p.name} · {p.deckCards.length} deck cards</small></button>;})}</div>}
+     {(["Players","Cards","Bakugan"] as Section[]).includes(section)&&<TestSeatSwitch value={seat} onChange={s=>{setSeat(s);setCardId("");setSlot(0);setModifierInputs({});}}/>}
      {section==="Players"&&<>
       <section className={styles.group}><h4 className={styles.groupTitle}>Player {seat} · {player.name}</h4>
        <div className={styles.fields}><label className={styles.field}>Floating Energy {number("player","energy",match.players[seat==="A"?0:1].energy,0,1000)}</label>
@@ -226,15 +213,15 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       {(zone==="evo"||zone==="gear")&&<label className={styles.field} style={{marginBottom:14}}>Attached to Bakugan<select value={slot} onChange={e=>{setSlot(Number(e.target.value));setCardId("");}}>{player.bakugan.map((b,i)=><option key={b.id} value={i}>{i+1}. {b.name}</option>)}</select></label>}
       <section className={styles.group}><h4 className={styles.groupTitle}>{zoneName(zone)} · {cards.length} physical cards</h4>
        <label className={styles.field} style={{marginBottom:12}}>Find in this zone<input type="search" value={cardSearch} placeholder="Filter by card name…" onChange={e=>setCardSearch(e.target.value)}/></label>
-       {filtered.length?<div className={styles.cardGrid} role="group" aria-label={zoneName(zone)+" cards"}>{filtered.map(({card,index})=><button type="button" key={card.id} className={styles.cardTile} aria-pressed={selected?.id===card.id} aria-label={"Select "+card.displayName+", position "+(index+1)} draggable onDragStart={()=>setDragId(card.id)} onDragEnd={()=>setDragId(null)} onDragOver={event=>{if(dragId&&dragId!==card.id)event.preventDefault();}} onDrop={event=>{event.preventDefault();if(dragId&&dragId!==card.id)moveCard(dragId,location(zone,slot),index);setDragId(null);}} onContextMenu={event=>{event.preventDefault();event.stopPropagation();setCardId(card.id);setSelectedMenu({id:card.id,x:event.clientX,y:event.clientY});}} onClick={()=>{setCardId(card.id);setSelectedMenu(null);}}><ResponsiveCardImage src={card.art??""} alt="" cardType={card.type}/><span className={styles.cardIndex}>#{index+1}</span><span className={styles.cardName}>{card.displayName}</span></button>)}</div>:<p className={styles.empty}>{cards.length?"No cards match that search.":"This zone is empty. Add cards from the catalogue."}</p>}
-       {selectedMenu&&selected&&<div className={styles.inlineCardMenu} role="menu" style={{left:Math.max(8,Math.min(selectedMenu.x,window.innerWidth-220)),top:Math.max(8,Math.min(selectedMenu.y,window.innerHeight-230))}}>
+       {filtered.length?<ZoneCardGallery cards={filtered.map(item=>item.card)} selectedId={selected?.id} busy={busy||applying} onSelect={id=>{setCardId(id);setSelectedMenu(null);}} onContextMenu={(id,event)=>{event.preventDefault();event.stopPropagation();setCardId(id);setSelectedMenu({id,x:event.clientX,y:event.clientY});}} onDragChange={setDragId} onMove={(id,index)=>moveCard(id,location(zone,slot),filtered[index]?.index??index)}/>:<p className={styles.empty}>{cards.length?"No cards match that search.":"This zone is empty. Add cards from the catalogue."}</p>}
+       {selectedMenu&&selected&&createPortal(<div className={styles.inlineCardMenu} role="menu" style={{left:Math.max(8,Math.min(selectedMenu.x,window.innerWidth-220)),top:Math.max(8,Math.min(selectedMenu.y,window.innerHeight-230))}}>
         <button type="button" onClick={()=>{stage({type:"duplicate-card",seat,cardId:selectedMenu.id});setSelectedMenu(null);}}>Duplicate</button>
         <button type="button" onClick={()=>{setPicker("replace");setSelectedMenu(null);}}>Replace</button>
         <button type="button" onClick={()=>{moveCard(selectedMenu.id,location(zone,slot),0);setSelectedMenu(null);}}>Move to top</button>
         <button type="button" onClick={()=>{moveCard(selectedMenu.id,location(zone,slot));setSelectedMenu(null);}}>Move to bottom</button>
         <button type="button" onClick={()=>{stage({type:"remove-card",seat,cardId:selectedMenu.id});setSelectedMenu(null);}}>Delete</button>
         <button type="button" onClick={()=>setSelectedMenu(null)}>Cancel</button>
-       </div>}
+       </div>,document.body)}
        <div className={styles.actionRow}><button type="button" className="bb-button bb-button--primary" onClick={()=>setPicker("add")}>Add cards</button><button type="button" className="bb-button" disabled={busy||applying||cards.length<2} onClick={shuffle}>Shuffle</button>{direct&&onUndo&&<button type="button" className="bb-button" disabled={busy||applying||!canUndo} onClick={onUndo}>Undo</button>}<button type="button" className={"bb-button "+styles.danger} disabled={!cards.length} onClick={clearZone}>Clear zone…</button></div>
       </section>
       {selected&&<section className={styles.group}><h4 className={styles.groupTitle}>Selected · {selected.displayName}</h4>
@@ -276,34 +263,6 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
        <p className={styles.note}>These adjustments use an independent administrator modifier source. They do not execute card effects.</p>
       </section>
      </>}
-     {section==="Hide Matrix"&&<>
-      <section className={styles.group}><h4 className={styles.groupTitle}>BakuCore placement · {view.placements.length} placed</h4>
-       <p className={styles.note}>Select an occupied hex to inspect its core. Choose “Place selected” and then a destination hex to stage a move; occupied destinations swap positions.</p>
-       <div className={styles.matrix} role="group" aria-label="Hide Matrix cells">{HEX_CELLS.map(hex=>{
-        const placement=view.placements.find(p=>p.cell===hex.id);
-        const index=placement?view.placements.indexOf(placement):-1;
-        return <button type="button" key={hex.id} className={styles.hex} style={{left:(50+(hex.q+hex.r/2)*8.2)+"%",top:(50+hex.r*8.6)+"%"}} data-filled={!!placement||undefined} data-selected={placement?.core.id===selectedCore?.core.id||undefined} data-destination={placing||undefined} aria-label={hex.id+(placement?", "+placement.core.type+" core "+(index+1):", empty")+(placing?", move destination":"")} aria-pressed={placement?.core.id===selectedCore?.core.id} title={hex.id+(placement?" · "+placement.core.type:"")} onClick={()=>{if(placing&&selectedCore){if(hex.id!==selectedCore.cell)stage({type:"move-core",coreId:selectedCore.core.id,cell:hex.id});setPlacing(false);}else if(placement)setCoreId(placement.core.id);else setCell(hex.id);}}>{index>=0?index+1:""}</button>;
-       })}</div>
-       <div className={styles.actionRow}><button type="button" className="bb-button" disabled={!selectedCore} onClick={()=>setPlacing(value=>!value)}>{placing?"Cancel placement":"Place selected Core"}</button><span className={styles.note}>{placing?"Choose a destination hex above.":"Select a numbered hex to edit its Core."}</span></div>
-       <div className={styles.coreList}>{view.placements.map((placement,i)=><button type="button" key={placement.core.id} className={styles.coreButton} aria-pressed={selectedCore?.core.id===placement.core.id} onClick={()=>{setCoreId(placement.core.id);setPlacing(false);}}>{i+1}. {placement.core.type}<small>{placement.cell} · {placement.attachedTo?"Attached":"On matrix"}</small></button>)}</div>
-      </section>
-      {selectedCore&&<section className={styles.group}><h4 className={styles.groupTitle}>Selected · {selectedCore.core.type}</h4>
-       <div className={styles.fields}>
-        <label className={styles.field}>Core printing<select value={coreReplacement} onChange={e=>setCoreReplacement(e.target.value)}><option value="">Choose printing…</option>{CORES.map(c=><option key={c.id} value={c.catalogId??c.id}>{c.type} · {c.bonus>=0?"+":""}{c.bonus} B / {c.damageBonus>=0?"+":""}{c.damageBonus} D</option>)}</select></label>
-        <label className={styles.field}>Destination cell<select value={cell} onChange={e=>setCell(e.target.value)}>{HEX_CELLS.map(c=><option key={c.id} value={c.id}>{c.id}</option>)}</select></label>
-        <label className={styles.field+" "+styles.full}>Attached to<select value={holder} onChange={e=>setHolder(e.target.value)}><option value="">Unattached · Hide Matrix</option>{allBakugan.map(b=><option key={b.id} value={b.id} disabled={!b.open}>{b.name} · {b.open?"Open":"Closed"}</option>)}</select></label>
-       </div>
-       <div className={styles.actionRow}>
-        <button type="button" className="bb-button" disabled={!coreReplacement} onClick={()=>{
-         const owner=view.players.findIndex(p=>p.cores.some(c=>c.id===selectedCore.core.id));
-         if(owner<0){setMessage("Core owner could not be found.");return;}
-         stage({type:"replace-core",seat:owner===0?"A":"B",slot:view.players[owner].cores.findIndex(c=>c.id===selectedCore.core.id),catalogId:coreReplacement});
-        }}>Stage printing change</button>
-        <button type="button" className="bb-button" disabled={!cell||cell===selectedCore.cell} onClick={()=>stage({type:"move-core",coreId:selectedCore.core.id,cell})}>Stage move / swap</button>
-        <button type="button" className="bb-button" disabled={holder===(selectedCore.attachedTo??"")} onClick={()=>stage({type:"attach-core",coreId:selectedCore.core.id,bakuganId:holder||null})}>Stage attachment</button>
-       </div>
-      </section>}
-     </>}
      {section==="Effects"&&<>
       <div className={styles.metrics}><div className={styles.metric}><span className={styles.metricValue}>{view.batch.length}</span><span className={styles.metricLabel}>Batch objects</span></div><div className={styles.metric}><span className={styles.metricValue}>{view.triggerOrders.length}</span><span className={styles.metricLabel}>Trigger orders</span></div><div className={styles.metric}><span className={styles.metricValue}>{view.pendingChoice?"Yes":"No"}</span><span className={styles.metricLabel}>Pending choice</span></div></div>
       <section className={styles.group}><h4 className={styles.groupTitle}>Resolution state</h4><div className={styles.fields}>
@@ -314,14 +273,14 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       {!!view.batch.length&&<section className={styles.group}><h4 className={styles.groupTitle}>Batch queue · resolve order</h4>
        {view.batch.map((effect,i)=><div className={styles.queueItem} key={effect.id}>
         <div><strong>{i+1}. {effect.card.displayName}</strong><small>Controller: {view.players.find(p=>p.id===effect.controllerId)?.name??"Unknown player"} · {effect.id}</small></div>
-        <button type="button" className="bb-button" onClick={()=>stageSet("match","batch",view.batch.filter((_,index)=>index!==i))}>Stage removal</button>
+        <button type="button" className="bb-button" onClick={()=>stageSet("match","batch",view.batch.filter((_,index)=>index!==i))}>Remove</button>
        </div>)}
        <p className={styles.note}>Removing an unresolved Batch object is a diagnostic action. The preview checks remaining references and state validity.</p>
       </section>}
       {!!view.triggerOrders.length&&<section className={styles.group}><h4 className={styles.groupTitle}>Outstanding trigger orders</h4>
        {view.triggerOrders.map((request,i)=><div className={styles.queueItem} key={i}>
         <div><strong>{i+1}. {request.triggerIds.length} trigger(s)</strong><small>Controller: {view.players.find(p=>p.id===request.controllerId)?.name??"Unknown player"}</small></div>
-        <button type="button" className="bb-button" onClick={()=>stageSet("match","triggerOrders",view.triggerOrders.filter((_,index)=>index!==i))}>Stage removal</button>
+        <button type="button" className="bb-button" onClick={()=>stageSet("match","triggerOrders",view.triggerOrders.filter((_,index)=>index!==i))}>Remove</button>
        </div>)}
       </section>}
       {view.pendingChoice&&<section className={styles.group}><h4 className={styles.groupTitle}>Pending choice</h4>
@@ -348,7 +307,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       </section>
      </>}
     </main>
-    {advanced&&<aside className={styles.review} aria-label="Staged intervention review">
+    {(advanced||section==="Advanced")&&<aside className={styles.review} aria-label="Staged intervention review">
      <header className={styles.reviewHeader}><h3>Change review</h3><p>{pending.length} / {TEST_EDIT_LIMIT} operations · {preview.error?"Invalid preview":"Atomic intervention"}</p></header>
      <div className={styles.reviewList} aria-live="polite">
       {pending.map((edit,i)=>{const detail=describe(edit,match);return <div key={i} className={styles.reviewItem}><div><strong>{i+1}. {detail.title}</strong><small>{detail.detail}</small></div><button type="button" className={styles.remove} aria-label={"Remove staged edit "+(i+1)} onClick={()=>{setPending(current=>current.filter((_,index)=>index!==i));setMessage("");}}><LucideIcon name="x" size={16}/></button></div>;})}
@@ -358,16 +317,16 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
     </aside>}
    </div>
    {(message||preview.error||error)&&<p role="alert" className={styles.error} style={{padding:"7px 16px",background:"var(--bb-page)"}}>{message||preview.error||error}</p>}
-   <footer className={styles.footer}>{advanced&&<label className={styles.footerLabel}>Intervention label <input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>}<div className={styles.footerActions}>{direct?<button type="button" className="bb-button bb-button--primary" disabled={busy||applying} onClick={requestClose}>Done</button>:<><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending(old=>old.slice(0,-1));setMessage("");}}>Undo last</button><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending([]);setMessage("");}}>Clear</button><button type="button" className="bb-button bb-button--primary" disabled={!pending.length||busy||Boolean(preview.error)} onClick={()=>void apply()}>{busy?"Applying…":"Apply "+pending.length+" edit"+(pending.length===1?"":"s")}</button></>}</div></footer>
+   <footer className={styles.footer}>{(advanced||section==="Advanced")&&<label className={styles.footerLabel}>Intervention label <input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>}<div className={styles.footerActions}>{direct?<button type="button" className="bb-button bb-button--primary" disabled={busy||applying} onClick={requestClose}>Done</button>:<><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending(old=>old.slice(0,-1));setMessage("");}}>Undo last</button><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending([]);setMessage("");}}>Clear</button><button type="button" className="bb-button bb-button--primary" disabled={!pending.length||busy||Boolean(preview.error)} onClick={()=>void apply()}>{busy?"Applying…":"Apply "+pending.length+" edit"+(pending.length===1?"":"s")}</button></>}</div></footer>
    {confirmation&&<div className={styles.confirmOverlay} data-confirm-action role="presentation">
     <div className={styles.confirmDialog} role="alertdialog" aria-modal="true" aria-labelledby="test-editor-confirm-title" aria-describedby="test-editor-confirm-description">
      <h3 id="test-editor-confirm-title" className={styles.groupTitle}>{confirmation==="discard"?"Discard staged edits?":"Clear this card zone?"}</h3>
      <p id="test-editor-confirm-description">{confirmation==="discard"
       ?"Discard "+pending.length+" unapplied change"+(pending.length===1?"":"s")+"? The current timeline and state will be preserved."
-      :"Stage removal of all "+cards.length+" cards from "+zoneName(zone)+" for Player "+seat+"? Nothing changes until you apply the intervention."}</p>
+      :"Remove all "+cards.length+" cards from "+zoneName(zone)+" for Player "+seat+"? This removes the cards from the current state."}</p>
      <div className={styles.actionRow}>
       <button type="button" className="bb-button" autoFocus onClick={()=>setConfirmation(null)}>Keep editing</button>
-      <button type="button" className="bb-button bb-button--primary" onClick={acceptConfirmation}>{confirmation==="discard"?"Discard changes":"Stage clear zone"}</button>
+      <button type="button" className="bb-button bb-button--primary" onClick={acceptConfirmation}>{confirmation==="discard"?"Discard changes":"Clear zone"}</button>
      </div>
     </div>
    </div>}
@@ -378,6 +337,5 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
      :{type:"replace-bakugan",seat,slot,catalogId:card.catalogId});
     if(direct||(!advanced&&section==="Bakugan"&&!pending.length)){if(await commit(edits,picker==="add"?"Add cards":"Replace card"))setPicker(null);}else if(stageDraftBatch(edits))setPicker(null);
    }}/>}
-  </aside>
- </div>;
+ </TestingWindow>;
 }

@@ -1,4 +1,5 @@
 "use client";
+import {TestingWindow} from "./TestingWindow";
 
 import { useEffect, useRef, useState } from "react";
 import type { EngineTraceEntry, TraceBoundary } from "../../lib/engine/execution-trace";
@@ -72,8 +73,8 @@ export function TestDiagnosticsPanel({ view, rejections, breakpoints, stoppedAt,
   const step = view.history.cursor;
   const { diagnostics } = view;
   const states = page === "State" ? Object.entries(inspectTestState(view.frame.match, view.frame.clock)) : [];
-  return <aside
-    aria-label="Rules diagnostics"
+  return <TestingWindow
+    label="Rules diagnostics" size="wide" modal={false} onClose={onClose}
     className={`${panelStyles.panel} ${styles.panel}`}
     onKeyDown={event => {
       if (event.key === "Escape") {
@@ -140,7 +141,7 @@ export function TestDiagnosticsPanel({ view, rejections, breakpoints, stoppedAt,
         {diagnostics.diff.truncated && <p className={styles.context}>Additional changes omitted.</p>}
       </> : <p className={styles.context}>The opening has no previous step.</p>)}
     </div>
-  </aside>;
+  </TestingWindow>;
 }
 
 function StateSection({ name, value, initiallyOpen }: { name: string; value: unknown; initiallyOpen: boolean }) {

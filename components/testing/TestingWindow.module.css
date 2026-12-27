@@ -1,0 +1,12 @@
+.overlay{position:absolute;inset:var(--replay-header-height,44px) 0 var(--replay-footer-height,44px);z-index:39000;display:grid;place-items:center;padding:12px;box-sizing:border-box;pointer-events:none}
+.overlay[hidden]{display:none}
+.overlay[data-modal=true]{background:rgba(0,0,0,.32);pointer-events:auto}
+.window[data-testing-window]{position:relative;inset:auto;transform:translate(var(--test-window-x,0px),var(--test-window-y,0px));margin:0;width:min(var(--test-window-width),100%);height:auto;max-height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;pointer-events:auto;background:var(--bb-nav);color:var(--bb-text);border:1px solid var(--bb-border);border-radius:5px;box-sizing:border-box;box-shadow:0 12px 32px #0006;font:400 .85rem/1.35 var(--bb-font-interface)}
+.window[data-testing-window=compact]{--test-window-width:400px}.window[data-testing-window=standard]{--test-window-width:640px}.window[data-testing-window=wide]{--test-window-width:960px}.window[data-testing-window=expanded]{--test-window-width:1200px;height:min(100%,850px)}
+.window[data-testing-window]>header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;min-height:44px;padding:0 12px;border-bottom:1px solid var(--bb-border);background:var(--bb-nav);cursor:move}
+.window[data-testing-window]>header h2{margin:0;font:600 1.15rem/1.15 var(--bb-font-display);text-transform:none;letter-spacing:normal}
+.window[data-testing-window]>header button{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border:0;background:transparent;color:var(--bb-text);cursor:pointer}
+.window[data-testing-window]>header button:hover{background:var(--bb-panel-hover)}
+.window[data-testing-window]>footer{flex:none;padding:10px 12px;border-top:1px solid var(--bb-border);background:var(--bb-nav)}
+.window[data-testing-window] :focus-visible{outline:2px solid var(--bb-focus);outline-offset:-2px}
+@media(max-width:760px),(max-width:1000px) and (orientation:portrait){.overlay{padding:0}.window[data-testing-window]{width:100%;height:100%;max-height:100%;transform:none;border:0;border-radius:0}.window[data-testing-window]>header{cursor:default}}

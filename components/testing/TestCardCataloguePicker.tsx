@@ -1,4 +1,5 @@
 "use client";
+import {TestingWindow} from "./TestingWindow";
 import {useMemo,useState} from "react";
 import type {GameCard,Bakugan} from "../../lib/game";
 import {CARDS} from "../../lib/data";
@@ -52,11 +53,10 @@ export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose,maxS
   });
  };
  const confirm=()=>{if(selection.length)onSelect(selection);};
- return <div className={styles.overlay} role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
-  <dialog open className={styles.dialog} aria-modal="true" aria-label="Test card catalogue" onKeyDown={event=>{if(event.key==="Escape"){event.stopPropagation();onClose();}}}>
+ return <TestingWindow label={mode==="add"?"Add cards":"Replace card"} size="expanded" className={styles.dialog} onClose={onClose}>
    <header className={styles.header}>
     <h2>{mode==="add"?"Add cards":mode==="character"?"Replace Character":"Replace card"}</h2>
-    <button className="bb-button" type="button" onClick={onClose} aria-label="Close card catalogue">Close</button>
+    <button className="bb-button" type="button" onClick={onClose} aria-label="Close card catalogue">×</button>
    </header>
    <div className={styles.toolbar}>
     <input autoFocus type="search" aria-label="Search card catalogue" placeholder="Search catalogue…" value={state.q} onChange={event=>patch({q:event.target.value})}/>
@@ -79,6 +79,5 @@ export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose,maxS
     <span className={styles.selection}>{mode==="add"?`${total} cards · ${selection.length} printings`:selection[0]?.card.displayName??"Select a card"}</span>
     <button type="button" className="bb-button bb-button--primary" disabled={!selection.length} onClick={confirm}>{mode==="add"?"Add selected cards":"Choose card"}</button>
    </footer>
-  </dialog>
- </div>;
+ </TestingWindow>;
 }

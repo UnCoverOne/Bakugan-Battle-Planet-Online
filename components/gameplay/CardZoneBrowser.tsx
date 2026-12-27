@@ -1,6 +1,6 @@
 "use client";
 import {useReflow} from "./animation/useReflow";
-import {useEffect,useId,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from "react";
+import {useEffect,useId,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode,type MouseEvent} from "react";
 import {createPortal} from "react-dom";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {CardArt} from "../cards/CardArt";
@@ -8,15 +8,21 @@ import type {ChoiceCardPreview} from "../../lib/rules/choices";
 import styles from "./CardZoneBrowser.module.css";
 
 export type ZoneBrowserCard=ChoiceCardPreview;
+export function ZoneCardGallery({cards,selectedId,onSelect,onContextMenu,onMove,onDragChange,busy=false}:{cards:readonly ZoneBrowserCard[];selectedId?:string;onSelect:(id:string)=>void;onContextMenu:(id:string,event:MouseEvent<HTMLElement>)=>void;onMove:(id:string,index:number)=>void;onDragChange?:(id:string|null)=>void;busy?:boolean}){
+ const dragging=useRef("");
+ return <div className={styles.grid} data-ordered="true" style={{"--zone-columns":Math.max(1,Math.min(5,cards.length))} as CSSProperties}>{cards.map((card,index)=><div key={card.id} className={styles.item}><span className={styles.position}>{index+1}</span><figure className={styles.card} data-card-id={card.id} data-card-type={card.type} data-card-catalog-id={card.catalogId} data-browser-selected={selectedId===card.id} role="button" aria-pressed={selectedId===card.id} tabIndex={0} aria-label={card.displayName||card.name} draggable={!busy}
+ onClick={()=>onSelect(card.id)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();onSelect(card.id);}}} onContextMenu={event=>onContextMenu(card.id,event)}
+ onDragStart={event=>{if(busy){event.preventDefault();return;}dragging.current=card.id;onDragChange?.(card.id);event.dataTransfer.setData("text/plain",card.id);}} onDragEnd={()=>{dragging.current="";onDragChange?.(null);}} onDragOver={event=>{if(dragging.current&&!busy)event.preventDefault();}} onDrop={event=>{event.preventDefault();const id=dragging.current;dragging.current="";if(id&&id!==card.id&&!busy)onMove(id,index);onDragChange?.(null);}}><CardArt src={card.art} cardType={card.type} presentation="readable" alt={card.displayName||card.name} width="744" height="1039" loading="eager" decoding="async" draggable={false}/></figure></div>)}</div>;
+}
 export type ZoneBrowserOrder={destination:"top"|"bottom";move:(id:string,targetId:string)=>void;reset:()=>void};
 type Props={
   zone:"deck"|"discard";owner:"player"|"opponent";cards:readonly ZoneBrowserCard[];
   visibility?:"private"|"public";onClose?:()=>void;busy?:boolean;observer?:boolean;
   selection?:{selected:readonly string[];eligible:ReadonlySet<string>;minimum:number;maximum:number;instruction?:string};
   order?:ZoneBrowserOrder;showPositions?:boolean;owners?:readonly ("player"|"opponent")[];onSwitch?:(owner:"player"|"opponent")=>void;
-  footer?:ReactNode;error?:string;targeting?:boolean;hudControlled?:boolean;playable?:ReadonlySet<string>;onPlay?:(id:string)=>void;
+  footer?:ReactNode;error?:string;targeting?:boolean;hudControlled?:boolean;playable?:ReadonlySet<string>;onPlay?:(id:string)=>void;onEdit?:()=>void;
 };
-export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,observer=false,selection,order,showPositions,owners,onSwitch,footer,error,targeting=false,hudControlled=false,playable,onPlay}:Props){
+export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,observer=false,selection,order,showPositions,owners,onSwitch,footer,error,targeting=false,hudControlled=false,playable,onPlay,onEdit}:Props){
   const titleId=useId(),panel=useRef<HTMLElement>(null),dragging=useRef("");
   const [root,setRoot]=useState<HTMLElement|null>(null);
   const grid=useReflow<HTMLDivElement>(cards.map(card=>card.id),Boolean(root&&order&&!observer));
@@ -54,7 +60,7 @@ export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,
         <h2 id={titleId}>{zone==="deck"?"Deck":"Discard Pile"}</h2><span className={styles.count}>{count}</span>
         {visibility&&<span title={visibility==="private"?"Private":"Public"} aria-label={visibility==="private"?"Private inspection":"Public reveal"}><LucideIcon name={visibility==="private"?"lock":"eye"} size={16}/></span>}
         {owners&&owners.length>1&&<div className={styles.owners}>{owners.map(side=><button type="button" key={side} aria-pressed={side===owner} disabled={busy} onClick={()=>onSwitch?.(side)}>{side==="player"?"You":"Opponent"}</button>)}</div>}
-        <span className={styles.spacer}/>
+        <span className={styles.spacer}/>{onEdit&&!targeting&&!selection&&<button type="button" className={styles.iconButton} disabled={busy} aria-label="Edit zone" title="Edit zone" onClick={()=>{onClose?.();onEdit();}}><LucideIcon name="pencil" size={18}/></button>}
         {selection&&<span className={styles.counter} role="status" title={selection.instruction}><LucideIcon name="locate-fixed" size={16}/>{selection.selected.length}/{selection.minimum===selection.maximum?selection.maximum:selection.minimum+"–"+selection.maximum}</span>}
         {order&&<button type="button" className={styles.iconButton} disabled={busy} title="Reset order" aria-label="Reset order" onClick={order.reset}><LucideIcon name="refresh-cw" size={18}/></button>}
         {onClose&&<button type="button" className={styles.iconButton} disabled={busy} aria-label="Close" title="Close" onClick={onClose}><LucideIcon name="x" size={20}/></button>}
