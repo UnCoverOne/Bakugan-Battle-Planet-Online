@@ -26,7 +26,7 @@ test("publish atomically, reject stale writes, preserve draft isolation, and pin
  const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('ok')}}",d1Databases:["DB"],compatibilityDate:"2026-05-22"});
  try{
   const db=await mf.getD1Database("DB") as unknown as AccountDatabase;
-  for(const file of ["0035_card_publication_revisions.sql","0036_card_publication_heads.sql"]){
+  for(const file of ["0035_card_publication_revisions.sql","0036_card_publication_heads.sql","0037_card_import_candidates.sql"]){
     const sql=readFileSync("migrations/"+file,"utf8").replace(/^--.*$/gm,"").trim();
     await db.prepare(sql).run();
   }

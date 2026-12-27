@@ -181,7 +181,19 @@ function triggerMatches(
     })) return false;
   }
   if (!relationshipMatches(trigger, owner.id, event)) return false;
-  if (trigger.source === "self" && source.id !== event.card?.id) return false;
+  if (trigger.source === "self") {
+    // Opening identifies the physical Bakugan, not a played/revealed card.
+    // Only its active Character/Evo (or attached source) can see its own
+    // opening, even when the event does not include a card instance.
+    if (event.name === "BAKUGAN_OPENED") {
+      const sourceBakugan = sourceBakuganFor(owner, source);
+      if (!sourceBakugan || sourceBakugan.id !== event.targetBakuganId) return false;
+      const activeCard = sourceBakugan.evoStack.at(-1)
+        ?? (sourceBakugan.fused ? sourceBakugan.fusionCharacter : undefined)
+        ?? sourceBakugan.character;
+      if (activeCard.id !== source.id && !sourceBakugan.bakuGear?.some(gear => gear.id === source.id)) return false;
+    } else if (source.id !== event.card?.id) return false;
+  }
   if (trigger.energizeSourceZone && trigger.energizeSourceZone !== event.energizeSourceZone) return false;
   if (trigger.causedByCard && (!event.causeCard || event.causeCard.id === source.id)) return false;
   if (trigger.cardType && !cardTypeMatches(event.cardType, trigger.cardType)) return false;

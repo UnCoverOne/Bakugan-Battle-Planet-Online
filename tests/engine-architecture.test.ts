@@ -307,14 +307,25 @@ test("Block and Bite resumes incoming damage through the authoritative reducer",
   const printed = CARDS.find(candidate => candidate.catalogId === "ff-69");
   assert.ok(printed);
   const flip = { ...printed, id: "block-and-bite-test" };
+  const action = CARDS.find(candidate => candidate.catalogId === "bb-10")!;
+  const character = CARDS.find(candidate => candidate.catalogId === "bb-283")!;
+  // This integration test executes printed rules; unlike the reducer-only
+  // fixtures, every card it can inspect must have a reviewed definition.
+  for (const owner of state.players) {
+    owner.hand = owner.hand.map(instance => ({ ...action, id: instance.id }));
+    owner.deckCards = owner.deckCards.map(instance => ({ ...action, id: instance.id }));
+    for (const bakugan of owner.bakugan) {
+      bakugan.character = { ...character, id: bakugan.character.id };
+    }
+  }
   state.phase = "damage";
   state.turn = 1;
   state.pendingLoser = "p1";
   state.pendingDamage = 3;
   state.priority = "p1";
-  state.players[0].deckCards = [flip, card("remaining-damage")];
+  state.players[0].deckCards = [flip, { ...action, id: "remaining-damage" }];
   state.players[0].deck = 2;
-  state.players[0].energyZone = [card("payment-energy")];
+  state.players[0].energyZone = [{ ...action, id: "payment-energy" }];
   state.players[0].energy = 0;
   let index = 0;
   const run = (actorId: string, command: CommandEnvelope["command"]) => {

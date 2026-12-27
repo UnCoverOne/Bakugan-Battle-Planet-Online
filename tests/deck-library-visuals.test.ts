@@ -74,8 +74,8 @@ test("below 500px the library artwork remains above the management footer", asyn
     read("components/routes/DeckLibraryScreen.tsx"),
     read("components/routes/PublicDeckLibraryScreen.tsx"),
   ]);
-  assert.match(personal, /<article className=\{library\.card\} data-deck-library-card>/);
-  assert.match(publicCards, /<article className=\{library\.card\} data-deck-library-card>/);
+  assert.match(personal, /<article className=\{library\.card\} data-deck-library-card(?:\s|>)/);
+  assert.match(publicCards, /<article className=\{library\.card\} data-deck-library-card(?:\s|>)/);
   assert.match(library, /@media \(max-width: 499px\)[\s\S]*?\.card\[data-deck-library-card\][\s\S]*?display: grid/);
   assert.match(library, /\.card\[data-deck-library-card\] \.cardMain\s*\{\s*display: contents/);
   assert.match(library, /\.card\[data-deck-library-card\] \.cardFooter\s*\{\s*grid-column: 2;\s*grid-row: 2/);

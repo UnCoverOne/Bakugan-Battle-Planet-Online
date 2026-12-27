@@ -12,7 +12,6 @@ import {
   deleteManagedArticle,
 } from "../lib/patch-notes-server";
 import { WEBSITE_PATCHES } from "../lib/content/website-updates";
-import { APPLICATION_VERSION } from "../lib/content/versions";
 
 const original = defaultAsManaged(WEBSITE_PATCHES.find((p) => p.version === "1.0.0")!);
 test("imported images survive renames and reordering, but never return after removal", () => {
@@ -69,7 +68,9 @@ test("draft isolation, optimistic revisions, archive and restoration use real SQ
   const draft = await save({ ...original, title: "Private", status: "draft" });
   assert.equal((await live())?.title, original.title);
   const managed = await listManagedPatches(db);
-  assert.equal(managed[0].version, APPLICATION_VERSION);
+  // Deployment versions and administrator-authored articles are independent.
+  assert.deepEqual(managed.map(patch => patch.version), WEBSITE_PATCHES.map(patch => patch.version));
+  assert.equal(managed[0].version, WEBSITE_PATCHES[0].version);
   assert.equal(managed.find((patch) => patch.version === original.version)?.title, "Private");
   const revised = await save({ ...draft, title: "Revised" });
   assert.equal((await live())?.title, original.title);
