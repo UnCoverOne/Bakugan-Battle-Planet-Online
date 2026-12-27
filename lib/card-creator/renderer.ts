@@ -1,9 +1,9 @@
 import { symbolFor } from "./assets";
-import { artworkPlacement, framePath, type Design, type Template, type TextRegion } from "./templates";
+import { artworkPlacement, cardNameShadow, framePath, type Design, type Template, type TextRegion, type TextShadow } from "./templates";
 type Assets = ReadonlyMap<string, HTMLImageElement>;
 type Piece = { text: string; font: string; width: number; image?: HTMLImageElement };
 
-function fitSingle(ctx: CanvasRenderingContext2D, value: string, region: TextRegion, family: string) {
+function fitSingle(ctx: CanvasRenderingContext2D, value: string, region: TextRegion, family: string, shadow?: TextShadow) {
   ctx.save();
   let size = region.size;
   const setFont = () => { ctx.font = `${size}px "${family}"`; };
@@ -20,6 +20,12 @@ function fitSingle(ctx: CanvasRenderingContext2D, value: string, region: TextReg
   const y = region.y + region.height / 2;
   ctx.beginPath(); ctx.rect(region.x, region.y, region.width, region.height); ctx.clip();
   if (region.outline) ctx.strokeText(value, x, y);
+  if (shadow) {
+    ctx.shadowColor = shadow.color;
+    ctx.shadowBlur = shadow.blur;
+    ctx.shadowOffsetX = shadow.offsetX;
+    ctx.shadowOffsetY = shadow.offsetY;
+  }
   ctx.fillText(value, x, y);
   ctx.restore();
   return overflow;
@@ -100,13 +106,13 @@ export function renderCard(canvas: HTMLCanvasElement, design: Design, template: 
     ctx.drawImage(overlay, 0, 0, template.width, template.height);
   }
   const overflow = [
-    fitSingle(ctx, design.name, template.name, "CardCreatorHeading") && "card name",
-    fitSingle(ctx, template.label.toUpperCase(), template.type, "CardCreatorHeading") && "card type",
+    fitSingle(ctx, design.name, template.name, "CardCreatorHeading", cardNameShadow(design.factions)) && "card name",
+    fitSingle(ctx, template.label, template.type, "CardCreatorHeading") && "card type",
     template.energy && fitSingle(ctx, design.energy, template.energy, "CardCreatorHeading") && "energy cost",
     template.bPower && fitSingle(ctx, design.bPower, template.bPower, "CardCreatorHeading") && "B-Power",
     template.damage && fitSingle(ctx, design.damage, template.damage, "CardCreatorHeading") && "damage",
     drawEffects(ctx, design, template.effect, assets) && "effect text",
-    fitSingle(ctx, ["CUSTOM", design.collection.trim()].filter(Boolean).join(" · "), template.collection, "CardCreatorCollection") && "collection information",
+    fitSingle(ctx, design.collection.trim(), template.collection, "CardCreatorCollection") && "collection information",
   ].filter(Boolean);
   return overflow.length ? `Reduce the ${overflow.join(", ")} to fit the card.` : null;
 }
