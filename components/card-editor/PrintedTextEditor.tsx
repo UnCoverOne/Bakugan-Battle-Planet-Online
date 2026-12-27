@@ -48,7 +48,7 @@ export function PrintedTextEditor({draft,rules,suggested,reviewedText,onChange,o
         {!diagnostics.unknownSymbols.length&&!diagnostics.missing.length&&!diagnostics.recordedOnly.length&&draft.effect===reviewedText&&!diagnostics.different&&<p><LucideIcon name="check" size={16}/> No automatic discrepancies.</p>}
       </div>
     </div>
-    {suggested&&<details className={styles.ruleSection}><summary>Compiler suggestion</summary><p className={styles.hint}>Preview generated abilities before replacing your authored rules.</p>{suggested.abilities.map((ability,index)=><div className={styles.comparison} key={ability.id+"-"+index}><strong>{ability.kind} · {ability.trigger?.kind??"no trigger"}</strong>{ability.instructions.map(instruction=><div key={instruction.id}><p>{instruction.sourceText}</p><small>{instruction.effects.map(effect=>effect.kind).join(" · ")}</small></div>)}</div>)}</details>}
+    {suggested&&<details className={styles.ruleSection}><summary>Compiler suggestion</summary><p className={styles.hint}>Preview generated abilities before replacing your authored rules.</p>{suggested.abilities.map((ability,index)=><div className={styles.comparison} key={ability.id+"-"+index}><strong>{ability.kind} · {ability.trigger?.event??"no trigger"}</strong>{ability.instructions.map(instruction=><div key={instruction.id}><p>{instruction.sourceText}</p><small>{instruction.effects.map(effect=>effect.kind).join(" · ")}</small></div>)}</div>)}</details>}
     <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={disabled||!suggested} onClick={onRegenerate}><LucideIcon name="sparkles" size={16}/> Generate Rules</ActionButton></div>
   </section>;
 }

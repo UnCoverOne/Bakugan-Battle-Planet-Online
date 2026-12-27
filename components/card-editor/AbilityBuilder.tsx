@@ -1,5 +1,5 @@
 "use client";
-import {useState} from "react";
+import {useEffect,useState} from "react";
 import type {AbilityDefinition,RuleInstruction} from "../../lib/rules/model";
 import {defaultRuleValue,ruleSchema,isRuleObject} from "../../lib/content/rule-authoring-schema";
 import {ActionButton,Field} from "../design-system/primitives";
@@ -10,9 +10,10 @@ import styles from "./RuleFields.module.css";
 const human=(value:string)=>value.replace(/([a-z0-9])([A-Z])/g,"$1 $2").replace(/[-_]/g," ").replace(/^./,s=>s.toUpperCase());
 const short=(value:unknown):string=>{
   if(!isRuleObject(value))return typeof value==="string"?human(value):String(value??"None");
-  const kind=human(String(value.kind??"Rule"));
+  const kind=human(String(value.kind??value.event??"Rule"));
   const amount=typeof value.amount==="number"?value.amount:typeof value.count==="number"?value.count:typeof value.value==="number"?value.value:null;
-  return kind+(amount===null?"":" · "+amount);
+  const scope=typeof value.scope==="string"?value.scope:typeof value.playerScope==="string"?value.playerScope:typeof value.relationship==="string"?value.relationship:"";
+  return kind+(amount===null?"":" · "+amount)+(scope?" · "+human(scope):"");
 };
 const newId=(prefix:string)=>prefix+"-"+crypto.randomUUID().slice(0,12);
 function newInstruction():RuleInstruction{
@@ -24,8 +25,9 @@ function duplicateAbility(value:AbilityDefinition):AbilityDefinition{
   return {...copy,id:newId("ability"),instructions:copy.instructions.map(instruction=>({...instruction,id:newId("instruction")}))};
 }
 const kinds:AbilityDefinition["kind"][]=["spell","triggered","activated","static","character"];
-export function AbilityBuilder({value,onChange,disabled}:{value:AbilityDefinition[];onChange:(next:AbilityDefinition[])=>void;disabled:boolean}){
+export function AbilityBuilder({value,onChange,disabled,focusAbility}:{value:AbilityDefinition[];onChange:(next:AbilityDefinition[])=>void;disabled:boolean;focusAbility?:{id:string;request:number}}){
   const [selected,setSelected]=useState<string|null>(null),[drag,setDrag]=useState<number|null>(null),[advanced,setAdvanced]=useState(false);
+  useEffect(()=>{if(focusAbility){setSelected(focusAbility.id);setAdvanced(false);}},[focusAbility]);
   const index=Math.max(0,value.findIndex(ability=>ability.id===selected)),ability=value[index];
   const replace=(next:AbilityDefinition)=>onChange(value.map((item,i)=>i===index?next:item));
   const move=(from:number,to:number)=>{if(disabled||from===to||from<0||to<0||from>=value.length||to>=value.length)return;const next=[...value];const [item]=next.splice(from,1);next.splice(to,0,item);onChange(next);setSelected(item.id);};

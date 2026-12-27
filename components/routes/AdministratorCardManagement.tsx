@@ -76,6 +76,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const [draft,setDraft]=useState(initial.draft),[rules,setRules]=useState(initial.rules);
   const [stale,setStale]=useState(initial.stale),[status,setStatus]=useState(initial.message),[saved,setSaved]=useState(initial.message.startsWith("Recovered the previous")?serialize(draftFor(data),ruleFor(data)):serialize(initial.draft,initial.rules));
   const [tab,setTab]=useState<Tab>("properties"),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [focusAbility,setFocusAbility]=useState<{id:string;request:number}|undefined>(undefined);
   const [showValidation,setShowValidation]=useState(false),[zoom,setZoom]=useState(false),[compare,setCompare]=useState<{title:string;card:CardDraft;rules:AuthoredRules}|null>(null);
   const [activeRevision,setActiveRevision]=useState(data.publishedRevision??0);
   const [history,setHistory]=useState<NonNullable<Awaited<ReturnType<typeof mutate>>["revisions"]>|null>(null);
@@ -298,7 +299,8 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     if(next<0)return;event.preventDefault();openTab(tabs[next].id);document.getElementById(id+"-"+tabs[next].id)?.focus();
   };
   const original:GameCard={...canonical,catalogId:canonical.id,id:canonical.id};
-  const goToIssue=(field:string)=>{
+  const goToIssue=(field:string,message:string)=>{
+    if(field==="rules"){const match=message.match(/^Abilities\[(\d+)\]/);const ability=match?rules.abilities[Number(match[1])]:rules.abilities.find(item=>message.startsWith(item.id+":")||item.instructions.some(instruction=>message.startsWith(instruction.id+":")));if(ability)setFocusAbility({id:ability.id,request:Date.now()});}
     setTab(issueTab(field));setShowValidation(false);
     window.requestAnimationFrame(()=>{const target=Array.from(document.querySelectorAll<HTMLElement>("[data-editor-field]")).find(node=>node.dataset.editorField===field);if(target){for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.setAttribute("open","");if(target.tagName==="DETAILS")target.setAttribute("open","");target.scrollIntoView({block:"center"});target.querySelector<HTMLElement>("input,select,textarea,button")?.focus({preventScroll:true});}else document.getElementById(id+"-panel-"+issueTab(field))?.focus();});
   };
@@ -306,7 +308,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
   const comparePublished=()=>{setCompare({title:"Published definition",card:draftFor(data),rules:ruleFor(data)});openTab("history");};
   const differenceKeys=compare?Object.keys({...compare.card,...draft}).filter(key=>JSON.stringify(compare.card[key as keyof CardDraft])!==JSON.stringify(draft[key as keyof CardDraft])):[];
   const ruleDifferences=compare?(["play","abilities","provenance"] as const).filter(key=>JSON.stringify(compare.rules[key])!==JSON.stringify(rules[key])):[];
-  const issueList=(items:typeof validation.issues)=>items.map((issue,index)=><button type="button" className={styles.issue} data-severity={issue.severity} key={issue.code+"-"+index} onClick={()=>goToIssue(issue.field)}><LucideIcon name={issue.severity==="error"?"circle-alert":issue.severity==="warning"?"info":"check"} size={17}/><span><strong>{issue.field.replace(/([a-z])([A-Z])/g,"$1 $2")}</strong>{issue.message}</span><LucideIcon name="chevron-right" size={15}/></button>);
+  const issueList=(items:typeof validation.issues)=>items.map((issue,index)=><button type="button" className={styles.issue} data-severity={issue.severity} key={issue.code+"-"+index} onClick={()=>goToIssue(issue.field,issue.message)}><LucideIcon name={issue.severity==="error"?"circle-alert":issue.severity==="warning"?"info":"check"} size={17}/><span><strong>{issue.field.replace(/([a-z])([A-Z])/g,"$1 $2")}</strong>{issue.message}</span><LucideIcon name="chevron-right" size={15}/></button>);
   return <CardEditorDialog title="Edit Card" onClose={()=>{if(zoom)setZoom(false);else void close();}} busy={busy}>
     <div className={styles.inspector} data-card-editor={canonical.id} aria-busy={busy}>
       <div className={styles.workspaceHeader}>
@@ -342,7 +344,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
               {tab==="rules"&&<section className={styles.editorSection} data-editor-field="rules">
                 <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!suggested} onClick={()=>void regenerate()}><LucideIcon name="sparkles" size={16}/> Generate rules</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void restoreRules()}>Restore reviewed</ActionButton></div>
                 <details className={styles.ruleSection}><summary>Play, costs & choices</summary><RuleField schema={ruleSchema("CardPlayDefinition")} value={rules.play} label="Card play" onChange={value=>updateRules({play:value as AuthoredRules["play"]})} disabled={busy||!!stale}/></details>
-                <AbilityBuilder value={rules.abilities} onChange={abilities=>updateRules({abilities})} disabled={busy||!!stale}/>
+                <AbilityBuilder focusAbility={focusAbility} value={rules.abilities} onChange={abilities=>updateRules({abilities})} disabled={busy||!!stale}/>
                 <details className={styles.ruleSection} data-editor-field="provenance"><summary>Sources & provenance</summary><RuleField schema={ruleSchema("RuleProvenance")} value={rules.provenance} label="Provenance" onChange={value=>updateRules({provenance:value as AuthoredRules["provenance"]})} disabled={busy||!!stale}/></details>
               </section>}
               {tab==="rolling"&&card.type==="Character"&&rolling&&<section className={styles.editorSection}>
