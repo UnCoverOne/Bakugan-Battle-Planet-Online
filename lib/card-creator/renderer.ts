@@ -80,7 +80,8 @@ function drawEffects(ctx: CanvasRenderingContext2D, design: Design, region: Text
   ctx.save();
   let size = design.effectSize || region.size;
   let lines = effectLines(ctx, design.effect, size, region.width, assets);
-  const fits = () => lines.length * size * 1.16 <= region.height;
+  const lineHeight = () => size; // 100% of the current font size.
+  const fits = () => lines.length * lineHeight() <= region.height;
   while (!design.effectSize && size > region.minSize && !fits()) {
     size--; lines = effectLines(ctx, design.effect, size, region.width, assets);
   }
@@ -90,7 +91,7 @@ function drawEffects(ctx: CanvasRenderingContext2D, design: Design, region: Text
   lines.forEach((line, index) => {
     const lineWidth = line.reduce((sum, p) => sum + p.width, 0);
     let x = region.x + (design.effectAlign === "center" ? (region.width - lineWidth) / 2 : 0);
-    const y = region.y + size * .58 + index * size * 1.16;
+    const y = region.y + lineHeight() / 2 + index * lineHeight();
     for (const piece of line) {
       ctx.font = piece.font;
       if (piece.image) ctx.drawImage(piece.image, x, y - size / 2, size, size);
