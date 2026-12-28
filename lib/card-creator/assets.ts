@@ -7,7 +7,7 @@ export function symbolPaths(text: string) {
   return Array.from(new Set(text.split(GAME_TEXT_TOKEN_PATTERN).map(token => symbolFor(token)?.asset).filter((asset): asset is string => !!asset)));
 }
 export function requiredAssets(design: Design, template: Template) {
-  return [framePath(design.factions), ...template.overlays, ...symbolPaths(design.effect)];
+  return [framePath(design.factions, template), ...template.overlays, ...symbolPaths(design.effect)];
 }
 
 const fonts = [

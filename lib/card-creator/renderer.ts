@@ -118,7 +118,7 @@ export function renderCard(canvas: HTMLCanvasElement, design: Design, template: 
   if (canvas.height !== template.height) canvas.height = template.height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Card rendering is unavailable.");
-  const frame = assets.get(framePath(design.factions));
+  const frame = assets.get(framePath(design.factions, template));
   if (!frame) throw new Error("Card frame is unavailable.");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
@@ -138,7 +138,7 @@ export function renderCard(canvas: HTMLCanvasElement, design: Design, template: 
   }
   const overflow = [
     fitSingle(ctx, design.name, template.name, "CardCreatorHeading", cardNameShadow(design.factions)) && "card name",
-    fitSingle(ctx, template.printedLabel ?? template.label, { ...template.type, color: cardTypeColor(design.factions) }, "CardCreatorHeading") && "card type",
+    template.type && fitSingle(ctx, template.printedLabel ?? template.label, { ...template.type, color: cardTypeColor(design.factions) }, "CardCreatorHeading") && "card type",
     template.energy && fitSingle(ctx, design.energy, template.energy, "CardCreatorHeading") && "energy cost",
     template.bPower && fitSingle(ctx, design.bPower, template.bPower, "CardCreatorHeading") && "B-Power",
     template.damage && fitSingle(ctx, design.damage, template.damage, "CardCreatorHeading") && "damage",

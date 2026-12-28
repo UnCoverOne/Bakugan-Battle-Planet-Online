@@ -15,8 +15,11 @@ function frameCode(factions: readonly Faction[]) {
   const b = FACTIONS.indexOf(factions[1] ?? factions[0] ?? "Pyrus");
   return frames[a][b];
 }
-export function framePath(factions: readonly Faction[]) {
-  return "/assets/card-creator/frames/" + frameCode(factions) + ".webp";
+export function factionsForTemplate(factions: readonly Faction[], template: Template): Faction[] {
+  return factions.length ? factions.slice(0, template.maxFactions) : ["Pyrus"];
+}
+export function framePath(factions: readonly Faction[], template: Template) {
+  return "/assets/card-creator/frames/" + frameCode(factionsForTemplate(factions, template)) + template.frameSuffix + ".webp";
 }
 
 /** The leading faction code identifies the header background, independent of selection order. */
@@ -41,12 +44,14 @@ export type Rect = { x: number; y: number; width: number; height: number };
 export type TextRegion = Rect & { size: number; minSize: number; align?: CanvasTextAlign; color?: string; outline?: boolean };
 export type Template = {
   id: string; label: string; printedLabel?: string; width: number; height: number;
+  maxFactions: 1 | 2; frameSuffix: string;
   artwork: Rect; overlays: readonly string[];
-  name: TextRegion; type: TextRegion; energy?: TextRegion;
+  name: TextRegion; type?: TextRegion; energy?: TextRegion;
   bPower?: TextRegion; damage?: TextRegion; effect: TextRegion; collection: TextRegion;
 };
 const base: Omit<Template, "id" | "label"> = {
   width: CARD_WIDTH, height: CARD_HEIGHT,
+  maxFactions: 2, frameSuffix: "",
   artwork: { x: 30, y: 120, width: 670, height: 610 },
   overlays: [],
   name: { x: 51, y: 33, width: 510, height: 89, size: 50, minSize: 24, color: "#d9d9d9" },
@@ -60,6 +65,14 @@ const base: Omit<Template, "id" | "label"> = {
 export const TEMPLATES: readonly Template[] = [
   { ...base, id: "action", label: "Action", printedLabel: "Baku-Action" },
   { ...base, id: "hero", label: "Hero", printedLabel: "Baku-Hero" },
+  {
+    ...base, id: "baku-gear", label: "Baku-Gear", maxFactions: 1, frameSuffix: " Gear",
+    artwork: { x: 30, y: 120, width: 670, height: 415 },
+    type: undefined, // The supplied Baku-Gear frames already contain their printed type.
+    effect: { ...base.effect, x: 49, y: 610, width: 634, height: 215 },
+    bPower: { x: 42, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#d9d9d9", outline: true },
+    damage: { x: 463, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#d9d9d9", outline: true },
+  },
 ];
 export type ArtworkTransform = { zoom: number; x: number; y: number };
 export const DEFAULT_TRANSFORM: ArtworkTransform = { zoom: 1, x: 0, y: 0 };

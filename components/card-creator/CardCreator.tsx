@@ -6,7 +6,7 @@ import { LucideIcon } from "../design-system/LucideIcon";
 import { useConfirmation } from "../application/ConfirmationProvider";
 import { fingerprintedAsset } from "../../lib/assets";
 import { decodeArtwork, loadCardFonts, loadImage, requiredAssets, type ImageCache } from "../../lib/card-creator/assets";
-import { artworkPlacement, DEFAULT_TRANSFORM, defaultDesign, FACTIONS, TEMPLATES, templateFor, type Design, type Faction, type ArtworkTransform } from "../../lib/card-creator/templates";
+import { artworkPlacement, DEFAULT_TRANSFORM, defaultDesign, FACTIONS, factionsForTemplate, TEMPLATES, templateFor, type Design, type Faction, type ArtworkTransform } from "../../lib/card-creator/templates";
 import { downloadCard, renderCard, type OutputFormat } from "../../lib/card-creator/renderer";
 import { CardSymbolPicker } from "./CardSymbolPicker";
 import styles from "./CardCreator.module.css";
@@ -127,6 +127,10 @@ export function CardCreator() {
 
   function selectFaction(faction: Faction) {
     const previous = design.factions;
+    if (template.maxFactions === 1) {
+      if (previous[0] !== faction) update({ factions: [faction] });
+      return;
+    }
     if (previous.includes(faction)) {
       if (previous.length > 1) update({ factions: previous.filter(item => item !== faction) });
     } else update({ factions: previous.length === 2 ? [previous[0], faction] : [...previous, faction] });
@@ -221,7 +225,10 @@ export function CardCreator() {
         <section className={styles.section} data-visible={visible("Details")} aria-label="Card details">
           <h2>Card details</h2>
           <label className={styles.field}>Card type
-            <select className="bb-field" value={design.templateId} onChange={e => update({ templateId: e.target.value, transform: { ...DEFAULT_TRANSFORM } })}>
+            <select className="bb-field" value={design.templateId} onChange={e => {
+              const next = templateFor(e.target.value);
+              update({ templateId: next.id, factions: factionsForTemplate(design.factions, next), transform: { ...DEFAULT_TRANSFORM } });
+            }}>
               {TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
           </label>
