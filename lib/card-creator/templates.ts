@@ -33,10 +33,14 @@ export function cardNameShadow(factions: readonly Faction[]): TextShadow {
   const prefix = frameCode(factions).slice(0, 2) as keyof typeof nameShadowByPrefix;
   return { ...nameShadowByPrefix[prefix], spread: 2, offsetX: 0, offsetY: 1 };
 }
+/** The card-type strip starts in the same leading faction as the name header. */
+export function cardTypeColor(factions: readonly Faction[]): string {
+  return frameCode(factions).startsWith("Da") ? "#d9d9d9" : "#000000";
+}
 export type Rect = { x: number; y: number; width: number; height: number };
 export type TextRegion = Rect & { size: number; minSize: number; align?: CanvasTextAlign; color?: string; outline?: boolean };
 export type Template = {
-  id: string; label: string; width: number; height: number;
+  id: string; label: string; printedLabel?: string; width: number; height: number;
   artwork: Rect; overlays: readonly string[];
   name: TextRegion; type: TextRegion; energy?: TextRegion;
   bPower?: TextRegion; damage?: TextRegion; effect: TextRegion; collection: TextRegion;
@@ -54,8 +58,8 @@ const base: Omit<Template, "id" | "label"> = {
 // Register asset-backed templates here; stat regions and overlays are optional.
 // Do not expose layouts that have no matching graphical assets.
 export const TEMPLATES: readonly Template[] = [
-  { ...base, id: "action", label: "Action" },
-  { ...base, id: "hero", label: "Hero" },
+  { ...base, id: "action", label: "Action", printedLabel: "Baku-Action" },
+  { ...base, id: "hero", label: "Hero", printedLabel: "Baku-Hero" },
 ];
 export type ArtworkTransform = { zoom: number; x: number; y: number };
 export const DEFAULT_TRANSFORM: ArtworkTransform = { zoom: 1, x: 0, y: 0 };
@@ -65,7 +69,7 @@ export type Design = {
   effectSize: number; effectAlign: "left" | "center"; transform: ArtworkTransform;
 };
 export function defaultDesign(): Design {
-  return { templateId: "action", factions: ["Pyrus"], name: "", energy: "0", bPower: "0", damage: "0", effect: "", collection: "", effectSize: 0, effectAlign: "left", transform: { ...DEFAULT_TRANSFORM } };
+  return { templateId: "action", factions: ["Pyrus"], name: "", energy: "", bPower: "", damage: "", effect: "", collection: "", effectSize: 0, effectAlign: "left", transform: { ...DEFAULT_TRANSFORM } };
 }
 export function templateFor(id: string) { return TEMPLATES.find(t => t.id === id) ?? TEMPLATES[0]; }
 

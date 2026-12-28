@@ -1,7 +1,7 @@
 import { symbolFor } from "./assets";
-import { artworkPlacement, cardNameShadow, framePath, type Design, type Template, type TextRegion, type TextShadow } from "./templates";
+import { artworkPlacement, cardNameShadow, cardTypeColor, framePath, type Design, type Template, type TextRegion, type TextShadow } from "./templates";
 type Assets = ReadonlyMap<string, HTMLImageElement>;
-type Piece = { text: string; font: string; width: number; image?: HTMLImageElement };
+type Piece = { text: string; font: string; width: number; image?: HTMLImageElement; imageHeight?: number };
 
 /** Render a crisp expanded silhouette, then composite it once at faction opacity. */
 function drawSolidTextShadow(ctx: CanvasRenderingContext2D, value: string, region: TextRegion, x: number, y: number, shadow: TextShadow) {
@@ -68,7 +68,13 @@ function effectLines(ctx: CanvasRenderingContext2D, text: string, size: number, 
     ctx.font = font;
     const symbol = symbolFor(token);
     const image = symbol && assets.get(symbol.asset);
-    if (image) { append({ text: token, font, width: size, image }); continue; }
+    if (image) {
+      // Symbols use a font-size height, proportional width and an even vertical centre.
+      const ratio = image.naturalWidth > 0 && image.naturalHeight > 0 ? image.naturalWidth / image.naturalHeight : 1;
+      const imageHeight = Math.min(size, width / ratio);
+      append({ text: token, font, width: imageHeight * ratio, imageHeight, image });
+      continue;
+    }
     const value = /^\s+$/.test(token) ? " " : token;
     const measured = ctx.measureText(value).width;
     if (measured <= width) append({ text: value, font, width: measured });
@@ -94,7 +100,10 @@ function drawEffects(ctx: CanvasRenderingContext2D, design: Design, region: Text
     const y = region.y + lineHeight() / 2 + index * lineHeight();
     for (const piece of line) {
       ctx.font = piece.font;
-      if (piece.image) ctx.drawImage(piece.image, x, y - size / 2, size, size);
+      if (piece.image) {
+        const height = piece.imageHeight ?? size;
+        ctx.drawImage(piece.image, x, y - height / 2, piece.width, height);
+      }
       else ctx.fillText(piece.text, x, y);
       x += piece.width;
     }
@@ -115,8 +124,8 @@ export function renderCard(canvas: HTMLCanvasElement, design: Design, template: 
   ctx.save();
   const region = template.artwork;
   ctx.beginPath(); ctx.rect(region.x, region.y, region.width, region.height); ctx.clip();
-  ctx.fillStyle = "#252a32"; ctx.fillRect(region.x, region.y, region.width, region.height);
   if (artwork) {
+    ctx.fillStyle = "#252a32"; ctx.fillRect(region.x, region.y, region.width, region.height);
     const p = artworkPlacement(region, artwork.width, artwork.height, design.transform);
     ctx.drawImage(artwork, p.x, p.y, p.width, p.height);
   }
@@ -129,7 +138,7 @@ export function renderCard(canvas: HTMLCanvasElement, design: Design, template: 
   }
   const overflow = [
     fitSingle(ctx, design.name, template.name, "CardCreatorHeading", cardNameShadow(design.factions)) && "card name",
-    fitSingle(ctx, template.label, template.type, "CardCreatorHeading") && "card type",
+    fitSingle(ctx, template.printedLabel ?? template.label, { ...template.type, color: cardTypeColor(design.factions) }, "CardCreatorHeading") && "card type",
     template.energy && fitSingle(ctx, design.energy, template.energy, "CardCreatorHeading") && "energy cost",
     template.bPower && fitSingle(ctx, design.bPower, template.bPower, "CardCreatorHeading") && "B-Power",
     template.damage && fitSingle(ctx, design.damage, template.damage, "CardCreatorHeading") && "damage",
@@ -140,9 +149,9 @@ export function renderCard(canvas: HTMLCanvasElement, design: Design, template: 
 }
 
 export type OutputFormat = "webp" | "png";
-export async function downloadCard(canvas: HTMLCanvasElement, design: Design, format: OutputFormat, quality: number) {
+export async function downloadCard(canvas: HTMLCanvasElement, design: Design, format: OutputFormat) {
   const mime = `image/${format}`;
-  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error("Could not encode the card.")), mime, quality / 100));
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error("Could not encode the card.")), mime, format === "webp" ? 0.95 : undefined));
   if (blob.type !== mime) throw new Error("This browser cannot encode WebP. Choose PNG instead.");
   const filename = design.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "custom-card";
   const url = URL.createObjectURL(blob);

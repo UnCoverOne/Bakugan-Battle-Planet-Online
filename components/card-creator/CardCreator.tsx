@@ -36,7 +36,6 @@ export function CardCreator() {
   const [section, setSection] = useState<Section>("Details");
   const [expanded, setExpanded] = useState(false);
   const [format, setFormat] = useState<OutputFormat>("webp");
-  const [quality, setQuality] = useState(95);
   const [resources, setResources] = useState<Resources | null>(null);
   const [assetError, setAssetError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -59,7 +58,7 @@ export function CardCreator() {
   const maxX = placement ? Math.max(0, (placement.width - template.artwork.width) / 2) : 0;
   const maxY = placement ? Math.max(0, (placement.height - template.artwork.height) / 2) : 0;
   const ready = resources?.key === assetKey && !assetError;
-  const canExport = Boolean(ready && artwork && design.name.trim() && (!template.energy || design.energy !== "") && (!template.bPower || design.bPower !== "") && (!template.damage || design.damage !== "") && !overflow && !busy && !decoding);
+  const canExport = Boolean(ready && !overflow && !busy && !decoding);
 
   function update(patch: Partial<Design>) {
     revision.current++;
@@ -195,7 +194,7 @@ export function CardCreator() {
       const target = document.createElement("canvas");
       const warning = renderCard(target, design, template, artwork, resources.images);
       if (warning) { setOverflow(warning); return; }
-      await downloadCard(target, design, format, quality);
+      await downloadCard(target, design, format);
       if (revision.current === currentRevision) setDirty(false);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not download the card."); }
     finally { setBusy(false); }
@@ -287,11 +286,9 @@ export function CardCreator() {
         <button className={"bb-button bb-button--quiet " + styles.expand} type="button" onClick={() => setExpanded(value => !value)}><LucideIcon name={expanded ? "chevron-up" : "chevron-down"} size={16}/>{expanded ? "Compact preview" : "Expand preview"}</button>
         <div className={styles.export}>
           <div className={styles.labelRow}><span>Format</span><div className={styles.formats}>{(["webp", "png"] as const).map(f => <button type="button" key={f} className="bb-button" aria-pressed={format === f} onClick={() => setFormat(f)}>{f === "webp" ? "WebP" : "PNG"}</button>)}</div></div>
-          {format === "webp" && <label className={styles.field}><span className={styles.labelRow}>Quality <output>{quality}%</output></span><input type="range" min={70} max={100} step={5} value={quality} onChange={e => setQuality(Number(e.target.value))}/></label>}
           <div className={styles.labelRow}><small>Resolution</small><span>{template.width} × {template.height}</span></div>
           {error && <p className={styles.warning} role="alert">{error}</p>}
           {overflow && <p className={styles.warning} role="alert">{overflow}</p>}
-          {(!artwork || !design.name.trim()) && <small>Enter a card name and choose artwork to download.</small>}
           <button type="button" className="bb-button bb-button--primary" disabled={!canExport} onClick={() => void exportImage()}><LucideIcon name="download" size={18}/>{busy ? "Preparing…" : "Download " + (format === "webp" ? "WebP" : "PNG")}</button>
           <small className={styles.privacy}>Artwork stays on your device. Designs are not saved.</small>
         </div>
