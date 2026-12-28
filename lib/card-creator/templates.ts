@@ -21,17 +21,17 @@ export function framePath(factions: readonly Faction[]) {
 
 /** The leading faction code identifies the header background, independent of selection order. */
 const nameShadowByPrefix = {
-  Py: { color: "rgba(229, 46, 46, 0.4)" },
-  Da: { color: "rgba(90, 90, 90, 0.4)" },
-  Aq: { color: "rgba(71, 107, 179, 0.4)" },
-  Ve: { color: "rgba(46, 229, 137, 0.4)" },
-  Ha: { color: "rgba(10, 10, 10, 0.9)" },
-  Au: { color: "rgba(77, 77, 77, 0.9)" },
+  Py: { color: "#e52e2e", opacity: 0.4 },
+  Da: { color: "#5a5a5a", opacity: 0.4 },
+  Aq: { color: "#476bb3", opacity: 0.4 },
+  Ve: { color: "#2ee589", opacity: 0.4 },
+  Ha: { color: "#0a0a0a", opacity: 0.9 },
+  Au: { color: "#4d4d4d", opacity: 0.9 },
 } as const;
-export type TextShadow = { color: string; blur: number; offsetX: number; offsetY: number };
+export type TextShadow = { color: string; opacity: number; spread: number; offsetX: number; offsetY: number };
 export function cardNameShadow(factions: readonly Faction[]): TextShadow {
   const prefix = frameCode(factions).slice(0, 2) as keyof typeof nameShadowByPrefix;
-  return { ...nameShadowByPrefix[prefix], blur: 2, offsetX: 0, offsetY: 1 };
+  return { ...nameShadowByPrefix[prefix], spread: 2, offsetX: 0, offsetY: 1 };
 }
 export type Rect = { x: number; y: number; width: number; height: number };
 export type TextRegion = Rect & { size: number; minSize: number; align?: CanvasTextAlign; color?: string; outline?: boolean };
@@ -45,11 +45,11 @@ const base: Omit<Template, "id" | "label"> = {
   width: CARD_WIDTH, height: CARD_HEIGHT,
   artwork: { x: 30, y: 120, width: 670, height: 610 },
   overlays: [],
-  name: { x: 51, y: 33, width: 510, height: 89, size: 46, minSize: 24, color: "#d9d9d9" },
-  type: { x: 128, y: 670, width: 564, height: 53, size: 34, minSize: 22, color: "#000000" },
-  energy: { x: 622, y: 32, width: 67, height: 100, size: 54, minSize: 30, align: "center", color: "#d9d9d9", outline: true },
-  effect: { x: 49, y: 746, width: 634, height: 218, size: 35, minSize: 22, color: "#171717" },
-  collection: { x: 350, y: 978, width: 349, height: 36, size: 19, minSize: 13, align: "right", color: "#d9d9d9" },
+  name: { x: 51, y: 33, width: 510, height: 89, size: 50, minSize: 24, color: "#d9d9d9" },
+  type: { x: 134, y: 670, width: 564, height: 53, size: 36, minSize: 22, color: "#000000" },
+  energy: { x: 614, y: 40, width: 67, height: 100, size: 46, minSize: 30, align: "center", color: "#d9d9d9", outline: true },
+  effect: { x: 49, y: 746, width: 634, height: 218, size: 37, minSize: 22, color: "#171717" },
+  collection: { x: 350, y: 978, width: 349, height: 36, size: 21, minSize: 13, align: "right", color: "#d9d9d9" },
 };
 // Register asset-backed templates here; stat regions and overlays are optional.
 // Do not expose layouts that have no matching graphical assets.

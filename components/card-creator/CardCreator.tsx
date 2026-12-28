@@ -268,7 +268,7 @@ export function CardCreator() {
           </div>
           <label className={styles.field}>Text size
             <select className="bb-field" value={design.effectSize} onChange={e => update({ effectSize: Number(e.target.value) })}>
-              <option value={0}>Automatic</option>{[22, 24, 26, 28, 30, 32, 35, 38].map(size => <option key={size} value={size}>{size}</option>)}
+              <option value={0}>Automatic</option>{[22, 24, 26, 28, 30, 32, 35, 37, 38].map(size => <option key={size} value={size}>{size}</option>)}
             </select>
           </label>
         </section>

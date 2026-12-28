@@ -3,6 +3,32 @@ import { artworkPlacement, cardNameShadow, framePath, type Design, type Template
 type Assets = ReadonlyMap<string, HTMLImageElement>;
 type Piece = { text: string; font: string; width: number; image?: HTMLImageElement };
 
+/** Render a crisp expanded silhouette, then composite it once at faction opacity. */
+function drawSolidTextShadow(ctx: CanvasRenderingContext2D, value: string, region: TextRegion, x: number, y: number, shadow: TextShadow) {
+  if (!value) return;
+  const padding = Math.ceil(shadow.spread + Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) + 1);
+  const layer = document.createElement("canvas");
+  layer.width = Math.ceil(region.width + padding * 2);
+  layer.height = Math.ceil(region.height + padding * 2);
+  const mask = layer.getContext("2d");
+  if (!mask) return;
+  mask.font = ctx.font;
+  mask.textAlign = ctx.textAlign;
+  mask.textBaseline = ctx.textBaseline;
+  mask.fillStyle = shadow.color;
+  mask.strokeStyle = shadow.color;
+  mask.lineWidth = shadow.spread * 2;
+  mask.lineJoin = "round";
+  const localX = x - region.x + padding + shadow.offsetX;
+  const localY = y - region.y + padding + shadow.offsetY;
+  if (shadow.spread > 0) mask.strokeText(value, localX, localY);
+  mask.fillText(value, localX, localY);
+  ctx.save();
+  ctx.globalAlpha *= shadow.opacity;
+  ctx.drawImage(layer, region.x - padding, region.y - padding);
+  ctx.restore();
+}
+
 function fitSingle(ctx: CanvasRenderingContext2D, value: string, region: TextRegion, family: string, shadow?: TextShadow) {
   ctx.save();
   let size = region.size;
@@ -18,14 +44,9 @@ function fitSingle(ctx: CanvasRenderingContext2D, value: string, region: TextReg
   ctx.lineJoin = "round";
   const x = region.x + (region.align === "right" ? region.width : region.align === "center" ? region.width / 2 : 0);
   const y = region.y + region.height / 2;
+  if (shadow) drawSolidTextShadow(ctx, value, region, x, y, shadow);
   ctx.beginPath(); ctx.rect(region.x, region.y, region.width, region.height); ctx.clip();
   if (region.outline) ctx.strokeText(value, x, y);
-  if (shadow) {
-    ctx.shadowColor = shadow.color;
-    ctx.shadowBlur = shadow.blur;
-    ctx.shadowOffsetX = shadow.offsetX;
-    ctx.shadowOffsetY = shadow.offsetY;
-  }
   ctx.fillText(value, x, y);
   ctx.restore();
   return overflow;
