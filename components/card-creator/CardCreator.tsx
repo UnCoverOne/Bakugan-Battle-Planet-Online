@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { useConfirmation } from "../application/ConfirmationProvider";
 import { fingerprintedAsset } from "../../lib/assets";
-import { CREATOR_SYMBOLS, decodeArtwork, loadCardFonts, loadImage, requiredAssets, type ImageCache } from "../../lib/card-creator/assets";
+import { decodeArtwork, loadCardFonts, loadImage, requiredAssets, type ImageCache } from "../../lib/card-creator/assets";
 import { artworkPlacement, DEFAULT_TRANSFORM, defaultDesign, FACTIONS, TEMPLATES, templateFor, type Design, type Faction, type ArtworkTransform } from "../../lib/card-creator/templates";
 import { downloadCard, renderCard, type OutputFormat } from "../../lib/card-creator/renderer";
+import { CardSymbolPicker } from "./CardSymbolPicker";
 import styles from "./CardCreator.module.css";
 
 const sections = ["Details", "Artwork", "Effect", "Collection"] as const;
@@ -48,6 +49,7 @@ export function CardCreator() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const effects = useRef<HTMLTextAreaElement>(null);
+  const symbolSelection = useRef<{start:number;end:number}|null>(null);
   const imageCache = useRef<ImageCache>(new Map());
   const imageGeneration = useRef(0);
   const revision = useRef(0);
@@ -172,12 +174,12 @@ export function CardCreator() {
       if (before > 0) changeTransform({ ...transform, zoom: transform.zoom * after / before });
     } else changeTransform({ ...transform, x: transform.x + next.x - previous.x, y: transform.y + next.y - previous.y });
   }
-  function insert(text: string, wrap = false) {
+  function insert(text: string, wrap = false, range?: {start:number;end:number}) {
     const field = effects.current;
-    const start = field?.selectionStart ?? design.effect.length, end = field?.selectionEnd ?? start;
+    const start = range?.start ?? field?.selectionStart ?? design.effect.length, end = range?.end ?? field?.selectionEnd ?? start;
     const inserted = wrap ? text + design.effect.slice(start, end) + text : text;
     const next = design.effect.slice(0, start) + inserted + design.effect.slice(end);
-    if (next.length > 1500) return;
+    if (next.length > 1500) { field?.focus(); return; }
     update({ effect: next });
     requestAnimationFrame(() => { field?.focus(); field?.setSelectionRange(start + (wrap && start === end ? text.length : inserted.length), start + (wrap && start === end ? text.length : inserted.length)); });
   }
@@ -259,9 +261,7 @@ export function CardCreator() {
               <button type="button" className="bb-button" aria-label="Italic selection" onMouseDown={e => e.preventDefault()} onClick={() => insert("*", true)}><em>I</em></button>
               <button type="button" className="bb-button" aria-pressed={design.effectAlign === "left"} onClick={() => update({ effectAlign: "left" })}>Left</button>
               <button type="button" className="bb-button" aria-pressed={design.effectAlign === "center"} onClick={() => update({ effectAlign: "center" })}>Center</button>
-              <select aria-label="Insert symbol" className="bb-field" value="" onChange={e => { if (e.target.value) insert(e.target.value); }}>
-                <option value="">Insert symbol</option>{CREATOR_SYMBOLS.map(s => <option key={s.token} value={s.token}>{s.name}</option>)}
-              </select>
+              <CardSymbolPicker onOpen={()=>{const field=effects.current;const start=field?.selectionStart??design.effect.length;symbolSelection.current={start,end:field?.selectionEnd??start};}} onInsert={token=>{insert(token,false,symbolSelection.current??undefined);symbolSelection.current=null;}}/>
             </div>
             <textarea className="bb-field" aria-label="Effect text" ref={effects} value={design.effect} maxLength={1500} placeholder="Effect text" rows={5} onChange={e => update({ effect: e.target.value })}/>
           </div>

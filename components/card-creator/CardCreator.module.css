@@ -28,9 +28,9 @@
 .filename{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .positionControls{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .effectEditor{display:grid;gap:0;min-width:0}
-.toolbar{display:flex;gap:4px;align-items:center;flex-wrap:wrap;background:var(--bb-panel);padding:5px;border:1px solid var(--bb-border);border-bottom:0}
+.toolbar{position:relative;display:flex;gap:4px;align-items:center;flex-wrap:wrap;background:var(--bb-panel);padding:5px;border:1px solid var(--bb-border);border-bottom:0}
 .toolbar button{padding:0 9px;min-height:34px}
-.toolbar select{min-height:34px;padding:3px 6px;font-size:13px;flex:1;min-width:100px}
+
 .effectEditor textarea{width:100%;resize:vertical;min-height:110px;font-size:14px}
 .preview{position:sticky;top:80px;min-width:0;display:grid;gap:8px;align-self:start;padding:12px;background:var(--bb-nav);border:1px solid var(--bb-border)}
 .stage{position:relative;display:grid;place-items:center;min-width:0;min-height:0;padding:8px;background:var(--bb-page)}
@@ -68,3 +68,20 @@
   .factionGrid button{font-size:10px}
 }
 @media(max-width:380px){.factionGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Compact visual picker shared by desktop and mobile effect editing. */
+.symbolPicker{display:contents}
+.toolbar .symbolTrigger{display:inline-flex;align-items:center;justify-content:center;gap:6px;margin-left:auto}
+.symbolPanel{position:absolute;z-index:20;right:0;top:calc(100% + 4px);width:min(300px,100%);box-sizing:border-box;max-height:min(400px,55dvh);overflow-y:auto;overscroll-behavior:contain;display:grid;gap:10px;padding:10px;background:var(--bb-nav);border:1px solid var(--bb-border-hover);box-shadow:0 12px 28px var(--bb-nav-shadow-translucent)}
+.symbolPanel[data-placement=above]{top:auto;bottom:calc(100% + 4px)}
+.symbolPanelHeader{display:flex;align-items:center;justify-content:space-between;gap:8px;font:700 14px var(--bb-font-interface)}
+.toolbar .symbolPanelHeader button{min-height:34px;width:34px;padding:0}
+.symbolGroup{display:grid;gap:5px;min-width:0}
+.symbolGroup+.symbolGroup{border-top:1px solid var(--bb-border);padding-top:8px}
+.symbolGroupLabel{color:var(--bb-muted);font:700 12px var(--bb-font-interface);text-transform:uppercase}
+.symbolGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.toolbar .symbolTile{display:grid;place-items:center;min-width:0;min-height:0;width:100%;aspect-ratio:1;border:1px solid var(--bb-border);background:var(--bb-text-stat);color:var(--bb-page);padding:4px;cursor:pointer}
+.symbolTile img{display:block;width:100%;height:100%;max-width:28px;max-height:28px;object-fit:contain}
+.toolbar .symbolTile:hover,.toolbar .symbolTile:focus-visible{border-color:var(--bb-aquos);background:var(--bb-text-soft);outline:2px solid var(--bb-focus);outline-offset:-2px}
+.symbolName{min-height:20px;display:grid;place-items:center;color:var(--bb-text);font:700 12px var(--bb-font-interface);text-align:center;border-top:1px solid var(--bb-border);padding-top:6px}
+@media(max-width:850px){.symbolPanel{max-height:min(400px,55dvh)}.toolbar .symbolTile{min-height:40px}}
