@@ -33,17 +33,17 @@ export function AchievementToolbar({state,onChange}:{state:AchievementCatalogueS
     if(next>=0){event.preventDefault();items[next]?.focus();}
   }
   return <div className={styles.toolbar}>
-    <div className={styles.search}>
+    <div data-bb-control="search" className={styles.search}>
       <LucideIcon name="search" size={20}/>
-      <input type="search" aria-label="Search achievements" placeholder="Search achievements…" value={state.q} maxLength={200} onChange={event=>onChange({q:event.target.value})}/>
-      {state.q&&<button type="button" className={styles.searchClear} aria-label="Clear search" onClick={()=>onChange({q:""})}><LucideIcon name="x" size={18}/></button>}
+      <input data-bb-control="field" type="search" aria-label="Search achievements" placeholder="Search achievements…" value={state.q} maxLength={200} onChange={event=>onChange({q:event.target.value})}/>
+      {state.q&&<button data-bb-control="button" type="button" className={styles.searchClear} aria-label="Clear search" onClick={()=>onChange({q:""})}><LucideIcon name="x" size={18}/></button>}
     </div>
     <div className={styles.toolbarOptions} ref={scope} onBlur={event=>{if(event.relatedTarget instanceof Node&&!scope.current?.contains(event.relatedTarget))setOpen(null);}}>
-      <button type="button" ref={statusTrigger} className={styles.control} data-active={state.status!=="all"} aria-label={"Completion filter: "+statusLabel} title={"Completion filter: "+statusLabel}
+      <button data-bb-control="button" type="button" ref={statusTrigger} className={styles.control} data-active={state.status!=="all"} aria-label={"Completion filter: "+statusLabel} title={"Completion filter: "+statusLabel}
         aria-haspopup="menu" aria-expanded={open==="status"} aria-controls={open==="status"?menuId:undefined} onClick={()=>setOpen(value=>value==="status"?null:"status")} onKeyDown={event=>{if(event.key==="ArrowDown"||event.key==="ArrowUp"){event.preventDefault();setOpen("status");}}}>
         <LucideIcon name="list-filter" size={20}/><span>{statusLabel}</span><LucideIcon className={styles.controlChevron} name="chevron-down" size={16}/>
       </button>
-      <button type="button" ref={sortTrigger} className={styles.control} aria-label={"Sort achievements: "+sortLabel} title={"Sort achievements: "+sortLabel}
+      <button data-bb-control="button" type="button" ref={sortTrigger} className={styles.control} aria-label={"Sort achievements: "+sortLabel} title={"Sort achievements: "+sortLabel}
         aria-haspopup="menu" aria-expanded={open==="sort"} aria-controls={open==="sort"?menuId:undefined} onClick={()=>setOpen(value=>value==="sort"?null:"sort")} onKeyDown={event=>{if(event.key==="ArrowDown"||event.key==="ArrowUp"){event.preventDefault();setOpen("sort");}}}>
         <LucideIcon name={sortIcon} size={20}/><span>{sortLabel}</span><LucideIcon className={styles.controlChevron} name="chevron-down" size={16}/>
       </button>

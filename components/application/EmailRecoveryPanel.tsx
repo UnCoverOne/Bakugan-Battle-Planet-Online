@@ -64,6 +64,6 @@ export function EmailRecoveryPanel({email,onEmailChange,onBusyChange,onSuccess}:
     {notice&&<p className={styles.notice} role="status">{notice}</p>}
     {retry&&<p className={styles.help}>Try again in {Math.ceil((retryAt-now)/1000)} seconds.</p>}
     <button className="bb-button bb-button--primary" type="submit" disabled={busy||retry||!validAccountEmail(email)||(sent&&(!/^[0-9]{6}$/.test(code)||Boolean(newPasswordError(password,confirm))))}>{busy?"Working…":sent?"Reset Password":"Send Reset Code"}</button>
-    {sent&&<p className={styles.switchMode}><button className={styles.textButton} type="button" disabled={busy||retry||!canResend} onClick={()=>void request()}>{canResend?"Send another code":`Resend in ${Math.ceil((resendAt-now)/1000)}s`}</button></p>}
+    {sent&&<p className={styles.switchMode}><button data-bb-control="button" className={styles.textButton} type="button" disabled={busy||retry||!canResend} onClick={()=>void request()}>{canResend?"Send another code":`Resend in ${Math.ceil((resendAt-now)/1000)}s`}</button></p>}
   </form>;
 }

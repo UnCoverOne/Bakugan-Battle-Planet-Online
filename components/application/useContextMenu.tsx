@@ -50,7 +50,7 @@ export function useContextMenu(){
   buttons[e.key==="Home"?0:e.key==="End"?buttons.length-1:(i+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length]?.focus();
  }}>
  <strong>{menu.title}</strong>
- {menu.actions.map((action,i)=><button key={i} type="button" role="menuitem" disabled={action.disabled} onClick={()=>{close(true);action.run();}}>{action.label}</button>)}
+ {menu.actions.map((action,i)=><button data-bb-control="button" key={i} type="button" role="menuitem" disabled={action.disabled} onClick={()=>{close(true);action.run();}}>{action.label}</button>)}
  </div>,document.body):null;
  return {bind,popup};
 }

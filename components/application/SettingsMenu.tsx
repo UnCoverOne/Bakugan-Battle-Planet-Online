@@ -24,7 +24,7 @@ function Toggle({label,description,checked,onChange}:{label:string;description:s
   const descriptionId=useId();
   return <div className={styles.setting}>
     <span className={styles.description}><strong>{label}</strong><small id={descriptionId}>{description}</small></span>
-    <button type="button" className={styles.switch} role="switch" aria-describedby={descriptionId} aria-label={label} aria-checked={checked} onClick={()=>onChange(!checked)}><i aria-hidden="true"/></button>
+    <button data-bb-control="button" type="button" className={styles.switch} role="switch" aria-describedby={descriptionId} aria-label={label} aria-checked={checked} onClick={()=>onChange(!checked)}><i aria-hidden="true"/></button>
   </div>;
 }
 function Range({label,description,value,onChange,min=0,max=100,disabled=false}:{label:string;description?:string;value:number;onChange:(value:number)=>void;min?:number;max?:number;disabled?:boolean}){
@@ -113,22 +113,22 @@ export function SettingsMenu({onClose}:{onClose:()=>void}){
     event.preventDefault();choose(categories[next].name);
     tabsRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   };
-  return <dialog data-settings-menu="true" ref={dialogRef} className={styles.dialog} aria-label="Settings"
+  return <dialog data-bb-control="dialog" data-settings-menu="true" ref={dialogRef} className={styles.dialog} aria-label="Settings"
     onCancel={event=>{event.preventDefault();close();}}
     onClick={event=>{if(event.target!==event.currentTarget||mobile)return;const rect=event.currentTarget.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)close();}}>
     <header className={styles.header}>
-      {(subview||mobile&&selected)&&<button type="button" className={styles.iconButton} aria-label={subview?"Back to Account":"Back to Settings categories"} disabled={accountBusy} onClick={goBack}><LucideIcon name="arrow-left" size={24}/></button>}
+      {(subview||mobile&&selected)&&<button data-bb-control="button" type="button" className={styles.iconButton} aria-label={subview?"Back to Account":"Back to Settings categories"} disabled={accountBusy} onClick={goBack}><LucideIcon name="arrow-left" size={24}/></button>}
       <h2 tabIndex={-1} ref={headingRef}>{subview?ACCOUNT_VIEW_TITLES[accountView]:mobile&&selected?selected:"Settings"}</h2>
-      <button type="button" className={styles.iconButton} aria-label="Close settings" disabled={accountBusy} onClick={close}><LucideIcon name="x" size={24}/></button>
+      <button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Close settings" disabled={accountBusy} onClick={close}><LucideIcon name="x" size={24}/></button>
     </header>
     {!mobile&&!subview&&<div ref={tabsRef} className={styles.tabs} role="tablist" aria-label="Settings categories" onKeyDown={tabKeys}>
-      {categories.map(item=><button type="button" role="tab" id={"settings-tab-"+item.name} aria-controls={"settings-panel-"+item.name} aria-selected={selected===item.name} tabIndex={selected===item.name?0:-1} key={item.name} disabled={accountBusy} onClick={()=>choose(item.name)}>
+      {categories.map(item=><button data-bb-control="tab" type="button" role="tab" id={"settings-tab-"+item.name} aria-controls={"settings-panel-"+item.name} aria-selected={selected===item.name} tabIndex={selected===item.name?0:-1} key={item.name} disabled={accountBusy} onClick={()=>choose(item.name)}>
         <LucideIcon name={item.icon} size={19}/><span>{item.name}</span>
       </button>)}
     </div>}
     <div ref={contentRef} className={styles.content} id={selected?"settings-panel-"+selected:undefined} role={!mobile&&!subview?"tabpanel":undefined} aria-labelledby={!mobile&&!subview&&selected?"settings-tab-"+selected:undefined}>
       {!selected?<nav aria-label="Settings categories" className={styles.categories}>
-        {categories.map(item=><button type="button" key={item.name} className={styles.categoryRow} onClick={()=>choose(item.name)}>
+        {categories.map(item=><button data-bb-control="button" type="button" key={item.name} className={styles.categoryRow} onClick={()=>choose(item.name)}>
           <LucideIcon name={item.icon} size={24}/><span className={styles.description}><strong>{item.name}</strong><small>{item.description}</small></span><LucideIcon name="chevron-right" size={18}/>
         </button>)}
       </nav>:selected==="Account"?<SettingsAccount key={accountView+":"+(authUser?.id??"guest")} view={accountView} setView={setAccountView} locked={locked} onBusyChange={setAccountBusy} closeSettings={onClose}/>:<Preferences category={selected} settings={normalized} patch={patch}/>}

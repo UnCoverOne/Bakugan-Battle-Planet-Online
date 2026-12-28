@@ -13,8 +13,8 @@ export function CardEditorDialog({title,children,onClose,busy=false}:{title:stri
     document.body.style.overflow="hidden";node.showModal();heading.current?.focus();
     return()=>{if(node.open)node.close();document.body.style.overflow=overflow;if(origin?.isConnected)origin.focus();};
   },[]);
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby={id} onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
-    <header className={styles.dialogHeader}><button type="button" className={styles.iconButton} aria-label="Back to card inspector" disabled={busy} onClick={onClose}><LucideIcon name="arrow-left"/></button><h2 id={id} ref={heading} tabIndex={-1}>{title}</h2><button type="button" className={styles.iconButton} aria-label="Close dialog" disabled={busy} onClick={onClose}><LucideIcon name="x"/></button></header>
+  return <dialog data-bb-control="dialog" ref={dialog} className={styles.dialog} aria-labelledby={id} onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
+    <header className={styles.dialogHeader}><button type="button" className={"bb-button bb-button--quiet bb-button--icon "+styles.iconButton} aria-label="Back to card inspector" disabled={busy} onClick={onClose}><LucideIcon name="arrow-left"/></button><h2 id={id} ref={heading} tabIndex={-1}>{title}</h2><button type="button" className={"bb-button bb-button--quiet bb-button--icon "+styles.iconButton} aria-label="Close dialog" disabled={busy} onClick={onClose}><LucideIcon name="x"/></button></header>
     {children}
   </dialog>;
 }

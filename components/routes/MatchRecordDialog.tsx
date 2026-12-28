@@ -19,12 +19,12 @@ export function MatchRecordDialog({record,availability,onClose,onWatch}:{record:
   },[]);
   const duration=recordDuration(record);
   const fields=[["Mode",recordMode(record)],["Format",recordFormat(record)==="BO1"?"Best of One":recordFormat(record)==="BO3"?"Best of Three":"Unknown format"],["Completed",recordDate(record.at)],...(duration?[["Duration",duration]]:[]),...(record.reason?[["Result reason",record.reason]]:[])];
-  return <dialog ref={ref} className={styles.dialog} aria-labelledby={titleId} onCancel={event=>{event.preventDefault();onClose();}} onClick={event=>{
+  return <dialog data-bb-control="dialog" ref={ref} className={styles.dialog} aria-labelledby={titleId} onCancel={event=>{event.preventDefault();onClose();}} onClick={event=>{
     if(event.target!==event.currentTarget||window.matchMedia("(max-width:850px)").matches)return;
     const rect=event.currentTarget.getBoundingClientRect();
     if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)onClose();
   }}>
-    <header className={styles.dialogHeader}><h2 id={titleId} ref={heading} tabIndex={-1}>Match Record</h2><button className={styles.iconButton} type="button" aria-label="Close match record" onClick={onClose}><LucideIcon name="x" size={24}/></button></header>
+    <header className={styles.dialogHeader}><h2 id={titleId} ref={heading} tabIndex={-1}>Match Record</h2><button data-bb-control="button" className={styles.iconButton} type="button" aria-label="Close match record" onClick={onClose}><LucideIcon name="x" size={24}/></button></header>
     <div className={styles.dialogBody}>
       <div className={styles.resultSummary}>
         <strong className={styles.outcome} data-tone={recordTone(record.result)}>{recordOutcome(record.result)}</strong>

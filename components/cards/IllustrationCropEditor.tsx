@@ -12,8 +12,8 @@ export function IllustrationCropEditor({card,onClose}:{card:GameCard;onClose:()=
   const store=useIllustrationCrops();
   const record=store.records[card.catalogId];
   return <InspectorModal dataUi="inspector-illustration-crop" titleId="illustration-crop-title" onClose={onClose} className={styles.dialog}>
-    <header className={styles.header}><h2 id="illustration-crop-title">Edit illustration · {card.displayName}</h2><button type="button" onClick={onClose}>Close</button></header>
-    {store.status==="ready"?<CropForm key={card.catalogId} card={card} initialCrop={record?.crop??defaultIllustrationCrop(card.type)} revision={record?.revision??0} onClose={onClose}/>:<div className={styles.body}>{store.status==="error"?<><p>Crop settings could not be loaded.</p><button type="button" onClick={()=>void refreshIllustrationCrops()}>Retry</button></>:<p role="status">Loading crop settings…</p>}</div>}
+    <header className={styles.header}><h2 id="illustration-crop-title">Edit illustration · {card.displayName}</h2><button data-bb-control="button" type="button" onClick={onClose}>Close</button></header>
+    {store.status==="ready"?<CropForm key={card.catalogId} card={card} initialCrop={record?.crop??defaultIllustrationCrop(card.type)} revision={record?.revision??0} onClose={onClose}/>:<div className={styles.body}>{store.status==="error"?<><p>Crop settings could not be loaded.</p><button data-bb-control="button" type="button" onClick={()=>void refreshIllustrationCrops()}>Retry</button></>:<p role="status">Loading crop settings…</p>}</div>}
   </InspectorModal>;
 }
 function CropForm({card,initialCrop,revision,onClose}:{card:GameCard;initialCrop:IllustrationCrop;revision:number;onClose:()=>void}){
@@ -61,10 +61,10 @@ function CropForm({card,initialCrop,revision,onClose}:{card:GameCard;initialCrop
       <div className={styles.controls}>
         {(["width","centerX","centerY"] as const).map((field,index)=><label key={field}>{["Crop width","Horizontal position","Vertical position"][index]} <output>{Math.round(crop[field]*1000)/10}%</output><input type="range" min={field==="width"?.15:0} max={1} step={.005} value={crop[field]} disabled={busy} onChange={e=>setCrop(old=>({...old,[field]:Number(e.target.value)}))}/></label>)}
         <div className={styles.previews}><div><div style={{width:64}}><CardToken card={card} crop={crop}/></div>Event log</div><div><div style={{width:80}}><CardToken card={card} crop={crop}/></div>Batch</div></div>
-        <button type="button" disabled={busy} onClick={()=>setCrop(defaults)}>Reset to default</button>
+        <button data-bb-control="button" type="button" disabled={busy} onClick={()=>setCrop(defaults)}>Reset to default</button>
       </div>
     </div>
     {error&&<p role="alert">{error}</p>}
-    <footer className={styles.actions}><button type="button" disabled={busy} onClick={onClose}>Cancel</button><button type="button" disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save illustration"}</button></footer>
+    <footer className={styles.actions}><button data-bb-control="button" type="button" disabled={busy} onClick={onClose}>Cancel</button><button data-bb-control="button" type="button" disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save illustration"}</button></footer>
   </div>;
 }

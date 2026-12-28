@@ -32,7 +32,7 @@ function DeckSlot({deck,hidden=false,selected=false,editable=false,onEdit,proble
       <div className={styles.deckDetails}><strong className={styles.deckName}>{hidden&&selected?"Hidden deck":editable?"Select deck":"Empty deck slot"}</strong>
         <span className={styles.deckSet}>{hidden&&selected?"Selected":editable?"Choose from My Decks":"Not selected"}</span></div></>;
   const className=`${styles.slot} ${compact?styles.compactSlot:""}`;
-  return editable?<button type="button" className={className} disabled={disabled} onClick={onEdit} aria-label={`${deck?"Change":"Select"} deck ${slot+1}${deck?`: ${deck.name}`:""}`}>
+  return editable?<button data-bb-control="button" type="button" className={className} disabled={disabled} onClick={onEdit} aria-label={`${deck?"Change":"Select"} deck ${slot+1}${deck?`: ${deck.name}`:""}`}>
     {contents}<span className={styles.change}>{deck?"Change deck":<LucideIcon name="chevron-right" size={18}/>}</span>
   </button>:<div className={className}>{contents}</div>;
 }
@@ -56,15 +56,15 @@ function BrawlerSeat({seat,mode,count,own=false,ai=false,active,busy,onEdit,onRe
     </div>
     <footer className={styles.seatFooter}>
       {own?<><span className={styles.seatHint}>{active?"Decks locked for this series":seat?.problem&&seat.deckCount>0?seat.problem:""}</span>
-        <button type="button" className={styles.readyButton} data-ready={ready?"true":"false"} disabled={busy||active||readyDisabled} onClick={onReady}>{ready?"Unready":"Ready"}</button></>:
-        ai&&!seat?.ready&&!active?<><span className={styles.seatHint}>Automatic assignment unavailable</span><button type="button" className={styles.textButton} disabled={busy} onClick={onSync}>Retry assignment</button></>:
+        <button data-bb-control="button" type="button" className={styles.readyButton} data-ready={ready?"true":"false"} disabled={busy||active||readyDisabled} onClick={onReady}>{ready?"Unready":"Ready"}</button></>:
+        ai&&!seat?.ready&&!active?<><span className={styles.seatHint}>Automatic assignment unavailable</span><button data-bb-control="button" type="button" className={styles.textButton} disabled={busy} onClick={onSync}>Retry assignment</button></>:
         <span className={styles.seatHint}>{missing?"Share the room code to invite a Brawler.":ai?"AI deck selected automatically":hidden?"Opponent deck choices are hidden.":""}</span>}
     </footer>
   </section>;
 }
 function RuleField({label,value,editable,children,onChange,disabled=false}:React.PropsWithChildren<{label:string;value:string;editable?:boolean;onChange?:(value:string)=>void;disabled?:boolean}>){
   return <label className={styles.ruleField}><span>{label}</span>{editable?
-    <select value={value} disabled={disabled} aria-label={label} onChange={event=>onChange?.(event.target.value)}>{children}</select>:
+    <select data-bb-control="field" value={value} disabled={disabled} aria-label={label} onChange={event=>onChange?.(event.target.value)}>{children}</select>:
     <span className={styles.ruleValue}>{value}</span>}</label>;
 }
 export function ManagedLobby(){
@@ -128,12 +128,12 @@ export function ManagedLobby(){
     <header className={styles.heading}>
       <div className={styles.titleGroup}><h1>{modes[room.mode].toUpperCase()} LOBBY</h1>
         {room.mode!=="training"&&<div className={styles.invitation}>
-          <button type="button" className={styles.code} onClick={()=>void copy()} aria-label={`Copy room code ${room.code}`}><span>{room.code}</span><LucideIcon name="copy" size={17}/></button>
-          <button type="button" className={styles.iconButton} aria-label="Copy invitation link" title="Copy invitation link" onClick={()=>void copy(true)}><LucideIcon name="link" size={18}/></button>
+          <button data-bb-control="button" type="button" className={styles.code} onClick={()=>void copy()} aria-label={`Copy room code ${room.code}`}><span>{room.code}</span><LucideIcon name="copy" size={17}/></button>
+          <button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Copy invitation link" title="Copy invitation link" onClick={()=>void copy(true)}><LucideIcon name="link" size={18}/></button>
           <span className={styles.copyStatus} role="status">{copyState}</span>
         </div>}
       </div>
-      <button type="button" className={styles.leave} disabled={busy} onClick={leave}>Leave lobby</button>
+      <button data-bb-control="button" type="button" className={styles.leave} disabled={busy} onClick={leave}>Leave lobby</button>
     </header>
     <div className={styles.settings}>
       <RuleField label="Structure" value={configuration.structure==="bo3"?"Best of Three":"Best of One"}/>
@@ -146,8 +146,8 @@ export function ManagedLobby(){
     </div>
     <LobbyWorkspace training={room.mode==="training"} actions={<>
       {!active&&room.previousSeriesId&&<Link className={styles.resultLink} href={"/play/result?seriesId="+encodeURIComponent(room.previousSeriesId)}>Last result</Link>}
-      {active?<button className={styles.start} type="button" onClick={session.returnToGame}>Return to Game</button>:
-        host?<button className={styles.start} type="button" disabled={busy||!p.canStart} onClick={()=>void start()}>{pending==="start-series"?"Starting…":"Start Game"}</button>:<span className={styles.guestAction}>Waiting for host</span>}
+      {active?<button data-bb-control="button" className={styles.start} type="button" onClick={session.returnToGame}>Return to Game</button>:
+        host?<button data-bb-control="button" className={styles.start} type="button" disabled={busy||!p.canStart} onClick={()=>void start()}>{pending==="start-series"?"Starting…":"Start Game"}</button>:<span className={styles.guestAction}>Waiting for host</span>}
     </>}>
         <div className={styles.seats}>
           <BrawlerSeat seat={own} own mode={room.mode} count={count} active={active} busy={busy} avatar={profile?.avatar}

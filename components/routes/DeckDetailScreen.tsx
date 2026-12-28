@@ -61,10 +61,10 @@ export function DeckDetailScreen({ id }: { id: string }) {
       router.push("/builder/" + encodeURIComponent(deck.id));
     }}>Edit Deck</button>}
     menuActions={<>
-      <button type="button" onClick={duplicate}>Duplicate Deck</button>
+      <button data-bb-control="button" type="button" onClick={duplicate}>Duplicate Deck</button>
       {deck.visibility === "Public" &&
-        <button type="button" onClick={toggleShowcase}>{showcased ? "Remove from Profile Showcase" : "Showcase on Profile"}</button>}
-      <button type="button" data-danger="true" onClick={remove}>Delete Deck</button>
+        <button data-bb-control="button" type="button" onClick={toggleShowcase}>{showcased ? "Remove from Profile Showcase" : "Showcase on Profile"}</button>}
+      <button data-bb-control="button" type="button" data-danger="true" onClick={remove}>Delete Deck</button>
     </>}
   />;
 }

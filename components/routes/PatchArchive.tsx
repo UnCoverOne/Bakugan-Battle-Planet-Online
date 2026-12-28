@@ -19,11 +19,11 @@ export function PatchArchive({ patches }: { patches: readonly Preview[] }) {
       {patches.length > 1 && <label className={toolbar.search}>
         <span className="sr-only">Search updates</span>
         <LucideIcon name="search" />
-        <input type="search" placeholder="Search updates…" value={query} onChange={event => setQuery(event.target.value)} />
-        {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")}><LucideIcon name="x" size={17} /></button>}
+        <input data-bb-control="field" type="search" placeholder="Search updates…" value={query} onChange={event => setQuery(event.target.value)} />
+        {query && <button data-bb-control="button" type="button" aria-label="Clear search" onClick={() => setQuery("")}><LucideIcon name="x" size={17} /></button>}
       </label>}
     </div>
-    <div className={styles.articleFilters} role="group" aria-label="Article type">{(["all","release","patch","hotfix"] as const).map(type=><button type="button" key={type} aria-pressed={filter===type} onClick={()=>setFilter(type)}>{type==="all"?"All Updates":articleTypeLabel(type)}</button>)}</div>
+    <div className={styles.articleFilters} role="group" aria-label="Article type">{(["all","release","patch","hotfix"] as const).map(type=><button data-bb-control="button" type="button" key={type} aria-pressed={filter===type} onClick={()=>setFilter(type)}>{type==="all"?"All Updates":articleTypeLabel(type)}</button>)}</div>
     {query && <p className="sr-only" role="status">{visible.length} matching articles</p>}
     <div className={styles.patchList}>
       {visible.map(patch => <Link className={styles.patchEntry} data-type={patch.articleType??"patch"} data-latest={patch.latest} href={articleHref(patch)}
@@ -44,7 +44,7 @@ export function PatchArchive({ patches }: { patches: readonly Preview[] }) {
     {!visible.length && <div className={styles.empty}>
       <h3>{query ? "No matching articles" : "No articles in this view"}</h3>
       <p>{query ? "Try a different version, title or game element." : "Published articles of this type will appear here."}</p>
-      {query && <button className={toolbar.action} onClick={() => setQuery("")}>Clear search</button>}
+      {query && <button data-bb-control="button" className={toolbar.action} onClick={() => setQuery("")}>Clear search</button>}
     </div>}
   </section>;
 }

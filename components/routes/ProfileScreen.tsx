@@ -127,7 +127,7 @@ function ProfileDialog({title,onClose,children,back,catalogue=false}:{title:stri
     closeRef.current?.focus();
     return ()=>{dialog.close();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus();};
   },[]);
-  return <dialog ref={ref} className={styles.dialog} data-catalogue={catalogue||undefined} aria-labelledby={titleId} onCancel={event=>{if(event.target!==event.currentTarget)return;event.preventDefault();onClose();}} onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
+  return <dialog data-bb-control="dialog" ref={ref} className={styles.dialog} data-catalogue={catalogue||undefined} aria-labelledby={titleId} onCancel={event=>{if(event.target!==event.currentTarget)return;event.preventDefault();onClose();}} onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
     <div className={styles.dialogInner}>
       <header className={styles.dialogHeading}>{back&&<button className={styles.mobileBack} type="button" onClick={back}><LucideIcon name="arrow-left" size={18}/> Back</button>}<h2 id={titleId}>{title}</h2><button ref={closeRef} type="button" aria-label="Close" onClick={onClose}><LucideIcon name="x" size={24}/></button></header>
       <div className={catalogue?styles.catalogueBody:styles.dialogBody}>{children}</div>

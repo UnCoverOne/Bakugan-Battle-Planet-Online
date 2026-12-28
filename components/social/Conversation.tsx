@@ -82,7 +82,7 @@ export function Conversation({account}:{account:SocialAccountSummary}){
  };
  return <div className={styles.conversation}>
   <header className={styles.conversationHeader}>
-   <button type="button" className={styles.iconButton} aria-label="Back to conversations" onClick={()=>setPeer(null)}><LucideIcon name="arrow-left"/></button>
+   <button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Back to conversations" onClick={()=>setPeer(null)}><LucideIcon name="arrow-left"/></button>
    <SocialAvatar account={account}/><div className={styles.identityText}><strong>{account.displayName}</strong><Presence account={account}/></div><SocialOptions account={account}/>
   </header>
   <div ref={list} className={styles.history} role="log" aria-label={"Messages with "+account.displayName} onScroll={()=>{

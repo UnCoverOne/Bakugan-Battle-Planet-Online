@@ -35,7 +35,7 @@ export function PatchBlockEditor({
               {image.src && (
                 <>
                   <OriginalImage src={image.src} alt={image.alt} />
-                  <button onClick={() => update({ src: "", caption: "", alt: "" })}>Remove image</button>
+                  <button data-bb-control="button" onClick={() => update({ src: "", caption: "", alt: "" })}>Remove image</button>
                 </>
               )}
               <label>
@@ -52,11 +52,11 @@ export function PatchBlockEditor({
               </label>
               <label>
                 Alternative text (required)
-                <input maxLength={250} value={image.alt} onChange={(e) => update({ alt: e.target.value })} />
+                <input data-bb-control="field" maxLength={250} value={image.alt} onChange={(e) => update({ alt: e.target.value })} />
               </label>
               <label>
                 Caption
-                <input
+                <input data-bb-control="field"
                   maxLength={250}
                   value={image.caption}
                   onChange={(e) => update({ caption: e.target.value })}
@@ -71,7 +71,7 @@ export function PatchBlockEditor({
     return (
       <label>
         Subheading
-        <input maxLength={160} value={block.title} onChange={(e) => edit({ title: e.target.value })} />
+        <input data-bb-control="field" maxLength={160} value={block.title} onChange={(e) => edit({ title: e.target.value })} />
       </label>
     );
   if (block.type === "textComparison")
@@ -79,13 +79,13 @@ export function PatchBlockEditor({
       <>
         <label>
           Title
-          <input maxLength={160} value={block.title} onChange={(e) => edit({ title: e.target.value })} />
+          <input data-bb-control="field" maxLength={160} value={block.title} onChange={(e) => edit({ title: e.target.value })} />
         </label>
         <div className={styles.two}>
           {(["before", "after"] as const).map((key) => (
             <label key={key}>
               {key === "before" ? "Before" : "After"}
-              <textarea
+              <textarea data-bb-control="field"
                 rows={4}
                 maxLength={4000}
                 value={block[key]}
@@ -99,7 +99,7 @@ export function PatchBlockEditor({
   return (
     <label>
       {block.type === "list" ? "List · one item per line" : "Text"}
-      <textarea
+      <textarea data-bb-control="field"
         maxLength={8000}
         rows={5}
         value={block.explanation}
@@ -150,7 +150,7 @@ export function History({ patch, restore }: { patch: ManagedPatch; restore: (val
   }
   return (
     <div className={styles.revisions}>
-      <button disabled={loading} onClick={() => (open ? setOpen(false) : void load())}>
+      <button data-bb-control="button" disabled={loading} onClick={() => (open ? setOpen(false) : void load())}>
         {open ? "Close history" : "Revision history"}
       </button>
       {error && <p role="alert">{error}</p>}
@@ -158,7 +158,7 @@ export function History({ patch, restore }: { patch: ManagedPatch; restore: (val
         <>
           {!rows.length && <p>No earlier revisions saved.</p>}
           {rows.length > 0 && (
-            <select
+            <select data-bb-control="field"
               aria-label="Previous revision"
               value={old?.revision ?? ""}
               disabled={loading}
@@ -187,7 +187,7 @@ export function History({ patch, restore }: { patch: ManagedPatch; restore: (val
                   <ArticlePreview patch={patch} />
                 </div>
               </div>
-              <button onClick={() => restore(old)}>Restore as draft</button>
+              <button data-bb-control="button" onClick={() => restore(old)}>Restore as draft</button>
             </>
           )}
         </>

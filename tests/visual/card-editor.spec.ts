@@ -14,6 +14,11 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  const editor=page.getByRole("dialog",{name:/Edit Card/});
  await expect(editor.locator('[data-card-editor="bb-93"]')).toBeVisible({timeout:30000});
  await expect(editor.getByRole("tab",{name:"Properties",exact:true})).toBeVisible();
+ const displayName=editor.getByLabel("Display name",{exact:true});
+ await expect(displayName).toHaveCSS("background-color","rgb(21, 27, 35)");
+ await expect(displayName).toHaveCSS("min-height","44px");
+ await expect(editor.getByRole("button",{name:"Save Draft",exact:true})).toHaveClass(/bb-button--blue/);
+ await expect(editor.getByRole("button",{name:/^Publish Changes$|^Approve & Publish$/})).toHaveClass(/bb-button--primary/);
  await expect(editor.getByRole("img",{name:/Original scan/})).toBeVisible();
  const bounds=await editor.boundingBox();expect(bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width+1);
  const printedTab=editor.getByRole("tab",{name:/^Effect/});

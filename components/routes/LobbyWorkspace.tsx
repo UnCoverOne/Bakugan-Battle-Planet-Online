@@ -29,7 +29,7 @@ export function LobbyWorkspace({ children, actions, training }:React.PropsWithCh
         {children}
         <div className={styles.actionBar}>
           {!wide && (
-            <button type="button" className={styles.chatButton}
+            <button data-bb-control="button" type="button" className={styles.chatButton}
               aria-label={unread ? `Open chat, ${unread} unread` : "Open chat"}
               onClick={() => setChatOpen(true)}>
               <LucideIcon name="message-square" size={20} /> Chat
@@ -45,7 +45,7 @@ export function LobbyWorkspace({ children, actions, training }:React.PropsWithCh
           <div className={styles.modalContent}>
             <header className={styles.modalHeader}>
               <h2 id="lobby-chat-title">Chat</h2>
-              <button type="button" className={styles.iconButton} aria-label="Close chat" onClick={() => setChatOpen(false)}>
+              <button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Close chat" onClick={() => setChatOpen(false)}>
                 <LucideIcon name="x" />
               </button>
             </header>

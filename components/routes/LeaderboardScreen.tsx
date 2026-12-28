@@ -94,19 +94,19 @@ export function LeaderboardScreen() {
   return <div className={styles.route}>
     <header className={styles.header}>
       <h1>Leaderboard</h1>
-      <button ref={infoButton} type="button" className={styles.iconButton} aria-label="Ranking rules" title="Ranking rules" onClick={() => rules.current?.showModal()}><LucideIcon name="info" size={22}/></button>
+      <button data-bb-control="button" ref={infoButton} type="button" className={styles.iconButton} aria-label="Ranking rules" title="Ranking rules" onClick={() => rules.current?.showModal()}><LucideIcon name="info" size={22}/></button>
     </header>
-    <dialog ref={rules} className={styles.rules} aria-labelledby="leaderboard-rules-title" onClose={() => infoButton.current?.focus()}>
-      <header><h2 id="leaderboard-rules-title">Ranking Rules</h2><button type="button" className={styles.iconButton} aria-label="Close ranking rules" onClick={() => rules.current?.close()}><LucideIcon name="x"/></button></header>
+    <dialog data-bb-control="dialog" ref={rules} className={styles.rules} aria-labelledby="leaderboard-rules-title" onClose={() => infoButton.current?.focus()}>
+      <header><h2 id="leaderboard-rules-title">Ranking Rules</h2><button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Close ranking rules" onClick={() => rules.current?.close()}><LucideIcon name="x"/></button></header>
       <p>Brawler Points (BP) are transferred zero-sum after each completed Best-of-Three Ranked series. Standings are ordered by BP, wins, then earliest achievement of the rating.</p>
     </dialog>
     <div className={styles.toolbar}>
-      <div className={styles.search}>
+      <div data-bb-control="search" className={styles.search}>
         <LucideIcon name="search" size={18}/>
-        <input aria-label="Search Brawlers" placeholder="Search Brawlers" value={query} maxLength={40} onChange={event => { setLocating(false); setQuery(event.target.value); }}/>
-        {query && <button type="button" className={styles.iconButton} aria-label="Clear search" onClick={() => { setQuery(""); setSearch(""); setPage(1); }}><LucideIcon name="x" size={16}/></button>}
+        <input data-bb-control="field" aria-label="Search Brawlers" placeholder="Search Brawlers" value={query} maxLength={40} onChange={event => { setLocating(false); setQuery(event.target.value); }}/>
+        {query && <button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Clear search" onClick={() => { setQuery(""); setSearch(""); setPage(1); }}><LucideIcon name="x" size={16}/></button>}
       </div>
-      {!pending && !error && data?.viewerPosition != null ? <button type="button" className={styles.locate} aria-label="Find my position" title="Find my position" onClick={findMe} disabled={pending}><span>#{data.viewerPosition.toLocaleString("en-GB")}</span><LucideIcon name="locate-fixed" size={18}/></button> : !pending && !error && data?.viewerUserId ? <span className={styles.unranked}>Unranked</span> : null}
+      {!pending && !error && data?.viewerPosition != null ? <button data-bb-control="button" type="button" className={styles.locate} aria-label="Find my position" title="Find my position" onClick={findMe} disabled={pending}><span>#{data.viewerPosition.toLocaleString("en-GB")}</span><LucideIcon name="locate-fixed" size={18}/></button> : !pending && !error && data?.viewerUserId ? <span className={styles.unranked}>Unranked</span> : null}
     </div>
     <section className={styles.standings} aria-label="Ranked standings" aria-busy={pending}>
       <table className={styles.table}>
@@ -137,10 +137,10 @@ export function LeaderboardScreen() {
       {!pending && !error && !!data?.total && <footer className={styles.footer}>
         <span>{((currentPage - 1) * PAGE_SIZE + 1).toLocaleString("en-GB")}–{Math.min(currentPage * PAGE_SIZE, data.total).toLocaleString("en-GB")} of {data.total.toLocaleString("en-GB")}</span>
         <nav aria-label="Leaderboard pages">
-          <button type="button" aria-label="Previous page" disabled={currentPage <= 1} onClick={() => changePage(currentPage - 1)}><LucideIcon name="chevron-left" size={18}/></button>
-          {pageNumbers.map((n,i) => <span className={styles.pageItem} key={n}>{i > 0 && n - pageNumbers[i-1] > 1 && <span aria-hidden="true">…</span>}<button type="button" aria-label={"Page " + n} aria-current={n === currentPage ? "page" : undefined} onClick={() => changePage(n)}>{n}</button></span>)}
+          <button data-bb-control="button" type="button" aria-label="Previous page" disabled={currentPage <= 1} onClick={() => changePage(currentPage - 1)}><LucideIcon name="chevron-left" size={18}/></button>
+          {pageNumbers.map((n,i) => <span className={styles.pageItem} key={n}>{i > 0 && n - pageNumbers[i-1] > 1 && <span aria-hidden="true">…</span>}<button data-bb-control="button" type="button" aria-label={"Page " + n} aria-current={n === currentPage ? "page" : undefined} onClick={() => changePage(n)}>{n}</button></span>)}
           <span className={styles.mobilePage}>{currentPage} / {pages}</span>
-          <button type="button" aria-label="Next page" disabled={currentPage >= pages} onClick={() => changePage(currentPage + 1)}><LucideIcon name="chevron-right" size={18}/></button>
+          <button data-bb-control="button" type="button" aria-label="Next page" disabled={currentPage >= pages} onClick={() => changePage(currentPage + 1)}><LucideIcon name="chevron-right" size={18}/></button>
         </nav>
       </footer>}
     </section>

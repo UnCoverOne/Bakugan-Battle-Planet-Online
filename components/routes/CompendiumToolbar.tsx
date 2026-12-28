@@ -34,20 +34,20 @@ export function CompendiumToolbar({ section, onSectionChange, query, onSearch, o
   return <div className={styles.sticky}>
     <CompendiumNavigation active={section} onSelect={onSectionChange} collection={collection} />
     <div className={styles.controls}>
-      <label className={styles.search}>
+      <label data-bb-control="search" className={styles.search}>
         <span className={styles.visuallyHidden}>Search {section}</span>
         <LucideIcon name="search" />
-        <input type="search" placeholder={placeholder} value={query} onChange={(event) => onSearch(event.target.value)} />
-        {query && <button type="button" aria-label="Clear search" onClick={() => onSearch("")}><LucideIcon name="x" size={17} /></button>}
+        <input data-bb-control="field" type="search" placeholder={placeholder} value={query} onChange={(event) => onSearch(event.target.value)} />
+        {query && <button data-bb-control="button" type="button" aria-label="Clear search" onClick={() => onSearch("")}><LucideIcon name="x" size={17} /></button>}
       </label>
-      <button ref={sidebarTrigger} type="button" className={styles.action} onClick={onSidebar}
+      <button data-bb-control="button" ref={sidebarTrigger} type="button" className={styles.action} onClick={onSidebar}
         aria-label={`${expanded ? "Hide" : "Show"} ${catalogue ? "filters and sorting" : "contents"}`}
         aria-controls={COMPENDIUM_SIDEBAR_ID} aria-expanded={expanded}
         aria-haspopup={mobile ? "dialog" : undefined}>
         <LucideIcon name={catalogue ? "sliders-horizontal" : "list"} />
         <span>{catalogue ? "Filters" : "Contents"}{catalogue && activeCount > 0 ? ` (${activeCount})` : ""}</span>
       </button>
-      {catalogue && <button type="button" className={styles.density} aria-label={density === "gallery" ? "Switch to compact view" : section === "cards" ? "Switch to detailed view" : "Switch to gallery view"} title={density === "gallery" ? "Compact View" : section === "cards" ? "Detailed View" : "Gallery View"} onClick={onDensityChange}>
+      {catalogue && <button data-bb-control="button" type="button" className={styles.density} aria-label={density === "gallery" ? "Switch to compact view" : section === "cards" ? "Switch to detailed view" : "Switch to gallery view"} title={density === "gallery" ? "Compact View" : section === "cards" ? "Detailed View" : "Gallery View"} onClick={onDensityChange}>
         <LucideIcon name={density === "gallery" ? "layout-list" : "layout-grid"} />
       </button>}
     </div>

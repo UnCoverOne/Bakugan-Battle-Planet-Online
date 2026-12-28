@@ -166,7 +166,7 @@ function CollectionContent() {
       onDensityChange={() => navigate({[densityKey]:density === "gallery" ? "compact" : null})}/>
     <div className={`${isCards ? layout.workspace : layout.coreWorkspace} ${desktopVisible ? "" : layout.withoutSidebar}`}>
       <CompendiumSidebar label="Filters & Sort" open={sidebarOpen} desktopVisible={desktopVisible} onClose={closeSidebar} onClear={clearFilters} activeCount={activeCount}
-        footer={<button type="button" onClick={closeSidebar}>Show {total.toLocaleString()} {noun}</button>}>
+        footer={<button data-bb-control="button" type="button" onClick={closeSidebar}>Show {total.toLocaleString()} {noun}</button>}>
         <CompendiumFieldPicker label="Collection status" values={statuses} options={COLLECTION_STATUS_OPTIONS} onChange={values => filter({collectionStatus:values})}/>
         {sortControl}
         {COLLECTION_FIELDS.map(field => <CompendiumFieldPicker key={field} label={quantityLabel(field) + " quantity"} values={quantities[field]} options={COLLECTION_QUANTITY_OPTIONS} onChange={values => filter({[quantityKey(field)]:values})}/>)}

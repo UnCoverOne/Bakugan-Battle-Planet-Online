@@ -120,13 +120,13 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
   const gameNumber = match.gameNumber + Number(select && Object.values(match.series).some(wins => wins > 0));
   const title = ban ? "Ban a deck" : select ? "Select your deck" : "Ready check";
   const action = choosing ? (
-    <button className={styles.start} type="button"
+    <button data-bb-control="button" className={styles.start} type="button"
       disabled={pending || Boolean(locked) || !decks.some(deck => deck.id === choice && (!eligible || eligible.has(deck.id)))}
       onClick={() => void send(ban ? "ranked-ban" : "ranked-select", { deckId: choice })}>
       {locked ? (ban ? "Ban confirmed" : "Deck locked") : (ban ? "Confirm Ban" : "Lock Deck")}
     </button>
   ) : host ? (
-    <button className={styles.start} type="button" disabled={pending || !lobbyCanStart(match)}
+    <button data-bb-control="button" className={styles.start} type="button" disabled={pending || !lobbyCanStart(match)}
       onClick={() => void send("start-match")}>Start Game</button>
   ) : <span className={styles.guestAction}>Waiting for host</span>;
 
@@ -137,7 +137,7 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
           <h1 id="series-preparation-title" aria-live="polite">{title}</h1>
           <p className={styles.gameLabel}>{ranked ? "Ranked · " : ""}Game {gameNumber}</p>
         </div>
-        {inLobby?<button className={styles.leave} type="button" disabled={session.busy} onClick={async()=>{if(await confirmAction({title:"Leave lobby",consequence:"Leaving will end your active series.",confirmLabel:"Leave Lobby"}))void session.command({action:"leave",membershipId}).catch(()=>{});}}>Leave lobby</button>:<button className={styles.leave} type="button" onClick={() => void returnToLobby()}>
+        {inLobby?<button data-bb-control="button" className={styles.leave} type="button" disabled={session.busy} onClick={async()=>{if(await confirmAction({title:"Leave lobby",consequence:"Leaving will end your active series.",confirmLabel:"Leave Lobby"}))void session.command({action:"leave",membershipId}).catch(()=>{});}}>Leave lobby</button>:<button data-bb-control="button" className={styles.leave} type="button" onClick={() => void returnToLobby()}>
           <LucideIcon name="arrow-left" size={16} /> Return to Lobby
         </button>}
       </header>
@@ -160,7 +160,7 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
                 <label className={styles.choice} key={deck.id}>
                   <LobbyDeckArtwork deck={deck} />
                   <LobbyDeckDetails deck={deck} problem={reason} />
-                  <input type="radio" name="series-deck" value={deck.id} aria-label={deck.name}
+                  <input data-bb-control="choice" type="radio" name="series-deck" value={deck.id} aria-label={deck.name}
                     checked={(locked || choice) === deck.id}
                     disabled={pending || Boolean(locked) || Boolean(unavailable)}
                     onChange={() => setChoice(deck.id)} />
@@ -174,7 +174,7 @@ function PreparationStage({ match, playerId, online, ranked, inLobby, membership
               <div className={styles.seat} key={player.id}>
                 <h2>{isTrainingBot(player.id)&&<AiOpponentAvatar/>}{aiPlayerName(player)}</h2>
                 {player.id === playerId ? (
-                  <button className={styles.readyButton} data-ready={String(ready)} disabled={pending || !localPlayer?.connected}
+                  <button data-bb-control="button" className={styles.readyButton} data-ready={String(ready)} disabled={pending || !localPlayer?.connected}
                     type="button" onClick={() => void send("lobby-ready", { ready: !ready })}>
                     {ready ? "Unready" : "Ready"}
                   </button>

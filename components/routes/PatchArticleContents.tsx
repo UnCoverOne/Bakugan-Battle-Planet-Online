@@ -31,7 +31,7 @@ export function PatchArticleContents({ items, children }: { items: readonly Cont
   const showContents = items.length > 0;
   return <>
     {showContents && <div className={styles.contentsToolbar}>
-      <button ref={trigger} type="button" className={toolbar.action}
+      <button data-bb-control="button" ref={trigger} type="button" className={toolbar.action}
         aria-controls={COMPENDIUM_SIDEBAR_ID} aria-expanded={expanded}
         aria-haspopup={mobile ? "dialog" : undefined}
         aria-label={`${expanded ? "Hide" : "Show"} contents`}

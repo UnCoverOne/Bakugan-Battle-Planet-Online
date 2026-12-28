@@ -81,7 +81,7 @@ function AccessibleDialog({ title, onClose, children }: {
     <div className={styles.modal} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialogRef} tabIndex={-1}>
       <div className={styles.modalHeader}>
         <h2 id={titleId}>{title}</h2>
-        <button type="button" aria-label="Close" onClick={onClose}><LucideIcon name="x" size={20}/></button>
+        <button data-bb-control="button" type="button" aria-label="Close" onClick={onClose}><LucideIcon name="x" size={20}/></button>
       </div>
       <div className={styles.modalContent}>{children}</div>
     </div>
@@ -108,19 +108,19 @@ function ShareOptions({ deck, publicView, notify }: {
     } finally { setExporting(false); }
   };
   return <div className={styles.shareOptions}>
-    {publicView && <button type="button" onClick={() => void copy(window.location.href, "Public deck link copied.")}>
+    {publicView && <button data-bb-control="button" type="button" onClick={() => void copy(window.location.href, "Public deck link copied.")}>
       <span aria-hidden="true"><LucideIcon name="arrow-up-right" size={18}/></span><span>Copy Deck Link<small>Share this public deck&apos;s URL</small></span>
     </button>}
-    <button type="button" onClick={() => void copy(encodeDeckCode(deck), "Deck code copied.")}>
+    <button data-bb-control="button" type="button" onClick={() => void copy(encodeDeckCode(deck), "Deck code copied.")}>
       <span aria-hidden="true"><LucideIcon name="copy" size={18}/></span><span>Copy Deck Code<small>Copy an importable deck code</small></span>
     </button>
-    <button type="button" onClick={() => {
+    <button data-bb-control="button" type="button" onClick={() => {
       downloadTextFile(deckExportFilename(deck.name, "txt"), deckTextList(deck));
       notify("Text list exported.");
     }}>
       <span aria-hidden="true">≡</span><span>Export Text List<small>Download a .txt deck list</small></span>
     </button>
-    <button type="button" disabled={exporting} onClick={() => void image()}>
+    <button data-bb-control="button" type="button" disabled={exporting} onClick={() => void image()}>
       <span aria-hidden="true">▧</span><span>{exporting ? "Exporting image…" : "Export Image"}<small>Download an image of the deck</small></span>
     </button>
   </div>;
@@ -340,7 +340,7 @@ export function DeckDetailPresentation({ deck, publicView = false, notify, prima
                     </> : <div className={styles.emptyArt}>Empty Character</div>}
                   </div>
                   <div className={styles.corePair}>
-                    {slots[index].map((core, slot) => core ? <button type="button"
+                    {slots[index].map((core, slot) => core ? <button data-bb-control="button" type="button"
                       key={String(index) + "-" + String(slot)} className={styles.coreButton}
                       aria-label={"Inspect " + core.name} onClick={event => inspectCore(core, event.currentTarget)}>
                       <BakuCoreArt core={preferredCorePrinting(core, deck.printingPreferences)} alt={core.name} />

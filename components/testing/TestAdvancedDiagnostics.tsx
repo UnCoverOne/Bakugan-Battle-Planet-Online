@@ -38,7 +38,7 @@ export function AiDiagnostics({ view, seed, busy, analyze, simulate }: {
   const selected = result?.command && "cardId" in result.command ? result.command.cardId : undefined;
   return <>
     <div className={styles.form}>
-      <label>AI player<select value={actor} onChange={event => {
+      <label>AI player<select data-bb-control="field" value={actor} onChange={event => {
         setActor(event.target.value as TestSeat);setInspection(undefined);setError("");
       }}>
         <option value="test-a">{view.frame.match.players[0].name} · A</option>
@@ -108,9 +108,9 @@ function SimulationControls({ seed, simulate }: { seed: string; simulate: Simula
     <summary>AI vs AI simulation</summary>
     <p className={styles.context}>Each run starts from the test opening with its own seed.</p>
     <fieldset className={styles.form} disabled={Boolean(progress)}>
-      <label>Simulation seed<input maxLength={100} value={options.seed} onChange={event=>setOptions({...options,seed:event.target.value})}/></label>
-      <label>Runs<input type="number" min={1} max={SIMULATION_RUN_LIMIT} value={options.runs||""} onChange={event=>setOptions({...options,runs:Number(event.target.value)})}/></label>
-      <label>Commands per run<input type="number" min={1} max={SIMULATION_COMMAND_LIMIT} value={options.maxCommands||""} onChange={event=>setOptions({...options,maxCommands:Number(event.target.value)})}/></label>
+      <label>Simulation seed<input data-bb-control="field" maxLength={100} value={options.seed} onChange={event=>setOptions({...options,seed:event.target.value})}/></label>
+      <label>Runs<input data-bb-control="field" type="number" min={1} max={SIMULATION_RUN_LIMIT} value={options.runs||""} onChange={event=>setOptions({...options,runs:Number(event.target.value)})}/></label>
+      <label>Commands per run<input data-bb-control="field" type="number" min={1} max={SIMULATION_COMMAND_LIMIT} value={options.maxCommands||""} onChange={event=>setOptions({...options,maxCommands:Number(event.target.value)})}/></label>
       <button type="button" className="bb-button" onClick={()=>void start()}>Run simulation</button>
     </fieldset>
     {progress && <div className={styles.form}>
@@ -144,10 +144,10 @@ export function PresentationDiagnostics({ view, recording, options, onOptions, o
   const visible=rows.filter(row=>filter==="all"||row.source===filter);
   return <>
     <fieldset className={styles.form}>
-      <label>Battlefield width<select value={options.width} onChange={event=>onOptions({...options,width:Number(event.target.value)})}>
+      <label>Battlefield width<select data-bb-control="field" value={options.width} onChange={event=>onOptions({...options,width:Number(event.target.value)})}>
         <option value={0}>Available width</option><option value={390}>390 px</option><option value={768}>768 px</option><option value={1100}>1100 px</option>
       </select></label>
-      <label className={styles.check}><input type="checkbox" checked={options.reduced} onChange={event=>onOptions({...options,reduced:event.target.checked})}/>Force reduced motion</label>
+      <label className={styles.check}><input data-bb-control="choice" type="checkbox" checked={options.reduced} onChange={event=>onOptions({...options,reduced:event.target.checked})}/>Force reduced motion</label>
       <button type="button" className="bb-button" aria-pressed={options.paused} onClick={()=>onOptions({...options,paused:!options.paused})}>{options.paused?"Resume motion":"Pause motion"}</button>
       <button type="button" className="bb-button" onClick={onCancel}>Cancel presentation</button>
     </fieldset>
@@ -156,7 +156,7 @@ export function PresentationDiagnostics({ view, recording, options, onOptions, o
       <ul className={styles.detailList}>{events.map((event,index)=><li key={index}><strong>{event.label}</strong><small>{String(event.detail?.actor??"")}</small></li>)}</ul>
     </details>
     <div className={styles.form}>
-      <label>Presentation events<select value={filter} onChange={event=>setFilter(event.target.value)}>
+      <label>Presentation events<select data-bb-control="field" value={filter} onChange={event=>setFilter(event.target.value)}>
         <option value="all">All events</option><option value="event">Semantic events</option><option value="motion">Motion</option>
         <option value="audio">Audio</option><option value="environment">Cleanup</option>
       </select></label>
@@ -194,17 +194,17 @@ export function AssertionDiagnostics({ view, assertions, busy, analyze, onAssert
   };
   return <>
     <fieldset disabled={busy} className={styles.form}>
-      <label>Check<select value={field} onChange={event=>{setField(event.target.value as TestAssertionField);setOperator("equal");setExpected("");setCardId("");}}>
+      <label>Check<select data-bb-control="field" value={field} onChange={event=>{setField(event.target.value as TestAssertionField);setOperator("equal");setExpected("");setCardId("");}}>
         {Object.entries(testAssertionFields).map(([field,definition])=><option key={field} value={field}>{definition.label}</option>)}
       </select></label>
-      {selection.perPlayer&&<label>Player<select value={seat} onChange={event=>setSeat(event.target.value as "A"|"B")}><option>A</option><option>B</option></select></label>}
-      {selection.card&&<label>Catalogue ID<input maxLength={80} value={cardId} onChange={event=>setCardId(event.target.value)}/></label>}
-      {!selection.options&&<label>Comparison<select value={operator} onChange={event=>setOperator(event.target.value as TestAssertion["operator"])}>
+      {selection.perPlayer&&<label>Player<select data-bb-control="field" value={seat} onChange={event=>setSeat(event.target.value as "A"|"B")}><option>A</option><option>B</option></select></label>}
+      {selection.card&&<label>Catalogue ID<input data-bb-control="field" maxLength={80} value={cardId} onChange={event=>setCardId(event.target.value)}/></label>}
+      {!selection.options&&<label>Comparison<select data-bb-control="field" value={operator} onChange={event=>setOperator(event.target.value as TestAssertion["operator"])}>
         {Object.entries(assertionOperators).map(([key,label])=><option key={key} value={key}>{label}</option>)}
       </select></label>}
-      <label>Expected {selection.options?<select value={expected} onChange={event=>setExpected(event.target.value)}>
+      <label>Expected {selection.options?<select data-bb-control="field" value={expected} onChange={event=>setExpected(event.target.value)}>
         <option value="">Choose value</option>{selection.options.map(option=><option key={option} value={option}>{option}</option>)}
-      </select>:<input type="number" min={0} max={100000} value={expected} onChange={event=>setExpected(event.target.value)}/>}</label>
+      </select>:<input data-bb-control="field" type="number" min={0} max={100000} value={expected} onChange={event=>setExpected(event.target.value)}/>}</label>
       <button type="button" className="bb-button" disabled={!expected||(selection.card&&!cardId.trim())||assertions.length>=TEST_ASSERTION_LIMIT} onClick={()=>void check([
         ...assertions,{node:view.history.cursor,field,seat:selection.perPlayer?seat:undefined,cardId:selection.card?cardId.trim():undefined,operator,expected:selection.options?expected:Number(expected)},
       ])}>Add assertion at step {view.history.cursor}</button>
@@ -226,7 +226,7 @@ export function AssertionDiagnostics({ view, assertions, busy, analyze, onAssert
     <details className={styles.row}>
       <summary>Regression export</summary>
       <div className={styles.form}>
-        {hasReplay&&<label className={styles.check}><input type="checkbox" checked={includeCheckpoint} onChange={event=>setIncludeCheckpoint(event.target.checked)} disabled={busy}/>Include private replay checkpoint</label>}
+        {hasReplay&&<label className={styles.check}><input data-bb-control="choice" type="checkbox" checked={includeCheckpoint} onChange={event=>setIncludeCheckpoint(event.target.checked)} disabled={busy}/>Include private replay checkpoint</label>}
         {hasReplay&&!includeCheckpoint&&<p className={styles.context}>Running this fixture requires an authorized replay checkpoint.</p>}
         <button type="button" className="bb-button" disabled={busy} onClick={()=>onExport(false,includeCheckpoint)}>Download fixture</button>
         <button type="button" className="bb-button" disabled={busy} onClick={()=>onExport(true,includeCheckpoint)}>Download regression test</button>

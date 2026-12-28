@@ -11,9 +11,9 @@ export function TestAiControls({seats:enabled,paused,message,canRun,canConfigure
 }){
  const engaged=enabled.length>0;
  return <TestingWindow label="AI controllers" size="compact" modal={false} onClose={onClose}>
-  <header><h2>AI controllers</h2><button aria-label="Close AI controllers" onClick={onClose}><LucideIcon name="x"/></button></header>
+  <header><h2>AI controllers</h2><button data-bb-control="button" aria-label="Close AI controllers" onClick={onClose}><LucideIcon name="x"/></button></header>
   <div className={styles.aiControlsBody}>
-   {seats.map(seat=><label key={seat.id}>{seat.label}<select aria-label={seat.label+" controller"} value={enabled.includes(seat.id)?"ai":"manual"} disabled={!canConfigure} onChange={event=>onChange(seat.id,event.target.value==="ai")}><option value="manual">Manual</option><option value="ai">Cubbo Bot</option></select></label>)}
+   {seats.map(seat=><label key={seat.id}>{seat.label}<select data-bb-control="field" aria-label={seat.label+" controller"} value={enabled.includes(seat.id)?"ai":"manual"} disabled={!canConfigure} onChange={event=>onChange(seat.id,event.target.value==="ai")}><option value="manual">Manual</option><option value="ai">Cubbo Bot</option></select></label>)}
    <p role="status">{!engaged?"Both players are manual.":paused?"AI paused — manual override available.":message||"AI engaged."}</p>
    {engaged&&paused&&message&&message!=="Thinking…"&&<p>{message}</p>}
    <div className={styles.aiMenuActions}>

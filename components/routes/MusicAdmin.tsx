@@ -286,16 +286,16 @@ export function MusicAdmin() {
     <section className={styles.section}>
       <div className={styles.libraryActions}><ActionButton tone="secondary" onClick={()=>{setLeadInFadeSeconds(savedLeadInFadeMs/1000);setPanel("settings");setPreview(null)}}><LucideIcon name="settings" size={18}/> Playback Settings</ActionButton><ActionButton onClick={()=>{setPanel("import");setPreview(null)}}><LucideIcon name="plus" size={18}/> Import Track</ActionButton></div>
       <div className={styles.libraryToolbar}>
-        <Field label="Search tracks"><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Track or artist…"/></Field>
-        <Field label="Category"><select value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value as MusicCategory|"all")}><option value="all">All categories</option>{MUSIC_CATEGORIES.map(c=><option key={c} value={c}>{MUSIC_CATEGORY_LABELS[c]}</option>)}</select></Field>
-        <Field label="Availability"><select value={availability} onChange={e=>setAvailability(e.target.value)}><option value="all">All tracks</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select></Field>
-        <Field label="Sort"><select value={sort} onChange={e=>setSort(e.target.value)}><option value="name">Name A–Z</option><option value="recent">Recently updated</option><option value="duration">Duration</option></select></Field>
+        <Field label="Search tracks"><input data-bb-control="field" type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Track or artist…"/></Field>
+        <Field label="Category"><select data-bb-control="field" value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value as MusicCategory|"all")}><option value="all">All categories</option>{MUSIC_CATEGORIES.map(c=><option key={c} value={c}>{MUSIC_CATEGORY_LABELS[c]}</option>)}</select></Field>
+        <Field label="Availability"><select data-bb-control="field" value={availability} onChange={e=>setAvailability(e.target.value)}><option value="all">All tracks</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select></Field>
+        <Field label="Sort"><select data-bb-control="field" value={sort} onChange={e=>setSort(e.target.value)}><option value="name">Name A–Z</option><option value="recent">Recently updated</option><option value="duration">Duration</option></select></Field>
       </div>
       {panel==="settings"&&<AdminModal title="Playback Settings" busy={savingSettings} onClose={()=>setPanel(null)}><div className={styles.importer}>
 
         <div className={styles.importGrid}>
           <Field label="Lead-in fade" hint="Seconds to fade from silence to the configured in-game volume. Set to 0 for an immediate start.">
-            <input
+            <input data-bb-control="field"
               type="number"
               min={0}
               max={MAX_MUSIC_LEAD_IN_FADE_MS / 1_000}
@@ -343,19 +343,19 @@ export function MusicAdmin() {
             />
           </Field>
           <Field label="Track name">
-            <input value={name} maxLength={120} disabled={importing} onChange={(event) => setName(event.target.value)} placeholder="Battle theme" />
+            <input data-bb-control="field" value={name} maxLength={120} disabled={importing} onChange={(event) => setName(event.target.value)} placeholder="Battle theme" />
           </Field>
           <Field label="Artist">
-            <input value={artist} maxLength={120} disabled={importing} onChange={(event) => setArtist(event.target.value)} placeholder="Artist or composer" />
+            <input data-bb-control="field" value={artist} maxLength={120} disabled={importing} onChange={(event) => setArtist(event.target.value)} placeholder="Artist or composer" />
           </Field>
           <Field label="Selection weight" hint="Higher values make the track more likely to be picked.">
-            <input type="number" min={1} max={100} value={weight} disabled={importing} onChange={(event) => setWeight(Number(event.target.value))} />
+            <input data-bb-control="field" type="number" min={1} max={100} value={weight} disabled={importing} onChange={(event) => setWeight(Number(event.target.value))} />
           </Field>
           <Field label="Volume trim" hint={`${MUSIC_GAIN_MIN_DB} dB to +${MUSIC_GAIN_MAX_DB} dB. Preview and gameplay use the same trim curve.`}>
-            <input type="number" min={MUSIC_GAIN_MIN_DB} max={MUSIC_GAIN_MAX_DB} step={.5} value={gainDb} disabled={importing} onChange={(event) => setGainDb(Number(event.target.value))} />
+            <input data-bb-control="field" type="number" min={MUSIC_GAIN_MIN_DB} max={MUSIC_GAIN_MAX_DB} step={.5} value={gainDb} disabled={importing} onChange={(event) => setGainDb(Number(event.target.value))} />
           </Field>
           {categories.includes("battle-intense")&&<Field label="Intense lead-in" hint="Seconds the Intense track plays silently before the 6-second crossfade begins.">
-            <input type="number" min={0} max={15} step={.5} value={intenseLeadInSeconds} disabled={importing} onChange={(event) => setIntenseLeadInSeconds(Number(event.target.value))} />
+            <input data-bb-control="field" type="number" min={0} max={15} step={.5} value={intenseLeadInSeconds} disabled={importing} onChange={(event) => setIntenseLeadInSeconds(Number(event.target.value))} />
           </Field>}
         </div>
         <div className={styles.categoryGroup}>
@@ -363,15 +363,15 @@ export function MusicAdmin() {
           <div>
             {MUSIC_CATEGORIES.map((category) => (
               <label key={category}>
-                <input type="checkbox" checked={categories.includes(category)} disabled={importing} onChange={() => toggleCategory(category)} />
+                <input data-bb-control="choice" type="checkbox" checked={categories.includes(category)} disabled={importing} onChange={() => toggleCategory(category)} />
                 <span>{MUSIC_CATEGORY_LABELS[category]}</span>
               </label>
             ))}
           </div>
         </div>
         <div className={styles.importOptions}>
-          <label><input type="checkbox" checked={enabled} disabled={importing} onChange={(event) => setEnabled(event.target.checked)} /> Enable after import</label>
-          <label><input type="checkbox" checked={loop} disabled={importing} onChange={(event) => setLoop(event.target.checked)} /> Loop this track continuously</label>
+          <label><input data-bb-control="choice" type="checkbox" checked={enabled} disabled={importing} onChange={(event) => setEnabled(event.target.checked)} /> Enable after import</label>
+          <label><input data-bb-control="choice" type="checkbox" checked={loop} disabled={importing} onChange={(event) => setLoop(event.target.checked)} /> Loop this track continuously</label>
         </div>
         {importing ? (
           <div className={styles.progress} role="status">
@@ -496,12 +496,12 @@ function TrackEditor({ track, onChanged,onClose }: { track: MusicTrack; onChange
       <div className={styles.trackTop}>
         <div>
           <div className={styles.trackTitle}>
-            <input aria-label="Track name" maxLength={120} value={draft.name} onChange={(event) => patch("name", event.target.value)} />
+            <input data-bb-control="field" aria-label="Track name" maxLength={120} value={draft.name} onChange={(event) => patch("name", event.target.value)} />
           </div>
           <p>{draft.artist ? `${draft.artist} · ` : ""}{formatDuration(track.durationMs)} · Opus {formatBitrate(track.bitrate)} · {formatBytes(track.bytes)}</p>
         </div>
         <label className={styles.enabledToggle}>
-          <input type="checkbox" checked={draft.enabled} onChange={(event) => patch("enabled", event.target.checked)} />
+          <input data-bb-control="choice" type="checkbox" checked={draft.enabled} onChange={(event) => patch("enabled", event.target.checked)} />
           <span>Enabled</span>
         </label>
       </div>
@@ -522,7 +522,7 @@ function TrackEditor({ track, onChanged,onClose }: { track: MusicTrack; onChange
         <div>
           {MUSIC_CATEGORIES.map((category) => (
             <label key={category}>
-              <input type="checkbox" checked={draft.categories.includes(category)} onChange={() => toggleCategory(category)} />
+              <input data-bb-control="choice" type="checkbox" checked={draft.categories.includes(category)} onChange={() => toggleCategory(category)} />
               <span>{MUSIC_CATEGORY_LABELS[category]}</span>
             </label>
           ))}
@@ -531,23 +531,23 @@ function TrackEditor({ track, onChanged,onClose }: { track: MusicTrack; onChange
 
       <div className={styles.trackControls}>
         <Field label="Artist">
-          <input maxLength={120} value={draft.artist} onChange={(event) => patch("artist", event.target.value)} placeholder="Artist or composer" />
+          <input data-bb-control="field" maxLength={120} value={draft.artist} onChange={(event) => patch("artist", event.target.value)} placeholder="Artist or composer" />
         </Field>
         <Field label="Weight">
-          <input type="number" min={1} max={100} value={draft.weight} onChange={(event) => patch("weight", Number(event.target.value))} />
+          <input data-bb-control="field" type="number" min={1} max={100} value={draft.weight} onChange={(event) => patch("weight", Number(event.target.value))} />
         </Field>
         <Field label="Volume trim" hint={`Preview uses current Music (${settings.musicVolume ?? 55}%) and Master (${settings.masterVolume ?? 100}%) volume settings.`}>
-          <input type="number" min={MUSIC_GAIN_MIN_DB} max={MUSIC_GAIN_MAX_DB} step={.5} value={draft.gainDb} onChange={(event) => patch("gainDb", Number(event.target.value))} />
+          <input data-bb-control="field" type="number" min={MUSIC_GAIN_MIN_DB} max={MUSIC_GAIN_MAX_DB} step={.5} value={draft.gainDb} onChange={(event) => patch("gainDb", Number(event.target.value))} />
         </Field>
         {draft.categories.includes("battle-intense")&&<Field label="Intense lead-in" hint="Silent buildup before the Battle → Intense crossfade.">
-          <input type="number" min={0} max={15} step={.5} value={draft.intenseLeadInMs / 1000} onChange={(event) => patch("intenseLeadInMs", Math.round(Number(event.target.value) * 1000))} />
+          <input data-bb-control="field" type="number" min={0} max={15} step={.5} value={draft.intenseLeadInMs / 1000} onChange={(event) => patch("intenseLeadInMs", Math.round(Number(event.target.value) * 1000))} />
         </Field>}
-        <label className={styles.loopToggle}><input type="checkbox" checked={draft.loop} onChange={(event) => patch("loop", event.target.checked)} /> Loop continuously</label>
+        <label className={styles.loopToggle}><input data-bb-control="choice" type="checkbox" checked={draft.loop} onChange={(event) => patch("loop", event.target.checked)} /> Loop continuously</label>
       </div>
 
       <div className={styles.actions}>
-        <button className={styles.delete} disabled={busy} onClick={() => void remove()}>Delete</button>
-        <ActionButton tone="secondary" disabled={busy || !changed || !draft.name.trim() || !draft.categories.length} onClick={() => void save()}>
+        <button className={"bb-button bb-button--danger "+styles.delete} disabled={busy} onClick={() => void remove()}>Delete</button>
+        <ActionButton tone="save" disabled={busy || !changed || !draft.name.trim() || !draft.categories.length} onClick={() => void save()}>
           {busy ? "Saving…" : "Save Changes"}
         </ActionButton>
       </div>

@@ -23,8 +23,8 @@ export function AdminModal({title,onClose,children,busy=false,wide=false}:{title
       if(origin?.isConnected)origin.focus();
     };
   },[]);
-  return <dialog ref={ref} className={`${styles.dialog} ${wide?layout.wideDialog:""}`} aria-labelledby={id} onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
-    <header className={styles.header}><h2 id={id} ref={titleRef} tabIndex={-1}>{title}</h2><button className={styles.iconButton} type="button" aria-label="Close dialog" disabled={busy} onClick={onClose}><LucideIcon name="x" size={24}/></button></header>
+  return <dialog data-bb-control="dialog" ref={ref} className={`${styles.dialog} ${wide?layout.wideDialog:""}`} aria-labelledby={id} onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
+    <header className={styles.header}><h2 id={id} ref={titleRef} tabIndex={-1}>{title}</h2><button data-bb-control="button" className={styles.iconButton} type="button" aria-label="Close dialog" disabled={busy} onClick={onClose}><LucideIcon name="x" size={24}/></button></header>
     <div className={styles.content} aria-busy={busy}>{children}</div>
   </dialog>;
 }

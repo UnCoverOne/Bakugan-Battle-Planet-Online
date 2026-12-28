@@ -156,7 +156,7 @@ export function PublicDeckLibraryScreen() {
         onFavorite={() => void toggleFavorite(deck)}
         onCopy={() => copyDeck(deck)} />)}
     </OrderedList> : <DeckLibraryEmpty title="No public decks found" message="Try another search or clear your filters."
-      action={<button type="button" onClick={() => { setQuery("");setFaction("All");setLegality("All");setFormatFilter("all");setFavoritesOnly(false); }}>Clear filters</button>} />}
+      action={<button data-bb-control="button" type="button" onClick={() => { setQuery("");setFaction("All");setLegality("All");setFormatFilter("all");setFavoritesOnly(false); }}>Clear filters</button>} />}
   </div></div>;
 }
 
@@ -185,7 +185,7 @@ function PublicDeckTile({
       
       <div className={library.cardActions}>
         <Link href={href}>View deck</Link>
-        <button type="button" onClick={onCopy} disabled={!legalFormats.length} title="Copy to My Decks">Copy</button>
+        <button data-bb-control="button" type="button" onClick={onCopy} disabled={!legalFormats.length} title="Copy to My Decks">Copy</button>
       </div>
     </footer>
   </article>{menu.popup}</>;

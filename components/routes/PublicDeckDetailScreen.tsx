@@ -126,8 +126,8 @@ export function PublicDeckDetailScreen({ id }: { id: string }) {
       {" · "}<MotionValue value={favorite.favoriteCount} />
     </button> : undefined}
     menuActions={catalogue.status === "online" && authUser?.roles?.includes("administrator") ? <>
-      <button type="button" onClick={editAsAdministrator}>Edit as Administrator</button>
-      <button type="button" data-danger="true" onClick={() => void deleteAsAdministrator()}>Remove Public Listing</button>
+      <button data-bb-control="button" type="button" onClick={editAsAdministrator}>Edit as Administrator</button>
+      <button data-bb-control="button" type="button" data-danger="true" onClick={() => void deleteAsAdministrator()}>Remove Public Listing</button>
     </> : undefined}
   />;
 }

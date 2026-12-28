@@ -59,7 +59,7 @@ export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose,maxS
     <button className="bb-button" type="button" onClick={onClose} aria-label="Close card catalogue">×</button>
    </header>
    <div className={styles.toolbar}>
-    <input autoFocus type="search" aria-label="Search card catalogue" placeholder="Search catalogue…" value={state.q} onChange={event=>patch({q:event.target.value})}/>
+    <input data-bb-control="field" autoFocus type="search" aria-label="Search card catalogue" placeholder="Search catalogue…" value={state.q} onChange={event=>patch({q:event.target.value})}/>
     <button className="bb-button" type="button" aria-expanded={showFilters} onClick={()=>setShowFilters(current=>!current)}>Filters & sort</button>
     <button className="bb-button" type="button" onClick={()=>patch({...DEFAULT_COMPENDIUM_STATE,type:mode==="character"?["Character"]:[]})}>Reset filters</button>
    </div>

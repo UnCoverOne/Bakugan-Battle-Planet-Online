@@ -180,21 +180,21 @@ export function DeckBuilderFilterSortDialog({
     <section ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={dialogId}
       data-ui="builder-filters-sort" className={styles.dialog} onKeyDown={onDialogKeyDown}>
       <header className={styles.header}>
-        {openField && <button type="button" ref={backRef} className={styles.back} onClick={goBack} aria-label="Back to Filters & Sort">
+        {openField && <button data-bb-control="button" type="button" ref={backRef} className={styles.back} onClick={goBack} aria-label="Back to Filters & Sort">
           <LucideIcon name="chevron-left" size={20} />
         </button>}
         <div className={styles.heading}>
           <h2 id={dialogId}>{selectedField?.label ?? "Filters & Sort"}</h2>
           <span>{selectedField ? (fieldDraft.length ? String(fieldDraft.length) + " selected" : "Any") : context}</span>
         </div>
-        <button ref={closeRef} type="button" className={styles.close} aria-label="Close Filters & Sort" onClick={onClose}>
+        <button data-bb-control="button" ref={closeRef} type="button" className={styles.close} aria-label="Close Filters & Sort" onClick={onClose}>
           <LucideIcon name="x" size={20} />
         </button>
       </header>
       {!selectedField ? <>
         <div className={styles.clearRow}>
           <span>{activeCount} active {activeCount === 1 ? "filter" : "filters"}</span>
-          <button type="button" disabled={activeCount === 0} onClick={() => {
+          <button data-bb-control="button" type="button" disabled={activeCount === 0} onClick={() => {
             setDraftFilters(current => clearCardFilterFacets(current, facets));
             setDraftFusion(false);
           }}>Clear all</button>
@@ -205,7 +205,7 @@ export function DeckBuilderFilterSortDialog({
               .map(value => field.options.find(option => option.value === value))
               .filter((option): option is CardFilterOption => Boolean(option));
             return <div key={field.key} className={compendium.field}>
-              <button type="button" className={compendium.trigger} onClick={event => chooseField(field, event.currentTarget)}
+              <button data-bb-control="button" type="button" className={compendium.trigger} onClick={event => chooseField(field, event.currentTarget)}
                 aria-label={field.label + ": " + (selectedValues.length ? selectedValues.map(option => option.label).join(", ") : "Any")}>
                 <span className={compendium.headerLine + " " + (field.info ? compendium.hasInfo : "")}>
                   <span className={compendium.name}>{field.label}</span>
@@ -221,7 +221,7 @@ export function DeckBuilderFilterSortDialog({
                   </> : <span className={compendium.empty}>Any</span>}
                 </span>
               </button>
-              {field.info && <button type="button" className={compendium.info}
+              {field.info && <button data-bb-control="button" type="button" className={compendium.info}
                 aria-label={"About " + field.label} aria-expanded={helpField === field.key}
                 onClick={() => setHelpField(current => current === field.key ? null : field.key)}>
                 <LucideIcon name="info" size={16}/>
@@ -235,16 +235,16 @@ export function DeckBuilderFilterSortDialog({
           <button type="button" className="bb-button bb-button--primary" onClick={showResults}>Show results</button>
         </footer>
       </> : <>
-        {selectedField.searchable && <label className={compendium.search}>
+        {selectedField.searchable && <label data-bb-control="search" className={compendium.search}>
           <span className={compendium.srOnly}>Search {selectedField.label}</span>
-          <input type="search" ref={searchRef} value={query}
+          <input data-bb-control="field" type="search" ref={searchRef} value={query}
             onChange={event => setQuery(event.target.value)} placeholder={"Search " + selectedField.label.toLowerCase() + "…"} />
         </label>}
         <div className={styles.options} role={selectedField.single ? "radiogroup" : "group"}
           aria-label={selectedField.label + " choices"}>
           {filteredOptions.map(option => {
             const checked = fieldDraft.includes(option.value);
-            return <button type="button" key={option.value} className={compendium.option}
+            return <button data-bb-control="button" type="button" key={option.value} className={compendium.option}
               role={selectedField.single ? "radio" : "checkbox"} aria-checked={checked}
               onClick={() => toggle(option.value)}>
               <span className={compendium.check + " " + (checked ? compendium.checked : "")} aria-hidden="true">

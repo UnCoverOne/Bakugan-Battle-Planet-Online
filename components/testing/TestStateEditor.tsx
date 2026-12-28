@@ -117,7 +117,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   const value=stagedValue(targetScope,key,base);
   return <TestNumberField key={targetScope+key+seat+slot+":"+cursor+":"+value} label={readable(key)} value={value} min={min} max={max} commitOnBlur onChange={n=>stageSet(targetScope,key,n)}/>;
  };
- const toggle=(targetScope:"player"|"bakugan",key:string,base:boolean)=><label className={styles.toggle}><span>{readable(key)}</span><input type="checkbox" checked={stagedValue(targetScope,key,base)} onChange={event=>stageSet(targetScope,key,event.target.checked)}/></label>;
+ const toggle=(targetScope:"player"|"bakugan",key:string,base:boolean)=><label className={styles.toggle}><span>{readable(key)}</span><input data-bb-control="choice" type="checkbox" checked={stagedValue(targetScope,key,base)} onChange={event=>stageSet(targetScope,key,event.target.checked)}/></label>;
  const requestClose=()=>{if(applying)return;if(pending.length)setConfirmation("discard");else onClose();};
  useEffect(()=>{
   const previous=document.activeElement;
@@ -180,7 +180,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  return <TestingWindow label={advanced?"Advanced state inspector":"Edit "+section} size={advanced||section==="Cards"?"wide":"standard"} panelRef={dialogRef} className={styles.dialog} hidden={Boolean(picker)} onClose={requestClose}>
    <header className={styles.header}>
     <h2 className={styles.heading} id="test-state-editor-heading">{advanced?"Advanced state inspector":section==="Cards"?"Edit "+zoneName(zone):"Edit "+section}</h2>
-    <button className={styles.close} type="button" aria-label="Close state editor" onClick={requestClose}><LucideIcon name="x"/></button>
+    <button data-bb-control="button" className={styles.close} type="button" aria-label="Close state editor" onClick={requestClose}><LucideIcon name="x"/></button>
    </header>
    <div className={styles.layout} data-advanced={advanced||section==="Advanced"}>
     <main className={styles.workspace}>
@@ -189,9 +189,9 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       <section className={styles.group}><h4 className={styles.groupTitle}>Turn control</h4>
        <div className={styles.fields}>
         <label className={styles.field}>Turn {number("match","turn",match.turn,0,100000)}</label>
-        <label className={styles.field}>Phase<select aria-label="Game phase" value={view.phase} onChange={e=>stageSet("match","phase",e.target.value)}>{TEST_PHASES.map(phase=><option key={phase} value={phase}>{readable(phase)}</option>)}</select></label>
-        <label className={styles.field}>Priority<select value={view.priority} onChange={e=>stageSet("match","priority",e.target.value)}>{view.players.map((p,i)=><option key={p.id} value={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
-        <label className={styles.field}>Starting player<select value={view.startingPlayer} onChange={e=>stageSet("match","startingPlayer",e.target.value)}>{view.players.map((p,i)=><option key={p.id} value={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
+        <label className={styles.field}>Phase<select data-bb-control="field" aria-label="Game phase" value={view.phase} onChange={e=>stageSet("match","phase",e.target.value)}>{TEST_PHASES.map(phase=><option key={phase} value={phase}>{readable(phase)}</option>)}</select></label>
+        <label className={styles.field}>Priority<select data-bb-control="field" value={view.priority} onChange={e=>stageSet("match","priority",e.target.value)}>{view.players.map((p,i)=><option key={p.id} value={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
+        <label className={styles.field}>Starting player<select data-bb-control="field" value={view.startingPlayer} onChange={e=>stageSet("match","startingPlayer",e.target.value)}>{view.players.map((p,i)=><option key={p.id} value={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
         <label className={styles.field}>Pending damage{number("match","pendingDamage",match.pendingDamage,0,100000)}</label>
        </div>
       </section>
@@ -200,36 +200,36 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
      {section==="Players"&&<>
       <section className={styles.group}><h4 className={styles.groupTitle}>Player {seat} · {player.name}</h4>
        <div className={styles.fields}><label className={styles.field}>Floating Energy {number("player","energy",match.players[seat==="A"?0:1].energy,0,1000)}</label>
-        <label className={styles.field}>Selected Bakugan<select value={view.selected[player.id]??""} onChange={e=>stageSet("match","selected",{...view.selected,[player.id]:e.target.value})}><option value="">None</option>{player.bakugan.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        <label className={styles.field}>Selected Bakugan<select data-bb-control="field" value={view.selected[player.id]??""} onChange={e=>stageSet("match","selected",{...view.selected,[player.id]:e.target.value})}><option value="">None</option>{player.bakugan.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         <div className={styles.full}>{toggle("player","energizedThisTurn",Boolean(player.energizedThisTurn))}{toggle("player","ready",Boolean(player.ready))}{toggle("player","connected",Boolean(player.connected))}</div>
        </div>
       </section>
       <section className={styles.group}><h4 className={styles.groupTitle}>Physical zones</h4>
-       <div className={styles.metrics}>{(["hand","deck","discard","energy","heroes"] as const).map(z=><button type="button" key={z} className={styles.metric} onClick={()=>{setZone(z);setSection("Cards");}} style={{textAlign:"left",color:"inherit",cursor:"pointer"}}><span className={styles.metricValue}>{zoneCards(view,seat,z,slot).length}</span><span className={styles.metricLabel}>{zoneName(z)}</span></button>)}</div>
+       <div className={styles.metrics}>{(["hand","deck","discard","energy","heroes"] as const).map(z=><button data-bb-control="button" type="button" key={z} className={styles.metric} onClick={()=>{setZone(z);setSection("Cards");}} style={{textAlign:"left",color:"inherit",cursor:"pointer"}}><span className={styles.metricValue}>{zoneCards(view,seat,z,slot).length}</span><span className={styles.metricLabel}>{zoneName(z)}</span></button>)}</div>
       </section>
      </>}
      {section==="Cards"&&<>
-      <div className={styles.zoneNav} role="group" aria-label="Card zones">{zoneList.map(z=><button type="button" key={z} aria-pressed={zone===z} onClick={()=>{setZone(z);setCardId("");setCardSearch("");setSelectedMenu(null);}} onDragOver={event=>{if(dragId)event.preventDefault();}} onDrop={event=>{event.preventDefault();if(dragId){moveCard(dragId,location(z,slot));setDragId(null);}}}>{zoneName(z)} <span>{zoneCards(view,seat,z,slot).length}</span></button>)}</div>
-      {(zone==="evo"||zone==="gear")&&<label className={styles.field} style={{marginBottom:14}}>Attached to Bakugan<select value={slot} onChange={e=>{setSlot(Number(e.target.value));setCardId("");}}>{player.bakugan.map((b,i)=><option key={b.id} value={i}>{i+1}. {b.name}</option>)}</select></label>}
+      <div className={styles.zoneNav} role="group" aria-label="Card zones">{zoneList.map(z=><button data-bb-control="button" type="button" key={z} aria-pressed={zone===z} onClick={()=>{setZone(z);setCardId("");setCardSearch("");setSelectedMenu(null);}} onDragOver={event=>{if(dragId)event.preventDefault();}} onDrop={event=>{event.preventDefault();if(dragId){moveCard(dragId,location(z,slot));setDragId(null);}}}>{zoneName(z)} <span>{zoneCards(view,seat,z,slot).length}</span></button>)}</div>
+      {(zone==="evo"||zone==="gear")&&<label className={styles.field} style={{marginBottom:14}}>Attached to Bakugan<select data-bb-control="field" value={slot} onChange={e=>{setSlot(Number(e.target.value));setCardId("");}}>{player.bakugan.map((b,i)=><option key={b.id} value={i}>{i+1}. {b.name}</option>)}</select></label>}
       <section className={styles.group}><h4 className={styles.groupTitle}>{zoneName(zone)} · {cards.length} physical cards</h4>
-       <label className={styles.field} style={{marginBottom:12}}>Find in this zone<input type="search" value={cardSearch} placeholder="Filter by card name…" onChange={e=>setCardSearch(e.target.value)}/></label>
+       <label className={styles.field} style={{marginBottom:12}}>Find in this zone<input data-bb-control="field" type="search" value={cardSearch} placeholder="Filter by card name…" onChange={e=>setCardSearch(e.target.value)}/></label>
        {filtered.length?<ZoneCardGallery cards={filtered.map(item=>item.card)} selectedId={selected?.id} busy={busy||applying} onSelect={id=>{setCardId(id);setSelectedMenu(null);}} onContextMenu={(id,event)=>{event.preventDefault();event.stopPropagation();setCardId(id);setSelectedMenu({id,x:event.clientX,y:event.clientY});}} onDragChange={setDragId} onMove={(id,index)=>moveCard(id,location(zone,slot),filtered[index]?.index??index)}/>:<p className={styles.empty}>{cards.length?"No cards match that search.":"This zone is empty. Add cards from the catalogue."}</p>}
        {selectedMenu&&selected&&createPortal(<div className={styles.inlineCardMenu} role="menu" style={{left:Math.max(8,Math.min(selectedMenu.x,window.innerWidth-220)),top:Math.max(8,Math.min(selectedMenu.y,window.innerHeight-230))}}>
-        <button type="button" onClick={()=>{stage({type:"duplicate-card",seat,cardId:selectedMenu.id});setSelectedMenu(null);}}>Duplicate</button>
-        <button type="button" onClick={()=>{setPicker("replace");setSelectedMenu(null);}}>Replace</button>
-        <button type="button" onClick={()=>{moveCard(selectedMenu.id,location(zone,slot),0);setSelectedMenu(null);}}>Move to top</button>
-        <button type="button" onClick={()=>{moveCard(selectedMenu.id,location(zone,slot));setSelectedMenu(null);}}>Move to bottom</button>
-        <button type="button" onClick={()=>{stage({type:"remove-card",seat,cardId:selectedMenu.id});setSelectedMenu(null);}}>Delete</button>
-        <button type="button" onClick={()=>setSelectedMenu(null)}>Cancel</button>
+        <button data-bb-control="button" type="button" onClick={()=>{stage({type:"duplicate-card",seat,cardId:selectedMenu.id});setSelectedMenu(null);}}>Duplicate</button>
+        <button data-bb-control="button" type="button" onClick={()=>{setPicker("replace");setSelectedMenu(null);}}>Replace</button>
+        <button data-bb-control="button" type="button" onClick={()=>{moveCard(selectedMenu.id,location(zone,slot),0);setSelectedMenu(null);}}>Move to top</button>
+        <button data-bb-control="button" type="button" onClick={()=>{moveCard(selectedMenu.id,location(zone,slot));setSelectedMenu(null);}}>Move to bottom</button>
+        <button data-bb-control="button" type="button" onClick={()=>{stage({type:"remove-card",seat,cardId:selectedMenu.id});setSelectedMenu(null);}}>Delete</button>
+        <button data-bb-control="button" type="button" onClick={()=>setSelectedMenu(null)}>Cancel</button>
        </div>,document.body)}
        <div className={styles.actionRow}><button type="button" className="bb-button bb-button--primary" onClick={()=>setPicker("add")}>Add cards</button><button type="button" className="bb-button" disabled={busy||applying||cards.length<2} onClick={shuffle}>Shuffle</button><button type="button" className={"bb-button "+styles.danger} disabled={!cards.length} onClick={clearZone}>Clear zone…</button></div>
       </section>
       {selected&&<section className={styles.group}><h4 className={styles.groupTitle}>Selected · {selected.displayName}</h4>
        <div className={styles.fields}>
-        <label className={styles.field}>Move to zone<select value={destination} onChange={e=>setDestination(e.target.value as Zone)}>{zoneList.map(z=><option key={z} value={z}>{zoneName(z)}</option>)}</select></label>
-        {(destination==="evo"||destination==="gear")&&<label className={styles.field}>Destination Bakugan<select value={destinationSlot} onChange={e=>setDestinationSlot(Number(e.target.value))}>{player.bakugan.map((b,i)=><option value={i} key={b.id}>{i+1}. {b.name}</option>)}</select></label>}
-        <label className={styles.field}>Insert index (0 = top/front)<input type="number" min={0} max={100} value={destinationIndex} onChange={e=>setDestinationIndex(e.target.value)} placeholder="Append to end"/></label>
-        {zone==="energy"&&<div className={styles.full}><label className={styles.toggle}>Uncharged Energy card<input type="checkbox" checked={(player.unchargedEnergyIds??[]).includes(selected.id)} onChange={e=>{
+        <label className={styles.field}>Move to zone<select data-bb-control="field" value={destination} onChange={e=>setDestination(e.target.value as Zone)}>{zoneList.map(z=><option key={z} value={z}>{zoneName(z)}</option>)}</select></label>
+        {(destination==="evo"||destination==="gear")&&<label className={styles.field}>Destination Bakugan<select data-bb-control="field" value={destinationSlot} onChange={e=>setDestinationSlot(Number(e.target.value))}>{player.bakugan.map((b,i)=><option value={i} key={b.id}>{i+1}. {b.name}</option>)}</select></label>}
+        <label className={styles.field}>Insert index (0 = top/front)<input data-bb-control="field" type="number" min={0} max={100} value={destinationIndex} onChange={e=>setDestinationIndex(e.target.value)} placeholder="Append to end"/></label>
+        {zone==="energy"&&<div className={styles.full}><label className={styles.toggle}>Uncharged Energy card<input data-bb-control="choice" type="checkbox" checked={(player.unchargedEnergyIds??[]).includes(selected.id)} onChange={e=>{
          const ids=player.unchargedEnergyIds??[];
          stageSet("player","unchargedEnergyIds",e.target.checked?[...new Set([...ids,selected.id])]:ids.filter(id=>id!==selected.id));
         }}/></label></div>}
@@ -259,7 +259,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       </section>
       <section className={styles.group}><h4 className={styles.groupTitle}>Administrator adjustments</h4>
        <div className={styles.metrics}><div className={styles.metric}><span className={styles.metricValue}>{bakugan.bPower}</span><span className={styles.metricLabel}>Base B-Power</span></div><div className={styles.metric}><span className={styles.metricValue}>{bakugan.damage}</span><span className={styles.metricLabel}>Base damage</span></div><div className={styles.metric}><span className={styles.metricValue}>{bakugan.heldCoreCells.length}</span><span className={styles.metricLabel}>Held cores</span></div></div>
-       {(["power","damage","FrostStrike","DoubleStrike","ShadowStrike"] as const).map(stat=><div key={stat} className={styles.modifier}><strong>{readable(stat)}</strong><input type="number" aria-label={stat+" modifier"} min={-10000} max={10000} value={modifierInputs[stat]??"0"} onChange={e=>setModifierInputs(old=>({...old,[stat]:e.target.value}))}/><button type="button" className="bb-button" onClick={()=>setModifier(stat)}>{direct?"Apply":"Stage"}</button></div>)}
+       {(["power","damage","FrostStrike","DoubleStrike","ShadowStrike"] as const).map(stat=><div key={stat} className={styles.modifier}><strong>{readable(stat)}</strong><input data-bb-control="field" type="number" aria-label={stat+" modifier"} min={-10000} max={10000} value={modifierInputs[stat]??"0"} onChange={e=>setModifierInputs(old=>({...old,[stat]:e.target.value}))}/><button type="button" className="bb-button" onClick={()=>setModifier(stat)}>{direct?"Apply":"Stage"}</button></div>)}
        <p className={styles.note}>These adjustments use an independent administrator modifier source. They do not execute card effects.</p>
       </section>
      </>}
@@ -267,7 +267,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
       <div className={styles.metrics}><div className={styles.metric}><span className={styles.metricValue}>{view.batch.length}</span><span className={styles.metricLabel}>Batch objects</span></div><div className={styles.metric}><span className={styles.metricValue}>{view.triggerOrders.length}</span><span className={styles.metricLabel}>Trigger orders</span></div><div className={styles.metric}><span className={styles.metricValue}>{view.pendingChoice?"Yes":"No"}</span><span className={styles.metricLabel}>Pending choice</span></div></div>
       <section className={styles.group}><h4 className={styles.groupTitle}>Resolution state</h4><div className={styles.fields}>
        <label className={styles.field}>Pending damage{number("match","pendingDamage",match.pendingDamage,0,100000)}</label>
-       <label className={styles.field}>Pending loser<select value={view.pendingLoser??""} onChange={e=>stageSet("match","pendingLoser",e.target.value)}><option value="">None</option>{view.players.map((p,i)=><option value={p.id} key={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
+       <label className={styles.field}>Pending loser<select data-bb-control="field" value={view.pendingLoser??""} onChange={e=>stageSet("match","pendingLoser",e.target.value)}><option value="">None</option>{view.players.map((p,i)=><option value={p.id} key={p.id}>Player {i+1} · {p.name}</option>)}</select></label>
       </div>
       <p className={styles.note}>Resolution changes are test-only and may be rejected if they contradict the active game state.</p></section>
       {!!view.batch.length&&<section className={styles.group}><h4 className={styles.groupTitle}>Batch queue · resolve order</h4>
@@ -297,11 +297,11 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
      {section==="Advanced"&&<>
       <section className={styles.group}><h4 className={styles.groupTitle}>Allow-listed field inspector</h4><p className={styles.note} style={{marginBottom:14}}>Use the original engine data shape. Preview validates the complete intervention; invalid JSON, prohibited fields and broken physical references are rejected.</p>
        <div className={styles.fields}>
-        <label className={styles.field}>Scope<select value={scope} onChange={e=>{const next=e.target.value as Scope;setScope(next);setField((next==="match"?TEST_EDIT_MATCH_FIELDS:next==="player"?TEST_EDIT_PLAYER_FIELDS:next==="bakugan"?TEST_EDIT_BAKUGAN_FIELDS:TEST_EDIT_RULE_FIELDS)[0]);}}><option value="match">Match and decisions</option><option value="player">Player</option><option value="bakugan">Bakugan</option><option value="rules">Rules and effects</option></select></label>
-        <label className={styles.field}>Field<select value={field} onChange={e=>setField(e.target.value)}>{fields.map(f=><option value={f} key={f}>{readable(f)}</option>)}</select></label>
-        {(scope==="player"||scope==="bakugan")&&<label className={styles.field}>Player<select value={seat} onChange={e=>setSeat(e.target.value as Seat)}><option value="A">Player A</option><option value="B">Player B</option></select></label>}
-        {scope==="bakugan"&&<label className={styles.field}>Bakugan<select value={slot} onChange={e=>setSlot(Number(e.target.value))}>{player.bakugan.map((b,i)=><option key={b.id} value={i}>{i+1}. {b.name}</option>)}</select></label>}
-        <label className={styles.field+" "+styles.full}>JSON value<textarea value={json} onChange={e=>setJson(e.target.value)} spellCheck={false} rows={13} style={{fontFamily:"monospace",fontSize:12}}/></label>
+        <label className={styles.field}>Scope<select data-bb-control="field" value={scope} onChange={e=>{const next=e.target.value as Scope;setScope(next);setField((next==="match"?TEST_EDIT_MATCH_FIELDS:next==="player"?TEST_EDIT_PLAYER_FIELDS:next==="bakugan"?TEST_EDIT_BAKUGAN_FIELDS:TEST_EDIT_RULE_FIELDS)[0]);}}><option value="match">Match and decisions</option><option value="player">Player</option><option value="bakugan">Bakugan</option><option value="rules">Rules and effects</option></select></label>
+        <label className={styles.field}>Field<select data-bb-control="field" value={field} onChange={e=>setField(e.target.value)}>{fields.map(f=><option value={f} key={f}>{readable(f)}</option>)}</select></label>
+        {(scope==="player"||scope==="bakugan")&&<label className={styles.field}>Player<select data-bb-control="field" value={seat} onChange={e=>setSeat(e.target.value as Seat)}><option value="A">Player A</option><option value="B">Player B</option></select></label>}
+        {scope==="bakugan"&&<label className={styles.field}>Bakugan<select data-bb-control="field" value={slot} onChange={e=>setSlot(Number(e.target.value))}>{player.bakugan.map((b,i)=><option key={b.id} value={i}>{i+1}. {b.name}</option>)}</select></label>}
+        <label className={styles.field+" "+styles.full}>JSON value<textarea data-bb-control="field" value={json} onChange={e=>setJson(e.target.value)} spellCheck={false} rows={13} style={{fontFamily:"monospace",fontSize:12}}/></label>
        </div>
        <div className={styles.actionRow}><button type="button" className="bb-button" onClick={()=>{try{stageSet(scope,field,JSON.parse(json));}catch(cause){setMessage(cause instanceof Error?cause.message:"Invalid JSON.");}}}>Stage JSON edit</button></div>
       </section>
@@ -310,14 +310,14 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
     {(advanced||section==="Advanced")&&<aside className={styles.review} aria-label="Staged intervention review">
      <header className={styles.reviewHeader}><h3>Change review</h3><p>{pending.length} / {TEST_EDIT_LIMIT} operations · {preview.error?"Invalid preview":"Atomic intervention"}</p></header>
      <div className={styles.reviewList} aria-live="polite">
-      {pending.map((edit,i)=>{const detail=describe(edit,match);return <div key={i} className={styles.reviewItem}><div><strong>{i+1}. {detail.title}</strong><small>{detail.detail}</small></div><button type="button" className={styles.remove} aria-label={"Remove staged edit "+(i+1)} onClick={()=>{setPending(current=>current.filter((_,index)=>index!==i));setMessage("");}}><LucideIcon name="x" size={16}/></button></div>;})}
+      {pending.map((edit,i)=>{const detail=describe(edit,match);return <div key={i} className={styles.reviewItem}><div><strong>{i+1}. {detail.title}</strong><small>{detail.detail}</small></div><button data-bb-control="button" type="button" className={styles.remove} aria-label={"Remove staged edit "+(i+1)} onClick={()=>{setPending(current=>current.filter((_,index)=>index!==i));setMessage("");}}><LucideIcon name="x" size={16}/></button></div>;})}
       {!pending.length&&<p className={styles.note} style={{padding:12}}>No changes staged. Adjust a control to preview the effect here.</p>}
      </div>
      <div className={styles.reviewBottom}><span className={styles.counter}>{pending.length} of 32 operations used</span><p className={styles.note}>Applying creates a new replay branch. Live and Training remain unchanged.</p></div>
     </aside>}
    </div>
    {(message||preview.error||error)&&<p role="alert" className={styles.error} style={{padding:"7px 16px",background:"var(--bb-page)"}}>{message||preview.error||error}</p>}
-   <footer className={styles.footer}>{(advanced||section==="Advanced")&&<label className={styles.footerLabel}>Intervention label <input aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>}<div className={styles.footerActions}>{direct?<button type="button" className="bb-button bb-button--primary" disabled={busy||applying} onClick={requestClose}>Done</button>:<><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending(old=>old.slice(0,-1));setMessage("");}}>Undo last</button><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending([]);setMessage("");}}>Clear</button><button type="button" className="bb-button bb-button--primary" disabled={!pending.length||busy||Boolean(preview.error)} onClick={()=>void apply()}>{busy?"Applying…":"Apply "+pending.length+" edit"+(pending.length===1?"":"s")}</button></>}</div></footer>
+   <footer className={styles.footer}>{(advanced||section==="Advanced")&&<label className={styles.footerLabel}>Intervention label <input data-bb-control="field" aria-label="Intervention label" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>}<div className={styles.footerActions}>{direct?<button type="button" className="bb-button bb-button--primary" disabled={busy||applying} onClick={requestClose}>Done</button>:<><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending(old=>old.slice(0,-1));setMessage("");}}>Undo last</button><button type="button" className="bb-button" disabled={!pending.length||busy} onClick={()=>{setPending([]);setMessage("");}}>Clear</button><button type="button" className="bb-button bb-button--primary" disabled={!pending.length||busy||Boolean(preview.error)} onClick={()=>void apply()}>{busy?"Applying…":"Apply "+pending.length+" edit"+(pending.length===1?"":"s")}</button></>}</div></footer>
    {confirmation&&<div className={styles.confirmOverlay} data-confirm-action role="presentation">
     <div className={styles.confirmDialog} role="alertdialog" aria-modal="true" aria-labelledby="test-editor-confirm-title" aria-describedby="test-editor-confirm-description">
      <h3 id="test-editor-confirm-title" className={styles.groupTitle}>{confirmation==="discard"?"Discard staged edits?":"Clear this card zone?"}</h3>

@@ -111,7 +111,7 @@ html[data-viewport-changing="true"] [data-card-preview-side] {
   display: block;
   margin-bottom: 0.18rem;
   color: #ff665a;
-  font-family: var(--font-display);
+  font-family: var(--bb-font-display);
   font-size: 0.78rem;
   font-weight: 950;
   letter-spacing: 0.08em;

@@ -85,12 +85,12 @@ export function TestDiagnosticsPanel({ view, rejections, breakpoints, stoppedAt,
   >
     <header>
       <h2>Diagnostics</h2>
-      <button ref={close} type="button" className={panelStyles.icon} aria-label="Close diagnostics" onClick={onClose}>
+      <button data-bb-control="button" ref={close} type="button" className={panelStyles.icon} aria-label="Close diagnostics" onClick={onClose}>
         <LucideIcon name="x" />
       </button>
     </header>
     <nav className={`${panelStyles.seats} ${styles.navigation}`} aria-label="Diagnostic views">
-      {pages.map(name => <button key={name} type="button" aria-pressed={page === name} onClick={() => {
+      {pages.map(name => <button data-bb-control="button" key={name} type="button" aria-pressed={page === name} onClick={() => {
         setPage(name);
         if (content.current) content.current.scrollTop = 0;
       }}>{name}</button>)}
@@ -100,7 +100,7 @@ export function TestDiagnosticsPanel({ view, rejections, breakpoints, stoppedAt,
       <fieldset>
         <legend className={styles.visuallyHidden}>Pause timeline playback after</legend>
         {boundaryTypes.map(boundary => <label key={boundary}>
-          <input type="checkbox" checked={breakpoints.includes(boundary)} onChange={() => onToggleBreakpoint(boundary)} />
+          <input data-bb-control="choice" type="checkbox" checked={breakpoints.includes(boundary)} onChange={() => onToggleBreakpoint(boundary)} />
           {breakpointLabels[boundary]}
         </label>)}
       </fieldset>

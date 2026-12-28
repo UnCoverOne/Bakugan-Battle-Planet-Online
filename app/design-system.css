@@ -169,21 +169,25 @@ body { line-height: 1.5; }
 .bb-button {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   min-height: 44px; padding: .625rem 1.1rem;
-  border: 1px solid var(--bb-border); border-radius: 0;
-  background: var(--bb-panel); color: var(--bb-text);
-  font: 600 .925rem/1.2 var(--bb-font-interface);
   text-align: center; text-decoration: none; cursor: pointer;
 }
-@media (hover: hover) and (pointer: fine) {
-  .bb-button:not(:disabled):not([aria-disabled="true"]):hover { background: var(--bb-panel-hover); border-color: var(--bb-border-hover); }
+/* Existing composite controls opt in to the same visual defaults while their
+   local layout, geometry and intentional presentation remain authoritative. */
+.bb-button, button:where([data-bb-control="button"]) {
+  border: 1px solid var(--bb-border); border-radius: var(--bb-radius);
+  background: var(--bb-panel); color: var(--bb-text);
+  font: 600 .925rem/1.2 var(--bb-font-interface);
 }
-.bb-button:not(:disabled):active { background: var(--bb-pressed); }
-.bb-button[aria-pressed="true"], .bb-button[aria-selected="true"], .bb-button[aria-current] { background: var(--bb-active); border-color: var(--bb-active-border); }
+@media (hover: hover) and (pointer: fine) {
+  .bb-button:not(:disabled):not([aria-disabled="true"]):hover, button:where([data-bb-control="button"]:not(:disabled):not([aria-disabled="true"]):hover) { background: var(--bb-panel-hover); border-color: var(--bb-border-hover); }
+}
+.bb-button:not(:disabled):active, button:where([data-bb-control="button"]:not(:disabled):active) { background: var(--bb-pressed); }
+.bb-button[aria-pressed="true"], .bb-button[aria-selected="true"], .bb-button[aria-current]:not([aria-current="false"]), button:where([data-bb-control="button"]:is([aria-pressed="true"],[aria-selected="true"],[aria-current]:not([aria-current="false"]))) { background: var(--bb-active); border-color: var(--bb-active-border); }
 .bb-button--primary { background: var(--bb-pyrus); border-color: var(--bb-pyrus); color: var(--bb-white); }
 @media (hover: hover) and (pointer: fine) {
-  .bb-button--primary:not(:disabled):hover { background: var(--bb-pyrus-hover); border-color: var(--bb-pyrus-hover); }
+  .bb-button.bb-button--primary:not(:disabled):not([aria-disabled="true"]):hover { background: var(--bb-pyrus-hover); border-color: var(--bb-pyrus-hover); }
 }
-.bb-button--primary:not(:disabled):active { background: var(--bb-pyrus-pressed); border-color: var(--bb-pyrus-pressed); }
+.bb-button.bb-button--primary:not(:disabled):active { background: var(--bb-pyrus-pressed); border-color: var(--bb-pyrus-pressed); }
 /* Save/discard variants share the restrained deck palette, not the brighter
    Pyrus/Selection tokens that remain in use for other controls. */
 .bb-button--danger { background: var(--bb-action-discard); border-color: var(--bb-action-discard); color: var(--bb-white); }
@@ -203,13 +207,17 @@ body { line-height: 1.5; }
   background: var(--bb-action-save-pressed); border-color: var(--bb-action-save-pressed);
 }
 .bb-button--outline { background: transparent; }
-.bb-field {
-  min-height: 44px; padding: .6rem .75rem; color: var(--bb-text);
-  border: 1px solid var(--bb-border); border-radius: 0; background: var(--bb-nav);
+.bb-field, .bb-form-field > :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea) {
+  min-height: 44px; padding: .6rem .75rem;
+}
+.bb-field, .bb-form-field > :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea), :is(input,select,textarea):where([data-bb-control="field"]) {
+  min-width: 0; color: var(--bb-text); background: var(--bb-nav);
+  border: 1px solid var(--bb-border); border-radius: var(--bb-radius);
   font: 400 1rem/1.4 var(--bb-font-content);
 }
-.bb-field::placeholder { color: var(--bb-muted); }
-.bb-field:focus-visible { border-color: var(--bb-focus); }
+.bb-field::placeholder, .bb-form-field > :is(input,textarea)::placeholder, :where([data-bb-control="field"])::placeholder { color: var(--bb-muted); }
+.bb-field:focus-visible, .bb-form-field > :is(input,select,textarea):focus-visible { border-color: var(--bb-focus); }
+:is(input,select,textarea):where([data-bb-control="field"]:focus-visible) { border-color: var(--bb-focus); }
 .bb-panel { background: var(--bb-panel); border: 1px solid var(--bb-border); border-radius: 0; color: var(--bb-text); }
 .bb-interactive { border-radius: 0; background-color: var(--bb-panel); color: var(--bb-text); }
 @media (hover:hover) and (pointer:fine) { .bb-interactive:hover { background-color: var(--bb-panel-hover); } }
@@ -237,3 +245,40 @@ body { line-height: 1.5; }
 .bb-button.bb-button--quiet{background:transparent;border-color:transparent;color:var(--bb-muted)}
 @media(hover:hover) and (pointer:fine){.bb-button.bb-button--quiet:not(:disabled):hover{background:var(--bb-panel);border-color:transparent;color:var(--bb-text)}}
 .bb-button.bb-button--quiet:not(:disabled):active{background:var(--bb-panel-hover);border-color:transparent}
+
+/* Shared form, navigation and status primitives. */
+.bb-form-field { display: grid; min-width: 0; gap: .375rem; }
+.bb-form-field > span:first-child, .bb-label { color: var(--bb-muted); font: 600 .85rem/1.3 var(--bb-font-interface); }
+.bb-form-field > small { font: 400 .8rem/1.4 var(--bb-font-content); color: var(--bb-muted); }
+.bb-form-field > :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),select,textarea) { width: 100%; min-width: 0; }
+.bb-form-field > textarea, textarea.bb-field { resize: vertical; }
+.bb-field[aria-invalid="true"], .bb-form-field[aria-invalid="true"] > :is(input,select,textarea), [data-invalid="true"] .bb-form-field > :is(input,select,textarea), :is(input,select,textarea):where([data-bb-control="field"][aria-invalid="true"]) { border-color: var(--bb-focus-warm); }
+:is(.bb-field,.bb-form-field > :is(input,textarea))[readonly] { color: var(--bb-muted); }
+.bb-button--compact { min-height: 36px; padding: .375rem .625rem; gap: .375rem; }
+.bb-button--icon { flex: none; width: 40px; min-width: 40px; min-height: 40px; padding: 0; }
+.bb-button.bb-button--quiet:is([aria-pressed="true"],[aria-selected="true"],[aria-expanded="true"]) { background: var(--bb-active); color: var(--bb-text); border-color: var(--bb-active-border); }
+.bb-panel--flat { background: var(--bb-nav); }
+.bb-panel--overlay { background: var(--bb-nav); border-color: var(--bb-border-hover); box-shadow: 0 12px 32px var(--bb-nav-shadow-translucent); }
+.bb-status { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 8px; border: 1px solid var(--bb-border); background: var(--bb-nav); color: var(--bb-muted); font: 600 .78rem/1.2 var(--bb-font-interface); white-space: normal; }
+.bb-status[data-tone="info"] { color: var(--bb-focus); border-color: var(--bb-deck-accent-border); }
+.bb-status[data-tone="success"] { color: var(--bb-success); border-color: var(--bb-success); }
+.bb-status[data-tone="warning"] { color: var(--bb-presence-away); border-color: var(--bb-presence-away); }
+.bb-status[data-tone="danger"] { color: var(--bb-focus-warm); border-color: var(--bb-deck-warning-border); }
+.bb-tabs { display: flex; align-items: stretch; min-width: 0; gap: 1px; border-bottom: 1px solid var(--bb-border); }
+.bb-tabs > :is(button,a), :is(button,a):where([data-bb-control="tab"]) { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; color: var(--bb-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; font: 600 .9rem/1.3 var(--bb-font-interface); text-decoration: none; }
+.bb-tabs > :is(button,a):is([aria-current]:not([aria-current="false"]),[aria-selected="true"],.active), :is(button,a):where([data-bb-control="tab"]:is([aria-current]:not([aria-current="false"]),[aria-selected="true"])) { color: var(--bb-focus); border-bottom-color: var(--bb-focus); }
+@media (hover:hover) and (pointer:fine) { .bb-tabs > :is(button,a):not(:disabled):hover { color: var(--bb-text); background: var(--bb-panel-hover); } }
+@media (max-width: 700px) { .bb-tabs { overflow-x: auto; } .bb-tabs > :is(button,a) { flex: 1 0 auto; } }
+input:is([type="checkbox"],[type="radio"]):where([data-bb-control="choice"]), .bb-form-field input:is([type="checkbox"],[type="radio"]) { accent-color: var(--bb-selection); cursor: pointer; }
+input:is([type="checkbox"],[type="radio"]):disabled { cursor: not-allowed; }
+
+/* Native windows share visual tokens; purpose-built window sizes and docking stay local. */
+dialog:where([data-bb-control="dialog"]) { background: var(--bb-nav); color: var(--bb-text); border: 1px solid var(--bb-border); border-radius: var(--bb-radius); }
+dialog:where([data-bb-control="dialog"])::backdrop { background: color-mix(in srgb, var(--bb-black) 72%, transparent); }
+
+/* Composite search/quantity controls share focus and numerical conventions without
+   imposing the dimensions of a standalone field on their existing layouts. */
+:where([data-bb-control="search"]):focus-within { border-color: var(--bb-focus); }
+:where([data-bb-control="search"]) input { min-width: 0; }
+:where([data-bb-control="stepper"]) :is(input,output) { min-width: 0; font-variant-numeric: tabular-nums; text-align: center; }
+:where([data-bb-control="stepper"]) button { flex-shrink: 0; }

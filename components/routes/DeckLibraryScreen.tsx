@@ -152,7 +152,7 @@ export function DeckCatalogue({ showcase }: { showcase?: ShowcaseSelection }) {
   return (
     <div className={showcase ? library.embedded : library.route} data-deck-catalogue={showcase ? "showcase" : "page"}>
       <div className={showcase ? library.embeddedShell : library.shell}>
-        {!showcase && <DeckLibraryHeader section="mine" action={<button type="button" className={library.newButton} onClick={create} disabled={decks.length >= DECK_LIMIT} title={decks.length >= DECK_LIMIT ? `Deck limit reached (${DECK_LIMIT})` : "Create a deck"}>+ New Deck</button>} />}
+        {!showcase && <DeckLibraryHeader section="mine" action={<button data-bb-control="button" type="button" className={library.newButton} onClick={create} disabled={decks.length >= DECK_LIMIT} title={decks.length >= DECK_LIMIT ? `Deck limit reached (${DECK_LIMIT})` : "Create a deck"}>+ New Deck</button>} />}
         {!online && <DeckState tone="offline" role="status" title="Working offline"
           copy="Device-local decks remain available. Cloud sync resumes when reconnected." />}
         {storageHealth.status === "error" && <DeckState tone="error" role="alert" title="Deck storage needs attention"
@@ -162,21 +162,21 @@ export function DeckCatalogue({ showcase }: { showcase?: ShowcaseSelection }) {
           sort={sort} setSort={setSort} view={view} setView={setView} />
         <div className={library.libraryMeta}>
           <p className={library.count}>{catalogueDecks.length} {showcase ? "public" : "saved"} · {legalCount} legal · {catalogueDecks.length - legalCount} need attention{visible.length !== catalogueDecks.length ? ` · ${visible.length} shown` : ""}</p>
-          {showcase ? <button type="button" className={library.clearShowcase} disabled={!showcase.selectedId} onClick={showcase.onClear}>Clear showcased deck</button> : <details className={library.importWrap}>
+          {showcase ? <button data-bb-control="button" type="button" className={library.clearShowcase} disabled={!showcase.selectedId} onClick={showcase.onClear}>Clear showcased deck</button> : <details className={library.importWrap}>
             <summary className={library.importToggle}>Import deck code</summary>
             <div className={library.importPanel}>
               <h3>Import a deck</h3>
               <p>Paste a BBP2 code to import its cards and format as a private deck.</p>
-              <textarea aria-label="Deck import code" value={importCode} onChange={(event) => setImportCode(event.target.value)} placeholder="BBP2.…"/>
+              <textarea data-bb-control="field" aria-label="Deck import code" value={importCode} onChange={(event) => setImportCode(event.target.value)} placeholder="BBP2.…"/>
               {importError && <p className={library.importError} role="alert">{importError}</p>}
-              <div className={library.importActions}><button type="button" disabled={!importCode.trim() || decks.length >= DECK_LIMIT} onClick={importDeck}>Validate & Import</button></div>
+              <div className={library.importActions}><button data-bb-control="button" type="button" disabled={!importCode.trim() || decks.length >= DECK_LIMIT} onClick={importDeck}>Validate & Import</button></div>
             </div>
           </details>}
         </div>
         {catalogueDecks.length === 0 ? (showcase ? <DeckLibraryEmpty title="No Public decks" message="Publish a deck before showcasing it."/> : <DeckLibraryEmpty title="Build your first deck" message="Choose three Character cards, their BakuCores, and a Main Deck."
-          action={<button type="button" onClick={create}>Create a deck</button>} />)
+          action={<button data-bb-control="button" type="button" onClick={create}>Create a deck</button>} />)
         : visible.length === 0 ? <DeckLibraryEmpty title="No decks match" message="Try another search or remove some filters."
-          action={<button type="button" onClick={() => {setQuery("");setFaction("All");setFormatFilter("all");setLegality("All");}}>Clear all filters</button>} />
+          action={<button data-bb-control="button" type="button" onClick={() => {setQuery("");setFaction("All");setFormatFilter("all");setLegality("All");}}>Clear all filters</button>} />
         : <OrderedList className={`${library.grid} ${view === "list" ? library.gridList : ""}`}>
           {visible.map((deck: DeckRecord) => <DeckTile
             key={deck.id} deck={deck} legalFormats={compatibility.get(deck.id) ?? []}
@@ -207,17 +207,17 @@ function DeckTile({
     <footer className={library.cardFooter}>
       
       <div className={library.cardActions}>
-        {onSelect ? <button type="button" aria-pressed={showcased} aria-label={`Select deck ${deck.name}`} onClick={onSelect}>{showcased ? "Selected" : "Select Deck"}</button> : <>
+        {onSelect ? <button data-bb-control="button" type="button" aria-pressed={showcased} aria-label={`Select deck ${deck.name}`} onClick={onSelect}>{showcased ? "Selected" : "Select Deck"}</button> : <>
         <Link href={href}>View</Link>
-        <button type="button" className={library.editAction} onClick={onEdit}>Edit</button>
+        <button data-bb-control="button" type="button" className={library.editAction} onClick={onEdit}>Edit</button>
         <details className={library.moreWrap}>
           <summary className={library.moreToggle} aria-label={`More actions for ${deck.name}`}>⋯</summary>
           <div className={library.moreMenu}>
-            <button type="button" onClick={onDuplicate}>Duplicate</button>
-            <button type="button" onClick={() => downloadTextFile(`${deck.name}.txt`, deckTextList(deck))}>Export text list</button>
-            <button type="button" onClick={() => void copyText(encodeDeckCode(deck))}>Copy deck code</button>
-            {deck.visibility === "Public" && <button type="button" onClick={onToggleShowcase}>{showcased ? "Remove from showcase" : "Showcase on Profile"}</button>}
-            <button type="button" className={library.danger} onClick={onDelete}>Delete</button>
+            <button data-bb-control="button" type="button" onClick={onDuplicate}>Duplicate</button>
+            <button data-bb-control="button" type="button" onClick={() => downloadTextFile(`${deck.name}.txt`, deckTextList(deck))}>Export text list</button>
+            <button data-bb-control="button" type="button" onClick={() => void copyText(encodeDeckCode(deck))}>Copy deck code</button>
+            {deck.visibility === "Public" && <button data-bb-control="button" type="button" onClick={onToggleShowcase}>{showcased ? "Remove from showcase" : "Showcase on Profile"}</button>}
+            <button data-bb-control="button" type="button" className={library.danger} onClick={onDelete}>Delete</button>
           </div>
         </details></>}
       </div>

@@ -50,7 +50,7 @@ export function AchievementDetailsDialog({entry,achievements,showcaseIds,editabl
   },[]);
   useEffect(()=>{heading.current?.focus();},[replace]);
   const status=a.unlocked?"Completed":a.status==="in-progress"?"In Progress":"Not Started";
-  return <dialog ref={ref} className={styles.dialog} data-achievement-details aria-labelledby={titleId}
+  return <dialog data-bb-control="dialog" ref={ref} className={styles.dialog} data-achievement-details aria-labelledby={titleId}
     onCancel={event=>{event.preventDefault();event.stopPropagation();if(replace)setReplace(false);else onClose();}}
     onClick={event=>{
       if(event.target!==event.currentTarget||window.matchMedia("(max-width: 850px)").matches)return;
@@ -58,9 +58,9 @@ export function AchievementDetailsDialog({entry,achievements,showcaseIds,editabl
       if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)onClose();
     }}>
     <header className={styles.dialogHeader}>
-      {replace&&<button type="button" className={styles.iconButton} aria-label="Back" onClick={()=>setReplace(false)}><LucideIcon name="arrow-left" size={24}/></button>}
+      {replace&&<button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Back" onClick={()=>setReplace(false)}><LucideIcon name="arrow-left" size={24}/></button>}
       <h2 id={titleId} ref={heading} tabIndex={-1}>{replace?"Replace Showcase":"Achievement"}</h2>
-      <button type="button" className={styles.iconButton} aria-label="Close achievement details" onClick={onClose}><LucideIcon name="x" size={24}/></button>
+      <button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Close achievement details" onClick={onClose}><LucideIcon name="x" size={24}/></button>
     </header>
     <div className={styles.dialogBody}>
       {replace?<div className={styles.detailSection}>
@@ -68,7 +68,7 @@ export function AchievementDetailsDialog({entry,achievements,showcaseIds,editabl
         {showcaseIds.map(id=>{
           const item=achievements.find(achievement=>achievement.id===id);
           if(!item)return null;
-          return <button className={styles.replaceChoice} type="button" key={id} disabled={!editable} onClick={()=>{if(onReplace(a.id,id))setReplace(false);}}>
+          return <button data-bb-control="button" className={styles.replaceChoice} type="button" key={id} disabled={!editable} onClick={()=>{if(onReplace(a.id,id))setReplace(false);}}>
             <span style={{color:ACHIEVEMENT_CATEGORY_DETAILS[item.category].color}}><AchievementCategoryIcon category={item.category}/></span>
             <span><strong>{item.name}</strong><small>{item.description}</small></span><LucideIcon name="chevron-right" size={18}/>
           </button>;

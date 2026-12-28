@@ -17,5 +17,5 @@ export function VersionMismatchScreen({onRefresh}:{onRefresh:()=>void}){
     dialog.showModal();refreshRef.current?.focus();
     return()=>{if(dialog.open)dialog.close();};
   },[]);
-  return <dialog ref={dialogRef} className={styles.blockingLayer} aria-label="Update required" onCancel={event=>event.preventDefault()}><SystemState tone="version" title="Update required" description="A newer version of the website is available." actions={<button ref={refreshRef} type="button" className="bb-button bb-button--primary" onClick={onRefresh}>Refresh</button>}/></dialog>;
+  return <dialog data-bb-control="dialog" ref={dialogRef} className={styles.blockingLayer} aria-label="Update required" onCancel={event=>event.preventDefault()}><SystemState tone="version" title="Update required" description="A newer version of the website is available." actions={<button ref={refreshRef} type="button" className="bb-button bb-button--primary" onClick={onRefresh}>Refresh</button>}/></dialog>;
 }

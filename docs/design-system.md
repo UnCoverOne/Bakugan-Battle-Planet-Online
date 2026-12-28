@@ -15,22 +15,24 @@ The stylesheet assigns Lato to body copy and Titillium Web to navigation, button
 | --- | --- | --- | --- | --- |
 | Body copy, descriptions, form values and tables | Lato | 400 | Normal | Sentence case |
 | Emphasised body copy | Lato | 700 | Normal | Sentence case |
-| Page and section headings | Titillium Web | 700 | Italic | Uppercase |
+| Page and section headings | RBNo3.1 / Titillium Web | 700 | Italic | Uppercase |
 | Navigation, buttons, badges and compact labels | Titillium Web | 700 | Normal or italic | Uppercase |
 | Numerical game data | Lato | 700 | Normal, tabular figures where useful | As written |
 
-Only 400 and 700 should be requested. Using 800 or 900 creates synthetic weight differences between browsers and operating systems.
+Use the loaded font weights and the shared typography roles in the design stylesheet. RBNo3.1 is locally hosted in regular and italic display weights.
 
-## Brand colour anchors
+## Current colour anchors
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--brand-red` | `#EB1D25` | Primary Bakugan action, warnings and active emphasis |
-| `--brand-blue` | `#00AEEF` | Interactive focus, information and technology accents |
-| `--brand-ink` | `#01131A` | Deep blue-black branded surfaces |
-| `--brand-black` | `#000000` | Backdrops, framing and contrast |
-| `--brand-white` | `#FFFFFF` | Primary text on dark surfaces |
-| `--brand-gray` | `#7F7F7F` | Secondary and inactive information |
+| `--bb-pyrus` | `#e60012` | Primary actions |
+| `--bb-focus` | `#7cc9ff` | Focus and active navigation |
+| `--bb-page` | `#10151c` | Main page background |
+| `--bb-nav` | `#151b23` | Inset and navigation surfaces |
+| `--bb-panel` | `#202832` | Panels and ordinary controls |
+| `--bb-text` | `#f1f5f9` | Primary text |
+| `--bb-muted` | `#a5b2c2` | Secondary information |
+| `--bb-border` | `#34404d` | Control and panel borders |
 
 Faction colours remain contextual and should not replace the core red/blue interface hierarchy.
 
@@ -42,14 +44,14 @@ Faction colours remain contextual and should not replace the core red/blue inter
 4. Keep corner cuts, hexagonal geometry and glow effects as accents rather than applying them to every element.
 5. Use the shared spacing, colour and typography variables from `app/design-system.css` instead of introducing local alternatives.
 6. Preserve a visible cyan focus ring for keyboard users.
-7. Do not use `Impact`, `Arial Narrow` or device-only fonts in components. Use `var(--font-display)` or `var(--font-body)`.
+7. Do not use `Impact`, `Arial Narrow` or device-only fonts in components. Use `var(--bb-font-display)`, `var(--bb-font-interface)` or `var(--bb-font-content)`.
 8. Do not use the custom Bakugan icon font for readable text.
 
 ## Component guidance
 
 ### Headings
 
-- H1: Titillium Web 700 italic, uppercase, compact line height.
+- H1: RBNo3.1 700 italic, uppercase, compact line height.
 - H2–H3: same family and weight with progressively reduced scale.
 - Eyebrows and labels: Titillium Web 700, uppercase, increased tracking.
 
@@ -62,7 +64,7 @@ Faction colours remain contextual and should not replace the core red/blue inter
 ### Controls
 
 - Buttons and navigation use Titillium Web 700.
-- Interactive focus uses `--brand-blue` with a black separation ring.
+- Interactive focus uses `--bb-focus`.
 - Disabled state must remain legible and must not rely on colour alone.
 
 ### Game screen
@@ -70,3 +72,9 @@ Faction colours remain contextual and should not replace the core red/blue inter
 - Zone labels use Titillium Web 700 and the shared display token.
 - Rules text, card descriptions and logs use Lato.
 - Numerical counters should use tabular figures where alignment matters.
+
+## Current shared interface controls
+
+`app/design-system.css` is the canonical visual source for common controls. The React wrappers in `components/design-system/primitives.tsx` emit the same shared classes used by native controls; they do not carry a second stylesheet. Use `bb-button` with the primary, blue (save), danger, quiet, compact and icon variants; use `bb-field` for standalone inputs, and `Field` for labelled form controls. Secondary actions use the base button. Use `bb-status`, `bb-tabs` and `bb-panel` for ordinary semantic status, navigation and surfaces.
+
+Existing composite controls use `data-bb-control` (button, field, choice, tab, dialog, search or stepper) to share the same visual defaults while local CSS owns layout, sizes and specialized states. Do not copy generic button or field color rules into new editor modules. Gameplay, art tiles, faction artwork, native card presentation and window docking remain specialized; do not apply ordinary control geometry to them.

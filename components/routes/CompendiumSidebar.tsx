@@ -49,13 +49,13 @@ export function CompendiumSidebar({ label, open, desktopVisible, onClose, childr
         event.target.closest('a[href]:not([data-contents-link]),button[data-sidebar-select]')) onClose();
     }}>
     <div className={styles.header}><strong>{label}</strong>
-      <button type="button" ref={closeRef} aria-label={mobile ? `Close ${label}` : `Collapse ${label} panel`} onClick={onClose}>
+      <button data-bb-control="button" type="button" ref={closeRef} aria-label={mobile ? `Close ${label}` : `Collapse ${label} panel`} onClick={onClose}>
         {/* Lucide ChevronLeft: desktop collapse direction. */}
         <LucideIcon name="chevron-left" className={styles.collapseIcon}/>
         <LucideIcon name="x" className={styles.closeIcon}/>
       </button>
     </div>
-    {onClear && <div className={styles.clearRow}><span>{activeCount} active {activeCount === 1 ? "filter" : "filters"}</span><button type="button" onClick={onClear} disabled={activeCount === 0}>Clear all</button></div>}
+    {onClear && <div className={styles.clearRow}><span>{activeCount} active {activeCount === 1 ? "filter" : "filters"}</span><button data-bb-control="button" type="button" onClick={onClear} disabled={activeCount === 0}>Clear all</button></div>}
     <div className={styles.body}>{children}</div>
     {footer && <div className={styles.footer}>{footer}</div>}
   </PanelElement>;

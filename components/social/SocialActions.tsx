@@ -68,7 +68,7 @@ export function SocialOptions({account,includeMessage=false}:{account:SocialAcco
   finally{setBusy(false);}
  };
  return <div className={styles.optionsRoot} ref={root}>
-  <button ref={trigger} type="button" className={styles.iconButton} aria-label={"Options for "+current.displayName} aria-expanded={open} aria-haspopup="dialog" onClick={()=>{
+  <button data-bb-control="button" ref={trigger} type="button" className={styles.iconButton} aria-label={"Options for "+current.displayName} aria-expanded={open} aria-haspopup="dialog" onClick={()=>{
    if(open){close();return;}
    const rect=trigger.current?.getBoundingClientRect();
    if(rect)setPosition({top:Math.max(8,Math.min(rect.bottom+4,window.innerHeight-310)),right:Math.max(8,window.innerWidth-rect.right)});
@@ -81,14 +81,14 @@ export function SocialOptions({account,includeMessage=false}:{account:SocialAcco
     <button className="bb-button bb-button--primary" disabled={busy||reason.trim().length<20} type="submit">Submit report</button>
     <button className="bb-button" type="button" onClick={()=>setReport(false)}>Back</button>
    </form>:<>
-    {includeMessage&&<button type="button" onClick={()=>{close();openConversation(current);}}>Message</button>}
-    {current.relationship==="none"&&<button type="button" disabled={busy} onClick={()=>void run("request-friend")}>Add friend</button>}
-    {current.relationship==="incoming"&&<><button type="button" disabled={busy} onClick={()=>void run("accept-friend")}>Accept friend request</button><button type="button" disabled={busy} onClick={()=>void run("decline-friend")}>Decline friend request</button></>}
-    {current.relationship==="outgoing"&&<button type="button" disabled={busy} onClick={()=>void run("cancel-friend")}>Cancel friend request</button>}
-    {current.relationship==="friend"&&<button type="button" disabled={busy} onClick={()=>void run("remove-friend")}>Remove friend</button>}
-    <button type="button" disabled={busy||(!snapshot.activeLobby&&!pendingInvite)} title={pendingInvite?"Cancel pending invitation":snapshot.activeLobby?"Invite to your lobby":"Host a lobby with an open slot first."} onClick={()=>void (pendingInvite?cancelInvitation():run("invite"))}>{pendingInvite?"Cancel invitation":"Invite to lobby"}</button>
-    <button type="button" disabled={busy} onClick={()=>void run(blocked?"unblock":"block")}>{blocked?"Unblock messages":"Block messages"}</button>
-    <button type="button" disabled={busy} onClick={()=>setReport(true)}>Report Brawler</button>
+    {includeMessage&&<button data-bb-control="button" type="button" onClick={()=>{close();openConversation(current);}}>Message</button>}
+    {current.relationship==="none"&&<button data-bb-control="button" type="button" disabled={busy} onClick={()=>void run("request-friend")}>Add friend</button>}
+    {current.relationship==="incoming"&&<><button data-bb-control="button" type="button" disabled={busy} onClick={()=>void run("accept-friend")}>Accept friend request</button><button data-bb-control="button" type="button" disabled={busy} onClick={()=>void run("decline-friend")}>Decline friend request</button></>}
+    {current.relationship==="outgoing"&&<button data-bb-control="button" type="button" disabled={busy} onClick={()=>void run("cancel-friend")}>Cancel friend request</button>}
+    {current.relationship==="friend"&&<button data-bb-control="button" type="button" disabled={busy} onClick={()=>void run("remove-friend")}>Remove friend</button>}
+    <button data-bb-control="button" type="button" disabled={busy||(!snapshot.activeLobby&&!pendingInvite)} title={pendingInvite?"Cancel pending invitation":snapshot.activeLobby?"Invite to your lobby":"Host a lobby with an open slot first."} onClick={()=>void (pendingInvite?cancelInvitation():run("invite"))}>{pendingInvite?"Cancel invitation":"Invite to lobby"}</button>
+    <button data-bb-control="button" type="button" disabled={busy} onClick={()=>void run(blocked?"unblock":"block")}>{blocked?"Unblock messages":"Block messages"}</button>
+    <button data-bb-control="button" type="button" disabled={busy} onClick={()=>setReport(true)}>Report Brawler</button>
    </>}
    {error&&<p role="alert" className={styles.error}>{error}</p>}
   </div>}

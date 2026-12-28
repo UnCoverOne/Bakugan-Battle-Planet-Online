@@ -101,28 +101,28 @@ export function AdminFeedbackManagement() {
 
     <Surface className={styles.filters}>
       <label>Submission type
-        <select value={type} onChange={(e) => {setType(e.target.value as SubmissionKind | "all");setPage(1);setMobileDetail(false)}}>
+        <select data-bb-control="field" value={type} onChange={(e) => {setType(e.target.value as SubmissionKind | "all");setPage(1);setMobileDetail(false)}}>
           <option value="all">All types</option>
           {SUBMISSION_KINDS.map((kind) => <option key={kind} value={kind}>{SUBMISSION_KIND_LABELS[kind]}</option>)}
         </select>
       </label>
       <label>Status
-        <select value={statusFilter} onChange={(e) => {setStatusFilter(e.target.value as SubmissionStatus | "all");setPage(1);setMobileDetail(false)}}>
+        <select data-bb-control="field" value={statusFilter} onChange={(e) => {setStatusFilter(e.target.value as SubmissionStatus | "all");setPage(1);setMobileDetail(false)}}>
           <option value="all">All statuses</option>
           {SUBMISSION_STATUSES.map((status) => <option key={status} value={status}>{SUBMISSION_STATUS_LABELS[status]}</option>)}
         </select>
       </label>
       <label>Search submissions
-        <input type="search" value={search} onChange={(e) => {setSearch(e.target.value);setPage(1);setMobileDetail(false)}} placeholder="Message, Brawler or card ID…" />
+        <input data-bb-control="field" type="search" value={search} onChange={(e) => {setSearch(e.target.value);setPage(1);setMobileDetail(false)}} placeholder="Message, Brawler or card ID…" />
       </label>
-      <label>Sort<select value={sort} onChange={e=>{setSort(e.target.value);setPage(1);setMobileDetail(false)}}><option>Newest</option><option>Oldest</option></select></label>
+      <label>Sort<select data-bb-control="field" value={sort} onChange={e=>{setSort(e.target.value);setPage(1);setMobileDetail(false)}}><option>Newest</option><option>Oldest</option></select></label>
       <label>From date
-        <input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => {setFromDate(e.target.value);setPage(1);setMobileDetail(false)}} />
+        <input data-bb-control="field" type="date" value={fromDate} max={toDate || undefined} onChange={(e) => {setFromDate(e.target.value);setPage(1);setMobileDetail(false)}} />
       </label>
       <label>To date
-        <input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => {setToDate(e.target.value);setPage(1);setMobileDetail(false)}} />
+        <input data-bb-control="field" type="date" value={toDate} min={fromDate || undefined} onChange={(e) => {setToDate(e.target.value);setPage(1);setMobileDetail(false)}} />
       </label>
-      <button type="button" className={styles.clear} onClick={() => {
+      <button data-bb-control="button" type="button" className={styles.clear} onClick={() => {
         setPage(1);setMobileDetail(false);setType("all"); setStatusFilter("all"); setSearch(""); setFromDate(""); setToDate("");
       }}>Clear filters</button>
     </Surface>
@@ -134,7 +134,7 @@ export function AdminFeedbackManagement() {
         <div className={styles.entries} aria-label="Submissions list">
           {filtered.map((entry) => {
             const key = `${entry.kind}:${entry.id}`;
-            return <button key={key} type="button" aria-pressed={selectedId === key}
+            return <button data-bb-control="button" key={key} type="button" aria-pressed={selectedId === key}
               className={styles.entry} disabled={saving||loading} onClick={() => { setSelectedKey(key); setMobileDetail(true); setSaveError(""); setSaveMessage(""); }}>
               <span className={styles.entryTop}><strong>{SUBMISSION_KIND_LABELS[entry.kind]}</strong><small>{dateLabel(entry.submitted_at)}</small></span>
               <span className={styles.entryBody}>{entry.message}</span>
@@ -145,7 +145,7 @@ export function AdminFeedbackManagement() {
         </div>
       </Surface>
       <Surface className={styles.detail}>
-        <button type="button" className={styles.mobileBack} onClick={()=>setMobileDetail(false)}>Back to submissions</button>
+        <button data-bb-control="button" type="button" className={styles.mobileBack} onClick={()=>setMobileDetail(false)}>Back to submissions</button>
         {selected ? <>
           <div className={styles.detailHeading}>
             <div><span className={styles.typeLabel}>{SUBMISSION_KIND_LABELS[selected.kind]}</span>
@@ -163,7 +163,7 @@ export function AdminFeedbackManagement() {
           <h4>Player message</h4>
           <p className={styles.message}>{selected.message}</p>
           <label className={styles.editorField}>Review status
-            <select value={selected.status}
+            <select data-bb-control="field" value={selected.status}
               disabled={saving||loading} onChange={(e) => void save(e.target.value as SubmissionStatus)}>
               {SUBMISSION_STATUSES.map((status) => <option key={status} value={status}>{SUBMISSION_STATUS_LABELS[status]}</option>)}
             </select>

@@ -53,7 +53,7 @@ export function LobbyModal({children,className,onCancel,labelledBy}:React.PropsW
       if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true});
     };
   },[]);
-  return <dialog ref={ref} className={className} aria-labelledby={labelledBy}
+  return <dialog data-bb-control="dialog" ref={ref} className={className} aria-labelledby={labelledBy}
     onCancel={event=>{event.preventDefault();cancelRef.current();}}
     onClick={event=>{if(event.target===event.currentTarget)cancelRef.current();}}>
     {children}
@@ -100,20 +100,20 @@ export function LobbyDeckPicker({decks,catalogueRevision,committed,configuration
     <div className={styles.modalContent}>
       <header className={styles.modalHeader}>
         <div><h2 id="lobby-picker-title">{limit===1?"SELECT DECK":"SELECT DECKS"}</h2><p>{draft.length}/{limit} selected{replacement&&limit>1?" · Choose a replacement":""}</p></div>
-        <button type="button" className={styles.iconButton} aria-label="Close deck selection" disabled={busy} onClick={onCancel}><LucideIcon name="x"/></button>
+        <button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Close deck selection" disabled={busy} onClick={onCancel}><LucideIcon name="x"/></button>
       </header>
       <div className={styles.pickerTools}>
-        <label className={styles.search}><LucideIcon name="search" size={18}/><input autoFocus aria-label="Search decks" placeholder="Search decks…" value={query} onChange={event=>setQuery(event.target.value)}/></label>
-        <select aria-label="Filter by faction" value={faction} onChange={event=>setFaction(event.target.value)}><option value="all">All factions</option>{FACTIONS.map(value=><option key={value} value={value}>{value}</option>)}</select>
-        <select aria-label="Sort decks" value={sort} onChange={event=>setSort(event.target.value)}><option value="updated">Recently updated</option><option value="name">Name</option><option value="set">Latest set</option></select>
+        <label className={styles.search}><LucideIcon name="search" size={18}/><input data-bb-control="field" autoFocus aria-label="Search decks" placeholder="Search decks…" value={query} onChange={event=>setQuery(event.target.value)}/></label>
+        <select data-bb-control="field" aria-label="Filter by faction" value={faction} onChange={event=>setFaction(event.target.value)}><option value="all">All factions</option>{FACTIONS.map(value=><option key={value} value={value}>{value}</option>)}</select>
+        <select data-bb-control="field" aria-label="Sort decks" value={sort} onChange={event=>setSort(event.target.value)}><option value="updated">Recently updated</option><option value="name">Name</option><option value="set">Latest set</option></select>
         <div className={styles.filters}>
-          <label><input type="checkbox" checked={favourites} onChange={event=>setFavourites(event.target.checked)}/>Favourites</label>
-          <label><input type="checkbox" checked={showIncompatible} onChange={event=>setShowIncompatible(event.target.checked)}/>Show incompatible</label>
+          <label><input data-bb-control="choice" type="checkbox" checked={favourites} onChange={event=>setFavourites(event.target.checked)}/>Favourites</label>
+          <label><input data-bb-control="choice" type="checkbox" checked={showIncompatible} onChange={event=>setShowIncompatible(event.target.checked)}/>Show incompatible</label>
         </div>
       </div>
       <div className={styles.galleryScroll}>
         {visible.length?<OrderedList className={styles.gallery}>
-          {visible.map(choice=><button type="button" key={choice.deck.id} className={styles.choice} aria-pressed={choice.selected}
+          {visible.map(choice=><button data-bb-control="button" type="button" key={choice.deck.id} className={styles.choice} aria-pressed={choice.selected}
             disabled={busy||stale||(!choice.selected&&Boolean(choice.problem||choice.full))}
             onClick={()=>choose(choice)} aria-label={`${choice.deck.name}${choice.problem?`, ${choice.problem}`:""}`}>
             <LobbyDeckArtwork deck={choice.deck}/><LobbyDeckDetails deck={choice.deck} problem={choice.problem}/>
@@ -126,8 +126,8 @@ export function LobbyDeckPicker({decks,catalogueRevision,committed,configuration
       </div>
       <footer className={styles.modalFooter}>
         <div className={styles.pickerStatus} role="status">{stale?"Your selection changed elsewhere. Reopen the picker.":error||problem|| (limit>1&&draft.length<limit?"Choose three decks before readying.":"")}</div>
-        <div className={styles.footerButtons}><button type="button" className={styles.secondary} disabled={busy} onClick={onCancel}>Cancel</button>
-          <button type="button" className={styles.confirm} disabled={busy||stale||!changed||Boolean(problem)} onClick={()=>void onConfirm(draft)}>{busy?"Saving…":"Confirm"}</button></div>
+        <div className={styles.footerButtons}><button data-bb-control="button" type="button" className={styles.secondary} disabled={busy} onClick={onCancel}>Cancel</button>
+          <button data-bb-control="button" type="button" className={styles.confirm} disabled={busy||stale||!changed||Boolean(problem)} onClick={()=>void onConfirm(draft)}>{busy?"Saving…":"Confirm"}</button></div>
       </footer>
     </div>
   </LobbyModal>;

@@ -38,7 +38,7 @@ export function RecoveryCodeDialog({code,onAcknowledge}:{code:string;onAcknowled
     heading.current?.focus();
     return()=>{if(dialog.open)dialog.close();document.body.style.overflow=previous;};
   },[]);
-  return <dialog ref={ref} className={styles.dialog} data-account-recovery aria-labelledby={titleId} onCancel={event=>event.preventDefault()}>
+  return <dialog data-bb-control="dialog" ref={ref} className={styles.dialog} data-account-recovery aria-labelledby={titleId} onCancel={event=>event.preventDefault()}>
     <header className={styles.header}><h2 id={titleId} ref={heading} tabIndex={-1}>Save Recovery Code</h2></header>
     <div className={styles.content}><RecoveryCodeContent code={code} onAcknowledge={onAcknowledge}/></div>
   </dialog>;

@@ -56,11 +56,11 @@ export function DeckToolbar({
   const activeFilters = Number(faction !== "All") + Number(legality !== "All") +
     Number(formatFilter !== "all") + Number(Boolean(favoritesOnly))+Number(availability!=="All");
   return <div className={library.toolbar} role="search" aria-label="Search and filter decks">
-    <label className={library.search}>
+    <label data-bb-control="search" className={library.search}>
       <span className={library.srOnly}>Search decks</span>
       <LucideIcon name="search"/>
-      <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search decks…" />
-      {query && <button type="button" className={library.clearSearch} aria-label="Clear deck search" onClick={() => setQuery("")}><LucideIcon name="x" size={16}/></button>}
+      <input data-bb-control="field" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search decks…" />
+      {query && <button data-bb-control="button" type="button" className={library.clearSearch} aria-label="Clear deck search" onClick={() => setQuery("")}><LucideIcon name="x" size={16}/></button>}
     </label>
     <details className={library.filterWrap}>
       <summary className={library.filterButton}>
@@ -71,33 +71,33 @@ export function DeckToolbar({
       <div className={library.filterPanel}>
         <h3>Filter decks</h3>
         <div className={library.filterGrid}>
-          <label className={library.filterField}>Faction<select value={faction} onChange={(event) => setFaction(event.target.value)}>
+          <label className={library.filterField}>Faction<select data-bb-control="field" value={faction} onChange={(event) => setFaction(event.target.value)}>
             <option value="All">All factions</option>{FACTIONS.map((value) => <option key={value} value={value}>{value}</option>)}
           </select></label>
-          <label className={library.filterField}>Legality<select value={legality} onChange={(event) => setLegality(event.target.value)}>
+          <label className={library.filterField}>Legality<select data-bb-control="field" value={legality} onChange={(event) => setLegality(event.target.value)}>
             <option value="All">All decks</option><option value="Legal">Legal</option><option value="Issues">Needs attention</option>
           </select></label>
-          <label className={library.filterField}>Format<select value={formatFilter} onChange={(event) => setFormatFilter(event.target.value as DeckFormatFilter)}>
+          <label className={library.filterField}>Format<select data-bb-control="field" value={formatFilter} onChange={(event) => setFormatFilter(event.target.value as DeckFormatFilter)}>
             <option value="all">All formats</option><option value="standard">Standard</option><option value="singleton">Singleton</option><option value="competitive">Competitive</option>
           </select></label>
-          {setAvailability&&<label className={library.filterField}>Availability<select value={availability} onChange={event=>setAvailability(event.target.value)}><option>All</option><option>Enabled</option><option>Disabled</option></select></label>}
+          {setAvailability&&<label className={library.filterField}>Availability<select data-bb-control="field" value={availability} onChange={event=>setAvailability(event.target.value)}><option>All</option><option>Enabled</option><option>Disabled</option></select></label>}
           {setFavoritesOnly && <label className={library.favoriteCheck}>
-            <input type="checkbox" checked={Boolean(favoritesOnly)} disabled={!favoritesEnabled} onChange={(event) => setFavoritesOnly(event.target.checked)} />My Favorites
+            <input data-bb-control="choice" type="checkbox" checked={Boolean(favoritesOnly)} disabled={!favoritesEnabled} onChange={(event) => setFavoritesOnly(event.target.checked)} />My Favorites
           </label>}
         </div>
-        {activeFilters > 0 && <button type="button" className={library.filterReset} onClick={() => {
+        {activeFilters > 0 && <button data-bb-control="button" type="button" className={library.filterReset} onClick={() => {
           setFaction("All");setLegality("All");setFormatFilter("all");setFavoritesOnly?.(false);setAvailability?.("All");
         }}>Clear filters</button>}
       </div>
     </details>
     <label className={library.sortLabel}><span>Sort decks</span>
-      <select className={library.sortSelect} value={sort} onChange={(event) => setSort(event.target.value)}>
+      <select data-bb-control="field" className={library.sortSelect} value={sort} onChange={(event) => setSort(event.target.value)}>
         {sortOptions.map((option) => <option key={option} value={option}>{option === "Updated" ? "Recently updated" : option}</option>)}
       </select>
     </label>
     <div className={library.viewToggle} role="group" aria-label="Deck layout">
-      <button type="button" className={library.viewButton} title="Grid view" aria-label="Grid view" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LucideIcon name="layout-grid"/></button>
-      <button type="button" className={library.viewButton} title="List view" aria-label="List view" aria-pressed={view === "list"} onClick={() => setView("list")}><LucideIcon name="list"/></button>
+      <button data-bb-control="button" type="button" className={library.viewButton} title="Grid view" aria-label="Grid view" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LucideIcon name="layout-grid"/></button>
+      <button data-bb-control="button" type="button" className={library.viewButton} title="List view" aria-label="List view" aria-pressed={view === "list"} onClick={() => setView("list")}><LucideIcon name="list"/></button>
     </div>
   </div>;
 }

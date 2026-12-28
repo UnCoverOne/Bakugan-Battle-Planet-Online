@@ -27,7 +27,7 @@ function MenuLink({href,label,icon,onClose}:{href:string;label:string;icon:Lucid
   </Link>;
 }
 function MenuAction({label,icon,onClick,danger=false,disabled=false}:{label:string;icon:LucideIconName;onClick:()=>void;danger?:boolean;disabled?:boolean}){
-  return <button type="button" className={styles.row} data-danger={danger||undefined} disabled={disabled} onClick={onClick}>
+  return <button data-bb-control="button" type="button" className={styles.row} data-danger={danger||undefined} disabled={disabled} onClick={onClick}>
     <LucideIcon name={icon}/><span>{label}</span>
   </button>;
 }
@@ -129,7 +129,7 @@ export function ProfileMenu({open,onClose,triggerRef,onLogout}:{
     }
   };
   return <>
-    {open&&<dialog id="site-profile-menu" ref={dialogRef} aria-label="Profile menu" className={styles.menu}
+    {open&&<dialog data-bb-control="dialog" id="site-profile-menu" ref={dialogRef} aria-label="Profile menu" className={styles.menu}
       onCancel={event=>{event.preventDefault();onClose();}}>
       <div className={styles.heading}>
         {authUser?<Link href="/profile" onClick={onClose} className={styles.identity} aria-label="Open your profile">
@@ -144,7 +144,7 @@ export function ProfileMenu({open,onClose,triggerRef,onLogout}:{
           <span className={styles.avatarFrame} data-faction="Guest"><LucideIcon name="user-round" size={30}/></span>
           <span className={styles.identityText}><strong>Guest</strong><span className={styles.title}>Not signed in</span></span>
         </div>}
-        <button type="button" ref={closeRef} className={styles.close} aria-label="Close profile menu" onClick={onClose}><LucideIcon name="x" size={24}/></button>
+        <button data-bb-control="button" type="button" ref={closeRef} className={styles.close} aria-label="Close profile menu" onClick={onClose}><LucideIcon name="x" size={24}/></button>
       </div>
       {authUser?<nav aria-label="Personal features" className={styles.group} data-section="personal">
         {personalDestinations.map(item=><MenuLink key={item.href} {...item} onClose={onClose}/>)}

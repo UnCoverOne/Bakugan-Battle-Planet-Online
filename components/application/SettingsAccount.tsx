@@ -17,7 +17,7 @@ export const ACCOUNT_VIEW_TITLES={
 } as const;
 export type AccountView=keyof typeof ACCOUNT_VIEW_TITLES;
 function AccountRow({label,icon,onClick,danger=false,disabled=false,description}:{label:string;icon:LucideIconName;onClick:()=>void;danger?:boolean;disabled?:boolean;description?:string}){
-  return <button type="button" className={styles.accountRow} data-danger={danger||undefined} disabled={disabled} onClick={onClick}>
+  return <button data-bb-control="button" type="button" className={styles.accountRow} data-danger={danger||undefined} disabled={disabled} onClick={onClick}>
     <LucideIcon name={icon}/><span className={styles.description}><strong>{label}</strong>{description&&<small>{description}</small>}</span><LucideIcon name="chevron-right" size={17}/>
   </button>;
 }

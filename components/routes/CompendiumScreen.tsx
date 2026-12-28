@@ -330,8 +330,8 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
       {section === "cards" && (
         <>
           <div className={`${styles.workspace} ${desktopSidebarVisible ? "" : styles.withoutSidebar}`}>
-            <CompendiumSidebar label="Filters & Sort" open={sidebarOpen} desktopVisible={desktopSidebarVisible} onClose={closeSidebar} onClear={clearFilters} activeCount={activeFilterCount} footer={<button type="button" onClick={closeSidebar}>Show {cards.length.toLocaleString()} cards</button>}>
-              {administrator&&<div className={styles.adminPublication}><label>Publication status<select value={publicationFilter} onChange={event=>{setPublicationFilter(event.target.value as CardPublicationStatus|"all");navigate({card:"",printing:""},{resetPage:true});}}><option value="live">Live</option><option value="pending-review">Pending Review</option><option value="incomplete">Incomplete</option><option value="all">All cards</option></select></label><button className="bb-button" type="button" disabled={importing} onClick={()=>importFile.current?.click()}>{importing?"Importing…":"Import cards"}</button><input ref={importFile} type="file" accept=".json,application/json" hidden onChange={event=>{const file=event.target.files?.[0];if(file)void importCards(file);}}/>{importMessage&&<p role="status">{importMessage}</p>}</div>}
+            <CompendiumSidebar label="Filters & Sort" open={sidebarOpen} desktopVisible={desktopSidebarVisible} onClose={closeSidebar} onClear={clearFilters} activeCount={activeFilterCount} footer={<button data-bb-control="button" type="button" onClick={closeSidebar}>Show {cards.length.toLocaleString()} cards</button>}>
+              {administrator&&<div className={styles.adminPublication}><label>Publication status<select data-bb-control="field" value={publicationFilter} onChange={event=>{setPublicationFilter(event.target.value as CardPublicationStatus|"all");navigate({card:"",printing:""},{resetPage:true});}}><option value="live">Live</option><option value="pending-review">Pending Review</option><option value="incomplete">Incomplete</option><option value="all">All cards</option></select></label><button className="bb-button" type="button" disabled={importing} onClick={()=>importFile.current?.click()}>{importing?"Importing…":"Import cards"}</button><input ref={importFile} type="file" accept=".json,application/json" hidden onChange={event=>{const file=event.target.files?.[0];if(file)void importCards(file);}}/>{importMessage&&<p role="status">{importMessage}</p>}</div>}
               <FilterControls
                 state={state}
                 filterOptions={filterOptions}
@@ -386,7 +386,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
       {section === "cores" && (
         <>
           <div className={`${styles.coreWorkspace} ${desktopSidebarVisible ? "" : styles.withoutSidebar}`}>
-            <CompendiumSidebar label="Filters & Sort" open={sidebarOpen} desktopVisible={desktopSidebarVisible} onClose={closeSidebar} onClear={clearCoreFilters} activeCount={activeCoreFilterCount} footer={<button type="button" onClick={closeSidebar}>Show {cores.length.toLocaleString()} BakuCores</button>}>
+            <CompendiumSidebar label="Filters & Sort" open={sidebarOpen} desktopVisible={desktopSidebarVisible} onClose={closeSidebar} onClear={clearCoreFilters} activeCount={activeCoreFilterCount} footer={<button data-bb-control="button" type="button" onClick={closeSidebar}>Show {cores.length.toLocaleString()} BakuCores</button>}>
               <CoreFilterControls
                 state={coreState}
                 onChange={(patch) => navigateCore(patch, { resetPage: true })}

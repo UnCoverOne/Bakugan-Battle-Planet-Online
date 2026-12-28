@@ -60,7 +60,7 @@ export function DraftPresetPanel({ value, busy, error, onApply, onClose }: {
   return <TestingWindow label="Draft presets" onClose={onClose} className={styles.panel}>
     <header>
       <h2>Draft presets</h2>
-      <button ref={close} type="button" className={styles.icon} aria-label="Close setup" onClick={onClose}><LucideIcon name="x" /></button>
+      <button data-bb-control="button" ref={close} type="button" className={styles.icon} aria-label="Close setup" onClick={onClose}><LucideIcon name="x" /></button>
     </header>
     <fieldset className={styles.body} disabled={busy || reading}>
       <input ref={input} hidden type="file" accept=".json,application/json" multiple onChange={event => {
@@ -73,12 +73,12 @@ export function DraftPresetPanel({ value, busy, error, onApply, onClose }: {
         <button type="button" className={`bb-button bb-button--quiet ${styles.draftCard}`} aria-pressed={draft.card.id === focus} onClick={() => {setFocus(draft.card.id);setActiveHero(false);}}>
           {draft.card.displayName}
         </button>
-        <button type="button" className={styles.icon} aria-label={"Remove " + draft.card.displayName} disabled={cards.length === 1} onClick={() => remove(draft)}>
+        <button data-bb-control="button" type="button" className={styles.icon} aria-label={"Remove " + draft.card.displayName} disabled={cards.length === 1} onClick={() => remove(draft)}>
           <LucideIcon name="x" size={16} />
         </button>
       </div>)}
       {hero && <label>Hero starting position
-        <select value={activeHero?"active":"play"} onChange={event=>setActiveHero(event.target.value==="active")}>
+        <select data-bb-control="field" value={activeHero?"active":"play"} onChange={event=>setActiveHero(event.target.value==="active")}>
           <option value="play">{selected?.card.type==="Flip Hero"?"On top of deck":"In hand"}</option>
           <option value="active">In play</option>
         </select>

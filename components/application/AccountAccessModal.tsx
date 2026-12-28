@@ -22,7 +22,7 @@ function PasswordField({label,value,onChange,creating=false,help,invalid=false,d
       <input id={id} className="bb-field" type={visible?"text":"password"} autoComplete={creating?"new-password":"current-password"}
         minLength={creating?10:undefined} maxLength={128} required disabled={disabled}
         aria-describedby={help?helpId:undefined} aria-invalid={invalid} value={value} onChange={event=>onChange(event.target.value)} />
-      <button className={styles.reveal} type="button" aria-label={(visible?"Hide ":"Show ")+label.toLowerCase()} aria-pressed={visible}
+      <button data-bb-control="button" className={styles.reveal} type="button" aria-label={(visible?"Hide ":"Show ")+label.toLowerCase()} aria-pressed={visible}
         disabled={disabled} onClick={()=>setVisible(old=>!old)}><LucideIcon name={visible?"eye-off":"eye"} size={20}/></button>
     </div>
     {help&&<small id={helpId} className={invalid?styles.fieldError:undefined}>{help}</small>}
@@ -119,7 +119,7 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
   const context=intent&&intent.reason!=="generic"&&!isAccountFeature(intent.reason)&&view!=="recovery"?
     (view==="signup"?accountIntentCopy(intent.reason).copy:"Log in to continue to your requested account feature."):null;
 
-  return <dialog ref={dialogRef} className={styles.dialog} data-account-access aria-labelledby={titleId}
+  return <dialog data-bb-control="dialog" ref={dialogRef} className={styles.dialog} data-account-access aria-labelledby={titleId}
     onCancel={event=>{event.preventDefault();requestClose();}}
     onClick={event=>{
       if(event.target!==event.currentTarget||window.matchMedia("(max-width: 850px)").matches)return;
@@ -127,9 +127,9 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
       if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)requestClose();
     }}>
     <header className={styles.header}>
-      {view==="recovery"&&<button type="button" className={styles.iconButton} aria-label="Back to Log In" disabled={busy||authBusy} onClick={()=>switchView("login")}><LucideIcon name="arrow-left" size={24}/></button>}
+      {view==="recovery"&&<button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Back to Log In" disabled={busy||authBusy} onClick={()=>switchView("login")}><LucideIcon name="arrow-left" size={24}/></button>}
       <h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>
-      {<button type="button" className={styles.iconButton} aria-label="Close account window" disabled={busy||authBusy} onClick={requestClose}><LucideIcon name="x" size={24}/></button>}
+      {<button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Close account window" disabled={busy||authBusy} onClick={requestClose}><LucideIcon name="x" size={24}/></button>}
     </header>
     <div ref={content} className={styles.content}>
       {view==="recovery"?<EmailRecoveryPanel email={email} onEmailChange={setEmail} onBusyChange={setBusy} onSuccess={()=>switchView("login")}/>:<form className={styles.form} onSubmit={event=>void submit(event)} aria-busy={busy||authBusy}>
@@ -147,9 +147,9 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
           </div>
           <PasswordField key={view+":password"} label={"Password"} value={password} onChange={setPassword} creating={view!=="login"} disabled={disabled} help={view==="login"?undefined:"10–128 characters."}/>
           {view!=="login"&&<PasswordField key={view+":confirmation"} label={"Confirm password"} value={confirmation} onChange={setConfirmation} creating disabled={disabled} invalid={Boolean(mismatch)} help={mismatch?"Passwords do not match.":undefined}/>}
-          {view==="login"&&<button type="button" className={styles.textButton+" "+styles.forgot} onClick={()=>switchView("recovery")}>Forgot password?</button>}
+          {view==="login"&&<button data-bb-control="button" type="button" className={styles.textButton+" "+styles.forgot} onClick={()=>switchView("recovery")}>Forgot password?</button>}
           {view==="signup"&&labels.length>0&&<label className={styles.importChoice}>
-            <input type="checkbox" checked={bringLocalData} onChange={event=>setBringLocalData(event.target.checked)}/>
+            <input data-bb-control="choice" type="checkbox" checked={bringLocalData} onChange={event=>setBringLocalData(event.target.checked)}/>
             <span><strong>Bring my local progress</strong><small>{labels.join(" · ")}</small><small>Your guest copy remains unchanged on this device.</small></span>
           </label>}
         </fieldset>
@@ -157,7 +157,7 @@ export function AccountAccessModal({mode,onClose}:{mode:AccountAccessMode;onClos
         {error&&<p className={styles.error} role="alert">{error}</p>}
         {waiting>0&&<p className={styles.help}>Try again in {waiting} seconds.</p>}
         <button type="submit" className="bb-button bb-button--primary" disabled={disabled||!valid||waiting>0}>{(busy||authBusy)&&<LoadingIndicator size="sm" tone="inherit"/>}{busy||authBusy?"Connecting…":title}</button>
-        {<p className={styles.switchMode}>{view==="login"?"Don't have an account?":"Already have an account?"} <button type="button" className={styles.textButton} disabled={busy||authBusy} onClick={()=>switchView(view==="login"?"signup":"login")}>{view==="login"?"Create Account":"Log In"}</button></p>}
+        {<p className={styles.switchMode}>{view==="login"?"Don't have an account?":"Already have an account?"} <button data-bb-control="button" type="button" className={styles.textButton} disabled={busy||authBusy} onClick={()=>switchView(view==="login"?"signup":"login")}>{view==="login"?"Create Account":"Log In"}</button></p>}
       </form>}
     </div>
   </dialog>;
@@ -177,7 +177,7 @@ export function GuestAccountPrompt({reason,onLogin,onRegister,onDismiss}:{reason
     if(mode==="signup")onRegister();else onLogin();
   };
   return <aside className={styles.prompt} data-ui="guest-account-prompt" aria-label={prompt.title}>
-    <div className={styles.promptHeader}><strong>{prompt.title}</strong><button type="button" className={styles.iconButton} aria-label="Dismiss account prompt" onClick={onDismiss}><LucideIcon name="x" size={20}/></button></div>
+    <div className={styles.promptHeader}><strong>{prompt.title}</strong><button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Dismiss account prompt" onClick={onDismiss}><LucideIcon name="x" size={20}/></button></div>
     <p role="status">{prompt.copy}</p>
     <div className={styles.promptActions}><button type="button" className="bb-button bb-button--primary" onClick={()=>select("signup")}>Create Account</button><button type="button" className="bb-button" onClick={()=>select("login")}>Log In</button></div>
   </aside>;

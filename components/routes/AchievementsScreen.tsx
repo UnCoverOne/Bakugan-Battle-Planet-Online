@@ -57,7 +57,7 @@ export function AchievementCatalogue({achievements,definitions,assignments,confi
     <header className={styles.header}>
       <div className={styles.heading}>
         {embedded?<span>{showcaseIds.length} / {PROFILE_SHOWCASE_LIMIT} showcased</span>:<h1>Achievements</h1>}
-        {!embedded&&authUser?.roles?.includes("administrator")&&<button className={styles.manageButton} type="button" aria-label="Manage Achievements" title="Manage Achievements" onClick={()=>router.push(achievementCatalogueHref(state).replace("/profile/achievements","/profile/achievements/manage"))}>
+        {!embedded&&authUser?.roles?.includes("administrator")&&<button data-bb-control="button" className={styles.manageButton} type="button" aria-label="Manage Achievements" title="Manage Achievements" onClick={()=>router.push(achievementCatalogueHref(state).replace("/profile/achievements","/profile/achievements/manage"))}>
           <LucideIcon name="settings" size={20}/><span>Manage Achievements</span>
         </button>}
       </div>
@@ -67,13 +67,13 @@ export function AchievementCatalogue({achievements,definitions,assignments,confi
       </div>
     </header>
     <nav className={styles.categories} aria-label="Achievement categories">
-      {CATALOGUE_CATEGORIES.map(category=><button type="button" key={category} aria-current={state.category===category?"page":undefined} onClick={()=>update({category})}>{category}</button>)}
+      {CATALOGUE_CATEGORIES.map(category=><button data-bb-control="button" type="button" key={category} aria-current={state.category===category?"page":undefined} onClick={()=>update({category})}>{category}</button>)}
     </nav>
     <AchievementToolbar state={state} onChange={update}/>
     {configuration!=="ready"&&<p className={styles.configurationNotice} role="status">{configuration==="loading"?"Loading configured achievements…":"Achievement configuration is unavailable. Showing bundled progress; rewards and showcase editing are unavailable until configuration loads."}</p>}
     {configuration==="loading"?<SkeletonRows height={84}/>:visible.length?<OrderedList as="ul" className={styles.list} aria-label="Achievements">
       {visible.map(({achievement:a,reward})=><li key={a.id}>
-        <button type="button" className={styles.entry} onClick={()=>setSelectedId(a.id)} aria-label={"View achievement: "+a.name}>
+        <button data-bb-control="button" type="button" className={styles.entry} onClick={()=>setSelectedId(a.id)} aria-label={"View achievement: "+a.name}>
           <span className={styles.glyph} style={{color:ACHIEVEMENT_CATEGORY_DETAILS[a.category].color}}><AchievementCategoryIcon category={a.category} width={36} height={36}/></span>
           <span className={styles.entryBody}>
             <span className={styles.entryHeading}><strong>{a.name}</strong>{a.unlocked&&<span className={styles.success} title="Completed"><LucideIcon name="check" size={18}/><span className={styles.srOnly}>Completed</span></span>}{showcaseIds.includes(a.id)&&<span className={styles.showcased} title="Showcased on Profile"><LucideIcon name="star" size={16} fill="currentColor"/><span className={styles.srOnly}>Showcased on Profile</span></span>}</span>

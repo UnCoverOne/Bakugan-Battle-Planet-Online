@@ -44,18 +44,18 @@ export function AdminAudit(){
   return <section className={styles.section}>
     <div className={styles.auditToolbar}>
       <Field label="Search administrative actions"><input className="bb-field" type="search" value={q} onChange={e=>change(setQ,e.target.value)}/></Field>
-      <details className={styles.auditFilters}><summary className="bb-button bb-button--secondary">Filters</summary><div>
-        <Field label="Category"><select value={category} onChange={e=>change(setCategory,e.target.value)}><option value="">All</option>{["Inbox","Decks","Ranked","Brawlers","Music","Compendium","Achievements","Patch Notes"].map(c=><option key={c}>{c}</option>)}</select></Field>
-        <Field label="Action"><input value={action} onChange={e=>change(setAction,e.target.value)} placeholder="Exact action name"/></Field>
-        <Field label="Administrator"><select value={actor} onChange={e=>change(setActor,e.target.value)}><option value="">All</option>{result?.actors.map(a=><option key={a.actor_id} value={a.actor_id}>{a.actor_name}</option>)}</select></Field>
-        <Field label="From (UTC)"><input type="date" value={from} onChange={e=>change(setFrom,e.target.value)}/></Field>
-        <Field label="To (UTC)"><input type="date" value={to} onChange={e=>change(setTo,e.target.value)}/></Field>
+      <details className={styles.auditFilters}><summary className="bb-button">Filters</summary><div>
+        <Field label="Category"><select data-bb-control="field" value={category} onChange={e=>change(setCategory,e.target.value)}><option value="">All</option>{["Inbox","Decks","Ranked","Brawlers","Music","Compendium","Achievements","Patch Notes"].map(c=><option key={c}>{c}</option>)}</select></Field>
+        <Field label="Action"><input data-bb-control="field" value={action} onChange={e=>change(setAction,e.target.value)} placeholder="Exact action name"/></Field>
+        <Field label="Administrator"><select data-bb-control="field" value={actor} onChange={e=>change(setActor,e.target.value)}><option value="">All</option>{result?.actors.map(a=><option key={a.actor_id} value={a.actor_id}>{a.actor_name}</option>)}</select></Field>
+        <Field label="From (UTC)"><input data-bb-control="field" type="date" value={from} onChange={e=>change(setFrom,e.target.value)}/></Field>
+        <Field label="To (UTC)"><input data-bb-control="field" type="date" value={to} onChange={e=>change(setTo,e.target.value)}/></Field>
       </div></details>
-      <Field label="Sort"><select value={sort} onChange={e=>change(setSort,e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></Field>
+      <Field label="Sort"><select data-bb-control="field" value={sort} onChange={e=>change(setSort,e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></Field>
     </div>
     <p role="status">{loading?"Loading actions…":error?error:`${result?.total??0} recorded actions`}</p>
     <div className={styles.directory}>
-      {!loading&&!error&&result?.events.map(event=><button type="button" className={styles.auditRow} key={event.id} onClick={()=>setSelected(event)}>
+      {!loading&&!error&&result?.events.map(event=><button data-bb-control="button" type="button" className={styles.auditRow} key={event.id} onClick={()=>setSelected(event)}>
         <time dateTime={new Date(event.createdAt).toISOString()}>{new Date(event.createdAt).toLocaleString()}</time><span>{event.actorName}</span><strong>{event.action}</strong><span>{event.resourceName}<small>{event.category}</small></span><span aria-hidden="true">›</span>
       </button>)}
       {!loading&&!error&&!result?.events.length&&<p>No recorded actions match these filters. Historical changes before audit recording began are not reconstructed.</p>}

@@ -68,11 +68,11 @@ function CollectionPanel({ id, collection, onChange }: {
     {(["standard", "foil", "wishlist"] as const).map(field =>
       <div className={styles.collectionRow} key={field}>
         <span>{field[0].toUpperCase() + field.slice(1)}</span>
-        <div className={styles.stepper}>
-          <button type="button" aria-label={"Decrease " + field + " copies"} disabled={!current[field]}
+        <div data-bb-control="stepper" className={styles.stepper}>
+          <button data-bb-control="button" type="button" aria-label={"Decrease " + field + " copies"} disabled={!current[field]}
             onClick={() => onChange?.(id, field, -1)}><LucideIcon name="minus" size={16}/></button>
           <output aria-label={field + " copies"}><MotionValue value={current[field]} /></output>
-          <button type="button" aria-label={"Increase " + field + " copies"}
+          <button data-bb-control="button" type="button" aria-label={"Increase " + field + " copies"}
             onClick={() => onChange?.(id, field, 1)}><LucideIcon name="plus" size={16}/></button>
         </div>
       </div>
@@ -368,14 +368,14 @@ export function CardInspector(props: InspectorProps) {
         <div className={styles.tags} aria-label="Card details">{identityTags}</div>
       </div>
       {hasAdminActions && <div className={`${styles.headerActions} ${styles.adminActions}`} role="group" aria-label="Administrator actions">
-        {onEdit && displayedCard && <button type="button" onClick={()=>onEdit(displayedCard)}>Edit Card</button>}
-        {canEditIllustration&&<button type="button" onClick={()=>setCropEditing(true)}><LucideIcon name="pencil" size={16}/> Edit illustration</button>}
-        {onManageRestriction && <button type="button" onClick={onManageRestriction}>Manage restriction</button>}
+        {onEdit && displayedCard && <button data-bb-control="button" type="button" onClick={()=>onEdit(displayedCard)}>Edit Card</button>}
+        {canEditIllustration&&<button data-bb-control="button" type="button" onClick={()=>setCropEditing(true)}><LucideIcon name="pencil" size={16}/> Edit illustration</button>}
+        {onManageRestriction && <button data-bb-control="button" type="button" onClick={onManageRestriction}>Manage restriction</button>}
       </div>}
       <div className={styles.headerActions}>
-        {onShare && <button type="button" onClick={onShare} aria-label={"Copy link to " + label}
+        {onShare && <button data-bb-control="button" type="button" onClick={onShare} aria-label={"Copy link to " + label}
           title="Copy link">Share</button>}
-        {onClose && <button type="button" data-inspector-close onClick={onClose}
+        {onClose && <button data-bb-control="button" type="button" data-inspector-close onClick={onClose}
           aria-label={"Close " + (core ? "BakuCore" : "card") + " inspector"}>Close</button>}
       </div>
     </header>
@@ -421,7 +421,7 @@ export function CardInspector(props: InspectorProps) {
       <div className={styles.infoColumn}>
         <div role="tablist" aria-label={label + " information"} className={styles.tabs}
           onKeyDown={onTabsKeyDown}>
-          {visibleTabs.map(candidate => <button type="button" role="tab"
+          {visibleTabs.map(candidate => <button data-bb-control="tab" type="button" role="tab"
             key={candidate} id={id + "-tab-" + candidate}
             tabIndex={candidate === activeTab ? 0 : -1}
             aria-controls={id + "-panel"}
@@ -460,7 +460,7 @@ export function CardInspector(props: InspectorProps) {
       returnFocusRef={zoomTrigger} className={styles.zoom}>
       <div className={styles.zoomHeader}>
         <h2 id={id + "-zoom-title"}>{label}</h2>
-        <button type="button" onClick={() => setZoom(false)} aria-label="Close enlarged artwork">Close</button>
+        <button data-bb-control="button" type="button" onClick={() => setZoom(false)} aria-label="Close enlarged artwork">Close</button>
       </div>
       <div className={styles.zoomImage}>
         {displayedCard && <CardArt src={cardArtSource(displayedCard, "full")} cardType={displayedCard.type} presentation="readable"

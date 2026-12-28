@@ -86,7 +86,7 @@ export function CollectionCounters({ label, totals, printings, collection, onCha
   }, [field, commitDraft, clearDraft]);
   const change = (delta: number) => { if (field && selected) { commitDraft(); onChange(selected.id, field, delta); } };
   return <div className={styles.row} data-collection-counters data-owned={totals.standard + totals.foil > 0} data-wishlisted={totals.wishlist > 0}>
-    {COLLECTION_FIELDS.map(kind => <button key={kind} type="button" className={styles.counter}
+    {COLLECTION_FIELDS.map(kind => <button data-bb-control="button" key={kind} type="button" className={styles.counter}
       data-zero={totals[kind] === 0} aria-label={label + ": " + totals[kind] + " " + kind + " copies. Edit quantity"}
       title={quantityLabel(kind) + ": " + totals[kind]} aria-haspopup="dialog" aria-expanded={field === kind} aria-controls={field === kind ? id : undefined}
       {...menu.bind(label+" · "+quantityLabel(kind),[...collectionQuantityActions(printings,collection,onChange,[kind]),{label:"Edit quantity / printing",run:()=>{const button=document.activeElement;if(button instanceof HTMLButtonElement)button.click();}}])}
@@ -102,19 +102,19 @@ export function CollectionCounters({ label, totals, printings, collection, onCha
         const next = event.relatedTarget as Node | null;
         if (next && !panel.current?.contains(next) && next !== trigger.current) close();
       }}>
-      <header className={styles.header}><strong>{quantityLabel(field)} copies</strong><button type="button" aria-label="Close quantity editor" onClick={() => close(true)}><LucideIcon name="x" size={16}/></button></header>
+      <header className={styles.header}><strong>{quantityLabel(field)} copies</strong><button data-bb-control="button" type="button" aria-label="Close quantity editor" onClick={() => close(true)}><LucideIcon name="x" size={16}/></button></header>
       {printings.length > 1 && <label className={styles.printing}>Printing
-        <select value={printing} onChange={event => { commitDraft(); setPrinting(event.target.value); }}>
+        <select data-bb-control="field" value={printing} onChange={event => { commitDraft(); setPrinting(event.target.value); }}>
           <option value="">Choose a printing</option>
           {printings.map(item => <option key={item.id} value={item.id}>{item.label} ({collectionEntry(collection, item.id)[field]})</option>)}
         </select>
       </label>}
-      <div className={styles.stepper}>
-        <button type="button" aria-label={"Decrease " + field + " copies"} disabled={!selected || count === 0} onClick={() => change(-1)}><LucideIcon name="minus"/></button>
-        <input aria-label={quantityLabel(field) + " quantity"} type="text" inputMode="numeric" pattern="[0-9]*" disabled={!selected}
+      <div data-bb-control="stepper" className={styles.stepper}>
+        <button data-bb-control="button" type="button" aria-label={"Decrease " + field + " copies"} disabled={!selected || count === 0} onClick={() => change(-1)}><LucideIcon name="minus"/></button>
+        <input data-bb-control="field" aria-label={quantityLabel(field) + " quantity"} type="text" inputMode="numeric" pattern="[0-9]*" disabled={!selected}
           value={selected ? draft ?? String(count) : ""} onChange={event => { if (/^\d{0,3}$/.test(event.target.value)) { draftRef.current = event.target.value; setDraft(event.target.value); } }}
           onBlur={commitDraft} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); commitDraft(); } }}/>
-        <button type="button" aria-label={"Increase " + field + " copies"} disabled={!selected || count === 999} onClick={() => change(1)}><LucideIcon name="plus"/></button>
+        <button data-bb-control="button" type="button" aria-label={"Increase " + field + " copies"} disabled={!selected || count === 999} onClick={() => change(1)}><LucideIcon name="plus"/></button>
       </div>
       {printings.length > 1 && <small>{totals[field]} across {printings.length} printings</small>}
     </div>, document.body)}

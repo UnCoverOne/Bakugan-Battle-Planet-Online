@@ -58,7 +58,7 @@ async function requestConfiguration(init?:RequestInit):Promise<Configuration>{
   return {achievements:body.achievements as AchievementDefinition[],assignments:a,revision:typeof body.revision==="string"?body.revision:undefined};
 }
 function IconButton({icon,label,onClick,disabled=false}:{icon:LucideIconName;label:string;onClick:()=>void;disabled?:boolean}){
-  return <button type="button" className={styles.iconButton} aria-label={label} title={label} onClick={onClick} disabled={disabled}><LucideIcon name={icon} size={20}/></button>;
+  return <button data-bb-control="button" type="button" className={styles.iconButton} aria-label={label} title={label} onClick={onClick} disabled={disabled}><LucideIcon name={icon} size={20}/></button>;
 }
 function IconMenu({icon,label,options,value,onChange}:{icon:LucideIconName;label:string;options:{value:string;label:string}[];value:string;onChange:(value:string)=>void}){
   const [open,setOpen]=useState(false);
@@ -73,7 +73,7 @@ function IconMenu({icon,label,options,value,onChange}:{icon:LucideIconName;label
   },[open]);
   const name=label+": "+(options.find(o=>o.value===value)?.label??value);
   return <div ref={scope} className={styles.menuScope} onBlur={e=>{if(e.relatedTarget instanceof Node&&!scope.current?.contains(e.relatedTarget))setOpen(false);}}>
-    <button ref={trigger} type="button" className={styles.iconButton} data-active={value!==options[0].value} aria-label={name} title={name} aria-haspopup="menu" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(!open)} onKeyDown={e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();setOpen(true);}}}><LucideIcon name={icon} size={20}/></button>
+    <button data-bb-control="button" ref={trigger} type="button" className={styles.iconButton} data-active={value!==options[0].value} aria-label={name} title={name} aria-haspopup="menu" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(!open)} onKeyDown={e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();setOpen(true);}}}><LucideIcon name={icon} size={20}/></button>
     {open&&<div id={id} ref={menu} className={styles.menu} role="menu" aria-label={label} onKeyDown={e=>{
       const items=Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button")??[]),i=items.indexOf(document.activeElement as HTMLButtonElement);
       if(e.key==="Escape"){e.preventDefault();e.stopPropagation();close();}
@@ -83,7 +83,7 @@ function IconMenu({icon,label,options,value,onChange}:{icon:LucideIconName;label
   </div>;
 }
 function Search({value,onChange,label}:{value:string;onChange:(s:string)=>void;label:string}){
-  return <div className={styles.search}><LucideIcon name="search" size={20}/><input type="search" aria-label={label} placeholder="Search…" value={value} maxLength={200} onChange={e=>onChange(e.target.value)}/>{value&&<IconButton icon="x" label="Clear search" onClick={()=>onChange("")}/>}</div>;
+  return <div className={styles.search}><LucideIcon name="search" size={20}/><input data-bb-control="field" type="search" aria-label={label} placeholder="Search…" value={value} maxLength={200} onChange={e=>onChange(e.target.value)}/>{value&&<IconButton icon="x" label="Clear search" onClick={()=>onChange("")}/>}</div>;
 }
 function Glyph({category,size=28}:{category:AchievementDefinition["category"];size?:number}){
   return <span className={styles.glyph} style={{color:ACHIEVEMENT_CATEGORY_DETAILS[category].color}} title={category}><AchievementCategoryIcon category={category} width={size} height={size}/></span>;
@@ -98,7 +98,7 @@ function RewardArt({reward}:{reward:Reward}){
   return reward.src?<OriginalImage className={styles.art} data-kind={reward.group} src={reward.src} alt="" width={reward.group==="covers"?1920:128} height={reward.group==="covers"?480:128} loading="lazy"/>:<LucideIcon name={groupIcon(reward.group)} size={20}/>;
 }
 function RewardTabs({group,onChange}:{group:Group;onChange:(g:Group)=>void}){
-  return <nav className={styles.tabs} aria-label="Reward types">{GROUPS.map(g=><button key={g.key} type="button" aria-label={g.label} title={g.label} aria-current={group===g.key?"page":undefined} onClick={()=>onChange(g.key)}><LucideIcon name={g.icon} size={24}/></button>)}</nav>;
+  return <nav className={styles.tabs} aria-label="Reward types">{GROUPS.map(g=><button data-bb-control="button" key={g.key} type="button" aria-label={g.label} title={g.label} aria-current={group===g.key?"page":undefined} onClick={()=>onChange(g.key)}><LucideIcon name={g.icon} size={24}/></button>)}</nav>;
 }
 function Empty({children}:{children:ReactNode}){return <div className={styles.empty}><LucideIcon name="search" size={28}/>{children}</div>;}
 
@@ -154,17 +154,17 @@ export function AchievementRewardManagement(){
     </header>
     {error&&!achievement&&<div className={styles.notice} role="alert"><LucideIcon name="circle-alert" size={20}/><span>{error}</span>{(!config||conflict)&&<button type="button" className="bb-button" onClick={()=>setAttempt(a=>a+1)} disabled={saving}><LucideIcon name="refresh-cw" size={18}/> Retry</button>}</div>}
     {loading?<SkeletonRows height={74}/>:config&&view==="achievements"?<>
-      <nav className={styles.tabs} aria-label="Achievement categories">{CATALOGUE_CATEGORIES.map(c=><button type="button" key={c} title={c} aria-label={c} aria-current={category===c?"page":undefined} onClick={()=>setCategory(c)}>{c==="All"?<LucideIcon name="layout-grid" size={24}/>:<Glyph category={c} size={24}/>}</button>)}</nav>
+      <nav className={styles.tabs} aria-label="Achievement categories">{CATALOGUE_CATEGORIES.map(c=><button data-bb-control="button" type="button" key={c} title={c} aria-label={c} aria-current={category===c?"page":undefined} onClick={()=>setCategory(c)}>{c==="All"?<LucideIcon name="layout-grid" size={24}/>:<Glyph category={c} size={24}/>}</button>)}</nav>
       <div className={styles.toolbar}><Search value={query} onChange={setQuery} label="Search achievements"/><IconMenu icon="list-filter" label="Reward filter" options={FILTERS} value={filter} onChange={setFilter}/><IconMenu icon={sort==="za"?"arrow-up-narrow-wide":"arrow-down-wide-narrow"} label="Sort achievements" options={SORTS} value={sort} onChange={setSort}/></div>
       <p className={styles.count} role="status">{visible.length} {visible.length===1?"achievement":"achievements"}</p>
-      {visible.length?<OrderedList as="ul" className={styles.list} aria-label="Manage achievements">{visible.map(a=>{const reward=rewardFor(config,a.id);return <li key={a.id}><button type="button" className={styles.row} aria-label={"Edit achievement: "+a.name} title={[a.category,a.description,trainingLabel(achievementTrainingRule(a)),reward?.label??"No reward"].filter(Boolean).join(". ")} disabled={saving||conflict} onClick={()=>{setError("");setSelected(a.id);}}>
+      {visible.length?<OrderedList as="ul" className={styles.list} aria-label="Manage achievements">{visible.map(a=>{const reward=rewardFor(config,a.id);return <li key={a.id}><button data-bb-control="button" type="button" className={styles.row} aria-label={"Edit achievement: "+a.name} title={[a.category,a.description,trainingLabel(achievementTrainingRule(a)),reward?.label??"No reward"].filter(Boolean).join(". ")} disabled={saving||conflict} onClick={()=>{setError("");setSelected(a.id);}}>
         <Glyph category={a.category}/><span className={styles.copy}><strong>{a.name}</strong><span>{a.description}</span></span><Eligibility achievement={a}/><span className={styles.rewardSummary} title={reward?.label??"No reward"}>{reward?<><RewardArt reward={reward}/><span>{reward.label}</span></>:<LucideIcon name="minus" size={16}/>}</span><LucideIcon className={styles.chevron} name="chevron-right" size={18}/>
       </button></li>;})}</OrderedList>:<Empty>No matching achievements <button type="button" className="bb-button" onClick={()=>{setQuery("");setFilter("all");setCategory("All");}}>Clear Filters</button></Empty>}
     </>:config&&view==="rewards"?<>
       <RewardTabs group={group} onChange={setGroup}/>
       <div className={styles.toolbar}><Search value={rewardQuery} onChange={setRewardQuery} label="Search rewards"/><IconMenu icon="list-filter" label="Availability filter" options={AVAILABILITY} value={availabilityFilter} onChange={setAvailabilityFilter}/><IconMenu icon={rewardSort==="za"?"arrow-up-narrow-wide":"arrow-down-wide-narrow"} label="Sort rewards" options={SORTS.filter(o=>o.value==="az"||o.value==="za")} value={rewardSort} onChange={setRewardSort}/></div>
       <p className={styles.count} role="status">{rewards.length} {rewards.length===1?"reward":"rewards"}</p>
-      {rewards.length?<OrderedList as="ul" className={group==="titles"?styles.list:styles.artGrid} aria-label="Profile rewards">{rewards.map(r=>{const state=availability(config,r),owner=assignmentFor(config,r),label=AVAILABILITY.find(o=>o.value===state)!.label;return <li key={rewardKey(r)}><button type="button" className={styles.rewardRow} title={label} aria-label={r.label+": "+label+(owner?" — "+owner.name:"")} disabled={saving||conflict||mandatory(r)} onClick={()=>{setError("");if(owner)setSelected(owner.id);else void changeAvailability(r);}}>
+      {rewards.length?<OrderedList as="ul" className={group==="titles"?styles.list:styles.artGrid} aria-label="Profile rewards">{rewards.map(r=>{const state=availability(config,r),owner=assignmentFor(config,r),label=AVAILABILITY.find(o=>o.value===state)!.label;return <li key={rewardKey(r)}><button data-bb-control="button" type="button" className={styles.rewardRow} title={label} aria-label={r.label+": "+label+(owner?" — "+owner.name:"")} disabled={saving||conflict||mandatory(r)} onClick={()=>{setError("");if(owner)setSelected(owner.id);else void changeAvailability(r);}}>
         <RewardArt reward={r}/><span className={styles.copy}><strong>{r.label}</strong>{owner&&<span>{owner.name}</span>}</span><LucideIcon name={availabilityIcon[state]} size={20}/>{!mandatory(r)&&<LucideIcon className={styles.chevron} name="chevron-right" size={16}/>}
       </button></li>;})}</OrderedList>:<Empty>No matching rewards <button type="button" className="bb-button" onClick={()=>{setRewardQuery("");setAvailabilityFilter("all");}}>Clear Filters</button></Empty>}
     </>:null}
@@ -205,7 +205,7 @@ function AchievementEditor({config,achievement,saving,conflict,error,onClose,onS
     {error&&<p className={styles.notice} role="alert">{error}</p>}
     {picking?<div className={styles.editor}><RewardTabs group={group} onChange={setGroup}/><Search value={query} onChange={setQuery} label="Search rewards"/>
       <button className="bb-button" type="button" onClick={()=>{setReward(undefined);setPicking(false);}}>No reward</button>
-      <div className={group==="titles"?styles.list:styles.artGrid}>{REWARDS.filter(r=>r.group===group&&matches(query,r.label,assignmentFor(config,r)?.name)).map(r=>{const owner=assignmentFor(config,r),blocked=mandatory(r)||Boolean(owner&&owner.id!==achievement.id),isSelected=reward&&rewardKey(reward)===rewardKey(r);return <button type="button" key={rewardKey(r)} className={styles.rewardRow} disabled={blocked||saving} aria-pressed={Boolean(isSelected)} onClick={()=>{setReward(r);setPicking(false);}}><RewardArt reward={r}/><span className={styles.copy}><strong>{r.label}</strong>{mandatory(r)?<span>Mandatory default</span>:owner&&owner.id!==achievement.id?<span>{owner.name}</span>:null}</span><LucideIcon name={isSelected?"check":availabilityIcon[availability(config,r)]} size={18}/></button>;})}</div>
+      <div className={group==="titles"?styles.list:styles.artGrid}>{REWARDS.filter(r=>r.group===group&&matches(query,r.label,assignmentFor(config,r)?.name)).map(r=>{const owner=assignmentFor(config,r),blocked=mandatory(r)||Boolean(owner&&owner.id!==achievement.id),isSelected=reward&&rewardKey(reward)===rewardKey(r);return <button data-bb-control="button" type="button" key={rewardKey(r)} className={styles.rewardRow} disabled={blocked||saving} aria-pressed={Boolean(isSelected)} onClick={()=>{setReward(r);setPicking(false);}}><RewardArt reward={r}/><span className={styles.copy}><strong>{r.label}</strong>{mandatory(r)?<span>Mandatory default</span>:owner&&owner.id!==achievement.id?<span>{owner.name}</span>:null}</span><LucideIcon name={isSelected?"check":availabilityIcon[availability(config,r)]} size={18}/></button>;})}</div>
     </div>:<form className={styles.editor} onSubmit={e=>{e.preventDefault();void save();}}>
       <fieldset disabled={saving||conflict}>
         <legend>General</legend>
@@ -218,11 +218,11 @@ function AchievementEditor({config,achievement,saving,conflict,error,onClose,onS
         <div className={styles.fieldPair}><label>Progress metric<select className="bb-field" value={draft.metric} onChange={e=>{const metric=e.target.value as AchievementMetricKey;setDraft({...draft,metric});if(metric==="elementalMastery")setTarget("1");}}>{ACHIEVEMENT_METRICS.map(m=><option key={m} value={m} disabled={m==="elementalMastery"&&PREREQUISITES.includes(draft.id)}>{METRICS[m]}</option>)}</select></label>
         <label>Target<input className="bb-field" type="number" min={1} max={1000000} step={1} required value={target} readOnly={draft.metric==="elementalMastery"} onChange={e=>setTarget(e.target.value)}/></label></div>
         {draft.metric==="elementalMastery"&&<ul className={styles.prerequisites}>{PREREQUISITES.map(id=><li key={id}>{config.achievements.find(a=>a.id===id)?.name??"Missing prerequisite: "+id}</li>)}</ul>}
-        {achievementTrainingConfigurable(draft)?<label className={styles.check}><input type="checkbox" checked={Boolean(draft.trainingAllowed)} onChange={e=>setDraft({...draft,trainingAllowed:e.target.checked})}/> Allow progress through Training</label>:rule&&<p className={styles.hint}>{trainingLabel(rule)}</p>}
+        {achievementTrainingConfigurable(draft)?<label className={styles.check}><input data-bb-control="choice" type="checkbox" checked={Boolean(draft.trainingAllowed)} onChange={e=>setDraft({...draft,trainingAllowed:e.target.checked})}/> Allow progress through Training</label>:rule&&<p className={styles.hint}>{trainingLabel(rule)}</p>}
       </fieldset>
       <fieldset disabled={saving||conflict}>
         <legend>Reward</legend>
-        <button type="button" className={styles.rewardRow} data-reward-picker="" onClick={()=>{setGroup(reward?.group??"titles");setQuery("");setPicking(true);}}>{reward?<RewardArt reward={reward}/>:<LucideIcon name="gift" size={20}/>}<span className={styles.copy}><strong>{reward?.label??"No reward"}</strong></span><LucideIcon name="chevron-right" size={18}/></button>
+        <button data-bb-control="button" type="button" className={styles.rewardRow} data-reward-picker="" onClick={()=>{setGroup(reward?.group??"titles");setQuery("");setPicking(true);}}>{reward?<RewardArt reward={reward}/>:<LucideIcon name="gift" size={20}/>}<span className={styles.copy}><strong>{reward?.label??"No reward"}</strong></span><LucideIcon name="chevron-right" size={18}/></button>
         {reward&&<button type="button" className="bb-button bb-button--quiet" onClick={()=>setReward(undefined)}><LucideIcon name="x" size={18}/> Remove reward</button>}
         {rewardChanged&&original&&<p className={styles.hint}>{original.label} will become available by default.</p>}
       </fieldset>

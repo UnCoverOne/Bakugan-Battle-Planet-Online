@@ -633,7 +633,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
       role={competitiveRules.error ? "alert" : "status"}
       title={competitiveRules.error ? "Competitive rules unavailable" : "Loading published Competitive rules"}
       copy={competitiveRules.error ?? "Fetching the administrator's active deck size and restrictions before validating this deck."}
-      action={competitiveRules.error ? <button type="button" onClick={competitiveRules.retry}>Retry</button> : undefined}
+      action={competitiveRules.error ? <button data-bb-control="button" type="button" onClick={competitiveRules.retry}>Retry</button> : undefined}
     /></div>;
   }
 
@@ -642,23 +642,23 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
     <section className={styles.builder} data-ui="deck-builder">
       <header className={styles.header}>
         <Link href={returnTo ?? "/decks"} onClick={exitBuilder} className={styles.back} aria-label="Back to decks"><LucideIcon name="arrow-left" /></Link>
-        <input className={styles.deckName} aria-label="Deck name" value={saveName} maxLength={60}
+        <input data-bb-control="field" className={styles.deckName} aria-label="Deck name" value={saveName} maxLength={60}
           onChange={event => setSaveName(event.target.value)} />
-        <select className={styles.format} aria-label="Deck format" value={deck.format ?? "standard"}
+        <select data-bb-control="field" className={styles.format} aria-label="Deck format" value={deck.format ?? "standard"}
           onChange={event => commit({ ...deck, format: event.target.value as DeckRecord["format"] })}>
           {DECK_FORMAT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
         {saveState === "error" && <span className={styles.saveError} role="status" title={storageHealth.message}>Draft unavailable</span>}
-        <button type="button" className={styles.saveButton} onClick={openSaveDialog}
+        <button data-bb-control="button" type="button" className={styles.saveButton} onClick={openSaveDialog}
           title={report.isLegal ? "Deck is legal" : report.issues.map(issue => issue.message).join("\n")}>
           Save
         </button>
       </header>
 
       <nav className={styles.mobileTabs} aria-label="Builder views">
-        <button type="button" aria-current={builderView === "gallery" ? "page" : undefined}
+        <button data-bb-control="button" type="button" aria-current={builderView === "gallery" ? "page" : undefined}
           onClick={() => setBuilderView("gallery")}>Browse</button>
-        <button type="button" aria-current={builderView === "deck" ? "page" : undefined}
+        <button data-bb-control="button" type="button" aria-current={builderView === "deck" ? "page" : undefined}
           onClick={() => setBuilderView("deck")}>Deck</button>
       </nav>
 
@@ -666,13 +666,13 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
         <section ref={galleryPanelRef} className={`${styles.browse} ${builderView !== "gallery" ? styles.mobileHidden : ""}`} aria-label="Browse cards">
           <nav className={styles.categories} aria-label="Card types">
             {([["characters", "Characters"], ["cores", "BakuCores"], ["cards", "Cards"]] as const).map(([category, label]) =>
-              <button type="button" key={category} aria-current={galleryCategory === category ? "page" : undefined}
+              <button data-bb-control="button" type="button" key={category} aria-current={galleryCategory === category ? "page" : undefined}
                 onClick={() => changeGalleryCategory(category)}>{label}</button>)}
           </nav>
           <div className={styles.browseTools}>
             <BuilderToolbar label="Browse" query={galleryQuery} setQuery={setGalleryQuery}
               filterCount={activeGalleryFilterCount} onFilter={() => setFilterSurface("gallery")} />
-            <button type="button" className={styles.density} aria-label={galleryDensity === "detailed" ? "Compact cards" : "Detailed cards"}
+            <button data-bb-control="button" type="button" className={styles.density} aria-label={galleryDensity === "detailed" ? "Compact cards" : "Detailed cards"}
               title={galleryDensity === "detailed" ? "Compact cards" : "Detailed cards"}
               onClick={() => setGalleryDensity(value => value === "detailed" ? "compact" : "detailed")}>
               <LucideIcon name={galleryDensity === "detailed" ? "layout-list" : "layout-grid"} />
@@ -718,10 +718,10 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
           {galleryItems.length > 0 && <nav className={styles.pagination} aria-label="Browse pages">
             <span>{galleryPagination.start}–{galleryPagination.end} of {galleryItems.length}</span>
             <div>
-              <button type="button" disabled={galleryPagination.page === 1} onClick={() => changeGalleryPage(galleryPagination.page - 1)}
+              <button data-bb-control="button" type="button" disabled={galleryPagination.page === 1} onClick={() => changeGalleryPage(galleryPagination.page - 1)}
                 aria-label="Previous page"><LucideIcon name="chevron-left" /></button>
               <span>{galleryPagination.page} / {galleryPagination.pageCount}</span>
-              <button type="button" disabled={galleryPagination.page === galleryPagination.pageCount}
+              <button data-bb-control="button" type="button" disabled={galleryPagination.page === galleryPagination.pageCount}
                 onClick={() => changeGalleryPage(galleryPagination.page + 1)} aria-label="Next page"><LucideIcon name="chevron-right" /></button>
             </div>
           </nav>}
@@ -766,7 +766,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
                         </span>
                       </>}
                     </div>
-                    <button type="button" className={styles.removeCharacter} onClick={() => toggleCharacter(character.id)}
+                    <button data-bb-control="button" type="button" className={styles.removeCharacter} onClick={() => toggleCharacter(character.id)}
                       aria-label={`Remove ${character.name}`} title={`Remove ${character.name}`}><LucideIcon name="minus" size={17} /><span>Remove</span></button>
                   </div>
                   : <button type="button" className={styles.emptyCharacter}
@@ -787,7 +787,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
                             <BakuCoreArt core={displayCore} alt={core.name} />
                           </span>
                         </button>
-                        <button type="button" className={styles.removeCore} onClick={() => adjustCore(core.id, -1)}
+                        <button data-bb-control="button" type="button" className={styles.removeCore} onClick={() => adjustCore(core.id, -1)}
                           aria-label={`Remove ${core.name}`} title={`Remove ${core.name}`}><LucideIcon name="minus" size={16} /></button>
                       </div>
                     : <button type="button" className={styles.emptyCore} key={slot} disabled={!type}
@@ -807,7 +807,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
           {deck.cardIds.length > 0 && <div className={styles.deckTools}>
             <BuilderToolbar label="Main Deck" query={deckQuery} setQuery={setDeckQuery}
               filterCount={activeDeckFilterCount} onFilter={() => setFilterSurface("deck")} />
-            <button type="button" className={styles.density} aria-label={galleryDensity === "detailed" ? "Compact cards" : "Detailed cards"}
+            <button data-bb-control="button" type="button" className={styles.density} aria-label={galleryDensity === "detailed" ? "Compact cards" : "Detailed cards"}
               onClick={() => setGalleryDensity(value => value === "detailed" ? "compact" : "detailed")}>
               <LucideIcon name={galleryDensity === "detailed" ? "layout-list" : "layout-grid"} />
             </button>
@@ -826,7 +826,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
                 restriction={cardControls.restrictionLabel(card.catalogId)} issue={issueForCard(card)}
                 onAdd={() => adjustCard(card.catalogId, 1)} onRemove={() => adjustCard(card.catalogId, -1)} />} />
             : <div className={styles.empty}>
-              {deck.cardIds.length ? "No matches" : <button type="button" onClick={() => { setGalleryQuery(""); changeGalleryCategory("cards"); setBuilderView("gallery"); }}><LucideIcon name="plus" size={17} /> Add cards</button>}
+              {deck.cardIds.length ? "No matches" : <button data-bb-control="button" type="button" onClick={() => { setGalleryQuery(""); changeGalleryCategory("cards"); setBuilderView("gallery"); }}><LucideIcon name="plus" size={17} /> Add cards</button>}
             </div>}
         </aside>
       </div>
@@ -930,9 +930,9 @@ function BuilderToolbar({
       <label>
         <span className={styles.srOnly}>Search {label}</span>
         <LucideIcon name="search" size={18} className={styles.searchIcon} />
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${label.toLowerCase()}…`} />
+        <input data-bb-control="field" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${label.toLowerCase()}…`} />
       </label>
-      <button type="button" onClick={onFilter} aria-haspopup="dialog"
+      <button data-bb-control="button" type="button" onClick={onFilter} aria-haspopup="dialog"
         aria-label={`Filters and sorting for ${label}`}>
         <LucideIcon name="sliders-horizontal" size={19} /> <span>Filters{filterCount ? ` (${filterCount})` : ""}</span>
       </button>
@@ -968,7 +968,7 @@ function BuilderActiveFilterChips({
         const option = options[facet].find((candidate) => candidate.value === value);
         const facetLabel = facet === "faction" && factionLabel ? factionLabel : labels?.[facet] ?? CARD_FILTER_LABELS[facet];
         return (
-          <button
+          <button data-bb-control="button"
             type="button"
             key={`${facet}-${value}`}
             onClick={() => onChange({
@@ -980,7 +980,7 @@ function BuilderActiveFilterChips({
           </button>
         );
       }))}
-      {fusionOnly && <button type="button" onClick={onClearFusion}>
+      {fusionOnly && <button data-bb-control="button" type="button" onClick={onClearFusion}>
         Fusions: Fusion Bakugan only <LucideIcon name="x" size={13} />
       </button>}
     </div>
@@ -997,9 +997,9 @@ function BuilderQuantity({ name, count, canAdd, canRemove, onAdd, onRemove, rest
 }) {
   return <div className={styles.quantity} role="group" aria-label={`Copies of ${name}${issue ? `; ${issue}` : ""}`}
     data-invalid={issue ? "true" : undefined} title={issue}>
-    <button type="button" onClick={onRemove} disabled={!canRemove} aria-label={`Remove ${name}`}><LucideIcon name="minus" /></button>
+    <button data-bb-control="button" type="button" onClick={onRemove} disabled={!canRemove} aria-label={`Remove ${name}`}><LucideIcon name="minus" /></button>
     <strong aria-label={`${count} copies`}><MotionValue value={count} /></strong>
-    <button type="button" onClick={onAdd} disabled={!canAdd} aria-label={`Add ${name}`}
+    <button data-bb-control="button" type="button" onClick={onAdd} disabled={!canAdd} aria-label={`Add ${name}`}
       title={!canAdd ? restriction ?? "Limit reached" : undefined}><LucideIcon name="plus" /></button>
   </div>;
 }
@@ -1062,7 +1062,7 @@ function BuilderMenuDialog({
       if (event.target === event.currentTarget) onClose();
     }}>
       <section ref={dialogRef} className={styles.builderMenuDialog} role="dialog" aria-modal="true" aria-label={title}>
-        <header><div><span>{eyebrow}</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label={`Close ${title}`}><LucideIcon name="x" /></button></header>
+        <header><div><span>{eyebrow}</span><h2>{title}</h2></div><button data-bb-control="button" type="button" onClick={onClose} aria-label={`Close ${title}`}><LucideIcon name="x" /></button></header>
         <div className={styles.builderMenuBody}>{children}</div>
         {footer && <footer>{footer}</footer>}
       </section>

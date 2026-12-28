@@ -1,13 +1,6 @@
 "use client";
 
-import type {
-  ButtonHTMLAttributes,
-  CSSProperties,
-  ElementType,
-  HTMLAttributes,
-  ReactNode,
-} from "react";
-import styles from "./primitives.module.css";
+import type {ButtonHTMLAttributes, ElementType, HTMLAttributes, ReactNode} from "react";
 
 const join = (...values: Array<string | false | null | undefined>) => values.filter(Boolean).join(" ");
 
@@ -16,103 +9,36 @@ type SurfaceProps = HTMLAttributes<HTMLElement> & {
   elevation?: "flat" | "raised" | "overlay";
 };
 
-export function Surface({
-  as: Tag = "section",
-  className,
-  elevation = "raised",
-  ...props
-}: SurfaceProps) {
-  return <Tag {...props} data-ui="surface" className={join(styles.surface, styles[elevation], className)} />;
+export function Surface({as: Tag = "section", className, elevation = "raised", ...props}: SurfaceProps) {
+  return <Tag {...props} data-ui="surface" className={join("bb-panel", elevation === "flat" && "bb-panel--flat", elevation === "overlay" && "bb-panel--overlay", className)} />;
 }
 
-export function RouteHero({
-  eyebrow,
-  title,
-  description,
-  actions,
-  aside,
-  className,
-}: {
-  eyebrow?: ReactNode;
-  title: ReactNode;
-  description?: ReactNode;
-  actions?: ReactNode;
-  aside?: ReactNode;
-  className?: string;
+type ButtonTone = "primary" | "secondary" | "save" | "danger" | "quiet";
+const BUTTON_TONE: Record<ButtonTone, string> = {
+  primary: "bb-button--primary",
+  secondary: "",
+  save: "bb-button--blue",
+  danger: "bb-button--danger",
+  quiet: "bb-button--quiet",
+};
+
+export function ActionButton({tone = "primary", size = "standard", className, type = "button", ...props}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  tone?: ButtonTone;
+  size?: "standard" | "compact" | "icon";
 }) {
-  return (
-    <header data-ui="route-hero" className={join(styles.routeHero, className)}>
-      <div className={styles.routeHeroCopy}>
-        {eyebrow && <span className={styles.eyebrow}>{eyebrow}</span>}
-        <h1>{title}</h1>
-        {description && <p>{description}</p>}
-        {actions && <div className={styles.heroActions}>{actions}</div>}
-      </div>
-      {aside && <div className={styles.routeHeroAside}>{aside}</div>}
-    </header>
-  );
+  return <button {...props} type={type} data-ui="action-button" className={join("bb-button", BUTTON_TONE[tone], size !== "standard" && "bb-button--"+size, className)} />;
 }
 
-export function ActionButton({
-  tone = "primary",
-  className,
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  tone?: "primary" | "secondary" | "danger" | "quiet";
-}) {
-  return <button {...props} data-ui="action-button" className={join(styles.actionButton, styles[tone], className)} />;
-}
-
-export function StatusChip({
-  tone = "neutral",
-  className,
-  ...props
-}: HTMLAttributes<HTMLSpanElement> & {
+export function StatusChip({tone = "neutral", className, ...props}: HTMLAttributes<HTMLSpanElement> & {
   tone?: "neutral" | "info" | "success" | "warning" | "danger";
 }) {
-  return <span {...props} data-ui="status-chip" className={join(styles.statusChip, styles[tone], className)} />;
+  return <span {...props} data-ui="status-chip" data-tone={tone} className={join("bb-status", className)} />;
 }
 
-export function Tabs({
-  label,
-  className,
-  ...props
-}: HTMLAttributes<HTMLElement> & { label: string }) {
-  return <nav {...props} data-ui="tabs" className={join(styles.tabs, className)} aria-label={label} />;
+export function Tabs({label, className, ...props}: HTMLAttributes<HTMLElement> & {label: string}) {
+  return <nav {...props} data-ui="tabs" className={join("bb-tabs", className)} aria-label={label} />;
 }
 
-export function Field({
-  label,
-  hint,
-  className,
-  children,
-}: {
-  label: ReactNode;
-  hint?: ReactNode;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <label data-ui="field" className={join(styles.field, className)}>
-      <span>{label}</span>
-      {children}
-      {hint && <small>{hint}</small>}
-    </label>
-  );
-}
-
-export function CardGrid({
-  minCardWidth = "18rem",
-  className,
-  style,
-  ...props
-}: HTMLAttributes<HTMLElement> & { minCardWidth?: string }) {
-  return (
-    <section
-      {...props}
-      data-ui="card-grid"
-      className={join(styles.cardGrid, className)}
-      style={{ ...style, "--card-grid-min": minCardWidth } as CSSProperties}
-    />
-  );
+export function Field({label, hint, className, children}: {label: ReactNode; hint?: ReactNode; className?: string; children: ReactNode}) {
+  return <label data-ui="field" className={join("bb-form-field", className)}><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 }

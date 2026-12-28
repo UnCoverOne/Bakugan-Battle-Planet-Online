@@ -20,7 +20,7 @@ function NumberField({ label, value, onChange, step = 1 }: { label: string; valu
   const change = (delta: number) => onChange(String(Math.min(99999, Math.max(0, (Number(value) || 0) + delta))));
   return <div className={styles.numberRow}>
     <label htmlFor={"creator-" + label.replace(/\s+/g, "-")}>{label}</label>
-    <div className={styles.stepper}>
+    <div data-bb-control="stepper" className={styles.stepper}>
       <button className="bb-button" type="button" aria-label={"Decrease " + label} onClick={() => change(-step)}><LucideIcon name="minus" size={16}/></button>
       <input id={"creator-" + label.replace(/\s+/g, "-")} className="bb-field" type="number" min={0} max={99999} value={value}
         onChange={event => onChange(event.target.value === "" ? "" : String(Math.min(99999, Math.max(0, Math.trunc(Number(event.target.value) || 0)))))} />
@@ -216,7 +216,7 @@ export function CardCreator() {
     <div className={styles.workspace}>
       <div className={styles.editor}>
         <nav className={styles.tabs} aria-label="Card editing sections">
-          {sections.map(item => <button key={item} type="button" aria-pressed={section === item} onClick={() => setSection(item)}>{item}</button>)}
+          {sections.map(item => <button data-bb-control="button" key={item} type="button" aria-pressed={section === item} onClick={() => setSection(item)}>{item}</button>)}
         </nav>
         <section className={styles.section} data-visible={visible("Details")} aria-label="Card details">
           <h2>Card details</h2>

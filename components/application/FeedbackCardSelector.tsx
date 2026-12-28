@@ -47,12 +47,12 @@ export function FeedbackCardSelector({ selectedId, onSelect }: {
       <LucideIcon name="search" size={20}/>
       <input type="search" className="bb-field" aria-label="Search cards" placeholder="Search by name, ID, faction or set…" value={query}
         onChange={event => { setQuery(event.target.value); setLimit(PAGE_SIZE); }}/>
-      {query && <button type="button" className={styles.iconButton} aria-label="Clear card search" onClick={() => {setQuery("");setLimit(PAGE_SIZE);}}><LucideIcon name="x" size={20}/></button>}
+      {query && <button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Clear card search" onClick={() => {setQuery("");setLimit(PAGE_SIZE);}}><LucideIcon name="x" size={20}/></button>}
     </div>
     <div className={styles.resultCount} role="status">{matches.length.toLocaleString()} matching cards</div>
     <ul className={styles.results} aria-label="Matching cards">
       {matches.slice(0, limit).map(({card}) => <li key={card.catalogId}>
-        <button type="button" className={styles.cardRow} aria-pressed={selectedId === card.catalogId}
+        <button data-bb-control="button" type="button" className={styles.cardRow} aria-pressed={selectedId === card.catalogId}
           onClick={() => onSelect(card.catalogId)}>
           <FeedbackCardThumbnail card={card}/>
           <span className={styles.cardIdentity}><strong>{card.displayName}</strong><small>{feedbackCardLabel(card)}</small></span>

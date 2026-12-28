@@ -113,7 +113,7 @@ export default function FeedbackReportsDialog({ onClose }: { onClose: () => void
     }
   };
 
-  return <dialog ref={dialogRef} className={styles.dialog} data-feedback-menu aria-labelledby={titleId}
+  return <dialog data-bb-control="dialog" ref={dialogRef} className={styles.dialog} data-feedback-menu aria-labelledby={titleId}
     onCancel={event => {
       event.preventDefault();
       if (view === "card") returnFromCard(); else requestClose();
@@ -124,9 +124,9 @@ export default function FeedbackReportsDialog({ onClose }: { onClose: () => void
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) requestClose();
     }}>
     <header className={styles.header}>
-      {view === "card" && <button type="button" className={styles.iconButton} aria-label="Back to feedback" onClick={returnFromCard}><LucideIcon name="arrow-left" size={24}/></button>}
+      {view === "card" && <button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Back to feedback" onClick={returnFromCard}><LucideIcon name="arrow-left" size={24}/></button>}
       <h2 id={titleId} ref={headingRef} tabIndex={-1}>{view === "card" ? "Select Card" : view === "discard" ? "Discard draft?" : "Feedback & Reports"}</h2>
-      <button type="button" className={styles.iconButton} disabled={busy} aria-label="Close Feedback and Reports" onClick={requestClose}><LucideIcon name="x" size={24}/></button>
+      <button data-bb-control="button" type="button" className={styles.iconButton} disabled={busy} aria-label="Close Feedback and Reports" onClick={requestClose}><LucideIcon name="x" size={24}/></button>
     </header>
     {view === "form" && <form className={styles.form} onSubmit={event => void submit(event)} aria-busy={busy}>
       <div className={styles.content} ref={scrollRef}>
@@ -140,12 +140,12 @@ export default function FeedbackReportsDialog({ onClose }: { onClose: () => void
           <div className={styles.field}>
             <span>Related card <small>(optional)</small></span>
             <div className={styles.cardSelection}>
-              <button type="button" ref={cardTriggerRef} className={styles.cardTrigger} aria-label={selectedCard ? "Change related card: " + selectedCard.displayName : "Select a related card"} onClick={() => setView("card")}>
+              <button data-bb-control="button" type="button" ref={cardTriggerRef} className={styles.cardTrigger} aria-label={selectedCard ? "Change related card: " + selectedCard.displayName : "Select a related card"} onClick={() => setView("card")}>
                 {selectedCard ? <><FeedbackCardThumbnail card={selectedCard}/><span className={styles.cardIdentity}><strong>{selectedCard.displayName}</strong><small>{feedbackCardLabel(selectedCard)}</small></span></>
                   : <><LucideIcon name="files" size={20}/><span className={styles.unselected}>Select a card</span></>}
                 <LucideIcon name={selectedCard ? "pencil" : "chevron-right"} size={20}/>
               </button>
-              {cardId && <button type="button" className={styles.iconButton} aria-label="Remove related card" onClick={() => {setCardId("");cardTriggerRef.current?.focus();}}><LucideIcon name="x" size={20}/></button>}
+              {cardId && <button data-bb-control="button" type="button" className={styles.iconButton} aria-label="Remove related card" onClick={() => {setCardId("");cardTriggerRef.current?.focus();}}><LucideIcon name="x" size={20}/></button>}
             </div>
             {cardId && !selectedCard && <small role="alert">This card is no longer available. Choose another card or remove it.</small>}
           </div>

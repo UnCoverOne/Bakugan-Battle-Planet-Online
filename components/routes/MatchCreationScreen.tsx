@@ -141,7 +141,7 @@ export function MatchCreationScreen() {
               ) : (
                 <div className={styles.segmented} role="group" aria-labelledby="match-structure-heading">
                   {([{ id: "bo1", label: "Best of One" }, { id: "bo3", label: "Best of Three" }] as const).map((choice) => (
-                    <button key={choice.id} type="button" className={styles.structureButton} aria-pressed={structure === choice.id} disabled={busy} onClick={() => setStructure(choice.id)}>
+                    <button data-bb-control="button" key={choice.id} type="button" className={styles.structureButton} aria-pressed={structure === choice.id} disabled={busy} onClick={() => setStructure(choice.id)}>
                       {choice.label}
                     </button>
                   ))}

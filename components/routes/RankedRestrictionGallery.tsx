@@ -43,13 +43,13 @@ function Gallery({entries,onSelect,metadata,restricted=false}:{entries:Entry[];o
   const patch=(value:Partial<CompendiumState>)=>setState(old=>({...old,...value,page:1}));
   return <div className={styles.restrictionGallery}>
     <div className={toolbar.controls}>
-      <label className={toolbar.search}><LucideIcon name="search"/><input aria-label="Search cards" type="search" placeholder="Search cards…" value={state.q} onChange={event=>patch({q:event.target.value})}/>{state.q&&<button type="button" aria-label="Clear search" onClick={()=>patch({q:""})}><LucideIcon name="x" size={17}/></button>}</label>
-      <button type="button" className={toolbar.action} aria-expanded={filters} aria-controls={filtersId} onClick={()=>setFilters(value=>!value)}><LucideIcon name="sliders-horizontal"/><span>Filters {activeCardFilterCount(state)||restrictionFilter!=="all"?`(${activeCardFilterCount(state)+Number(restrictionFilter!=="all")})`:""}</span></button>
-      <button type="button" className={toolbar.density} aria-label={state.density==="compact"?"Switch to detailed view":"Switch to compact view"} onClick={()=>patch({density:state.density==="compact"?"gallery":"compact"})}><LucideIcon name={state.density==="compact"?"layout-grid":"layout-list"}/></button>
+      <label data-bb-control="search" className={toolbar.search}><LucideIcon name="search"/><input data-bb-control="field" aria-label="Search cards" type="search" placeholder="Search cards…" value={state.q} onChange={event=>patch({q:event.target.value})}/>{state.q&&<button data-bb-control="button" type="button" aria-label="Clear search" onClick={()=>patch({q:""})}><LucideIcon name="x" size={17}/></button>}</label>
+      <button data-bb-control="button" type="button" className={toolbar.action} aria-expanded={filters} aria-controls={filtersId} onClick={()=>setFilters(value=>!value)}><LucideIcon name="sliders-horizontal"/><span>Filters {activeCardFilterCount(state)||restrictionFilter!=="all"?`(${activeCardFilterCount(state)+Number(restrictionFilter!=="all")})`:""}</span></button>
+      <button data-bb-control="button" type="button" className={toolbar.density} aria-label={state.density==="compact"?"Switch to detailed view":"Switch to compact view"} onClick={()=>patch({density:state.density==="compact"?"gallery":"compact"})}><LucideIcon name={state.density==="compact"?"layout-grid":"layout-list"}/></button>
     </div>
     {filters&&<div id={filtersId} className={styles.galleryFilters}>
       <FilterControls state={state} filterOptions={options} onChange={(key,values)=>patch({[key]:values})} onFusionChange={fusionOnly=>patch({fusionOnly})} onSortChange={sort=>patch({sort})}/>
-      {restricted&&<Field label="Restriction"><select value={selectedRestriction} onChange={e=>{setRestrictionFilter(e.target.value);patch({})}}><option value="all">All restrictions</option>{restrictionOptions.map(option=><option key={option}>{option}</option>)}</select></Field>}
+      {restricted&&<Field label="Restriction"><select data-bb-control="field" value={selectedRestriction} onChange={e=>{setRestrictionFilter(e.target.value);patch({})}}><option value="all">All restrictions</option>{restrictionOptions.map(option=><option key={option}>{option}</option>)}</select></Field>}
       <ActionButton tone="secondary" onClick={()=>{setState(DEFAULT_COMPENDIUM_STATE);setRestrictionFilter("all")}}>Clear filters</ActionButton>
     </div>}
     <small className={styles.restrictionCount}>{cards.length} {cards.length===1?"card":"cards"}</small>
@@ -115,13 +115,13 @@ export function RankedRestrictionGallery({eligible,active,working,copyLimit,onCh
             <p>Applies across equivalent printings.</p>
           </div>
         </div>
-        <Field label="Maximum copies"><select value={limit} onChange={event=>setLimit(event.target.value)}>
+        <Field label="Maximum copies"><select data-bb-control="field" value={limit} onChange={event=>setLimit(event.target.value)}>
           <option value="0">0 — Banned</option>
           {Array.from({length:copyLimit-1},(_,i)=><option key={i+1} value={i+1}>{i+1} {i===0?"copy":"copies"}</option>)}
           {Number(limit)>=copyLimit&&<option value={limit}>{limit} — redundant</option>}
           <option value="unrestricted">Unrestricted ({copyLimit})</option>
         </select></Field>
-        {limit!=="unrestricted"&&<Field label="Restriction reason"><textarea rows={3} maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></Field>}
+        {limit!=="unrestricted"&&<Field label="Restriction reason"><textarea data-bb-control="field" rows={3} maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></Field>}
         <ActionButton disabled={limit!=="unrestricted"&&(!Number.isInteger(Number(limit))||Number(limit)<0||Number(limit)>=copyLimit)} onClick={apply}>Apply to Draft</ActionButton>
       </div>
     </AdminModal>}

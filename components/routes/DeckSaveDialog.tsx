@@ -126,7 +126,7 @@ export function DeckSaveDialog({
         onKeyDown={onDialogKeyDown} data-ui="deck-save-dialog">
         <header className={styles.header}>
           <h2>Save Deck</h2>
-          <button type="button" className={styles.close} onClick={onClose} aria-label="Close Save Deck">
+          <button data-bb-control="button" type="button" className={styles.close} onClick={onClose} aria-label="Close Save Deck">
             <LucideIcon name="x" />
           </button>
         </header>
@@ -146,19 +146,19 @@ export function DeckSaveDialog({
             <div className={styles.metadata}>
               <label className={styles.field}>
                 <span>Deck Name</span>
-                <input ref={nameRef} value={name} maxLength={60} required onChange={event => onNameChange(event.target.value)}
+                <input data-bb-control="field" ref={nameRef} value={name} maxLength={60} required onChange={event => onNameChange(event.target.value)}
                   placeholder="Name your deck" />
               </label>
               <label className={styles.field}>
                 <span>Description <small>Optional</small></span>
-                <textarea value={description} maxLength={500} rows={4}
+                <textarea data-bb-control="field" value={description} maxLength={500} rows={4}
                   onChange={event => onDescriptionChange(event.target.value)}
                   placeholder="Describe your deck's strategy or playstyle…" />
                 <small className={styles.characterCount}>{description.length}/500</small>
               </label>
               <div className={styles.featuredSection}>
                 <h3>Featured Card</h3>
-                <button type="button" ref={changeRef} className={styles.featuredChoice}
+                <button data-bb-control="button" type="button" ref={changeRef} className={styles.featuredChoice}
                   onClick={() => { setCardQuery(""); setPickerOpen(true); }} disabled={!cards.length}
                   aria-label={featured ? "Change featured card: " + featured.displayName : "Choose featured card"}>
                   {featured
@@ -180,7 +180,7 @@ export function DeckSaveDialog({
               {visibilityOptions.filter(option => !fixedVisibility || option.value === visibility).map(option => {
                 const unavailable = option.value === "Public" && !report.isLegal;
                 return <label key={option.value} className={styles.visibilityOption + (visibility === option.value ? " " + styles.visibilitySelected : "") + (unavailable ? " " + styles.visibilityUnavailable : "")}>
-                  <input type="radio" name="save-deck-visibility" value={option.value}
+                  <input data-bb-control="choice" type="radio" name="save-deck-visibility" value={option.value}
                     checked={visibility === option.value}
                     disabled={fixedVisibility || unavailable}
                     onChange={() => onVisibilityChange(option.value)} />
@@ -211,7 +211,7 @@ export function DeckSaveDialog({
         aria-label="Choose Featured Card" onKeyDown={onDialogKeyDown} data-ui="featured-card-picker">
         <header className={styles.header}>
           <div><h2>Choose Featured Card</h2><p>Select a card from your Main Deck.</p></div>
-          <button type="button" className={styles.close} onClick={() => setPickerOpen(false)} aria-label="Close featured card picker">
+          <button data-bb-control="button" type="button" className={styles.close} onClick={() => setPickerOpen(false)} aria-label="Close featured card picker">
             <LucideIcon name="x" />
           </button>
         </header>
@@ -219,7 +219,7 @@ export function DeckSaveDialog({
           <label className={styles.searchField}>
             <LucideIcon name="search" size={17} />
             <span className={styles.srOnly}>Search Main Deck cards</span>
-            <input ref={searchRef} type="search" value={cardQuery} onChange={event => setCardQuery(event.target.value)} placeholder="Search Main Deck cards…" />
+            <input data-bb-control="field" ref={searchRef} type="search" value={cardQuery} onChange={event => setCardQuery(event.target.value)} placeholder="Search Main Deck cards…" />
           </label>
           <span>{visibleCards.length} cards</span>
         </div>
@@ -228,7 +228,7 @@ export function DeckSaveDialog({
             {visibleCards.map(({ card, count }) => {
               const selected = actualFeaturedCard
                 && deckConstructionIdentity(card) === deckConstructionIdentity(actualFeaturedCard);
-              return <button type="button" className={styles.pickerCard + (selected ? " " + styles.pickerCardSelected : "")}
+              return <button data-bb-control="button" type="button" className={styles.pickerCard + (selected ? " " + styles.pickerCardSelected : "")}
                 key={card.catalogId} aria-pressed={Boolean(selected)}
                 onClick={() => { onFeaturedCardChange(card.catalogId); setPickerOpen(false); }}>
                 <span className={styles.pickerCardArt}>

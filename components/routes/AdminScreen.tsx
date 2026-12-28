@@ -175,7 +175,7 @@ function RankedManagement() {
   return (
     <section className={styles.section} aria-label="Ranked management">
       <Tabs label="Ranked sections" className={styles.rankedTabs}>
-        {(["Ruleset","History","Activity"] as const).map(item=><button type="button" className={view===item?"active":""} aria-current={view===item?"page":undefined} key={item} onClick={()=>setView(item)}>{item}</button>)}
+        {(["Ruleset","History","Activity"] as const).map(item=><button data-bb-control="button" type="button" className={view===item?"active":""} aria-current={view===item?"page":undefined} key={item} onClick={()=>setView(item)}>{item}</button>)}
       </Tabs>
       <AdminState loading={state.loading} error={state.error} label="Ranked rules" />
       {view==="Ruleset" && state.data && <>
@@ -190,17 +190,17 @@ function RankedManagement() {
             </div>
           </div>
           <div className={styles.rankedFields}>
-            <Field label="Ranked Meta"><select disabled={saving} value={meta} onChange={event=>setMeta(event.target.value as LobbyMeta)}>
+            <Field label="Ranked Meta"><select data-bb-control="field" disabled={saving} value={meta} onChange={event=>setMeta(event.target.value as LobbyMeta)}>
               {LOBBY_METAS.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}
             </select></Field>
-            <Field label="Main Deck size"><input disabled={saving} type="number" min={1} max={RANKED_MAX_DECK_SIZE} step={1} value={deckSize} onChange={event=>setDeckSize(Number(event.target.value))}/></Field>
-            <Field label="Default card copy limit"><input disabled={saving} type="number" min={1} max={RANKED_MAX_COPY_LIMIT} step={1} value={copyLimit} onChange={event=>setCopyLimit(Number(event.target.value))}/></Field>
+            <Field label="Main Deck size"><input data-bb-control="field" disabled={saving} type="number" min={1} max={RANKED_MAX_DECK_SIZE} step={1} value={deckSize} onChange={event=>setDeckSize(Number(event.target.value))}/></Field>
+            <Field label="Default card copy limit"><input data-bb-control="field" disabled={saving} type="number" min={1} max={RANKED_MAX_COPY_LIMIT} step={1} value={copyLimit} onChange={event=>setCopyLimit(Number(event.target.value))}/></Field>
           </div>
           {restrictions.some(item=>item.limit>=copyLimit)&&<div className={styles.rankedWarning} role="status">Some restrictions exceed the new copy limit. <ActionButton tone="quiet" onClick={()=>setRestrictions(items=>items.filter(item=>item.limit<copyLimit))}>Remove redundant restrictions</ActionButton></div>}
           <div className={styles.rankedActions}>
             <ActionButton tone="quiet" disabled={saving||state.loading} onClick={async()=>{if(!dirty||await confirmAction({title:"Reload ruleset",consequence:"Discard unsaved changes and reload the current rules?",confirmLabel:"Reload",danger:false}))setRefresh(value=>value+1)}}>Reload</ActionButton>
             {dirty&&<ActionButton tone="quiet" disabled={saving} onClick={()=>loadRules(state.data!.draft)}>Discard</ActionButton>}
-            <ActionButton tone="secondary" disabled={!dirty||!valid||saving||state.loading} onClick={()=>void mutate({action:"ranked-save-draft",...working},"Draft saved.")}>Save Draft</ActionButton>
+            <ActionButton tone="save" disabled={!dirty||!valid||saving||state.loading} onClick={()=>void mutate({action:"ranked-save-draft",...working},"Draft saved.")}>Save Draft</ActionButton>
             <ActionButton disabled={!changed||!valid||saving||state.loading} onClick={()=>setReview(true)}>Review &amp; Publish</ActionButton>
           </div>
         </Surface>
@@ -332,11 +332,11 @@ function UserManagement() {
   }, [authUser, notify]);
   return <section className={styles.section} aria-label="Brawlers">
     <Surface className={styles.userToolbar}>
-      <Field label="Search Brawlers"><input type="search" value={query} onChange={e=>filter(setQuery,e.target.value)} placeholder="Name, email or ID…"/></Field>
-      <Field label="Role"><select value={role} onChange={e=>filter(setRole,e.target.value)}><option>All</option><option value="player">Player</option><option value="administrator">Administrator</option><option value="moderator">Moderator</option></select></Field>
-      <Field label="Status"><select value={status} onChange={e=>filter(setStatus,e.target.value)}><option>All</option><option>Active</option><option>Banned</option></select></Field>
-      <Field label="Social visibility"><select value={visibility} onChange={e=>filter(setVisibility,e.target.value)}><option>All</option><option>Visible</option><option>Hidden</option></select></Field>
-      <Field label="Sort"><select value={sort} onChange={e=>filter(setSort,e.target.value)}><option>Newest</option><option>Oldest</option><option value="Name">Name A–Z</option><option>Name Z–A</option></select></Field>
+      <Field label="Search Brawlers"><input data-bb-control="field" type="search" value={query} onChange={e=>filter(setQuery,e.target.value)} placeholder="Name, email or ID…"/></Field>
+      <Field label="Role"><select data-bb-control="field" value={role} onChange={e=>filter(setRole,e.target.value)}><option>All</option><option value="player">Player</option><option value="administrator">Administrator</option><option value="moderator">Moderator</option></select></Field>
+      <Field label="Status"><select data-bb-control="field" value={status} onChange={e=>filter(setStatus,e.target.value)}><option>All</option><option>Active</option><option>Banned</option></select></Field>
+      <Field label="Social visibility"><select data-bb-control="field" value={visibility} onChange={e=>filter(setVisibility,e.target.value)}><option>All</option><option>Visible</option><option>Hidden</option></select></Field>
+      <Field label="Sort"><select data-bb-control="field" value={sort} onChange={e=>filter(setSort,e.target.value)}><option>Newest</option><option>Oldest</option><option value="Name">Name A–Z</option><option>Name Z–A</option></select></Field>
     </Surface>
     <AdminState loading={state.loading} error={state.error} label="Brawlers"/>
     <div className={styles.directory}>
@@ -356,19 +356,19 @@ function UserManagement() {
         <header><h3>{selected.displayName}</h3><p>{selected.email}</p><small>Registered {new Date(selected.createdAt).toLocaleDateString()}</small></header>
         {selected.protected&&<p>This account is protected.</p>}
         <fieldset disabled={busy||selectedState.loading||selected.protected}><legend>Account roles</legend>
-          {(selectedState.data?.roles??[]).map(candidate=><label key={candidate}><input type="checkbox" checked={selected.roles.includes(candidate)} disabled={candidate==="administrator"&&selected.id===authUser?.id} onChange={async e=>{const enabled=e.target.checked;if(await confirmAction({title:"Change account role",objectName:selected.displayName,consequence:`${enabled?"Grant":"Revoke"} ${candidate} privileges?`,confirmLabel:"Confirm",danger:false}))void mutate({action:"set-role",userId:selected.id,role:candidate,enabled},"Account roles updated.");}}/>{candidate==="administrator"?"Administrator":"Moderator"}</label>)}
+          {(selectedState.data?.roles??[]).map(candidate=><label key={candidate}><input data-bb-control="choice" type="checkbox" checked={selected.roles.includes(candidate)} disabled={candidate==="administrator"&&selected.id===authUser?.id} onChange={async e=>{const enabled=e.target.checked;if(await confirmAction({title:"Change account role",objectName:selected.displayName,consequence:`${enabled?"Grant":"Revoke"} ${candidate} privileges?`,confirmLabel:"Confirm",danger:false}))void mutate({action:"set-role",userId:selected.id,role:candidate,enabled},"Account roles updated.");}}/>{candidate==="administrator"?"Administrator":"Moderator"}</label>)}
           <label><input type="checkbox" checked={!selected.socialHidden} onChange={e=>void mutate({action:"set-social-hidden",userId:selected.id,hidden:!e.target.checked},"Player list visibility updated.")}/>Visible in player list</label>
         </fieldset>
         <fieldset disabled={busy||selectedState.loading||selected.protected}><legend>Account access</legend>
           {selected.banned?<><p>Banned: {selected.banReason||"No reason recorded"}</p><ActionButton tone="secondary" onClick={async()=>{if(await confirmAction({title:"Unban account",objectName:selected.displayName,consequence:"Restore account access?",confirmLabel:"Unban",danger:false}))void mutate({action:"unban-user",userId:selected.id},"Account unbanned.");}}>Unban Account</ActionButton></>:<>
-          <Field label="Ban reason"><textarea value={banReason} onChange={e=>setBanReason(e.target.value)} rows={3}/></Field><button className="bb-button bb-button--secondary" type="button" disabled={!banReason.trim()||selected.id===authUser?.id} onClick={async()=>{if(await confirmAction({title:"Ban account",objectName:selected.displayName,consequence:"Revoke account access and authenticated sessions?",confirmLabel:"Ban Account"}))void mutate({action:"ban-user",userId:selected.id,reason:banReason.trim()},"Account banned.");}}>Ban Account</button></>}
+          <Field label="Ban reason"><textarea data-bb-control="field" value={banReason} onChange={e=>setBanReason(e.target.value)} rows={3}/></Field><button className="bb-button" type="button" disabled={!banReason.trim()||selected.id===authUser?.id} onClick={async()=>{if(await confirmAction({title:"Ban account",objectName:selected.displayName,consequence:"Revoke account access and authenticated sessions?",confirmLabel:"Ban Account"}))void mutate({action:"ban-user",userId:selected.id,reason:banReason.trim()},"Account banned.");}}>Ban Account</button></>}
         </fieldset>
         <fieldset disabled={busy||selectedState.loading||(selected.protected&&selected.id!==authUser?.id)}><legend>Reset account data</legend>
-          <Field label="Data to reset"><select value={scope} onChange={e=>setScope(e.target.value)}><option value="decks">Decks and draft</option><option value="history">Match history</option><option value="achievements">Achievements</option><option value="settings">Settings</option><option value="profile">Local profile</option><option value="all">All synced data</option></select></Field>
-          <button type="button" className="bb-button bb-button--secondary" onClick={async()=>{if(await confirmAction({title:"Reset account data",objectName:selected.displayName,consequence:`Reset ${scope==="all"?"all synced account data":scope}?`,confirmLabel:"Reset Data"}))void mutate({action:"reset-user-data",userId:selected.id,scope},"Account data reset.");}}>Reset Data</button>
+          <Field label="Data to reset"><select data-bb-control="field" value={scope} onChange={e=>setScope(e.target.value)}><option value="decks">Decks and draft</option><option value="history">Match history</option><option value="achievements">Achievements</option><option value="settings">Settings</option><option value="profile">Local profile</option><option value="all">All synced data</option></select></Field>
+          <button type="button" className="bb-button" onClick={async()=>{if(await confirmAction({title:"Reset account data",objectName:selected.displayName,consequence:`Reset ${scope==="all"?"all synced account data":scope}?`,confirmLabel:"Reset Data"}))void mutate({action:"reset-user-data",userId:selected.id,scope},"Account data reset.");}}>Reset Data</button>
         </fieldset>
         <Link href={"/admin?tab=audit&resource="+encodeURIComponent(selected.id)}>Administrative history</Link>
-        {!selected.protected&&<button type="button" className="bb-button bb-button--secondary" disabled={busy||selectedState.loading||selected.id===authUser?.id} onClick={async()=>{if(await confirmAction({title:"Delete account",objectName:selected.displayName,consequence:"Permanently delete this account and its associated data?",confirmLabel:"Delete Account"}))void mutate({action:"delete-user",userId:selected.id},"Account deleted.");}}>Delete Account</button>}
+        {!selected.protected&&<button type="button" className="bb-button" disabled={busy||selectedState.loading||selected.id===authUser?.id} onClick={async()=>{if(await confirmAction({title:"Delete account",objectName:selected.displayName,consequence:"Permanently delete this account and its associated data?",confirmLabel:"Delete Account"}))void mutate({action:"delete-user",userId:selected.id},"Account deleted.");}}>Delete Account</button>}
       </div>
     </AdminModal>}
   </section>;

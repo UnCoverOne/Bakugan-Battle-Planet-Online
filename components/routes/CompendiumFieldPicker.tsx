@@ -129,18 +129,18 @@ export function CompendiumFieldPicker({
       <section ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby={id}>
         <header className={styles.dialogHeader}>
           <div><h2 id={id}>{label}</h2><span>{draft.length ? `${draft.length} selected` : mode === "single" && !clearable ? "Select one" : "Any"}</span></div>
-          <button type="button" ref={closeRef} className={styles.close} aria-label={`Close ${label}`} onClick={closePicker}>
+          <button data-bb-control="button" type="button" ref={closeRef} className={styles.close} aria-label={`Close ${label}`} onClick={closePicker}>
             <LucideIcon name="x"/>
           </button>
         </header>
-        {searchable && <label className={styles.search}>
+        {searchable && <label data-bb-control="search" className={styles.search}>
           <span className={styles.srOnly}>Search {label}</span>
-          <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={`Search ${label.toLowerCase()}…`} />
+          <input data-bb-control="field" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={`Search ${label.toLowerCase()}…`} />
         </label>}
         <div className={styles.options} role={mode === "single" ? "radiogroup" : "group"} aria-label={`${label} choices`}>
           {filtered.map(option => {
             const checked = draft.includes(option.value);
-            return <button type="button" key={option.value} className={styles.option}
+            return <button data-bb-control="button" type="button" key={option.value} className={styles.option}
               role={mode === "single" ? "radio" : "checkbox"} aria-checked={checked}
               onClick={() => toggle(option.value)}>
               <span className={`${styles.check} ${checked ? styles.checked : ""}`} aria-hidden="true">{checked ? <LucideIcon name="check" size={14}/> : null}</span>
@@ -151,13 +151,13 @@ export function CompendiumFieldPicker({
           {!filtered.length && <p className={styles.noResults}>No matching options.</p>}
         </div>
         <footer className={styles.dialogFooter}>
-          {clearable ? <button type="button" className={styles.clear} onClick={() => setDraft([])} disabled={!draft.length}>Clear</button> : <span />}
-          <button type="button" className={styles.apply} onClick={apply}>Apply{mode === "multi" && draft.length ? ` (${draft.length})` : ""}</button>
+          {clearable ? <button data-bb-control="button" type="button" className={styles.clear} onClick={() => setDraft([])} disabled={!draft.length}>Clear</button> : <span />}
+          <button data-bb-control="button" type="button" className={styles.apply} onClick={apply}>Apply{mode === "multi" && draft.length ? ` (${draft.length})` : ""}</button>
         </footer>
       </section>
     </div>, triggerRef.current?.closest('dialog[open]') ?? document.body) : null;
   return <div className={styles.field}>
-    <button type="button" ref={triggerRef} className={styles.trigger}
+    <button data-bb-control="button" type="button" ref={triggerRef} className={styles.trigger}
       onClick={openPicker} aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${selected.length ? selected.map(option => option.label).join(", ") : clearable ? "Any" : "Default"}`}>
       <span className={`${styles.headerLine} ${info ? styles.hasInfo : ""}`}>
         <span className={styles.name}>{label}</span>
@@ -181,7 +181,7 @@ export function CompendiumFieldPicker({
       </span>
     </button>
     {info && <>
-      <button type="button" ref={infoRef} className={styles.info} aria-label={`About ${label}`}
+      <button data-bb-control="button" type="button" ref={infoRef} className={styles.info} aria-label={`About ${label}`}
         aria-expanded={tipOpen} aria-describedby={tipOpen ? `${id}-help` : undefined}
         onClick={(event) => {
           if (event.detail > 0 && window.matchMedia("(hover: hover) and (pointer: fine)").matches) setTipOpen(true);

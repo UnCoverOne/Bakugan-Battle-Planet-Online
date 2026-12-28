@@ -21,6 +21,8 @@ const targets = [
   "components/routes/ManagedSeriesResult.module.css",
   "components/routes/AdministratorCardManagement.module.css",
   "components/card-editor/RuleFields.module.css",
+  "components/routes/MusicAdmin.module.css",
+  "components/routes/CompendiumScreen.module.css",
   "components/testing/TestDiagnosticsPanel.module.css",
   "components/testing/TestingLauncher.module.css",
   "components/testing/ScenarioEditor.module.css",
@@ -55,6 +57,8 @@ const targets = [
   "components/social/MatchResultSocial.module.css",
 ];
 const errors = [];
+const primitives = read("components/design-system/primitives.tsx");
+if (primitives.includes("primitives.module.css") || !primitives.includes('"bb-button"') || !primitives.includes('"bb-form-field"') || !primitives.includes('"bb-status"')) errors.push("Shared React primitives must use the canonical redesign controls.");
 for (const target of targets) {
   const css = read(target);
   const literals = [...css.matchAll(/#[0-9a-f]{3,8}\b/gi)];
