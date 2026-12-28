@@ -65,4 +65,7 @@ export const basicGlyphs = {
   // upstream blob e31794349d3eecea1b3ae8e974b68bb8f4becda7
   "x": <><path d="M18 6 6 18" />
   <path d="m6 6 12 12" /></>,
+  "align-left": <><path d="M21 6H3"/><path d="M15 12H3"/><path d="M17 18H3"/></>,
+  "align-center": <><path d="M21 6H3"/><path d="M17 12H7"/><path d="M19 18H5"/></>,
+  "maximize": <><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M21 16v3a2 2 0 0 1-2 2h-3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/></>,
 };

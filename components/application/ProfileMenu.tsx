@@ -22,7 +22,9 @@ const personalDestinations:readonly {href:string;label:string;icon:LucideIconNam
 ];
 
 function MenuLink({href,label,icon,onClose}:{href:string;label:string;icon:LucideIconName;onClose:()=>void}){
-  return <Link href={href} prefetch={href==="/card-creator"?false:undefined} className={styles.row} onClick={onClose}>
+  const pathname=usePathname();
+  const destination=href==="/card-creator" && !/^\/card-creator\/?$/.test(pathname) ? href+"?returnTo="+encodeURIComponent(pathname) : href;
+  return <Link href={destination} prefetch={href==="/card-creator"?false:undefined} className={styles.row} onClick={onClose}>
     <LucideIcon name={icon}/><span>{label}</span>
   </Link>;
 }

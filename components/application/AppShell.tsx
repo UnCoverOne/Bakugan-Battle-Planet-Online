@@ -59,12 +59,13 @@ export function AppShell({ children }:React.PropsWithChildren) {
     </main>
   );
   const immersiveMatch = pathname === "/play/match" || pathname === "/admin/testing" || pathname === "/admin/testing/" || Boolean(authUser && /^\/profile\/records\/[^/]+\/replay\/?$/.test(pathname));
+  const cardCreator = /^\/card-creator\/?$/.test(pathname);
   return (
     <SocialProvider key={authUser?.id ?? "guest"}>
       <SettingsMenuProvider>
       <AudioProvider>
       <MusicLayer />
-      <div className={immersiveMatch ? "blank-shell immersive-shell" : "blank-shell"}>
+      <div className={immersiveMatch ? "blank-shell immersive-shell" : cardCreator ? "blank-shell card-creator-shell" : "blank-shell"}>
         <a className="skip-link" href="#main-content">Skip to content</a>
         {!immersiveMatch && <SiteNavigation onLogout={logout} />}
         {!isOnline && <p role="status">Offline: network features are unavailable.</p>}
