@@ -1,3 +1,4 @@
+import {combatants} from "../../../../lib/combatants";
 import {presentationContinuity} from "../../presentationContinuity";
 import {cardResourceKey} from "../core/resourceKeys";
 import type {GameCard,MatchState} from "../../../../lib/game";
@@ -30,7 +31,7 @@ function locations(match:MatchState,viewerId:string,now:number,replay:boolean){
       });
     };
     add(player.deckCards,"deck");add(player.hand,"hand");add(player.energyZone,"energy");add(player.discard,"discard");add(player.heroes,"hero");
-    player.bakugan.forEach((bakugan,index)=>{add(bakugan.evoStack,"evo",index+1);add(bakugan.bakuGear??[],"gear",index+1);});
+    combatants(player).forEach((bakugan,index)=>{add(bakugan.evoStack,"evo",index+1);add(bakugan.bakuGear??[],"gear",index+1);});
   }
   for(const effect of match.batch){
     if(effect.kind!=="card"||!batchEffectIsPublic(effect)||result.has(effect.card.id))continue;

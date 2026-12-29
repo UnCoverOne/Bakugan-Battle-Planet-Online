@@ -1,3 +1,4 @@
+import {createTemporaryCombatant} from "../combatants";
 import {safeLiveCardPatch} from "../content/card-editor-live";
 import { BASE_BAKUGAN_BY_ID, BASE_CARD_BY_ID, CORES, defaultBakuganRollingProperties } from "../data";
 import type { Bakugan, Core, GameCard, MatchState, PlayerState } from "../game";
@@ -91,16 +92,18 @@ function compactBakugan(bakugan: Bakugan): CompactBakuganInstance {
 
 function expandBakugan(bakugan: CompactBakuganInstance): Bakugan {
   const definition = BASE_BAKUGAN_BY_ID.get(bakugan.c);
-  if (!definition) throw new Error(`Replay requires unavailable Bakugan catalogue entry ${bakugan.c}.`);
-  const character=bakugan.cs?expandCard(bakugan.cs):{...clone(definition.character),id:bakugan.ci};
+  const character=bakugan.cs?expandCard(bakugan.cs):definition?{...clone(definition.character),id:bakugan.ci}:expandCard({i:bakugan.ci,c:bakugan.c});
+  const fallback = character.type==="Geogan" ? createTemporaryCombatant(character,"","") : undefined;
+  const physical = definition ?? fallback;
+  if (!physical) throw new Error(`Replay requires unavailable Bakugan catalogue entry ${bakugan.c}.`);
   return {
-    ...clone(definition),
+    ...clone(physical),
     id: bakugan.i,
-    name:character.displayName,faction:character.faction,bPower:character.bPower??definition.bPower,damage:character.damage??definition.damage,art:character.art,
+    name:character.displayName,faction:character.faction,bPower:character.bPower??physical.bPower,damage:character.damage??physical.damage,art:character.art,
     ...(bakugan.fs?{fusionCharacter:expandCard(bakugan.fs)}:{}),
     // Older archives have no explicit rolling fields and predate Administrator overrides.
-    rollAccuracy: bakugan.ra ?? defaultBakuganRollingProperties(bakugan.c)?.rollAccuracy ?? definition.rollAccuracy,
-    doubleCoreChance: bakugan.dc ?? defaultBakuganRollingProperties(bakugan.c)?.doubleCoreChance ?? definition.doubleCoreChance,
+    rollAccuracy: bakugan.ra ?? defaultBakuganRollingProperties(bakugan.c)?.rollAccuracy ?? physical.rollAccuracy,
+    doubleCoreChance: bakugan.dc ?? defaultBakuganRollingProperties(bakugan.c)?.doubleCoreChance ?? physical.doubleCoreChance,
     character,
     open: bakugan.o === 1,
     heldCoreCells: [...(bakugan.h ?? [])],
@@ -127,6 +130,7 @@ export function compactReplayPlayer(player: PlayerState): CompactPlayerState {
     ...(configured.lobbyDeckName !== undefined ? { ln: configured.lobbyDeckName } : {}),
     ...(typeof configured.lobbyDeckChosen === "boolean" ? { lc: configured.lobbyDeckChosen ? 1 as const : 0 as const } : {}),
     b: player.bakugan.map(compactBakugan),
+    ...(player.temporaryCombatant ? {tc:{b:compactBakugan(player.temporaryCombatant),owner:player.temporaryCombatant.cardOwnerId,replaced:player.temporaryCombatant.replacedBakuganId}} : {}),
     c: player.cores.map(compactCore),
     d: player.deckCards.map(compactCard),
     h: player.hand.map(compactCard),
@@ -156,6 +160,7 @@ export function expandReplayPlayer(player: CompactPlayerState): PlayerState {
     id: player.id,
     name: player.n,
     bakugan: player.b.map(expandBakugan),
+    ...(player.tc ? {temporaryCombatant:{...expandBakugan(player.tc.b),cardOwnerId:player.tc.owner,replacedBakuganId:player.tc.replaced}} : {}),
     cores: player.c.map(expandCore),
     deck: player.d.length,
     deckCards: player.d.map(expandCard),

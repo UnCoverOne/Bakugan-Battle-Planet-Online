@@ -422,7 +422,7 @@ export function MatchHudLayer({
       </div>
     </section>
     {abilityZones.map(zone=>{
-      const bakugan=player.bakugan[Number(zone.dataset.slot)-1];
+      const bakugan=combatants(player)[Number(zone.dataset.slot)-1];
       if(!bakugan)return null;
       const reroll=!abilityLocked&&actions["activate-reroll"]&&bakugan.id===rerollId;
       const fuse=fusionIds.has(bakugan.id);

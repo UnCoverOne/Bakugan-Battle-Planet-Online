@@ -49,6 +49,8 @@ export type CompactPlayerState = {
   /** Explicit deck selection, including an unconfirmed temporary lobby deck. Absent in older archives. */
   lc?: 0 | 1;
   b: CompactBakuganInstance[];
+  /** Optional battlefield entity, never a permanent roster member. */
+  tc?: { b: CompactBakuganInstance; owner: string; replaced: string };
   c: CompactCoreInstance[];
   d: CompactCardInstance[];
   h: CompactCardInstance[];

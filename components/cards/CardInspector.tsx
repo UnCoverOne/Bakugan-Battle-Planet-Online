@@ -109,9 +109,9 @@ function CardOverview({ card, allCards, onSelectCard }: {
         {card.armorRating !== undefined && <Stat label="Armor">{card.armorRating}</Stat>}
       </dl>
       {rolling && <dl className={styles.rolling}>
-        <div><dt>Roll Accuracy</dt><dd><BakuganRollingStat kind="rollAccuracy" value={rolling.rollAccuracy} plain /></dd></div>
+        <div><dt>{card.type==="Geogan"?"Drop Accuracy":"Roll Accuracy"}</dt><dd><BakuganRollingStat kind="rollAccuracy" value={rolling.rollAccuracy} plain /></dd></div>
         <div><dt>Double Core Chance</dt><dd><BakuganRollingStat kind="doubleCoreChance" value={rolling.doubleCoreChance} plain /></dd></div>
-        <span>Estimated in-game rolling probabilities</span>
+        <span>{card.type==="Geogan"?"Estimated in-game drop probabilities":"Estimated in-game rolling probabilities"}</span>
       </dl>}
     </section>}
     {card.effect.trim() && <section className={styles.section}>

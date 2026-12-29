@@ -1408,6 +1408,7 @@ function evoIdentities(card: GameCard): RulesCardId[] {
 }
 
 export function playDefinitionForCard(card: GameCard): CardPlayDefinition {
+  if (card.type === "Geogan") return {choices:[],costModifiers:costModifiersFor(card),evolvesFrom:[],sourceZones:/play this from your discard pile as though it were in your hand/i.test(card.effect)?["hand","discard"]:["hand"]};
   // Quoted abilities are granted to the permanent; their optional choices do
   // not belong to the card's enter-play announcement.
   const announcementText = card.effect.replace(/["“]Victor\s*:[\s\S]*?["”]/gi, "");
