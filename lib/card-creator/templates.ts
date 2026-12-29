@@ -38,7 +38,7 @@ export function cardNameShadow(factions: readonly Faction[]): TextShadow {
 }
 /** The card-type strip starts in the same leading faction as the name header. */
 export function cardTypeColor(factions: readonly Faction[]): string {
-  return frameCode(factions).startsWith("Da") ? "#d9d9d9" : "#000000";
+  return frameCode(factions).startsWith("Da") ? "#d9d9d9" : "#171717";
 }
 export type Rect = { x: number; y: number; width: number; height: number };
 export type TextRegion = Rect & { size: number; minSize: number; align?: CanvasTextAlign; color?: string; outline?: boolean };
@@ -56,7 +56,7 @@ const base: Omit<Template, "id" | "label"> = {
   artwork: { x: 30, y: 120, width: 670, height: 610 },
   overlays: [],
   name: { x: 51, y: 33, width: 510, height: 89, size: 50, minSize: 24, color: "#d9d9d9" },
-  type: { x: 134, y: 670, width: 564, height: 53, size: 36, minSize: 22, color: "#000000" },
+  type: { x: 134, y: 670, width: 564, height: 53, size: 36, minSize: 22, color: "#171717" },
   energy: { x: 614, y: 40, width: 67, height: 100, size: 46, minSize: 30, align: "center", color: "#d9d9d9", outline: true },
   effect: { x: 49, y: 746, width: 634, height: 218, size: 37, minSize: 22, color: "#171717" },
   collection: { x: 350, y: 978, width: 349, height: 36, size: 21, minSize: 13, align: "right", color: "#d9d9d9" },
@@ -71,8 +71,9 @@ export const TEMPLATES: readonly Template[] = [
     artwork: { x: 30, y: 120, width: 670, height: 415 },
     type: undefined, // The supplied Baku-Gear frames already contain their printed type.
     effect: { ...base.effect, x: 49, y: 610, width: 634, height: 215 },
-    bPower: { x: 42, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#d9d9d9", outline: true, suffixSymbol: "[B]" },
-    damage: { x: 463, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#d9d9d9", outline: true, suffixSymbol: "[Damage Rating]" },
+    collection: { ...base.collection, color: "#171717" },
+    bPower: { x: 42, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#171717", suffixSymbol: "[B]" },
+    damage: { x: 463, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#171717", suffixSymbol: "[Damage Rating]" },
   },
 ];
 export type ArtworkTransform = { zoom: number; x: number; y: number };
