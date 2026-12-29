@@ -314,7 +314,16 @@ export async function rankedLeaderboard(db: AccountDatabase, options: { page: nu
   const pageSize = Number.isFinite(options.pageSize) ? Math.min(50, Math.max(10, Math.floor(options.pageSize))) : 25;
   const search = options.search.trim().slice(0, 40);
   const binding = "%" + search.replace(/[\\%_]/g, "\\$&") + "%";
-  const standings = "WITH standings AS (SELECT users.id, users.display_name, users.faction, ranked_ratings.bp, ranked_ratings.wins, ranked_ratings.losses, ROW_NUMBER() OVER (ORDER BY bp DESC, wins DESC, last_achieved_at ASC, users.id ASC) AS position FROM ranked_ratings JOIN users ON users.id = ranked_ratings.user_id LEFT JOIN account_bans ON account_bans.user_id = users.id WHERE account_bans.user_id IS NULL)";
+  // Privacy filters belong inside the ranked population so every public position,
+  // count, search and page excludes hidden accounts before the window function runs.
+  const standings = `WITH standings AS (
+    SELECT users.id, users.display_name, users.faction, ranked_ratings.bp, ranked_ratings.wins, ranked_ratings.losses,
+      ROW_NUMBER() OVER (ORDER BY bp DESC, wins DESC, last_achieved_at ASC, users.id ASC) AS position
+    FROM ranked_ratings JOIN users ON users.id = ranked_ratings.user_id
+    LEFT JOIN account_bans ON account_bans.user_id = users.id
+    WHERE account_bans.user_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM social_hidden_accounts WHERE user_id = users.id)
+  )`;
   const where = search ? " WHERE display_name LIKE ? ESCAPE '\\' COLLATE NOCASE" : "";
   const countStatement = db.prepare(standings + " SELECT COUNT(*) AS count FROM standings" + where);
   const count = await (search ? countStatement.bind(binding) : countStatement).first<{ count: number }>();
@@ -328,5 +337,7 @@ export async function rankedLeaderboard(db: AccountDatabase, options: { page: nu
   };
   const viewerRow = options.viewer ? await db.prepare(standings + " SELECT * FROM standings WHERE id = ?").bind(options.viewer.id).first<Record<string, unknown>>() : null;
   const viewer = viewerRow ? entry(viewerRow) : null;
-  return { entries: (result.results ?? []).map(entry), page, pageSize, total, viewer, viewerPosition: viewer?.position ?? null, viewerUserId: options.viewer?.id ?? null };
+  // Only disclose the signed-in viewer's own visibility, never a hidden row.
+  const viewerHidden = Boolean(options.viewer && !viewerRow && await db.prepare("SELECT 1 AS hidden FROM social_hidden_accounts WHERE user_id = ?").bind(options.viewer.id).first<{ hidden: number }>());
+  return { entries: (result.results ?? []).map(entry), page, pageSize, total, viewer, viewerPosition: viewer?.position ?? null, viewerUserId: options.viewer?.id ?? null, viewerHidden };
 }
