@@ -1,5 +1,5 @@
-import { symbolFor } from "./assets";
-import { artworkPlacement, cardNameShadow, cardTypeColor, framePath, type Design, type Template, type TextRegion, type TextShadow } from "./templates";
+import { statSymbolAsset, symbolFor } from "./assets";
+import { artworkPlacement, cardNameShadow, cardTypeColor, framePath, type Design, type StatRegion, type Template, type TextRegion, type TextShadow } from "./templates";
 type Assets = ReadonlyMap<string, HTMLImageElement>;
 type Piece = { text: string; font: string; width: number; image?: HTMLImageElement; imageHeight?: number };
 
@@ -48,6 +48,45 @@ function fitSingle(ctx: CanvasRenderingContext2D, value: string, region: TextReg
   ctx.beginPath(); ctx.rect(region.x, region.y, region.width, region.height); ctx.clip();
   if (region.outline) ctx.strokeText(value, x, y);
   ctx.fillText(value, x, y);
+  ctx.restore();
+  return overflow;
+}
+/** Fit the amount and its configured trailing symbol as one centred, proportional group. */
+function fitStat(ctx: CanvasRenderingContext2D, value: string, region: StatRegion, assets: Assets) {
+  if (!value.trim()) return false;
+  if (!region.suffixSymbol) return fitSingle(ctx, value, region, "CardCreatorHeading");
+  const path = statSymbolAsset(region);
+  const image = path && assets.get(path);
+  if (!image || !image.naturalWidth || !image.naturalHeight) throw new Error("Card stat symbol is unavailable.");
+
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  const ratio = image.naturalWidth / image.naturalHeight;
+  let size = region.size;
+  const measure = () => {
+    ctx.font = `${size}px "CardCreatorHeading"`;
+    const textWidth = ctx.measureText(value).width;
+    const imageHeight = Math.min(size, region.height);
+    const imageWidth = imageHeight * ratio;
+    const gap = size * .12;
+    const outlineWidth = region.outline ? Math.max(1, size * .055) : 0;
+    return { textWidth, imageHeight, imageWidth, gap, outlineWidth, width: textWidth + gap + imageWidth + outlineWidth };
+  };
+  let group = measure();
+  while (size > region.minSize && group.width > region.width) { size--; group = measure(); }
+  const overflow = group.width > region.width;
+  const left = region.x + (region.align === "right" ? region.width - group.width : region.align === "center" ? (region.width - group.width) / 2 : 0);
+  const x = left + group.outlineWidth / 2;
+  const y = region.y + region.height / 2;
+  ctx.beginPath(); ctx.rect(region.x, region.y, region.width, region.height); ctx.clip();
+  ctx.fillStyle = region.color ?? "#fff";
+  ctx.strokeStyle = "#191919";
+  ctx.lineWidth = Math.max(1, group.outlineWidth);
+  ctx.lineJoin = "round";
+  if (region.outline) ctx.strokeText(value, x, y);
+  ctx.fillText(value, x, y);
+  ctx.drawImage(image, x + group.textWidth + group.gap, y - group.imageHeight / 2, group.imageWidth, group.imageHeight);
   ctx.restore();
   return overflow;
 }
@@ -140,8 +179,8 @@ export function renderCard(canvas: HTMLCanvasElement, design: Design, template: 
     fitSingle(ctx, design.name, template.name, "CardCreatorHeading", cardNameShadow(design.factions)) && "card name",
     template.type && fitSingle(ctx, template.printedLabel ?? template.label, { ...template.type, color: cardTypeColor(design.factions) }, "CardCreatorHeading") && "card type",
     template.energy && fitSingle(ctx, design.energy, template.energy, "CardCreatorHeading") && "energy cost",
-    template.bPower && fitSingle(ctx, design.bPower, template.bPower, "CardCreatorHeading") && "B-Power",
-    template.damage && fitSingle(ctx, design.damage, template.damage, "CardCreatorHeading") && "damage",
+    template.bPower && fitStat(ctx, design.bPower, template.bPower, assets) && "B-Power",
+    template.damage && fitStat(ctx, design.damage, template.damage, assets) && "damage",
     drawEffects(ctx, design, template.effect, assets) && "effect text",
     fitSingle(ctx, design.collection.trim(), template.collection, "CardCreatorCollection") && "collection information",
   ].filter(Boolean);

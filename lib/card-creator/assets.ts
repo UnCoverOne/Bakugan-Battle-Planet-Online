@@ -1,13 +1,17 @@
 import { fingerprintedAsset } from "../assets";
 import { BAKUCORE_SYMBOLS, SYMBOL_ENTRIES, gameSymbolForToken, GAME_TEXT_TOKEN_PATTERN } from "../reference";
-import { framePath, type Design, type Template } from "./templates";
+import { framePath, type Design, type StatRegion, type Template } from "./templates";
 export const CREATOR_SYMBOLS = [...SYMBOL_ENTRIES, ...Object.values(BAKUCORE_SYMBOLS)];
 export const symbolFor = gameSymbolForToken;
 export function symbolPaths(text: string) {
   return Array.from(new Set(text.split(GAME_TEXT_TOKEN_PATTERN).map(token => symbolFor(token)?.asset).filter((asset): asset is string => !!asset)));
 }
+export function statSymbolAsset(region?: StatRegion) {
+  return region?.suffixSymbol ? symbolFor(region.suffixSymbol)?.asset : undefined;
+}
 export function requiredAssets(design: Design, template: Template) {
-  return [framePath(design.factions, template), ...template.overlays, ...symbolPaths(design.effect)];
+  const statSymbols = [statSymbolAsset(template.bPower), statSymbolAsset(template.damage)].filter((asset): asset is string => !!asset);
+  return Array.from(new Set([framePath(design.factions, template), ...template.overlays, ...statSymbols, ...symbolPaths(design.effect)]));
 }
 
 const fonts = [

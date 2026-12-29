@@ -42,12 +42,13 @@ export function cardTypeColor(factions: readonly Faction[]): string {
 }
 export type Rect = { x: number; y: number; width: number; height: number };
 export type TextRegion = Rect & { size: number; minSize: number; align?: CanvasTextAlign; color?: string; outline?: boolean };
+export type StatRegion = TextRegion & { suffixSymbol?: string };
 export type Template = {
   id: string; label: string; printedLabel?: string; width: number; height: number;
   maxFactions: 1 | 2; frameSuffix: string;
   artwork: Rect; overlays: readonly string[];
   name: TextRegion; type?: TextRegion; energy?: TextRegion;
-  bPower?: TextRegion; damage?: TextRegion; effect: TextRegion; collection: TextRegion;
+  bPower?: StatRegion; damage?: StatRegion; effect: TextRegion; collection: TextRegion;
 };
 const base: Omit<Template, "id" | "label"> = {
   width: CARD_WIDTH, height: CARD_HEIGHT,
@@ -70,8 +71,8 @@ export const TEMPLATES: readonly Template[] = [
     artwork: { x: 30, y: 120, width: 670, height: 415 },
     type: undefined, // The supplied Baku-Gear frames already contain their printed type.
     effect: { ...base.effect, x: 49, y: 610, width: 634, height: 215 },
-    bPower: { x: 42, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#d9d9d9", outline: true },
-    damage: { x: 463, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#d9d9d9", outline: true },
+    bPower: { x: 42, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#d9d9d9", outline: true, suffixSymbol: "[B]" },
+    damage: { x: 463, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#d9d9d9", outline: true, suffixSymbol: "[Damage Rating]" },
   },
 ];
 export type ArtworkTransform = { zoom: number; x: number; y: number };
