@@ -61,31 +61,35 @@ function formatStatAmount(value: string) {
 /** Fit the amount and its configured trailing symbol as one centred, proportional group. */
 function fitStat(ctx: CanvasRenderingContext2D, value: string, region: StatRegion, assets: Assets) {
   if (!value.trim()) return false;
-  if (!region.suffixSymbol) return fitSingle(ctx, value, region, "CardCreatorHeading");
+  if (!region.suffixSymbol) return fitSingle(ctx, value, region, "CardCreatorStat");
   const path = statSymbolAsset(region);
   const image = path && assets.get(path);
   if (!image || !image.naturalWidth || !image.naturalHeight) throw new Error("Card stat symbol is unavailable.");
 
   ctx.save();
   ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
+  ctx.textBaseline = "alphabetic";
   const ratio = image.naturalWidth / image.naturalHeight;
   let size = region.size;
   const measure = () => {
-    ctx.font = `${size}px "CardCreatorHeading"`;
-    const textWidth = ctx.measureText(value).width;
-    const imageHeight = Math.min(size, region.height);
+    ctx.font = `${size}px "CardCreatorStat"`;
+    const metrics = ctx.measureText(value);
+    const textWidth = metrics.width;
+    // Match the visible glyph bounds, not the larger font em square.
+    const ascent = metrics.actualBoundingBoxAscent;
+    const descent = metrics.actualBoundingBoxDescent;
+    const imageHeight = ascent + descent;
     const imageWidth = imageHeight * ratio;
     const gap = size * .12;
     const outlineWidth = region.outline ? Math.max(1, size * .055) : 0;
-    return { textWidth, imageHeight, imageWidth, gap, outlineWidth, width: textWidth + gap + imageWidth + outlineWidth };
+    return { textWidth, ascent, descent, imageHeight, imageWidth, gap, outlineWidth, width: textWidth + gap + imageWidth + outlineWidth };
   };
   let group = measure();
   while (size > region.minSize && group.width > region.width) { size--; group = measure(); }
   const overflow = group.width > region.width;
   const left = region.x + (region.align === "right" ? region.width - group.width : region.align === "center" ? (region.width - group.width) / 2 : 0);
   const x = left + group.outlineWidth / 2;
-  const y = region.y + region.height / 2;
+  const y = region.y + region.height / 2 + (group.ascent - group.descent) / 2;
   ctx.beginPath(); ctx.rect(region.x, region.y, region.width, region.height); ctx.clip();
   ctx.fillStyle = region.color ?? "#fff";
   ctx.strokeStyle = "#191919";
@@ -93,7 +97,7 @@ function fitStat(ctx: CanvasRenderingContext2D, value: string, region: StatRegio
   ctx.lineJoin = "round";
   if (region.outline) ctx.strokeText(value, x, y);
   ctx.fillText(value, x, y);
-  ctx.drawImage(image, x + group.textWidth + group.gap, y - group.imageHeight / 2, group.imageWidth, group.imageHeight);
+  ctx.drawImage(image, x + group.textWidth + group.gap, y - group.ascent, group.imageWidth, group.imageHeight);
   ctx.restore();
   return overflow;
 }

@@ -16,6 +16,7 @@ export function requiredAssets(design: Design, template: Template) {
 
 const fonts = [
   ["CardCreatorHeading", "/assets/card-creator/fonts/Swiss721BT-Medium.ttf"],
+  ["CardCreatorStat", "/assets/card-creator/fonts/HelveticaNeueLTPro-Bd.otf"],
   ["CardCreatorEffect", "/assets/card-creator/fonts/HelveticaNeueLTPro-Roman.otf"],
   ["CardCreatorCollection", "/assets/card-creator/fonts/HelveticaNeueLTPro-LtCn.otf"],
 ] as const;
