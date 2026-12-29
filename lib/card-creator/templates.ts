@@ -71,6 +71,7 @@ export const TEMPLATES: readonly Template[] = [
     artwork: { x: 30, y: 120, width: 670, height: 415 },
     type: undefined, // The supplied Baku-Gear frames already contain their printed type.
     effect: { ...base.effect, x: 49, y: 610, width: 634, height: 215 },
+    collection: { ...base.collection, color: "#171717" },
     bPower: { x: 42, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#171717", suffixSymbol: "[B]" },
     damage: { x: 463, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#171717", suffixSymbol: "[Damage Rating]" },
   },
