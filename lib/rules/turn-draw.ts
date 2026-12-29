@@ -29,7 +29,7 @@ const EXTRA_TURN_DRAW = /\b(all players|each player|you|your opponent)\s+draws?\
 
 /** Persistent draw text must not also compile into an immediate Draw action. */
 export function isOngoingTurnDrawText(text: string) {
-  return [...text.replace(/\s+/g, " ").matchAll(EXTRA_TURN_DRAW)].length > 0;
+  return /at the start of each turn,?\s*\[Draw\]\s+\d+/i.test(text.replace(/\s+/g," ")) || [...text.replace(/\s+/g, " ").matchAll(EXTRA_TURN_DRAW)].length > 0;
 }
 
 function amountFor(value: string | undefined) {
@@ -53,6 +53,8 @@ export function extraTurnDrawModifiersForCard(
   controllerId: string,
 ): ExtraTurnDrawModifier[] {
   const text = card.effect.replace(/\s+/g, " ").trim();
+  const explicit=text.match(/at the start of each turn,?\s*\[Draw\]\s+(\d+)/i);
+  if(explicit)return [{id:card.id+":extra-turn-draw",sourceCardId:card.id,controllerId,target:"controller",amount:Number(explicit[1])}];
   return [...text.matchAll(EXTRA_TURN_DRAW)].map((match, index) => ({
     id: `${card.id}:extra-turn-draw:${index}`,
     sourceCardId: card.id,

@@ -33,6 +33,12 @@ export type RuleCondition =
   | { kind: "bakugan-stat-threshold"; stat: "power" | "damage"; minimum: number }
   | { kind: "same-faction-team"; owner: "controller" | "opponent" }
   | { kind: "always" }
+  | { kind: "extra-draw"; minimum: number }
+  | { kind: "stoked-this-turn" }
+  | { kind: "faction-any"; factions: Faction[] }
+  | { kind: "deck-top-matches"; faction?: Faction; excludedType?: CardType; minimumCost?: number }
+  | { kind: "inspection-reaction" }
+  | { kind: "previous-card-faction"; faction: Faction }
   | { kind: "team-attack" | "not-team-attack" }
   | { kind: "first-turn" }
   | { kind: "played-for-free-this-turn" }
@@ -195,6 +201,9 @@ export type RuleAction =
   | { kind: "modify-stat"; stat: "power" | "damage" | "frost"; amount: NumberValue; duration: RulesDuration; scope?: "target" | "all-enemy" | "all-friendly" | "all-bakugan"; targetChoiceId?: keyof CardChoices; condition?: RuleCondition }
   | { kind: "ignore-armor-rating"; duration: RulesDuration }
   | { kind: "grant-keyword"; keyword: "DoubleStrike" | "ShadowStrike" | "FrostStrike" | "Victor" | "Stop"; value?: NumberValue; duration: RulesDuration }
+  | { kind: "scan-bottom" }
+  | { kind: "inspection-reaction" }
+  | { kind: "amplify-stat-reduction"; multiplier: number }
   | { kind: "draw"; amount: NumberValue; playerScope?: PlayerScope }
   | { kind: "discard"; amount: NumberValue; minimum: NumberValue; maximum: NumberValue; repeated?: boolean; playerScope?: PlayerScope; factionChoiceId?: keyof CardChoices }
   | { kind: "energize"; amount: NumberValue; source: "hand" | "deck" | "discard" | "hero" | "permanent" | "self"; enters: "charged" | "uncharged"; playerScope?: PlayerScope; sourceOwner?: ZoneOwner; destinationOwner?: ZoneOwner; all?: boolean; targetChoiceId?: keyof CardChoices }
@@ -211,7 +220,7 @@ export type RuleAction =
   | { kind: "damage-to-hand" }
   | { kind: "end-turn"; recharge: boolean }
   | { kind: "shuffle-deck" }
-  | { kind: "move"; object: "card" | "hero" | "evo" | "energy" | "bakucore" | "baku-gear" | "bakugan"; verb: "destroy" | "return" | "retract" | "attach" | "remove" | "shuffle" | "control"; amount: NumberValue; playerScope?: PlayerScope; subject?: "self" | "chosen"; destination?: "owner-hand" | "owner-deck-bottom"; retainChoiceId?: keyof CardChoices; excludeSource?: boolean; sourceZone?: "hand" | "discard"; all?: boolean }
+  | { kind: "move"; object: "card" | "hero" | "evo" | "energy" | "bakucore" | "baku-gear" | "bakugan"; verb: "destroy" | "return" | "retract" | "attach" | "remove" | "shuffle" | "control"; amount: NumberValue; playerScope?: PlayerScope; subject?: "self" | "chosen"; destination?: "owner-hand" | "owner-deck-bottom"; retainChoiceId?: keyof CardChoices; targetChoiceId?: keyof CardChoices; excludeSource?: boolean; sourceZone?: "hand" | "discard"; all?: boolean }
   | { kind: "reveal"; object: "bakucore" | "deck-top"; amount: NumberValue; sourceOwner?: ZoneOwner }
   | { kind: "compare-revealed-deck-costs"; bonus: number; damageBonus?: number; targetChoiceId?: "sourceBakuganId" | "targetBakuganId"; reward?: "power" } | { kind: "compare-revealed-deck-costs"; reward: "draw" }
   | { kind: "reorder-deck"; amount: NumberValue; sourceOwner?:ZoneOwner; destination?:"top"|"bottom"; order?:"chosen"|"random"; selectedDisposition?:"hand"|"retain-for-play" }
@@ -243,6 +252,7 @@ export type RuleInstruction = {
   choices: ChoiceSpec[];
   /** Re-offer this instruction after a successful optional selection. */
   repeatWhileSelected?: keyof CardChoices;
+  independentChoices?: boolean;
   sourceText: string;
 };
 
@@ -300,6 +310,7 @@ export type RuleActionResult = {
   amountByPlayer?: Record<string, number>;
   /** Printed Energy cost of a single card successfully moved or revealed. */
   cardCost?: number;
+  cardFactions?: Faction[];
 };
 
 export type RuleObject = {

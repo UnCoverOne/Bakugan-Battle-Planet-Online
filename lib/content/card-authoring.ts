@@ -258,7 +258,12 @@ export function validateCardDraft(
       const actions = generatedDefinition.abilities.flatMap((ability) => ability.instructions.flatMap((instruction) => flattenActions(instruction.effects)));
       if (actions.some((action) => action.kind === "unsupported")) issues.push(issue(options.authoredRules?"warning":"error", "UNSUPPORTED_RULE_NODE", "rules", "The compiler produced an unsupported rule node."));
       const meaningful = actions.some((action) => action.kind !== "sequence" || action.effects.length > 0);
-      if (draft.effect.trim() && !meaningful) issues.push(issue("warning", "NO_EXECUTABLE_RULE_ACTION", "rules", "The printed effect did not compile into an executable typed action. Add a bespoke implementation before review."));
+      // These exact intrinsic or persistent rules have dedicated engine lifecycles
+      // rather than an on-play typed action.
+      const intrinsic = (["Character", "Evo"].includes(draft.type) && /^\[Reroll\]$/i.test(draft.effect.trim()))
+        || (draft.type === "Hero" && /^(?:At the start of each turn,?\s*\[Draw\]\s+\d+|You may Stoke cards for free)\.?$/i.test(draft.effect.trim()))
+        || (draft.type === "Baku-Gear" && /^If a \[Scan\] or Scrounge effect allows you to look at this card/i.test(draft.effect));
+      if (draft.effect.trim() && !meaningful && !intrinsic) issues.push(issue("warning", "NO_EXECUTABLE_RULE_ACTION", "rules", "The printed effect did not compile into an executable typed action. Add a bespoke implementation before review."));
       if (!generatedDefinition.provenance.citations.length) issues.push(issue("error", "PROVENANCE_MISSING", "provenance", "The generated definition has no source citation."));
       else issues.push(issue("info", "HUMAN_REVIEW_REQUIRED", "provenance", "Generated provenance is intentionally unreviewed until the exported change is approved in source control."));
     } catch (error) {

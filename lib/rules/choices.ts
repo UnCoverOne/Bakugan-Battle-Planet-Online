@@ -218,7 +218,7 @@ function cardMatchesSpecValue(
       ?? (eventCardId === sourceCard?.id ? sourceCard : undefined);
     if (!eventCard || candidate.name !== eventCard.name) return false;
   }
-  const printedCost = candidate.cost === "X" ? Number.POSITIVE_INFINITY : candidate.cost;
+  const printedCost = candidate.cost === "X" ? (spec.playForFree ? 0 : Number.POSITIVE_INFINITY) : candidate.cost;
   const maximumCost = spec.maximumCost == null ? undefined : choiceNumber(match, controllerId, spec.maximumCost, priorChoices, chooserId);
   const minimumCost = spec.minimumCost == null ? undefined : choiceNumber(match, controllerId, spec.minimumCost, priorChoices, chooserId);
   if (maximumCost != null && printedCost > maximumCost) return false;

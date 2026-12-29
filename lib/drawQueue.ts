@@ -149,6 +149,7 @@ export function drawPendingCard(input: MatchState, playerId: string) {
   const card = player.deckCards.shift();
   if (card) {
     player.hand.push(card);
+    player.extraCardsDrawnThisTurn=(player.extraCardsDrawnThisTurn??0)+1;
     log(state, `${player.name} pressed Draw and drew one card from ${active.sourceName}.`);
   } else {
     log(state, `${player.name} pressed Draw but skipped the draw because their deck is empty.`);

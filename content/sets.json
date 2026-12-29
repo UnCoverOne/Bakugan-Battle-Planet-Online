@@ -9,7 +9,8 @@
     "DI",
     "PS1",
     "SV",
-    "CP"
+    "CP",
+    "SG"
   ],
   "displayOrder": [
     "BB",
@@ -21,6 +22,7 @@
     "PS1",
     "SV",
     "CP",
+    "SG",
     "EX"
   ],
   "sets": {
@@ -95,6 +97,15 @@
       "recordCount": 6,
       "completeCollectorRange": false,
       "duplicateCollectorNumbers": []
+    },
+    "SG": {
+      "name": "Secrets of the Geogan",
+      "collectorTotal": 294,
+      "recordCount": 0,
+      "completeCollectorRange": false,
+      "duplicateCollectorNumbers": [
+        217
+      ]
     }
   },
   "typeCounts": {

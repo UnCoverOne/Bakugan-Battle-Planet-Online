@@ -1,0 +1,37 @@
+{
+  "sg-208": {
+    "targetCharacterIds": [
+      "sg-233"
+    ],
+    "requiresFusedFace": false,
+    "cancelled": false
+  },
+  "sg-209": {
+    "targetCharacterIds": [
+      "sg-234"
+    ],
+    "requiresFusedFace": false,
+    "cancelled": false
+  },
+  "sg-217": {
+    "targetCharacterIds": [
+      "sg-262"
+    ],
+    "requiresFusedFace": false,
+    "cancelled": false
+  },
+  "sg-221": {
+    "targetCharacterIds": [
+      "sg-275"
+    ],
+    "requiresFusedFace": false,
+    "cancelled": false
+  },
+  "sg-225": {
+    "targetCharacterIds": [
+      "sg-291"
+    ],
+    "requiresFusedFace": false,
+    "cancelled": false
+  }
+}

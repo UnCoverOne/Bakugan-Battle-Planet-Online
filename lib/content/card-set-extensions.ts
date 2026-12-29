@@ -30,6 +30,7 @@ export function mechanicsFor(effect: string) {
     [/\bTrifecta\b/i, "Trifecta"],
     [/\bRapid Fire\b/i, "Rapid Fire"],
     [/\bEmpower\b/i, "Empower"],
+    [/\bScan\b/i,"Scan"],[/\bScrounge\b/i,"Scrounge"],[/\bInspire\b/i,"Inspire"],[/\bStoke\b/i,"Stoke"],
     [/\bBaku-Gear\b/i, "Baku-Gear"],
     [/<Fusion>|\bFusion\b/i, "Fusion"],
     [/\bInstabrawl\b/i, "Instabrawl"],

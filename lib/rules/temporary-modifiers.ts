@@ -12,6 +12,10 @@ export function recordTemporaryCardStatModifier(
   instructionIndex: number,
   actionIndex: number,
 ) {
+  if(amount<0&&(action.stat==="power"||action.stat==="damage")){
+    const target=state.players.find(p=>p.bakugan.some(b=>b.id===targetBakuganId)||p.temporaryCombatant?.id===targetBakuganId);
+    if(target)for(const opponent of state.players.filter(p=>p.id!==target.id))for(const hero of opponent.heroes)if(/when an effect would reduce an enemy's \[B\] or \[Damage\], it is reduced by double that amount/i.test(hero.effect.replace(/\s+/g," ")))amount*=2;
+  }
   const rules = ensureRulesState(state);
   // Paid repeats share the instruction cursor but grant independent effects.
   const key = `${pending.id}:stat:${instructionIndex}:${actionIndex}:${targetBakuganId}:${action.stat}`;

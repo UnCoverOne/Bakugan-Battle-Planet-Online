@@ -91,6 +91,12 @@ export function ruleConditionActive(
   });
   switch (condition.kind) {
     case "cards-flipped-this-attack": return state.pendingLoser === player.id && (state.cardsFlippedThisAttack ?? 0) >= condition.minimum;
+    case "extra-draw": return (player.extraCardsDrawnThisTurn??0)>=condition.minimum;
+    case "stoked-this-turn": return (player.stokedCardsThisTurn??0)>0;
+    case "faction-any": return Boolean(bakugan&&condition.factions.some(f=>bakuganHasFaction(bakugan,f)));
+    case "deck-top-matches": { const c=player.deckCards[0]; return Boolean(c&&(!condition.faction||c.factions.includes(condition.faction))&&(!condition.excludedType||c.type!==condition.excludedType)&&(condition.minimumCost==null||(c.cost==="X"?0:c.cost)>=condition.minimumCost)); }
+    case "inspection-reaction": return Boolean(player.deckCards[0]&&/If a \[Scan\] or Scrounge effect allows you to look at this card/i.test(player.deckCards[0].effect));
+    case "previous-card-faction": return false;
     case "first-turn": return state.turn === 1;
     case "played-for-free-this-turn": return sourceCard?.playedForFreeTurn === state.turn;
     case "team-attack": return state.teamAttack;
@@ -391,7 +397,7 @@ export function evaluateBakuganCharacteristics(
   });
   const modifiers = [...coreModifiers, ...gearModifiers, ...activePrintedModifiers(state, owner, bakugan), ...storedModifiers]
     .filter((modifier) => !modifier.attackDamage && targetMatches(state, modifier, bakugan, owner) && ruleConditionActive(state, owner, modifier.condition, bakugan))
-    .map((modifier) => ({ ...modifier, amount: liveModifierAmount(modifier) }))
+    .map((modifier) => {let amount=liveModifierAmount(modifier);if(amount<0&&modifier.duration==="while-source-active"&&modifier.stat&&(modifier.stat==="power"||modifier.stat==="damage"))for(const p of state.players.filter(p=>p.id!==owner.id))for(const hero of p.heroes)if(/when an effect would reduce an enemy's \[B\] or \[Damage\], it is reduced by double that amount/i.test(hero.effect.replace(/\s+/g," ")))amount*=2;return {...modifier,amount};})
     .sort((left, right) => LAYER_ORDER[left.layer] - LAYER_ORDER[right.layer] || left.id.localeCompare(right.id));
 
   // Protection is established before reductions are applied, even when the

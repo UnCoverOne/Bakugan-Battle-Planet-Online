@@ -18,6 +18,7 @@ export type CardCostBreakdown = {
   frostStrike: number;
   empowerCost: number;
   empowerSelected: boolean;
+  stokeCost?: number;
   freeBase: boolean;
   additionalCosts: Array<{ kind: "discard"; amount: number; choiceId: keyof CardChoices }>;
   total: number;
@@ -95,6 +96,7 @@ export function cardCostBreakdown(
   let empowerCost = empowerSelected && /\bEmpower\s*:/i.test(card.effect)
     ? Number(printedEmpowerCost ?? 3)
     : 0;
+  const stokeCost=(choices.stoke===true||choices.stoke==="yes")&&/\bStoke\s*:/i.test(card.effect)&&!player.heroes.some(h=>/you may Stoke cards for free/i.test(h.effect))?Number(card.effect.match(/\bStoke\s*:[\s\S]*?pay(?: an additional)?\s+(\d+)\s+\[Energy\]/i)?.[1]??0):0;
   let reductions = 0;
   let increases = 0;
   let freeBase = Boolean(context.forcedFreeBase);
@@ -170,9 +172,10 @@ export function cardCostBreakdown(
     frostStrike,
     empowerCost,
     empowerSelected,
+    stokeCost,
     freeBase,
     additionalCosts,
-    total: Math.max(0, base - reductions + increases + frostStrike) + empowerCost,
+    total: Math.max(0, base - reductions + increases + frostStrike) + empowerCost + stokeCost,
   };
 }
 

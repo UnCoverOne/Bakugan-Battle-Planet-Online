@@ -143,7 +143,7 @@ function splitInstructions(card: GameCard, source: string): RuleInstruction[] {
       },
     ];
   }
-  const normalized = source.replace(/(\[(?:B|Damage(?: Rating)?|FrostStrike)\])\s*\n\s*(?=If (?:your opponent|the opposing player|you) plays? an? (?:Action|Hero|Evo|Baku-Gear|Flip) card this turn)/gi, "$1. ").replace(
+  const normalized = source.replace(/\n\s*(?=\[(?:FT|FF|SD|MS|HE)\]\s*:|If that Bakugan is|If you have a [^,]+, Team Strike in play|When this(?: Bakugan)? opens)/gi,". ").replace(/(\[(?:B|Damage(?: Rating)?|FrostStrike)\])\s*\n\s*(?=If (?:your opponent|the opposing player|you) plays? an? (?:Action|Hero|Evo|Baku-Gear|Flip) card this turn)/gi, "$1. ").replace(
     // Whole-hand replacement must finish shuffling before "that many" is read.
     // The coordinated "and draw" printing has the same order as "then draw".
     /(shuffle your (?:entire )?hand into your deck)\s+and\s+(draw that many cards?)/gi,
@@ -1411,7 +1411,7 @@ export function playDefinitionForCard(card: GameCard): CardPlayDefinition {
   if (card.type === "Geogan") return {choices:[],costModifiers:costModifiersFor(card),evolvesFrom:[],sourceZones:/play this from your discard pile as though it were in your hand/i.test(card.effect)?["hand","discard"]:["hand"]};
   // Quoted abilities are granted to the permanent; their optional choices do
   // not belong to the card's enter-play announcement.
-  const announcementText = card.effect.replace(/["“]Victor\s*:[\s\S]*?["”]/gi, "");
+  const announcementText = card.effect.replace(/\bStoke\s*:[\s\S]*$/i,"").replace(/["“]Victor\s*:[\s\S]*?["”]/gi, "");
   const cardId = ruleCardId(card);
   // Poison Sting has two independent BakuCore operations. Parsing its full
   // text as one announcement lets the Empower "attach from the Field" clause
@@ -1464,9 +1464,10 @@ export function playDefinitionForCard(card: GameCard): CardPlayDefinition {
   // The target cards and opponent's mode decision exist only after this
   // Action is placed on the Batch. Never solicit either from its controller
   // during card-play announcement (or Dan Kouzo's free-play declaration).
-  const finalChoices = /^Your opponent may have this make\b[\s\S]*\bIf not,\s*they must destroy\b/i.test(announcementText)
+  const finalChoices = /\[Scan\]|\bScrounge\s*:|\bInspire\s*:|destroy a Hero or Baku-Gear that costs|remove all BakuCores attached to a Bakugan|when you play an Action card, give a Bakugan/i.test(card.effect) ? choices.filter(c=>c.timing==="pay"||c.id==="xValue") : /^Your opponent may have this make\b[\s\S]*\bIf not,\s*they must destroy\b/i.test(announcementText)
     ? choices.filter((selected) => selected.id !== "targetEnergyIds" && selected.id !== "confirmed" && selected.id !== "mode")
     : choices;
+  if(/\bStoke\s*:/i.test(card.effect)){const stoke=choice("stoke","pay","mode","Use Stoke?",false,"controller","public");stoke.options=[{id:"yes",label:"Stoke"},{id:"no",label:"Without Stoke"}];finalChoices.push(stoke);}
   return {
     choices: finalChoices,
     costModifiers: costModifiersFor(card),
@@ -1490,6 +1491,77 @@ function cardEntryInstruction(card: GameCard, trigger: RuleInstruction): RuleIns
     choices: [],
     sourceText,
   };
+}
+
+
+/** Preserve independent inspection windows, reaction timing and keyword conditions.
+ * Uses the same typed choices and execution cursor as all other card abilities. */
+function laterInstructions(card:GameCard):RuleInstruction[] {
+  let printed=card.effect.replace(/\bStoke\s*:[\s\S]*$/i,"");
+  // Top-deck reactions are not effects of announcing or playing the card.
+  printed=printed.replace(/\s*If a \[Scan\] or Scrounge effect allows you to look at this card[\s\S]*$/i,"").trim();
+  const inspire=printed.match(/\bInspire:\s*If you have drawn an extra card this turn,\s*([\s\S]*)/i);
+  if(inspire)printed=printed.slice(0,inspire.index).trim();
+  const scrounge=printed.match(/\bScrounge:\s*Look at the top card of your\s+deck\.\s*If ([\s\S]*)/i);
+  if(scrounge)printed=printed.slice(0,scrounge.index).trim();
+  const result:RuleInstruction[]=[];
+  const add=(sourceText:string,actions:RuleAction[],choices:ChoiceSpec[]=[],condition:RuleCondition={kind:"always"},independentChoices=false)=>{
+    result.push({id:ruleCardId(card)+":later:"+result.length,sourceText,condition,effects:actions,actions,choices,independentChoices});
+  };
+  const topViewer=():ChoiceSpec=>({id:"orderedCardIds",timing:"resolve",selector:"deck-card",label:"Inspect the top card",chooser:"controller",visibility:"private",minimum:0,maximum:1,owner:"controller",deckScope:{kind:"top",count:1},deckInteraction:"look",viewerOnly:true});
+  const confirm=(label:string):ChoiceSpec=>({...choice("confirmed","resolve","mode",label),options:[{id:"yes",label:"Reveal"},{id:"no",label:"Decline"}]});
+  const chosen=(label:string):ChoiceSpec=>({...choice("targetBakuganId","resolve","chosen-bakugan",label),owner:"any"});
+  const reaction=()=>add("Then you may reveal an inspected card for its inspection reaction.",[{kind:"inspection-reaction"}],[topViewer(),confirm("Use inspection reaction?"),{...chosen("Choose a combatant for the inspection reaction"),minimum:0,optional:true}],{kind:"inspection-reaction"},true);
+  const clean=(t:string)=>t.trim().replace(/^[&,.;]+\s*|\s*[&,;]+$/g,"").replace(/\s+and\s*$/i,"").trim();
+  const pieces=printed.split(/\[Scan\]/i);
+  for(let n=0;n<pieces.length;n++){
+    const text=clean(pieces[n]);
+    if(text){
+      const instructions=splitInstructions(card,text);
+      for(const instruction of instructions){
+        // Keep subsequent scan clauses with a preceding victor/open trigger.
+        if(n>0)instruction.sourceText="Then "+instruction.sourceText;
+        result.push({...instruction,id:ruleCardId(card)+":later:"+result.length});
+      }
+    }
+    if(n<pieces.length-1){
+      reaction();
+      add("Then Scan: leave the inspected card on top or put it on the bottom.",[{kind:"scan-bottom"}],[topViewer(),{...choice("mode","resolve","mode","Where should this card go?"),options:[{id:"top",label:"Leave on top"},{id:"bottom",label:"Put on bottom"}]}],{kind:"deck-top-matches"},true);
+    }
+  }
+  if(inspire&&!/this costs/i.test(inspire[1])){
+    const reward=parseAtomicEffects(card,inspire[1]);
+    if(/instead/i.test(inspire[1])){
+      for(const action of reward)if(action.kind==="modify-stat"){
+        const instruction=result.find(i=>i.effects.some(a=>a.kind==="modify-stat"&&a.stat===action.stat));
+        if(instruction){
+          instruction.effects=instruction.effects.map(a=>a.kind==="modify-stat"&&a.stat===action.stat?{kind:"conditional",condition:{kind:"extra-draw",minimum:1},whenTrue:[action],whenFalse:[a]}:a);
+          instruction.actions=instruction.effects;
+        }
+      }
+    }else add("Inspire: "+inspire[1],reward,[],{kind:"extra-draw",minimum:1});
+  }
+  if(scrounge){
+    if(/When this is flipped/i.test(card.effect)){
+      add("Scrounge before payment requires a damage-reveal decision.",[{kind:"unsupported",code:"PRE_PAYMENT_INSPECTION",text:scrounge[0]}]);
+    }else{
+      const body=scrounge[1];
+      const faction=body.match(/^it is \[(Aquos|Darkus|Haos|Pyrus|Ventus|Aurelus)\]/i)?.[1] as GameCard["faction"]|undefined;
+      const minimum=body.match(/^it costs (\d+) \[Energy\]\s+or more/i)?.[1];
+      const excluded=/^it is a non-Action card/i.test(body)?"Action" as const:undefined;
+      const rewardText=body.replace(/^[\s\S]*?you may reveal it(?:\s+for|\s+to|\s+and)?\s*/i,"");
+      let rewards:RuleAction[]=/draw it/i.test(rewardText)?[{kind:"draw",amount:1,playerScope:"controller"}]:parseAtomicEffects(card,rewardText);
+      if(/instead/i.test(rewardText))rewards=rewards.map(a=>{
+        if(a.kind!=="modify-stat"||typeof a.amount!=="number")return a;
+        const base=result.flatMap(i=>i.effects).find(i=>i.kind==="modify-stat"&&i.stat===a.stat) as Extract<RuleAction,{kind:"modify-stat"}>|undefined;
+        return {...a,amount:a.amount-(typeof base?.amount==="number"?base.amount:0)};
+      });
+      reaction();
+      add("Then you may reveal the inspected card for the Scrounge reward.",[{kind:"reveal",object:"deck-top",amount:1},...rewards],[topViewer(),confirm("Use Scrounge?")],{kind:"deck-top-matches",faction,minimumCost:minimum?Number(minimum):undefined,excludedType:excluded},true);
+    }
+  }
+  if(!result.length)add("Inspection reaction or persistent permission",[{kind:"sequence",effects:[]}]);
+  return result;
 }
 
 export function abilityDefinitionsForCard(card: GameCard): AbilityDefinition[] {
@@ -1552,11 +1624,22 @@ export function abilityDefinitionsForCard(card: GameCard): AbilityDefinition[] {
       },
     ];
   }
-  const instructions = splitInstructions(card, card.effect);
+  const instructions = /\[Scan\]|\bScrounge\s*:|\bInspire\s*:/i.test(card.effect) ? laterInstructions(card) : splitInstructions(card, card.effect.replace(/\bStoke\s*:[\s\S]*$/i,""));
   const triggered: RuleInstruction[][] = [];
   const ordinary: RuleInstruction[] = [];
   let activeTrigger: RuleInstruction[] | undefined;
   for (const instruction of instructions) {
+    if(/remove all BakuCores attached to a Bakugan/i.test(instruction.sourceText)){
+      instruction.effects=instruction.effects.map(a=>a.kind==="move"&&a.object==="bakucore"?{...a,targetChoiceId:"secondaryTargetBakuganId"}:a);
+      instruction.actions=instruction.effects;
+      instruction.choices.push({...choice("secondaryTargetBakuganId","resolve","chosen-bakugan","Choose the combatant whose BakuCores are removed"),owner:"any"});
+    }
+    if(/destroy a Hero or Baku-Gear that costs (\d+) \[Energy\] or less/i.test(instruction.sourceText)){
+      const maximumCost=Number(instruction.sourceText.match(/costs (\d+) \[Energy\]/i)?.[1]);
+      instruction.effects=[{kind:"move",verb:"destroy",object:"card",amount:1}];
+      instruction.actions=instruction.effects;
+      instruction.choices=[{...choice("targetCardId","resolve","card-in-play","Choose a Hero or Baku-Gear"),cardTypes:["Hero","Baku-Gear"],maximumCost,owner:"any"}];
+    }
     const startsTrigger = instruction.condition.kind !== "reroll-opened"
       && instruction.effects.some((effect) => effect.kind === "trigger");
     if (startsTrigger) {
