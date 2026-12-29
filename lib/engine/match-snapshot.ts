@@ -1,3 +1,4 @@
+import {combatants} from "../combatants";
 import type {MatchState} from "../game";
 import {requireCurrentSession} from "../session-version";
 import {normalizeEnergyCardState} from "../rules/costs";
@@ -38,7 +39,7 @@ export const normalizeMatchState = (input: MatchState): MatchState => {
       ...player.discard,
       ...player.energyZone,
       ...player.heroes,
-      ...player.bakugan.flatMap((bakugan) => [
+      ...combatants(player).flatMap((bakugan) => [
         bakugan.character,
         ...bakugan.evoStack,
         ...(bakugan.bakuGear ?? []),

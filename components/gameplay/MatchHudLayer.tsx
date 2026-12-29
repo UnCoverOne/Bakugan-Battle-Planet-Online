@@ -1,4 +1,5 @@
 "use client";
+import {combatants} from "../../lib/combatants";
 import { aiPlayerName, isTrainingBot } from "../../lib/ai-identity";
 import { AiOpponentAvatar } from "../profile/AiOpponentAvatar";
 import {OriginalImage} from "../media/OriginalImage";
@@ -401,7 +402,7 @@ export function MatchHudLayer({
   const prompt = submissionPending?"Confirming action…":rollPresentationPending?"Rolling…":corePlacement?corePlacement.prompt:match.phase==="startingPlayer"?"Determining placement order…":setupLocked?"Returning BakuCores…":match.phase==="result"?(isCompletedSeriesResult(match)?"Match complete":"Game complete"):activeBoardChoice?.prompt || (discardRequirement ? `${optionalHandEnergize?"Energize":"Discard"} ${discardRequirement.minimum===discardRequirement.maximum?discardRequirement.maximum:discardRequirement.minimum+"–"+discardRequirement.maximum} card(s) from your Hand · ${selectedDiscardCardIds.length}/${discardRequirement.maximum} selected` : decisionWaiting(match,player.id)||damage?.prompt||tieBreakPrompt(match,player.id,tieBreakPending)||playerActionTooltip({match,playerId:player.id,selectedCharacterId,selectedHandCardId,now:logicalClock??now})) || (match.priority&&match.priority!==player.id?"Waiting for opponent":"Resolving effects");
   const abilityLocked=Boolean(interactionLocked||rollPresentationPending||match.phase==="result"||activeBoardChoice||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.triggerOrders.some(request=>!request.orderedIds));
   const fusionIds=new Set(abilityLocked?[]:fusionSelectableCharacterBakugan(match,player.id).map(bakugan=>bakugan.id));
-  const rerollId=match.selected[player.id]??player.bakugan.find(bakugan=>bakugan.open)?.id;
+  const rerollId=match.selected[player.id]??combatants(player).find(bakugan=>bakugan.open)?.id;
   return (<>
     <PlayerStatusHud match={match} player={opponent} position="opponent" avatar={hudProfiles[opponent.id]?.avatar} rank={hudProfiles[opponent.id]?.rank}/>
     <PlayerStatusHud match={match} player={player} position="player" avatar={hudProfiles[player.id]?.avatar??profile?.avatar} rank={hudProfiles[player.id]?.rank}/>

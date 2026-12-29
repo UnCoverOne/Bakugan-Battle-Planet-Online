@@ -1,3 +1,4 @@
+import {combatants} from "../../lib/combatants";
 import {publicBrawlCards} from "./brawlState";
 import {batchEffectIsPublic} from "./batchPresentationState";
 import {cardTimelineEntries} from "../../lib/chat";
@@ -124,7 +125,7 @@ function cardsInMatch(match: MatchState | null): GameCard[] {
     ...player.discard,
     ...player.energyZone,
     ...player.heroes,
-    ...player.bakugan.flatMap((bakugan) => [
+    ...combatants(player).flatMap((bakugan) => [
       bakugan.character,
       ...bakugan.evoStack,
       ...(bakugan.bakuGear ?? []),

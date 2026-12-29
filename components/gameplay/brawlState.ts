@@ -1,3 +1,4 @@
+import {findCombatant} from "../../lib/combatants";
 import type { Bakugan, Core, GameCard, MatchState, PendingEffect, PlayerState, RollOutcome } from "../../lib/game";
 import { activeAttackDamageModifiers, evaluateBakuganCharacteristics, type AppliedModifier } from "../../lib/rules/modifiers";
 import { effectiveBakucoreCells, effectiveBakuganFactions } from "../../lib/rules/derived-characteristics";
@@ -50,7 +51,7 @@ export type BrawlCombatantView={
 };
 
 function activeBakugan(match:MatchState,player:PlayerState):Bakugan|null{
-  return player.bakugan.find(b=>b.id===match.selected[player.id])??null;
+  return findCombatant(player,match.selected[player.id])??null;
 }
 export function brawlTopCard(bakugan:Bakugan):GameCard{
   return bakugan.evoStack.at(-1)??(bakugan.fused?bakugan.fusionCharacter:undefined)??bakugan.character;

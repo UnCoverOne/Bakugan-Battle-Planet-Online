@@ -481,7 +481,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   // In “When you <Fusion> another Bakugan, <Fusion> this”, the first token
   // describes the trigger. Only the second token is an executable effect.
   const executableText = text.replace(/^When you\s+<Fusion>[^,]+,\s*/i, "");
-  const intrinsicCharacteristic = ["Character", "Evo"].includes(card.type)
+  const intrinsicCharacteristic = ["Character", "Evo", "Geogan"].includes(card.type)
     && !/\b(?:when|victor\s*[-:]|at (?:the )?end of|play this)\b/i.test(text);
   const duration = /^at the start of the game\b/i.test(text)
     ? durationFor(text)
@@ -1011,7 +1011,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     costScope: "empower",
   });
 
-  const intrinsicReroll = ["Character", "Evo"].includes(card.type)
+  const intrinsicReroll = ["Character", "Evo", "Geogan"].includes(card.type)
     && /(?:once each turn|any time).*miss a Roll|miss a Roll.*(?:once each turn|any time)/i.test(text);
   const rerollDirective = /\b(?:may|must)\s+Reroll\b|\bto\s+Reroll\b|^\s*Reroll\b/i.test(text);
   if (rerollDirective && !intrinsicReroll) actions.push({

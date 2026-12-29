@@ -77,7 +77,8 @@
           "Hero",
           "Evo",
           "Character",
-          "Baku-Gear"
+          "Baku-Gear",
+          "Geogan"
         ]
       },
       "cost": {
@@ -162,6 +163,16 @@
           "a",
           "b"
         ]
+      },
+      "dropAccuracy": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "doubleCoreChance": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
       }
     }
   }

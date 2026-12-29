@@ -20,7 +20,7 @@ export function characterIdentity(bakugan: Pick<Bakugan, "character">): Characte
 }
 
 export function canonicalEvoTargetAllowed(definition: RuleDefinition, bakugan: Bakugan | null | undefined) {
-  if (!bakugan || definition.cardType !== "Evo") return false;
+  if (!bakugan || bakugan.character.type === "Geogan" || definition.cardType !== "Evo") return false;
   // A Fusion Evo identifies the fused Character face (b), not the unfused
   // Character printed on the other side. Never allow that target before Fusion.
   const activeFace = bakugan.fused ? bakugan.fusionCharacter : bakugan.character;

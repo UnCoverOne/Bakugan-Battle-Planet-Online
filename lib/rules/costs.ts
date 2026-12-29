@@ -1,3 +1,4 @@
+import { combatants } from "../combatants";
 import { cardTypeMatches } from "../card-types";
 import type { CardChoices, GameCard, MatchState, PlayerState } from "../game";
 import { ruleDefinitionForCard } from "./catalogue";
@@ -150,7 +151,7 @@ export function cardCostBreakdown(
   }
 
   if (card.type === "Baku-Gear" && choices.targetBakuganId) {
-    const target = player.bakugan.find((bakugan) => bakugan.id === choices.targetBakuganId);
+    const target = combatants(player).find((bakugan) => bakugan.id === choices.targetBakuganId);
     if (target) {
       for (const cell of new Set(effectiveBakucoreCells(state, target, player))) {
         const core = state.placements.find((placement) => placement.cell === cell)?.core;
@@ -317,7 +318,7 @@ export function energyProductionValue(state: MatchState, playerId: string) {
   const player = playerById(state, playerId);
   const activeSources = [
     ...player.heroes,
-    ...player.bakugan.flatMap((bakugan) => [bakugan.evoStack.at(-1) ?? (bakugan.fused ? bakugan.fusionCharacter : undefined) ?? bakugan.character, ...(bakugan.bakuGear ?? [])]),
+    ...combatants(player).flatMap((bakugan) => [bakugan.evoStack.at(-1) ?? (bakugan.fused ? bakugan.fusionCharacter : undefined) ?? bakugan.character, ...(bakugan.bakuGear ?? [])]),
   ];
   let production = 1;
   for (const source of activeSources) {

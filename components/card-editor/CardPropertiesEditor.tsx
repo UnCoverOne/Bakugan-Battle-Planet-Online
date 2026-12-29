@@ -11,7 +11,7 @@ import type {GameCard,CoreType,Faction} from "../../lib/game";
 import styles from "../routes/AdministratorCardManagement.module.css";
 
 const factions:Faction[]=["Aquos","Pyrus","Darkus","Haos","Ventus","Aurelus"];
-const types:GameCard["type"][]=["Action","Flip","Flip Hero","Hero","Baku-Gear","Evo","Character"];
+const types:GameCard["type"][]=["Action","Flip","Flip Hero","Hero","Baku-Gear","Evo","Character","Geogan"];
 const cores:CoreType[]=["Fist","Flaming Fist","Shield","Magic Shield","Helix"];
 const rarities=["Common","Rare","Super Rare","Awesome Rare","Bakugan Elite","Character Card","Epic Character","Promo","N/A"];
 function Property({field,issues,children,full=false}:{field:keyof CardDraft;issues:CardAuthoringIssue[];children:ReactNode;full?:boolean}){
@@ -19,7 +19,7 @@ function Property({field,issues,children,full=false}:{field:keyof CardDraft;issu
   return <div data-editor-field={field} className={full?styles.full:styles.property} data-invalid={messages.some(issue=>issue.severity==="error")||undefined}>{children}{messages.map((issue,index)=><small key={issue.code+"-"+index} className={styles.fieldIssue} data-severity={issue.severity}>{issue.message}</small>)}</div>;
 }
 export function CardPropertiesEditor({draft,onChange,disabled,issues=[]}:{draft:CardDraft;onChange:(patch:Partial<CardDraft>)=>void;disabled:boolean;issues?:CardAuthoringIssue[]}){
-  const combat=draft.type==="Character"||draft.type==="Evo",set=cardSetCode(draft),id=useId();
+  const combat=draft.type==="Character"||draft.type==="Evo"||draft.type==="Geogan",set=cardSetCode(draft),id=useId();
   const names=useMemo(()=>[...new Set(CONTROLLED_CATALOGUE.filter(card=>card.type==="Character").map(card=>card.name))].sort(),[]);
   const pairs=useMemo(()=>[...new Set(CONTROLLED_CATALOGUE.flatMap(card=>card.fusionPairId?[card.fusionPairId]:[]))].sort(),[]);
   const prop=(field:keyof CardDraft,children:ReactNode,full=false)=><Property field={field} issues={issues} full={full}>{children}</Property>;
@@ -27,7 +27,7 @@ export function CardPropertiesEditor({draft,onChange,disabled,issues=[]}:{draft:
   return <section className={styles.editorSection}>
     <fieldset className={styles.fields} disabled={disabled}><legend>Card details</legend>
       {prop("displayName",<Field label="Display name"><input data-bb-control="field" value={draft.displayName} onChange={e=>onChange({displayName:e.target.value})}/></Field>,true)}
-      {prop("type",<Field label="Card type"><select data-bb-control="field" value={draft.type} onChange={e=>{const type=e.target.value as GameCard["type"];onChange({type,...(type!=="Character"&&type!=="Evo"?{bPower:null,damage:null,coreTypes:[]}:{}),...(type!=="Evo"?{evolvesFrom:null}:{}),...(type!=="Baku-Gear"?{armorRating:undefined}:{})});}}>{types.map(value=><option key={value}>{value}</option>)}</select></Field>)}
+      {prop("type",<Field label="Card type"><select data-bb-control="field" value={draft.type} onChange={e=>{const type=e.target.value as GameCard["type"];onChange({type,...(type!=="Character"&&type!=="Evo"&&type!=="Geogan"?{bPower:null,damage:null,coreTypes:[]}:{}),...(type!=="Evo"?{evolvesFrom:null}:{}),...(type!=="Baku-Gear"?{armorRating:undefined}:{})});}}>{types.map(value=><option key={value}>{value}</option>)}</select></Field>)}
       {prop("rarity",<Field label="Rarity"><select data-bb-control="field" value={draft.rarity} onChange={e=>onChange({rarity:e.target.value})}>{[...new Set([...rarities,draft.rarity])].map(value=><option key={value}>{value}</option>)}</select></Field>)}
       {prop("faction",<><span className={styles.label}>Primary faction</span><div className={styles.iconChoices}>{factions.map(faction=><button type="button" key={faction} title={faction} aria-pressed={draft.faction===faction} onClick={()=>onChange({faction,factions:[...new Set([faction,...draft.factions.filter(value=>value!==draft.faction)])]})}>{factionIcon(faction)}<span>{faction}</span></button>)}</div></>,true)}
       {prop("factions",<><span className={styles.label}>Additional factions</span><div className={styles.iconChoices}>{factions.filter(faction=>faction!==draft.faction).map(faction=><button type="button" key={faction} title={faction} aria-pressed={draft.factions.includes(faction)} onClick={()=>onChange({factions:draft.factions.includes(faction)?draft.factions.filter(value=>value!==faction):[...draft.factions,faction]})}>{factionIcon(faction)}<span>{faction}</span></button>)}</div></>,true)}
@@ -35,6 +35,8 @@ export function CardPropertiesEditor({draft,onChange,disabled,issues=[]}:{draft:
     <fieldset className={styles.fields} disabled={disabled}><legend>Game characteristics</legend>
       {prop("cost",<Field label={<><GameSymbol token="[Energy]"/> Energy cost</>}><input data-bb-control="field" inputMode="text" value={draft.cost==="X"||typeof draft.cost==="number"&&Number.isFinite(draft.cost)?draft.cost:""} onChange={e=>{const value=e.target.value.toUpperCase();onChange({cost:value==="X"?"X":value.trim()===""?NaN:Number(value)});}}/></Field>)}
       {combat&&<>{prop("bPower",<Field label={<><GameSymbol token="[B]"/> B-Power</>}><input data-bb-control="field" type="number" min={0} step={1} value={draft.bPower??""} onChange={e=>onChange({bPower:e.target.value===""?null:Number(e.target.value)})}/></Field>)}{prop("damage",<Field label={<><GameSymbol token="[Damage Rating]"/> Damage Rating</>}><input data-bb-control="field" type="number" min={0} step={1} value={draft.damage??""} onChange={e=>onChange({damage:e.target.value===""?null:Number(e.target.value)})}/></Field>)}</>}
+      {draft.type==="Geogan"&&prop("dropAccuracy",<Field label="Drop Accuracy (%)"><input data-bb-control="field" type="number" min={0} max={100} value={draft.dropAccuracy??95} onChange={e=>onChange({dropAccuracy:Number(e.target.value)})}/></Field>)}
+      {draft.type==="Geogan"&&prop("doubleCoreChance",<Field label="Double Core Chance (%)"><input data-bb-control="field" type="number" min={0} max={100} value={draft.doubleCoreChance??5} onChange={e=>onChange({doubleCoreChance:Number(e.target.value)})}/></Field>)}
       {draft.type==="Baku-Gear"&&prop("armorRating",<Field label="Armor Rating"><input data-bb-control="field" type="number" min={0} step={1} value={draft.armorRating??""} onChange={e=>onChange({armorRating:e.target.value===""?undefined:Number(e.target.value)})}/></Field>)}
       {(combat||draft.coreTypes.length>0)&&prop("coreTypes",<><span className={styles.label}>BakuCore indicators</span>
         {draft.coreTypes.map((core,index)=><div className={styles.coreRow} key={index}><div className={styles.iconChoices} aria-label={"Indicator "+(index+1)}>{cores.map(value=><button type="button" key={value} title={value} aria-label={value+" for indicator "+(index+1)} aria-pressed={core===value} onClick={()=>onChange({coreTypes:draft.coreTypes.map((old,i)=>i===index?value:old)})}><GameSymbol token={BAKUCORE_SYMBOLS[value].token}/></button>)}</div><ActionButton size="icon" type="button" tone="quiet" aria-label={"Remove indicator "+(index+1)} onClick={()=>onChange({coreTypes:draft.coreTypes.filter((_,i)=>i!==index)})}><LucideIcon name="trash-2" size={18}/></ActionButton></div>)}

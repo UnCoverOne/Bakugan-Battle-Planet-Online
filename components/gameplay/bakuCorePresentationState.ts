@@ -1,3 +1,4 @@
+import {combatants} from "../../lib/combatants";
 import type { MatchState } from "../../lib/game";
 import type { ZoneOwner } from "./gameScreenState";
 import {ROLL_MOTION,ROLL_TRANSFER_MS,rollTraceDuration,rollResultDuration,rollResultAt} from "./rollMagneticMotion";
@@ -32,7 +33,7 @@ export type RollPresentationStage = {
 
 export type CoreTransferDestination = {
   owner: ZoneOwner;
-  slot: 1 | 2 | 3;
+  slot: 1 | 2 | 3 | 4;
   bakuganId: string;
 };
 
@@ -92,11 +93,11 @@ export function coreTransferDestination(
     ?? match.players[0];
 
   for (const player of match.players) {
-    const slotIndex = player.bakugan.findIndex((bakugan) => bakugan.id === placement.attachedTo);
-    if (slotIndex < 0 || slotIndex > 2) continue;
+    const slotIndex = combatants(player).findIndex((bakugan) => bakugan.id === placement.attachedTo);
+    if (slotIndex < 0 || slotIndex > 3) continue;
     return {
       owner: player.id === localPlayer.id ? "player" : "opponent",
-      slot: (slotIndex + 1) as 1 | 2 | 3,
+      slot: (slotIndex + 1) as 1 | 2 | 3 | 4,
       bakuganId: placement.attachedTo,
     };
   }

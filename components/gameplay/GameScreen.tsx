@@ -647,8 +647,8 @@ function PlayerZoneLayout({
 }) {
   const isOpponent = owner === "opponent";
   const characterSlots = isOpponent
-    ? OPPONENT_CHARACTER_CARD_SLOTS
-    : PLAYER_CHARACTER_CARD_SLOTS;
+    ? (coreZones.length === 4 ? [4, ...OPPONENT_CHARACTER_CARD_SLOTS] as const : OPPONENT_CHARACTER_CARD_SLOTS)
+    : (coreZones.length === 4 ? [...PLAYER_CHARACTER_CARD_SLOTS, 4] as const : PLAYER_CHARACTER_CARD_SLOTS);
   const cardStackZones = isOpponent
     ? OPPONENT_CARD_STACK_ZONES
     : PLAYER_CARD_STACK_ZONES;
@@ -661,6 +661,7 @@ function PlayerZoneLayout({
         }`}
         data-zone-owner={owner}
         data-zone-group="character-cards"
+        data-temporary-combatant={coreZones.length === 4 ? "true" : undefined}
         aria-label={`${ownerLabel(owner)} Bakugan Character card area`}
       >
         <ol className={styles.characterCardZones}>

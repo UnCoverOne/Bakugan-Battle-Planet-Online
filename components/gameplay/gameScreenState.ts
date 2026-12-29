@@ -1,3 +1,4 @@
+import {combatants} from "../../lib/combatants";
 import type {
   Bakugan,
   GameCard,
@@ -7,7 +8,7 @@ import type {
 } from "../../lib/game";
 
 export type ZoneOwner = "player" | "opponent";
-export type CharacterCardSlot = 1 | 2 | 3;
+export type CharacterCardSlot = 1 | 2 | 3 | 4;
 
 export type GameScreenOwnerState = {
   bakugan: readonly Bakugan[];
@@ -144,8 +145,8 @@ function ownerState(player?: PlayerState): GameScreenOwnerState {
   const discard = Array.isArray(player.discard) ? player.discard : [];
 
   return {
-    bakugan: player.bakugan,
-    characterCards: player.bakugan.slice(0, 3).map((bakugan) => bakugan.character),
+    bakugan: combatants(player),
+    characterCards: combatants(player).map((bakugan) => bakugan.character),
     heroCards: Array.isArray(player.heroes) ? player.heroes : [],
     deckCount,
     discardCount: discard.length,
@@ -193,9 +194,9 @@ export function buildHeldCoreZoneState(
   const hidden = new Set(hiddenCells);
 
   const zonesFor = (player?: PlayerState): readonly HeldCoreZoneView[] => (
-    [1, 2, 3] as const
+    (player?.temporaryCombatant ? [1, 2, 3, 4] : [1, 2, 3]) as CharacterCardSlot[]
   ).map((slot) => {
-    const bakugan = player?.bakugan[slot - 1] ?? null;
+    const bakugan = player && combatants(player)[slot - 1] ?? null;
     return {
       slot,
       bakugan,

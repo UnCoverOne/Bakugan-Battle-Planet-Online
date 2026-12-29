@@ -1,3 +1,4 @@
+import { activeCombatant, combatants, findCombatant, createTemporaryCombatant } from "./combatants";
 import { cardTypeMatches } from "./card-types";
 import {COIN_PRESENTATION_MS} from "./coinTiming";
 import {recordTemporaryCardStatModifier} from "./rules/temporary-modifiers";
@@ -53,7 +54,7 @@ import {
 
 export type Faction = "Pyrus" | "Aquos" | "Darkus" | "Haos" | "Ventus" | "Aurelus";
 export type CoreType = "Fist" | "Flaming Fist" | "Shield" | "Magic Shield" | "Helix";
-export type CardType = "Action" | "Flip" | "Flip Hero" | "Hero" | "Baku-Gear" | "Evo" | "Character";
+export type CardType = "Action" | "Flip" | "Flip Hero" | "Hero" | "Baku-Gear" | "Evo" | "Character" | "Geogan";
 
 export type GameCard = {
   id: string;
@@ -84,6 +85,8 @@ export type GameCard = {
   constructionIdentity?: string;
   collectorNumber?: string;
   armorRating?: number;
+  dropAccuracy?: number;
+  doubleCoreChance?: number;
   fusionPairId?: string;
   fusionFace?: "a" | "b";
   /** Turn in which this physical card instance entered play. */
@@ -120,6 +123,8 @@ export type Bakugan = {
   openedTurn?: number;
 };
 
+export type TemporaryCombatant = Bakugan & { cardOwnerId: string; replacedBakuganId: string };
+
 export type CorePrinting = {
   id: string;
   set: "Battle Brawlers" | "Armored Alliance";
@@ -155,6 +160,8 @@ export type PlayerState = {
   id: string;
   name: string;
   bakugan: Bakugan[];
+  /** Optional, separately owned combatant; never part of the three-member team. */
+  temporaryCombatant?: TemporaryCombatant;
   cores: Core[];
   deck: number;
   deckCards: GameCard[];
@@ -239,6 +246,9 @@ export type RollOutcome = {
   /** Present when this outcome replaced an earlier roll for the same selected Bakugan. */
   rerollSequence?: number;
   rerollSource?: string;
+  deployment?: "drop";
+  /** Public identity retained for a failed or departing temporary combatant. */
+  combatantCard?: GameCard;
 };
 
 export type CardChoices = {
@@ -284,6 +294,7 @@ export type PendingReroll = {
   sourceEffectId?: string;
   sourceName: string;
   mandatory: boolean;
+  deployment?: "drop";
   targetCell?: string;
   resumePriority: string;
   resumeDeadline: number;
@@ -598,6 +609,7 @@ function cardMatchesEffectPlayOpportunity(
   }
   const printedCost = card.cost === "X" ? Number.POSITIVE_INFINITY : card.cost;
   if (opportunity.maximumCost != null && printedCost > opportunity.maximumCost) return false;
+  if (card.type === "Geogan" && !geoganPlayTimingLegal(state, opportunity.controllerId)) return false;
   if (card.type === "Evo") {
     const definition = ruleDefinitionForCard(card);
     if (!owner.bakugan.some((bakugan) => canonicalEvoTargetAllowed(definition, bakugan))) return false;
@@ -1030,7 +1042,7 @@ export const targetCore = (input: MatchState, playerId: string, cell: string) =>
   return withVersion(state);
 };
 
-const activeBakugan = (state: MatchState, playerId: string) => playerById(state, playerId).bakugan.find((bakugan) => bakugan.id === state.selected[playerId]);
+const activeBakugan = activeCombatant;
 const topCard = (bakugan: Bakugan) => bakugan.evoStack.at(-1) ?? (bakugan.fused ? bakugan.fusionCharacter : undefined) ?? bakugan.character;
 
 const DRAGONOID_MAXIMUS_CARD_ID = "ex-2";
@@ -1118,6 +1130,58 @@ function rerollTargetPlayerId(state: MatchState, controllerId: string, target: "
   return target === "opponent" ? otherPlayer(state, controllerId).id : controllerId;
 }
 
+/** Legality is independent of payment and of printed Reroll abilities. */
+export function geoganPlayTimingLegal(state: MatchState, playerId: string) {
+  const active = activeCombatant(state, playerId);
+  return Boolean(state.phase === "power" && !state.pendingReroll && active && state.rolls[playerId]
+    && state.placements.some(placement => !placement.attachedTo || placement.attachedTo === active.id));
+}
+
+/** A temporary entity leaves exactly once. Its cards never become part of the permanent team. */
+function departTemporaryCombatant(state: MatchState, player: PlayerState) {
+  const temporary = player.temporaryCombatant;
+  if (!temporary) return;
+  retractBakugan(state, temporary);
+  for (const gear of temporary.bakuGear ?? []) {
+    if (!player.discard.some(card => card.id === gear.id)) player.discard.push(gear);
+    entry(state, "game", gear.displayName + " was destroyed when the Geogan departed.", gear);
+  }
+  const owner = playerById(state, temporary.cardOwnerId);
+  if (!owner.discard.some(card => card.id === temporary.character.id)) owner.discard.push(temporary.character);
+  if (state.selected[player.id] === temporary.id) state.selected[player.id] = temporary.replacedBakuganId;
+  delete player.temporaryCombatant;
+  const rules = ensureRulesState(state);
+  rules.modifiers = rules.modifiers.filter(modifier => modifier.targetBakuganId !== temporary.id && !(modifier.source.kind === "bakugan" && modifier.source.id === temporary.id));
+  entry(state, "game", temporary.name + " retracted and was discarded.", temporary.character);
+}
+
+function deployTemporaryCombatant(state: MatchState, pending: PendingEffect) {
+  const player = playerById(state, pending.controllerId);
+  const cardOwner = playerById(state, pending.cardOwnerId ?? pending.controllerId);
+  if (!geoganPlayTimingLegal(state, player.id)) {
+    if (!cardOwner.discard.some(card => card.id === pending.card.id)) cardOwner.discard.push(pending.card);
+    return;
+  }
+  const previous = activeCombatant(state, player.id)!;
+  const originalId = player.temporaryCombatant?.replacedBakuganId ?? previous.id;
+  if (player.temporaryCombatant) departTemporaryCombatant(state, player);
+  else retractBakugan(state, previous);
+  const temporary = createTemporaryCombatant(pending.card, cardOwner.id, originalId);
+  player.temporaryCombatant = temporary;
+  state.selected[player.id] = temporary.id;
+  delete state.targets[player.id];
+  state.pendingReroll = {
+    id: "drop:" + state.gameNumber + ":" + state.turn + ":" + uid(),
+    playerId: player.id, bakuganId: temporary.id, sourceName: temporary.name,
+    mandatory: true, deployment: "drop", resumePriority: state.startingPlayer,
+    resumeDeadline: deadlineFor("power"), resumeStepLabel: "Brawl Phase • Power Step",
+  };
+  state.passes = [];
+  setPhase(state, "reroll", "Drop • Choose a BakuCore", player.id);
+  state.undoWindow = undefined;
+  entry(state, "game", player.name + " deployed " + temporary.name + ".", temporary.character);
+}
+
 function canStartReroll(state: MatchState, playerId: string) {
   const bakugan = activeBakugan(state, playerId);
   const bothMissed = state.players.every((player) => state.rolls[player.id]?.result === "miss-closed");
@@ -1127,7 +1191,7 @@ function canStartReroll(state: MatchState, playerId: string) {
     && !state.pendingReroll
     && bakugan
     && state.rolls[playerId]
-    && state.placements.some((placement) => !placement.attachedTo),
+    && state.placements.some((placement) => !placement.attachedTo || placement.attachedTo === bakugan.id),
   );
 }
 
@@ -1184,6 +1248,7 @@ function beginRerollMutable(
     sourceEffectId: source.effectId,
     sourceName: source.name,
     mandatory: source.mandatory,
+    ...(bakugan.character.type === "Geogan" ? {deployment: "drop" as const} : {}),
     resumePriority,
     resumeDeadline,
     resumeStepLabel: "Brawl Phase • Power Step",
@@ -1261,7 +1326,7 @@ export function confirmReroll(
     throw new Error("Reroll confirmation is not legal now.");
   }
   const player = playerById(state, playerId);
-  const bakugan = player.bakugan.find((candidate) => candidate.id === pending.bakuganId);
+  const bakugan = findCombatant(player, pending.bakuganId);
   if (!bakugan || state.selected[playerId] !== bakugan.id) throw new Error("The selected Bakugan is no longer available to reroll.");
   state.targets[playerId] = pending.targetCell;
   const outcome = resolveRollOutcome(state, player, randomRoll);
@@ -1297,6 +1362,7 @@ export function confirmReroll(
     bakuganId: bakugan.id,
     sourceEffectId: pending.sourceEffectId,
   };
+  if (!opened && player.temporaryCombatant?.id === bakugan.id) departTemporaryCombatant(state, player);
   const opponent = otherPlayer(state, playerId);
   const opposingBakugan = activeBakugan(state, opponent.id);
   state.repeatRollAfterReroll = !opened && !opposingBakugan?.open;
@@ -1335,7 +1401,7 @@ const conditionActive = (state: MatchState, player: PlayerState, text: string, c
   if (lower.includes("flow")) return player.cardsPlayedThisTurn > 1;
   if (lower.includes("fury")) return player.hand.length === 0;
   if (lower.includes("turbo")) return player.energyZone.length > opponent.energyZone.length;
-  if (lower.includes("domination")) return player.bakugan.reduce((sum, b) => sum + b.heldCoreCells.length, 0) > opponent.bakugan.reduce((sum, b) => sum + b.heldCoreCells.length, 0);
+  if (lower.includes("domination")) return combatants(player).reduce((sum, b) => sum + b.heldCoreCells.length, 0) > combatants(opponent).reduce((sum, b) => sum + b.heldCoreCells.length, 0);
   if (lower.includes("sacrifice")) return Boolean(choices.discardCardIds?.length);
   if (lower.includes("only have one open bakugan")) return player.bakugan.filter((bakugan) => bakugan.open).length === 1;
   if (lower.includes("three or more heroes")) return player.heroes.length >= 3;
@@ -1574,6 +1640,7 @@ function validateCardPlayRequest(state: MatchState, request: PendingCardPlay, ch
   if (alternateWinEffectPending(state)) throw new Error("Dragonoid Maximus's alternate win effect cannot be responded to with cards.");
   const { card } = playSourceCard(state, request);
   if (card.type === "Character") throw new Error("Character cards cannot be played from a card zone.");
+  if (card.type === "Geogan" && !geoganPlayTimingLegal(state, request.controllerId)) throw new Error("Geogan can only be deployed during the Power Step with a selected combatant.");
   if (request.instabrawl && (request.origin !== "priority" || card.type !== "Hero" || instabrawlCostFor(card) == null)) {
     throw new Error("Only a Hero with a printed InstaBrawl cost can use InstaBrawl.");
   }
@@ -1596,7 +1663,7 @@ function validateCardPlayRequest(state: MatchState, request: PendingCardPlay, ch
     }
   }
   if (card.type === "Baku-Gear") {
-    const target = playerById(state, request.controllerId).bakugan.find((candidate) => candidate.id === choices.targetBakuganId);
+    const target = findCombatant(playerById(state, request.controllerId), choices.targetBakuganId);
     // Allow the declaration stage to expose the target choice. Once a target
     // has been supplied, validate the attachment against the live state.
     if (!target && choices.targetBakuganId) throw new Error("Choose one of your Bakugan for this Baku-Gear.");
@@ -2189,7 +2256,7 @@ export const submitCardChoice = (input: MatchState, playerId: string, choices: C
     return withVersion(state);
   }
   if (pending.kind === "gear-replacement") {
-    const target = playerById(state, pending.controllerId).bakugan.find((bakugan) => bakugan.id === pending.gearReplacement?.bakuganId);
+    const target = findCombatant(playerById(state, pending.controllerId), pending.gearReplacement?.bakuganId);
     const keepId = merged.keepBakuGearId;
     if (target && keepId && pending.gearReplacement?.gearIds.includes(keepId)) {
       const kept = target.bakuGear?.find((gear) => gear.id === keepId);
@@ -2391,7 +2458,7 @@ export function fusionActivationRequirements(
   bakuganId: string,
 ): FusionActivationRequirement[] {
   const owner = state.players.find((candidate) => candidate.id === playerId);
-  const bakugan = owner?.bakugan.find((candidate) => candidate.id === bakuganId);
+  const bakugan = owner && findCombatant(owner, bakuganId);
   if (!owner || !bakugan?.fusionCharacter) return [];
   const base = fusionRequirementsFromCard(bakugan.character);
   const heldTypes = new Set(effectiveBakucoreCells(state, bakugan, owner)
@@ -2427,7 +2494,7 @@ export function activateFusion(
     throw new Error("Fusion cannot be activated while another decision is pending.");
   }
   const owner = playerById(state, playerId);
-  const bakugan = owner.bakugan.find((candidate) => candidate.id === bakuganId);
+  const bakugan = findCombatant(owner, bakuganId);
   if (!bakugan?.fusionCharacter) throw new Error("This Bakugan has no Fusion face.");
   const legal = fusionActivationRequirements(state, playerId, bakuganId).filter((requirement) => requirement.legal);
   const requirement = requirementId ? legal.find((candidate) => candidate.id === requirementId) : legal[0];
@@ -2462,11 +2529,11 @@ export function activateFusion(
 }
 
 const chooseBakugan = (state: MatchState, controllerId: string, choices: CardChoices, preferEnemy = false) => {
-  const all = state.players.flatMap((player) => player.bakugan);
+  const all = state.players.flatMap((player) => combatants(player));
   if (choices.targetBakuganId) return all.find((bakugan) => bakugan.id === choices.targetBakuganId);
   if (!preferEnemy && choices.sourceBakuganId) return all.find((bakugan) => bakugan.id === choices.sourceBakuganId);
   const owner = preferEnemy ? otherPlayer(state, controllerId) : playerById(state, controllerId);
-  return activeBakugan(state, owner.id) ?? owner.bakugan.find((bakugan) => bakugan.open) ?? owner.bakugan[0];
+  return activeBakugan(state, owner.id) ?? combatants(owner).find((bakugan) => bakugan.open) ?? owner.bakugan[0];
 };
 
 function destroyHeroCard(state: MatchState, owner: PlayerState, hero: GameCard, sourceId: string) {
@@ -2525,7 +2592,7 @@ const destroyEvo = (
   const owners = options.allPlayers
     ? state.players
     : options.allEnemy ? [otherPlayer(state, controllerId)] : state.players;
-  for (const owner of owners) for (const bakugan of owner.bakugan) {
+  for (const owner of owners) for (const bakugan of combatants(owner)) {
     const selected = options.allEnemy || options.allPlayers
       ? bakugan.evoStack.filter((evo) => evo.id !== options.excludeSourceId)
       : bakugan.evoStack.filter((evo) => evo.id === choices.targetEvoId);
@@ -2705,7 +2772,7 @@ const ruleConditionIsActive = (
       && canStartReroll(state, pending.controllerId));
   }
   const conditionTarget = pending.kind === "trigger" && choices.sourceBakuganId
-    ? state.players.flatMap((candidate) => candidate.bakugan)
+    ? state.players.flatMap((candidate) => combatants(candidate))
       .find((bakugan) => bakugan.id === choices.sourceBakuganId)
     : chooseBakugan(state, pending.controllerId, choices);
   return ruleConditionActive(state, player, instruction.condition, conditionTarget, choices, pending.card);
@@ -2721,7 +2788,7 @@ function returnSelfCardToHand(state: MatchState, owner: PlayerState, card: GameC
     if (returned) delete returned.instabrawl;
   }
   if (!returned) {
-    for (const bakugan of owner.bakugan) {
+    for (const bakugan of combatants(owner)) {
       const evoIndex = bakugan.evoStack.findIndex((candidate) => candidate.id === card.id);
       if (evoIndex >= 0) {
         [returned] = bakugan.evoStack.splice(evoIndex, 1);
@@ -2776,7 +2843,7 @@ const executeRuleAction = (
   const targetingText = lower.replace(/\bif all (?:enemy|opposing|your) bakugan are the same faction\s*,\s*/gi, "");
   const preferEnemy = /^-|enemy|opposing|non-\[/.test(targetingText) && !/one of your/.test(targetingText);
   const rerollTargetId = state.rerollTargetByEffect[pending.id];
-  const allBakugan = state.players.flatMap((candidate) => candidate.bakugan);
+  const allBakugan = state.players.flatMap((candidate) => combatants(candidate));
   const target = allBakugan.find((bakugan) => bakugan.id === rerollTargetId)
     ?? chooseBakugan(state, controllerId, choices, preferEnemy);
   const resolveNumber = (value: NumberValue, scopedChoices: CardChoices = choices, chooserId?: string) => evaluateNumberValue(state, value, {
@@ -3038,7 +3105,7 @@ const executeRuleAction = (
         ? allBakugan.find((bakugan) => bakugan.id === explicitActionTarget)
         : target;
       const targets = action.scope === "all-enemy" ? opponent.bakugan
-        : action.scope === "all-friendly" ? player.bakugan
+        : action.scope === "all-friendly" ? combatants(player)
           : action.scope === "all-bakugan" ? allBakugan
             : selectedTarget ? [selectedTarget] : [];
       for (const selected of targets) {
@@ -3192,7 +3259,7 @@ const executeRuleAction = (
             if (!allowedOwners.has(owner.id)) continue;
             const hero = owner.heroes.find((candidate) => candidate.id === id);
             if (hero) return { owner, card: hero, zone: "hero" as const };
-            for (const bakugan of owner.bakugan) {
+            for (const bakugan of combatants(owner)) {
               const gear = bakugan.bakuGear?.find((candidate) => candidate.id === id);
               if (gear) return { owner, card: gear, zone: "baku-gear" as const, bakugan };
             }
@@ -3471,7 +3538,7 @@ case "swap-bakucore": {
       } else if (action.verb === "destroy" && action.object === "baku-gear") {
         const gearId = choices.targetCardId;
         if (gearId) for (const owner of state.players) {
-          for (const bakugan of owner.bakugan) {
+          for (const bakugan of combatants(owner)) {
             const index = (bakugan.bakuGear ?? []).findIndex((gear) => gear.id === gearId);
             if (index < 0) continue;
             const [destroyed] = bakugan.bakuGear!.splice(index, 1);
@@ -3490,7 +3557,7 @@ case "swap-bakucore": {
         const gearId = choices.targetCardId;
         const destination = target;
         if (gearId && destination && destination.open) for (const owner of state.players) {
-          const sourceBakugan = owner.bakugan.find((bakugan) => bakugan.bakuGear?.some((gear) => gear.id === gearId));
+          const sourceBakugan = combatants(owner).find((bakugan) => bakugan.bakuGear?.some((gear) => gear.id === gearId));
           const gearIndex = sourceBakugan?.bakuGear?.findIndex((gear) => gear.id === gearId) ?? -1;
           if (!sourceBakugan || gearIndex < 0 || (destination.bakuGear?.length ?? 0) >= 1) continue;
           const [gear] = sourceBakugan.bakuGear!.splice(gearIndex, 1);
@@ -3507,7 +3574,7 @@ case "swap-bakucore": {
         }
       } else if (action.verb === "retract" && action.object === "bakugan") {
         const targets = actionAmount > 2
-          ? state.players.flatMap((owner) => owner.bakugan).filter((bakugan) => bakugan.open)
+          ? state.players.flatMap((owner) => combatants(owner)).filter((bakugan) => bakugan.open)
           : target ? [target] : [];
         for (const candidate of targets) retractBakugan(state, candidate);
       }
@@ -3515,7 +3582,7 @@ case "swap-bakucore": {
         const selectedCoreCell = choices.secondaryCoreCell ?? choices.coreCell;
         const placement = state.placements.find((candidate) => candidate.cell === selectedCoreCell && !candidate.attachedTo);
         const recipient = choices.secondaryTargetBakuganId
-          ? state.players.flatMap((owner) => owner.bakugan).find((bakugan) => bakugan.id === choices.secondaryTargetBakuganId)
+          ? state.players.flatMap((owner) => combatants(owner)).find((bakugan) => bakugan.id === choices.secondaryTargetBakuganId)
           : target;
         if (placement && recipient?.open) {
           placement.attachedTo = recipient.id;
@@ -3539,7 +3606,7 @@ case "swap-bakucore": {
         }
       } else if (action.verb === "remove" && action.object === "bakucore") {
         const owners = actionAmount > 2 ? [opponent] : state.players;
-        for (const owner of owners) for (const bakugan of owner.bakugan) {
+        for (const owner of owners) for (const bakugan of combatants(owner)) {
           const cells = actionAmount > 2 ? [...bakugan.heldCoreCells] : bakugan.heldCoreCells.filter((cell) => cell === choices.coreCell);
           for (const cell of cells) {
             const placement = state.placements.find((candidate) => candidate.cell === cell);
@@ -3556,7 +3623,7 @@ case "swap-bakucore": {
       } else if (action.verb === "return" && action.object === "baku-gear") {
         const gearId = choices.targetCardId;
         if (gearId) for (const owner of state.players) {
-          for (const bakugan of owner.bakugan) {
+          for (const bakugan of combatants(owner)) {
             const index = (bakugan.bakuGear ?? []).findIndex((gear) => gear.id === gearId);
             if (index < 0) continue;
             const [returned] = bakugan.bakuGear!.splice(index, 1);
@@ -3661,7 +3728,7 @@ case "swap-bakucore": {
         return;
       }
       const targetChoiceId = action.targetChoiceId ?? "targetBakuganId";
-      const opened = player.bakugan.find(candidate => candidate.id === choices[targetChoiceId]);
+      const opened = findCombatant(player, choices[targetChoiceId]);
       recordResult({ amount: wins && opened ? action.bonus || action.damageBonus || 0 : 0 });
       if (wins && opened) {
         if (action.bonus) executeRuleAction(state, pending, instruction, {
@@ -4359,6 +4426,14 @@ function stageResolutionInstructionChoice(
 
 function resolvePendingEffect(state: MatchState, pending: PendingEffect) {
   if (isRuleObject(pending)) beginRuleObjectResolution(pending);
+  // A combatant's printed characteristics are evaluated while it is in play,
+  // not executed as a spell when its card resolves.
+  if (pending.kind === "card" && pending.card.type === "Geogan") {
+    deployTemporaryCombatant(state, pending);
+    if (isRuleObject(pending)) completeRuleObject(pending);
+    state.batch = state.batch.filter(candidate => candidate.id !== pending.id);
+    return true;
+  }
   const program = compileCardEffect(pending.card, pending.effect ?? pending.card.effect);
   let result: ReturnType<typeof executeRuleProgram>;
   try {
@@ -4436,7 +4511,7 @@ function resolvePendingEffect(state: MatchState, pending: PendingEffect) {
       if (wasFaceDown) entry(state, "game", `${target.name}'s Character card was turned face up before its Evo entered play.`);
     } else player.discard.push(pending.card);
   } else if (pending.kind === "card" && pending.card.type === "Baku-Gear") {
-    const target = player.bakugan.find((bakugan) => bakugan.id === choices.targetBakuganId);
+    const target = findCombatant(player, choices.targetBakuganId);
     if (target) {
       target.bakuGear = [...(target.bakuGear ?? []), pending.card];
       emitGameEvent(state, {
@@ -4760,13 +4835,13 @@ export const flipStopsDamage = (state: MatchState, card: GameCard) => {
     .map((match) => coreCode[match[1].toUpperCase()])
     .filter((type): type is CoreType => Boolean(type));
   if (/\[Stop\]\s+(?:an?|the)\s+Bakugan\s+(?:is\s+)?holding/i.test(text)) {
-    const attacker = state.players.flatMap((player) => player.bakugan)
+    const attacker = state.players.flatMap((player) => combatants(player))
       .find((bakugan) => bakugan.id === state.damageOrigin);
     return Boolean(attacker && coreTypes.some((type) => hasCoreType(state, attacker, type)));
   }
   if (/\bstop the attack\b/i.test(text)) return true;
   if (/\[Stop\] an attack/i.test(text)) return true;
-  const attackingBakugan = state.players.flatMap((player) => player.bakugan)
+  const attackingBakugan = state.players.flatMap((player) => combatants(player))
     .find((bakugan) => bakugan.id === state.damageOrigin);
   // Fusion is a Bakugan state, not a Faction. Golden Wall stops a non-Fusion
   // attacker even when its Faction is otherwise unrestricted.
@@ -4837,6 +4912,7 @@ function beginChargeStep(state: MatchState) {
   emitGameEvent(state, { id: `${state.turn}:end-turn`, type: "end-turn", playerId: state.startingPlayer });
   if (state.batch.length || state.triggerOrders.length) return;
   resolveInstabrawlCleanup(state);
+  for (const player of state.players) departTemporaryCombatant(state, player);
   for (const player of state.players) for (const bakugan of player.bakugan) {
     if (state.delayedRetracts.includes(bakugan.id)) retractBakugan(state, bakugan);
   }
@@ -4910,7 +4986,7 @@ export const passPriority = (input: MatchState, playerId: string) => {
     if (!completed) return withVersion(state);
     state.batch = state.batch.filter((candidate) => candidate.id !== pending.id);
     if (state.phase === "result") return withVersion(state);
-    if (!hasQueuedEffectDraw(state)) {
+    if (!state.pendingReroll && !hasQueuedEffectDraw(state)) {
       state.priority = state.startingPlayer;
       state.deadline = deadlineFor(state.phase);
     }
@@ -5059,7 +5135,7 @@ export const prepareNextSeriesGameLobby = (input: MatchState) => {
   resetSeriesGameTransientState(state);
 
   for (const player of state.players) {
-    const attachedCards = player.bakugan.flatMap((bakugan) => [...bakugan.evoStack, ...(bakugan.bakuGear ?? [])]);
+    const attachedCards = combatants(player).flatMap((bakugan) => [...bakugan.evoStack, ...(bakugan.bakuGear ?? [])]);
     const all = [...player.deckCards, ...player.hand, ...player.discard, ...player.energyZone, ...player.heroes, ...attachedCards];
     player.deckCards = all.filter((card) => card.type !== "Character");
     shuffle(player.deckCards);
@@ -5111,7 +5187,7 @@ export const startNextSeriesGame = (input: MatchState) => {
   resetSeriesGameTransientState(state);
   const openingResult = state.openingReadinessRequired ? undefined : flipCoin();
   for (const player of state.players) {
-    const attachedCards = player.bakugan.flatMap((bakugan) => [...bakugan.evoStack, ...(bakugan.bakuGear ?? [])]);
+    const attachedCards = combatants(player).flatMap((bakugan) => [...bakugan.evoStack, ...(bakugan.bakuGear ?? [])]);
     const all = [...player.deckCards, ...player.hand, ...player.discard, ...player.energyZone, ...player.heroes, ...attachedCards];
     player.deckCards = all.filter((card) => card.type !== "Character");
     shuffle(player.deckCards);

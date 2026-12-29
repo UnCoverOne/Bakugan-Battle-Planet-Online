@@ -1,3 +1,4 @@
+import { findCombatant } from "../combatants";
 import { DIGITAL_ADAPTATION_VERSION } from "../content/versions";
 import type {
   MatchState,
@@ -447,7 +448,7 @@ function buildRollPath(
 
 function selectedBakugan(state: MatchState, player: PlayerState) {
   const selectedId = state.selected[player.id];
-  const bakugan = player.bakugan.find((candidate) => candidate.id === selectedId);
+  const bakugan = findCombatant(player, selectedId);
   const intended = state.targets[player.id];
   if (!bakugan || !intended) {
     throw new PhysicalSimulationError(
@@ -476,6 +477,20 @@ export function resolvePhysicalRollOutcome(
   const deviationRoll = draw(randomRoll, 10_000) + 1;
   const doubleRoll = draw(randomRoll, 100) + 1;
   const secondCoreRoll = draw(randomRoll, 10_000) + 1;
+  if (bakugan.character.type === "Geogan") {
+    const primary = state.placements.find(placement => placement.cell === intended && !placement.attachedTo);
+    const opened = Boolean(primary) && accuracyRoll <= bakugan.rollAccuracy;
+    const adjacent = opened && doubleRoll <= bakugan.doubleCoreChance
+      ? selectSecondCore(state, cells, intended, start, intendedPoint, secondCoreRoll, profile) : undefined;
+    const cores = opened ? [intended, ...(adjacent ? [adjacent.cell] : [])] : [];
+    return {
+      playerId: player.id, bakuganId: bakugan.id, target: intended, resolvedTarget: intended,
+      result: opened ? "intended-core" : "miss-closed", cores, accuracyRoll, deviationRoll, doubleRoll, secondCoreRoll,
+      doubleCore: Boolean(adjacent), path: [{x:intendedPoint.x,y:intendedPoint.y}],
+      note: opened ? "The Geogan opened on its Drop target." : "The Geogan failed to open on its Drop target.",
+      simulationProfileId: profile.id, attempt, collisionDecisions: [], deployment: "drop", combatantCard: bakugan.character,
+    };
+  }
   let result: RollOutcome["result"];
   let primary: Placement | undefined;
 

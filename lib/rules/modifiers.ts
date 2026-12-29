@@ -1,3 +1,4 @@
+import { combatants } from "../combatants";
 import { cardTypeMatches } from "../card-types";
 import { traceEngine } from "../engine/execution-trace";
 import type { Bakugan, GameCard, MatchState, PlayerState } from "../game";
@@ -102,9 +103,9 @@ export function ruleConditionActive(
     }
     case "bakugan-stat-threshold": {
       const target = choices.targetBakuganId
-        ? state.players.flatMap(candidate => candidate.bakugan).find(candidate => candidate.id === choices.targetBakuganId)
+        ? state.players.flatMap(candidate => combatants(candidate)).find(candidate => candidate.id === choices.targetBakuganId)
         : bakugan;
-      const owner = target && state.players.find(candidate => candidate.bakugan.some(member => member.id === target.id));
+      const owner = target && state.players.find(candidate => combatants(candidate).some(member => member.id === target.id));
       return Boolean(target && owner && evaluateBakuganCharacteristics(state, target, owner)[condition.stat] >= condition.minimum);
     }
     case "same-faction-team": {
@@ -116,8 +117,8 @@ export function ruleConditionActive(
     case "flow": return player.cardsPlayedThisTurn > 1;
     case "underdog": {
       if (!bakugan || !opponent) return false;
-      const opposing = opponent.bakugan.find((candidate) => candidate.id === state.selected[opponent.id])
-        ?? opponent.bakugan.find((candidate) => candidate.open);
+      const opposing = combatants(opponent).find((candidate) => candidate.id === state.selected[opponent.id])
+        ?? combatants(opponent).find((candidate) => candidate.open);
       if (!opposing || !bakugan.open || !opposing.open) return false;
       const ownPower = evaluateBakuganCharacteristics(state, bakugan, player).power;
       const opposingPower = evaluateBakuganCharacteristics(state, opposing, opponent).power;
@@ -183,9 +184,9 @@ export function ruleConditionActive(
         return hasRequiredCore(opposing, opponent ?? player);
       }
       if (condition.subject === "attacker") {
-        const attacker = state.players.flatMap((candidate) => candidate.bakugan)
+        const attacker = state.players.flatMap((candidate) => combatants(candidate))
 .find((candidate) => candidate.id === state.damageOrigin);
-        const attackerOwner = state.players.find((candidate) => candidate.bakugan.some((item) => item.id === attacker?.id)) ?? player;
+        const attackerOwner = state.players.find((candidate) => combatants(candidate).some((item) => item.id === attacker?.id)) ?? player;
         return hasRequiredCore(attacker, attackerOwner);
       }
       return hasRequiredCore(bakugan);
@@ -323,7 +324,7 @@ function activePrintedModifiers(state: MatchState, player: PlayerState, bakugan:
           `${instruction.id}:${index}`,
           instruction.condition,
           instruction.sourceText,
-          source === top && ["Character", "Evo"].includes(source.type),
+          source === top && ["Character", "Evo", "Geogan"].includes(source.type),
         ))
         .filter((modifier): modifier is ContinuousModifier => Boolean(modifier)));
     });
@@ -498,7 +499,7 @@ export function prospectiveAttackDamage(state: MatchState, player: PlayerState, 
 
 export function activeFrostStrike(state: MatchState, sourceId: string) {
   for (const player of state.players) {
-    const bakugan = player.bakugan.find((candidate) => candidate.id === sourceId);
+    const bakugan = combatants(player).find((candidate) => candidate.id === sourceId);
     if (bakugan) return evaluateBakuganCharacteristics(state, bakugan, player).frostStrike;
   }
   return 0;

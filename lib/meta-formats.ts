@@ -14,6 +14,7 @@ export type MetaSetCode =
   | "FF"
   | "SV"
   | "DI"
+  | "SG"
   | "GR"
   | "GG"
   | "CP"
@@ -42,7 +43,7 @@ export const META_DEFINITIONS: Readonly<Record<LobbyMeta, MetaDefinition>> = Obj
   "geogan-rising": Object.freeze({
     id: "geogan-rising",
     name: "Geogan Rising",
-    allowedSets: Object.freeze(["BB", "BR", "AA", "EX", "AV", "FF", "SV", "DI", "GR", "GG", "CP"] as const),
+    allowedSets: Object.freeze(["BB", "BR", "AA", "EX", "AV", "FF", "SV", "DI", "SG", "GR", "GG", "CP"] as const),
   }),
   unlimited: Object.freeze({
     id: "unlimited",
@@ -65,7 +66,7 @@ export function metaSetCodeFromCatalogId(catalogId: string): MetaSetCode | null 
   const match = /^([a-z0-9]+)-/i.exec(catalogId.trim());
   if (!match) return null;
   const code = match[1].toUpperCase();
-  return (["BB", "BR", "AA", "EX", "AV", "FF", "SV", "DI", "GR", "GG", "CP", "PS1"] as const)
+  return (["BB", "BR", "AA", "EX", "AV", "FF", "SV", "DI", "SG", "GR", "GG", "CP", "PS1"] as const)
     .find((candidate) => candidate === code) ?? null;
 }
 

@@ -20,8 +20,8 @@ from PIL import Image
 
 ID = re.compile(r"^[a-z0-9]+-[1-9]\d*[ab]?(?:-[a-z0-9-]+)?$")
 ARRAYS = {"factions", "mechanics", "coreTypes"}
-NUMBERS = {"number", "bPower", "damage", "armorRating"}
-OPTIONAL = {"collectorNumber", "fusionPairId", "fusionFace", "armorRating"}
+NUMBERS = {"number", "bPower", "damage", "armorRating", "dropAccuracy", "doubleCoreChance"}
+OPTIONAL = {"collectorNumber", "fusionPairId", "fusionFace", "armorRating", "dropAccuracy", "doubleCoreChance"}
 
 def records(path: Path) -> list[dict]:
     if path.suffix.lower() == ".json":

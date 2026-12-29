@@ -1,3 +1,4 @@
+import { combatants } from "../combatants";
 import type { MatchState } from "../game";
 import type { ContinuousModifier } from "./model";
 import { ensureRulesState } from "./state";
@@ -22,7 +23,7 @@ export function setTurnAdjustment(
   state: MatchState, targetId: string, attribute: Attribute, amount: number,
   reason = "temporary",
 ) {
-  const owner = state.players.find(player => player.bakugan.some(b => b.id === targetId));
+  const owner = state.players.find(player => combatants(player).some(b => b.id === targetId));
   if (!owner) throw new Error("Missing Bakugan for turn adjustment.");
   const id = [targetId, reason, attribute].join(":");
   const rules = ensureRulesState(state);

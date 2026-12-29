@@ -1610,15 +1610,15 @@ export function abilityDefinitionsForCard(card: GameCard): AbilityDefinition[] {
   }
 
   const result: AbilityDefinition[] = [];
-  if (["Hero", "Evo", "Baku-Gear"].includes(card.type) && triggered.length && !ordinary.length) {
+  if (["Hero", "Evo", "Baku-Gear", "Geogan"].includes(card.type) && triggered.length && !ordinary.length) {
     result.push({
       id: `${ruleCardId(card)}:spell`,
       kind: "spell",
       instructions: [cardEntryInstruction(card, triggered[0][0])],
     });
   } else if (ordinary.length || !triggered.length) result.push({
-    id: `${ruleCardId(card)}:${card.type === "Character" ? "character" : "spell"}`,
-    kind: card.type === "Character" ? "character" : card.type === "Hero" && ordinary.some((instruction) => instruction.effects.some((effect) => (
+    id: `${ruleCardId(card)}:${(card.type === "Character" || card.type === "Geogan") ? "character" : "spell"}`,
+    kind: (card.type === "Character" || card.type === "Geogan") ? "character" : card.type === "Hero" && ordinary.some((instruction) => instruction.effects.some((effect) => (
       (effect.kind === "modify-stat" || effect.kind === "modify-attack-damage" || effect.kind === "grant-keyword") && effect.duration === "while-source-active"
     ))) ? "static" : "spell",
     instructions: ordinary.length ? ordinary : instructions,
