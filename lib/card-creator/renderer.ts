@@ -51,6 +51,13 @@ function fitSingle(ctx: CanvasRenderingContext2D, value: string, region: TextReg
   ctx.restore();
   return overflow;
 }
+/** Positive modifiers always print a plus; zero is unsigned and incomplete input stays blank. */
+function formatStatAmount(value: string) {
+  if (!/^[+-]?\d+$/.test(value.trim())) return "";
+  const amount = Number(value);
+  return amount > 0 ? "+" + amount : String(amount);
+}
+
 /** Fit the amount and its configured trailing symbol as one centred, proportional group. */
 function fitStat(ctx: CanvasRenderingContext2D, value: string, region: StatRegion, assets: Assets) {
   if (!value.trim()) return false;
@@ -175,12 +182,13 @@ export function renderCard(canvas: HTMLCanvasElement, design: Design, template: 
     if (!overlay) throw new Error("Card overlay is unavailable.");
     ctx.drawImage(overlay, 0, 0, template.width, template.height);
   }
+  const statColor = cardTypeColor(design.factions);
   const overflow = [
     fitSingle(ctx, design.name, template.name, "CardCreatorHeading", cardNameShadow(design.factions)) && "card name",
     template.type && fitSingle(ctx, template.printedLabel ?? template.label, { ...template.type, color: cardTypeColor(design.factions) }, "CardCreatorHeading") && "card type",
     template.energy && fitSingle(ctx, design.energy, template.energy, "CardCreatorHeading") && "energy cost",
-    template.bPower && fitStat(ctx, design.bPower, template.bPower, assets) && "B-Power",
-    template.damage && fitStat(ctx, design.damage, template.damage, assets) && "damage",
+    template.bPower && fitStat(ctx, formatStatAmount(design.bPower), { ...template.bPower, color: statColor }, assets) && "B-Power",
+    template.damage && fitStat(ctx, formatStatAmount(design.damage), { ...template.damage, color: statColor }, assets) && "damage",
     drawEffects(ctx, design, template.effect, assets) && "effect text",
     fitSingle(ctx, design.collection.trim(), template.collection, "CardCreatorCollection") && "collection information",
   ].filter(Boolean);

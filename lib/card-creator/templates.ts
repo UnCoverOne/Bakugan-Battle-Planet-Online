@@ -71,8 +71,8 @@ export const TEMPLATES: readonly Template[] = [
     artwork: { x: 30, y: 120, width: 670, height: 415 },
     type: undefined, // The supplied Baku-Gear frames already contain their printed type.
     effect: { ...base.effect, x: 49, y: 610, width: 634, height: 215 },
-    bPower: { x: 42, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#d9d9d9", outline: true, suffixSymbol: "[B]" },
-    damage: { x: 463, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#d9d9d9", outline: true, suffixSymbol: "[Damage Rating]" },
+    bPower: { x: 42, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#000000", suffixSymbol: "[B]" },
+    damage: { x: 463, y: 863, width: 217, height: 84, size: 46, minSize: 24, align: "center", color: "#000000", suffixSymbol: "[Damage Rating]" },
   },
 ];
 export type ArtworkTransform = { zoom: number; x: number; y: number };

@@ -19,14 +19,32 @@ type Point = { x: number; y: number };
 const mobileEditorQuery = "(max-width: 850px), (max-height: 500px) and (hover: none) and (pointer: coarse)";
 const sectionIcons: Record<Section, LucideIconName> = { Details: "sliders-horizontal", Artwork: "image", Effect: "file-pen-line", Collection: "layers" };
 
-function NumberField({ label, value, onChange, step = 1 }: { label: string; value: string; onChange: (value: string) => void; step?: number }) {
-  const change = (delta: number) => onChange(String(Math.min(99999, Math.max(0, (Number(value) || 0) + delta))));
+function NumberField({ label, value, onChange, step = 1, modifier = false }: { label: string; value: string; onChange: (value: string) => void; step?: number; modifier?: boolean }) {
+  const minimum = modifier ? -99999 : 0;
+  const clamp = (amount: number) => Math.min(99999, Math.max(minimum, amount));
+  const change = (delta: number) => onChange(String(clamp((Number(value) || 0) + delta)));
+  const edit = (raw: string) => {
+    const next = raw.toUpperCase();
+    if (next === "" || (modifier && (next === "+" || next === "-")) || (!modifier && next === "X")) {
+      onChange(next);
+      return;
+    }
+    if (!(modifier ? /^[+-]?\d+$/ : /^\d+$/).test(next)) return;
+    const amount = Number(next);
+    onChange(!modifier || amount < minimum || amount > 99999 ? String(clamp(amount)) : next);
+  };
   return <div className={styles.numberRow}>
     <label htmlFor={"creator-" + label.replace(/\s+/g, "-")}>{label}</label>
     <div data-bb-control="stepper" className={styles.stepper}>
       <button className="bb-button" type="button" aria-label={"Decrease " + label} onClick={() => change(-step)}><LucideIcon name="minus" size={16}/></button>
-      <input id={"creator-" + label.replace(/\s+/g, "-")} className="bb-field" type="number" inputMode="numeric" min={0} max={99999} value={value}
-        onChange={event => onChange(event.target.value === "" ? "" : String(Math.min(99999, Math.max(0, Math.trunc(Number(event.target.value) || 0)))))} />
+      <input id={"creator-" + label.replace(/\s+/g, "-")} className="bb-field" type="text" inputMode="text" value={value}
+        placeholder={modifier ? "+ / -" : "0 or X"}
+        title={modifier ? "Positive or negative modifier" : "Non-negative number or X"}
+        onChange={event => edit(event.target.value)}
+        onBlur={() => {
+          if (value === "+" || value === "-") onChange("");
+          else if (modifier && value && Number(value) === 0 && value !== "0") onChange("0");
+        }} />
       <button className="bb-button" type="button" aria-label={"Increase " + label} onClick={() => change(step)}><LucideIcon name="plus" size={16}/></button>
     </div>
   </div>;
@@ -346,8 +364,8 @@ export function CardCreator() {
           <label className={styles.field}>Card name<input className="bb-field" value={design.name} maxLength={100} placeholder="Card name" onChange={e => update({ name: e.target.value })}/></label>
           <div className={styles.stats} data-multiple={Boolean(template.bPower && template.damage)}>
           {template.energy && <NumberField label="Energy cost" value={design.energy} onChange={energy => update({ energy })}/>}
-          {template.bPower && <NumberField label="B-Power" value={design.bPower} step={100} onChange={bPower => update({ bPower })}/>}
-          {template.damage && <NumberField label="Damage" value={design.damage} onChange={damage => update({ damage })}/>}
+          {template.bPower && <NumberField label="B-Power" value={design.bPower} step={100} modifier onChange={bPower => update({ bPower })}/>}
+          {template.damage && <NumberField label="Damage" value={design.damage} modifier onChange={damage => update({ damage })}/>}
           </div>
         </section>
         <section className={styles.section} data-visible={visible("Artwork")} aria-label="Artwork">
