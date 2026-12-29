@@ -25,7 +25,7 @@ export function FilterControls({
 }) {
   const characterOnly = state.type.length === 1 && state.type[0] === "Character";
   const hasCharacter = state.type.includes("Character");
-  const hasStats = hasCharacter || state.type.includes("Evo");
+  const hasStats = hasCharacter || state.type.includes("Evo") || state.type.includes("Geogan");
   const sorts = Object.entries(SORT_LABELS).filter(([value]) =>
     (characterOnly ? CHARACTER_SORTS : NON_CHARACTER_SORTS).has(value as CompendiumState["sort"]));
   const selectedSort = sorts.some(([value]) => value === state.sort) ? state.sort : "collector";
@@ -39,8 +39,8 @@ export function FilterControls({
   const info: Partial<Record<CardFilterFacet, string>> = {
     type: "Card Type determines the available sorting options and conditional filters.",
     coreType: "Available only when Character is the sole selected card type.",
-    bPower: "Available when Character and/or Evo cards are selected.",
-    damage: "Available when Character and/or Evo cards are selected.",
+    bPower: "Available when Character, Evo and Geogan cards are selected.",
+    damage: "Available when Character, Evo and Geogan cards are selected.",
     rarity: "Not available when only Character cards are selected.",
     cost: "Not available when only Character cards are selected.",
   };

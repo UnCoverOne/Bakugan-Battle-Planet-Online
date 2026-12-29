@@ -5,7 +5,7 @@ import type {CorePlacementMovement} from "../../corePlacementMovements";
 import {cardResourceKey,coreCellResourceKey} from "../core/resourceKeys";
 import {alternateWinDefinitions} from "../../alternateWinPresentation";
 import {ROLL_TARGET_MS,rollPresentationDuration} from "../../bakuCorePresentationState";
-import {rollHasSecondaryContact,rollContactKind,rollContactAt,rollResultAt,rollResultDuration,ROLL_MOTION} from "../../rollMagneticMotion";
+import {DROP_MOTION,DROP_IMPACT_AT,DROP_RESULT_AT,rollHasSecondaryContact,rollContactKind,rollContactAt,rollResultAt,rollResultDuration,ROLL_MOTION} from "../../rollMagneticMotion";
 import {FOCUS_FADE_OUT_MS} from "../../gameplayFocusState";
 import {DAMAGE_PRESENTATION_TIMING as DAMAGE} from "../../damagePresentationState";
 import {PROGRESSION_TIMING as PROGRESSION,PROGRESSION_RESOURCES,announcementPlan} from "../../progressionPresentationState";
@@ -75,14 +75,14 @@ export const targetObservationDefinition:PresentationDefinition<"targets-observe
 export const rollDefinition:PresentationDefinition<"roll-resolved">={
   event:"roll-resolved",
   plan:(event,{reduced,elapsed=0})=>{
-    const contacts=event.payload.contacts??[],secondary=rollHasSecondaryContact(contacts),hasTransfer=event.payload.cells.length>0;
-    const duration=rollPresentationDuration(event.payload.cells,reduced,secondary)-elapsed;
-    const resultAt=reduced?0:rollResultAt(secondary),transferAt=resultAt+rollResultDuration(hasTransfer,reduced);
-    const cues:TimedCue[]=reduced?cue("roll-result",0):[...cue("roll",ROLL_TARGET_MS)];
+    const contacts=event.payload.contacts??[],secondary=rollHasSecondaryContact(contacts),hasTransfer=event.payload.cells.length>0,drop=Boolean(event.payload.drop);
+    const duration=rollPresentationDuration(event.payload.cells,reduced,secondary,drop)-elapsed;
+    const resultAt=reduced?0:drop?DROP_RESULT_AT:rollResultAt(secondary),transferAt=resultAt+(drop&&!reduced?DROP_MOTION.result:rollResultDuration(hasTransfer,reduced));
+    const cues:TimedCue[]=reduced?cue("roll-result",0):[...cue("roll",drop?DROP_MOTION.target+DROP_MOTION.anticipation:ROLL_TARGET_MS)];
     if(!reduced){
       for(const beat of ["primary","secondary"] as const){
         const kind=rollContactKind(contacts,beat);
-        if(kind)cues.push({sound:kind==="miss"?"roll-miss":kind==="collision"?"roll-collision":"roll-contact",at:rollContactAt(beat),key:"roll-contact:"+beat});
+        if(kind)cues.push({sound:kind==="miss"?"roll-miss":kind==="collision"?"roll-collision":"roll-contact",at:drop?DROP_IMPACT_AT+(beat==="secondary"?DROP_MOTION.freeze:0):rollContactAt(beat),key:"roll-contact:"+beat});
       }
       cues.push(...cue("roll-result",resultAt));
       if(hasTransfer)cues.push(...cue("core-transfer",transferAt),...cue("core-land",transferAt+ROLL_MOTION.transferLift+ROLL_MOTION.transferTravel));

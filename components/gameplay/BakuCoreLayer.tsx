@@ -180,9 +180,9 @@ export function BakuCoreLayer({
   )) ?? [];
   const rollViews=useMemo(()=>rollSnapshot&&showPresentation?rollPresentationViews(rollSnapshot,playerId):[],[rollSnapshot,showPresentation,playerId]);
   const secondaryContact=useMemo(()=>rollHasSecondaryContact(rollContactPlan(rollViews.map(view=>view.outcome))),[rollViews]);
-  const landedCores=new Map<string,{color:string;beat:RollContact["beat"]}>();
+  const landedCores=new Map<string,{color:string;beat:RollContact["beat"];drop:boolean}>();
   if(showTrace)for(const view of rollViews){
-    for(const placement of view.cores)if(deferredSet.has(placement.cell))landedCores.set(placement.cell,{color:view.colors.at(-1)??"var(--bb-muted)",beat:view.outcome.cores.indexOf(placement.cell)===1?"secondary":"primary"});
+    for(const placement of view.cores)if(deferredSet.has(placement.cell))landedCores.set(placement.cell,{color:view.colors.at(-1)??"var(--bb-muted)",beat:view.outcome.cores.indexOf(placement.cell)===1?"secondary":"primary",drop:view.outcome.deployment==="drop"});
   }
 
   const submit = async (
@@ -310,7 +310,7 @@ export function BakuCoreLayer({
                   <title>{revealed ? placement.core.name : `Face-down ${placement.core.type} BakuCore`}</title>
                   <polygon className={styles.coreHit} points={cellPolygon(placement.cell,oppositePerspective)}/>
                   <g className={styles.corePresentation}>
-                  {landed?<RollCapturedCore x={position.x-MATRIX_CORE_SIZE/2} y={position.y-MATRIX_CORE_SIZE/2} front={placement.core.art} back={CORE_BACK_ART[placement.core.type]} color={landed.color} beat={landed.beat} phase={phase} secondary={secondaryContact} reducedMotion={reducedMotion}/>:<image
+                  {landed?<RollCapturedCore x={position.x-MATRIX_CORE_SIZE/2} y={position.y-MATRIX_CORE_SIZE/2} front={placement.core.art} back={CORE_BACK_ART[placement.core.type]} color={landed.color} beat={landed.beat} drop={landed.drop} phase={phase} secondary={secondaryContact} reducedMotion={reducedMotion}/>:<image
                     className={`${styles.matrixCore} ${canSelect ? styles.matrixCoreSelectable : ""}`}
                     href={revealed ? placement.core.art : CORE_BACK_ART[placement.core.type]}
                     x={position.x - MATRIX_CORE_SIZE / 2}

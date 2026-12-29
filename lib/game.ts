@@ -1349,7 +1349,7 @@ export function confirmReroll(
   entry(
     state,
     "random",
-    `${player.name}: reroll ${state.rerollSequence}, accuracy ${outcome.accuracyRoll}/100, double ${outcome.doubleRoll}/100 → ${outcome.result}. ${outcome.note}`,
+    `${player.name}: ${pending.deployment==="drop"?"drop":"reroll"} ${state.rerollSequence}, accuracy ${outcome.accuracyRoll}/100, double ${outcome.doubleRoll}/100 → ${outcome.result}. ${outcome.note}`,
   );
   state.informationEpoch += 1;
   state.undoWindow = undefined;

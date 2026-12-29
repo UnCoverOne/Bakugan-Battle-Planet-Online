@@ -1,7 +1,7 @@
 import {combatants} from "../../lib/combatants";
 import type { MatchState } from "../../lib/game";
 import type { ZoneOwner } from "./gameScreenState";
-import {ROLL_MOTION,ROLL_TRANSFER_MS,rollTraceDuration,rollResultDuration,rollResultAt} from "./rollMagneticMotion";
+import {DROP_MOTION,DROP_RESULT_AT,ROLL_MOTION,ROLL_TRANSFER_MS,rollTraceDuration,rollResultDuration,rollResultAt} from "./rollMagneticMotion";
 
 export const ROLL_TARGET_MS = ROLL_MOTION.target;
 export const ROLL_TRACE_MS = rollTraceDuration();
@@ -13,9 +13,9 @@ export const ROLL_MAX_TOTAL_MS = rollPresentationDuration(["core"],false,true);
 export const ROLL_RESULT_DISMISS_GUARD_MS = ROLL_MOTION.dismissGuard;
 
 /** A deliberate dismissal advances only the result hold, not the Core transfer. */
-export function rollResultDismissalElapsed(stage: RollPresentationStage, reducedMotion: boolean, secondary=false): number | null {
+export function rollResultDismissalElapsed(stage: RollPresentationStage, reducedMotion: boolean, secondary=false,drop=false): number | null {
   if (stage.phase !== "results" || stage.elapsedInPhase < ROLL_RESULT_DISMISS_GUARD_MS) return null;
-  return (reducedMotion ? 0 : rollResultAt(secondary)) + stage.elapsedInPhase + (stage.nextMs??0);
+  return (reducedMotion ? 0 : drop ? DROP_RESULT_AT : rollResultAt(secondary)) + stage.elapsedInPhase + (stage.nextMs??0);
 }
 
 export type RollPresentationRecord = {
@@ -57,15 +57,15 @@ export function restoreRollPresentationRecord(raw: unknown, signature: string, n
 /** One absolute timeline for trace, results and transfer. Remounts resume or settle. */
 export function rollPresentationStage(
   signature: string, cells: readonly string[], record: RollPresentationRecord | null,
-  now: number, reducedMotion = false, secondary=false,
+  now: number, reducedMotion = false, secondary=false, drop=false,
 ): RollPresentationStage {
   if (!signature) return EMPTY_STAGE;
   const unique = [...new Set(cells)];
   const elapsed = record?.signature === signature ? Math.max(0, now - record.startedAt) : 0;
-  const targetEnd = reducedMotion ? 0 : ROLL_TARGET_MS;
-  const traceEnd = reducedMotion ? 0 : rollResultAt(secondary);
-  const resultsEnd = traceEnd + rollResultDuration(unique.length>0,reducedMotion);
-  const transferEnd = resultsEnd + (reducedMotion || !unique.length ? 0 : CORE_TRANSFER_DURATION_MS);
+  const targetEnd = reducedMotion ? 0 : drop ? DROP_MOTION.target : ROLL_TARGET_MS;
+  const traceEnd = reducedMotion ? 0 : drop ? DROP_RESULT_AT : rollResultAt(secondary);
+  const resultsEnd = traceEnd + (drop && !reducedMotion ? DROP_MOTION.result : rollResultDuration(unique.length>0,reducedMotion));
+  const transferEnd = resultsEnd + (reducedMotion || !unique.length ? 0 : drop ? DROP_MOTION.transfer : CORE_TRANSFER_DURATION_MS);
   if (elapsed < targetEnd) return {phase:"target", deferredCoreCells:unique, transferringCoreCells:[], nextMs:targetEnd-elapsed, elapsedInPhase:elapsed};
   if (elapsed < traceEnd) return {phase:"trace", deferredCoreCells:unique, transferringCoreCells:[], nextMs:traceEnd-elapsed, elapsedInPhase:elapsed-targetEnd};
   if (elapsed < resultsEnd) return {phase:"results", deferredCoreCells:unique, transferringCoreCells:[], nextMs:resultsEnd-elapsed, elapsedInPhase:elapsed-traceEnd};
@@ -73,8 +73,8 @@ export function rollPresentationStage(
   return EMPTY_STAGE;
 }
 
-export function rollPresentationDuration(cells:readonly string[],reducedMotion=false,secondary=false){
-  return (reducedMotion?0:rollResultAt(secondary))+rollResultDuration(cells.length>0,reducedMotion)+(reducedMotion||!cells.length?0:CORE_TRANSFER_DURATION_MS);
+export function rollPresentationDuration(cells:readonly string[],reducedMotion=false,secondary=false,drop=false){
+  return (reducedMotion?0:drop?DROP_RESULT_AT:rollResultAt(secondary))+(drop&&!reducedMotion?DROP_MOTION.result:rollResultDuration(cells.length>0,reducedMotion))+(reducedMotion||!cells.length?0:drop?DROP_MOTION.transfer:CORE_TRANSFER_DURATION_MS);
 }
 
 export function rollPresentationIsPending(stage: RollPresentationStage) {

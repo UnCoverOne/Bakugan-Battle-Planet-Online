@@ -196,7 +196,7 @@ export function buildHeldCoreZoneState(
   const zonesFor = (player?: PlayerState): readonly HeldCoreZoneView[] => (
     (player?.temporaryCombatant ? [1, 2, 3, 4] : [1, 2, 3]) as CharacterCardSlot[]
   ).map((slot) => {
-    const bakugan = player && combatants(player)[slot - 1] ?? null;
+    const bakugan = (player && combatants(player)[slot - 1]) ?? null;
     return {
       slot,
       bakugan,

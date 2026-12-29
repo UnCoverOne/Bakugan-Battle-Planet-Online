@@ -6,7 +6,7 @@ import type {RollPresentationPhase} from "./bakuCorePresentationState";
 import {rollPresentationViews} from "./rollPresentationView";
 import {cellPosition,GRID_WIDTH,GRID_HEIGHT,MATRIX_VIEW_BOX,MATRIX_CORE_SIZE} from "./hideMatrixGeometry";
 import {orientMatrixPath} from "./matrixPerspectiveState";
-import {buildRollMagneticPath,rollRibbon,rollTrajectoryPose,rollTargetPose,rollImpactPose,rollContactPlan,rollHasSecondaryContact,rollVisualTime,rollScrimOpacity,rollCorePose,ROLL_MOTION,clamp01,type RollContact,type RollPoint} from "./rollMagneticMotion";
+import {buildRollMagneticPath,rollRibbon,rollTrajectoryPose,rollTargetPose,rollImpactPose,rollContactPlan,rollHasSecondaryContact,rollVisualTime,rollScrimOpacity,rollCorePose,ROLL_MOTION,DROP_MOTION,DROP_IMPACT_AT,DROP_RESULT_AT,clamp01,type RollContact,type RollPoint} from "./rollMagneticMotion";
 import styles from "./BakuCoreLayer.module.css";
 
 const hex=(radius:number)=>Array.from({length:6},(_,i)=>Math.cos(i*Math.PI/3)*radius+","+Math.sin(i*Math.PI/3)*radius).join(" ");
@@ -48,10 +48,21 @@ export function RollMagneticLayer({match,localPlayerId,oppositePerspective,phase
     const contacts=rollContactPlan(views.map(v=>v.outcome));
     return {views,contacts,secondary:rollHasSecondaryContact(contacts)};
   },[match,localPlayerId,oppositePerspective]);
+  const drop=scene.views.some(v=>v.outcome.deployment==="drop");
   const time=rollVisualTime(phase,elapsed,scene.secondary),lock=rollTargetPose(time);
+  const dropTime=phase==="target"?elapsed:phase==="trace"?DROP_MOTION.target+elapsed:DROP_RESULT_AT+elapsed;
   if(reducedMotion)return null;
-  return <svg className={styles.rollTraceLayer} viewBox={MATRIX_VIEW_BOX} preserveAspectRatio="xMidYMid meet" role="img" aria-label="Bakugan roll trajectories" data-phase={phase}>
+  return <svg className={styles.rollTraceLayer} viewBox={MATRIX_VIEW_BOX} preserveAspectRatio="xMidYMid meet" role="img" aria-label={drop?"Geogan drop":"Bakugan roll trajectories"} data-phase={phase}>
     {scene.views.map((view,index)=>{
+      if(view.outcome.deployment==="drop"&&view.target){
+        const t=dropTime, impact=t-DROP_IMPACT_AT, descent=clamp01((t-DROP_MOTION.target-DROP_MOTION.anticipation)/DROP_MOTION.descent), charge=clamp01((t-DROP_MOTION.target)/DROP_MOTION.anticipation), wave=clamp01((impact-DROP_MOTION.freeze)/DROP_MOTION.shockwave), r=MATRIX_CORE_SIZE*.55, color=view.colors[0], success=view.outcome.result!=="miss-closed";
+        return <g key={view.outcome.playerId} transform={`translate(${view.target.x} ${view.target.y})`} data-owner={view.owner} style={{"--trace-color":color} as CSSProperties}>
+          {impact<0&&<g opacity={Math.min(1,t/120)} stroke={color} fill="none"><circle r={r*(1.15+.28*(1-charge))} strokeWidth="2" strokeDasharray="8 5"/><polygon points={hex(r)} strokeWidth={2+charge*2}/><circle r={r*.7} fill={color} opacity={charge*.23}/></g>}
+          {descent>0&&impact<0&&<g opacity={.35+descent*.65} strokeLinecap="round"><path d={`M 0 ${-r*(6-4*descent*descent)} V ${-r*2*(1-descent*descent)}`} stroke={color} strokeWidth={r*.65}/><path d={`M 0 ${-r*(4-2*descent*descent)} V ${-r*2*(1-descent*descent)}`} stroke="white" strokeWidth={r*.12}/></g>}
+          {impact>=0&&wave<1&&<g fill="none" stroke={color} opacity={1-wave}><circle r={r*(.8+wave*3)} strokeWidth={4*(1-wave)+1}/><polygon points={hex(r*(1+wave*1.7))} strokeWidth="2"/><circle r={r*(1+wave)} opacity={.3} fill={color}/>{success&&Array.from({length:6},(_,i)=><path key={i} d={`M ${r*(1+wave)} 0 H ${r*(1.3+wave*2)}`} transform={`rotate(${i*60})`} strokeWidth="2"/>)}</g>}
+          {impact>=0&&impact<DROP_MOTION.freeze&&<circle r={r*.7} fill="white" opacity={1-impact/DROP_MOTION.freeze}/>}
+        </g>;
+      }
       const color=view.colors[0],endColor=view.colors.at(-1)??color,gradient=id+"-wake-"+index;
       const pose=view.path?rollTrajectoryPose(view.path,time):null;
       const wake=view.path&&pose&&pose.opacity>0?rollRibbon(view.path,pose.distance):null;
@@ -78,7 +89,7 @@ export function RollMagneticLayer({match,localPlayerId,oppositePerspective,phase
     {scene.contacts.map((contact,index)=>{
       const view=scene.views.find(v=>v.outcome.playerId===contact.playerId);
       const point=contact.cell?cellPosition(contact.cell,oppositePerspective):view?view.points.at(contact.beat==="secondary"?-1:Math.min(2,view.points.length-1)):undefined;
-      if(!point)return null;
+      if(!point||view?.outcome.deployment==="drop")return null;
       const color=view?.colors.at(-1)??"var(--bb-text)";
       return <ContactPulse key={contact.playerId+":"+contact.beat+":"+contact.kind+":"+index} contact={contact} point={point} color={color} time={time} gradient={id+"-contact-"+index}/>;
     })}
@@ -86,9 +97,10 @@ export function RollMagneticLayer({match,localPlayerId,oppositePerspective,phase
 }
 
 /** Captured artwork turns over at contact rather than at launch. */
-export function RollCapturedCore({x,y,front,back,color,beat,phase,secondary,reducedMotion}:{x:number;y:number;front:string;back:string;color:string;beat:RollContact["beat"];phase:RollPresentationPhase;secondary:boolean;reducedMotion:boolean}){
+export function RollCapturedCore({x,y,front,back,color,beat,phase,secondary,reducedMotion,drop=false}:{x:number;y:number;front:string;back:string;color:string;beat:RollContact["beat"];phase:RollPresentationPhase;secondary:boolean;reducedMotion:boolean;drop?:boolean}){
   const elapsed=useRollVisualElapsed();
-  const pose=rollCorePose(rollVisualTime(phase,elapsed,secondary),beat,reducedMotion);
+  const dropTime=phase==="target"?elapsed:phase==="trace"?DROP_MOTION.target+elapsed:DROP_RESULT_AT+elapsed;
+  const pose=rollCorePose(drop?dropTime-DROP_IMPACT_AT+ROLL_MOTION.target+ROLL_MOTION.primaryTravel:rollVisualTime(phase,elapsed,secondary),beat,reducedMotion);
   return <image className={styles.matrixCore+(pose.revealed?" "+styles.matrixCoreLanded:"")}
     href={pose.revealed?front:back} x={x} y={y} width={MATRIX_CORE_SIZE} height={MATRIX_CORE_SIZE} preserveAspectRatio="xMidYMid meet"
     style={{"--roll-core-accent":color,transform:"translateY("+(-pose.lift*MATRIX_CORE_SIZE*.14)+"px) scale("+pose.scale+")"} as CSSProperties}/>;

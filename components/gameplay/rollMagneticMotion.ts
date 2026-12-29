@@ -11,6 +11,9 @@ export const ROLL_MOTION = {
   transferLift:117, transferTravel:500, transferSnap:133,
   scrimPeak:.16, scrimReduced:.08, scrimRelease:1500,
 } as const;
+export const DROP_MOTION = {target:350, anticipation:700, descent:490, freeze:140, shockwave:540, settle:250, result:800, transfer:580} as const;
+export const DROP_IMPACT_AT = DROP_MOTION.target + DROP_MOTION.anticipation + DROP_MOTION.descent;
+export const DROP_RESULT_AT = DROP_IMPACT_AT + DROP_MOTION.freeze + DROP_MOTION.shockwave + DROP_MOTION.settle;
 export const ROLL_PRIMARY_CONTACT_AT = ROLL_MOTION.target + ROLL_MOTION.primaryTravel;
 export const ROLL_SECONDARY_CONTACT_AT = ROLL_PRIMARY_CONTACT_AT + ROLL_MOTION.secondaryTravel;
 export const ROLL_TRANSFER_MS = ROLL_MOTION.transferLift + ROLL_MOTION.transferTravel + ROLL_MOTION.transferSnap;

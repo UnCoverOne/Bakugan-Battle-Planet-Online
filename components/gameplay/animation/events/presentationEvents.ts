@@ -27,7 +27,7 @@ type EventPayloads={
   "core-attachment":{cell:string;fromBakuganId:string|null;toBakuganId:string|null};
   "bakugan-open":{playerId:string;bakuganId:string;open:boolean};
   "bakugan-fusion":{playerId:string;bakuganId:string;fused:boolean};
-  "roll-resolved":{signature:string;bakuganIds:readonly string[];cells:readonly string[];resources:readonly string[];contacts?:readonly RollContact[]};
+  "roll-resolved":{signature:string;bakuganIds:readonly string[];cells:readonly string[];resources:readonly string[];contacts?:readonly RollContact[];drop?:boolean};
   "brawl-victor":{playerId:string};
   "progression":{transition:TurnTransition};
   "deck-shuffled":{playerId:string};
@@ -74,7 +74,7 @@ export function rollDescriptor(match:MatchState|null):PresentationEvent<"roll-re
   const signature=rollResultSignature(match);if(!signature)return null;
   const cells=rollResultCells(match),outcomes=currentRollOutcomes(match);
   const resources=cells.flatMap(cell=>{const core=match.placements.find(p=>p.cell===cell)?.core;return [coreCellResourceKey(cell),...(core?[corePieceResourceKey(core.id)]:[])];});
-  return {...event(match,"roll-resolved",signature,{signature,bakuganIds:outcomes.map(r=>r.bakuganId),cells,resources,contacts:rollContactPlan(outcomes)}),id:JSON.stringify([match.id,match.gameNumber,"roll",signature])};
+  return {...event(match,"roll-resolved",signature,{signature,bakuganIds:outcomes.map(r=>r.bakuganId),cells,resources,contacts:rollContactPlan(outcomes),drop:outcomes.some(o=>o.deployment==="drop")}),id:JSON.stringify([match.id,match.gameNumber,"roll",signature])};
 }
 function coinDescriptor(match:MatchState|null):PresentationEvent<"coin-flip">|null{
   if(!match||match.phase==="result")return null;
