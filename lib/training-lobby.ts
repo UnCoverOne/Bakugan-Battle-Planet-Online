@@ -16,7 +16,7 @@ import {
   tagLobbyPlayerDeck,
   type LobbyDeckFormat,
 } from "./lobby-config";
-import { DEFAULT_META, metaAllowsCatalogId, type LobbyMeta } from "./meta-formats";
+import { DEFAULT_META, metaAllowsCatalogId, type LobbyMeta, type MetaSetCode } from "./meta-formats";
 import { replaceLobbyDeck, seriesMatchOptionsLocked, setLobbyReady } from "./lobby";
 import type { GameCommand } from "./engine/types";
 
@@ -31,7 +31,7 @@ function cloneDeck(deck: DeckRecord): DeckRecord {
   };
 }
 
-function singletonTrainingDeck(base: DeckRecord, meta: LobbyMeta): DeckRecord {
+function singletonTrainingDeck(base: DeckRecord, meta: LobbyMeta, enabledSets?: readonly MetaSetCode[], restrictions: readonly import("./deck-validation").DeckRestriction[] = []): DeckRecord {
   const teamFactions = new Set(
     base.bakuganIds
       .map((id) => BAKUGAN.find((bakugan) => bakugan.id === id)?.faction)
@@ -40,12 +40,12 @@ function singletonTrainingDeck(base: DeckRecord, meta: LobbyMeta): DeckRecord {
   const identities = new Set<string>();
   const cardIds: string[] = [];
   for (const card of CARDS) {
-    if (card.type === "Character" || !metaAllowsCatalogId(meta, card.catalogId)) continue;
+    if (card.type === "Character" || !metaAllowsCatalogId(meta, card.catalogId, enabledSets)) continue;
     const factions = card.factions?.length ? card.factions : [card.faction];
     if (!factions.some((faction) => teamFactions.has(faction))) continue;
     const constructionIdentity = (card as typeof card & { constructionIdentity?: string }).constructionIdentity
       ?? `${card.name}|${card.effect}`;
-    if (identities.has(constructionIdentity)) continue;
+    if (identities.has(constructionIdentity) || (meta==="competitive" && restrictions.some(r=>r.constructionIdentity===constructionIdentity&&r.limit===0))) continue;
     identities.add(constructionIdentity);
     cardIds.push(card.catalogId);
     if (cardIds.length === 40) break;
@@ -68,10 +68,12 @@ export function trainingOpponentDeck(
   format: LobbyDeckFormat,
   selectedDeck: DeckRecord = STARTER_DECKS[1],
   meta: LobbyMeta = DEFAULT_META,
+  enabledSets?: readonly MetaSetCode[],
+  restrictions?: readonly import("./deck-validation").DeckRestriction[],
 ) {
   if (format === "singleton") {
     if (selectedDeck.format === "singleton" && validateDeck(selectedDeck).isLegal) return cloneDeck(selectedDeck);
-    return singletonTrainingDeck(selectedDeck, meta);
+    return singletonTrainingDeck(selectedDeck, meta, enabledSets, restrictions);
   }
   return cloneDeck(selectedDeck);
 }

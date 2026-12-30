@@ -4,8 +4,8 @@ import { preferredAiDeckCandidates } from "./ai-meta-selection";
 import { getActiveRankedRuleset } from "./ranked-server";
 import { trainingOpponentDeck } from "./training-lobby";
 import { type DeckRecord } from "./data";
-import { rankedMeta, rankedCopyLimit, type RankedRuleset } from "./ranked";
-import { isLobbyMeta } from "./meta-formats";
+import { rankedMeta, rankedCopyLimit, rankedEnabledSets, type RankedRuleset } from "./ranked";
+import { isLobbyMeta, normalizeMeta, validMetaSets, orderedMetaSets } from "./meta-formats";
 import { createLobbySessionService } from "./lobby-session-server";
 import { LOBBY_DISCONNECTED_AFTER_MS, type LobbyConfiguration, type LobbyIdentity, type LobbyMode } from "./lobby-session";
 import { canonicalLobbyDeck, clearPreparationReadiness, deckPreview, deckProblem, emptyPreparedMember, requiredDeckCount, rosterProblem, type LobbyPreparation } from "./lobby-preparation";
@@ -16,6 +16,7 @@ type Row = { id:string;code:string;mode:LobbyMode;version:number;configuration_j
 export type PreparationState = { id:string;code:string;mode:LobbyMode;version:number;configuration:LobbyConfiguration;preparation:LobbyPreparation;currentSeriesId:string|null;ownId:string;members:Seat[] };
 export const identityKey = (identity:LobbyIdentity) => `${identity.kind}:${identity.id}`;
 
+function normalizeConfiguration(config: LobbyConfiguration): LobbyConfiguration {return {...config,meta:normalizeMeta(config.meta)};}
 export async function loadPreparation(database:D1Database,identity:LobbyIdentity):Promise<PreparationState|null> {
   const row=await database.prepare(`SELECT l.id,l.code,l.mode,l.version,l.configuration_json,l.preparation_json,l.current_series_id,own.id AS own_id,
     (SELECT json_group_array(json_object('id',m.id,'identity_key',m.identity_key,'name',m.name,'last_seen_at',m.last_seen_at,'expires_at',m.expires_at))
@@ -25,7 +26,7 @@ export async function loadPreparation(database:D1Database,identity:LobbyIdentity
     FROM lobby_sessions l JOIN lobby_memberships own ON own.lobby_id=l.id
     WHERE own.identity_key=? AND own.left_at IS NULL AND l.closed_at IS NULL`).bind(identityKey(identity)).first<Row>();
   if(!row)return null;
-  return {id:row.id,code:row.code,mode:row.mode,version:row.version,configuration:JSON.parse(row.configuration_json),preparation:JSON.parse(row.preparation_json),
+  return {id:row.id,code:row.code,mode:row.mode,version:row.version,configuration:normalizeConfiguration(JSON.parse(row.configuration_json)),preparation:JSON.parse(row.preparation_json),
     currentSeriesId:row.current_series_id,ownId:row.own_id,members:JSON.parse(row.members_json)};
 }
 export async function writePreparation(database:D1Database,identity:LobbyIdentity,room:PreparationState,preparation:LobbyPreparation,configuration=room.configuration, now=Date.now(),hostOnly=false) {
@@ -47,21 +48,23 @@ export function selectTrainingDeck(items:readonly AiDeckCandidate[],configuratio
   const tryPool=(pool:readonly DeckRecord[],generateSingleton:boolean)=>{
     const remaining=[...pool];
     while(remaining.length){
-      const preferred=preferredAiDeckCandidates(remaining,configuration.meta);
+      const preferred=preferredAiDeckCandidates(generateSingleton?remaining.map(deck=>({...deck,cardIds:[]})):remaining,configuration.meta,configuration.meta==="competitive"?rankedEnabledSets(ruleset!):configuration.enabledSets);
       if(!preferred.length)break;
-      const candidate=preferred[crypto.getRandomValues(new Uint32Array(1))[0]%preferred.length];
-      remaining.splice(remaining.indexOf(candidate),1);
+      const selected=preferred[crypto.getRandomValues(new Uint32Array(1))[0]%preferred.length];
+      const index=remaining.findIndex(deck=>deck.id===selected.id);
+      const candidate=remaining.splice(index,1)[0];
       try {
-        const source=generateSingleton?trainingOpponentDeck("singleton",{...candidate,format:"standard"},configuration.meta):candidate;
+        const source=generateSingleton?trainingOpponentDeck("singleton",{...candidate,format:"standard"},configuration.meta,configuration.meta==="competitive"?rankedEnabledSets(ruleset!):configuration.enabledSets,ruleset?.restrictions):candidate;
         const deck=canonicalLobbyDeck({...source,format:configuration.format},"training-bot");
         if(!deckProblem(deck,configuration,ruleset))return deck;
       } catch { /* try another enabled deck, never an illegal fallback */ }
     }
     return null;
   };
+  if ((configuration.format==="competitive"||configuration.meta==="competitive")&&!ruleset)return null;
   const direct=tryPool(eligibleTrainingDecks(items,configuration,ruleset),false);
   if(direct||configuration.format!=="singleton")return direct;
-  return tryPool(eligibleTrainingDecks(items,{...configuration,format:"standard"},null),true);
+  return tryPool(items.filter(item=>item.enabled).map(item=>item.deck),true);
 }
 async function automaticTrainingDeck(database:D1Database,configuration:LobbyConfiguration,ruleset:RankedRuleset|null):Promise<DeckRecord|null> {
   return selectTrainingDeck(await listAiDecks(database),configuration,ruleset);
@@ -72,9 +75,9 @@ export async function synchronizePreparation(database:D1Database,identity:LobbyI
   if(room.currentSeriesId)return room;
   let next=room.preparation;
   let configuration=room.configuration;
-  if(room.mode==="ranked"||configuration.format==="competitive"){
+  if(room.mode==="ranked"||configuration.format==="competitive"||configuration.meta==="competitive"){
     const ruleset=await getActiveRankedRuleset(database);
-    if(next.ruleset?.version!==ruleset.version || next.ruleset.deckSize!==ruleset.deckSize || next.ruleset.copyLimit!==ruleset.copyLimit || next.ruleset.meta!==ruleset.meta || (room.mode==="ranked" && configuration.meta!==rankedMeta(ruleset))){
+    if((room.mode==="ranked" ? JSON.stringify(next.ruleset)!==JSON.stringify(ruleset) : !next.ruleset) || (room.mode==="ranked" && configuration.meta!==rankedMeta(ruleset))){
       if(room.mode==="ranked")configuration={structure:"bo3",format:"competitive",meta:rankedMeta(ruleset)};
       next={...clearPreparationReadiness(next),ruleset};
     }
@@ -119,7 +122,7 @@ export function projectPreparation(room:PreparationState,now=Date.now()) {
   return {version:room.version,configuration:room.configuration,seats,requiredDeckCount:requiredDeckCount(room.mode),
     canStart:canStart&&room.ownId===room.members[0]?.id,
     ai:room.mode==="training"?{name:AI_IDENTITY.name,ready:aiReady,deck:ai?deckPreview(ai):null}:null,
-    ruleset:room.configuration.format==="competitive"&&room.preparation.ruleset?{version:room.preparation.ruleset.version,deckSize:room.preparation.ruleset.deckSize,meta:rankedMeta(room.preparation.ruleset),copyLimit:rankedCopyLimit(room.preparation.ruleset),restrictions:room.preparation.ruleset.restrictions,publishedAt:room.preparation.ruleset.publishedAt}:null};
+    ruleset:(room.configuration.format==="competitive"||room.configuration.meta==="competitive")&&room.preparation.ruleset?{version:room.preparation.ruleset.version,deckSize:room.preparation.ruleset.deckSize,meta:rankedMeta(room.preparation.ruleset),enabledSets:rankedEnabledSets(room.preparation.ruleset),copyLimit:rankedCopyLimit(room.preparation.ruleset),restrictions:room.preparation.ruleset.restrictions,publishedAt:room.preparation.ruleset.publishedAt}:null};
 }
 export async function prepareRecovery(database:D1Database,identity:LobbyIdentity) {
   const room=await loadPreparation(database,identity);
@@ -160,10 +163,11 @@ export async function executePreparationCommand(database:D1Database,identity:Lob
   }else if(body.action==="update-settings"){
     if(room.members[0]?.id!==room.ownId||room.mode==="ranked")throw new AuthorizationError("These settings are locked.");
     if((body.structure!=="bo1"&&body.structure!=="bo3")||(body.format!=="standard"&&body.format!=="singleton"&&body.format!=="competitive")||!isLobbyMeta(body.meta))throw new ValidationError("Invalid lobby settings.");
-    configuration={structure:body.structure,format:body.format,meta:body.meta};
+    if(body.meta==="custom"&&!validMetaSets(body.enabledSets))throw new ValidationError("Select at least one valid set.");
+    configuration={structure:body.structure,format:body.format,meta:normalizeMeta(body.meta),...(body.meta==="custom"&&validMetaSets(body.enabledSets)?{enabledSets:orderedMetaSets(body.enabledSets)}:{})};
     if(JSON.stringify(configuration)===JSON.stringify(room.configuration))return projectPreparation(room);
-    next={...clearPreparationReadiness(next),ruleset:configuration.format==="competitive"?await getActiveRankedRuleset(database):null};
-    if(room.mode==="training"&&(configuration.format!==room.configuration.format||configuration.meta!==room.configuration.meta))
+    next={...clearPreparationReadiness(next),ruleset:configuration.format==="competitive"||configuration.meta==="competitive"?await getActiveRankedRuleset(database):null};
+    if(room.mode==="training"&&(configuration.format!==room.configuration.format||configuration.meta!==room.configuration.meta||JSON.stringify(configuration.enabledSets)!==JSON.stringify(room.configuration.enabledSets)))
       next={...next,aiDeck:await automaticTrainingDeck(database,configuration,next.ruleset)};
   }else throw new ValidationError("Unknown preparation command.");
   await writePreparation(database,identity,room,next,configuration,Date.now(),body.action==="update-settings");

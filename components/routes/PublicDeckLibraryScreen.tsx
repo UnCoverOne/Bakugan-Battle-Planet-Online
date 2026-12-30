@@ -48,7 +48,7 @@ export function PublicDeckLibraryScreen() {
   const compatibility = new Map<string, DeckFormat[]>(
     allPublic.map((deck): [string, DeckFormat[]] => [
       deck.id,
-      legalDeckFormats(deck, competitiveRules.restrictions, competitiveRules.deckSize, competitiveRules.copyLimit).filter(format => format !== "competitive" || (!competitiveRules.loading && !competitiveRules.error)),
+      legalDeckFormats(deck, [], competitiveRules.deckSize, competitiveRules.copyLimit).filter(format => format !== "competitive" || (!competitiveRules.loading && !competitiveRules.error)),
     ]),
   );
   const visible = allPublic.filter((deck) => {

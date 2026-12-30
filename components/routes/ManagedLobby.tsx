@@ -19,7 +19,9 @@ import {useLobbySession} from "../application/LobbySessionProvider";
 import {useAppFields} from "../application/AppProvider";
 import {ProfileAvatar} from "../profile/ProfileAvatar";
 import {LucideIcon} from "../design-system/LucideIcon";
-import {LOBBY_METAS,metaName} from "../../lib/meta-formats";
+import {AdminModal} from "./AdminModal";
+import {MetaSetSelector,metaSetLabel} from "./MetaSetSelector";
+import {LOBBY_METAS,metaName,META_SET_CODES,type MetaSetCode} from "../../lib/meta-formats";
 import {LobbyDeckArtwork,LobbyDeckDetails,LobbyDeckPicker} from "./LobbyDeckPicker";
 import { LobbyWorkspace } from "./LobbyWorkspace";
 import styles from "./ManagedLobby.module.css";
@@ -77,6 +79,8 @@ export function ManagedLobby(){
   const localSeries=active&&!!match&&!!room&&match.id===room.currentSeriesId&&session.claimedSeries===room.currentSeriesId;
   const intermission=localSeries&&(match.phase==="result"&&!isCompletedSeriesResult(match)||match.phase==="lobby"&&((match.completedGames?.length??0)>0||Object.values(match.series).some(n=>n>0)));
   const [picker,setPicker]=useState<number|null>(null),[localError,setLocalError]=useState(""),[copyState,setCopyState]=useState(""),[pending,setPending]=useState<string|null>(null);
+  const [customDraft,setCustomDraft]=useState<MetaSetCode[]|null>(null);
+  const [inspectMeta,setInspectMeta]=useState(false);
   const syncKey=useRef(""),copyTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),inFlight=useRef(false),startId=useRef<{version:number;id:string}|null>(null);
   useEffect(()=>{
     if(!room||!r.membership||!p||active)return;
@@ -85,8 +89,8 @@ export function ManagedLobby(){
     syncKey.current=key;
     void session.command({action:"sync-preparation",membershipId:r.membership.id}).catch(()=>{});
   },[active,room,r.membership,p,session]);
-  useEffect(()=>{setPicker(null);setLocalError("");setCopyState("");startId.current=null;},[r.membership?.id]);
-  useEffect(()=>{if(active)setPicker(null);},[active]);
+  useEffect(()=>{setPicker(null);setCustomDraft(null);setInspectMeta(false);setLocalError("");setCopyState("");startId.current=null;},[r.membership?.id]);
+  useEffect(()=>{if(active){setPicker(null);setCustomDraft(null);}},[active]);
   useEffect(()=>()=>clearTimeout(copyTimer.current),[]);
   useEffect(()=>{
     if(intermission){intermissionSeries.current=match.id;return;}
@@ -108,7 +112,7 @@ export function ManagedLobby(){
   const configuration=p.configuration,count=p.requiredDeckCount;
   const opponent=room.mode==="training"?{name:AI_IDENTITY.name,connected:true,ready:Boolean(p.ai?.ready),deckCount:p.ai?.deck?1:0,decks:p.ai?.deck?[p.ai.deck]:[]}:p.seats.find(s=>!s.own);
   const canEdit=host&&!active&&room.mode!=="ranked";
-  const updateSettings=(patch:Record<string,string>)=>void send("update-settings",{...configuration,...patch});
+  const updateSettings=(patch:Record<string,unknown>)=>void send("update-settings",{...configuration,...patch});
   const copy=async(invitation=false)=>{
     try{
       await navigator.clipboard.writeText(invitation?new URL("/play?join="+encodeURIComponent(room.code),window.location.origin).href:room.code);
@@ -123,7 +127,7 @@ export function ManagedLobby(){
     if(!startId.current||startId.current.version!==p.version)startId.current={version:p.version,id:crypto.randomUUID()};
     if(await send("start-series",{commandId:startId.current.id}))startId.current=null;
   };
-  const readyDisabled=!own.ready&&(!own.connected||Boolean(own.problem)||(room.mode==="training"&&!p.ai?.ready)||(configuration.format==="competitive"&&!p.ruleset));
+  const readyDisabled=!own.ready&&(!own.connected||Boolean(own.problem)||(room.mode==="training"&&!p.ai?.ready)||((configuration.format==="competitive"||configuration.meta==="competitive")&&!p.ruleset));
   return <section className={styles.lobby} data-mode={room.mode}>
     <header className={styles.heading}>
       <div className={styles.titleGroup}><h1>{modes[room.mode].toUpperCase()} LOBBY</h1>
@@ -140,10 +144,13 @@ export function ManagedLobby(){
       <RuleField label="Format" value={canEdit?configuration.format:formatNames[configuration.format]} editable={canEdit} disabled={busy} onChange={format=>updateSettings({format})}>
         <option value="standard">Standard</option><option value="singleton">Singleton</option><option value="competitive">Competitive</option>
       </RuleField>
-      <RuleField label="Meta" value={canEdit?configuration.meta:metaName(configuration.meta)} editable={canEdit} disabled={busy} onChange={meta=>updateSettings({meta})}>
+      <RuleField label="Meta" value={canEdit?configuration.meta:metaName(configuration.meta)} editable={canEdit} disabled={busy} onChange={meta=>meta==="custom"?setCustomDraft(configuration.enabledSets??[...META_SET_CODES]):updateSettings({meta})}>
         {LOBBY_METAS.map(meta=><option key={meta.id} value={meta.id}>{meta.name}</option>)}
       </RuleField>
+      {(configuration.meta==="custom"||configuration.meta==="competitive")&&<button type="button" className={styles.textButton} onClick={()=>configuration.meta==="custom"&&canEdit?setCustomDraft(configuration.enabledSets??[]):setInspectMeta(true)}>{configuration.meta==="custom"&&canEdit?"Configure sets":"View legal sets"}</button>}
     </div>
+    {customDraft&&canEdit&&<AdminModal title="Configure Custom Meta" onClose={()=>setCustomDraft(null)} busy={busy}><MetaSetSelector value={customDraft} onChange={setCustomDraft} disabled={busy}/><button type="button" className="bb-button bb-button--primary" disabled={busy||!customDraft.length} onClick={async()=>{if(await send("update-settings",{...configuration,meta:"custom",enabledSets:customDraft}))setCustomDraft(null);}}>Apply Custom Meta</button></AdminModal>}
+    {inspectMeta&&<AdminModal title={metaName(configuration.meta)+" Meta"} onClose={()=>setInspectMeta(false)}><ul>{(configuration.meta==="competitive"?p.ruleset?.enabledSets??[]:configuration.enabledSets??[]).map(code=><li key={code}>{metaSetLabel(code)} ({code})</li>)}</ul>{configuration.meta==="competitive"&&<p>{p.ruleset?.restrictions.length??0} individual card restrictions apply.</p>}</AdminModal>}
     <LobbyWorkspace training={room.mode==="training"} actions={<>
       {!active&&room.previousSeriesId&&<Link className={styles.resultLink} href={"/play/result?seriesId="+encodeURIComponent(room.previousSeriesId)}>Last result</Link>}
       {active?<button data-bb-control="button" className={styles.start} type="button" onClick={session.returnToGame}>Return to Game</button>:

@@ -1,24 +1,11 @@
-export type LobbyMeta = "battle-brawlers" | "armored-alliance" | "geogan-rising" | "unlimited";
+export type LobbyMeta = "battle-planet" | "battle-brawlers" | "armored-alliance" | "geogan-rising" | "unlimited" | "competitive" | "custom";
 
 /**
  * Expansion codes used by constructed-play metas. GR/GG are intentionally
  * reserved here before their catalogue rows exist so adding those sets later
  * does not require another lobby/meta migration.
  */
-export type MetaSetCode =
-  | "BB"
-  | "BR"
-  | "AA"
-  | "EX"
-  | "AV"
-  | "FF"
-  | "SV"
-  | "DI"
-  | "SG"
-  | "GR"
-  | "GG"
-  | "CP"
-  | "PS1";
+export type MetaSetCode = typeof META_SET_CODES[number];
 
 export type MetaDefinition = {
   id: LobbyMeta;
@@ -27,12 +14,17 @@ export type MetaDefinition = {
 };
 
 export const DEFAULT_META: LobbyMeta = "unlimited";
-export const RANKED_META: LobbyMeta = "battle-brawlers";
+export const RANKED_META: LobbyMeta = "competitive";
+export const META_SET_CODES = ["BB","BR","AA","EX","AV","FF","SV","DI","PS1","SG","GR","GG","CP"] as const;
+export const META_SEASONS = [{name:"Battle Planet",sets:["BB","BR","AA","EX"]},{name:"Armored Alliance",sets:["AV","FF","SV","DI","PS1"]},{name:"Geogan Rising",sets:["SG","GR","GG","CP"]}] as const;
+export function normalizeMeta(meta: LobbyMeta): LobbyMeta { return meta === "battle-brawlers" ? "battle-planet" : meta; }
+export function validMetaSets(value: unknown): value is MetaSetCode[] { return Array.isArray(value) && value.length > 0 && value.every(code => META_SET_CODES.includes(code)) && new Set(value).size === value.length; }
+export function orderedMetaSets(value: readonly MetaSetCode[]): MetaSetCode[] { return META_SET_CODES.filter(code => value.includes(code)); }
 
 export const META_DEFINITIONS: Readonly<Record<LobbyMeta, MetaDefinition>> = Object.freeze({
-  "battle-brawlers": Object.freeze({
-    id: "battle-brawlers",
-    name: "Battle Brawlers",
+  "battle-planet": Object.freeze({
+    id: "battle-planet",
+    name: "Battle Planet",
     allowedSets: Object.freeze(["BB", "BR", "AA", "EX"] as const),
   }),
   "armored-alliance": Object.freeze({
@@ -45,6 +37,9 @@ export const META_DEFINITIONS: Readonly<Record<LobbyMeta, MetaDefinition>> = Obj
     name: "Geogan Rising",
     allowedSets: Object.freeze(["BB", "BR", "AA", "EX", "AV", "FF", "SV", "DI", "SG", "GR", "GG", "CP"] as const),
   }),
+  "battle-brawlers": Object.freeze({id:"battle-planet",name:"Battle Planet",allowedSets:Object.freeze(["BB","BR","AA","EX"] as const)}),
+  competitive: Object.freeze({id:"competitive",name:"Competitive",allowedSets:Object.freeze([] as MetaSetCode[])}),
+  custom: Object.freeze({id:"custom",name:"Custom",allowedSets:Object.freeze([] as MetaSetCode[])}),
   unlimited: Object.freeze({
     id: "unlimited",
     name: "Unlimited",
@@ -52,7 +47,7 @@ export const META_DEFINITIONS: Readonly<Record<LobbyMeta, MetaDefinition>> = Obj
   }),
 });
 
-export const LOBBY_METAS = Object.freeze(Object.values(META_DEFINITIONS));
+export const LOBBY_METAS = Object.freeze((["unlimited","geogan-rising","armored-alliance","battle-planet","competitive","custom"] as const).map(meta => META_DEFINITIONS[meta]));
 
 export function isLobbyMeta(value: unknown): value is LobbyMeta {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(META_DEFINITIONS, value);
@@ -66,25 +61,26 @@ export function metaSetCodeFromCatalogId(catalogId: string): MetaSetCode | null 
   const match = /^([a-z0-9]+)-/i.exec(catalogId.trim());
   if (!match) return null;
   const code = match[1].toUpperCase();
-  return (["BB", "BR", "AA", "EX", "AV", "FF", "SV", "DI", "SG", "GR", "GG", "CP", "PS1"] as const)
+  return META_SET_CODES
     .find((candidate) => candidate === code) ?? null;
 }
 
-export function metaAllowsSet(meta: LobbyMeta, setCode: MetaSetCode) {
-  const allowed = META_DEFINITIONS[meta].allowedSets;
+export function metaAllowsSet(meta: LobbyMeta, setCode: MetaSetCode, enabledSets?: readonly MetaSetCode[]) {
+  const allowed = meta === "competitive" || meta === "custom" ? enabledSets ?? [] : META_DEFINITIONS[meta].allowedSets;
   return allowed === "all" || allowed.includes(setCode);
 }
 
 /** Unknown future catalogue prefixes are accepted only by Unlimited. */
-export function metaAllowsCatalogId(meta: LobbyMeta, catalogId: string) {
+export function metaAllowsCatalogId(meta: LobbyMeta, catalogId: string, enabledSets?: readonly MetaSetCode[]) {
   if (meta === "unlimited") return true;
   const setCode = metaSetCodeFromCatalogId(catalogId);
-  return Boolean(setCode && metaAllowsSet(meta, setCode));
+  return Boolean(setCode && metaAllowsSet(meta, setCode, enabledSets));
 }
 
 export function deckAllowedInMeta(
   meta: LobbyMeta,
   deck: { bakuganIds: readonly string[]; cardIds: readonly string[] },
+  enabledSets?: readonly MetaSetCode[],
 ) {
-  return [...deck.bakuganIds, ...deck.cardIds].every((catalogId) => metaAllowsCatalogId(meta, catalogId));
+  return [...deck.bakuganIds, ...deck.cardIds].every((catalogId) => metaAllowsCatalogId(meta, catalogId, enabledSets));
 }

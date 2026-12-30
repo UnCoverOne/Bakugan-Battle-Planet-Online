@@ -120,7 +120,7 @@ test("builder uses the same published default and individual restriction as vali
   assert.equal(createBuilderCardControls(ids, catalogue.cards, "competitive", [], 40, false, 4).canAdd("pyrus-1"), false);
 });
 test("existing Ranked rulesets retain default settings until republished", () => {
-  assert.equal(rankedMeta({}), "battle-brawlers");
+  assert.equal(rankedMeta({}), "competitive");
   assert.equal(rankedCopyLimit({}), 3);
   assert.equal(rankedCopyLimit({copyLimit:0}), 3);
   assert.equal(rankedCopyLimit({copyLimit:4}), 4);

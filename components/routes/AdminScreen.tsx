@@ -24,8 +24,9 @@ import { AdminAudit } from "./AdminAudit";
 import { TestingLauncher } from "../testing/TestingLauncher";
 import { LucideIcon, type LucideIconName } from "../design-system/LucideIcon";
 import navigation from "./CompendiumNavigation.module.css";
-import { LOBBY_METAS, metaName, type LobbyMeta } from "../../lib/meta-formats";
-import { RANKED_DEFAULT_DECK_SIZE, RANKED_MAX_DECK_SIZE, RANKED_MAX_COPY_LIMIT, rankedMeta, rankedCopyLimit, type RankedRuleset } from "../../lib/ranked";
+import { MetaSetSelector } from "./MetaSetSelector";
+import { type MetaSetCode } from "../../lib/meta-formats";
+import { RANKED_DEFAULT_DECK_SIZE, RANKED_MAX_DECK_SIZE, RANKED_MAX_COPY_LIMIT, rankedEnabledSets, rankedCopyLimit, type RankedRuleset } from "../../lib/ranked";
 import { RankedRestrictionGallery, type RankedRestriction } from "./RankedRestrictionGallery";
 import { markAccountResetReload, removeAccountCache } from "../../lib/account-sync";
 import { completedMatchKey } from "../../lib/match-result-navigation";
@@ -123,7 +124,7 @@ function RankedManagement() {
   const { notify } = useAppFields(["notify"]);
   const [refresh, setRefresh] = useState(0);
   const [deckSize, setDeckSize] = useState(RANKED_DEFAULT_DECK_SIZE);
-  const [meta, setMeta] = useState<LobbyMeta>(rankedMeta({}));
+  const [enabledSets, setEnabledSets] = useState<MetaSetCode[]>(rankedEnabledSets({}));
   const [copyLimit, setCopyLimit] = useState(rankedCopyLimit({}));
   const [view,setView] = useState<"Ruleset"|"History"|"Activity">("Ruleset");
   const [saving,setSaving]=useState(false);
@@ -133,21 +134,21 @@ function RankedManagement() {
   useEffect(() => {
     if (!state.data) return;
     setDeckSize(state.data.draft.deckSize ?? RANKED_DEFAULT_DECK_SIZE);
-    setMeta(rankedMeta(state.data.draft));
+    setEnabledSets(rankedEnabledSets(state.data.draft));
     setCopyLimit(rankedCopyLimit(state.data.draft));
     setRestrictions(state.data.draft.restrictions.map((item) => ({ ...item })));
   }, [state.data]);
-  const signature = (rules: Pick<RankedRuleset, "deckSize" | "meta" | "copyLimit" | "restrictions">) =>
-    JSON.stringify([rules.deckSize, rankedMeta(rules), rankedCopyLimit(rules), rules.restrictions.map(x=>[x.constructionIdentity,x.limit,x.reason??""]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
-  const working = { deckSize, meta, copyLimit, restrictions };
+  const signature = (rules: Pick<RankedRuleset, "deckSize" | "meta" | "enabledSets" | "copyLimit" | "restrictions">) =>
+    JSON.stringify([rules.deckSize, rankedEnabledSets(rules), rankedCopyLimit(rules), rules.restrictions.map(x=>[x.constructionIdentity,x.limit,x.reason??""]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
+  const working = { deckSize, meta: "competitive" as const, enabledSets, copyLimit, restrictions };
   const dirty = state.data && signature(working) !== signature(state.data.draft);
   const draftMatchesActive = state.data ? signature(state.data.draft) === signature(state.data.active) : true;
   const changed = state.data && signature(working) !== signature(state.data.active);
   const valid = Number.isInteger(deckSize) && deckSize >= 1 && deckSize <= RANKED_MAX_DECK_SIZE
     && Number.isInteger(copyLimit) && copyLimit >= 1 && copyLimit <= RANKED_MAX_COPY_LIMIT
-    && restrictions.every(item => item.limit < copyLimit);
+    && enabledSets.length > 0;
   const loadRules = (rules: RankedRuleset) => {
-    setDeckSize(rules.deckSize); setMeta(rankedMeta(rules)); setCopyLimit(rankedCopyLimit(rules));
+    setDeckSize(rules.deckSize); setEnabledSets(rankedEnabledSets(rules)); setCopyLimit(rankedCopyLimit(rules));
     setRestrictions(rules.restrictions.map(item => ({...item})));
   };
   const changes = (before: RankedRuleset, after: typeof working | RankedRuleset) => {
@@ -189,14 +190,12 @@ function RankedManagement() {
               </span>
             </div>
           </div>
+          <h3>Competitive Format</h3>
           <div className={styles.rankedFields}>
-            <Field label="Ranked Meta"><select data-bb-control="field" disabled={saving} value={meta} onChange={event=>setMeta(event.target.value as LobbyMeta)}>
-              {LOBBY_METAS.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}
-            </select></Field>
             <Field label="Main Deck size"><input data-bb-control="field" disabled={saving} type="number" min={1} max={RANKED_MAX_DECK_SIZE} step={1} value={deckSize} onChange={event=>setDeckSize(Number(event.target.value))}/></Field>
             <Field label="Default card copy limit"><input data-bb-control="field" disabled={saving} type="number" min={1} max={RANKED_MAX_COPY_LIMIT} step={1} value={copyLimit} onChange={event=>setCopyLimit(Number(event.target.value))}/></Field>
           </div>
-          {restrictions.some(item=>item.limit>=copyLimit)&&<div className={styles.rankedWarning} role="status">Some restrictions exceed the new copy limit. <ActionButton tone="quiet" onClick={()=>setRestrictions(items=>items.filter(item=>item.limit<copyLimit))}>Remove redundant restrictions</ActionButton></div>}
+          <h3>Competitive Meta</h3><MetaSetSelector value={enabledSets} onChange={setEnabledSets} disabled={saving}/>
           <div className={styles.rankedActions}>
             <ActionButton tone="quiet" disabled={saving||state.loading} onClick={async()=>{if(!dirty||await confirmAction({title:"Reload ruleset",consequence:"Discard unsaved changes and reload the current rules?",confirmLabel:"Reload",danger:false}))setRefresh(value=>value+1)}}>Reload</ActionButton>
             {dirty&&<ActionButton tone="quiet" disabled={saving} onClick={()=>loadRules(state.data!.draft)}>Discard</ActionButton>}
@@ -204,12 +203,12 @@ function RankedManagement() {
             <ActionButton disabled={!changed||!valid||saving||state.loading} onClick={()=>setReview(true)}>Review &amp; Publish</ActionButton>
           </div>
         </Surface>
-        <RankedRestrictionGallery eligible={state.data.cards} active={state.data.active.restrictions} working={restrictions} copyLimit={rankedCopyLimit(working)} onChange={setRestrictions}/>
+        <RankedRestrictionGallery eligible={state.data.cards} active={state.data.active.restrictions} working={restrictions} copyLimit={Math.max(3,rankedCopyLimit(working),...restrictions.map(r=>r.limit+1))} onChange={setRestrictions}/>
         {review&&<AdminModal title="Review ruleset changes" busy={saving} onClose={()=>setReview(false)}>
           <div className={styles.rankedReview}>
             <p className={styles.rankedReviewVersion}>Version {state.data.active.version} → {state.data.active.version+1}</p>
             <div className={styles.rankedReviewChanges}>
-              {meta!==rankedMeta(state.data.active)&&<p>Ranked Meta: {metaName(rankedMeta(state.data.active))} → {metaName(meta)}</p>}
+              {JSON.stringify(enabledSets)!==JSON.stringify(rankedEnabledSets(state.data.active))&&<p>Enabled sets: {rankedEnabledSets(state.data.active).join(", ")} → {enabledSets.join(", ")}</p>}
               {deckSize!==state.data.active.deckSize&&<p>Main Deck size: {state.data.active.deckSize} → {deckSize} cards</p>}
               {copyLimit!==rankedCopyLimit(state.data.active)&&<p>Default card copy limit: {rankedCopyLimit(state.data.active)} → {copyLimit}</p>}
               {changes(state.data.active,working).map(({identity,previous,next,beforeLimit,afterLimit})=><div key={identity}>
@@ -234,17 +233,17 @@ function RankedManagement() {
               return <details className={styles.rankedHistoryItem} key={version.version}>
                 <summary className={styles.rankedHistorySummary}>
                   <span className={styles.rankedHistoryVersion}><strong>Version {version.version}</strong>{version.version===state.data!.active.version&&<span className={styles.rankedActive}>Active</span>}</span>
-                  <span className={styles.rankedSummaryConfig}><strong>{metaName(rankedMeta(version))}</strong><small>{version.deckSize} cards · {rankedCopyLimit(version)} copies · {version.restrictions.length} restrictions</small></span>
+                  <span className={styles.rankedSummaryConfig}><strong>Competitive • {rankedEnabledSets(version).length} sets</strong><small>{version.deckSize} cards · {rankedCopyLimit(version)} copies · {version.restrictions.length} restrictions</small></span>
                   <time className={styles.rankedSummaryDate} dateTime={version.publishedAt?new Date(version.publishedAt).toISOString():undefined}>{version.publishedAt?new Date(version.publishedAt).toLocaleString():"Initial ruleset"}</time>
                   <LucideIcon name="chevron-right" className={styles.rankedDisclosureIcon} size={18}/>
                 </summary>
                 <div className={styles.rankedHistoryDetails}>
                   {!prior?<p>Initial ruleset.</p>:<>
-                    {rankedMeta(prior)!==rankedMeta(version)&&<p>Meta: {metaName(rankedMeta(prior))} → {metaName(rankedMeta(version))}</p>}
+                    {JSON.stringify(rankedEnabledSets(prior))!==JSON.stringify(rankedEnabledSets(version))&&<p>Enabled sets: {rankedEnabledSets(prior).join(", ")} → {rankedEnabledSets(version).join(", ")}</p>}
                     {prior.deckSize!==version.deckSize&&<p>Main Deck: {prior.deckSize} → {version.deckSize}</p>}
                     {rankedCopyLimit(prior)!==rankedCopyLimit(version)&&<p>Default copies: {rankedCopyLimit(prior)} → {rankedCopyLimit(version)}</p>}
                     {versionChanges.map(({identity,previous,next,beforeLimit,afterLimit})=><p key={identity}>{state.data!.cards.find(card=>card.constructionIdentity===identity)?.name??identity}: {previous?.limit??beforeLimit} → {next?.limit??afterLimit} copies{previous?.reason!==next?.reason&&" · Reason: "+(previous?.reason||"None")+" → "+(next?.reason||"None")}</p>)}
-                    {rankedMeta(prior)===rankedMeta(version)&&prior.deckSize===version.deckSize&&rankedCopyLimit(prior)===rankedCopyLimit(version)&&!versionChanges.length&&<p>No configuration changes.</p>}
+                    {JSON.stringify(rankedEnabledSets(prior))===JSON.stringify(rankedEnabledSets(version))&&prior.deckSize===version.deckSize&&rankedCopyLimit(prior)===rankedCopyLimit(version)&&!versionChanges.length&&<p>No configuration changes.</p>}
                   </>}
                   <ActionButton tone="secondary" disabled={saving||state.loading} onClick={async()=>{
                     if(await confirmAction({title:"Load historical ruleset",consequence:"Replace the working configuration with version "+version.version+"? Nothing is published until you explicitly publish it.",confirmLabel:"Use as Draft",danger:false})){loadRules(version);setView("Ruleset");}

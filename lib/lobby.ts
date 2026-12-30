@@ -8,7 +8,7 @@ import {
   type LobbyMeta,
   type LobbyRulesFormat,
 } from "./lobby-config";
-import { isLobbyMeta, metaAllowsCatalogId, metaName } from "./meta-formats";
+import { isLobbyMeta, metaAllowsCatalogId, metaName, normalizeMeta, type MetaSetCode } from "./meta-formats";
 import { rankedSeries } from "./ranked-lobby";
 
 /** The player who created the room always occupies the first seat. */
@@ -31,10 +31,10 @@ export function lobbyCanStart(state: MatchState) {
   );
 }
 
-function playerAllowedInMeta(player: PlayerState, meta: LobbyMeta) {
+function playerAllowedInMeta(player: PlayerState, meta: LobbyMeta, enabledSets?: readonly MetaSetCode[]) {
   const characterIds = player.bakugan.map((bakugan) => bakugan.character.catalogId);
   const cardIds = [...player.deckCards, ...player.hand].map((card) => card.catalogId);
-  return [...characterIds, ...cardIds].every((catalogId) => metaAllowsCatalogId(meta, catalogId));
+  return [...characterIds, ...cardIds].every((catalogId) => metaAllowsCatalogId(meta, catalogId, enabledSets));
 }
 
 /**
@@ -54,7 +54,7 @@ export function setLobbyReadyOrStart(input: MatchState, playerId: string) {
   if (!player.ready) {
     if (!playerHasChosenLobbyDeck(player)) throw new Error("Choose a deck in this lobby before readying.");
     const config = lobbyConfig(input);
-    if (!playerAllowedInMeta(player, config.meta)) throw new Error(`Select a deck legal in ${metaName(config.meta)} before readying.`);
+    if (!playerAllowedInMeta(player, config.meta, config.enabledSets)) throw new Error(`Select a deck legal in ${metaName(config.meta)} before readying.`);
     const otherReady = input.players.find((candidate) => candidate.id !== playerId && candidate.ready);
     if (input.players.length === 2 && otherReady) {
       // game.setReady historically starts as soon as the second player readies.
@@ -104,7 +104,7 @@ export function updateLobbySettings(
   if (current.mode === "ranked" && (rulesFormat !== "competitive" || meta !== current.meta)) {
     throw new Error("Ranked rules and Meta are locked.");
   }
-  if (current.rulesFormat === rulesFormat && current.meta === meta) throw new Error("Those lobby settings are already selected.");
+  if (current.rulesFormat === rulesFormat && current.meta === normalizeMeta(meta)) throw new Error("Those lobby settings are already selected.");
 
   const state = cloneMatch(input);
   applyLobbyConfig(state, { ...current, rulesFormat, meta });
@@ -130,7 +130,7 @@ export function replaceLobbyDeck(input: MatchState, playerId: string, replacemen
   if (playerLobbyDeckFormat(replacement) !== required) {
     throw new Error(`${config.rulesFormat === "singleton" ? "Singleton" : config.rulesFormat === "competitive" ? "Competitive" : "Standard"} requires a ${required === "singleton" ? "Singleton" : required === "competitive" ? "Competitive" : "Standard"} deck.`);
   }
-  if (!playerAllowedInMeta(replacement, config.meta)) {
+  if (!playerAllowedInMeta(replacement, config.meta, config.enabledSets)) {
     throw new Error(`That deck contains cards outside the ${metaName(config.meta)} meta.`);
   }
 
@@ -163,7 +163,7 @@ export function setLobbyReady(input: MatchState, playerId: string, ready: boolea
     if (playerLobbyDeckFormat(player) !== required) {
       throw new Error(`Select a ${required === "singleton" ? "Singleton" : required === "competitive" ? "Competitive" : "Standard"} deck before readying.`);
     }
-    if (!playerAllowedInMeta(player, config.meta)) {
+    if (!playerAllowedInMeta(player, config.meta, config.enabledSets)) {
       throw new Error(`Select a deck legal in ${metaName(config.meta)} before readying.`);
     }
     const otherReady = input.players.find((candidate) => candidate.id !== playerId && candidate.ready);

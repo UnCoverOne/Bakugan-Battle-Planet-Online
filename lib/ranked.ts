@@ -1,4 +1,4 @@
-import { RANKED_META, isLobbyMeta, type LobbyMeta } from "./meta-formats";
+import { RANKED_META, isLobbyMeta, META_DEFINITIONS, META_SET_CODES, orderedMetaSets, type LobbyMeta, type MetaSetCode } from "./meta-formats";
 import type { DeckRestriction } from "./deck-validation";
 
 export const RANKED_STARTING_BP = 1_000;
@@ -16,6 +16,7 @@ export type RankedRuleset = {
   deckSize: number;
   /** Optional only for persisted rulesets created before these settings existed. */
   meta?: LobbyMeta;
+  enabledSets?: MetaSetCode[];
   copyLimit?: number;
   restrictions: DeckRestriction[];
   publishedAt: number;
@@ -23,7 +24,14 @@ export type RankedRuleset = {
 };
 
 export function rankedMeta(ruleset: Pick<RankedRuleset, "meta">): LobbyMeta {
-  return isLobbyMeta(ruleset.meta) ? ruleset.meta : RANKED_META;
+  return ruleset.meta === undefined || ruleset.meta === "competitive" ? RANKED_META : isLobbyMeta(ruleset.meta) ? ruleset.meta : RANKED_META;
+}
+
+export function rankedEnabledSets(ruleset: Pick<RankedRuleset, "meta" | "enabledSets">): MetaSetCode[] {
+  if (Array.isArray(ruleset.enabledSets)) return orderedMetaSets(ruleset.enabledSets);
+  const legacy = ruleset.meta && isLobbyMeta(ruleset.meta) && !["competitive","custom"].includes(ruleset.meta) ? ruleset.meta : "battle-planet";
+  const sets = META_DEFINITIONS[legacy].allowedSets;
+  return sets === "all" ? [...META_SET_CODES] : orderedMetaSets(sets);
 }
 
 export function rankedCopyLimit(ruleset: Pick<RankedRuleset, "copyLimit">): number {

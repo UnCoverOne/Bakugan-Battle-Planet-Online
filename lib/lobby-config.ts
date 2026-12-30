@@ -1,5 +1,5 @@
 import type { MatchState, PlayerState } from "./game";
-import { DEFAULT_META, RANKED_META, isLobbyMeta, type LobbyMeta } from "./meta-formats";
+import { DEFAULT_META, RANKED_META, isLobbyMeta, normalizeMeta, type MetaSetCode, type LobbyMeta } from "./meta-formats";
 
 export type LobbyMode = "training" | "casual" | "ranked";
 export type LobbyRulesFormat = "standard" | "singleton" | "competitive";
@@ -10,12 +10,14 @@ export type LobbyConfig = {
   mode: LobbyMode;
   rulesFormat: LobbyRulesFormat;
   meta: LobbyMeta;
+  enabledSets?: MetaSetCode[];
 };
 
 type ConfiguredMatch = MatchState & {
   lobbyMode?: LobbyMode;
   lobbyRulesFormat?: LobbyRulesFormat;
   lobbyMeta?: LobbyMeta;
+  lobbyEnabledSets?: MetaSetCode[];
 };
 
 type ConfiguredPlayer = PlayerState & {
@@ -35,7 +37,8 @@ export function lobbyConfig(state: MatchState): LobbyConfig {
   return {
     mode: validMode(configured.lobbyMode) ? configured.lobbyMode : "casual",
     rulesFormat: validRulesFormat(configured.lobbyRulesFormat) ? configured.lobbyRulesFormat : "standard",
-    meta: isLobbyMeta(configured.lobbyMeta) ? configured.lobbyMeta : configured.lobbyMode === "ranked" ? RANKED_META : DEFAULT_META,
+    meta: isLobbyMeta(configured.lobbyMeta) ? normalizeMeta(configured.lobbyMeta) : configured.lobbyMode === "ranked" ? RANKED_META : DEFAULT_META,
+    ...(configured.lobbyEnabledSets ? {enabledSets: configured.lobbyEnabledSets} : {}),
   };
 }
 
@@ -43,7 +46,8 @@ export function applyLobbyConfig(state: MatchState, config: LobbyConfig) {
   const configured = state as ConfiguredMatch;
   configured.lobbyMode = config.mode;
   configured.lobbyRulesFormat = config.rulesFormat;
-  configured.lobbyMeta = config.meta;
+  configured.lobbyMeta = normalizeMeta(config.meta);
+  configured.lobbyEnabledSets = config.enabledSets;
   return state;
 }
 

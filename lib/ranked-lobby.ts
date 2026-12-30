@@ -10,8 +10,8 @@ import {
 import { deckConstructionIdentity, type DeckRestriction } from "./deck-validation";
 import { cloneMatch, prepareNextSeriesGameLobby, type MatchState, type PlayerState } from "./game";
 import { applyLobbyConfig, tagLobbyPlayerDeck } from "./lobby-config";
-import { deckAllowedInMeta, RANKED_META, type LobbyMeta } from "./meta-formats";
-import { RANKED_DEFAULT_DECK_SIZE, rankedCopyLimit, rankedMeta, type RankedSettlement } from "./ranked";
+import { deckAllowedInMeta, RANKED_META, type MetaSetCode, type LobbyMeta } from "./meta-formats";
+import { RANKED_DEFAULT_DECK_SIZE, rankedCopyLimit, rankedMeta, rankedEnabledSets, type RankedSettlement } from "./ranked";
 
 export type RankedStage = "deck-lock" | "ban" | "select" | "ready" | "playing" | "complete";
 
@@ -35,6 +35,7 @@ export type RankedSeriesState = {
   deckSize: number;
   copyLimit?: number;
   meta?: LobbyMeta;
+  enabledSets?: MetaSetCode[];
   restrictions: DeckRestriction[];
   stage: RankedStage;
   players: Record<string, RankedPlayerSeries>;
@@ -48,15 +49,15 @@ export function rankedSeries(state: MatchState) {
   return (state as RankedMatchState).ranked;
 }
 
-function cleanSubmission(selection: CanonicalPlayerSelection, restrictions: readonly DeckRestriction[], deckSize: number, copyLimit: number, meta: LobbyMeta) {
+function cleanSubmission(selection: CanonicalPlayerSelection, restrictions: readonly DeckRestriction[], deckSize: number, copyLimit: number, meta: LobbyMeta, enabledSets?: readonly MetaSetCode[]) {
   const competitiveSelection = canonicalSelectionForFormat(selection, "competitive");
   const lockedPlayer=makeCanonicalPlayerWithRestrictions(competitiveSelection, restrictions, deckSize, copyLimit);
   const deck = canonicalDeckRecord(competitiveSelection);
-  if (!deckAllowedInMeta(meta, deck)) throw new Error("Deck is outside the Ranked Meta.");
+  if (!deckAllowedInMeta(meta, deck, enabledSets)) throw new Error("Deck is outside the Ranked Meta.");
   return { ...deck, submittedAt: Date.now(), lockedPlayer } satisfies RankedDeckSnapshot;
 }
 
-function validateThreeDecks(selections: CanonicalPlayerSelection[], restrictions: readonly DeckRestriction[], deckSize: number, copyLimit: number, meta: LobbyMeta) {
+function validateThreeDecks(selections: CanonicalPlayerSelection[], restrictions: readonly DeckRestriction[], deckSize: number, copyLimit: number, meta: LobbyMeta, enabledSets?: readonly MetaSetCode[]) {
   if (selections.length !== 3) throw new Error("Select exactly three Competitive decks.");
   if (new Set(selections.map((selection) => selection.deck.id)).size !== 3) {
     throw new Error("Select three different saved decks.");
@@ -67,7 +68,7 @@ function validateThreeDecks(selections: CanonicalPlayerSelection[], restrictions
     selection.deck.cardIds.map(id => { const card = CARD_BY_ID.get(id); return card ? deckConstructionIdentity(card) : id; }).sort().join(","),
   ].join("|"));
   if (new Set(fingerprints).size !== 3) throw new Error("Select three different deck lists, not duplicate copies of one deck.");
-  return selections.map((selection) => cleanSubmission(selection, restrictions, deckSize, copyLimit, meta));
+  return selections.map((selection) => cleanSubmission(selection, restrictions, deckSize, copyLimit, meta, enabledSets));
 }
 
 export function initializeRankedLobby(
@@ -81,19 +82,21 @@ export function initializeRankedLobby(
   deckSize = RANKED_DEFAULT_DECK_SIZE,
   copyLimit = rankedCopyLimit({}),
   meta = RANKED_META,
+  enabledSets = rankedEnabledSets({meta}),
 ) {
   const state = cloneMatch(input) as RankedMatchState;
-  applyLobbyConfig(state, { mode: "ranked", rulesFormat: "competitive", meta });
+  applyLobbyConfig(state, { mode: "ranked", rulesFormat: "competitive", meta, enabledSets });
   state.format = "bo3";
   state.ranked = {
     rulesetVersion,
     deckSize,
     copyLimit,
     meta,
+    enabledSets,
     restrictions: restrictions.map((restriction) => ({ ...restriction })),
     stage: "deck-lock",
     players: {
-      [playerId]: { userId, displayName, decks: selections.length ? validateThreeDecks(selections, restrictions, deckSize, copyLimit, meta) : [], wonDeckIds: [] },
+      [playerId]: { userId, displayName, decks: selections.length ? validateThreeDecks(selections, restrictions, deckSize, copyLimit, meta, enabledSets) : [], wonDeckIds: [] },
     },
     currentDeckIds: {},
   };
@@ -114,7 +117,7 @@ export function joinRankedLobby(
   const ranked = state.ranked;
   if (!ranked) throw new Error("This is not a Ranked lobby.");
   if (Object.values(ranked.players).some((player) => player.userId === userId)) throw new Error("An account cannot occupy both Ranked seats.");
-  ranked.players[playerId] = { userId, displayName, decks: selections.length ? validateThreeDecks(selections, ranked.restrictions, ranked.deckSize ?? RANKED_DEFAULT_DECK_SIZE, rankedCopyLimit(ranked), rankedMeta(ranked)) : [], wonDeckIds: [] };
+  ranked.players[playerId] = { userId, displayName, decks: selections.length ? validateThreeDecks(selections, ranked.restrictions, ranked.deckSize ?? RANKED_DEFAULT_DECK_SIZE, rankedCopyLimit(ranked), rankedMeta(ranked), rankedEnabledSets(ranked)) : [], wonDeckIds: [] };
   ranked.stage = Object.values(ranked.players).length === 2 && Object.values(ranked.players).every((player) => player.decks.length === 3) ? "ban" : "deck-lock";
   return state;
 }
@@ -128,7 +131,7 @@ export function submitRankedRoster(input: MatchState, playerId: string, selectio
   if (!player) throw new Error("Unknown Ranked seat.");
   if (player.decks.length) throw new Error("This Ranked roster is already locked.");
   if (selections.some((selection) => selection.playerId !== playerId)) throw new Error("You can only submit your own Ranked decks.");
-  player.decks = validateThreeDecks(selections, ranked.restrictions, ranked.deckSize ?? RANKED_DEFAULT_DECK_SIZE, rankedCopyLimit(ranked), rankedMeta(ranked));
+  player.decks = validateThreeDecks(selections, ranked.restrictions, ranked.deckSize ?? RANKED_DEFAULT_DECK_SIZE, rankedCopyLimit(ranked), rankedMeta(ranked), rankedEnabledSets(ranked));
   if (Object.values(ranked.players).length === 2 && Object.values(ranked.players).every((candidate) => candidate.decks.length === 3)) ranked.stage = "ban";
   state.version += 1;
   state.log.push({ id: `${Date.now()}-ranked-roster-${state.version}`, at: Date.now(), kind: "system", message: `${state.players.find((seat) => seat.id === playerId)?.name ?? "Brawler"} locked a Ranked roster.` });
@@ -166,7 +169,7 @@ export function eligibleRankedDecks(state: MatchState, playerId: string) {
   return player.decks.filter((deck) => deck.id !== banned && !player.wonDeckIds.includes(deck.id));
 }
 
-function replaceRankedPlayer(state: RankedMatchState, playerId: string, deck: RankedDeckSnapshot, restrictions: readonly DeckRestriction[], deckSize: number, copyLimit: number, meta: LobbyMeta) {
+function replaceRankedPlayer(state: RankedMatchState, playerId: string, deck: RankedDeckSnapshot, restrictions: readonly DeckRestriction[], deckSize: number, copyLimit: number, meta: LobbyMeta, enabledSets?: readonly MetaSetCode[]) {
   const index = state.players.findIndex((player) => player.id === playerId);
   if (index < 0) throw new Error("Unknown Ranked seat.");
   const previous = state.players[index];
@@ -175,7 +178,7 @@ function replaceRankedPlayer(state: RankedMatchState, playerId: string, deck: Ra
     name: previous.name,
     deck,
   }, "competitive");
-  if (!deck.lockedPlayer && !deckAllowedInMeta(meta, deck)) throw new Error("Deck is outside the Ranked Meta.");
+  if (!deck.lockedPlayer && !deckAllowedInMeta(meta, deck, enabledSets)) throw new Error("Deck is outside the Ranked Meta.");
   const replacement = tagLobbyPlayerDeck(
     deck.lockedPlayer ? refreshLockedPlayerForRound(deck.lockedPlayer,previous.name) : makeCanonicalPlayerWithRestrictions(competitiveSelection, restrictions, deckSize, copyLimit),
     competitiveSelection.deck,
@@ -207,7 +210,7 @@ export function selectRankedDeck(
 
   for (const [seatId, seriesPlayer] of Object.entries(ranked.players)) {
     const selected = seriesPlayer.decks.find((candidate) => candidate.id === seriesPlayer.selectedDeckId)!;
-    replaceRankedPlayer(state, seatId, selected, ranked.restrictions, ranked.deckSize ?? RANKED_DEFAULT_DECK_SIZE, rankedCopyLimit(ranked), rankedMeta(ranked));
+    replaceRankedPlayer(state, seatId, selected, ranked.restrictions, ranked.deckSize ?? RANKED_DEFAULT_DECK_SIZE, rankedCopyLimit(ranked), rankedMeta(ranked), rankedEnabledSets(ranked));
     ranked.currentDeckIds[seatId] = selected.id;
   }
   if (Object.values(state.series ?? {}).some((wins) => wins > 0)) {

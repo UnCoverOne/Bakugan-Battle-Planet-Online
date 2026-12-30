@@ -4,7 +4,7 @@ import { cardPrintingKey, preferredCardPrinting } from "./deck-printings";
 import { deckAllowedInMeta } from "./meta-formats";
 import { deckConstructionIdentity } from "./deck-validation";
 import type { LobbyConfiguration, LobbyMode } from "./lobby-session";
-import { rankedCopyLimit, type RankedRuleset } from "./ranked";
+import { rankedCopyLimit, rankedEnabledSets, type RankedRuleset } from "./ranked";
 
 export type PreparedMember = { decks: DeckRecord[]; ready: boolean };
 export type LobbyPreparation = { members: Record<string, PreparedMember>; aiDeck: DeckRecord | null; ruleset: RankedRuleset | null };
@@ -50,11 +50,11 @@ export function deckProblem(deck: DeckRecord, configuration: LobbyConfiguration,
 }
 function uncachedDeckProblem(deck: DeckRecord, configuration: LobbyConfiguration, ruleset: RankedRuleset | null): string | null {
   // The saved format is a builder preference, not a lobby eligibility rule.
-  if (configuration.format==="competitive" && !ruleset) return "Rules unavailable";
+  if ((configuration.format==="competitive" || configuration.meta==="competitive") && !ruleset) return "Rules unavailable";
   const size=configuration.format==="competitive" ? ruleset!.deckSize : 40;
   if (deck.bakuganIds.length!==3 || deck.coreIds.length!==6 || deck.cardIds.length!==size) return "Incomplete deck";
-  if (!deckAllowedInMeta(configuration.meta,deck)) return "Outside meta";
-  const validation=validateDeckForFormat(deck,configuration.format,configuration.format==="competitive" ? ruleset!.restrictions : [],size,configuration.format==="competitive" ? rankedCopyLimit(ruleset!) : undefined);
+  if (!deckAllowedInMeta(configuration.meta,deck,configuration.meta==="competitive" ? rankedEnabledSets(ruleset!) : configuration.enabledSets)) return "Outside meta";
+  const validation=validateDeckForFormat(deck,configuration.format,configuration.meta==="competitive" ? ruleset!.restrictions : [],size,configuration.format==="competitive" ? rankedCopyLimit(ruleset!) : undefined);
   if (!validation.isLegal) return validation.issues.some(issue=>issue.code==="main_deck.ranked_restriction") ? "Restricted cards" : "Invalid deck";
   return null;
 }

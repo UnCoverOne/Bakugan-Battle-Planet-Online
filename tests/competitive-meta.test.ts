@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { LOBBY_METAS, META_SET_CODES, deckAllowedInMeta, metaName, normalizeMeta, validMetaSets } from "../lib/meta-formats";
+import { rankedEnabledSets } from "../lib/ranked";
+import { CARD_BY_ID, STARTER_DECKS } from "../lib/data";
+import { deckConstructionIdentity } from "../lib/deck-validation";
+import { deckProblem } from "../lib/lobby-preparation";
+import type { LobbyConfiguration } from "../lib/lobby-session";
+
+test("Meta menu order and legacy season compatibility",()=>{
+  assert.deepEqual(LOBBY_METAS.map(m=>m.id),["unlimited","geogan-rising","armored-alliance","battle-planet","competitive","custom"]);
+  assert.equal(metaName("battle-brawlers"),"Battle Planet");
+  assert.equal(normalizeMeta("battle-brawlers"),"battle-planet");
+  assert.deepEqual(rankedEnabledSets({meta:"battle-brawlers"}),["BB","BR","AA","EX"]);
+  assert.deepEqual(rankedEnabledSets({meta:"unlimited"}),[...META_SET_CODES]);
+  assert.deepEqual(rankedEnabledSets({meta:"competitive",enabledSets:["SG"]}),["SG"]);
+  assert.equal(validMetaSets(["SG","BB"]),true);
+  assert.equal(validMetaSets([]),false);
+  assert.equal(validMetaSets(["SG","SG"]),false);
+  assert.equal(validMetaSets(["invalid"]),false);
+});
+test("custom Meta independently excludes sets and fails closed without configuration",()=>{
+  const deck={bakuganIds:["bb-1"],cardIds:["sg-1"]};
+  assert.equal(deckAllowedInMeta("custom",deck,["BB","SG"]),true);
+  assert.equal(deckAllowedInMeta("custom",deck,["SG"]),false);
+  assert.equal(deckAllowedInMeta("custom",deck),false);
+  assert.equal(deckAllowedInMeta("competitive",deck,["BB"]),false);
+});
+test("Competitive format and Meta independently enforce rules and card limits",()=>{
+  const deck=STARTER_DECKS[0];
+  const identity=deckConstructionIdentity(CARD_BY_ID.get(deck.cardIds[0])!);
+  const ruleset={version:2,deckSize:40,copyLimit:3,meta:"competitive" as const,enabledSets:[...META_SET_CODES],restrictions:[{constructionIdentity:identity,limit:0}],publishedAt:1};
+  const config:LobbyConfiguration={structure:"bo1",format:"standard",meta:"competitive"};
+  assert.equal(deckProblem(deck,config,ruleset),"Restricted cards");
+  assert.equal(deckProblem(deck,{...config,format:"competitive",meta:"unlimited"},ruleset),null);
+  assert.equal(deckProblem(deck,{...config,meta:"custom",enabledSets:[...META_SET_CODES]},ruleset),null);
+  assert.equal(deckProblem(deck,config,{...ruleset,enabledSets:["SG"]}),"Outside meta");
+  assert.equal(deckProblem(deck,config,null),"Rules unavailable");
+});
