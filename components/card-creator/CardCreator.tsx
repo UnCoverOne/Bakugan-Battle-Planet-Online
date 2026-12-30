@@ -1,14 +1,15 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { LucideIcon, type LucideIconName } from "../design-system/LucideIcon";
 import { useConfirmation } from "../application/ConfirmationProvider";
 import { fingerprintedAsset } from "../../lib/assets";
 import { decodeArtwork, loadCardFonts, loadImage, requiredAssets, type ImageCache } from "../../lib/card-creator/assets";
-import { artworkPlacement, DEFAULT_TRANSFORM, defaultDesign, FACTIONS, factionsForTemplate, TEMPLATES, templateFor, type Design, type Faction, type ArtworkTransform } from "../../lib/card-creator/templates";
+import { artworkPlacement, constrainArtworkTransform, zoomArtworkAt, artworkZoomPercent, DEFAULT_TRANSFORM, defaultDesign, FACTIONS, factionsForTemplate, TEMPLATES, templateFor, type Design, type Faction, type ArtworkTransform } from "../../lib/card-creator/templates";
 import { downloadCard, renderCard, type OutputFormat } from "../../lib/card-creator/renderer";
 import { CreatorDialog, InspectionDialog } from "./CreatorDialog";
+import { ArtworkControls } from "./ArtworkControls";
 import styles from "./CardCreator.module.css";
 
 const CardEffectEditor = lazy(() => import("./CardEffectEditor"));
@@ -62,7 +63,7 @@ export function CardCreator() {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [inspectionOpen, setInspectionOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [finePosition, setFinePosition] = useState(false);
+  const [cropGuide, setCropGuide] = useState(true);
   const [format, setFormat] = useState<OutputFormat>("webp");
   const [resources, setResources] = useState<Resources | null>(null);
   const [assetError, setAssetError] = useState("");
@@ -84,7 +85,6 @@ export function CardCreator() {
   const revision = useRef(0);
   const pointers = useRef(new Map<number, Point>());
   const gestureTransform = useRef(design.transform);
-  gestureTransform.current = design.transform;
   const artworkMode = !mobile || section === "Artwork";
   const template = templateFor(design.templateId);
   const assetKey = requiredAssets(design, template).join("|");
@@ -94,11 +94,19 @@ export function CardCreator() {
   const ready = resources?.key === assetKey && !assetError;
   const canExport = Boolean(ready && !overflow && !busy && !decoding);
 
-  function update(patch: Partial<Design>) {
+  const update = useCallback((patch: Partial<Design>) => {
+    if (patch.transform) gestureTransform.current = patch.transform;
     revision.current++;
     setError(""); setDirty(true);
     setDesign(previous => ({ ...previous, ...patch }));
-  }
+  }, []);
+  const changeTransform = useCallback((transform: ArtworkTransform) => {
+    if (!artwork) return;
+    const next = constrainArtworkTransform(template.artwork, artwork.width, artwork.height, transform);
+    const previous = gestureTransform.current;
+    if (next.zoom === previous.zoom && next.x === previous.x && next.y === previous.y) return;
+    update({ transform: next });
+  }, [artwork, template, update]);
   useEffect(() => {
     const media = window.matchMedia(mobileEditorQuery);
     const viewport = window.visualViewport;
@@ -193,16 +201,15 @@ export function CardCreator() {
       const y = (event.clientY - rect.top) * template.height / rect.height;
       const region = template.artwork;
       if (x < region.x || x > region.x + region.width || y < region.y || y > region.y + region.height) return;
+      if (event.deltaY === 0) return;
       event.preventDefault();
-      const zoom = Math.max(1, Math.min(5, design.transform.zoom * (event.deltaY < 0 ? 1.1 : .9)));
-      const placement = artworkPlacement(region, artwork.width, artwork.height, { ...design.transform, zoom });
-      revision.current++;
-      setDirty(true); setError("");
-      setDesign(previous => ({ ...previous, transform: { zoom, x: placement.offsetX, y: placement.offsetY } }));
+      const transform = gestureTransform.current;
+      const anchor = { x: x - region.x - region.width / 2, y: y - region.y - region.height / 2 };
+      changeTransform(zoomArtworkAt(transform, transform.zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1), anchor));
     };
     target.addEventListener("wheel", wheel, { passive: false });
     return () => target.removeEventListener("wheel", wheel);
-  }, [artwork, template, design.transform, artworkMode]);
+  }, [artwork, template, artworkMode, changeTransform]);
 
   function selectFaction(faction: Faction) {
     const previous = design.factions;
@@ -221,18 +228,11 @@ export function CardCreator() {
     try {
       const decoded = await decodeArtwork(file);
       if (generation !== imageGeneration.current) return;
-      setArtwork(decoded); setArtName(file.name); update({ transform: { ...DEFAULT_TRANSFORM } });
+      pointers.current.clear(); setCropGuide(true); setArtwork(decoded); setArtName(file.name); update({ transform: { ...DEFAULT_TRANSFORM } });
       if (mobile) { setSection("Artwork"); if (editingPanel.current) editingPanel.current.scrollTop = 0; }
     } catch (reason) {
       if (generation === imageGeneration.current) setError(reason instanceof Error ? reason.message : "Could not read the artwork.");
     } finally { if (generation === imageGeneration.current) setDecoding(false); }
-  }
-  function changeTransform(transform: ArtworkTransform) {
-    if (!artwork) return;
-    const placement = artworkPlacement(template.artwork, artwork.width, artwork.height, transform);
-    const next = { zoom: Math.min(5, Math.max(1, transform.zoom)), x: placement.offsetX, y: placement.offsetY };
-    gestureTransform.current = next;
-    update({ transform: next });
   }
   function point(event: ReactPointerEvent<HTMLCanvasElement>): Point {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -242,8 +242,9 @@ export function CardCreator() {
     if (!artworkMode) return;
     const p = point(event), region = template.artwork;
     if (p.x < region.x || p.x > region.x + region.width || p.y < region.y || p.y > region.y + region.height) return;
-    if (!artwork) { input.current?.click(); return; }
     if (event.button !== 0) return;
+    if (!artwork) { input.current?.click(); return; }
+    if (pointers.current.size >= 2) return;
     event.preventDefault();
     pointers.current.set(event.pointerId, p);
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -259,21 +260,18 @@ export function CardCreator() {
       const before = Math.hypot(previous.x - other.x, previous.y - other.y);
       const after = Math.hypot(next.x - other.x, next.y - other.y);
       if (before > 0) {
-        const zoom = Math.max(1, Math.min(5, transform.zoom * after / before));
-        const ratio = zoom / transform.zoom;
         const centerX = template.artwork.x + template.artwork.width / 2;
         const centerY = template.artwork.y + template.artwork.height / 2;
-        changeTransform({
-          zoom,
-          x: (next.x + other.x) / 2 - centerX - ((previous.x + other.x) / 2 - centerX - transform.x) * ratio,
-          y: (next.y + other.y) / 2 - centerY - ((previous.y + other.y) / 2 - centerY - transform.y) * ratio,
-        });
+        const anchor = { x: (previous.x + other.x) / 2 - centerX, y: (previous.y + other.y) / 2 - centerY };
+        const nextAnchor = { x: (next.x + other.x) / 2 - centerX, y: (next.y + other.y) / 2 - centerY };
+        changeTransform(zoomArtworkAt(transform, transform.zoom * after / before, anchor, nextAnchor));
       }
     } else changeTransform({ ...transform, x: transform.x + next.x - previous.x, y: transform.y + next.y - previous.y });
   }
   async function reset() {
     if (dirty && !await confirm({ title: "Reset card?", consequence: "All current artwork and card details will be cleared.", confirmLabel: "Reset" })) return;
     imageGeneration.current++; revision.current++;
+    pointers.current.clear(); gestureTransform.current = { ...DEFAULT_TRANSFORM }; setCropGuide(true);
     setArtwork(null); setArtName(""); setDecoding(false); setDesign(defaultDesign()); setEffectEditorRevision(previous => previous + 1); setDirty(false); setOverflow(null); setError("");
   }
   async function exportImage() {
@@ -317,7 +315,7 @@ export function CardCreator() {
     <small className={styles.privacy}>Artwork stays on your device. Designs are not saved.</small>
   </div>;
   const visible = (name: Section) => section === name ? "true" : "false";
-  const setZoom = (value: number) => changeTransform({ ...design.transform, zoom: value });
+  const setZoom = (zoom: number) => changeTransform(zoomArtworkAt(gestureTransform.current, zoom, { x: 0, y: 0 }));
   return <div ref={root} className={styles.creator} data-keyboard={keyboardOpen} data-compact={compact || keyboardOpen}>
     <header className={styles.header}>
       <button className="bb-button bb-button--quiet" type="button" aria-label="Back" onClick={() => void leaveCreator()}><LucideIcon name="arrow-left"/></button>
@@ -340,7 +338,7 @@ export function CardCreator() {
           <label className={styles.field}>Card type
             <select className="bb-field" value={design.templateId} onChange={e => {
               const next = templateFor(e.target.value);
-              update({ templateId: next.id, factions: factionsForTemplate(design.factions, next), transform: { ...DEFAULT_TRANSFORM } });
+              pointers.current.clear(); update({ templateId: next.id, factions: factionsForTemplate(design.factions, next), transform: { ...DEFAULT_TRANSFORM } });
             }}>
               {TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
@@ -363,18 +361,18 @@ export function CardCreator() {
           <h2>Artwork</h2>
           <div className={styles.artActions}>
             <button type="button" className="bb-button" onClick={() => input.current?.click()} disabled={decoding}><LucideIcon name="image" size={18}/>{decoding ? "Loading image…" : artwork ? "Replace artwork" : "Choose artwork"}</button>
-            {artwork && <><button type="button" className="bb-button" aria-label="Reset artwork position" title="Reset artwork position" onClick={() => update({ transform: { ...DEFAULT_TRANSFORM } })}><LucideIcon name="refresh-cw" size={16}/></button>
-            <button type="button" className="bb-button" aria-label="Remove artwork" onClick={() => { imageGeneration.current++; setDecoding(false); setArtwork(null); setArtName(""); update({ transform: { ...DEFAULT_TRANSFORM } }); }}><LucideIcon name="trash-2" size={16}/></button></>}
+            {artwork && <button type="button" className="bb-button" aria-label="Remove artwork" title="Remove artwork" onClick={() => { imageGeneration.current++; pointers.current.clear(); setDecoding(false); setArtwork(null); setArtName(""); update({ transform: { ...DEFAULT_TRANSFORM } }); }}><LucideIcon name="trash-2" size={17}/></button>}
           </div>
           {artName && <small className={styles.filename}>{artName}</small>}
-          <label className={styles.field}><span className={styles.labelRow}>Zoom <output>{Math.round(design.transform.zoom * 100)}%</output></span>
-            <input type="range" min={1} max={5} step={.025} value={design.transform.zoom} disabled={!artwork} onChange={e => setZoom(Number(e.target.value))}/>
-          </label>
-          {artwork && <button className={"bb-button bb-button--quiet " + styles.finePositionToggle} type="button" aria-expanded={finePosition} onClick={() => setFinePosition(value => !value)}>Fine positioning <LucideIcon name={finePosition ? "chevron-up" : "chevron-down"} size={16}/></button>}
-          {artwork && <div className={styles.positionControls} data-expanded={finePosition}>
-            <label className={styles.field}>Horizontal position<input type="range" min={-maxX} max={maxX} disabled={maxX < 1} step={1} value={design.transform.x} onChange={e => changeTransform({ ...design.transform, x: Number(e.target.value) })}/></label>
-            <label className={styles.field}>Vertical position<input type="range" min={-maxY} max={maxY} disabled={maxY < 1} step={1} value={design.transform.y} onChange={e => changeTransform({ ...design.transform, y: Number(e.target.value) })}/></label>
-          </div>}
+          {artwork && <>
+            <small className={styles.artworkHint}>{mobile ? "Drag the artwork in the preview · Pinch to zoom" : "Drag the artwork in the preview · Scroll to zoom"}</small>
+            <ArtworkControls transform={design.transform} maxX={maxX} maxY={maxY} cropGuide={cropGuide} onGuide={() => setCropGuide(value => !value)}
+              onZoom={setZoom} onZoomStep={delta => setZoom((artworkZoomPercent(gestureTransform.current.zoom) + delta) / 100)}
+              onNudge={(x, y) => { const transform = gestureTransform.current; changeTransform({ ...transform, x: transform.x + x, y: transform.y + y }); }}
+              onFit={() => changeTransform({ ...gestureTransform.current, zoom: DEFAULT_TRANSFORM.zoom })}
+              onCenter={() => changeTransform({ ...gestureTransform.current, x: 0, y: 0 })}
+              onReset={() => changeTransform({ ...DEFAULT_TRANSFORM })}/>
+          </>}
         </section>
         <section className={styles.section} data-visible={visible("Effect")} aria-label="Effect">
           <h2>Effect</h2>
@@ -399,6 +397,13 @@ export function CardCreator() {
         <div className={styles.stage} data-dragover={dragOver} onDragOver={e => { e.preventDefault(); setDragOver(true); }} onDragLeave={e => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDragOver(false); }} onDrop={e => { e.preventDefault(); setDragOver(false); void importArtwork(e.dataTransfer.files[0]); }}>
           <canvas ref={canvas} width={template.width} height={template.height} aria-label="Live card preview" data-artwork={Boolean(artwork)} data-interactive={artworkMode}
             onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={e => pointers.current.delete(e.pointerId)} onPointerCancel={e => pointers.current.delete(e.pointerId)} onLostPointerCapture={e => pointers.current.delete(e.pointerId)}/>
+          {artwork && ready && artworkMode && cropGuide && <svg className={styles.cropGuide} width={template.width} height={template.height}
+            viewBox={`0 0 ${template.width} ${template.height}`} aria-hidden="true">
+            <rect x={template.artwork.x} y={template.artwork.y} width={template.artwork.width} height={template.artwork.height}
+              fill="none" stroke="#171717" strokeWidth={3} vectorEffect="non-scaling-stroke"/>
+            <rect x={template.artwork.x} y={template.artwork.y} width={template.artwork.width} height={template.artwork.height}
+              fill="none" stroke="#fff" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke"/>
+          </svg>}
           {!artwork && ready && <button className={styles.uploadOverlay} type="button" aria-label="Choose artwork" onClick={() => input.current?.click()}><LucideIcon name="image" size={28}/> Choose artwork</button>}
           {!ready && <div className={styles.loading} role="status">{assetError ? <><span>{assetError}</span><button className="bb-button" onClick={() => { setAssetError(""); setRetry(n => n + 1); }}>Retry</button></> : "Loading card design…"}</div>}
         </div>

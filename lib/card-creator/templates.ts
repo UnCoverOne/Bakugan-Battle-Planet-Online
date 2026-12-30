@@ -78,7 +78,28 @@ export const TEMPLATES: readonly Template[] = [
   },
 ];
 export type ArtworkTransform = { zoom: number; x: number; y: number };
-export const DEFAULT_TRANSFORM: ArtworkTransform = { zoom: 1, x: 0, y: 0 };
+export const ARTWORK_MIN_ZOOM = 1;
+export const ARTWORK_MAX_ZOOM = 5;
+export const DEFAULT_TRANSFORM: ArtworkTransform = { zoom: ARTWORK_MIN_ZOOM, x: 0, y: 0 };
+
+/** Keep fractional transforms for rendering; expose only valid integer percentages to controls. */
+export function clampArtworkZoom(zoom: number) {
+  return Math.max(ARTWORK_MIN_ZOOM, Math.min(ARTWORK_MAX_ZOOM, zoom));
+}
+export function artworkZoomPercent(zoom: number) {
+  return Math.round(clampArtworkZoom(zoom) * 100);
+}
+
+/** Zoom around an artwork-relative anchor, optionally moving it with a pinch gesture. */
+export function zoomArtworkAt(transform: ArtworkTransform, zoom: number, anchor: { x: number; y: number }, nextAnchor = anchor): ArtworkTransform {
+  const nextZoom = clampArtworkZoom(zoom);
+  const ratio = nextZoom / clampArtworkZoom(transform.zoom);
+  return {
+    zoom: nextZoom,
+    x: nextAnchor.x - (anchor.x - transform.x) * ratio,
+    y: nextAnchor.y - (anchor.y - transform.y) * ratio,
+  };
+}
 export type Design = {
   templateId: string; factions: Faction[]; name: string; energy: string;
   bPower: string; damage: string; effect: EffectRun[]; collection: string;
@@ -90,11 +111,17 @@ export function defaultDesign(): Design {
 export function templateFor(id: string) { return TEMPLATES.find(t => t.id === id) ?? TEMPLATES[0]; }
 
 export function artworkPlacement(region: Rect, imageWidth: number, imageHeight: number, transform: ArtworkTransform) {
-  const scale = Math.max(region.width / imageWidth, region.height / imageHeight) * Math.max(1, Math.min(5, transform.zoom));
+  const scale = Math.max(region.width / imageWidth, region.height / imageHeight) * clampArtworkZoom(transform.zoom);
   const width = imageWidth * scale, height = imageHeight * scale;
   const maxX = Math.max(0, (width - region.width) / 2);
   const maxY = Math.max(0, (height - region.height) / 2);
   const x = Math.max(-maxX, Math.min(maxX, transform.x));
   const y = Math.max(-maxY, Math.min(maxY, transform.y));
   return { x: region.x + (region.width - width) / 2 + x, y: region.y + (region.height - height) / 2 + y, width, height, offsetX: x, offsetY: y };
+}
+
+/** Clamp once at the shared crop boundary so every interaction matches export geometry. */
+export function constrainArtworkTransform(region: Rect, imageWidth: number, imageHeight: number, transform: ArtworkTransform): ArtworkTransform {
+  const placement = artworkPlacement(region, imageWidth, imageHeight, transform);
+  return { zoom: clampArtworkZoom(transform.zoom), x: placement.offsetX, y: placement.offsetY };
 }
