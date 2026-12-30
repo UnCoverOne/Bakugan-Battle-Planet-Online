@@ -214,3 +214,13 @@ test("rich formatting round trips through the editor document and sanitizer", as
   assert.equal(richPlainText(output),richPlainText(input));
   assert.deepEqual(cleanRichText([{tag:"span",attrs:{color:"url(javascript:bad)",fontSize:200,fontFamily:"evil"},children:[{tag:"text",text:"Safe"}]}]),[{tag:"span",children:[{tag:"text",text:"Safe"}]}]);
 });
+
+test("cover framing preserves both axes and clamps invalid ranges", () => {
+  const framed=normalizePatch({...original,bannerPosition:25,bannerPositionX:75});
+  assert.equal(framed.bannerPosition,25);
+  assert.equal(framed.bannerPositionX,75);
+  assert.equal(normalizePatch({...original,bannerPositionX:150}).bannerPositionX,100);
+  assert.equal(normalizePatch({...original,bannerPositionX:-10}).bannerPositionX,0);
+  assert.equal(normalizePatch({...original,bannerPositionX:NaN}).bannerPositionX,undefined);
+  assert.equal(normalizePatch(original).bannerPositionX,undefined);
+});

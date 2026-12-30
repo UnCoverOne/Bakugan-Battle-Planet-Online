@@ -49,6 +49,7 @@ export type ManagedPatch = {
   cover?: PatchImage;
   bannerMode?: "overlay"|"separate"|"cover";
   bannerPosition?: number;
+  bannerPositionX?: number;
   summaryRich?: RichNode[];
   relatedArticles?: string[];
   version: string;
@@ -243,6 +244,7 @@ export function normalizePatch(raw: unknown): ManagedPatch {
     format: x.format===2?2:1,
     bannerMode: x.bannerMode==="overlay"||x.bannerMode==="separate"||x.bannerMode==="cover"?x.bannerMode:undefined,
     bannerPosition: typeof x.bannerPosition==="number"&&Number.isFinite(x.bannerPosition)?Math.max(0,Math.min(100,x.bannerPosition)):undefined,
+    bannerPositionX: typeof x.bannerPositionX==="number"&&Number.isFinite(x.bannerPositionX)?Math.max(0,Math.min(100,x.bannerPositionX)):undefined,
     summaryRich,
     articleId,
     articleType,

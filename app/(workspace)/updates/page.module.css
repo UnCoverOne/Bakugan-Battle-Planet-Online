@@ -203,7 +203,7 @@ ul.prose {padding-left:1.4em;list-style:disc}
 @media(max-width:600px){.banner[data-mode=overlay] h1{font-size:clamp(20px,5vw,28px)}.banner .metadata{flex-wrap:wrap}}
 .bannerImage{min-width:0}
 .bannerImage .imageTrigger{width:100%;padding:0;border:0;background:transparent}
-.bannerImage img{width:100%;aspect-ratio:21/9;object-fit:cover;object-position:50% var(--banner-position,50%);border-radius:5px}
+.bannerImage img{width:100%;aspect-ratio:21/9;object-fit:cover;object-position:var(--banner-position-x,50%) var(--banner-position,50%);border-radius:5px}
 .banner[data-mode=overlay] .bannerImage{grid-area:1/1;min-height:180px}
 .banner[data-mode=overlay] .bannerImage .imageTrigger,.banner[data-mode=overlay] .bannerImage img{height:100%;min-height:180px;max-height:380px}
 .banner[data-mode=overlay]>.articleIdentity{pointer-events:none}

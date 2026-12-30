@@ -10,7 +10,7 @@ export function PatchHeading({ patch, children }: { patch: ManagedPatch; childre
   const mode=patch.bannerMode??"separate",banner=patch.cover?.src&&mode!=="cover";
   const identity=<div className={styles.articleIdentity}><div className={styles.metadata}><span>{articleTypeLabel(patch.articleType)} · v{patch.version}</span><span>{date??"Development update"}</span></div><h1>{patch.title}</h1></div>;
   return <header className={styles.heading}>
-    {banner?<div className={styles.banner} data-mode={mode}><div className={styles.bannerImage} style={{"--banner-position":(patch.bannerPosition??50)+"%"} as React.CSSProperties}><ImageViewerTrigger className={styles.imageTrigger} image={{...patch.cover!,id:"article-cover",caption:undefined}}/></div>{identity}</div>:identity}
+    {banner?<div className={styles.banner} data-mode={mode}><div className={styles.bannerImage} style={{"--banner-position":(patch.bannerPosition??50)+"%","--banner-position-x":(patch.bannerPositionX??50)+"%"} as React.CSSProperties}><ImageViewerTrigger className={styles.imageTrigger} image={{...patch.cover!,id:"article-cover",caption:undefined}}/></div>{identity}</div>:identity}
     {banner&&patch.cover?.caption&&<p className={styles.bannerCaption}>{patch.cover.caption}</p>}
     {children}
     {patch.summaryRich?<PatchRichContent nodes={patch.summaryRich}/>:patch.summary&&<p>{patch.summary}</p>}

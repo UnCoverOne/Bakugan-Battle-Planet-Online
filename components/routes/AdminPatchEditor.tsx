@@ -7,6 +7,7 @@ import { makeArticleBlock, upgradeArticle, emptyImage, acknowledgeDraftSave } fr
 import { SectionOrganizer } from "./SectionOrganizer";
 import { AdminModal } from "./AdminModal";
 import { OriginalImage } from "../media/OriginalImage";
+import { PatchHeading } from "./PatchBody";
 import { LoadingStatus } from "../application/LoadingIndicator";
 import { useConfirmation } from "../application/ConfirmationProvider";
 
@@ -490,8 +491,15 @@ export function AdminPatchEditor({
                   </label>
                   </div>
                   <div className={styles.media}>
-                    <strong>Cover artwork (optional)</strong>{patch.cover?.src&&<><label>Banner presentation<select data-bb-control="field" value={patch.bannerMode??"separate"} onChange={e=>update(p=>({...p,bannerMode:e.target.value as ManagedPatch["bannerMode"]}))}><option value="overlay">Title over banner</option><option value="separate">Title below banner</option><option value="cover">Cover only (article cards)</option></select></label><label>Vertical crop position<input type="range" min={0} max={100} value={patch.bannerPosition??50} onChange={e=>update(p=>({...p,bannerPosition:Number(e.target.value)}))}/></label></>}
-                    {patch.cover?.src&&<><OriginalImage src={patch.cover.src} alt={patch.cover.alt}/><button data-bb-control="button" type="button" disabled={busy} onClick={()=>update(p=>({...p,cover:undefined}))}>Remove cover</button>
+                    <strong>Cover artwork (optional)</strong>{patch.cover?.src&&<><label>Banner presentation<select data-bb-control="field" value={patch.bannerMode??"separate"} onChange={e=>update(p=>({...p,bannerMode:e.target.value as ManagedPatch["bannerMode"]}))}><option value="overlay">Title over banner</option><option value="separate">Title below banner</option><option value="cover">Cover only (article cards)</option></select></label><div className={styles.cropPanel}>
+                      <strong>Live crop preview</strong>
+                      <p className={styles.hint}>Adjust the framing without changing the original artwork. The visible crop may vary with screen width.</p>
+                      {patch.bannerMode==="cover"?<div className={styles.cropCard}><OriginalImage src={patch.cover.src} alt={patch.cover.alt} style={{objectPosition:`${patch.bannerPositionX??50}% ${patch.bannerPosition??50}%`}}/><strong>{patch.title||"Article title"}</strong></div>:<div className={styles.cropHeader}><PatchHeading patch={{...patch,title:patch.title||"Article title",summary:"",summaryRich:[],cover:{...patch.cover,caption:""}}}/></div>}
+                      <label>Horizontal position · {patch.bannerPositionX??50}%<input type="range" min={0} max={100} value={patch.bannerPositionX??50} disabled={busy} onChange={e=>update(p=>({...p,bannerPositionX:Number(e.target.value)}))}/><span className={styles.cropLabels}><span>Left</span><span>Centre</span><span>Right</span></span></label>
+                      <label>Vertical position · {patch.bannerPosition??50}%<input type="range" min={0} max={100} value={patch.bannerPosition??50} disabled={busy} onChange={e=>update(p=>({...p,bannerPosition:Number(e.target.value)}))}/><span className={styles.cropLabels}><span>Top</span><span>Centre</span><span>Bottom</span></span></label>
+                      <button data-bb-control="button" type="button" disabled={busy} onClick={()=>update(p=>({...p,bannerPosition:50,bannerPositionX:50}))}>Reset framing</button>
+                    </div></>}
+                    {patch.cover?.src&&<><button data-bb-control="button" type="button" disabled={busy} onClick={()=>update(p=>({...p,cover:undefined}))}>Remove cover</button>
                     <label>Alternative text (required)<input data-bb-control="field" maxLength={250} value={patch.cover.alt} onChange={event=>update(p=>({...p,cover:{...p.cover!,alt:event.target.value}}))}/></label>
                     <label>Caption<input data-bb-control="field" maxLength={250} value={patch.cover.caption} onChange={event=>update(p=>({...p,cover:{...p.cover!,caption:event.target.value}}))}/></label></>}
                     <label>{patch.cover?.src?"Replace":"Upload"} cover · PNG, JPEG or WebP up to 5 MB<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void upload([file],"cover","",0);}}/></label>
@@ -563,7 +571,7 @@ export function AdminPatchEditor({
                           title: old.title,
                           summary: old.summary,
                           sections: upgradeArticle(old).sections,
-                          format:2, summaryRich:upgradeArticle(old).summaryRich, bannerMode:old.bannerMode, bannerPosition:old.bannerPosition,
+                          format:2, summaryRich:upgradeArticle(old).summaryRich, bannerMode:old.bannerMode, bannerPosition:old.bannerPosition,bannerPositionX:old.bannerPositionX,
                           cover: old.cover,
                           relatedArticles: old.relatedArticles,
                           publishedAt: old.publishedAt,
