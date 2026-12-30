@@ -630,7 +630,7 @@ test("Bakugan rolling probabilities remain in other galleries and the inspector"
     assert.match(gallery, /<BakuganRollingStat kind="rollAccuracy"/);
     assert.match(gallery, /<BakuganRollingStat kind="doubleCoreChance"/);
   }
-  assert.match(inspector, /<dt>Roll Accuracy<\/dt>/);
+  assert.match(inspector, /<dt>\{card\.type\s*===\s*"Geogan"\s*\?\s*"Drop Accuracy"\s*:\s*"Roll Accuracy"\}<\/dt>/);
   assert.match(inspector, /<dt>Double Core Chance<\/dt>/);
   assert.doesNotMatch(inspector, /<BakuganRollingOverlay card=\{card\}/);
   assert.match(inspector, /kind="rollAccuracy" value=\{rolling\.rollAccuracy\} plain/);

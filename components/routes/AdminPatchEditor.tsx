@@ -499,7 +499,7 @@ export function AdminPatchEditor({
                   </div>
                   <div className={styles.overviewSummary}><h3>Summary</h3><PatchRichEditor compact label="Article summary" value={patch.summaryRich??[]} onChange={summaryRich=>update(p=>({...p,summaryRich,summary:richPlainText(summaryRich).trim()}))} disabled={busy}/></div>
                   <p className={styles.hint}>
-                    The article's link and revision history stay the same when its type or version changes.
+                    The article’s link and revision history stay the same when its type or version changes.
                     Publishing does not change the deployed software version.
                   </p>
                   <button data-bb-control="button"

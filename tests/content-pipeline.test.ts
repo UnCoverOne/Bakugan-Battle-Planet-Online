@@ -37,9 +37,9 @@ test("the schema-controlled catalogue is complete and unique", () => {
   assert.deepEqual(validateControlledCatalogue(), []);
   assert.equal(CONTROLLED_CATALOGUE.length, 1734);
   assert.equal(new Set(CONTROLLED_CATALOGUE.map((card) => card.id)).size, 1734);
-  assert.deepEqual(CONTENT_MANIFEST.sets, { BB: 374, BR: 249, AA: 220, EX: 2, AV: 272, FF: 276, DI: 4, PS1: 21, SV: 310, CP: 6 });
+  assert.deepEqual(CONTENT_MANIFEST.sets, { BB: 374, BR: 249, AA: 220, EX: 2, AV: 272, FF: 276, DI: 4, PS1: 21, SV: 310, CP: 6, SG: 0 });
   assert.deepEqual(
-    Object.fromEntries(["BB", "BR", "AA", "EX", "AV", "FF", "DI", "PS1", "SV", "CP"].map((set) => [set, CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === set).length])),
+    Object.fromEntries(["BB", "BR", "AA", "EX", "AV", "FF", "DI", "PS1", "SV", "CP", "SG"].map((set) => [set, CONTROLLED_CATALOGUE.filter((card) => cardSetCode(card) === set).length])),
     CONTENT_MANIFEST.sets,
   );
 });

@@ -342,7 +342,7 @@ test("Save Deck has a persistent metadata layout and a dedicated featured-card m
   assert.match(builder, /cards=\{grouped\}/);
   assert.match(dialog, /import \{ DeckPreview \} from "\.\/DeckGalleryCard"/);
   assert.match(dialog, /<DeckPreview deck=\{previewDeck\} \/>/);
-  assert.match(dialog, /<textarea value=\{description\}/);
+  assert.match(dialog, /<textarea\s+data-bb-control="field"\s+value=\{description\}/);
   assert.match(dialog, /data-ui="featured-card-picker"/);
   assert.match(dialog, /onFeaturedCardChange\(card\.catalogId\)/);
   assert.match(dialog, /name="save-deck-visibility"/);

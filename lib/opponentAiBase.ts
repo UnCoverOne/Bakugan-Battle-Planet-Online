@@ -702,7 +702,7 @@ function bestForecast(match: MatchState, playerId: string, bakugan: Bakugan) {
   if (cache.best.has(cacheKey)) return cache.best.get(cacheKey);
 
   const opponent = opponentOf(match, playerId);
-  const opponentBakugan = combatantsOrEmpty(opponent).find(
+  const opponentBakugan = opponent && combatantsOrEmpty(opponent).find(
     (candidate) => candidate.id === match.selected[opponent.id],
   );
   const opponentTarget = opponent && match.targets[opponent.id]
@@ -947,9 +947,10 @@ function implicitActionTargetId(
   const targetPlayer = actionTargetsEnemy(match, playerId, choices, action, sourceText)
     ? opponentOf(match, playerId)
     : playerById(match, playerId);
+  if (!targetPlayer) return undefined;
   return combatantsOrEmpty(targetPlayer).find((bakugan) => bakugan.id === match.selected[targetPlayer.id])?.id
     ?? combatantsOrEmpty(targetPlayer).find((bakugan) => bakugan.open)?.id
-    ?? targetPlayer?.bakugan[0]?.id;
+    ?? targetPlayer.bakugan[0]?.id;
 }
 
 function shadowStrikeBlocksReduction(
