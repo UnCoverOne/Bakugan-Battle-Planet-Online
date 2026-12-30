@@ -94,3 +94,11 @@ The State Editor can stage **add-card**, **remove-card**, **duplicate-card**, **
 New physical instances receive unique deterministic IDs derived from the match and parent frame version to preserve replay fingerprints. Removed cards are cleaned from energy-orientation and revealed/deck metadata where applicable; pending Batch references reject unsafe removal. The engine reconciles deck counts, enforces zone compatibility, retained Bakugan/Core identities and snapshot limits, and records successful interventions in the existing verified testing timeline. Deck-building limits are not applied to these test-only card changes. Existing Live, Training, Replay and other player interfaces do not expose these administrator controls.
 
 To verify: `npm run test:testing` for interventions, isolation and replay reconstruction; `npm run lint` and `npx tsc --noEmit` for UI types; `npm run test:visual -- tests/visual/testing-environment.spec.ts` with the authenticated browser test fixture for visual context interaction.
+
+## Session-owned decision presentation and recovery
+
+The shared decision HUD is scoped to the mounted gameplay session (live/Training or snapshot). The store publishes only semantic revisions and ignores callback-only parent renders. Callbacks always delegate to the latest committed decision handler; unmount cleanup cannot clear a newer publisher's choice. Snapshot perspective changes and nonlinear timeline seeks rotate the presentation scope, invalidating stale callbacks without changing the engine or replay journal.
+
+Testing board commands reject ignored, locked, obsolete or rejected submissions instead of treating them as successful. The isolated worker still owns execution and validation, with its single-flight lease intact. A presentation error pauses playback and AI, exposes the message in Diagnostics and keeps the accepted worker state and timeline mounted. Retry battlefield rebuilds presentation only; seeking to a valid checkpoint also recovers the presentation without replaying a command automatically.
+
+The visual regression for Fixation exercises an authored resolution-time Bakugan choice, both priority passes, seat switching, confirmation and restoring the pending choice by seeking back. The decision-store tests exercise notification deduplication, publisher ownership and independent session scopes.

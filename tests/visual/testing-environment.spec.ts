@@ -411,6 +411,7 @@ test("rules diagnostics inspect a worker step and pause playback at its breakpoi
 type TestingSources = {
  token:string;
  draft:{url:string;entries:[string,string][]};
+ fixation:{url:string;entries:[string,string][]};
  replay:{url:string;entries:[string,string][];reference:ReplayTestReference;checkpoint:ReplayTestCheckpoint};
  second:CardAuthoringBundle;
  actionName:string;
@@ -729,4 +730,55 @@ test("testing battlefield context menu adds cards through the Compendium gallery
  await expect(workspace.locator("[data-test-node]")).toHaveAttribute("data-test-node","1",{timeout:45000});
  await expect(gallery).toHaveCount(0);
  await expect(workspace.getByRole("dialog",{name:"Edit Current State"})).toHaveCount(0);
+});
+
+test("Fixation resolution target survives HUD updates, perspective changes and timeline seeking",async({page,context,baseURL})=>{
+ test.setTimeout(120000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
+ const faults:string[]=[];page.on("pageerror",error=>faults.push(error.message));
+ const url=await seedHandoff(page,testingSources().fixation);
+ await page.goto(url);
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ const session=workspace.locator("[data-test-session]");
+ await expect(session).toHaveAttribute("data-test-phase","power",{timeout:45000});
+ // The preset's active Bakugan opened this turn. Open an inactive Character
+ // on the previous turn so exactly one legal target exists.
+ await workspace.getByRole("button",{name:"Edit current state",exact:true}).click();
+ await workspace.getByRole("dialog",{name:"Edit Current State"}).getByRole("button",{name:"Advanced state inspector"}).click();
+ const editor=workspace.getByRole("dialog",{name:"Advanced state inspector"});
+ await editor.getByRole("combobox",{name:"Scope",exact:true}).selectOption("bakugan");
+ await editor.getByRole("combobox",{name:"Player",exact:true}).selectOption("A");
+ await editor.getByRole("combobox",{name:"Bakugan",exact:true}).selectOption("1");
+ await editor.getByRole("combobox",{name:"Field",exact:true}).selectOption("open");
+ await editor.getByRole("textbox",{name:"JSON value"}).fill("true");
+ await editor.getByRole("button",{name:"Stage JSON edit"}).click();
+ await editor.getByRole("combobox",{name:"Field",exact:true}).selectOption("openedTurn");
+ await editor.getByRole("textbox",{name:"JSON value"}).fill("1");
+ await editor.getByRole("button",{name:"Stage JSON edit"}).click();
+ await editor.getByRole("button",{name:"Apply 2 edits"}).click();
+ await expect(session).toHaveAttribute("data-test-node","1",{timeout:45000});
+ await workspace.locator('[data-zone-kind="hand"][data-zone-owner="player"]').getByRole("button",{name:/Fixation/}).click();
+ await workspace.locator('[data-action="play-card"]').click();
+ await expect(session).toHaveAttribute("data-test-node","2");
+ await workspace.locator('[data-action="pass-turn"]').click();
+ await expect(session).toHaveAttribute("data-test-node","3");
+ await workspace.getByRole("button",{name:"Switch player perspective"}).click();
+ await workspace.locator('[data-action="pass-turn"]').click();
+ await expect(session).toHaveAttribute("data-test-node","4");
+ await workspace.getByRole("button",{name:"Switch player perspective"}).click();
+ const confirm=workspace.locator('[data-action="confirm-choice"]');
+ await expect(confirm).toBeVisible();
+ await expect(confirm).toBeDisabled();
+ const target=workspace.locator('[data-target-valid="true"][data-target-candidate="true"]').first();
+ await target.click();
+ await expect(confirm).toBeEnabled();
+ await confirm.click();
+ await expect(session).toHaveAttribute("data-test-node","5");
+ await workspace.getByRole("button",{name:"Previous test step"}).click();
+ await expect(session).toHaveAttribute("data-test-node","4");
+ await expect(confirm).toBeVisible();
+ await expect(confirm).toBeDisabled();
+ await expect(target).toBeVisible();
+ await expect(workspace.getByText("Gameplay presentation paused")).toHaveCount(0);
+ expect(faults).toEqual([]);
 });

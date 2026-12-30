@@ -34,8 +34,10 @@ function edge(rect:DOMRect,x:number,y:number){
 export function TargetingLayer({session}:{session:Session|null}){
   const svgRef=useRef<SVGSVGElement>(null);
   const latest=useRef(session);latest.current=session;
+  const rescanner=useRef<()=>void>(undefined);
+  const sessionId=session?.id;
   useEffect(()=>{
-    if(!session)return;
+    if(!sessionId)return;
     const root=document.documentElement,overlay=svgRef.current;
     const marks=new Map<Element,Mark>();
     const originals=new Map<Element,Map<string,string|null>>();
@@ -134,10 +136,11 @@ export function TargetingLayer({session}:{session:Session|null}){
     const observer=new MutationObserver(records=>{if(records.some(r=>!(svgRef.current?.contains(r.target))))dirty=true;});
     observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["data-card-id","data-rule-object-id","data-bakugan-id","data-core-cell","data-target-player-id","data-zone-kind","data-zone-owner","data-batch-pass-through"]});
     document.addEventListener("click",click,true);document.addEventListener("keydown",key,true);document.addEventListener("pointerdown",down,true);document.addEventListener("pointerover",over,true);document.addEventListener("pointerout",out,true);
-    const rescan=()=>{dirty=true;};
+    const rescan=()=>{dirty=true;};rescanner.current=rescan;
     window.addEventListener("resize",rescan);document.addEventListener("scroll",rescan,true);
     scan();frame=requestAnimationFrame(draw);
-    return()=>{cancelAnimationFrame(frame);observer.disconnect();window.removeEventListener("resize",rescan);document.removeEventListener("scroll",rescan,true);document.removeEventListener("click",click,true);document.removeEventListener("keydown",key,true);document.removeEventListener("pointerdown",down,true);document.removeEventListener("pointerover",over,true);document.removeEventListener("pointerout",out,true);delete root.dataset.targetingActive;for(const element of originals.keys())restore(element);overlay?.replaceChildren();};
-  },[session]);
+    return()=>{if(rescanner.current===rescan)rescanner.current=undefined;cancelAnimationFrame(frame);observer.disconnect();window.removeEventListener("resize",rescan);document.removeEventListener("scroll",rescan,true);document.removeEventListener("click",click,true);document.removeEventListener("keydown",key,true);document.removeEventListener("pointerdown",down,true);document.removeEventListener("pointerover",over,true);document.removeEventListener("pointerout",out,true);delete root.dataset.targetingActive;for(const element of originals.keys())restore(element);overlay?.replaceChildren();};
+  },[sessionId]);
+  useEffect(()=>{rescanner.current?.();},[session?.field,session?.selected,session?.busy]);
   return session&&typeof document!=="undefined"?createPortal(<svg ref={svgRef} className={styles.overlay} aria-hidden="true"/>,document.body):null;
 }

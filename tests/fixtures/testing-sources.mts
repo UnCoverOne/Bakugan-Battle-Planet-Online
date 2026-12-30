@@ -29,6 +29,14 @@ function handoff(source: Parameters<typeof prepareTestingHandoff>[2]) {
 const first = bundle("bb-2");
 const second = bundle("bb-138");
 const draft = handoff({ draft: testDraftFromBundle(first) });
+const fixationCard=CONTROLLED_CATALOGUE.find(card=>card.id==="bb-8")!;
+const fixationRules=authoredRulesFromDefinition(reviewedRuleDefinitionForAuthoring("bb-8"));
+fixationRules.abilities[0].instructions[0].choices=[{
+  id:"targetBakuganId",timing:"resolve",selector:"chosen-bakugan",
+  label:"Choose a Bakugan to retract",chooser:"controller",owner:"any",
+  openState:"open",notOpenedThisTurn:true,minimum:1,maximum:1,
+}];
+const fixation=handoff({draft:testDraftFromBundle(createCardAuthoringBundle(fixationCard,"bb-8",fixationRules))});
 
 const opening = new TestTimeline(createTestRecipe(token,"replay-browser")).opening;
 const match = JSON.parse(JSON.stringify(opening.match).replaceAll("test-a","recorded-a").replaceAll("test-b","recorded-b")) as typeof opening.match;
@@ -42,4 +50,4 @@ const checkpoint = { match, clock: opening.clock, fingerprint: replayStateHash(m
 const reference: ReplayTestReference = {
   id: match.id, storage: "server", before: match.version, after: match.version + 1, command: "DRAW_TURN_CARD",
 };
-console.log(JSON.stringify({ token, draft, second, actionName: first.card.displayName, replay: { ...handoff({ replay: reference }), reference, checkpoint } }));
+console.log(JSON.stringify({ token, draft, fixation, second, actionName: first.card.displayName, replay: { ...handoff({ replay: reference }), reference, checkpoint } }));
