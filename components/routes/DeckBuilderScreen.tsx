@@ -105,8 +105,8 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
   const { deckSize: competitiveDeckSize, copyLimit: competitiveCopyLimit } = competitiveRules;
   const [selectedMeta,setSelectedMeta] = useState<LobbyMeta>("unlimited");
   const competitiveRestrictions = useMemo(()=>selectedMeta==="competitive" ? competitiveRules.restrictions : [],[selectedMeta,competitiveRules.restrictions]);
-  const allowsCard = useCallback((id:string)=>metaAllowsCatalogId(selectedMeta,id,competitiveRules.enabledSets),[selectedMeta,competitiveRules.enabledSets]);
   const competitiveRulesReady = !competitiveRules.loading && !competitiveRules.error;
+  const allowsCard = useCallback((id:string)=>(selectedMeta!=="competitive" || competitiveRulesReady) && metaAllowsCatalogId(selectedMeta,id,competitiveRules.enabledSets),[selectedMeta,competitiveRules.enabledSets,competitiveRulesReady]);
   const adminPublicId = id.startsWith("admin-public:") ? id.slice("admin-public:".length) : null;
   const adminAiId = id.startsWith("admin-ai:") ? id.slice("admin-ai:".length) : null;
   const adminDefaultId=id.startsWith("admin-default:")?id.slice("admin-default:".length):null;

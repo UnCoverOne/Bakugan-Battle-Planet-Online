@@ -8,8 +8,8 @@ const cards = new Map([
   ["reprint", { catalogId: "reprint", name: "Reprint", constructionIdentity: "shared" }],
   ["b", { catalogId: "b", name: "Other", constructionIdentity: "other" }],
 ]);
-const controls = (ids: string[], limit: 0 | 1 | 2, format: "competitive" | "standard" | "singleton" = "competitive", ready = true, maximum = 50) =>
-  createBuilderCardControls(ids, cards, format, [{ constructionIdentity: "shared", limit }], maximum, ready);
+const controls = (ids: string[], limit: 0 | 1 | 2, format: "competitive" | "standard" | "singleton" = "competitive", ready = true, maximum = 50, competitiveMeta = true) =>
+  createBuilderCardControls(ids, cards, format, competitiveMeta ? [{ constructionIdentity: "shared", limit }] : [], maximum, ready);
 
 test("competitive bans prevent additions and display a ban label", () => {
   const result = controls([], 0);
@@ -29,17 +29,22 @@ test("one- and two-copy restrictions count alternate printings together", () => 
   assert.equal(controls([], 2).restrictionLabel("a"), "Competitive: max 2 copies");
 });
 
-test("standard and singleton ignore competitive bans but enforce their own identity limits", () => {
-  assert.equal(controls([], 0, "standard").canAdd("a"), true);
-  assert.equal(controls(["a", "reprint", "a"], 0, "standard").canAdd("reprint"), false);
+test("all formats enforce Competitive Meta bans and their own identity limits", () => {
+  for (const format of ["standard", "singleton", "competitive"] as const) {
+    assert.equal(controls([], 0, format).canAdd("a"), false);
+    assert.equal(controls([], 0, format).restrictionLabel("a"), "Banned in Competitive");
+    assert.equal(controls([], 0, format, true, 50, false).canAdd("a"), true);
+    assert.equal(controls([], 0, format, true, 50, false).restrictionLabel("a"), undefined);
+  }
+  assert.equal(controls(["a", "reprint", "a"], 0, "standard", true, 50, false).canAdd("reprint"), false);
   assert.equal(controls(["a"], 2, "singleton").canAdd("reprint"), false);
-  assert.equal(controls([], 0, "standard").restrictionLabel("a"), undefined);
-  assert.equal(controls([], 0, "singleton").restrictionLabel("a"), undefined);
+  assert.equal(controls(["a"], 2, "standard").canAdd("reprint"), true);
 });
 
-test("loading or failed rules block competitive additions; deck capacity and unknown IDs remain protected", () => {
+test("loading rules block Competitive format or unavailable Meta additions; capacity and unknown IDs remain protected", () => {
   assert.equal(controls([], 2, "competitive", false).canAdd("b"), false);
-  assert.equal(controls([], 0, "standard", false).canAdd("a"), true);
+  assert.equal(controls([], 0, "standard", false, 50, false).canAdd("a"), true);
+  assert.equal(createBuilderCardControls([], cards, "standard", [], 50, false, undefined, () => false).canAdd("a"), false);
   assert.equal(controls(["b"], 2, "competitive", true, 1).canAdd("a"), false);
   assert.equal(controls([], 2).canAdd("missing"), false);
 });
