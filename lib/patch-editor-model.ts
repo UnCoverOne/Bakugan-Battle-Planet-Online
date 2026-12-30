@@ -28,3 +28,10 @@ export function upgradeArticle(article:ManagedPatch):ManagedPatch {
     }).reduce<PatchChange[]>((blocks,c)=>{const prev=blocks.at(-1);if(prev?.type==="richText"&&c.type==="richText"&&JSON.stringify(prev.rich??[]).length+JSON.stringify(c.rich??[]).length<25000){prev.rich=[...(prev.rich??[]),...(c.rich??[])];}else blocks.push(c);return blocks;},[])})),
   };
 }
+
+/** A draft acknowledgement advances the write token without replacing local
+ * content, including text or formatting entered while the request was pending. */
+export function acknowledgeDraftSave(current: ManagedPatch, saved: ManagedPatch): ManagedPatch {
+  return { ...current, articleId: saved.articleId, revision: saved.revision,
+    status: saved.status, hasLive: saved.hasLive, updatedAt: saved.updatedAt, updatedBy: saved.updatedBy };
+}

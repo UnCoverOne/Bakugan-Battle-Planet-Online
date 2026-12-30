@@ -3,7 +3,7 @@ import { History, ArticlePreview } from "./PatchBlockEditor";
 import { modernBlocks, PatchModernBlock } from "./PatchModernBlock";
 import { PatchRichEditor } from "./PatchRichEditor";
 import {richPlainText} from "../../lib/patch-rich-text";
-import { makeArticleBlock, upgradeArticle, emptyImage } from "../../lib/patch-editor-model";
+import { makeArticleBlock, upgradeArticle, emptyImage, acknowledgeDraftSave } from "../../lib/patch-editor-model";
 import { AdminModal } from "./AdminModal";
 import { OriginalImage } from "../media/OriginalImage";
 import { LoadingStatus } from "../application/LoadingIndicator";
@@ -49,11 +49,14 @@ export function AdminPatchEditor({
   const [view, setView] = useState<"edit" | "preview">("edit");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftError, setDraftError] = useState("");
+  const writeBusy = busy || savingDraft;
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
-  useEffect(() => onState?.({ dirty, busy }), [onState, dirty, busy]);
+  useEffect(() => onState?.({ dirty, busy: writeBusy }), [onState, dirty, writeBusy]);
   const [sectionQuery,setSectionQuery]=useState("");
   const [organizer,setOrganizer]=useState(false);
   const [sectionSelection,setSectionSelection]=useState<string[]>([]);
@@ -64,6 +67,7 @@ export function AdminPatchEditor({
   const [dragBlock,setDragBlock]=useState<string|null>(null);
   const edits = useRef(0);
   const saveLock = useRef(false);
+  const draftInFlight = useRef<Promise<void> | null>(null);
   const initialOpened = useRef(false);
 
   const load = useCallback(async () => {
@@ -116,6 +120,7 @@ export function AdminPatchEditor({
     setDirty(true);
     setMessage("");
     setError("");
+    setDraftError("");
   };
   const editSection = (id: string, fn: (s: PatchSection) => PatchSection) =>
     update((p) => ({ ...p, sections: p.sections.map((s) => (s.id === id ? fn(s) : s)) }));
@@ -129,6 +134,7 @@ export function AdminPatchEditor({
     return next;
   };
   const begin = async (p: ManagedPatch) => {
+    if (saveLock.current) return;
     if (
       dirty &&
       !(await confirmAction({
@@ -138,7 +144,9 @@ export function AdminPatchEditor({
       }))
     )
       return;
+    if (saveLock.current) return;
     const copy = upgradeArticle(structuredClone(p));
+    setDraftError("");
     setPatch(copy);
     setSelected("");
     setDirty(false);
@@ -147,21 +155,22 @@ export function AdminPatchEditor({
     setView("edit");
     setSectionQuery("");setActions(false);setSettings(false);setHistoryOpen(false);
   };
-  const save = async (mode: "draft" | "published" | "archived", source = patch) => {
+  const save = async (mode: "draft" | "published" | "archived", source = patch, background = mode === "draft" && source === patch) => {
     const patch = source;
+    const reportSaveError = background ? setDraftError : setError;
     if (!patch || saveLock.current) return;
     if (!validVersion(patch.version,patch.articleType)) {
-      setError(patch.articleType==="hotfix"?"Enter a four-part Hotfix version (for example, 1.2.0.1).":"Enter a semantic version (for example, 0.4.1).");
+      reportSaveError(patch.articleType==="hotfix"?"Enter a four-part Hotfix version (for example, 1.2.0.1).":"Enter a semantic version (for example, 0.4.1).");
       return;
     }
     if (!patch.title.trim()) {
-      setError("Give the article a title.");
+      reportSaveError("Give the article a title.");
       return;
     }
     if (
       listing.patches.some((p) => articleKey(p) !== patch.articleId && articleVersionKey(p) === articleVersionKey(patch))
     ) {
-      setError("An article of this type already exists for that version. Open it instead.");
+      reportSaveError("An article of this type already exists for that version. Open it instead.");
       return;
     }
     const generationBeforePrompt = edits.current;
@@ -187,8 +196,16 @@ export function AdminPatchEditor({
     if (saveLock.current || generationBeforePrompt !== edits.current) return;
     const generation = edits.current;
     saveLock.current = true;
-    setBusy(true);
+    // Draft writes serialize with publication, navigation and uploads, but never
+    // disable the editor or replace its active contenteditable DOM.
+    let finishDraft = () => {};
+    if (background) {
+      draftInFlight.current = new Promise<void>(resolve => { finishDraft = resolve; });
+      setSavingDraft(true);
+    } else setBusy(true);
+    setDraftError("");
     setError("");
+    setMessage("");
     try {
       const response = await fetch("/api/admin/patch-notes", {
         method: "POST",
@@ -197,23 +214,14 @@ export function AdminPatchEditor({
       });
       const result = (await response.json()) as { patch: ManagedPatch; error?: string };
       if (!response.ok) throw new Error(result.error || "Unable to save patch.");
-      if (generation === edits.current) {
+      if (background || generation !== edits.current) {
+        setPatch(current => current ? acknowledgeDraftSave(current, result.patch) : current);
+      } else {
         setPatch(upgradeArticle(result.patch));
-        setDirty(false);
-      } else
-        setPatch((current) =>
-          current
-            ? {
-                ...current,
-                articleId: result.patch.articleId,
-                revision: result.patch.revision,
-                status: result.patch.status,
-                hasLive: result.patch.hasLive,
-              }
-            : current,
-        );
+      }
+      if (generation === edits.current) setDirty(false);
       if(mode==="published"||mode==="archived")onPublicChange?.(articleKey(result.patch),mode==="archived");
-      setMessage(
+      if (!background) setMessage(
         mode === "published"
           ? "Published changes saved."
           : mode === "archived"
@@ -225,10 +233,14 @@ export function AdminPatchEditor({
         patches: [result.patch, ...old.patches.filter((p) => articleKey(p) !== articleKey(result.patch))],
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Save failed.");
+      reportSaveError(e instanceof Error ? e.message : "Save failed.");
     } finally {
       saveLock.current = false;
-      setBusy(false);
+      if (background) {
+        draftInFlight.current = null;
+        finishDraft();
+        setSavingDraft(false);
+      } else setBusy(false);
     }
   };
   const removeArticle=async()=>{
@@ -250,7 +262,10 @@ export function AdminPatchEditor({
     finally{saveLock.current=false;setBusy(false);}
   };
   async function upload(files: File[], sid: string, id: string, index: number, comparison?:number) {
-    if(saveLock.current||!files.length)return;
+    if (!files.length) return;
+    // A file selected while a background write is in flight must not be dropped.
+    if (draftInFlight.current) await draftInFlight.current;
+    if(saveLock.current)return;
     setError("");setMessage("");saveLock.current=true;setBusy(true);
     try{
       for(const [offset,file] of files.entries()){
@@ -279,7 +294,9 @@ export function AdminPatchEditor({
       patch.status !== "draft" ||
       patch.revision === 0 ||
       !dirty ||
-      busy ||
+      writeBusy ||
+      historyOpen ||
+      draftError ||
       error ||
       !validVersion(patch.version,patch.articleType) ||
       !patch.title.trim()
@@ -289,7 +306,7 @@ export function AdminPatchEditor({
       void autosave();
     }, 2500);
     return () => window.clearTimeout(timer);
-  }, [patch, dirty, busy, error]);
+  }, [patch, dirty, writeBusy, historyOpen, draftError, error]);
 
   useEffect(()=>{if(selected)document.getElementById("patch-outline-"+selected)?.scrollIntoView({block:"nearest"});},[selected]);
   const active = patch?.sections.find((s) => s.id === selected) ?? patch?.sections[0];
@@ -370,7 +387,7 @@ export function AdminPatchEditor({
           <div className={styles.toolbar}>
             <div className={styles.toolbarLeft}>
               <button data-bb-control="button"
-                disabled={busy}
+                disabled={writeBusy}
                 onClick={async () => {
                   if (
                     dirty &&
@@ -381,7 +398,9 @@ export function AdminPatchEditor({
                     }))
                   )
                     return;
+                  if (saveLock.current) return;
                   setPatch(null);
+                  setDraftError("");
                   setError("");
                   setMessage("");
                   setDirty(false);
@@ -392,29 +411,27 @@ export function AdminPatchEditor({
               </button>
               <div>
                 <strong>{patch.version ? `v${patch.version}` : "New article"}</strong>
-                <small>
-                  {dirty
-                    ? "Unsaved changes"
-                    : patch.status === "published"
-                      ? "Published"
-                      : patch.status === "archived"
-                        ? "Archived"
-                        : patch.hasLive
-                          ? "Draft · previous version live"
-                          : "Draft"}
+                <small className={styles.saveStatus} role="status" aria-live="polite"
+                  data-save-state={savingDraft?"saving":draftError?"failed":dirty?"dirty":"saved"}
+                  title={draftError ? draftError+" Use Save Draft to retry." : patch.status==="draft"&&patch.hasLive?"Previous version remains live":undefined}>
+                  {savingDraft ? "Saving…" : draftError ? "Save failed · retry" : dirty ? "Unsaved changes"
+                    : patch.status === "published" ? "Published"
+                    : patch.status === "archived" ? "Archived"
+                    : patch.revision > 0 ? "Draft saved" : "New draft"}
+                  {draftError && <span className="sr-only">. {draftError}. Use Save Draft to retry.</span>}
                 </small>
               </div>
             </div>
             <div className={styles.toolbarActions}>
               <button data-bb-control="button" type="button" onClick={()=>setActions(v=>!v)} aria-expanded={actions} title="Article actions"><LucideIcon name="ellipsis" size={18}/></button>
-              {actions&&<div className={styles.articleActions}><button data-bb-control="button" onClick={()=>{setActions(false);setSettings(true);}}>Article settings</button>{patch.revision>0&&<button data-bb-control="button" onClick={()=>{setActions(false);setHistoryOpen(true);}}>Revision history</button>}{patch.status!=="archived"&&(patch.revision>0||patch.status==="published")&&<button data-bb-control="button" onClick={()=>{setActions(false);void save("archived");}}>Archive article</button>}{patch.revision>0&&!patch.hasLive&&patch.status!=="published"&&<button data-bb-control="button" onClick={()=>{setActions(false);void removeArticle();}}>Delete article</button>}</div>}
+              {actions&&<div className={styles.articleActions}><button data-bb-control="button" onClick={()=>{setActions(false);setSettings(true);}}>Article settings</button>{patch.revision>0&&<button data-bb-control="button" disabled={writeBusy} onClick={()=>{setActions(false);setHistoryOpen(true);}}>Revision history</button>}{patch.status!=="archived"&&(patch.revision>0||patch.status==="published")&&<button data-bb-control="button" disabled={writeBusy} onClick={()=>{setActions(false);void save("archived");}}>Archive article</button>}{patch.revision>0&&!patch.hasLive&&patch.status!=="published"&&<button data-bb-control="button" disabled={writeBusy} onClick={()=>{setActions(false);void removeArticle();}}>Delete article</button>}</div>}
               <button data-bb-control="button" onClick={() => setView((v) => (v === "edit" ? "preview" : "edit"))}>
                 {view === "edit" ? "Preview" : "Edit"}
               </button>
-              <button className="bb-button bb-button--blue" onClick={() => void save("draft")} disabled={busy || (!dirty && patch.revision > 0)}>
+              <button className="bb-button bb-button--blue" onClick={() => void save("draft")} disabled={writeBusy || (!dirty && patch.revision > 0 && !draftError)}>
                 {"Save Draft"}
               </button>
-              <button className={"bb-button bb-button--primary "+styles.primary} onClick={() => void save("published")} disabled={busy}>
+              <button className={"bb-button bb-button--primary "+styles.primary} onClick={() => void save("published")} disabled={writeBusy}>
                 Publish
               </button>
             </div>
@@ -510,10 +527,10 @@ export function AdminPatchEditor({
             </div>
           </div>
           <div className={styles.mobileActions}>
-            <button className="bb-button bb-button--blue" onClick={() => void save("draft")} disabled={busy || (!dirty && patch.revision > 0)}>
+            <button className="bb-button bb-button--blue" onClick={() => void save("draft")} disabled={writeBusy || (!dirty && patch.revision > 0 && !draftError)}>
               Save Draft
             </button>
-            <button className={"bb-button bb-button--primary "+styles.primary} onClick={() => void save("published")} disabled={busy}>
+            <button className={"bb-button bb-button--primary "+styles.primary} onClick={() => void save("published")} disabled={writeBusy}>
               Publish
             </button>
           </div>
@@ -529,7 +546,7 @@ export function AdminPatchEditor({
                       patch={patch}
                       restore={async (old) => {
                         if (
-                          busy ||
+                          writeBusy ||
                           !(await confirmAction({
                             title: "Restore revision",
                             consequence:

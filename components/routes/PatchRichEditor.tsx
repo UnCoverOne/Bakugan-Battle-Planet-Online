@@ -4,6 +4,7 @@ import {cleanReference,cleanRichText,safeArticleHref,type RichNode} from "../../
 import type {PatchElement} from "../../lib/patch-notes-server";
 import {LucideIcon} from "../design-system/LucideIcon";
 import styles from "./AdminPatchEditor.module.css";
+import articleStyles from "../../app/(workspace)/updates/page.module.css";
 
 const aliases:Record<string,string>={b:"strong",i:"em",strike:"s",div:"p",h1:"h3",h2:"h3",h5:"h4",h6:"h4",thead:"tbody",tfoot:"tbody"};
 function readDOM(parent:Pick<Node,"childNodes">):RichNode[]{
@@ -73,7 +74,7 @@ export function PatchRichEditor({value,onChange,elements=[],label="Article text"
     </div>
     {link!==null&&<div className={styles.inlineTools}><input data-bb-control="field" aria-label="Link destination" placeholder="https://…" value={link} onChange={e=>setLink(e.target.value)}/><button data-bb-control="button" type="button" onClick={()=>{const href=safeArticleHref(link);if(!href){setError("Enter a valid HTTP(S) or internal URL.");return;}if(range.current&&!range.current.collapsed)command("createLink",href);else insert([{tag:"a",href,children:[{tag:"text",text:href}]}]);setLink(null);}}>Insert</button><button data-bb-control="button" type="button" onClick={()=>setLink(null)}>Cancel</button></div>}
     {picker&&<div className={styles.inlinePicker}><input data-bb-control="field" aria-label="Find catalogue element" placeholder="Search catalogue…" value={query} onChange={e=>setQuery(e.target.value)}/>{elements.filter(e=>(e.name+" "+e.id).toLowerCase().includes(query.toLowerCase())).slice(0,20).map(e=><button data-bb-control="button" type="button" key={e.kind+e.id} onClick={()=>{insert([{tag:"reference",reference:{kind:e.kind,id:e.id}},{tag:"text",text:" "}]);setPicker(false);setQuery("");}}>{e.name} · {e.id}</button>)}<button data-bb-control="button" type="button" onClick={()=>setPicker(false)}>Close</button></div>}
-    <div ref={area} className={styles.richInput} contentEditable={!disabled} role="textbox" aria-label={label} aria-multiline="true" suppressContentEditableWarning data-placeholder="Write here…" onInput={emit} onBlur={remember} onKeyUp={remember} onMouseUp={remember} onPaste={paste}/>
+    <div ref={area} className={`${styles.richInput} ${articleStyles.richTypography}`} contentEditable={!disabled} role="textbox" aria-label={label} aria-multiline="true" suppressContentEditableWarning data-placeholder="Write here…" onInput={emit} onBlur={remember} onKeyUp={remember} onMouseUp={remember} onPaste={paste}/>
     {error&&<small role="alert">{error}</small>}
   </div>;
 }

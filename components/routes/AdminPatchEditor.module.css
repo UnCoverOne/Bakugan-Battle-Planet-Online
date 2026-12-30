@@ -98,14 +98,9 @@
 .richToolbar{display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:5px;border-bottom:1px solid var(--bb-border);background:var(--bb-nav)}
 .richToolbar select{width:auto;padding:5px;font-size:12px}
 .richToolbar>button{padding:5px;display:grid;place-items:center}
-.richInput{min-height:125px;padding:12px;outline:none;overflow-wrap:anywhere;color:var(--bb-text);line-height:1.55;white-space:pre-wrap}
+.richInput{min-height:125px;padding:12px;outline:none}
 .richInput:focus{box-shadow:inset 0 0 0 1px var(--bb-border)}
 .richInput:empty::before{content:attr(data-placeholder);color:var(--bb-muted);pointer-events:none}
-.richInput p,.richInput h3,.richInput h4{margin:0 0 .5em}
-.richInput ul,.richInput ol{padding-inline-start:1.5em}
-.richInput ul{list-style:disc}.richInput ol{list-style:decimal}
-.richInput aside,.richInput blockquote{padding:8px;border-left:3px solid var(--bb-border);background:var(--bb-nav)}
-.richInput table{border-collapse:collapse;max-width:100%}.richInput td,.richInput th{padding:6px;border:1px solid var(--bb-border)}
 .inlineReference{color:var(--bb-text);text-decoration:underline;background:var(--bb-panel-hover);padding:1px 3px}
 .inlineTools{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.inlineTools input{flex:1}
 .inlinePicker{display:grid;gap:4px;padding:6px;max-height:220px;overflow:auto}
@@ -137,3 +132,9 @@
 .organizerName input[type=checkbox]{width:auto;flex:none}
 .organizerName input:not([type=checkbox]){flex:1}
 
+
+/* Status occupies the same toolbar space throughout a background save. */
+.toolbarLeft{min-width:0}.toolbarLeft>div{min-width:0}
+.saveStatus{display:block;inline-size:min(11rem,40vw);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.5em}
+.saveStatus[data-save-state=saved]{color:var(--bb-muted)}
+.saveStatus[data-save-state=failed]{color:var(--bb-activity-danger)}

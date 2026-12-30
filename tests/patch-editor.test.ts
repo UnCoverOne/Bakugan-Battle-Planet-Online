@@ -13,6 +13,7 @@ import {
 } from "../lib/patch-notes-server";
 import { WEBSITE_PATCHES } from "../lib/content/website-updates";
 import {articleKey,articleVersionKey,articleHref} from "../lib/patch-notes-presentation";
+import { acknowledgeDraftSave, upgradeArticle } from "../lib/patch-editor-model";
 
 const original = defaultAsManaged(WEBSITE_PATCHES.find((p) => p.version === "1.0.0")!);
 test("imported images survive renames and reordering, but never return after removal", () => {
@@ -178,4 +179,21 @@ test("formatted before and after text persists as independent snapshots",()=>{
   const result=normalizePatch({...original,format:2,sections:[{title:"Comparison",changes:[{type:"compare",comparisons:[{mode:"text",beforeRich:rich,after:"New effect"}]}]}]});
   assert.equal(result.sections[0].changes[0].comparisons?.[0].before,"Historical effect");
   assert.deepEqual(result.sections[0].changes[0].comparisons?.[0].beforeRich,rich);
+});
+
+
+test("background draft acknowledgement preserves live editor content and advances revision", () => {
+  const submitted = upgradeArticle(structuredClone(original));
+  const current = { ...submitted, title: "Typed while saving", sections: [...submitted.sections, {id:"new", title:"New section", changes:[]}] };
+  const saved = { ...submitted, articleId:"1.0.0", revision:7, status:"draft" as const, hasLive:true, updatedAt:123, updatedBy:"admin" };
+  const acknowledged = acknowledgeDraftSave(current, saved);
+  assert.equal(acknowledged.title, current.title);
+  assert.equal(acknowledged.sections, current.sections, "editor content must retain its identity");
+  assert.equal(acknowledged.summaryRich, current.summaryRich);
+  assert.equal(acknowledged.revision,7);
+  assert.equal(acknowledged.articleId,"1.0.0");
+  assert.equal(acknowledged.status,"draft");
+  assert.equal(acknowledged.hasLive,true);
+  assert.equal(acknowledged.updatedAt,123);
+  assert.equal(acknowledged.updatedBy,"admin");
 });
