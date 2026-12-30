@@ -1,9 +1,48 @@
-.selector{display:grid;gap:12px;min-width:0}
-.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.toolbar>span{margin-right:auto}
-.season{margin:0;min-width:0;padding:12px;border:1px solid currentColor;border-radius:6px;border-color:color-mix(in srgb,currentColor 22%,transparent)}
-.season legend{padding:0 6px;font-weight:600}
-.season label{display:flex;align-items:center;gap:8px;min-width:0;cursor:pointer}
-.season input{flex-shrink:0;width:18px;height:18px}
-.season small{opacity:.7}
-.sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+.selector{display:flex;flex-direction:column;gap:12px;min-width:0;font:400 15px/1.4 var(--bb-font-content);color:var(--bb-text)}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex:none}
+.summary{font-weight:600;min-width:0}
+.bulk{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
+.bulk button{min-height:44px;padding-inline:12px;font:400 14px/1.4 var(--bb-font-content)}
+.scroll{min-height:0;min-width:0}
+.seasons{border:1px solid var(--bb-border);border-radius:5px;overflow:hidden}
+.season+.season{border-top:1px solid var(--bb-border)}
+.seasonHeader{display:flex;align-items:stretch;min-height:56px;background:var(--bb-panel)}
+.seasonCheck{display:grid;place-items:center;flex:none;width:52px;cursor:pointer}
+.seasonCheck input,.setRow input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--bb-focus);cursor:inherit}
+.seasonCheck:has(input:disabled),.setRow:has(input:disabled){cursor:default}
+.disclosure{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:1;min-width:0;min-height:56px;padding:8px 14px 8px 0;text-align:left;background:transparent;color:var(--bb-text);border:0;border-radius:0;font:600 16px/1.3 var(--bb-font-content);cursor:pointer}
+.disclosure svg{flex:none;color:var(--bb-muted)}
+.seasonText{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.seasonText small,.setName small{font:400 13px/1.3 var(--bb-font-content);color:var(--bb-muted)}
+.sets{background:var(--bb-panel-deep);padding:4px 12px 4px 20px}
+.sets[hidden]{display:none}
+.setRow{display:flex;align-items:center;gap:12px;padding:6px 8px;min-height:44px;box-sizing:border-box;cursor:pointer;border-radius:3px}
+.setName{display:grid;flex:1;min-width:0;overflow-wrap:anywhere}
+.code{flex:none;color:var(--bb-muted);font:400 12px/1.4 var(--bb-font-content)}
+.selector[data-readonly=true] input{opacity:1}
+.footerArea{flex:none;display:grid;gap:8px}
+.footerArea:empty{display:none}
+.notice,.error{margin:0;font:400 14px/1.4 var(--bb-font-content);color:var(--bb-muted)}
+.error{color:var(--bb-text);border-left:2px solid var(--bb-pyrus-border);padding-inline-start:8px}
+.actions{display:flex;gap:8px;border-top:1px solid var(--bb-border);padding-top:12px}
+.actions button{min-height:44px;flex:1;font-family:var(--bb-font-content)}
+.actions button:last-child{flex:2}
+.actions .notice{align-self:center;flex:2;min-width:0}
+.dialog.dialog{width:min(600px,calc(100vw - 32px))}
+.dialog .dialogContent{display:flex;flex-direction:column;overflow:hidden;padding:0;min-height:0;flex:1;scrollbar-gutter:auto}
+.inDialog{flex:1;min-height:0;gap:0;overflow:hidden}
+.inDialog .toolbar{padding:10px 16px;border-bottom:1px solid var(--bb-border)}
+.inDialog .scroll{overflow:auto;overscroll-behavior:contain;flex:1 1 auto;padding:12px 16px;scrollbar-gutter:stable}
+.inDialog .footerArea:not(:empty){border-top:1px solid var(--bb-border);padding:12px 16px}
+.inDialog .actions{padding-top:0;border:0}
+@media(hover:hover) and (pointer:fine){.seasonCheck:hover,.disclosure:hover,.setRow:hover:not(:has(input:disabled)){background:var(--bb-panel-hover)}}
+@media(max-width:850px){
+  .dialog.dialog{width:100%;height:100dvh;max-height:none}
+  .selector{font-size:16px}
+  .inDialog .toolbar{padding:8px 12px}
+  .inDialog .scroll{padding:10px 12px;scrollbar-gutter:auto}
+  .inDialog .footerArea:not(:empty){padding:10px 12px}
+  .sets{padding-inline:12px 6px}
+  .seasonCheck{width:48px}
+}
+@media(max-width:340px){.summary{font-size:14px}.bulk button{padding-inline:8px}.setRow{gap:8px}}

@@ -282,3 +282,138 @@ dialog:where([data-bb-control="dialog"])::backdrop { background: color-mix(in sr
 :where([data-bb-control="search"]) input { min-width: 0; }
 :where([data-bb-control="stepper"]) :is(input,output) { min-width: 0; font-variant-numeric: tabular-nums; text-align: center; }
 :where([data-bb-control="stepper"]) button { flex-shrink: 0; }
+
+/* Canonical select control. Keep the native control as the source of truth
+   for forms, keyboard navigation, selection and accessibility. Local
+   layouts may still set the width; typography and surfaces are shared. */
+:root select:not([multiple]):not([size]) {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 32px 8px 12px;
+  border: 1px solid var(--bb-border);
+  border-radius: 5px;
+  background-color: var(--bb-panel);
+  color: var(--bb-text);
+  font: 400 15px/1.4 var(--bb-font-content);
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--bb-muted) 50%), linear-gradient(135deg, var(--bb-muted) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+:root select:not([multiple]):not([size]) option {
+  background: var(--bb-panel-deep);
+  color: var(--bb-text);
+  font: 400 15px/1.4 var(--bb-font-content);
+}
+:root select:not([multiple]):not([size]):focus-visible {
+  border-color: var(--bb-focus);
+  outline: 2px solid var(--bb-focus);
+  outline-offset: 2px;
+}
+:root select:not([multiple]):not([size])[aria-invalid="true"] { border-color: var(--bb-focus-warm); }
+:root select:not([multiple]):not([size]):disabled { cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  :root select:not([multiple]):not([size]):hover:not(:disabled) {
+    background-color: var(--bb-panel-hover);
+    border-color: var(--bb-border-hover);
+  }
+  :root select:not([multiple]):not([size])[data-select-compact] {
+    min-height: 36px;
+    padding-block: 4px;
+    padding-inline: 10px 28px;
+  }
+}
+@media (max-width: 850px), (pointer: coarse) {
+  :root select:not([multiple]):not([size]) { font-size: 16px; }
+}
+:root select[data-select-numeric]:not([multiple]):not([size]) {
+  padding-inline: 6px 21px;
+  background-position: calc(100% - 13px) 50%, calc(100% - 9px) 50%;
+  background-size: 4px 4px;
+}
+/* Enhance the native picker when supported; older browsers keep their
+   OS picker, rather than a second JS-only implementation. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  :root select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
+  :root select:not([multiple]):not([size]) {
+    background-image: none;
+    padding-inline-end: 12px;
+    gap: 8px;
+  }
+  :root select[data-select-numeric]:not([multiple]):not([size]) { padding-inline: 6px; gap: 4px; }
+  :root select:not([multiple]):not([size])::picker-icon {
+    color: var(--bb-muted);
+    font-size: 16px;
+    transition: rotate 140ms ease;
+  }
+  :root select:not([multiple]):not([size]):open::picker-icon { rotate: 180deg; }
+  :root select:not([multiple]):not([size]):open { border-color: var(--bb-focus); }
+  select:not([multiple]):not([size])::picker(select) {
+    box-sizing: border-box;
+    background: var(--bb-panel-deep);
+    color: var(--bb-text);
+    border: 1px solid var(--bb-border-hover);
+    border-radius: 5px;
+    padding: 4px;
+    margin-block: 4px;
+    max-height: min(360px, 60dvh);
+    max-width: calc(100vw - 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 12px 32px var(--bb-nav-shadow-translucent);
+    font: 400 15px/1.4 var(--bb-font-content);
+  }
+  :root select:not([multiple]):not([size]) option {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 3px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  :root select:not([multiple]):not([size]) option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--bb-focus);
+  }
+  :root select:not([multiple]):not([size]) option:checked { background: var(--bb-panel-hover); }
+  :root select:not([multiple]):not([size]) option:focus-visible { outline: 2px solid var(--bb-focus); outline-offset: -2px; }
+  :root select:not([multiple]):not([size]) option:disabled { color: var(--bb-muted); opacity: .65; cursor: not-allowed; }
+  @media (hover: hover) and (pointer: fine) {
+    :root select:not([multiple]):not([size]) option:hover:not(:disabled) { background: var(--bb-panel-hover); }
+    :root select[data-select-compact]:not([multiple]):not([size]) option { min-height: 36px; }
+  }
+  @media (max-width: 850px), (pointer: coarse) {
+    :root select:not([multiple]):not([size]) option { min-height: 44px; font-size: 16px; }
+    /* Longer lists become a viewport-bound, scrollable bottom picker. */
+    select:not([multiple]):not([size]):is(:has(option:nth-of-type(9)), :has(optgroup))::picker(select) {
+      position: fixed;
+      position-area: none;
+      inset: auto 0 0;
+      margin: 0;
+      width: 100%;
+      min-width: 0;
+      max-width: none;
+      max-height: min(65dvh, 500px);
+      border-radius: 10px 10px 0 0;
+      padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @supports selector(select::picker-icon) {
+    select::picker-icon { transition: none; }
+  }
+}

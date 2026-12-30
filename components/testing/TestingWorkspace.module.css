@@ -20,8 +20,8 @@
 .workspace [data-brawl-scoreboard=true]:not([data-minimal=true]){top:calc(var(--replay-header-height) + 6px);bottom:calc(var(--replay-footer-height) + 6px)}
 .workspace [data-brawl-scoreboard=true][data-minimal=true]{inset:0;max-width:none}
 
-.executionControls{display:flex;align-items:center;gap:0;flex:none}.executionControls .iconButton{width:36px;height:40px;flex-basis:36px}.executionControls select{font:inherit;color:var(--bb-text);background:var(--bb-page);border:0;height:36px;max-width:62px;padding:3px}.executionControls button[aria-expanded=true]{background:var(--bb-panel);color:var(--bb-focus)}.executionStatus{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.footer .seed{margin-left:auto}
-@media(max-width:760px){.footer{justify-content:space-between;gap:2px}.footer .seed{display:none}.executionControls .iconButton{width:36px;flex-basis:36px}.executionControls select{max-width:50px}.executionStatus{font-size:.72rem}.footer .bb-button{font-size:.72rem}}
+.executionControls{display:flex;align-items:center;gap:0;flex:none}.executionControls .iconButton{width:36px;height:40px;flex-basis:36px}.executionControls select{width:76px}.executionControls button[aria-expanded=true]{background:var(--bb-panel);color:var(--bb-focus)}.executionStatus{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.footer .seed{margin-left:auto}
+@media(max-width:760px){.footer{justify-content:space-between;gap:2px}.footer .seed{display:none}.executionControls .iconButton{width:36px;flex-basis:36px}.executionControls select{width:70px}.executionStatus{font-size:.72rem}.footer .bb-button{font-size:.72rem}}
 @media(max-width:360px){.executionControls .iconButton{width:32px;flex-basis:32px}}
 .board{left:0;width:min(var(--test-board-width,100%),100%);margin-inline:auto}
 /* Test commands share the live match HUD without allowing it to cover the

@@ -34,6 +34,21 @@ test("Ranked administration keeps compact responsive controls, shared card inspe
     }
     await expect(tabs.getByRole("button",{name:"History"})).toBeVisible();
   }
+  const sets=ranked.locator("[data-meta-set-selector]");
+  const battlePlanet=sets.getByRole("checkbox",{name:"Battle Planet",exact:true});
+  const disclosure=sets.getByRole("button",{name:/Battle Planet/});
+  await expect(battlePlanet).toBeChecked();
+  await disclosure.click();
+  await expect(disclosure).toHaveAttribute("aria-expanded","true");
+  await expect(battlePlanet).toBeChecked();
+  const firstSet=sets.getByRole("checkbox",{name:/Battle Brawlers/});
+  await firstSet.uncheck();
+  await expect(battlePlanet).toHaveJSProperty("indeterminate",true);
+  await battlePlanet.check();
+  await expect(firstSet).toBeChecked();
+  await disclosure.click();
+  await expect(disclosure).toHaveAttribute("aria-expanded","false");
+  await expect(battlePlanet).toBeChecked();
   await ranked.locator('[data-ui="card-grid"]').getByRole("button",{name:/^Inspect /}).first().click();
   const inspector=page.locator('[data-ui="card-inspector"]');
   await expect(inspector).toBeVisible();

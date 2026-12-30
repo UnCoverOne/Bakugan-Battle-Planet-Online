@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LOBBY_METAS, META_SET_CODES, deckAllowedInMeta, metaName, normalizeMeta, validMetaSets } from "../lib/meta-formats";
+import { LOBBY_METAS, META_SET_CODES, deckAllowedInMeta, availableMetaSets, metaName, normalizeMeta, validMetaSets } from "../lib/meta-formats";
 import { rankedEnabledSets } from "../lib/ranked";
 import { CARD_BY_ID, STARTER_DECKS } from "../lib/data";
 import { deckConstructionIdentity } from "../lib/deck-validation";
@@ -36,4 +36,10 @@ test("Competitive format and Meta independently enforce rules and card limits",(
   assert.equal(deckProblem(deck,{...config,meta:"custom",enabledSets:[...META_SET_CODES]},ruleset),null);
   assert.equal(deckProblem(deck,config,{...ruleset,enabledSets:["SG"]}),"Outside meta");
   assert.equal(deckProblem(deck,config,null),"Rules unavailable");
+});
+
+test("player-visible set lists include only published catalogue sets in canonical order",()=>{
+  assert.deepEqual(availableMetaSets(["sg-12","bb-1","bb-2","cp-5","unknown-1"]),["BB","SG","CP"]);
+  assert.deepEqual(availableMetaSets([]),[]);
+  assert.deepEqual(availableMetaSets(["gg-1","gr-1"]),["GR","GG"]);
 });

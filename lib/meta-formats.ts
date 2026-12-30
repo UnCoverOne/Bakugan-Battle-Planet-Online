@@ -65,6 +65,17 @@ export function metaSetCodeFromCatalogId(catalogId: string): MetaSetCode | null 
     .find((candidate) => candidate === code) ?? null;
 }
 
+/** Only sets represented by the public catalogue are configurable in player
+ * lobbies. Preserve the full registry for administrator configuration. */
+export function availableMetaSets(catalogIds: Iterable<string>): MetaSetCode[] {
+  const available = new Set<MetaSetCode>();
+  for (const id of catalogIds) {
+    const code = metaSetCodeFromCatalogId(id);
+    if (code) available.add(code);
+  }
+  return orderedMetaSets([...available]);
+}
+
 export function metaAllowsSet(meta: LobbyMeta, setCode: MetaSetCode, enabledSets?: readonly MetaSetCode[]) {
   const allowed = meta === "competitive" || meta === "custom" ? enabledSets ?? [] : META_DEFINITIONS[meta].allowedSets;
   return allowed === "all" || allowed.includes(setCode);

@@ -648,7 +648,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
         <Link href={returnTo ?? "/decks"} onClick={exitBuilder} className={styles.back} aria-label="Back to decks"><LucideIcon name="arrow-left" /></Link>
         <input data-bb-control="field" className={styles.deckName} aria-label="Deck name" value={saveName} maxLength={60}
           onChange={event => setSaveName(event.target.value)} />
-        <select data-bb-control="field" className={styles.format} aria-label="Deck format" value={deck.format ?? "standard"}
+        <select data-select-compact="" data-bb-control="field" className={styles.format} aria-label="Deck format" value={deck.format ?? "standard"}
           onChange={event => commit({ ...deck, format: event.target.value as DeckRecord["format"] })}>
           {DECK_FORMAT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>

@@ -33,7 +33,7 @@
 .controlRow{display:flex;align-items:center;gap:4px;min-width:0;height:44px}
 .transport{display:flex;align-items:center;gap:0;flex:none}
 .frameCount{margin-left:auto;color:var(--bb-muted);white-space:nowrap;font:600 .85rem/1.1 var(--bb-font-interface);font-variant-numeric:tabular-nums}
-.speed{height:44px;min-width:48px;box-sizing:border-box;padding:0 2px;background:var(--bb-nav);border:0;border-radius:0;color:var(--bb-text);font:600 .9rem var(--bb-font-interface);cursor:pointer}
+.speed{width:76px}
 .stageStatus{position:absolute;inset:var(--replay-header-height) 0 var(--replay-footer-height);display:grid;align-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;color:var(--bb-muted);overflow:auto}
 .stageStatus strong{color:var(--bb-text);font:700 1.1rem var(--bb-font-interface)}
 .stageStatus p{max-width:34rem;margin:0;font:.95rem/1.5 var(--bb-font-content)}
@@ -51,4 +51,4 @@
 .diagnostics{padding:12px;border-top:1px solid var(--bb-border);display:grid;gap:8px}
 .diagnostics p{margin:0;color:var(--bb-pyrus-border)}
 .theatre :focus-visible{outline:2px solid var(--bb-focus);outline-offset:-2px}
-@media(max-width:480px){.header{gap:4px}.controlRow{gap:2px}.transport .iconButton{width:clamp(40px,11vw,44px)}.frameCount{font-size:.8rem}.speed{min-width:42px;font-size:.85rem}}
+@media(max-width:480px){.header{gap:4px}.controlRow{gap:2px}.transport .iconButton{width:clamp(40px,11vw,44px)}.frameCount{font-size:.8rem}.speed{width:70px}}

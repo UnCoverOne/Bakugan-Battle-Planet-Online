@@ -32,7 +32,7 @@ function NumberControl({field,answers,busy,onChange}:{field:ChoiceField;answers:
     <button type="button" disabled={busy||!options.length||position===0} aria-label="Decrease value" onClick={()=>onChange(options[position-1])}>−</button>
     <output key={selected} data-decision-value>{index<0?"—":selected}{field.id==="xValue"&&<Energy/>}</output>
     <button type="button" disabled={busy||!options.length||index>=options.length-1} aria-label="Increase value" onClick={()=>onChange(options[index+1])}>+</button>
-    <select aria-label={field.label} disabled={busy||!options.length} value={index<0?"":selected} onChange={event=>onChange(event.target.value)}><option value="" disabled>Choose value</option>{options.map(id=><option key={id} value={id}>{id}</option>)}</select>
+    <select data-select-compact="" aria-label={field.label} disabled={busy||!options.length} value={index<0?"":selected} onChange={event=>onChange(event.target.value)}><option value="" disabled>Choose value</option>{options.map(id=><option key={id} value={id}>{id}</option>)}</select>
     {options.length>2&&<input type="range" aria-label={field.label+" range"} min={0} max={options.length-1} step={1} value={position} disabled={busy} onChange={event=>onChange(options[Number(event.target.value)])}/>}
   </div>;
 }

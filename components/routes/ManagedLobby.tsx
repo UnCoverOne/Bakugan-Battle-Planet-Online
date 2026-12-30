@@ -9,7 +9,7 @@ import {SystemState} from "../application/SystemState";
 import {LoadingScreen} from "../application/LoadingScreen";
 import {useConfirmation} from "../application/ConfirmationProvider";
 
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import {SeriesPreparation} from "./SeriesPreparation";
 import {primeMatchStore,readMatchStore,matchRuntimeGeneration,useMatchSelector,useMatchTransport} from "../gameplay/matchStore";
@@ -20,8 +20,10 @@ import {useAppFields} from "../application/AppProvider";
 import {ProfileAvatar} from "../profile/ProfileAvatar";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {AdminModal} from "./AdminModal";
-import {MetaSetSelector,metaSetLabel} from "./MetaSetSelector";
-import {LOBBY_METAS,metaName,META_SET_CODES,type MetaSetCode} from "../../lib/meta-formats";
+import {MetaSetSelector} from "./MetaSetSelector";
+import metaStyles from "./MetaSetSelector.module.css";
+import {CARDS} from "../../lib/data-runtime";
+import {LOBBY_METAS,metaName,availableMetaSets,type MetaSetCode} from "../../lib/meta-formats";
 import {LobbyDeckArtwork,LobbyDeckDetails,LobbyDeckPicker} from "./LobbyDeckPicker";
 import { LobbyWorkspace } from "./LobbyWorkspace";
 import styles from "./ManagedLobby.module.css";
@@ -81,6 +83,7 @@ export function ManagedLobby(){
   const [picker,setPicker]=useState<number|null>(null),[localError,setLocalError]=useState(""),[copyState,setCopyState]=useState(""),[pending,setPending]=useState<string|null>(null);
   const [customDraft,setCustomDraft]=useState<MetaSetCode[]|null>(null);
   const [inspectMeta,setInspectMeta]=useState(false);
+  const availableSets=useMemo(()=>{void catalogueRevision;return availableMetaSets(CARDS.map(card=>card.catalogId));},[catalogueRevision]);
   const syncKey=useRef(""),copyTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),inFlight=useRef(false),startId=useRef<{version:number;id:string}|null>(null);
   useEffect(()=>{
     if(!room||!r.membership||!p||active)return;
@@ -144,13 +147,19 @@ export function ManagedLobby(){
       <RuleField label="Format" value={canEdit?configuration.format:formatNames[configuration.format]} editable={canEdit} disabled={busy} onChange={format=>updateSettings({format})}>
         <option value="standard">Standard</option><option value="singleton">Singleton</option><option value="competitive">Competitive</option>
       </RuleField>
-      <RuleField label="Meta" value={canEdit?configuration.meta:metaName(configuration.meta)} editable={canEdit} disabled={busy} onChange={meta=>meta==="custom"?setCustomDraft(configuration.enabledSets??[...META_SET_CODES]):updateSettings({meta})}>
+      <RuleField label="Meta" value={canEdit?configuration.meta:metaName(configuration.meta)} editable={canEdit} disabled={busy} onChange={meta=>{if(meta==="custom"){setLocalError("");setCustomDraft((configuration.enabledSets??availableSets).filter(code=>availableSets.includes(code)));}else updateSettings({meta});}}>
         {LOBBY_METAS.map(meta=><option key={meta.id} value={meta.id}>{meta.name}</option>)}
       </RuleField>
-      {(configuration.meta==="custom"||configuration.meta==="competitive")&&<button type="button" className={styles.textButton} onClick={()=>configuration.meta==="custom"&&canEdit?setCustomDraft(configuration.enabledSets??[]):setInspectMeta(true)}>{configuration.meta==="custom"&&canEdit?"Configure sets":"View legal sets"}</button>}
+      {(configuration.meta==="custom"||configuration.meta==="competitive")&&<button type="button" className={styles.textButton} onClick={()=>{setLocalError("");if(configuration.meta==="custom"&&canEdit)setCustomDraft((configuration.enabledSets??[]).filter(code=>availableSets.includes(code)));else setInspectMeta(true);}}>{configuration.meta==="custom"&&canEdit?"Configure sets":"View legal sets"}</button>}
     </div>
-    {customDraft&&canEdit&&<AdminModal title="Configure Custom Meta" onClose={()=>setCustomDraft(null)} busy={busy}><MetaSetSelector value={customDraft} onChange={setCustomDraft} disabled={busy}/><button type="button" className="bb-button bb-button--primary" disabled={busy||!customDraft.length} onClick={async()=>{if(await send("update-settings",{...configuration,meta:"custom",enabledSets:customDraft}))setCustomDraft(null);}}>Apply Custom Meta</button></AdminModal>}
-    {inspectMeta&&<AdminModal title={metaName(configuration.meta)+" Meta"} onClose={()=>setInspectMeta(false)}><ul>{(configuration.meta==="competitive"?p.ruleset?.enabledSets??[]:configuration.enabledSets??[]).map(code=><li key={code}>{metaSetLabel(code)} ({code})</li>)}</ul>{configuration.meta==="competitive"&&<p>{p.ruleset?.restrictions.length??0} individual card restrictions apply.</p>}</AdminModal>}
+    {customDraft&&canEdit&&<AdminModal title="Configure Custom Meta" onClose={()=>{setLocalError("");setCustomDraft(null);}} busy={busy} className={metaStyles.dialog} contentClassName={metaStyles.dialogContent}>
+      <MetaSetSelector value={customDraft} availableSets={availableSets} onChange={setCustomDraft} disabled={busy} dialog error={localError}
+        footer={<><button type="button" className="bb-button" disabled={busy} onClick={()=>{setLocalError("");setCustomDraft(null);}}>Cancel</button><button type="button" className="bb-button bb-button--primary" disabled={busy||!customDraft.some(code=>availableSets.includes(code))} onClick={async()=>{if(await send("update-settings",{...configuration,meta:"custom",enabledSets:customDraft.filter(code=>availableSets.includes(code))}))setCustomDraft(null);}}>Apply Custom Meta</button></>}/>
+    </AdminModal>}
+    {inspectMeta&&<AdminModal title={metaName(configuration.meta)+" Meta"} onClose={()=>setInspectMeta(false)} className={metaStyles.dialog} contentClassName={metaStyles.dialogContent}>
+      <MetaSetSelector value={configuration.meta==="competitive"?p.ruleset?.enabledSets??[]:configuration.enabledSets??[]} availableSets={availableSets} readOnly dialog
+        footer={<>{configuration.meta==="competitive"&&<span className={metaStyles.notice}>{p.ruleset?.restrictions.length??0} individual card restrictions apply.</span>}<button type="button" className="bb-button" onClick={()=>setInspectMeta(false)}>Close</button></>}/>
+    </AdminModal>}
     <LobbyWorkspace training={room.mode==="training"} actions={<>
       {!active&&room.previousSeriesId&&<Link className={styles.resultLink} href={"/play/result?seriesId="+encodeURIComponent(room.previousSeriesId)}>Last result</Link>}
       {active?<button data-bb-control="button" className={styles.start} type="button" onClick={session.returnToGame}>Return to Game</button>:
