@@ -1,3 +1,4 @@
+import type { EffectRun } from "./effect-text";
 export const CARD_WIDTH = 731;
 export const CARD_HEIGHT = 1026;
 export const FACTIONS = ["Pyrus", "Aquos", "Ventus", "Haos", "Aurelus", "Darkus"] as const;
@@ -80,11 +81,11 @@ export type ArtworkTransform = { zoom: number; x: number; y: number };
 export const DEFAULT_TRANSFORM: ArtworkTransform = { zoom: 1, x: 0, y: 0 };
 export type Design = {
   templateId: string; factions: Faction[]; name: string; energy: string;
-  bPower: string; damage: string; effect: string; collection: string;
+  bPower: string; damage: string; effect: EffectRun[]; collection: string;
   effectSize: number; effectAlign: "left" | "center"; transform: ArtworkTransform;
 };
 export function defaultDesign(): Design {
-  return { templateId: "action", factions: ["Pyrus"], name: "", energy: "", bPower: "", damage: "", effect: "", collection: "", effectSize: 0, effectAlign: "left", transform: { ...DEFAULT_TRANSFORM } };
+  return { templateId: "action", factions: ["Pyrus"], name: "", energy: "", bPower: "", damage: "", effect: [], collection: "", effectSize: 0, effectAlign: "left", transform: { ...DEFAULT_TRANSFORM } };
 }
 export function templateFor(id: string) { return TEMPLATES.find(t => t.id === id) ?? TEMPLATES[0]; }
 

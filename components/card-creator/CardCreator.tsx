@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { LucideIcon, type LucideIconName } from "../design-system/LucideIcon";
 import { useConfirmation } from "../application/ConfirmationProvider";
@@ -8,9 +8,10 @@ import { fingerprintedAsset } from "../../lib/assets";
 import { decodeArtwork, loadCardFonts, loadImage, requiredAssets, type ImageCache } from "../../lib/card-creator/assets";
 import { artworkPlacement, DEFAULT_TRANSFORM, defaultDesign, FACTIONS, factionsForTemplate, TEMPLATES, templateFor, type Design, type Faction, type ArtworkTransform } from "../../lib/card-creator/templates";
 import { downloadCard, renderCard, type OutputFormat } from "../../lib/card-creator/renderer";
-import { CardSymbolPicker } from "./CardSymbolPicker";
 import { CreatorDialog, InspectionDialog } from "./CreatorDialog";
 import styles from "./CardCreator.module.css";
+
+const CardEffectEditor = lazy(() => import("./CardEffectEditor"));
 
 const sections = ["Details", "Artwork", "Effect", "Collection"] as const;
 type Section = typeof sections[number];
@@ -77,8 +78,7 @@ export function CardCreator() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const inspectionCanvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const effects = useRef<HTMLTextAreaElement>(null);
-  const symbolSelection = useRef<{start:number;end:number}|null>(null);
+  const [effectEditorRevision, setEffectEditorRevision] = useState(0);
   const imageCache = useRef<ImageCache>(new Map());
   const imageGeneration = useRef(0);
   const revision = useRef(0);
@@ -271,19 +271,10 @@ export function CardCreator() {
       }
     } else changeTransform({ ...transform, x: transform.x + next.x - previous.x, y: transform.y + next.y - previous.y });
   }
-  function insert(text: string, wrap = false, range?: {start:number;end:number}) {
-    const field = effects.current;
-    const start = range?.start ?? field?.selectionStart ?? design.effect.length, end = range?.end ?? field?.selectionEnd ?? start;
-    const inserted = wrap ? text + design.effect.slice(start, end) + text : text;
-    const next = design.effect.slice(0, start) + inserted + design.effect.slice(end);
-    if (next.length > 1500) { field?.focus(); return; }
-    update({ effect: next });
-    requestAnimationFrame(() => { field?.focus(); field?.setSelectionRange(start + (wrap && start === end ? text.length : inserted.length), start + (wrap && start === end ? text.length : inserted.length)); });
-  }
   async function reset() {
     if (dirty && !await confirm({ title: "Reset card?", consequence: "All current artwork and card details will be cleared.", confirmLabel: "Reset" })) return;
     imageGeneration.current++; revision.current++;
-    setArtwork(null); setArtName(""); setDecoding(false); setDesign(defaultDesign()); setDirty(false); setOverflow(null); setError("");
+    setArtwork(null); setArtName(""); setDecoding(false); setDesign(defaultDesign()); setEffectEditorRevision(previous => previous + 1); setDirty(false); setOverflow(null); setError("");
   }
   async function exportImage() {
     if (!canExport || !resources) return;
@@ -387,16 +378,10 @@ export function CardCreator() {
         </section>
         <section className={styles.section} data-visible={visible("Effect")} aria-label="Effect">
           <h2>Effect</h2>
-          <div className={styles.effectEditor}>
-            <div className={styles.toolbar}>
-              <button type="button" className="bb-button" aria-label="Bold selection" onMouseDown={e => e.preventDefault()} onClick={() => insert("**", true)}><strong>B</strong></button>
-              <button type="button" className="bb-button" aria-label="Italic selection" onMouseDown={e => e.preventDefault()} onClick={() => insert("*", true)}><em>I</em></button>
-              <button type="button" className="bb-button" aria-label="Align left" title="Align left" aria-pressed={design.effectAlign === "left"} onClick={() => update({ effectAlign: "left" })}><LucideIcon name="align-left" size={18}/></button>
-              <button type="button" className="bb-button" aria-label="Align center" title="Align center" aria-pressed={design.effectAlign === "center"} onClick={() => update({ effectAlign: "center" })}><LucideIcon name="align-center" size={18}/></button>
-              <CardSymbolPicker mobile={mobile} onOpen={()=>{const field=effects.current;const start=field?.selectionStart??design.effect.length;symbolSelection.current={start,end:field?.selectionEnd??start};}} onInsert={token=>{insert(token,false,symbolSelection.current??undefined);symbolSelection.current=null;}}/>
-            </div>
-            <textarea className="bb-field" aria-label="Effect text" ref={effects} value={design.effect} maxLength={1500} placeholder="Effect text" rows={5} onChange={e => update({ effect: e.target.value })}/>
-          </div>
+          <Suspense fallback={<div className={styles.effectLoading} role="status">Loading text editor…</div>}>
+            <CardEffectEditor key={effectEditorRevision} value={design.effect} align={design.effectAlign} mobile={mobile}
+              onChange={effect => update({ effect })} onAlign={effectAlign => update({ effectAlign })}/>
+          </Suspense>
           {mobile && overflow && <p className={styles.warning} role="alert">{overflow}</p>}
           <label className={styles.field}>Text size
             <select className="bb-field" value={design.effectSize} onChange={e => update({ effectSize: Number(e.target.value) })}>
