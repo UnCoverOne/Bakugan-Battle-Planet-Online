@@ -1,7 +1,8 @@
 {
   "sg-208": {
     "targetCharacterIds": [
-      "sg-233"
+      "sg-233",
+      "sg-233-el"
     ],
     "requiresFusedFace": false,
     "cancelled": false
@@ -22,7 +23,8 @@
   },
   "sg-221": {
     "targetCharacterIds": [
-      "sg-275"
+      "sg-275",
+      "sg-275-el"
     ],
     "requiresFusedFace": false,
     "cancelled": false
@@ -37,6 +39,35 @@
   "sg-217-hyper-demorc-ultra": {
     "targetCharacterIds": [
       "sg-271"
+    ],
+    "requiresFusedFace": false,
+    "cancelled": false
+  },
+  "sg-211": {
+    "targetCharacterIds": [
+      "sg-246",
+      "sg-246-el"
+    ],
+    "requiresFusedFace": false,
+    "cancelled": false
+  },
+  "sg-212": {
+    "targetCharacterIds": [
+      "sg-249"
+    ],
+    "requiresFusedFace": false,
+    "cancelled": false
+  },
+  "sg-214": {
+    "targetCharacterIds": [
+      "sg-250"
+    ],
+    "requiresFusedFace": false,
+    "cancelled": false
+  },
+  "sg-218": {
+    "targetCharacterIds": [
+      "sg-264"
     ],
     "requiresFusedFace": false,
     "cancelled": false

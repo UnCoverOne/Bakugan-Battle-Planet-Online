@@ -100,11 +100,16 @@
     },
     "SG": {
       "name": "Secrets of the Geogan",
-      "collectorTotal": 294,
+      "collectorTotal": 324,
       "recordCount": 0,
       "completeCollectorRange": false,
       "duplicateCollectorNumbers": [
-        217
+        217,
+        233,
+        246,
+        274,
+        275,
+        324
       ]
     }
   },

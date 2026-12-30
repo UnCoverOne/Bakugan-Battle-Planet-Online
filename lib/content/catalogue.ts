@@ -22,9 +22,17 @@ export function cardSetCode(card: Pick<GameCard, "catalogId"> | Pick<ControlledC
   return CARD_SET_CODES.find(code => code === prefix) ?? "BB";
 }
 
+/** Physical printing designations are suffixes of the collector number, not rarities. */
+export function cardPrintingDesignation(card: Pick<GameCard, "collectorNumber">): "Elemental" | "Promo" | undefined {
+  const suffix = card.collectorNumber?.match(/\s+(EL|PROMO)$/i)?.[1].toUpperCase();
+  return suffix === "EL" ? "Elemental" : suffix === "PROMO" ? "Promo" : undefined;
+}
+
 export function cardCollectorLabel(card: Pick<GameCard, "catalogId" | "number" | "collectorNumber">) {
   const info = CARD_SET_INFO[cardSetCode(card)];
-  return `${card.collectorNumber ?? card.number}/${info.collectorTotal} ${info.code}`;
+  const number = card.collectorNumber ?? String(card.number);
+  const variant = number.match(/^(\d+)\s+(EL|PROMO)$/i);
+  return variant ? `${variant[1]}/${info.collectorTotal} ${info.code} ${variant[2].toUpperCase()}` : `${number}/${info.collectorTotal} ${info.code}`;
 }
 
 const CARD_SET_ORDER = new Map(CARD_SET_CODES.map((code, index) => [code, index]));

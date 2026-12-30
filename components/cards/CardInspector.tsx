@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type KeyboardEven
 import { BakuCoreArt } from "@/components/bakucore/BakuCoreArt";
 import { CardFactionTag } from "../routes/CardFactionTag";
 import galleryStyles from "../routes/CardsGallery.module.css";
-import { CARD_SET_INFO, cardCollectorLabel, cardSetCode } from "../../lib/content/catalogue";
+import { CARD_SET_INFO, cardCollectorLabel, cardPrintingDesignation, cardSetCode } from "../../lib/content/catalogue";
 import { cardArtSource } from "../../lib/content/card-art";
 import { CARD_INSPECTOR_TABS, type CardInspectorTab } from "../../lib/compendium";
 import {
@@ -346,6 +346,9 @@ export function CardInspector(props: InspectorProps) {
       <span className={galleryStyles.tag} title={`Rarity: ${displayedCard.rarity}`}>
         {displayedCard.rarity}
       </span>
+      {cardPrintingDesignation(displayedCard) && <span className={galleryStyles.tag} title="Printing designation">
+        {cardPrintingDesignation(displayedCard)}
+      </span>}
     </>
     : core && displayedCore
       ? <>

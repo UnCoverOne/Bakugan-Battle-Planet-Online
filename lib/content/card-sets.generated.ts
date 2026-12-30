@@ -11,7 +11,7 @@ export const CARD_SET_INFO = Object.freeze({
   PS1: Object.freeze({"code":"PS1","name":"Blind Box 1 Exclusives","collectorTotal":21} as const),
   SV: Object.freeze({"code":"SV","name":"Shields of Vestroia","collectorTotal":261} as const),
   CP: Object.freeze({"code":"CP","name":"Cubbo Promo","collectorTotal":6} as const),
-  SG: Object.freeze({"code":"SG","name":"Secrets of the Geogan","collectorTotal":294} as const),
+  SG: Object.freeze({"code":"SG","name":"Secrets of the Geogan","collectorTotal":324} as const),
   EX: Object.freeze({"code":"EX","name":"EX","collectorTotal":2} as const),
 });
 export const CARD_SET_POLICY = {
@@ -89,11 +89,16 @@ export const CARD_SET_POLICY = {
   },
   "SG": {
     "name": "Secrets of the Geogan",
-    "collectorTotal": 294,
+    "collectorTotal": 324,
     "recordCount": 0,
     "completeCollectorRange": false,
     "duplicateCollectorNumbers": [
-      217
+      217,
+      233,
+      246,
+      274,
+      275,
+      324
     ]
   }
 } as const;
