@@ -24,7 +24,7 @@ function duplicateAbility(value:AbilityDefinition):AbilityDefinition{
   const copy=structuredClone(value);
   return {...copy,id:newId("ability"),instructions:copy.instructions.map(instruction=>({...instruction,id:newId("instruction")}))};
 }
-const kinds:AbilityDefinition["kind"][]=["spell","triggered","activated","static","character"];
+const kinds:AbilityDefinition["kind"][]=["spell","triggered","activated","static","character","pre-payment"];
 export function AbilityBuilder({value,onChange,disabled,focusAbility}:{value:AbilityDefinition[];onChange:(next:AbilityDefinition[])=>void;disabled:boolean;focusAbility?:{id:string;request:number}}){
   const [selected,setSelected]=useState<string|null>(null),[drag,setDrag]=useState<number|null>(null),[advanced,setAdvanced]=useState(false);
   useEffect(()=>{if(focusAbility){setSelected(focusAbility.id);setAdvanced(false);}},[focusAbility]);

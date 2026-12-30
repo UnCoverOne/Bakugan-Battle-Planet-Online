@@ -274,6 +274,7 @@ export function validateCardDraft(
   if(options.authoredRules){
     const rules=synchronizeRuleAliases(options.authoredRules);
     const errors=validateAuthoredRules(rules, options.testingUnresolved===true);
+    if(rules.abilities.some(ability=>ability.kind==="pre-payment") && !["Flip","Flip Hero"].includes(draft.type))errors.push("Reveal-time pre-payment abilities require a Flip or Flip Hero.");
     if(!errors.length){
       for(const citation of rules.provenance.citations)if(!RULES_SOURCE_BY_ID.has(citation.sourceId)||!citation.locator.trim())errors.push("Invalid rules citation: "+citation.sourceId);
       if(!rules.provenance.citations.some(citation=>citation.sourceId==="bp-card-printing"))errors.push("A printed-card source citation is required.");

@@ -201,6 +201,7 @@ export type RuleAction =
   | { kind: "modify-stat"; stat: "power" | "damage" | "frost"; amount: NumberValue; duration: RulesDuration; scope?: "target" | "all-enemy" | "all-friendly" | "all-bakugan"; targetChoiceId?: keyof CardChoices; condition?: RuleCondition }
   | { kind: "ignore-armor-rating"; duration: RulesDuration }
   | { kind: "grant-keyword"; keyword: "DoubleStrike" | "ShadowStrike" | "FrostStrike" | "Victor" | "Stop"; value?: NumberValue; duration: RulesDuration }
+  | { kind: "reduce-revealed-flip-cost"; amount: number; excludedType?: CardType }
   | { kind: "scan-bottom" }
   | { kind: "inspection-reaction" }
   | { kind: "amplify-stat-reduction"; multiplier: number }
@@ -258,7 +259,7 @@ export type RuleInstruction = {
 
 export type AbilityDefinition = {
   id: string;
-  kind: "spell" | "triggered" | "activated" | "static" | "character";
+  kind: "spell" | "triggered" | "activated" | "static" | "character" | "pre-payment";
   trigger?: TriggerDefinition;
   /** Reviewed presentation scope for an ability explicitly granted by a source.
    * Execution remains owned by the typed trigger and instructions. */

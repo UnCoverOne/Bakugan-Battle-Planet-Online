@@ -1519,11 +1519,17 @@ function optionScore(
   const polarity = effectPolarity(match, controllerId, card, selectedChoices, chooserId);
 
   if (field.kind === "bakugan") {
-    const owner = match.players.find((player) => player.bakugan.some(
+    const owner = match.players.find((player) => combatantsOrEmpty(player).some(
       (candidate) => candidate.id === id,
     ));
     const bakugan = combatantsOrEmpty(owner).find((candidate) => candidate.id === id);
     if (!bakugan) return -100;
+    if(field.label==="Choose a combatant for the inspection reaction"){
+      const inspected=controller.deckCards[0];
+      const negative=Boolean(inspected&&/-\d+\s*\[(?:B|Damage)/i.test(inspected.effect));
+      const preferred=negative?owner?.id!==controllerId:owner?.id===controllerId;
+      return (preferred?10:-10)+(owner&&match.selected[owner.id]===id?2:0);
+    }
     if (
       card.type === "Evo"
       && (field.id === "sourceBakuganId" || field.label === "Choose the matching Character")
@@ -1669,6 +1675,13 @@ function optionScore(
     return id === opponent.id ? 1 : 0;
   }
   if (field.kind === "confirm") {
+    if(field.label==="Reduce the cost of this Flip?")return (id==="yes"?10:0)*(chooserId===controllerId?1:-1);
+    if(field.label==="Use inspection reaction?"){
+      const inspected=controller.deckCards[0];
+      const positive=Boolean(inspected&&/\+\d+\s*\[(?:B|Damage)/i.test(inspected.effect));
+      const negative=Boolean(inspected&&/-\d+\s*\[(?:B|Damage)/i.test(inspected.effect));
+      return id==="yes"&&positive!==negative?3:id==="no"?0:-1;
+    }
     const marginal = optionalEffectValue(match, controllerId, card, sourceText);
     const controllerScore = id === "yes"
       ? marginal - 0.15
@@ -3286,6 +3299,7 @@ export function chooseOpponentAiCommand(
       return input.pendingDamage > 0 ? { type: "REVEAL_DAMAGE_FLIP" } : null;
     }
     const flip = input.revealedFlip;
+    if(input.flipPrePayment?.cardId===flip.id&&!input.flipPrePayment.ready)return null;
     const baseChoices = chooseCardChoices(input, playerId, flip);
     const paymentPlan = planOpponentAiPayment(input, playerId, flip, baseChoices);
     const legal = !alternateWinEffectPending(input)

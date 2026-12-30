@@ -494,6 +494,9 @@ export type MatchState = {
   /** All factions on an effect-created attack; legacy single-faction state remains supported. */
   damageFactions?: Faction[];
   revealedFlip?: GameCard;
+  /** A revealed Flip's pre-payment abilities run before either Play or Skip.
+   * The reduction is bound to this physical instance and never to the next card. */
+  flipPrePayment?: { cardId: string; controllerId: string; objectIds: string[]; reduction: number; ready: boolean };
   teamAttack: boolean;
   pendingBrawlRetracts: string[];
   delayedRetracts: string[];
@@ -574,6 +577,7 @@ const entry = (
   });
 };
 const withVersion = (state: MatchState) => {
+  advanceRevealedFlipPreparation(state);
   // Energize-triggered abilities enter the Batch during the Energize Step.
   // Do not advance to Selection until all players finish their decisions AND
   // the pending Batch, choice and effect-Draw queue have finished resolving.
@@ -1579,6 +1583,33 @@ export function resolveImmediateRuleObjects(state: MatchState, objects: PendingE
   }
 }
 
+/** Build the reveal-time-only objects without announcing or paying for the Flip. */
+export function beginRevealedFlipPreparation(state: MatchState, card: GameCard, controllerId: string, preceding: PendingEffect[] = []) {
+  const abilities = ruleDefinitionForCard(card).abilities.filter(ability=>ability.kind==="pre-payment");
+  if (!abilities.length) return;
+  const objects=abilities.map(ability=>createRuleObject({controllerId,card,ability,kind:"trigger",createdByEventId:`${state.turn}:flip-pre-payment:${card.id}:${state.informationEpoch}`}));
+  state.batch.push(...objects);
+  state.flipPrePayment={cardId:card.id,controllerId,objectIds:[...preceding,...objects].map(object=>object.id),reduction:0,ready:false};
+  advanceRevealedFlipPreparation(state);
+}
+
+export function advanceRevealedFlipPreparation(state: MatchState) {
+  const preparation=state.flipPrePayment;
+  if (!preparation) return;
+  if(state.phase!=="damage" || state.revealedFlip?.id!==preparation.cardId || state.pendingLoser!==preparation.controllerId){
+    delete state.flipPrePayment;
+    return;
+  }
+  if(preparation.ready || state.pendingChoice || state.pendingEffectPlay || state.pendingReroll || state.pendingCoinFlip || hasQueuedEffectDraw(state) || state.triggerOrders.some(request=>!request.orderedIds))return;
+  const objects=preparation.objectIds.map(id=>state.batch.find(object=>object.id===id)).filter((object):object is PendingEffect=>Boolean(object));
+  resolveImmediateRuleObjects(state,objects);
+  if(preparation.objectIds.some(id=>state.batch.some(object=>object.id===id)) || state.pendingChoice || state.pendingEffectPlay || state.pendingReroll || state.pendingCoinFlip || hasQueuedEffectDraw(state))return;
+  preparation.ready=true;
+  state.stepLabel=`Damage Step • Flip decision • ${state.pendingDamage} remaining`;
+  state.priority=preparation.controllerId;
+  state.deadline=Date.now()+35_000;
+}
+
 export const emitGameEvent = (state: MatchState, event: GameEvent) => {
   const triggers = collectTriggersForEvent(state, event);
   stageSimultaneousTriggers(state, event.type, triggers);
@@ -1636,7 +1667,7 @@ function removePlaySourceCard(state: MatchState, request: PendingCardPlay) {
     delete owner.revealedDeckCardId;delete owner.revealedDeckCardIds;
   } else {
     owner.discard = owner.discard.filter((candidate) => candidate.id !== card.id);
-    if (request.sourceZone === "damage-reveal") state.revealedFlip = undefined;
+    if (request.sourceZone === "damage-reveal") {state.revealedFlip = undefined; delete state.flipPrePayment;}
   }
   return card;
 }
@@ -1853,7 +1884,7 @@ function commitCardPlayMutable(state: MatchState, request: PendingCardPlay) {
   ));
 
   const definition = ruleDefinitionForCard(played);
-  const ability = definition.abilities.find((candidate) => candidate.kind !== "triggered") ?? definition.abilities[0];
+  const ability = definition.abilities.find((candidate) => candidate.kind !== "triggered" && candidate.kind !== "pre-payment") ?? definition.abilities.find(candidate=>candidate.kind!=="pre-payment");
   if (!ability) throw new Error(`${played.name} does not have a legal card-play ability.`);
   const batchObject = createRuleObject({
     controllerId: request.controllerId,
@@ -3754,6 +3785,17 @@ case "swap-bakucore": {
       return;
     }
     case "amplify-stat-reduction": return;
+    case "reduce-revealed-flip-cost": {
+      const prep = state.flipPrePayment;
+      const inspected = player.deckCards[0];
+      if (!prep || prep.ready || prep.cardId !== pending.card.id || prep.controllerId !== controllerId
+          || state.revealedFlip?.id !== prep.cardId || !prep.objectIds.includes(pending.id)
+          || choices.confirmed !== true || !inspected || (action.excludedType && cardTypeMatches(inspected.type, action.excludedType))) return;
+      revealTopDeckCards(state, player, 1);
+      prep.reduction += Math.max(0, Math.floor(action.amount));
+      entry(state, "game", `${pending.card.displayName || pending.card.name} costs ${action.amount} less Energy for this Flip decision.`, pending.card, "effect", controllerId);
+      return;
+    }
     case "scan-bottom": {
       if(choices.mode==="bottom"&&player.deckCards.length){player.deckCards.push(player.deckCards.shift()!);syncDeck(player);delete player.revealedDeckCardId;delete player.revealedDeckCardIds;} state.informationEpoch++;state.undoWindow=undefined;entry(state,"game",player.name+" completed Scan.");return;
     }
@@ -4362,6 +4404,17 @@ function stageResolutionInstructionChoice(
     captureResolvedInstructionValues(state, pending, instruction, instructionIndex);
     return "continue";
   }
+  const flipDiscount = instruction.effects.find((effect): effect is Extract<RuleAction,{kind:"reduce-revealed-flip-cost"}> => effect.kind === "reduce-revealed-flip-cost");
+  const inspectionReaction = instruction.effects.some(effect => effect.kind === "inspection-reaction");
+  if (flipDiscount || inspectionReaction) {
+    const confirmField = schema.fields.find(field=>field.id==="confirmed");
+    const inspected=playerById(state,pending.controllerId).deckCards[0];
+    const reason=flipDiscount && (!inspected || (flipDiscount.excludedType && cardTypeMatches(inspected.type,flipDiscount.excludedType)))
+      ? "The inspected card does not meet Scrounge's condition"
+      : inspectionReaction && !schema.fields.find(field=>field.id==="targetBakuganId")?.options.some(option=>!option.disabled)
+        ? "No legal combatant" : undefined;
+    if(reason && confirmField)confirmField.options=confirmField.options.map(option=>option.id==="yes"?{...option,disabled:true,description:reason}:option);
+  }
   stageMandatoryDeckReveal(state, pending, instruction, schema);
   const topDeckSelection = schema.fields.find((field) => field.kind==="deck-card");
   if (
@@ -4445,6 +4498,10 @@ function stageResolutionInstructionChoice(
 }
 
 function effectProgram(pending:PendingEffect) {
+ if(isRuleObject(pending)){
+   const ability=ruleDefinitionForCard(pending.card).abilities.find(a=>a.id===pending.abilityId && a.kind==="pre-payment");
+   if(ability)return {cardId:pending.definitionId,source:pending.effect??pending.card.effect,instructions:ability.instructions};
+ }
  const program=compileCardEffect(pending.card,pending.effect??pending.card.effect);
  if(pending.kind==="card"&&(pending.choices.stoke===true||pending.choices.stoke==="yes")&&/\bStoke\s*:/i.test(pending.card.effect)) return {...program,instructions:[...program.instructions,...program.instructions.map(i=>({...i,id:i.id+":stoke",independentChoices:true}))]};
  return program;
@@ -4894,6 +4951,7 @@ export function revealedFlipCanBePlayed(
   card: GameCard | undefined = state?.revealedFlip,
 ) {
   if (!state || !playerId || !card) return false;
+  if (state.flipPrePayment?.cardId === card.id && !state.flipPrePayment.ready) return false;
   if (state.phase !== "damage" || state.pendingLoser !== playerId || state.revealedFlip?.id !== card.id) return false;
   return !/\[Stop\]/i.test(card.effect) || flipStopsDamage(state, card);
 }
@@ -5259,6 +5317,14 @@ export const redactForPlayer = (input: MatchState, playerId: string) => {
         ? { ...field, options: [] }
         : field
     ));
+    const prep=state.flipPrePayment;
+    if(prep && !prep.ready && prep.controllerId!==playerId && prep.objectIds.includes(state.pendingChoice.pendingEffectId??"")){
+      // The presence/absence of a reaction, and a disabled Scrounge reward,
+      // both reveal information about the privately inspected top card.
+      state.pendingChoice.schema.fields=[{id:"confirmed",kind:"confirm",label:"Resolve pre-payment effect",chooserId:prep.controllerId,visibility:"private",timing:"resolve",minimum:1,maximum:1,required:true,options:[]}];
+      state.pendingChoice.instructionIndex=undefined;
+      state.stepLabel="Damage Step • Resolve pre-payment effect";
+    }
   }
   if (state.phase === "target" || state.phase === "reroll") for (const id of Object.keys(state.targets)) if (id !== playerId) delete state.targets[id];
   if (state.phase === "reroll" && state.pendingReroll?.playerId !== playerId && state.pendingReroll) delete state.pendingReroll.targetCell;
@@ -5345,7 +5411,11 @@ export const redactForPlayer = (input: MatchState, playerId: string) => {
       ? { ...effect, card: hiddenCard(`hidden-start-effect-${effect.id}`), effect: "Start-of-game effect", sourceId: undefined, previewTargets: undefined }
       : effect
   );
-  state.batch = state.batch.map(redactStartTrigger);
+  state.batch = state.batch.map(redactStartTrigger).map(effect=>{
+    if(effect.controllerId===playerId || !effect.createdByEventId?.includes(":flip-pre-payment:"))return effect;
+    return {...effect,choices:{},resolvedChoices:undefined,instructionIndex:undefined,
+      ...(isRuleObject(effect)?{cursor:{instructionIndex:0,effectIndex:0},actionResults:{}}:{})};
+  });
   state.triggerOrders = state.triggerOrders.map((request) => ({
     ...request,
     triggers: request.triggers.map(redactStartTrigger),

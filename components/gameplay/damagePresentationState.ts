@@ -10,7 +10,7 @@ import {presentationContinuity} from "./presentationContinuity";
 export const DAMAGE_PRESENTATION_TIMING={armorEnter:100,armorHold:550,armorExit:150,complete:400} as const;
 export type DamageView={scope:string;ownerId:string;remaining:number;revealedId:string;canFlip:boolean;decision:boolean;canPlay:boolean;prompt:string};
 export function damageDecisionBlocked(match:MatchState){
-  return Boolean(match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.pendingEffectPlay||
+  return Boolean((match.flipPrePayment&&!match.flipPrePayment.ready)||match.pendingChoice||match.pendingCoinFlip||match.pendingReroll||match.pendingEffectPlay||
     match.triggerOrders?.some(request=>!request.orderedIds)||hasPendingDraws(match));
 }
 /** Lightweight semantic identity, independent of viewer-specific legal controls. */

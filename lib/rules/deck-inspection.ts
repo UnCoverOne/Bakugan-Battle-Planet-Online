@@ -375,7 +375,7 @@ export function enhanceDeckInspectionAbilities(
       instruction,
       position: sourcePosition(card, instruction.sourceText),
     }),
-   )).filter(entry => !entry.instruction.id.endsWith(":enter-play")).sort((left, right) => left.position - right.position
+   )).filter(entry => abilities[entry.abilityIndex].kind!=="pre-payment" && !entry.instruction.id.endsWith(":enter-play")).sort((left, right) => left.position - right.position
     || left.abilityIndex - right.abilityIndex
     || left.instructionIndex - right.instructionIndex);
 
@@ -396,7 +396,7 @@ export function enhanceDeckInspectionAbilities(
     for (const dependent of group.slice(1)) consumed.add(dependent.instruction);
   }
 
-  const enhanced = abilities.map((ability) => ({
+  const enhanced = abilities.map((ability) => ability.kind === "pre-payment" ? ability : ({
     ...ability,
     instructions: ability.instructions.flatMap((instruction) => {
       if (instruction.id.endsWith(":enter-play")) return [instruction];

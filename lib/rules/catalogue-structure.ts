@@ -1407,7 +1407,33 @@ function evoIdentities(card: GameCard): RulesCardId[] {
   return [...evoCharacterTargets(ruleCardId(card))] as RulesCardId[];
 }
 
+function flipInspectionCostText(card: GameCard) {
+  if (!["Flip", "Flip Hero"].includes(card.type)) return undefined;
+  const match = card.effect.match(/^When this is flipped,\s*Scrounge:\s*Look at the top card of your\s+deck\.\s*If it is a non-(Action|Hero|Evo|Flip|Baku-Gear|Geogan) card,\s*you may reveal it to make this cost\s+(\d+)\s*\[Energy\] less to play\.\s*([\s\S]+)$/i);
+  if (!match) return undefined;
+  const excludedType = (["Action","Hero","Evo","Flip","Baku-Gear","Geogan"] as const).find(type => type.toLowerCase() === match[1].toLowerCase())!;
+  return { excludedType, amount: Number(match[2]), spellText: match[3].trim() };
+}
+
+function inspectionViewer(): ChoiceSpec {
+  return {id:"orderedCardIds",timing:"resolve",selector:"deck-card",label:"Inspect the top card",chooser:"controller",visibility:"private",minimum:0,maximum:1,owner:"controller",deckScope:{kind:"top",count:1},deckInteraction:"look",viewerOnly:true};
+}
+
+function inspectionConfirmation(label: string, yes = "Reveal", no = "Decline"): ChoiceSpec {
+  return {...choice("confirmed","resolve","mode",label,false,"controller","private"), options:[{id:"yes",label:yes},{id:"no",label:no}]};
+}
+
+function inspectionReactionInstruction(card: GameCard, id: string): RuleInstruction {
+  const effects: RuleAction[] = [{kind:"inspection-reaction"}];
+  return {id, sourceText:"Then you may reveal an inspected card for its inspection reaction.", condition:{kind:"inspection-reaction"}, effects, actions:effects,
+    choices:[inspectionViewer(),inspectionConfirmation("Use inspection reaction?"),{...choice("targetBakuganId","resolve","chosen-bakugan","Choose a combatant for the inspection reaction",false,"controller","private"),owner:"any"}], independentChoices:true};
+}
+
 export function playDefinitionForCard(card: GameCard): CardPlayDefinition {
+  const prePayment = flipInspectionCostText(card);
+  // Inspection choices and its discount belong to the revealed-card window,
+  // not announcement or a cost modifier that could apply without inspection.
+  if (prePayment) card = {...card,effect:prePayment.spellText};
   if (card.type === "Geogan") return {choices:[],costModifiers:costModifiersFor(card),evolvesFrom:[],sourceZones:/play this from your discard pile as though it were in your hand/i.test(card.effect)?["hand","discard"]:["hand"]};
   // Quoted abilities are granted to the permanent; their optional choices do
   // not belong to the card's enter-play announcement.
@@ -1508,10 +1534,9 @@ function laterInstructions(card:GameCard):RuleInstruction[] {
   const add=(sourceText:string,actions:RuleAction[],choices:ChoiceSpec[]=[],condition:RuleCondition={kind:"always"},independentChoices=false)=>{
     result.push({id:ruleCardId(card)+":later:"+result.length,sourceText,condition,effects:actions,actions,choices,independentChoices});
   };
-  const topViewer=():ChoiceSpec=>({id:"orderedCardIds",timing:"resolve",selector:"deck-card",label:"Inspect the top card",chooser:"controller",visibility:"private",minimum:0,maximum:1,owner:"controller",deckScope:{kind:"top",count:1},deckInteraction:"look",viewerOnly:true});
-  const confirm=(label:string):ChoiceSpec=>({...choice("confirmed","resolve","mode",label),options:[{id:"yes",label:"Reveal"},{id:"no",label:"Decline"}]});
-  const chosen=(label:string):ChoiceSpec=>({...choice("targetBakuganId","resolve","chosen-bakugan",label),owner:"any"});
-  const reaction=()=>add("Then you may reveal an inspected card for its inspection reaction.",[{kind:"inspection-reaction"}],[topViewer(),confirm("Use inspection reaction?"),{...chosen("Choose a combatant for the inspection reaction"),minimum:0,optional:true}],{kind:"inspection-reaction"},true);
+  const topViewer=inspectionViewer;
+  const confirm=inspectionConfirmation;
+  const reaction=()=>result.push(inspectionReactionInstruction(card,ruleCardId(card)+":later:"+result.length));
   const clean=(t:string)=>t.trim().replace(/^[&,.;]+\s*|\s*[&,;]+$/g,"").replace(/\s+and\s*$/i,"").trim();
   const pieces=printed.split(/\[Scan\]/i);
   for(let n=0;n<pieces.length;n++){
@@ -1565,6 +1590,20 @@ function laterInstructions(card:GameCard):RuleInstruction[] {
 }
 
 export function abilityDefinitionsForCard(card: GameCard): AbilityDefinition[] {
+  const prePayment = flipInspectionCostText(card);
+  if (prePayment) {
+    const id = ruleCardId(card);
+    const effects: RuleAction[] = [{kind:"reduce-revealed-flip-cost", amount:prePayment.amount, excludedType:prePayment.excludedType}];
+    return [
+      {id:id+":spell",kind:"spell",instructions:splitInstructions(card,prePayment.spellText)},
+      {id:id+":pre-payment",kind:"pre-payment",instructions:[
+        inspectionReactionInstruction(card,id+":pre-payment:reaction"),
+        {id:id+":pre-payment:discount",sourceText:"Then you may reveal the inspected card to reduce the cost of this Flip.",
+          condition:{kind:"deck-top-matches"}, effects, actions:effects, independentChoices:true,
+          choices:[inspectionViewer(),inspectionConfirmation("Reduce the cost of this Flip?", "Reveal for −"+prePayment.amount+" Energy", "Continue without reduction")]},
+      ]},
+    ];
+  }
   const normalizedText = card.effect.replace(/\s+/g, " ").trim();
   // A turn-count threshold can grant a continuous team bonus and a discrete
   // draw. Keep the bonus source-active and register only the draw as a trigger.

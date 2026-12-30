@@ -1,5 +1,6 @@
 import {
   acknowledgeOpeningGameplay,
+  advanceRevealedFlipPreparation,
   activateIntrinsicReroll,
   activateFusion,
   beginCorePlacement,
@@ -245,6 +246,7 @@ export function reduceMatch(input: MatchState, envelope: CommandEnvelope): Reduc
   try {
     const budgeted = withEngineRuntimeBudget(() => withDeterministicRuntime({ now: envelope.issuedAt, randomSeed: envelope.randomSeed }, () => {
       const dispatched = dispatchCommand(before, String(envelope.actorId), envelope.command, envelope.issuedAt);
+      advanceRevealedFlipPreparation(dispatched);
       const candidate = captureCoreReturns(before, dispatched) as EngineBackedMatchState;
       consumePendingChoice(Number(Boolean(candidate.pendingChoice)) + candidate.triggerOrders.filter((request) => !request.orderedIds).length);
       assertStateWithinRuntimeLimits(candidate);

@@ -97,7 +97,10 @@ export function cardCostBreakdown(
     ? Number(printedEmpowerCost ?? 3)
     : 0;
   const stokeCost=(choices.stoke===true||choices.stoke==="yes")&&/\bStoke\s*:/i.test(card.effect)&&!player.heroes.some(h=>/you may Stoke cards for free/i.test(h.effect))?Number(card.effect.match(/\bStoke\s*:[\s\S]*?pay(?: an additional)?\s+(\d+)\s+\[Energy\]/i)?.[1]??0):0;
-  let reductions = 0;
+  const flipPreparation = state.flipPrePayment;
+  let reductions = flipPreparation?.ready && flipPreparation.cardId === card.id
+    && flipPreparation.controllerId === playerId && state.phase === "damage"
+    && state.revealedFlip?.id === card.id ? flipPreparation.reduction : 0;
   let increases = 0;
   let freeBase = Boolean(context.forcedFreeBase);
   const additionalCosts: CardCostBreakdown["additionalCosts"] = [];

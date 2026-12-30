@@ -33,5 +33,12 @@
     ],
     "requiresFusedFace": false,
     "cancelled": false
+  },
+  "sg-217-hyper-demorc-ultra": {
+    "targetCharacterIds": [
+      "sg-271"
+    ],
+    "requiresFusedFace": false,
+    "cancelled": false
   }
 }
