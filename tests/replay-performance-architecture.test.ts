@@ -8,11 +8,11 @@ import { initializeMatch, reduceMatch } from "../lib/engine/reducer";
 import type { CommandEnvelope } from "../lib/engine/types";
 import {
   appendLocalEngineHistoryTransition,
-  compileLocalReplayHistory,
   createLocalEngineHistoryDraft,
   createLocalEngineHistoryTransition,
   localReplayStateHash,
 } from "../lib/local-replay-history";
+import { compileLocalReplayHistory } from "../lib/local-replay-compiler";
 import { buildReplayArchiveFromRows } from "../lib/replay-archive-server";
 import { buildReplayArchiveFromSnapshotRows } from "../lib/replay-snapshot-recovery";
 
@@ -250,6 +250,25 @@ test("engine history is the only live replay source and replay archives compile 
   assert.match(localStore, /compileLocalReplayHistory\(history\)/);
   assert.match(eventStore, /enteredGameplay/);
   assert.match(theatre, /reconstructLocalReplay/);
+});
+
+test("live replay recording does not statically load replay compilation or playback", async () => {
+  const [history, compiler, store, client, exportClient] = await Promise.all([
+    source("lib/local-replay-history.ts"),
+    source("lib/local-replay-compiler.ts"),
+    source("lib/replay-local-store.ts"),
+    source("components/gameplay/GameplayClient.tsx"),
+    source("lib/admin-engine-history-client.ts"),
+  ]);
+  assert.doesNotMatch(history, /local-replay-compiler|engine\/replay-playback|engine\/replay-segmented|engine\/replay-codec/);
+  assert.match(compiler, /buildSegmentedReplayTimeline/);
+  assert.match(compiler, /buildFrozenReplayPlayback/);
+  assert.doesNotMatch(store, /from "\.\/local-replay-compiler"/);
+  assert.match(store, /await import\("\.\/local-replay-compiler"\)/);
+  assert.doesNotMatch(client, /from "\.\.\/\.\.\/lib\/replay-local-store"/);
+  assert.doesNotMatch(client, /from "\.\.\/\.\.\/lib\/admin-engine-history-client"/);
+  assert.match(client, /import\("\.\.\/\.\.\/lib\/admin-engine-history-client"\)/);
+  assert.match(exportClient, /await import\("\.\/replay-local-store"\)/);
 });
 
 test("all player-visible local mutation layers route through the command dispatcher", async () => {

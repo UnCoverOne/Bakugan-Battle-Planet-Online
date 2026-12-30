@@ -1,7 +1,6 @@
 import type { MatchState } from "./game";
 import type { ReplayArchive } from "./engine/replay-types";
 import {
-  compileLocalReplayHistory,
   isLocalEngineHistoryDraft,
   createLocalEngineHistoryDraft,
   type LocalEngineHistoryDraft,
@@ -119,6 +118,10 @@ export async function loadOrCompileLocalReplay(replayId: string): Promise<Replay
   if (cached) return cached;
   const history = await loadLocalReplayHistory(replayId);
   if (!history?.finalState || !history.completedAt) return null;
+  // Only an uncached replay requested for playback needs the reconstruction
+  // engine. Recording, sealing, and inspecting retention remain synchronous
+  // with respect to their existing journal operations.
+  const { compileLocalReplayHistory } = await import("./local-replay-compiler");
   const archive = compileLocalReplayHistory(history);
   await saveLocalReplay(archive, history.ownerId);
   return archive;
