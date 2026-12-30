@@ -1,6 +1,6 @@
 import {createElement,Fragment} from "react";
 import type {RichNode} from "../../lib/patch-rich-text";
-import {safeArticleHref} from "../../lib/patch-rich-text";
+import {safeArticleHref,cleanRichAttributes,richAttributeStyle} from "../../lib/patch-rich-text";
 import {PatchCatalogueReference} from "./PatchCatalogueReference";
 import styles from "../../app/(workspace)/updates/page.module.css";
 
@@ -13,5 +13,6 @@ function RichElement({node,preview}:{node:RichNode;preview:boolean}){
   if(node.tag==="hr"||node.tag==="br")return createElement(node.tag);
   const children=node.children.map((n,i)=><RichElement node={n} key={i} preview={preview}/>);
   if(node.tag==="a"){const href=safeArticleHref(node.href);return href?<a href={href} target="_blank" rel="noopener noreferrer">{children}</a>:<Fragment>{children}</Fragment>;}
-  return createElement(node.tag,undefined,children);
+  const attrs=cleanRichAttributes(node.attrs,node.tag);
+  return createElement(node.tag,{style:richAttributeStyle(attrs),...(node.tag==="aside"?{"data-notice":attrs.notice??"info"}:{}),...(node.tag==="ol"?{start:attrs.start}:{}),...(node.tag==="td"||node.tag==="th"?{colSpan:attrs.colspan,rowSpan:attrs.rowspan}:{})},children);
 }

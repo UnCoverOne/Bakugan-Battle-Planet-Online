@@ -197,3 +197,20 @@ test("background draft acknowledgement preserves live editor content and advance
   assert.equal(acknowledged.updatedAt,123);
   assert.equal(acknowledged.updatedBy,"admin");
 });
+
+test("rich formatting round trips through the editor document and sanitizer", async () => {
+  const {toTiptapDocument,fromTiptapDocument}=await import("../lib/patch-tiptap-format");
+  const {cleanRichText,richPlainText}=await import("../lib/patch-rich-text");
+  const input=cleanRichText([
+    {tag:"h3",children:[{tag:"text",text:"Title"}]},
+    {tag:"p",attrs:{align:"center",lineHeight:1.5,indent:2},children:[
+      {tag:"span",attrs:{color:"#4389e8",fontSize:18,fontFamily:"serif"},children:[{tag:"strong",children:[{tag:"text",text:"Hello"}]}]},
+      {tag:"reference",reference:{kind:"card",id:"BB-001"}},
+    ]},
+    {tag:"aside",attrs:{notice:"warning"},children:[{tag:"p",children:[{tag:"text",text:"Warning"}]}]},
+  ]);
+  const output=fromTiptapDocument(toTiptapDocument(input));
+  assert.deepEqual(output,input);
+  assert.equal(richPlainText(output),richPlainText(input));
+  assert.deepEqual(cleanRichText([{tag:"span",attrs:{color:"url(javascript:bad)",fontSize:200,fontFamily:"evil"},children:[{tag:"text",text:"Safe"}]}]),[{tag:"span",children:[{tag:"text",text:"Safe"}]}]);
+});

@@ -108,6 +108,7 @@ test("draft autosave keeps paragraph styling, focus, selection and subsequent ed
   expect(await dialog.evaluate(el=>el.parentElement===document.body)).toBe(true);
   await dialog.getByRole("button",{name:/Autosave fixture/}).click();
   await dialog.getByRole("button",{name:"Edit sections"}).click();
+  await dialog.getByRole("button",{name:"Edit Section text"}).click();
   const editor=dialog.getByRole("textbox",{name:"Section text"});
   const status=dialog.locator("[data-save-state]");
   const paragraph=editor.locator("p");

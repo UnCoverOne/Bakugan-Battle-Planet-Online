@@ -4,6 +4,7 @@ import { modernBlocks, PatchModernBlock } from "./PatchModernBlock";
 import { PatchRichEditor } from "./PatchRichEditor";
 import {richPlainText} from "../../lib/patch-rich-text";
 import { makeArticleBlock, upgradeArticle, emptyImage, acknowledgeDraftSave } from "../../lib/patch-editor-model";
+import { SectionOrganizer } from "./SectionOrganizer";
 import { AdminModal } from "./AdminModal";
 import { OriginalImage } from "../media/OriginalImage";
 import { LoadingStatus } from "../application/LoadingIndicator";
@@ -59,7 +60,6 @@ export function AdminPatchEditor({
   useEffect(() => onState?.({ dirty, busy: writeBusy }), [onState, dirty, writeBusy]);
   const [sectionQuery,setSectionQuery]=useState("");
   const [organizer,setOrganizer]=useState(false);
-  const [sectionSelection,setSectionSelection]=useState<string[]>([]);
   const [actions,setActions]=useState(false);
   const [settings,setSettings]=useState(false);
   const [historyOpen,setHistoryOpen]=useState(false);
@@ -318,10 +318,9 @@ export function AdminPatchEditor({
     [listing.patches, query],
   );
   const selectSection=(id:string)=>{setView("edit");setSelected(id);};
-  const addSection=()=>{const s=newSection();update(p=>({...p,sections:[...p.sections,s]}));selectSection(s.id);};
+  const addSection=(navigate=true)=>{const s=newSection();update(p=>({...p,sections:[...p.sections,s]}));if(navigate)selectSection(s.id);return s.id;};
   const sectionMove=(from:string,to:string)=>update(p=>{const sections=[...p.sections],i=sections.findIndex(s=>s.id===from),j=sections.findIndex(s=>s.id===to);if(i<0||j<0||i===j)return p;sections.splice(j,0,...sections.splice(i,1));return {...p,sections};});
-  const removeSection=async(id:string)=>{if(await confirmAction({title:"Remove section",consequence:"Remove this section and all its content?",confirmLabel:"Remove section"})){update(p=>({...p,sections:p.sections.filter(s=>s.id!==id)}));if(selected===id)setSelected("");}};
-  const cloneSection=(id:string)=>{const s=patch?.sections.find(s=>s.id===id);if(!s)return;const copy={...structuredClone(s),id:newId(),title:s.title+" (copy)",changes:s.changes.map(c=>({...structuredClone(c),id:newId()}))};update(p=>{const sections=[...p.sections];sections.splice(sections.findIndex(s=>s.id===id)+1,0,copy);return {...p,sections};});selectSection(copy.id);};
+  const cloneSection=(id:string,navigate=true)=>{const s=patch?.sections.find(s=>s.id===id);if(!s)return;const copy={...structuredClone(s),id:newId(),title:s.title+" (copy)",changes:s.changes.map(c=>({...structuredClone(c),id:newId()}))};update(p=>{const sections=[...p.sections];sections.splice(sections.findIndex(s=>s.id===id)+1,0,copy);return {...p,sections};});if(navigate)selectSection(copy.id);return copy.id;};
   const insertBlock=(sid:string,index:number,type:PatchChange["type"])=>editSection(sid,s=>{const changes=[...s.changes];changes.splice(index,0,makeArticleBlock(type));return {...s,changes};});
   const addMenu=(sid:string,index:number,disabled:boolean)=><select data-bb-control="field" className={styles.addBlock} aria-label="Insert block" disabled={disabled||busy} value="" onChange={e=>{if(e.target.value)insertBlock(sid,index,e.target.value as PatchChange["type"]);}}><option value="">+ Add block</option>{modernBlocks.map(b=><option key={b.value} value={b.value}>{b.label}</option>)}</select>;
   const duplicate = (s: PatchSection, c: PatchChange) =>
@@ -450,7 +449,7 @@ export function AdminPatchEditor({
               <div className={styles.outlineList}>
                 {patch.sections.filter(s=>s.title.toLowerCase().includes(sectionQuery.toLowerCase())).map(s=><div key={s.id} id={"patch-outline-"+s.id} className={styles.outlineEntry} draggable={!busy} onDragStart={e=>{setDragSection(s.id);e.dataTransfer.setData("text/plain",s.id);}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(dragSection)sectionMove(dragSection,s.id);setDragSection(null);}} onDragEnd={()=>setDragSection(null)}><span aria-hidden="true">⋮⋮</span><button data-bb-control="button" title={s.title} className={selected===s.id?styles.selected:""} onClick={()=>selectSection(s.id)}>{s.title}</button></div>)}
               </div>
-              <button data-bb-control="button" className={styles.addLink} disabled={patch.sections.length>=30||busy} onClick={addSection}>+ Add section</button>
+              <button data-bb-control="button" className={styles.addLink} disabled={patch.sections.length>=30||busy} onClick={()=>addSection()}>+ Add section</button>
             </aside>
             <div className={styles.canvas}>
               {view === "preview" ? (
@@ -574,14 +573,11 @@ export function AdminPatchEditor({
                     />
                   )}
 </AdminModal>}
-          {organizer&&<AdminModal title="Organize sections" wide onClose={()=>{setOrganizer(false);setSectionSelection([]);}}>
-            <div className={styles.organizer}><input data-bb-control="field" aria-label="Find sections" placeholder="Find section…" value={sectionQuery} onChange={e=>setSectionQuery(e.target.value)}/>
-              <div className={styles.inlineTools}><button data-bb-control="button" type="button" onClick={()=>setSectionSelection(patch.sections.map(s=>s.id))}>Select all</button><button data-bb-control="button" type="button" disabled={!sectionSelection.length} onClick={()=>setSectionSelection([])}>Clear selection</button><button data-bb-control="button" type="button" disabled={!sectionSelection.length} onClick={()=>{update(p=>({...p,sections:[...p.sections.filter(s=>sectionSelection.includes(s.id)),...p.sections.filter(s=>!sectionSelection.includes(s.id))]}));setSectionSelection([]);}}>Move to top</button><button data-bb-control="button" type="button" disabled={!sectionSelection.length} onClick={()=>{update(p=>({...p,sections:[...p.sections.filter(s=>!sectionSelection.includes(s.id)),...p.sections.filter(s=>sectionSelection.includes(s.id))]}));setSectionSelection([]);}}>Move to bottom</button><button data-bb-control="button" type="button" disabled={!sectionSelection.length} onClick={async()=>{if(await confirmAction({title:"Delete selected sections",consequence:"Remove the selected sections and their content?",confirmLabel:"Delete sections"})){update(p=>({...p,sections:p.sections.filter(s=>!sectionSelection.includes(s.id))}));if(sectionSelection.includes(selected))setSelected("");setSectionSelection([]);}}}>Delete selected ({sectionSelection.length})</button></div>
-              <div className={styles.organizerGrid}>{patch.sections.filter(s=>s.title.toLowerCase().includes(sectionQuery.toLowerCase())).map(s=>{const i=patch.sections.findIndex(x=>x.id===s.id);return <div key={s.id} className={styles.organizerTile} draggable={!busy} onDragStart={e=>{setDragSection(s.id);e.dataTransfer.setData("text/plain",s.id);}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(dragSection)sectionMove(dragSection,s.id);setDragSection(null);}} onDragEnd={()=>setDragSection(null)}>
-                <div className={styles.organizerName}><input data-bb-control="choice" type="checkbox" aria-label={"Select "+s.title} checked={sectionSelection.includes(s.id)} onChange={e=>setSectionSelection(old=>e.target.checked?[...old,s.id]:old.filter(id=>id!==s.id))}/><input data-bb-control="field" aria-label="Section title" maxLength={120} value={s.title} onChange={e=>editSection(s.id,x=>({...x,title:e.target.value}))}/></div><div className={styles.inlineTools}><button data-bb-control="button" type="button" onClick={()=>{selectSection(s.id);setOrganizer(false);}}>Edit</button><select data-bb-control="field" aria-label="Move to position" value={i} onChange={e=>sectionMove(s.id,patch.sections[Number(e.target.value)].id)}>{patch.sections.map((x,j)=><option key={x.id} value={j}>{j+1}</option>)}</select><button data-bb-control="button" disabled={patch.sections.length>=30} onClick={()=>cloneSection(s.id)}>Duplicate</button><button data-bb-control="button" onClick={()=>void removeSection(s.id)}>Delete</button></div>
-              </div>;})}</div><button data-bb-control="button" disabled={patch.sections.length>=30} onClick={addSection}>+ Add section</button>
-            </div>
-          </AdminModal>}
+          {organizer&&<SectionOrganizer sections={patch.sections} busy={busy} onClose={()=>setOrganizer(false)}
+            onEdit={id=>{selectSection(id);setOrganizer(false);}} onRename={(id,title)=>editSection(id,s=>({...s,title}))}
+            onAdd={()=>addSection(false)} onDuplicate={id=>cloneSection(id,false)} onMove={sectionMove}
+            onBulkMove={(ids,top)=>update(p=>{const chosen=p.sections.filter(s=>ids.includes(s.id)),rest=p.sections.filter(s=>!ids.includes(s.id));return {...p,sections:top?[...chosen,...rest]:[...rest,...chosen]};})}
+            onDelete={async ids=>{if(!await confirmAction({title:ids.length===1?"Remove section":"Delete selected sections",consequence:"Remove the selected sections and all their content?",confirmLabel:"Delete sections"}))return false;update(p=>({...p,sections:p.sections.filter(s=>!ids.includes(s.id))}));if(ids.includes(selected))setSelected("");return true;}}/>}
         </>
       )}
     </section>

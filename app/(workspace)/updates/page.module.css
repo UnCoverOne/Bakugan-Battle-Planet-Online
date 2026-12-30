@@ -207,3 +207,12 @@ ul.prose {padding-left:1.4em;list-style:disc}
 .banner[data-mode=overlay] .bannerImage{grid-area:1/1;min-height:180px}
 .banner[data-mode=overlay] .bannerImage .imageTrigger,.banner[data-mode=overlay] .bannerImage img{height:100%;min-height:180px;max-height:380px}
 .banner[data-mode=overlay]>.articleIdentity{pointer-events:none}
+
+.richTypography h5{font-size:1em;font-weight:600}
+.richTypography aside[data-notice="info"]{border-inline-start-color:var(--bb-focus)}
+.richTypography aside[data-notice="success"]{border-inline-start-color:var(--bb-success)}
+.richTypography aside[data-notice="warning"]{border-inline-start-color:var(--bb-focus-warm)}
+.richTypography aside[data-notice="important"]{border-inline-start-color:var(--bb-pyrus-border)}
+.richTypography mark{color:inherit}
+.richTypography code{font-family:monospace;background:var(--bb-nav);padding:0 .2em}
+.richTypography :where(td,th)>p{margin:0}
