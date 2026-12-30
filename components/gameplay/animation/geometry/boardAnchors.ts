@@ -1,3 +1,4 @@
+import {combatants} from "../../../../lib/combatants";
 import type {CardAnchor} from "../events/cardMovement";
 export type MotionRect={left:number;top:number;width:number;height:number;rotation:number};
 export type ResolvedAnchor={rect:MotionRect;element:HTMLElement|null};
@@ -92,7 +93,7 @@ export function captureBoardAnchors(match:import("../../../../lib/game").MatchSt
       cards.forEach((card,index)=>{rememberAnchor(snapshot,{ownerId,zone,cardId:card.id,index},viewerId,root);
         if(zone==="hand")rememberAnchor(snapshot,{ownerId,zone,index},viewerId,root);});
     }
-    player.bakugan.forEach((bakugan,index)=>{
+    combatants(player).forEach((bakugan,index)=>{
       for(const [zone,cards] of [["evo",bakugan.evoStack],["gear",bakugan.bakuGear??[]]] as const)
         cards.forEach((card,i)=>rememberAnchor(snapshot,{ownerId,zone,cardId:card.id,index:i,slot:index+1},viewerId));
     });

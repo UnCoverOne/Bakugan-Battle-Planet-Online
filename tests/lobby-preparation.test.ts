@@ -86,8 +86,10 @@ test("player and AI compatibility uses the selected format, not the saved label"
   const eligible={enabled:true,deck:source};
   const configuration={...standard,format:"competitive" as const};
   const banned={...ruleset,restrictions:[{constructionIdentity:deckConstructionIdentity(CARD_BY_ID.get(source.cardIds[0])!),limit:0 as const}]};
-  assert.equal(deckProblem(source,configuration,banned),"Restricted cards");
-  assert.equal(selectTrainingDeck([eligible],configuration,banned),null);
+  assert.equal(deckProblem(source,configuration,banned),null);
+  const competitiveMeta={...configuration,meta:"competitive" as const};
+  assert.equal(deckProblem(source,competitiveMeta,banned),"Restricted cards");
+  assert.equal(selectTrainingDeck([eligible],competitiveMeta,banned),null);
   assert.equal(selectTrainingDeck([eligible],configuration,{...ruleset,deckSize:50}),null);
   assert.equal(selectTrainingDeck([eligible],configuration,null),null);
   assert.equal(selectTrainingDeck([{...eligible,enabled:false}],configuration,ruleset),null);

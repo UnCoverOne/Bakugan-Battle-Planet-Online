@@ -4,8 +4,9 @@ export const LOBBY_DISCONNECTED_AFTER_MS = 30 * 1000;
 export type LobbyMode = "training" | "casual" | "ranked";
 export type LobbyStructure = "bo1" | "bo3";
 export type LobbyFormat = "standard" | "singleton" | "competitive";
-export type LobbyMeta = "battle-brawlers" | "armored-alliance" | "geogan-rising" | "unlimited";
-export type LobbyConfiguration = { structure: LobbyStructure; format: LobbyFormat; meta: LobbyMeta };
+import type { LobbyMeta, MetaSetCode } from "./meta-formats";
+export type { LobbyMeta } from "./meta-formats";
+export type LobbyConfiguration = { structure: LobbyStructure; format: LobbyFormat; meta: LobbyMeta; enabledSets?: MetaSetCode[] };
 export type LobbyIdentity = { kind: "account" | "guest"; id: string };
 export type LobbyDeparture = "left" | "expired";
 export type LobbyMembership = {

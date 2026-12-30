@@ -6,7 +6,7 @@ import {makePlayer,STARTER_DECKS} from "../data-runtime";
 import {legalPlacementCells,type MatchState} from "../game";
 import {initializeMatch,reduceMatch} from "../engine/reducer";
 import {withDeterministicRuntime} from "../engine/runtime";
-import {replayStateHash} from "../engine/replay-codec";
+import {replayStateHash} from "../engine/replay-state-hash";
 import {canonicalJson} from "../engine/commands";
 import type {CommandEnvelope,GameCommand} from "../engine/types";
 import type {TurnStartMatchState} from "../turnStart";

@@ -33,10 +33,10 @@ export async function importedCardBase(db:AccountDatabase,id:string) {
   return row?JSON.parse(row.card_json) as CardDraft:undefined;
 }
 
-const allowed=new Set(["id","number","name","displayName","faction","factions","type","cost","rarity","effect","mechanics","bPower","damage","coreTypes","evolvesFrom","art","hasProvidedScan","source","slug","armorRating","collectorNumber","fusionPairId","fusionFace"]);
+const allowed=new Set(["id","number","name","displayName","faction","factions","type","cost","rarity","effect","mechanics","bPower","damage","coreTypes","evolvesFrom","art","hasProvidedScan","source","slug","armorRating","collectorNumber","fusionPairId","fusionFace","dropAccuracy","doubleCoreChance"]);
 const required=["id","number","name","displayName","faction","factions","type","cost","rarity","effect","mechanics","bPower","damage","coreTypes","evolvesFrom","art","hasProvidedScan","source","slug"];
 const factions=["Aquos","Pyrus","Darkus","Haos","Ventus","Aurelus"];
-const types=["Action","Flip","Flip Hero","Hero","Evo","Character","Baku-Gear"];
+const types=["Action","Flip","Flip Hero","Hero","Evo","Character","Baku-Gear","Geogan"];
 const cores=["Fist","Flaming Fist","Shield","Magic Shield","Helix"];
 function parseRecord(value:unknown):CardDraft {
   if(!value||typeof value!=="object"||Array.isArray(value))throw new ValidationError("Expected a named card record.");
@@ -56,6 +56,7 @@ function parseRecord(value:unknown):CardDraft {
      (row.collectorNumber!==undefined&&typeof row.collectorNumber!=="string")||
      (row.fusionPairId!==undefined&&typeof row.fusionPairId!=="string")||
      (row.fusionFace!==undefined&&!["a","b"].includes(String(row.fusionFace))))throw new ValidationError("Invalid card characteristics for "+id+".");
+  if(["dropAccuracy","doubleCoreChance"].some(key=>row[key]!==undefined&&(!integer(row[key])||Number(row[key])<0||Number(row[key])>100)))throw new ValidationError("Invalid deployment probability: "+id);
   if(Boolean(row.fusionPairId)!==Boolean(row.fusionFace)||row.fusionPairId&&row.fusionPairId!==id.replace(/[ab](?:-.*)?$/,""))throw new ValidationError("Invalid Fusion identity for "+id+".");
   if(row.number!==Number(id.match(/^[a-z0-9]+-(\d+)/)?.[1])||Number(row.number)>CARD_SET_INFO[cardSetCode({id})].collectorTotal)throw new ValidationError("Collector identity mismatch: "+id);
   if(row.hasProvidedScan&&row.art==="/assets/cards/card-missing.svg")throw new ValidationError("Missing scan marked as provided: "+id);
@@ -64,7 +65,7 @@ function parseRecord(value:unknown):CardDraft {
 
 function unresolvedDefinition(card:CardDraft):RuleDefinition {
   const effect:RuleAction={kind:"unsupported",code:"IMPORT_UNRESOLVED",text:card.effect||"Incomplete implementation"};
-  const abilities:RuleDefinition["abilities"]=[{id:"unresolved-import",kind:card.type==="Character"?"character":"spell",instructions:[{id:"unresolved",condition:{kind:"always"},effects:[effect],actions:[effect],choices:[],sourceText:card.effect}]}];
+  const abilities:RuleDefinition["abilities"]=[{id:"unresolved-import",kind:card.type==="Character"||card.type==="Geogan"?"character":"spell",instructions:[{id:"unresolved",condition:{kind:"always"},effects:[effect],actions:[effect],choices:[],sourceText:card.effect}]}];
   // Import IDs are checked against the registered set and numeric collector identity by parseRecord.
   const cardId=card.id as RuleDefinition["cardId"];
   return {cardId,printingId:cardId,sourceText:card.effect,sourceTextFingerprint:textFingerprint(card.effect),cardName:card.displayName,cardType:card.type,faction:card.faction,factions:card.factions,implementationStatus:"draft",rulesVersion:RULES_PROFILE_VERSION,contentVersion:CARD_CATALOGUE_VERSION,goldenTestIds:[],provenance:{...provenanceForDefinition({...card,catalogId:card.id},abilities),reviewed:false},play:{choices:[],costModifiers:[],evolvesFrom:[],sourceZones:card.type==="Flip"||card.type==="Flip Hero"?["damage-reveal"]:["hand"]},abilities};

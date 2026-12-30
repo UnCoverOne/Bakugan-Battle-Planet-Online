@@ -60,7 +60,7 @@ test("managed Training draws from enabled legal administrator decks", async () =
   const preparation = await read("lib/lobby-preparation-server.ts");
   assert.match(preparation, /listAiDecks\(database\)/);
   assert.match(preparation, /enabled&&!deckProblem\(deck,configuration,ruleset\)/);
-  assert.match(preparation, /preferredAiDeckCandidates\(remaining,configuration.meta\)/);
+  assert.match(preparation, /preferredAiDeckCandidates\([^\n]+configuration.meta,/);
 });
 
 test("Training selection filters disabled and illegal decks before choosing", async () => {
@@ -321,7 +321,7 @@ test("Ranked administration uses the shared catalogue inspector and a compact re
   read("components/routes/RankedRestrictionGallery.tsx"),
  ]);
  for(const tab of ["Ruleset","History","Activity"])assert.ok(screen.includes('"'+tab+'"'));
- for(const label of ["Ranked Meta","Main Deck size","Default card copy limit","Restricted Cards"])assert.ok((screen+gallery).includes(label),label);
+ for(const label of ["Competitive Meta","Main Deck size","Default card copy limit","Restricted Cards"])assert.ok((screen+gallery).includes(label),label);
  assert.match(screen,/draftMatchesActive/);
  assert.match(screen,/Unsaved changes/);
  assert.match(screen,/Saved draft/);

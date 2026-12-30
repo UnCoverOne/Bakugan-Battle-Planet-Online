@@ -1,3 +1,4 @@
+import { normalizeMeta } from "./meta-formats";
 import { LOBBY_MEMBERSHIP_TTL_MS, type LobbyConfiguration, type LobbyIdentity, type LobbyMembership, type LobbyMode, type LobbySession } from "./lobby-session";
 
 // Internal service: callers MUST derive identity from authenticated account or
@@ -49,7 +50,7 @@ export function createLobbySessionService(database: D1Database, clock = Date.now
       .bind(identityKey(identity)).first<Row & { members_json: string }>();
     if (!row) return null;
     const members = (JSON.parse(row.members_json) as MemberRow[]).map(member);
-    return { id: row.id, code: row.code, mode: row.mode, configuration: JSON.parse(row.configuration_json) as LobbyConfiguration,
+    return { id: row.id, code: row.code, mode: row.mode, configuration: (()=>{const config=JSON.parse(row.configuration_json) as LobbyConfiguration;return {...config,meta:normalizeMeta(config.meta)};})(),
       version: row.version, createdAt: row.created_at, closedAt: row.closed_at, currentSeriesId: row.current_series_id,
       previousSeriesId: row.previous_series_id, hostMemberId: members[0]?.id ?? null, members };
   };

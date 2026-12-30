@@ -129,7 +129,7 @@ export function drawTurnCard(
 
   const beforeRemaining = remainingDraws(state, playerId);
   const card = player.deckCards.shift();
-  if (card) player.hand.push(card);
+  if (card) { player.hand.push(card); if((player.turnCardsDrawn??0)>0) player.extraCardsDrawnThisTurn=(player.extraCardsDrawnThisTurn??0)+1; player.turnCardsDrawn=(player.turnCardsDrawn??0)+1; }
   player.deck = player.deckCards.length;
   const afterRemaining = Math.max(0, beforeRemaining - 1);
   state.drawRemainingByPlayer = {

@@ -8,9 +8,12 @@ import {
 
 const BATTLE_BRAWLERS_ERA = Object.freeze(["BB", "BR", "AA", "EX"] as const);
 const ARMORED_ALLIANCE_ERA = Object.freeze(["AV", "FF", "SV", "DI"] as const);
-const GEOGAN_RISING_ERA = Object.freeze(["GR", "GG", "CP"] as const);
+const GEOGAN_RISING_ERA = Object.freeze(["SG", "GR", "GG", "CP"] as const);
 
 const META_ERA_PRIORITY: Readonly<Record<LobbyMeta, readonly (readonly MetaSetCode[])[]>> = Object.freeze({
+  "battle-planet": Object.freeze([BATTLE_BRAWLERS_ERA]),
+  competitive: Object.freeze([GEOGAN_RISING_ERA, ARMORED_ALLIANCE_ERA, BATTLE_BRAWLERS_ERA]),
+  custom: Object.freeze([GEOGAN_RISING_ERA, ARMORED_ALLIANCE_ERA, BATTLE_BRAWLERS_ERA]),
   "battle-brawlers": Object.freeze([BATTLE_BRAWLERS_ERA]),
   "armored-alliance": Object.freeze([ARMORED_ALLIANCE_ERA, BATTLE_BRAWLERS_ERA]),
   "geogan-rising": Object.freeze([GEOGAN_RISING_ERA, ARMORED_ALLIANCE_ERA, BATTLE_BRAWLERS_ERA]),
@@ -33,8 +36,9 @@ function deckUsesAnySet(deck: Pick<DeckRecord, "bakuganIds" | "cardIds">, sets: 
 export function preferredAiDeckCandidates(
   decks: readonly DeckRecord[],
   meta: LobbyMeta,
+  enabledSets?: readonly MetaSetCode[],
 ): DeckRecord[] {
-  const legal = decks.filter((deck) => deckAllowedInMeta(meta, deck));
+  const legal = decks.filter((deck) => deckAllowedInMeta(meta, deck, enabledSets));
   if (!legal.length) return [];
   for (const eraSets of META_ERA_PRIORITY[meta]) {
     const eraDecks = legal.filter((deck) => deckUsesAnySet(deck, eraSets));

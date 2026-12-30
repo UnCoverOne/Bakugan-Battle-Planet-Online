@@ -1,5 +1,6 @@
 import {
   alternateWinEffectPending,
+  beginRevealedFlipPreparation,
   cloneMatch,
   completeScheduledAttackActions,
   completeMatch,
@@ -146,6 +147,13 @@ export function flipDamageCard(input: MatchState, playerId: string) {
     ? ` • Armor ${printedArmor}${armorIgnored ? " ignored" : ""}`
     : "";
   log(state, "game", `${player.name} flipped ${card.name} as damage${armorNote} (absorbed ${totalAbsorbed}; ${state.pendingDamage} remaining).`);
+  const isFlip = card.type === "Flip" || card.type === "Flip Hero";
+  if (isFlip) {
+    state.revealedFlip = card;
+    state.stepLabel = `Damage Step • Flip decision • ${state.pendingDamage} remaining`;
+    state.priority = playerId;
+    state.deadline = Date.now() + DAMAGE_DECISION_MS;
+  }
   const deckFlipTriggers = emitRuleEvent(state, {
     id: `${state.turn}:deck-flip:damage:${playerId}:${card.id}:${state.informationEpoch}`,
     name: "CARD_FLIPPED_FROM_DECK",
@@ -156,11 +164,8 @@ export function flipDamageCard(input: MatchState, playerId: string) {
     createdAt: Date.now(),
   });
   resolveImmediateRuleObjects(state, deckFlipTriggers);
-  if (card.type === "Flip" || card.type === "Flip Hero") {
-    state.revealedFlip = card;
-    state.stepLabel = `Damage Step • Flip decision • ${state.pendingDamage} remaining`;
-    state.priority = playerId;
-    state.deadline = Date.now() + DAMAGE_DECISION_MS;
+  if (isFlip) {
+    beginRevealedFlipPreparation(state, card, playerId, deckFlipTriggers);
   } else if (state.pendingDamage <= 0) enterPostDamage(state);
   else {
     state.stepLabel = `Damage Step • ${state.pendingDamage} cards to flip`;
@@ -181,12 +186,16 @@ export function resolveManualDamage(
   if (input.phase !== "damage" || input.pendingLoser !== playerId || !player || !flip) {
     throw new Error("There is no revealed Flip decision for you.");
   }
+  if (input.pendingChoice || (input.flipPrePayment?.cardId === flip.id && !input.flipPrePayment.ready)) {
+    throw new Error("Complete the revealed Flip's inspection and other choices first.");
+  }
   if (flipCardId && alternateWinEffectPending(input)) {
     throw new Error("Dragonoid Maximus's alternate win effect cannot be responded to with cards.");
   }
   if (!flipCardId) {
     const state = cloneMatch(input);
     state.revealedFlip = undefined;
+    delete state.flipPrePayment;
     log(state, "game", `${player.name} skipped ${flip.name}.`);
     if (state.pendingDamage <= 0) enterPostDamage(state);
     else {

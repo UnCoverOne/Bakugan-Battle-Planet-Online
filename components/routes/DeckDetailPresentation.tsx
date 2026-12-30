@@ -231,7 +231,7 @@ export function DeckDetailPresentation({ deck, publicView = false, notify, prima
 }) {
   const competitive = useCompetitiveRules();
   const rulesAvailable = !competitive.loading && !competitive.error;
-  const restrictions = rulesAvailable ? competitive.restrictions : [];
+  const restrictions: import("../../lib/deck-validation").DeckRestriction[] = [];
   const competitiveSize = rulesAvailable ? competitive.deckSize : 40;
   const report = validateDeck(deck, restrictions, competitiveSize, competitive.copyLimit);
   const legalFormats = legalDeckFormats(deck, restrictions, competitiveSize, competitive.copyLimit)

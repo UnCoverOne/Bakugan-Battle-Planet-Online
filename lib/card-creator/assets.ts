@@ -11,7 +11,7 @@ export function statSymbolAsset(region?: StatRegion) {
 }
 export function requiredAssets(design: Design, template: Template) {
   const statSymbols = [statSymbolAsset(template.bPower), statSymbolAsset(template.damage)].filter((asset): asset is string => !!asset);
-  return Array.from(new Set([framePath(design.factions, template), ...template.overlays, ...statSymbols, ...symbolPaths(design.effect)]));
+  return Array.from(new Set([framePath(design.factions, template), ...template.overlays, ...statSymbols, ...design.effect.flatMap(run => symbolPaths(run.text))]));
 }
 
 const fonts = [

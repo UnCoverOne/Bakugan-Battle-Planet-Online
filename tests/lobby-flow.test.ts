@@ -58,7 +58,7 @@ test("year metas expose the requested cumulative set pools", async () => {
   const { META_DEFINITIONS } = await import("../lib/meta-formats");
   assert.deepEqual(META_DEFINITIONS["battle-brawlers"].allowedSets, ["BB", "BR", "AA", "EX"]);
   assert.deepEqual(META_DEFINITIONS["armored-alliance"].allowedSets, ["BB", "BR", "AA", "EX", "AV", "FF", "SV", "DI"]);
-  assert.deepEqual(META_DEFINITIONS["geogan-rising"].allowedSets, ["BB", "BR", "AA", "EX", "AV", "FF", "SV", "DI", "GR", "GG", "CP"]);
+  assert.deepEqual(META_DEFINITIONS["geogan-rising"].allowedSets, ["BB", "BR", "AA", "EX", "AV", "FF", "SV", "DI", "SG", "GR", "GG", "CP"]);
   assert.equal(META_DEFINITIONS.unlimited.allowedSets, "all");
 });
 

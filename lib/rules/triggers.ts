@@ -1,3 +1,4 @@
+import { combatants } from "../combatants";
 import { cardTypeMatches } from "../card-types";
 import { traceEngine } from "../engine/execution-trace";
 import type { CardChoices, CardType, GameCard, MatchState, PlayerState } from "../game";
@@ -31,13 +32,13 @@ export type RuleEvent = {
 
 function activeSources(state: MatchState, owner: PlayerState, event: RuleEvent) {
   if (event.name === "GAME_STARTED") {
-    return owner.bakugan
+    return combatants(owner)
       .flatMap((bakugan) => [bakugan.character, ...(bakugan.evoStack ?? []), ...(bakugan.bakuGear ?? [])])
       .filter((source, index, sources) => sources.findIndex((candidate) => candidate.id === source.id) === index);
   }
   if (event.name === "TURN_ENDED") {
     const sources = [
-      ...owner.bakugan.flatMap((bakugan) => [
+      ...combatants(owner).flatMap((bakugan) => [
         bakugan.evoStack.at(-1) ?? (bakugan.fused ? bakugan.fusionCharacter : undefined) ?? bakugan.character,
         ...(bakugan.bakuGear ?? []),
       ]),
@@ -50,7 +51,7 @@ function activeSources(state: MatchState, owner: PlayerState, event: RuleEvent) 
   // currently participating in play, not only the Bakugan selected this turn.
   // Keep the selected Bakugan active even while closed so existing pre-open and
   // reroll semantics remain intact, and also include every other open Bakugan.
-  const bakuganSources = owner.bakugan
+  const bakuganSources = combatants(owner)
     .filter((bakugan) => bakugan.open || bakugan.id === selectedId)
     .flatMap((bakugan) => [bakugan.evoStack.at(-1) ?? (bakugan.fused ? bakugan.fusionCharacter : undefined) ?? bakugan.character, ...(bakugan.bakuGear ?? [])]);
   const playedSource = event.card && (event.controllerId ?? event.actorId) === owner.id ? event.card : undefined;
@@ -69,7 +70,7 @@ function activeSources(state: MatchState, owner: PlayerState, event: RuleEvent) 
 }
 
 function sourceBakuganFor(owner: PlayerState, source: GameCard) {
-  return owner.bakugan.find((bakugan) => (
+  return combatants(owner).find((bakugan) => (
     bakugan.character.id === source.id || bakugan.fusionCharacter?.id === source.id || bakugan.evoStack.some((candidate) => candidate.id === source.id) || bakugan.bakuGear?.some((candidate) => candidate.id === source.id)
   ));
 }
@@ -136,7 +137,7 @@ function sourceTargetMatches(
   // "When this opens" belongs to the Bakugan carrying the Character/Evo
   // source. It is not the same controller-wide event as "When you open a
   // Bakugan" on Heroes such as Shun Kazami.
-  if (event.name === "BAKUGAN_OPENED" && /\bwhen this opens\b|\bwhen you turn this face up\b/i.test(triggerText)) {
+  if (event.name === "BAKUGAN_OPENED" && /\bwhen this(?: Bakugan)? opens\b|\bwhen you turn this face up\b/i.test(triggerText)) {
     return Boolean(sourceBakugan && sourceBakugan.id === event.targetBakuganId);
   }
   if (event.name === "BAKU_GEAR_ATTACHED" && /\bwhen you attach a Baku-Gear to this\b/i.test(triggerText)) {
@@ -211,7 +212,7 @@ function triggerMatches(
     && sourceBakuganFor(owner, source)?.id !== event.targetBakuganId) return false;
   if (!sourceTargetMatches(source, owner, event, triggerText)) return false;
   const target = event.targetBakuganId
-    ? state.players.flatMap((player) => player.bakugan).find((candidate) => candidate.id === event.targetBakuganId)
+    ? state.players.flatMap((player) => combatants(player)).find((candidate) => candidate.id === event.targetBakuganId)
     : undefined;
   if (trigger.interveningCondition && !ruleConditionActive(state, owner, trigger.interveningCondition, target, event.choices ?? {}, source)) {
     traceEngine(() => ({
@@ -383,7 +384,7 @@ export function conditionStillValidAtResolution(state: MatchState, object: RuleO
   if (!ability?.trigger?.interveningCondition) return true;
   const owner = state.players.find((player) => player.id === object.controllerId);
   const target = object.choices.sourceBakuganId
-    ? state.players.flatMap((player) => player.bakugan).find((candidate) => candidate.id === object.choices.sourceBakuganId)
+    ? state.players.flatMap((player) => combatants(player)).find((candidate) => candidate.id === object.choices.sourceBakuganId)
     : undefined;
   return Boolean(owner && ruleConditionActive(state, owner, ability.trigger.interveningCondition, target, object.choices, object.card));
 }

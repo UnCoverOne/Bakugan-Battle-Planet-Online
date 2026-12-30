@@ -2,14 +2,14 @@ import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
 import type { AccountDatabase, AccountUser } from "./account-server";
 import { CARDS } from "./data";
 import { ConflictError, ValidationError } from "./server-errors";
-import { isLobbyMeta } from "./meta-formats";
+import { isLobbyMeta, validMetaSets, orderedMetaSets } from "./meta-formats";
 import type { DeckRestriction } from "./deck-validation";
 import {
   eloTransfer,
   rankForBp,
   RANKED_DEFAULT_DECK_SIZE,
   RANKED_MAX_COPY_LIMIT,
-  rankedMeta, rankedCopyLimit,
+  rankedMeta, rankedCopyLimit, rankedEnabledSets,
   RANKED_MAX_DECK_SIZE,
   RANKED_MIN_DECK_SIZE,
   RANKED_STARTING_BP,
@@ -64,7 +64,8 @@ function parseRuleset(value: string | null | undefined): RankedRuleset | null {
     return {
       version: Number(raw.version),
       deckSize: normalizeRankedDeckSize(raw.deckSize),
-      meta: rankedMeta(raw),
+      meta: "competitive",
+      enabledSets: rankedEnabledSets(raw),
       copyLimit: rankedCopyLimit(raw),
       restrictions: raw.restrictions.map(normalizeRestriction).filter((item): item is DeckRestriction => Boolean(item)),
       publishedAt: Number(raw.publishedAt) || 0,
@@ -79,7 +80,7 @@ export async function getActiveRankedRuleset(db: AccountDatabase): Promise<Ranke
   await ensureRankedSchema(db);
   const row = await db.prepare("SELECT data_json FROM admin_resources WHERE resource_type = 'ranked-ruleset' AND resource_id = 'active'")
     .first<{ data_json: string }>();
-  return parseRuleset(row?.data_json) ?? { version: 1, deckSize: RANKED_DEFAULT_DECK_SIZE, meta: rankedMeta({}), copyLimit: rankedCopyLimit({}), restrictions: [], publishedAt: 0 };
+  return parseRuleset(row?.data_json) ?? { version: 1, deckSize: RANKED_DEFAULT_DECK_SIZE, meta: rankedMeta({}), enabledSets: rankedEnabledSets({}), copyLimit: rankedCopyLimit({}), restrictions: [], publishedAt: 0 };
 }
 
 export async function getRankedRulesAdministration(db: AccountDatabase) {
@@ -122,25 +123,28 @@ export async function getRankedRulesAdministration(db: AccountDatabase) {
   };
 }
 
-function normalizedRestrictions(value: unknown, copyLimit: number) {
+function normalizedRestrictions(value: unknown) {
   if (!Array.isArray(value)) throw new ValidationError("Restrictions must be an array.");
   const byIdentity = new Map<string, DeckRestriction>();
   for (const raw of value) {
     const restriction = normalizeRestriction(raw);
-    if (!restriction || restriction.limit >= copyLimit) throw new ValidationError("Each restriction must be below the default copy limit.");
+    if (!restriction) throw new ValidationError("Invalid card restriction.");
     byIdentity.set(restriction.constructionIdentity, restriction);
   }
   return [...byIdentity.values()];
 }
 
-type RulesetSettings = { meta?: unknown; copyLimit?: unknown; expectedVersion?: unknown; expectedDraftUpdatedAt?: unknown };
+type RulesetSettings = { enabledSets?: unknown; meta?: unknown; copyLimit?: unknown; expectedVersion?: unknown; expectedDraftUpdatedAt?: unknown };
 function settingsFor(active: RankedRuleset, settings: RulesetSettings) {
   if (settings.expectedVersion !== undefined && settings.expectedVersion !== active.version) throw new ConflictError("The active ruleset changed. Reload before editing.");
-  const meta = settings.meta ?? rankedMeta(active);
+  const meta = "competitive" as const;
+  const sets = settings.enabledSets ?? (isLobbyMeta(settings.meta) && settings.meta !== "competitive" ? rankedEnabledSets({meta:settings.meta}) : rankedEnabledSets(active));
+  if (!validMetaSets(sets)) throw new ValidationError("Select at least one valid Competitive set.");
+  const enabledSets = orderedMetaSets(sets);
   const copyLimit = settings.copyLimit ?? rankedCopyLimit(active);
-  if (!isLobbyMeta(meta)) throw new ValidationError("Choose a valid Ranked Meta.");
+  if (settings.meta !== undefined && (!isLobbyMeta(settings.meta) || settings.meta === "custom")) throw new ValidationError("Choose a valid Ranked Meta.");
   if (typeof copyLimit !== "number" || !Number.isInteger(copyLimit) || copyLimit < 1 || copyLimit > RANKED_MAX_COPY_LIMIT) throw new ValidationError("Invalid default copy limit.");
-  return { meta, copyLimit };
+  return { meta, copyLimit, enabledSets };
 }
 
 async function currentDraft(db: AccountDatabase, settings: RulesetSettings) {
@@ -162,7 +166,7 @@ export async function saveRankedRulesDraft(db: AccountDatabase, restrictions: un
     ...active,
     ...configuration,
     deckSize: normalizeRankedDeckSize(deckSize, active.deckSize),
-    restrictions: normalizedRestrictions(restrictions, configuration.copyLimit),
+    restrictions: normalizedRestrictions(restrictions),
   };
   await ensureAuditSchema(db);
   const { row: previous, updatedAt } = await currentDraft(db, settings);
@@ -182,7 +186,7 @@ export async function publishRankedRules(db: AccountDatabase, restrictions: unkn
     ...configuration,
     version: active.version + 1,
     deckSize: normalizeRankedDeckSize(deckSize, active.deckSize),
-    restrictions: normalizedRestrictions(restrictions, configuration.copyLimit),
+    restrictions: normalizedRestrictions(restrictions),
     publishedAt: Date.now(),
     publishedBy: administratorId,
   };
@@ -206,7 +210,7 @@ export async function rollbackRankedRules(db: AccountDatabase, sourceVersion: nu
     .bind(`v${sourceVersion}`).first<{ data_json: string }>();
   const source = parseRuleset(row?.data_json);
   if (!source) throw new Error("That Ranked ruleset version is unavailable.");
-  return publishRankedRules(db, source.restrictions, source.deckSize, administratorId, {meta: rankedMeta(source), copyLimit: rankedCopyLimit(source)});
+  return publishRankedRules(db, source.restrictions, source.deckSize, administratorId, {enabledSets: rankedEnabledSets(source), copyLimit: rankedCopyLimit(source)});
 }
 
 type RatingEventRow = {

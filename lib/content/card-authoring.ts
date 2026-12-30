@@ -65,7 +65,7 @@ export type CardAuthoringBundle = {
 };
 
 const FACTIONS = ["Aquos", "Pyrus", "Darkus", "Haos", "Ventus", "Aurelus"] as const;
-const CARD_TYPES = ["Action", "Flip", "Flip Hero", "Hero", "Baku-Gear", "Evo", "Character"] as const;
+const CARD_TYPES = ["Action", "Flip", "Flip Hero", "Hero", "Baku-Gear", "Evo", "Character", "Geogan"] as const;
 import { CORE_TYPES } from "../core-types";
 
 const clone = <T>(value: T): T => structuredClone(value);
@@ -164,6 +164,8 @@ export function normalizeCardDraft(value: unknown): CardDraft {
     hasProvidedScan: Boolean(candidate.hasProvidedScan),
     slug: typeof candidate.slug === "string" && candidate.slug.trim() ? candidate.slug.trim() : slugify(displayName),
     ...(typeof candidate.collectorNumber === "string" && candidate.collectorNumber ? { collectorNumber: candidate.collectorNumber } : {}),
+    ...(typeof candidate.dropAccuracy==="number" ? {dropAccuracy:candidate.dropAccuracy} : {}),
+    ...(typeof candidate.doubleCoreChance==="number" ? {doubleCoreChance:candidate.doubleCoreChance} : {}),
     ...(typeof candidate.armorRating==="number" ? { armorRating: candidate.armorRating } : {}),
     ...(typeof candidate.fusionPairId === "string" && candidate.fusionPairId ? { fusionPairId: candidate.fusionPairId } : {}),
     ...(candidate.fusionFace === "a" || candidate.fusionFace === "b" ? { fusionFace: candidate.fusionFace } : {}),
@@ -231,11 +233,18 @@ export function validateCardDraft(
   if (!base && otherCards.some(card=>cardSetCode(card)===set&&card.number===draft.number) && duplicatePolicy!=="any" && !duplicatePolicy.includes(draft.number)) issues.push(issue("error", "DUPLICATE_CARD_NUMBER", "number", "Collector number already belongs to another printing in this set."));
   if (otherCards.some((card) => card.slug === draft.slug)) issues.push(issue("error", "DUPLICATE_CARD_SLUG", "slug", `${draft.slug} is already used by another card.`));
 
-  if (["Character", "Evo"].includes(draft.type)) {
+  if (["Character", "Evo", "Geogan"].includes(draft.type)) {
     if (!Number.isFinite(draft.bPower) || Number(draft.bPower) < 0) issues.push(issue("error", "BPOWER_REQUIRED", "bPower", `${draft.type} cards require non-negative B-Power.`));
     if (!Number.isFinite(draft.damage) || Number(draft.damage) < 0) issues.push(issue("error", "DAMAGE_REQUIRED", "damage", `${draft.type} cards require non-negative Damage Rating.`));
   } else if (draft.bPower != null || draft.damage != null) {
     issues.push(issue("warning", "UNUSED_COMBAT_STATS", "bPower", `${draft.type} cards normally leave B-Power and Damage Rating empty.`));
+  }
+  if (draft.type === "Geogan") {
+    for (const field of ["dropAccuracy", "doubleCoreChance"] as const) {
+      const value = draft[field];
+      if (value !== undefined && (!Number.isInteger(value) || value < 0 || value > 100)) issues.push(issue("error", "GEOGAN_PROBABILITY_INVALID", field, "Enter a whole percentage from 0 to 100."));
+    }
+    if (draft.coreTypes.length || draft.evolvesFrom || draft.fusionPairId) issues.push(issue("error", "GEOGAN_IDENTITY_INVALID", "type", "Temporary combatants do not have team Core indicators, Evolution bases or Fusion faces."));
   }
   if (draft.type === "Character" && draft.coreTypes.length !== 2) issues.push(issue("warning", "CHARACTER_CORE_COUNT", "coreTypes", "Character printings normally show exactly two BakuCore indicators."));
   if (draft.armorRating != null && (!Number.isInteger(draft.armorRating)||draft.armorRating<0)) issues.push(issue("error","ARMOR_INVALID","armorRating","Armor Rating must be a non-negative whole number."));
@@ -249,7 +258,12 @@ export function validateCardDraft(
       const actions = generatedDefinition.abilities.flatMap((ability) => ability.instructions.flatMap((instruction) => flattenActions(instruction.effects)));
       if (actions.some((action) => action.kind === "unsupported")) issues.push(issue(options.authoredRules?"warning":"error", "UNSUPPORTED_RULE_NODE", "rules", "The compiler produced an unsupported rule node."));
       const meaningful = actions.some((action) => action.kind !== "sequence" || action.effects.length > 0);
-      if (draft.effect.trim() && !meaningful) issues.push(issue("warning", "NO_EXECUTABLE_RULE_ACTION", "rules", "The printed effect did not compile into an executable typed action. Add a bespoke implementation before review."));
+      // These exact intrinsic or persistent rules have dedicated engine lifecycles
+      // rather than an on-play typed action.
+      const intrinsic = (["Character", "Evo"].includes(draft.type) && /^\[Reroll\]$/i.test(draft.effect.trim()))
+        || (draft.type === "Hero" && /^(?:At the start of each turn,?\s*\[Draw\]\s+\d+|You may Stoke cards for free)\.?$/i.test(draft.effect.trim()))
+        || (draft.type === "Baku-Gear" && /^If a \[Scan\] or Scrounge effect allows you to look at this card/i.test(draft.effect));
+      if (draft.effect.trim() && !meaningful && !intrinsic) issues.push(issue("warning", "NO_EXECUTABLE_RULE_ACTION", "rules", "The printed effect did not compile into an executable typed action. Add a bespoke implementation before review."));
       if (!generatedDefinition.provenance.citations.length) issues.push(issue("error", "PROVENANCE_MISSING", "provenance", "The generated definition has no source citation."));
       else issues.push(issue("info", "HUMAN_REVIEW_REQUIRED", "provenance", "Generated provenance is intentionally unreviewed until the exported change is approved in source control."));
     } catch (error) {
@@ -260,6 +274,7 @@ export function validateCardDraft(
   if(options.authoredRules){
     const rules=synchronizeRuleAliases(options.authoredRules);
     const errors=validateAuthoredRules(rules, options.testingUnresolved===true);
+    if(rules.abilities.some(ability=>ability.kind==="pre-payment") && !["Flip","Flip Hero"].includes(draft.type))errors.push("Reveal-time pre-payment abilities require a Flip or Flip Hero.");
     if(!errors.length){
       for(const citation of rules.provenance.citations)if(!RULES_SOURCE_BY_ID.has(citation.sourceId)||!citation.locator.trim())errors.push("Invalid rules citation: "+citation.sourceId);
       if(!rules.provenance.citations.some(citation=>citation.sourceId==="bp-card-printing"))errors.push("A printed-card source citation is required.");

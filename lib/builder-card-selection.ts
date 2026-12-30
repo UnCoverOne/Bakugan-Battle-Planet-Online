@@ -10,6 +10,7 @@ export function createBuilderCardControls(
   maximum: number,
   rulesReady: boolean,
   competitiveCopyLimit?: number,
+  allowsCard: (id:string)=>boolean = ()=>true,
 ) {
   const counts = new Map<string, number>();
   const limits = new Map(restrictions.map(rule => [rule.constructionIdentity, rule.limit]));
@@ -23,17 +24,19 @@ export function createBuilderCardControls(
   return {
     canAdd(id: string) {
       const card = catalogue.get(id);
-      if (!card || cardIds.length >= maximum || (format === "competitive" && !rulesReady)) return false;
+      if (!card || !allowsCard(id) || cardIds.length >= maximum || (format === "competitive" && !rulesReady)) return false;
       const identity = deckConstructionIdentity(card);
       const normalLimit = format === "singleton" ? 1 : format === "competitive" ? rankedCopyLimit({ copyLimit: competitiveCopyLimit }) : 3;
-      const limit = format === "competitive" ? Math.min(normalLimit, limits.get(identity) ?? normalLimit) : normalLimit;
+      const limit = Math.min(normalLimit, limits.get(identity) ?? normalLimit);
       return (counts.get(identity) ?? 0) < limit;
     },
     restrictionLabel(id: string): string | undefined {
       const card = catalogue.get(id);
-      if (format !== "competitive" || !rulesReady || !card) return undefined;
+      if (!card) return undefined;
+      if (!allowsCard(id)) return "Outside selected Meta";
+      if (!rulesReady) return undefined;
       const limit = limits.get(deckConstructionIdentity(card));
-      if (limit === undefined || limit >= rankedCopyLimit({ copyLimit: competitiveCopyLimit })) return undefined;
+      if (limit === undefined) return undefined;
       return limit === 0 ? "Banned in Competitive" : `Competitive: max ${limit} ${limit === 1 ? "copy" : "copies"}`;
     },
   };

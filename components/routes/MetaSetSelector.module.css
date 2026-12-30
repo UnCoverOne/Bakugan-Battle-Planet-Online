@@ -1,0 +1,9 @@
+.selector{display:grid;gap:12px;min-width:0}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toolbar>span{margin-right:auto}
+.season{margin:0;min-width:0;padding:12px;border:1px solid currentColor;border-radius:6px;border-color:color-mix(in srgb,currentColor 22%,transparent)}
+.season legend{padding:0 6px;font-weight:600}
+.season label{display:flex;align-items:center;gap:8px;min-width:0;cursor:pointer}
+.season input{flex-shrink:0;width:18px;height:18px}
+.season small{opacity:.7}
+.sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}

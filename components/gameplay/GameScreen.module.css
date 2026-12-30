@@ -73,6 +73,8 @@
 .opponentCharacterCardArea { right:var(--board-edge-x); top:var(--board-edge-y); }
 .characterCardZones,.cardStackZones { display:grid; gap:var(--board-gap); margin:0; padding:0; list-style:none; }
 .characterCardZones { grid-template-columns:repeat(3,var(--board-card-width)); }
+.characterCardArea[data-temporary-combatant="true"] { width:calc(4 * var(--board-card-width) + 3 * var(--board-gap)); }
+.characterCardArea[data-temporary-combatant="true"] .characterCardZones { grid-template-columns:repeat(4,var(--board-card-width)); }
 .cardStackZones { grid-template-columns:repeat(2,var(--board-card-width)); }
 .characterCardLayer { position:relative; width:var(--board-card-width); height:var(--board-card-height); min-width:0; }
 .characterCardZone,.heroZone,.energyZone,.cardStackZone {

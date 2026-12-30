@@ -10,7 +10,7 @@ import {
   type EngineBackedMatchState,
   type GameVersionProfile,
 } from "./engine";
-import { replayStateHash } from "./engine/replay-codec";
+import { replayStateHash } from "./engine/replay-state-hash";
 import type { ReplayArchive } from "./engine/replay-types";
 import { isCompletedSeriesResult } from "./match-result-navigation";
 import type { MatchResultRecord } from "./persistence";

@@ -74,7 +74,7 @@ test("Home uses the current Dragonoid hero and shared dashboard", () => {
 test("secondary routes use shared primitives and route-owned CSS Modules", () => {
   const primitives = source("components/design-system/primitives.tsx");
   const layout = source("app/layout.tsx");
-  for (const primitive of ["Surface", "RouteHero", "ActionButton", "StatusChip", "Tabs", "Field", "CardGrid"]) {
+  for (const primitive of ["Surface", "ActionButton", "StatusChip", "Tabs", "Field"]) {
     assert.match(primitives, new RegExp(`export function ${primitive}`));
   }
   for (const route of ["DeckRoutes", "MatchCreationScreen", "CompendiumScreen"]) {
@@ -117,15 +117,15 @@ test("shared primitives expose stable visual-regression selectors", () => {
   const primitives = source("components/design-system/primitives.tsx");
   for (const selector of [
     "surface",
-    "route-hero",
     "action-button",
     "status-chip",
     "tabs",
     "field",
-    "card-grid",
   ]) {
     assert.match(primitives, new RegExp(`data-ui="${selector}"`));
   }
+  // The actual gallery owns this selector after CardGrid was retired.
+  assert.match(source("components/routes/CardsGallery.tsx"), /<OrderedList data-ui="card-grid"/);
 });
 
 test("legacy global rules no longer neutralize migrated route primitives", () => {

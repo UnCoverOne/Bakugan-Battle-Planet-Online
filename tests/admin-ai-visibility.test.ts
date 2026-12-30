@@ -77,17 +77,19 @@ test("Training AI hand and Energy faces render only through the protected visibi
 
 
 test("match engine-history download is exposed only to Administrators and uses the protected server stream", async () => {
-  const [menu, client, api, exporter] = await Promise.all([
+  const [menu, client, api, exporter, exportClient] = await Promise.all([
     read("components/gameplay/GameMenuHud.tsx"),
     read("components/gameplay/GameplayClient.tsx"),
     read("app/api/admin/route.ts"),
     read("lib/admin-engine-history-server.ts"),
+    read("lib/admin-engine-history-client.ts"),
   ]);
   assert.match(menu, /const canDownload=administrator&&Boolean\(onDownloadLog\)/);
   assert.match(menu, /\{canDownload&&<button[^>]*onClick=\{\(\)=>void download\(\)\}/);
   assert.match(menu, /Download Log/);
   assert.match(client, /accountIsAdministrator\(authUser\)/);
-  assert.match(client, /section=match-engine-history/);
+  assert.match(client, /if \(!administrator\) throw new Error/);
+  assert.match(exportClient, /section=match-engine-history/);
   assert.match(api, /const administrator = await requireAdministrator\(request\)/);
   assert.match(api, /section === "match-engine-history"/);
   assert.match(api, /loadAdministratorMatchEngineHistory\(db, code\.toUpperCase\(\), administrator\.id\)/);
@@ -99,7 +101,7 @@ test("match engine-history download is exposed only to Administrators and uses t
 
 test("local Download Log waits for queued engine transitions before reading the journal", async () => {
   const [client, journal, worker] = await Promise.all([
-    read("components/gameplay/GameplayClient.tsx"),
+    read("lib/admin-engine-history-client.ts"),
     read("lib/replay-journal.ts"),
     read("lib/replay-journal.worker.ts"),
   ]);

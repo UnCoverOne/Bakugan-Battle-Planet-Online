@@ -1,3 +1,4 @@
+import {combatants,combatantsOrEmpty} from "./combatants";
 import {currentEnergyCapacity} from "./rules/costs";
 import { setTurnAdjustment } from "./rules/temporary";
 import {
@@ -128,7 +129,7 @@ function opponentOf(match: MatchState, playerId: string) {
 
 function activeBakugan(match: MatchState, playerId: string) {
   const player = playerById(match, playerId);
-  return player?.bakugan.find((bakugan) => bakugan.id === match.selected[playerId]);
+  return combatantsOrEmpty(player).find((bakugan) => bakugan.id === match.selected[playerId]);
 }
 
 function participatesInBrawl(match: MatchState, playerId: string) {
@@ -247,7 +248,7 @@ function validateAiTransition(
 
 function bakuganHasShadowStrike(match: MatchState, bakuganId: string) {
   const owner = match.players.find((player) => player.bakugan.some((candidate) => candidate.id === bakuganId));
-  const bakugan = owner?.bakugan.find((candidate) => candidate.id === bakuganId);
+  const bakugan = combatantsOrEmpty(owner).find((candidate) => candidate.id === bakuganId);
   return Boolean(owner && bakugan
     && evaluateBakuganCharacteristics(match, bakugan, owner).shadowStrike);
 }
@@ -255,8 +256,8 @@ function bakuganHasShadowStrike(match: MatchState, bakuganId: string) {
 function activeTargetBakugan(match: MatchState, playerId: string, targetsEnemy: boolean) {
   const targetPlayer = targetsEnemy ? opponentOf(match, playerId) : playerById(match, playerId);
   if (!targetPlayer) return undefined;
-  return targetPlayer.bakugan.find((bakugan) => bakugan.id === match.selected[targetPlayer.id])
-    ?? targetPlayer.bakugan.find((bakugan) => bakugan.open)
+  return combatants(targetPlayer).find((bakugan) => bakugan.id === match.selected[targetPlayer.id])
+    ?? combatants(targetPlayer).find((bakugan) => bakugan.open)
     ?? targetPlayer.bakugan[0];
 }
 
@@ -982,7 +983,7 @@ function shouldReserveOffBrawlEvo(
     return false;
   }
   const targetId = choices.sourceBakuganId ?? choices.targetBakuganId;
-  const target = targetId ? player.bakugan.find((bakugan) => bakugan.id === targetId) : undefined;
+  const target = targetId ? combatants(player).find((bakugan) => bakugan.id === targetId) : undefined;
   if (!target || !target.open || target.id === selectedId) return false;
 
   const payment = opponentAiCardPaymentState(match, playerId, card, choices);

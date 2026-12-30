@@ -234,7 +234,7 @@ export function validateDeckConstruction(
     ));
   }
 
-  if (format === "competitive") {
+  if (options.restrictions?.length) {
     const restrictions = new Map(options.restrictions?.map((restriction) => [restriction.constructionIdentity, restriction]) ?? []);
     for (const [constructionIdentity, count] of frequencies(constructionKeys)) {
       const restriction = restrictions.get(constructionIdentity);

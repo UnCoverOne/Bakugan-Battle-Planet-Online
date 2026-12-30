@@ -1,3 +1,4 @@
+import {combatants,findCombatant} from "../combatants";
 import { requireCurrentSession } from "../session-version";
 import { cloneMatch, type GameCard, type MatchState } from "../game";
 import { logEntryAddedEvent } from "./log-projection";
@@ -38,7 +39,7 @@ function cardLocations(state: MatchState) {
     add(player.discard, "discard");
     add(player.energyZone, "energy");
     add(player.heroes, "heroes");
-    for (const bakugan of player.bakugan) {
+    for (const bakugan of combatants(player)) {
       add([bakugan.character], `character:${bakugan.id}`);
       add(bakugan.evoStack, `evo:${bakugan.id}`);
     }
@@ -283,8 +284,8 @@ export function deriveTransitionEvents(
         },
       });
     }
-    for (const bakugan of player.bakugan) {
-      const previousBakugan = previous.bakugan.find((candidate) => candidate.id === bakugan.id);
+    for (const bakugan of combatants(player)) {
+      const previousBakugan = findCombatant(previous,bakugan.id);
       if (previousBakugan && previousBakugan.open !== bakugan.open) {
         events.push({
           type: "BAKUGAN_OPEN_STATE_CHANGED",

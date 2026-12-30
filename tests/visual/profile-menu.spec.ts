@@ -74,8 +74,8 @@ for(const administrator of [false,true]){
     await expect(panel.getByText("Battle Ready",{exact:true})).toBeVisible();
     await expect(panel.getByText("In Lobby – Ranked",{exact:true})).toBeVisible();
     const personal=panel.getByRole("navigation",{name:"Personal features"});
-    await expect(personal.getByRole("link")).toHaveText(["View Profile","Achievements","Match Records","Collection"]);
-    for(const [label,href] of [["View Profile","/profile"],["Achievements","/profile/achievements"],["Match Records","/profile/records"],["Collection","/collection"]]){
+    await expect(personal.getByRole("link")).toHaveText(["View Profile","Achievements","Match Records","Collection","Card Creator"]);
+    for(const [label,href] of [["View Profile","/profile"],["Achievements","/profile/achievements"],["Match Records","/profile/records"],["Collection","/collection"],["Card Creator","/card-creator?returnTo=%2F"]]){
       await expect(personal.getByRole("link",{name:label,exact:true})).toHaveAttribute("href",href);
     }
     await expect(panel.getByRole("link",{name:"Administration"})).toHaveCount(administrator?1:0);

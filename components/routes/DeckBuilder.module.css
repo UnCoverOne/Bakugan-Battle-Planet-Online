@@ -136,3 +136,6 @@
 /* Invalid existing selections remain editable; mark only the affected controls. */
 .quantity[data-invalid="true"]{outline:1px solid var(--bb-deck-warning-border);outline-offset:1px}
 .coreSlot[data-invalid="true"]{outline:1px solid var(--bb-deck-warning-border);outline-offset:1px}
+.metaPreview{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:6px 16px;border-bottom:1px solid var(--bb-border);font-size:.875rem}
+.metaPreview label{display:flex;align-items:center;gap:8px}
+.metaPreview span{opacity:.8}

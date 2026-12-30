@@ -3,9 +3,11 @@ import { History, ArticlePreview } from "./PatchBlockEditor";
 import { modernBlocks, PatchModernBlock } from "./PatchModernBlock";
 import { PatchRichEditor } from "./PatchRichEditor";
 import {richPlainText} from "../../lib/patch-rich-text";
-import { makeArticleBlock, upgradeArticle, emptyImage } from "../../lib/patch-editor-model";
+import { makeArticleBlock, upgradeArticle, emptyImage, acknowledgeDraftSave } from "../../lib/patch-editor-model";
+import { SectionOrganizer } from "./SectionOrganizer";
 import { AdminModal } from "./AdminModal";
 import { OriginalImage } from "../media/OriginalImage";
+import { PatchHeading } from "./PatchBody";
 import { LoadingStatus } from "../application/LoadingIndicator";
 import { useConfirmation } from "../application/ConfirmationProvider";
 
@@ -49,14 +51,16 @@ export function AdminPatchEditor({
   const [view, setView] = useState<"edit" | "preview">("edit");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftError, setDraftError] = useState("");
+  const writeBusy = busy || savingDraft;
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
-  useEffect(() => onState?.({ dirty, busy }), [onState, dirty, busy]);
+  useEffect(() => onState?.({ dirty, busy: writeBusy }), [onState, dirty, writeBusy]);
   const [sectionQuery,setSectionQuery]=useState("");
   const [organizer,setOrganizer]=useState(false);
-  const [sectionSelection,setSectionSelection]=useState<string[]>([]);
   const [actions,setActions]=useState(false);
   const [settings,setSettings]=useState(false);
   const [historyOpen,setHistoryOpen]=useState(false);
@@ -64,6 +68,7 @@ export function AdminPatchEditor({
   const [dragBlock,setDragBlock]=useState<string|null>(null);
   const edits = useRef(0);
   const saveLock = useRef(false);
+  const draftInFlight = useRef<Promise<void> | null>(null);
   const initialOpened = useRef(false);
 
   const load = useCallback(async () => {
@@ -116,6 +121,7 @@ export function AdminPatchEditor({
     setDirty(true);
     setMessage("");
     setError("");
+    setDraftError("");
   };
   const editSection = (id: string, fn: (s: PatchSection) => PatchSection) =>
     update((p) => ({ ...p, sections: p.sections.map((s) => (s.id === id ? fn(s) : s)) }));
@@ -129,6 +135,7 @@ export function AdminPatchEditor({
     return next;
   };
   const begin = async (p: ManagedPatch) => {
+    if (saveLock.current) return;
     if (
       dirty &&
       !(await confirmAction({
@@ -138,7 +145,9 @@ export function AdminPatchEditor({
       }))
     )
       return;
+    if (saveLock.current) return;
     const copy = upgradeArticle(structuredClone(p));
+    setDraftError("");
     setPatch(copy);
     setSelected("");
     setDirty(false);
@@ -147,21 +156,22 @@ export function AdminPatchEditor({
     setView("edit");
     setSectionQuery("");setActions(false);setSettings(false);setHistoryOpen(false);
   };
-  const save = async (mode: "draft" | "published" | "archived", source = patch) => {
+  const save = async (mode: "draft" | "published" | "archived", source = patch, background = mode === "draft" && source === patch) => {
     const patch = source;
+    const reportSaveError = background ? setDraftError : setError;
     if (!patch || saveLock.current) return;
     if (!validVersion(patch.version,patch.articleType)) {
-      setError(patch.articleType==="hotfix"?"Enter a four-part Hotfix version (for example, 1.2.0.1).":"Enter a semantic version (for example, 0.4.1).");
+      reportSaveError(patch.articleType==="hotfix"?"Enter a four-part Hotfix version (for example, 1.2.0.1).":"Enter a semantic version (for example, 0.4.1).");
       return;
     }
     if (!patch.title.trim()) {
-      setError("Give the article a title.");
+      reportSaveError("Give the article a title.");
       return;
     }
     if (
       listing.patches.some((p) => articleKey(p) !== patch.articleId && articleVersionKey(p) === articleVersionKey(patch))
     ) {
-      setError("An article of this type already exists for that version. Open it instead.");
+      reportSaveError("An article of this type already exists for that version. Open it instead.");
       return;
     }
     const generationBeforePrompt = edits.current;
@@ -187,8 +197,16 @@ export function AdminPatchEditor({
     if (saveLock.current || generationBeforePrompt !== edits.current) return;
     const generation = edits.current;
     saveLock.current = true;
-    setBusy(true);
+    // Draft writes serialize with publication, navigation and uploads, but never
+    // disable the editor or replace its active contenteditable DOM.
+    let finishDraft = () => {};
+    if (background) {
+      draftInFlight.current = new Promise<void>(resolve => { finishDraft = resolve; });
+      setSavingDraft(true);
+    } else setBusy(true);
+    setDraftError("");
     setError("");
+    setMessage("");
     try {
       const response = await fetch("/api/admin/patch-notes", {
         method: "POST",
@@ -197,23 +215,14 @@ export function AdminPatchEditor({
       });
       const result = (await response.json()) as { patch: ManagedPatch; error?: string };
       if (!response.ok) throw new Error(result.error || "Unable to save patch.");
-      if (generation === edits.current) {
+      if (background || generation !== edits.current) {
+        setPatch(current => current ? acknowledgeDraftSave(current, result.patch) : current);
+      } else {
         setPatch(upgradeArticle(result.patch));
-        setDirty(false);
-      } else
-        setPatch((current) =>
-          current
-            ? {
-                ...current,
-                articleId: result.patch.articleId,
-                revision: result.patch.revision,
-                status: result.patch.status,
-                hasLive: result.patch.hasLive,
-              }
-            : current,
-        );
+      }
+      if (generation === edits.current) setDirty(false);
       if(mode==="published"||mode==="archived")onPublicChange?.(articleKey(result.patch),mode==="archived");
-      setMessage(
+      if (!background) setMessage(
         mode === "published"
           ? "Published changes saved."
           : mode === "archived"
@@ -225,10 +234,14 @@ export function AdminPatchEditor({
         patches: [result.patch, ...old.patches.filter((p) => articleKey(p) !== articleKey(result.patch))],
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Save failed.");
+      reportSaveError(e instanceof Error ? e.message : "Save failed.");
     } finally {
       saveLock.current = false;
-      setBusy(false);
+      if (background) {
+        draftInFlight.current = null;
+        finishDraft();
+        setSavingDraft(false);
+      } else setBusy(false);
     }
   };
   const removeArticle=async()=>{
@@ -250,7 +263,10 @@ export function AdminPatchEditor({
     finally{saveLock.current=false;setBusy(false);}
   };
   async function upload(files: File[], sid: string, id: string, index: number, comparison?:number) {
-    if(saveLock.current||!files.length)return;
+    if (!files.length) return;
+    // A file selected while a background write is in flight must not be dropped.
+    if (draftInFlight.current) await draftInFlight.current;
+    if(saveLock.current)return;
     setError("");setMessage("");saveLock.current=true;setBusy(true);
     try{
       for(const [offset,file] of files.entries()){
@@ -279,7 +295,9 @@ export function AdminPatchEditor({
       patch.status !== "draft" ||
       patch.revision === 0 ||
       !dirty ||
-      busy ||
+      writeBusy ||
+      historyOpen ||
+      draftError ||
       error ||
       !validVersion(patch.version,patch.articleType) ||
       !patch.title.trim()
@@ -289,7 +307,7 @@ export function AdminPatchEditor({
       void autosave();
     }, 2500);
     return () => window.clearTimeout(timer);
-  }, [patch, dirty, busy, error]);
+  }, [patch, dirty, writeBusy, historyOpen, draftError, error]);
 
   useEffect(()=>{if(selected)document.getElementById("patch-outline-"+selected)?.scrollIntoView({block:"nearest"});},[selected]);
   const active = patch?.sections.find((s) => s.id === selected) ?? patch?.sections[0];
@@ -301,10 +319,9 @@ export function AdminPatchEditor({
     [listing.patches, query],
   );
   const selectSection=(id:string)=>{setView("edit");setSelected(id);};
-  const addSection=()=>{const s=newSection();update(p=>({...p,sections:[...p.sections,s]}));selectSection(s.id);};
+  const addSection=(navigate=true)=>{const s=newSection();update(p=>({...p,sections:[...p.sections,s]}));if(navigate)selectSection(s.id);return s.id;};
   const sectionMove=(from:string,to:string)=>update(p=>{const sections=[...p.sections],i=sections.findIndex(s=>s.id===from),j=sections.findIndex(s=>s.id===to);if(i<0||j<0||i===j)return p;sections.splice(j,0,...sections.splice(i,1));return {...p,sections};});
-  const removeSection=async(id:string)=>{if(await confirmAction({title:"Remove section",consequence:"Remove this section and all its content?",confirmLabel:"Remove section"})){update(p=>({...p,sections:p.sections.filter(s=>s.id!==id)}));if(selected===id)setSelected("");}};
-  const cloneSection=(id:string)=>{const s=patch?.sections.find(s=>s.id===id);if(!s)return;const copy={...structuredClone(s),id:newId(),title:s.title+" (copy)",changes:s.changes.map(c=>({...structuredClone(c),id:newId()}))};update(p=>{const sections=[...p.sections];sections.splice(sections.findIndex(s=>s.id===id)+1,0,copy);return {...p,sections};});selectSection(copy.id);};
+  const cloneSection=(id:string,navigate=true)=>{const s=patch?.sections.find(s=>s.id===id);if(!s)return;const copy={...structuredClone(s),id:newId(),title:s.title+" (copy)",changes:s.changes.map(c=>({...structuredClone(c),id:newId()}))};update(p=>{const sections=[...p.sections];sections.splice(sections.findIndex(s=>s.id===id)+1,0,copy);return {...p,sections};});if(navigate)selectSection(copy.id);return copy.id;};
   const insertBlock=(sid:string,index:number,type:PatchChange["type"])=>editSection(sid,s=>{const changes=[...s.changes];changes.splice(index,0,makeArticleBlock(type));return {...s,changes};});
   const addMenu=(sid:string,index:number,disabled:boolean)=><select data-bb-control="field" className={styles.addBlock} aria-label="Insert block" disabled={disabled||busy} value="" onChange={e=>{if(e.target.value)insertBlock(sid,index,e.target.value as PatchChange["type"]);}}><option value="">+ Add block</option>{modernBlocks.map(b=><option key={b.value} value={b.value}>{b.label}</option>)}</select>;
   const duplicate = (s: PatchSection, c: PatchChange) =>
@@ -370,7 +387,7 @@ export function AdminPatchEditor({
           <div className={styles.toolbar}>
             <div className={styles.toolbarLeft}>
               <button data-bb-control="button"
-                disabled={busy}
+                disabled={writeBusy}
                 onClick={async () => {
                   if (
                     dirty &&
@@ -381,7 +398,9 @@ export function AdminPatchEditor({
                     }))
                   )
                     return;
+                  if (saveLock.current) return;
                   setPatch(null);
+                  setDraftError("");
                   setError("");
                   setMessage("");
                   setDirty(false);
@@ -392,29 +411,27 @@ export function AdminPatchEditor({
               </button>
               <div>
                 <strong>{patch.version ? `v${patch.version}` : "New article"}</strong>
-                <small>
-                  {dirty
-                    ? "Unsaved changes"
-                    : patch.status === "published"
-                      ? "Published"
-                      : patch.status === "archived"
-                        ? "Archived"
-                        : patch.hasLive
-                          ? "Draft · previous version live"
-                          : "Draft"}
+                <small className={styles.saveStatus} role="status" aria-live="polite"
+                  data-save-state={savingDraft?"saving":draftError?"failed":dirty?"dirty":"saved"}
+                  title={draftError ? draftError+" Use Save Draft to retry." : patch.status==="draft"&&patch.hasLive?"Previous version remains live":undefined}>
+                  {savingDraft ? "Saving…" : draftError ? "Save failed · retry" : dirty ? "Unsaved changes"
+                    : patch.status === "published" ? "Published"
+                    : patch.status === "archived" ? "Archived"
+                    : patch.revision > 0 ? "Draft saved" : "New draft"}
+                  {draftError && <span className="sr-only">. {draftError}. Use Save Draft to retry.</span>}
                 </small>
               </div>
             </div>
             <div className={styles.toolbarActions}>
               <button data-bb-control="button" type="button" onClick={()=>setActions(v=>!v)} aria-expanded={actions} title="Article actions"><LucideIcon name="ellipsis" size={18}/></button>
-              {actions&&<div className={styles.articleActions}><button data-bb-control="button" onClick={()=>{setActions(false);setSettings(true);}}>Article settings</button>{patch.revision>0&&<button data-bb-control="button" onClick={()=>{setActions(false);setHistoryOpen(true);}}>Revision history</button>}{patch.status!=="archived"&&(patch.revision>0||patch.status==="published")&&<button data-bb-control="button" onClick={()=>{setActions(false);void save("archived");}}>Archive article</button>}{patch.revision>0&&!patch.hasLive&&patch.status!=="published"&&<button data-bb-control="button" onClick={()=>{setActions(false);void removeArticle();}}>Delete article</button>}</div>}
+              {actions&&<div className={styles.articleActions}><button data-bb-control="button" onClick={()=>{setActions(false);setSettings(true);}}>Article settings</button>{patch.revision>0&&<button data-bb-control="button" disabled={writeBusy} onClick={()=>{setActions(false);setHistoryOpen(true);}}>Revision history</button>}{patch.status!=="archived"&&(patch.revision>0||patch.status==="published")&&<button data-bb-control="button" disabled={writeBusy} onClick={()=>{setActions(false);void save("archived");}}>Archive article</button>}{patch.revision>0&&!patch.hasLive&&patch.status!=="published"&&<button data-bb-control="button" disabled={writeBusy} onClick={()=>{setActions(false);void removeArticle();}}>Delete article</button>}</div>}
               <button data-bb-control="button" onClick={() => setView((v) => (v === "edit" ? "preview" : "edit"))}>
                 {view === "edit" ? "Preview" : "Edit"}
               </button>
-              <button className="bb-button bb-button--blue" onClick={() => void save("draft")} disabled={busy || (!dirty && patch.revision > 0)}>
+              <button className="bb-button bb-button--blue" onClick={() => void save("draft")} disabled={writeBusy || (!dirty && patch.revision > 0 && !draftError)}>
                 {"Save Draft"}
               </button>
-              <button className={"bb-button bb-button--primary "+styles.primary} onClick={() => void save("published")} disabled={busy}>
+              <button className={"bb-button bb-button--primary "+styles.primary} onClick={() => void save("published")} disabled={writeBusy}>
                 Publish
               </button>
             </div>
@@ -433,7 +450,7 @@ export function AdminPatchEditor({
               <div className={styles.outlineList}>
                 {patch.sections.filter(s=>s.title.toLowerCase().includes(sectionQuery.toLowerCase())).map(s=><div key={s.id} id={"patch-outline-"+s.id} className={styles.outlineEntry} draggable={!busy} onDragStart={e=>{setDragSection(s.id);e.dataTransfer.setData("text/plain",s.id);}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(dragSection)sectionMove(dragSection,s.id);setDragSection(null);}} onDragEnd={()=>setDragSection(null)}><span aria-hidden="true">⋮⋮</span><button data-bb-control="button" title={s.title} className={selected===s.id?styles.selected:""} onClick={()=>selectSection(s.id)}>{s.title}</button></div>)}
               </div>
-              <button data-bb-control="button" className={styles.addLink} disabled={patch.sections.length>=30||busy} onClick={addSection}>+ Add section</button>
+              <button data-bb-control="button" className={styles.addLink} disabled={patch.sections.length>=30||busy} onClick={()=>addSection()}>+ Add section</button>
             </aside>
             <div className={styles.canvas}>
               {view === "preview" ? (
@@ -474,15 +491,22 @@ export function AdminPatchEditor({
                   </label>
                   </div>
                   <div className={styles.media}>
-                    <strong>Cover artwork (optional)</strong>{patch.cover?.src&&<><label>Banner presentation<select data-bb-control="field" value={patch.bannerMode??"separate"} onChange={e=>update(p=>({...p,bannerMode:e.target.value as ManagedPatch["bannerMode"]}))}><option value="overlay">Title over banner</option><option value="separate">Title below banner</option><option value="cover">Cover only (article cards)</option></select></label><label>Vertical crop position<input type="range" min={0} max={100} value={patch.bannerPosition??50} onChange={e=>update(p=>({...p,bannerPosition:Number(e.target.value)}))}/></label></>}
-                    {patch.cover?.src&&<><OriginalImage src={patch.cover.src} alt={patch.cover.alt}/><button data-bb-control="button" type="button" disabled={busy} onClick={()=>update(p=>({...p,cover:undefined}))}>Remove cover</button>
+                    <strong>Cover artwork (optional)</strong>{patch.cover?.src&&<><label>Banner presentation<select data-bb-control="field" value={patch.bannerMode??"separate"} onChange={e=>update(p=>({...p,bannerMode:e.target.value as ManagedPatch["bannerMode"]}))}><option value="overlay">Title over banner</option><option value="separate">Title below banner</option><option value="cover">Cover only (article cards)</option></select></label><div className={styles.cropPanel}>
+                      <strong>Live crop preview</strong>
+                      <p className={styles.hint}>Adjust the framing without changing the original artwork. The visible crop may vary with screen width.</p>
+                      {patch.bannerMode==="cover"?<div className={styles.cropCard}><OriginalImage src={patch.cover.src} alt={patch.cover.alt} style={{objectPosition:`${patch.bannerPositionX??50}% ${patch.bannerPosition??50}%`}}/><strong>{patch.title||"Article title"}</strong></div>:<div className={styles.cropHeader}><PatchHeading patch={{...patch,title:patch.title||"Article title",summary:"",summaryRich:[],cover:{...patch.cover,caption:""}}}/></div>}
+                      <label>Horizontal position · {patch.bannerPositionX??50}%<input type="range" min={0} max={100} value={patch.bannerPositionX??50} disabled={busy} onChange={e=>update(p=>({...p,bannerPositionX:Number(e.target.value)}))}/><span className={styles.cropLabels}><span>Left</span><span>Centre</span><span>Right</span></span></label>
+                      <label>Vertical position · {patch.bannerPosition??50}%<input type="range" min={0} max={100} value={patch.bannerPosition??50} disabled={busy} onChange={e=>update(p=>({...p,bannerPosition:Number(e.target.value)}))}/><span className={styles.cropLabels}><span>Top</span><span>Centre</span><span>Bottom</span></span></label>
+                      <button data-bb-control="button" type="button" disabled={busy} onClick={()=>update(p=>({...p,bannerPosition:50,bannerPositionX:50}))}>Reset framing</button>
+                    </div></>}
+                    {patch.cover?.src&&<><button data-bb-control="button" type="button" disabled={busy} onClick={()=>update(p=>({...p,cover:undefined}))}>Remove cover</button>
                     <label>Alternative text (required)<input data-bb-control="field" maxLength={250} value={patch.cover.alt} onChange={event=>update(p=>({...p,cover:{...p.cover!,alt:event.target.value}}))}/></label>
                     <label>Caption<input data-bb-control="field" maxLength={250} value={patch.cover.caption} onChange={event=>update(p=>({...p,cover:{...p.cover!,caption:event.target.value}}))}/></label></>}
                     <label>{patch.cover?.src?"Replace":"Upload"} cover · PNG, JPEG or WebP up to 5 MB<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void upload([file],"cover","",0);}}/></label>
                   </div>
                   <div className={styles.overviewSummary}><h3>Summary</h3><PatchRichEditor compact label="Article summary" value={patch.summaryRich??[]} onChange={summaryRich=>update(p=>({...p,summaryRich,summary:richPlainText(summaryRich).trim()}))} disabled={busy}/></div>
                   <p className={styles.hint}>
-                    The article's link and revision history stay the same when its type or version changes.
+                    The article’s link and revision history stay the same when its type or version changes.
                     Publishing does not change the deployed software version.
                   </p>
                   <button data-bb-control="button"
@@ -510,10 +534,10 @@ export function AdminPatchEditor({
             </div>
           </div>
           <div className={styles.mobileActions}>
-            <button className="bb-button bb-button--blue" onClick={() => void save("draft")} disabled={busy || (!dirty && patch.revision > 0)}>
+            <button className="bb-button bb-button--blue" onClick={() => void save("draft")} disabled={writeBusy || (!dirty && patch.revision > 0 && !draftError)}>
               Save Draft
             </button>
-            <button className={"bb-button bb-button--primary "+styles.primary} onClick={() => void save("published")} disabled={busy}>
+            <button className={"bb-button bb-button--primary "+styles.primary} onClick={() => void save("published")} disabled={writeBusy}>
               Publish
             </button>
           </div>
@@ -529,7 +553,7 @@ export function AdminPatchEditor({
                       patch={patch}
                       restore={async (old) => {
                         if (
-                          busy ||
+                          writeBusy ||
                           !(await confirmAction({
                             title: "Restore revision",
                             consequence:
@@ -547,7 +571,7 @@ export function AdminPatchEditor({
                           title: old.title,
                           summary: old.summary,
                           sections: upgradeArticle(old).sections,
-                          format:2, summaryRich:upgradeArticle(old).summaryRich, bannerMode:old.bannerMode, bannerPosition:old.bannerPosition,
+                          format:2, summaryRich:upgradeArticle(old).summaryRich, bannerMode:old.bannerMode, bannerPosition:old.bannerPosition,bannerPositionX:old.bannerPositionX,
                           cover: old.cover,
                           relatedArticles: old.relatedArticles,
                           publishedAt: old.publishedAt,
@@ -557,14 +581,11 @@ export function AdminPatchEditor({
                     />
                   )}
 </AdminModal>}
-          {organizer&&<AdminModal title="Organize sections" wide onClose={()=>{setOrganizer(false);setSectionSelection([]);}}>
-            <div className={styles.organizer}><input data-bb-control="field" aria-label="Find sections" placeholder="Find section…" value={sectionQuery} onChange={e=>setSectionQuery(e.target.value)}/>
-              <div className={styles.inlineTools}><button data-bb-control="button" type="button" onClick={()=>setSectionSelection(patch.sections.map(s=>s.id))}>Select all</button><button data-bb-control="button" type="button" disabled={!sectionSelection.length} onClick={()=>setSectionSelection([])}>Clear selection</button><button data-bb-control="button" type="button" disabled={!sectionSelection.length} onClick={()=>{update(p=>({...p,sections:[...p.sections.filter(s=>sectionSelection.includes(s.id)),...p.sections.filter(s=>!sectionSelection.includes(s.id))]}));setSectionSelection([]);}}>Move to top</button><button data-bb-control="button" type="button" disabled={!sectionSelection.length} onClick={()=>{update(p=>({...p,sections:[...p.sections.filter(s=>!sectionSelection.includes(s.id)),...p.sections.filter(s=>sectionSelection.includes(s.id))]}));setSectionSelection([]);}}>Move to bottom</button><button data-bb-control="button" type="button" disabled={!sectionSelection.length} onClick={async()=>{if(await confirmAction({title:"Delete selected sections",consequence:"Remove the selected sections and their content?",confirmLabel:"Delete sections"})){update(p=>({...p,sections:p.sections.filter(s=>!sectionSelection.includes(s.id))}));if(sectionSelection.includes(selected))setSelected("");setSectionSelection([]);}}}>Delete selected ({sectionSelection.length})</button></div>
-              <div className={styles.organizerGrid}>{patch.sections.filter(s=>s.title.toLowerCase().includes(sectionQuery.toLowerCase())).map(s=>{const i=patch.sections.findIndex(x=>x.id===s.id);return <div key={s.id} className={styles.organizerTile} draggable={!busy} onDragStart={e=>{setDragSection(s.id);e.dataTransfer.setData("text/plain",s.id);}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(dragSection)sectionMove(dragSection,s.id);setDragSection(null);}} onDragEnd={()=>setDragSection(null)}>
-                <div className={styles.organizerName}><input data-bb-control="choice" type="checkbox" aria-label={"Select "+s.title} checked={sectionSelection.includes(s.id)} onChange={e=>setSectionSelection(old=>e.target.checked?[...old,s.id]:old.filter(id=>id!==s.id))}/><input data-bb-control="field" aria-label="Section title" maxLength={120} value={s.title} onChange={e=>editSection(s.id,x=>({...x,title:e.target.value}))}/></div><div className={styles.inlineTools}><button data-bb-control="button" type="button" onClick={()=>{selectSection(s.id);setOrganizer(false);}}>Edit</button><select data-bb-control="field" aria-label="Move to position" value={i} onChange={e=>sectionMove(s.id,patch.sections[Number(e.target.value)].id)}>{patch.sections.map((x,j)=><option key={x.id} value={j}>{j+1}</option>)}</select><button data-bb-control="button" disabled={patch.sections.length>=30} onClick={()=>cloneSection(s.id)}>Duplicate</button><button data-bb-control="button" onClick={()=>void removeSection(s.id)}>Delete</button></div>
-              </div>;})}</div><button data-bb-control="button" disabled={patch.sections.length>=30} onClick={addSection}>+ Add section</button>
-            </div>
-          </AdminModal>}
+          {organizer&&<SectionOrganizer sections={patch.sections} busy={busy} onClose={()=>setOrganizer(false)}
+            onEdit={id=>{selectSection(id);setOrganizer(false);}} onRename={(id,title)=>editSection(id,s=>({...s,title}))}
+            onAdd={()=>addSection(false)} onDuplicate={id=>cloneSection(id,false)} onMove={sectionMove}
+            onBulkMove={(ids,top)=>update(p=>{const chosen=p.sections.filter(s=>ids.includes(s.id)),rest=p.sections.filter(s=>!ids.includes(s.id));return {...p,sections:top?[...chosen,...rest]:[...rest,...chosen]};})}
+            onDelete={async ids=>{if(!await confirmAction({title:ids.length===1?"Remove section":"Delete selected sections",consequence:"Remove the selected sections and all their content?",confirmLabel:"Delete sections"}))return false;update(p=>({...p,sections:p.sections.filter(s=>!ids.includes(s.id))}));if(ids.includes(selected))setSelected("");return true;}}/>}
         </>
       )}
     </section>

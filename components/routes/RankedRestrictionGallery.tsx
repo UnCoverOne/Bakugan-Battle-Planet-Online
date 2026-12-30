@@ -119,7 +119,7 @@ export function RankedRestrictionGallery({eligible,active,working,copyLimit,onCh
           <option value="0">0 — Banned</option>
           {Array.from({length:copyLimit-1},(_,i)=><option key={i+1} value={i+1}>{i+1} {i===0?"copy":"copies"}</option>)}
           {Number(limit)>=copyLimit&&<option value={limit}>{limit} — redundant</option>}
-          <option value="unrestricted">Unrestricted ({copyLimit})</option>
+          <option value="unrestricted">Unrestricted</option>
         </select></Field>
         {limit!=="unrestricted"&&<Field label="Restriction reason"><textarea data-bb-control="field" rows={3} maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></Field>}
         <ActionButton disabled={limit!=="unrestricted"&&(!Number.isInteger(Number(limit))||Number(limit)<0||Number(limit)>=copyLimit)} onClick={apply}>Apply to Draft</ActionButton>

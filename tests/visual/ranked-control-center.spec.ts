@@ -24,7 +24,7 @@ test("Ranked administration keeps compact responsive controls, shared card inspe
   await expect(ranked.locator('[data-ui="card-grid"]')).toBeVisible();
   for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:900});
-    for(const name of ["Ranked Meta","Main Deck size","Default card copy limit"]){
+    for(const name of ["Main Deck size","Default card copy limit"]){
       const field=ranked.locator('[data-ui="field"]').filter({hasText:name});
       await expect(field).toBeVisible();
       const bounds=await field.boundingBox();

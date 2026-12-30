@@ -1,3 +1,4 @@
+import { combatants } from "./combatants";
 import type {Bakugan,CardChoices,Core,GameCard,MatchState,PendingEffect} from "./game";
 
 /** A historical reference contains only information that was public when observed.
@@ -20,10 +21,10 @@ export function publicBakuganCard(b:Bakugan):GameCard|undefined{
   return known(c)?c:undefined;
 }
 export function publicPermanentCards(state:MatchState):GameCard[]{
-  return state.players.flatMap(p=>[...p.heroes,...p.bakugan.flatMap(b=>[...b.evoStack,...(b.bakuGear??[])])]).filter(known);
+  return state.players.flatMap(p=>[...p.heroes,...combatants(p).flatMap(b=>[...b.evoStack,...(b.bakuGear??[])])]).filter(known);
 }
 export function publicInteractionCards(state:MatchState):GameCard[]{
-  return [...publicPermanentCards(state),...state.players.flatMap(p=>[...p.discard,...p.bakugan.map(publicBakuganCard).filter(known)]),...state.batch.filter(e=>!e.createdByEventId?.startsWith("game-start:")).map(e=>e.card)].filter(known);
+  return [...publicPermanentCards(state),...state.players.flatMap(p=>[...p.discard,...combatants(p).map(publicBakuganCard).filter(known)]),...state.batch.filter(e=>!e.createdByEventId?.startsWith("game-start:")).map(e=>e.card)].filter(known);
 }
 export function cardInteractionTarget(card:GameCard,relation:InteractionTarget["relation"]="target",outcome?:PreviewOutcome,detail?:string):InteractionTarget{
   return {kind:"card",key:"card:"+card.id+":"+card.catalogId,card:publicCardSnapshot(card),relation,outcome,detail};
@@ -41,7 +42,7 @@ export function selectedInteractionTargets(state:MatchState,choices:CardChoices,
   const ids=new Set([choices.targetCardId,choices.targetHeroId,choices.targetEvoId,...(choices.targetCardIds??[])].filter(Boolean));
   for(const card of publicInteractionCards(state))if(ids.has(card.id))result.push(cardInteractionTarget(card));
   const bIds=new Set([choices.targetBakuganId,choices.secondaryTargetBakuganId,includeEvoRecipient?choices.sourceBakuganId:undefined].filter(Boolean));
-  for(const b of state.players.flatMap(p=>p.bakugan)){if(!bIds.has(b.id))continue;const c=publicBakuganCard(b);if(c)result.push(cardInteractionTarget(c));}
+  for(const b of state.players.flatMap(p=>combatants(p))){if(!bIds.has(b.id))continue;const c=publicBakuganCard(b);if(c)result.push(cardInteractionTarget(c));}
   const effect=state.batch.find(e=>e.id===choices.targetEffectId);
   if(effect&&known(effect.card)&&!effect.createdByEventId?.startsWith("game-start:"))result.push({...cardInteractionTarget(effect.card),key:"effect:"+effect.id});
   for(const p of state.placements){if((p.cell===choices.coreCell||p.cell===choices.secondaryCoreCell)&&(p.revealed||p.attachedTo)&&p.core.catalogId!=="hidden")result.push(coreInteractionTarget(p.core));}

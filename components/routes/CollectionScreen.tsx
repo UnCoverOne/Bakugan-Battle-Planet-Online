@@ -122,7 +122,7 @@ function CollectionContent() {
     const onlyCharacter = values.length === 1 && values[0] === "Character";
     const nextSorts = onlyCharacter ? CHARACTER_SORTS : NON_CHARACTER_SORTS;
     filter({ type: values, ...(!onlyCharacter ? {coreType:null,fusions:null} : {cost:null,rarity:null}),
-      ...(!values.includes("Character") && !values.includes("Evo") ? {bPower:null,damage:null} : {}),
+      ...(!values.includes("Character") && !values.includes("Evo") && !values.includes("Geogan") ? {bPower:null,damage:null} : {}),
       ...(!nextSorts.has(state.sort) ? {sort:null} : {}) });
   };
   const sortOptions = [

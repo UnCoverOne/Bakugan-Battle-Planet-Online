@@ -4,7 +4,7 @@ import { OriginalImage } from "@/components/media/OriginalImage";
 import { BakuCoreArt } from "@/components/bakucore/BakuCoreArt";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent } from "react";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent } from "react";
 import { activeCardFilterCount, CARD_FILTER_LABELS, CORE_SET_OPTIONS, cardMatchesFilters, coreMatchesFilters, createCardFilterOptionCatalogue, createEmptyCardFilters, restrictCardFilters, type CardFilterFacet, type CardFilterOptionCatalogue, type CardFilterState } from "../../lib/card-filters";
 import { createBuilderCardControls } from "../../lib/builder-card-selection";
 import { createCoreAdditionGuard } from "../../lib/builder-core-selection";
@@ -36,6 +36,7 @@ import coreTileStyles from "./CoresGallery.module.css";
 import { MotionValue } from "../design-system/MotionValue";
 import { LucideIcon } from "../design-system/LucideIcon";
 import { builderScope, builderBase, readBuilderDraft, writeBuilderDraft, setActiveBuilder, clearBuilderDraft, shouldConfirmBuilderExit, type BuilderDraft } from "../../lib/builder-session";
+import { LOBBY_METAS, metaAllowsCatalogId, deckAllowedInMeta, type LobbyMeta } from "../../lib/meta-formats";
 import { useCompetitiveRules, clone, blankDraft, DeckState } from "./DeckRouteShared";
 
 type BuilderView = "gallery" | "deck";
@@ -101,8 +102,11 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
     catalogueRevision,
   } = useAppFields(["decks", "setDecks", "builderDeck", "setBuilderDeck", "storageHealth", "notify", "promptAccount", "catalogueRevision"]);
   const competitiveRules = useCompetitiveRules();
-  const { deckSize: competitiveDeckSize, copyLimit: competitiveCopyLimit, restrictions: competitiveRestrictions } = competitiveRules;
+  const { deckSize: competitiveDeckSize, copyLimit: competitiveCopyLimit } = competitiveRules;
+  const [selectedMeta,setSelectedMeta] = useState<LobbyMeta>("unlimited");
+  const competitiveRestrictions = useMemo(()=>selectedMeta==="competitive" ? competitiveRules.restrictions : [],[selectedMeta,competitiveRules.restrictions]);
   const competitiveRulesReady = !competitiveRules.loading && !competitiveRules.error;
+  const allowsCard = useCallback((id:string)=>(selectedMeta!=="competitive" || competitiveRulesReady) && metaAllowsCatalogId(selectedMeta,id,competitiveRules.enabledSets),[selectedMeta,competitiveRules.enabledSets,competitiveRulesReady]);
   const adminPublicId = id.startsWith("admin-public:") ? id.slice("admin-public:".length) : null;
   const adminAiId = id.startsWith("admin-ai:") ? id.slice("admin-ai:".length) : null;
   const adminDefaultId=id.startsWith("admin-default:")?id.slice("admin-default:".length):null;
@@ -284,8 +288,8 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
   const report = useMemo(() => validateDeck({ ...deck, name: saveName }, competitiveRestrictions, competitiveDeckSize, competitiveCopyLimit), [competitiveDeckSize, competitiveCopyLimit, competitiveRestrictions, deck, saveName]);
   const mainDeckMaximum = deck.format === "competitive" ? competitiveDeckSize : 40;
   const cardControls = useMemo(() => createBuilderCardControls(
-    deck.cardIds, CARD_BY_ID, deck.format, competitiveRestrictions, mainDeckMaximum, competitiveRulesReady, competitiveCopyLimit,
-  ), [deck.cardIds, deck.format, competitiveRestrictions, mainDeckMaximum, competitiveRulesReady, competitiveCopyLimit]);
+    deck.cardIds, CARD_BY_ID, deck.format, competitiveRestrictions, mainDeckMaximum, competitiveRulesReady, competitiveCopyLimit, allowsCard,
+  ), [deck.cardIds, deck.format, competitiveRestrictions, mainDeckMaximum, competitiveRulesReady, competitiveCopyLimit, allowsCard]);
   const cardCounts = useMemo(() => countConstructionCopies(deck.cardIds), [deck.cardIds]);
   const characterCounts = useMemo(() => countConstructionCopies(deck.bakuganIds), [deck.bakuganIds]);
   const coreCounts = useMemo(() => frequencyMap(deck.coreIds), [deck.coreIds]);
@@ -476,7 +480,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
     const adding = !existing;
     const nextIds = existing
       ? deck.bakuganIds.filter(id => id !== existing)
-      : deck.bakuganIds.length < 3 && BAKUGAN.some(item => item.id === key)
+      : deck.bakuganIds.length < 3 && allowsCard(key) && BAKUGAN.some(item => item.id === key)
         ? [...deck.bakuganIds, key] : deck.bakuganIds;
     const nextFactions = [...new Set(nextIds.map(id => BAKUGAN.find(item => item.id === id)?.faction).filter(Boolean))] as string[];
     if (adding || factionFilterAuto) setGalleryFilters(current => ({ ...current, faction: nextFactions }));
@@ -528,9 +532,9 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
         (amount < 0 && characterCounts.get(cardPrintingKey(card)))) toggleCharacter(card.catalogId);
     } else adjustCard(card.catalogId, amount);
   };
-  const canAddGalleryCard = (card: GameCard) => galleryCategory === "characters"
+  const canAddGalleryCard = (card: GameCard) => allowsCard(card.catalogId) && (galleryCategory === "characters"
     ? !(characterCounts.get(cardPrintingKey(card))) && deck.bakuganIds.length < 3
-    : cardControls.canAdd(card.catalogId);
+    : cardControls.canAdd(card.catalogId));
   const chooseCoreSlot = (type: string) => {
     setGalleryQuery("");
     changeGalleryCategory("cores");
@@ -555,7 +559,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
       notify(competitiveRules.error ?? "Wait for competitive rules to finish loading before saving.");
       return;
     }
-    const latest = validateDeck(deck, competitiveRestrictions, competitiveDeckSize, competitiveCopyLimit);
+    const latest = validateDeck(deck, [], competitiveDeckSize, competitiveCopyLimit);
     const name = saveName.trim();
     if (!name) {
       notify("Enter a deck name before saving.");
@@ -655,6 +659,12 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
         </button>
       </header>
 
+      <div className={styles.metaPreview}>
+        <label>Meta preview <select data-bb-control="field" aria-label="Deck Meta" value={selectedMeta} onChange={event=>setSelectedMeta(event.target.value as LobbyMeta)}>
+          {LOBBY_METAS.filter(meta=>meta.id!=="custom").map(meta=><option key={meta.id} value={meta.id}>{meta.name}</option>)}
+        </select></label>
+        <span role="status">{selectedMeta==="competitive"&&!competitiveRulesReady?"Competitive card pool unavailable":!deckAllowedInMeta(selectedMeta,deck,competitiveRules.enabledSets)?"Deck contains cards outside this Meta":report.issues.some(issue=>issue.code==="main_deck.ranked_restriction")?"Deck exceeds a Competitive card restriction":"Meta check passes"}</span>
+      </div>
       <nav className={styles.mobileTabs} aria-label="Builder views">
         <button data-bb-control="button" type="button" aria-current={builderView === "gallery" ? "page" : undefined}
           onClick={() => setBuilderView("gallery")}>Browse</button>

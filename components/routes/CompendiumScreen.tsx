@@ -248,7 +248,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     const patch: StatePatch = {
       type: values,
       ...(!nextIsCharacterOnly ? { coreType: [], fusionOnly: false } : {}),
-      ...(!includesCharacter && !values.includes("Evo") ? { bPower: [], damage: [] } : {}),
+      ...(!includesCharacter && !values.includes("Evo") && !values.includes("Geogan") ? { bPower: [], damage: [] } : {}),
       ...(nextIsCharacterOnly ? { cost: [], rarity: [] } : {}),
       ...(nextSorts.has(state.sort) ? {} : { sort: "collector" }),
     };

@@ -54,7 +54,7 @@ function deriveSchema(sources){
   }
   function visit(name){
     if(Object.hasOwn(aliases,name))return;
-    if(name==="RulesCardId"){aliases[name]={kind:"string",pattern:"^(?:bb|br|aa|av|ff|sv|ps1|cp|di|ex)-[0-9][a-z0-9-]*$"};return;}
+    if(name==="RulesCardId"){aliases[name]={kind:"string",pattern:"^(?:bb|br|aa|av|ff|sv|ps1|cp|di|ex|sg)-[0-9][a-z0-9-]*$"};return;}
     if(name==="CardChoiceId"){aliases[name]={kind:"union",items:parse("CardChoices").fields.map(f=>({kind:"literal",value:f.name}))};return;}
     if(name==="ProposedEventKind"){aliases[name]=parse("ProposedEvent").fields.find(f=>f.name==="kind").schema;return;}
     const schema=parse(name);aliases[name]=schema;

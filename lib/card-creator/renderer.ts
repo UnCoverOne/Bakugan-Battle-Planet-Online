@@ -1,3 +1,4 @@
+import { effectTokens, type EffectRun } from "./effect-text";
 import { statSymbolAsset, symbolFor } from "./assets";
 import { artworkPlacement, cardNameShadow, cardTypeColor, framePath, type Design, type StatRegion, type Template, type TextRegion, type TextShadow } from "./templates";
 type Assets = ReadonlyMap<string, HTMLImageElement>;
@@ -101,8 +102,8 @@ function fitStat(ctx: CanvasRenderingContext2D, value: string, region: StatRegio
   ctx.restore();
   return overflow;
 }
-function effectLines(ctx: CanvasRenderingContext2D, text: string, size: number, width: number, assets: Assets) {
-  let bold = false, italic = false, lineWidth = 0;
+function effectLines(ctx: CanvasRenderingContext2D, runs: readonly EffectRun[], size: number, width: number, assets: Assets) {
+  let lineWidth = 0;
   const lines: Piece[][] = [[]];
   const next = () => { lines.push([]); lineWidth = 0; };
   const append = (piece: Piece) => {
@@ -110,25 +111,26 @@ function effectLines(ctx: CanvasRenderingContext2D, text: string, size: number, 
     if (!lineWidth && /^ +$/.test(piece.text) && !piece.image) return;
     lines[lines.length - 1].push(piece); lineWidth += piece.width;
   };
-  for (const token of text.replace(/\r\n?/g, "\n").split(/(\*\*|\*|\[[^\]\n]+\]|<[^<>\n]+>|\n|[^\S\n]+|[^\s*\[<]+)/g).filter(Boolean)) {
-    if (token === "**") { bold = !bold; continue; }
-    if (token === "*") { italic = !italic; continue; }
-    if (token === "\n") { next(); continue; }
-    const font = `${italic ? "italic " : ""}${bold ? "bold " : ""}${size}px "CardCreatorEffect"`;
-    ctx.font = font;
-    const symbol = symbolFor(token);
-    const image = symbol && assets.get(symbol.asset);
-    if (image) {
-      // Symbols use a font-size height, proportional width and an even vertical centre.
-      const ratio = image.naturalWidth > 0 && image.naturalHeight > 0 ? image.naturalWidth / image.naturalHeight : 1;
-      const imageHeight = Math.min(size, width / ratio);
-      append({ text: token, font, width: imageHeight * ratio, imageHeight, image });
-      continue;
+  for (const run of runs) {
+    const { bold, italic } = run;
+    for (const token of effectTokens(run.text)) {
+      if (token === "\n") { next(); continue; }
+      const font = `${italic ? "italic " : ""}${bold ? "bold " : ""}${size}px "CardCreatorEffect"`;
+      ctx.font = font;
+      const symbol = symbolFor(token);
+      const image = symbol && assets.get(symbol.asset);
+      if (image) {
+        // Symbols use a font-size height, proportional width and an even vertical centre.
+        const ratio = image.naturalWidth > 0 && image.naturalHeight > 0 ? image.naturalWidth / image.naturalHeight : 1;
+        const imageHeight = Math.min(size, width / ratio);
+        append({ text: token, font, width: imageHeight * ratio, imageHeight, image });
+        continue;
+      }
+      const value = /^\s+$/.test(token) ? " " : token;
+      const measured = ctx.measureText(value).width;
+      if (measured <= width) append({ text: value, font, width: measured });
+      else for (const char of Array.from(value)) append({ text: char, font, width: ctx.measureText(char).width });
     }
-    const value = /^\s+$/.test(token) ? " " : token;
-    const measured = ctx.measureText(value).width;
-    if (measured <= width) append({ text: value, font, width: measured });
-    else for (const char of Array.from(value)) append({ text: char, font, width: ctx.measureText(char).width });
   }
   return lines;
 }

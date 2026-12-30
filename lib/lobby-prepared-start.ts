@@ -12,7 +12,7 @@ import { digestMatchCapability, newMatchControllerId, secureMatchCapability } fr
 import { persistManagedSeries } from "./lobby-series-bridge";
 import { loadPreparation, synchronizePreparation, projectPreparation, identityKey, type PreparationState } from "./lobby-preparation-server";
 import type { LobbyIdentity } from "./lobby-session";
-import { rankedMeta } from "./ranked";
+import { rankedMeta, rankedEnabledSets } from "./ranked";
 import { ConflictError, ValidationError, AuthorizationError } from "./server-errors";
 import { withDeterministicRuntime } from "./engine/runtime";
 
@@ -20,8 +20,8 @@ const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function engineCode(){return Array.from(crypto.getRandomValues(new Uint8Array(6)),v=>alphabet[v&31]).join("");}
 const validCommandId=(id:unknown):id is string=>typeof id==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(id);
 export function initializePreparedSeries(room:PreparationState,code:string,commandId:string,issuedAt:number,seed:string) {
-  const ruleset=room.configuration.format==="competitive"?room.preparation.ruleset:null;
-  if(room.configuration.format==="competitive"&&!ruleset)throw new ConflictError("Competitive rules unavailable.");
+  const ruleset=room.configuration.format==="competitive"||room.configuration.meta==="competitive"?room.preparation.ruleset:null;
+  if((room.configuration.format==="competitive"||room.configuration.meta==="competitive")&&!ruleset)throw new ConflictError("Competitive rules unavailable.");
   if(room.mode==="ranked" && (!ruleset || room.configuration.format!=="competitive" || room.configuration.structure!=="bo3" || room.configuration.meta!==rankedMeta(ruleset)))throw new ConflictError("Ranked rules changed. Refresh the lobby.");
   // Validate the immutable lobby snapshots in the requested format, then
   // normalize only match copies. Never modify saved deck metadata or contents.
@@ -39,11 +39,11 @@ export function initializePreparedSeries(room:PreparationState,code:string,comma
   if(selections.length!==2||selections.some(list=>list.length===0))throw new ConflictError("Incomplete preparation.");
   const players=selections.map(list=>{
     const selected=list[0];
-    const player=tagLobbyPlayerDeck(makeCanonicalPlayerWithRestrictions(selected,ruleset?.restrictions??[],ruleset?.deckSize, ruleset?.copyLimit),selected.deck);
+    const player=tagLobbyPlayerDeck(makeCanonicalPlayerWithRestrictions(selected,room.configuration.meta==="competitive"?ruleset?.restrictions??[]:[],ruleset?.deckSize, ruleset?.copyLimit),selected.deck);
     player.ready=room.mode!=="ranked";
     return player;
   });
-  const configuration:LobbyConfig={mode:room.mode,rulesFormat:room.configuration.format,meta:room.configuration.meta};
+  const configuration:LobbyConfig={mode:room.mode,rulesFormat:room.configuration.format,meta:room.configuration.meta,enabledSets:room.configuration.meta==="competitive"?rankedEnabledSets(ruleset!):room.configuration.enabledSets};
   return initializeMatch(code,room.configuration.structure,players,{
     commandId,actorId:room.ownId,issuedAt,randomSeed:seed,requestHash:`prepared:${room.id}:${room.version}`,
     configureInitialState: initial=>{
@@ -52,7 +52,7 @@ export function initializePreparedSeries(room:PreparationState,code:string,comma
       if(room.mode==="ranked"){
         if(!ruleset||room.members.some(m=>!m.identity_key.startsWith("account:")))throw new ConflictError("Ranked account or ruleset unavailable.");
         const [host,guest]=room.members;
-        state=initializeRankedLobby(state,host.id,host.identity_key.slice(8),host.name,selections[0],ruleset.version,ruleset.restrictions,ruleset.deckSize,ruleset.copyLimit,room.configuration.meta);
+        state=initializeRankedLobby(state,host.id,host.identity_key.slice(8),host.name,selections[0],ruleset.version,ruleset.restrictions,ruleset.deckSize,ruleset.copyLimit,room.configuration.meta,rankedEnabledSets(ruleset));
         state=joinRankedLobby(state,guest.id,guest.identity_key.slice(8),guest.name,selections[1],ruleset.restrictions);
         applyLobbyConfig(state,configuration);
         // Engine phase remains lobby for its existing ban/select rules. The

@@ -7,10 +7,10 @@ import { initializeMatch, reduceMatch } from "../lib/engine/reducer";
 import type { CommandEnvelope, EngineBackedMatchState, GameCommand } from "../lib/engine/types";
 import {
   appendLocalEngineHistoryTransition,
-  compileLocalReplayHistory,
   createLocalEngineHistoryDraft,
   createLocalEngineHistoryTransition,
 } from "../lib/local-replay-history";
+import { compileLocalReplayHistory } from "../lib/local-replay-compiler";
 import { buildSegmentedReplayArchiveFromRows, type SegmentedReplayCommandRow } from "../lib/replay-segmented-archive";
 
 const source = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");

@@ -1,6 +1,6 @@
 import type { MatchState } from "../game";
 import { reduceMatch } from "./reducer";
-import { replayStateHash } from "./replay-codec";
+import { replayStateHash } from "./replay-state-hash";
 import type { ReplayFrame, ReplayMarker } from "./replay-types";
 import {
   applyReplayStatePatch,

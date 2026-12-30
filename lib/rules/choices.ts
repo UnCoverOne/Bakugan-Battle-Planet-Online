@@ -1,3 +1,4 @@
+import { combatants } from "../combatants";
 import { cardTypeMatches } from "../card-types";
 import { traceEngine } from "../engine/execution-trace";
 import type { CardChoices, GameCard, MatchState } from "../game";
@@ -212,12 +213,12 @@ function cardMatchesSpecValue(
         ...owner.heroes,
         ...owner.discard,
         ...owner.energyZone,
-        ...owner.bakugan.flatMap((bakugan) => [bakugan.character, ...(bakugan.evoStack ?? []), ...(bakugan.bakuGear ?? [])]),
+        ...combatants(owner).flatMap((bakugan) => [bakugan.character, ...(bakugan.evoStack ?? []), ...(bakugan.bakuGear ?? [])]),
       ]).find((card) => card.id === eventCardId)
       ?? (eventCardId === sourceCard?.id ? sourceCard : undefined);
     if (!eventCard || candidate.name !== eventCard.name) return false;
   }
-  const printedCost = candidate.cost === "X" ? Number.POSITIVE_INFINITY : candidate.cost;
+  const printedCost = candidate.cost === "X" ? (spec.playForFree ? 0 : Number.POSITIVE_INFINITY) : candidate.cost;
   const maximumCost = spec.maximumCost == null ? undefined : choiceNumber(match, controllerId, spec.maximumCost, priorChoices, chooserId);
   const minimumCost = spec.minimumCost == null ? undefined : choiceNumber(match, controllerId, spec.minimumCost, priorChoices, chooserId);
   if (maximumCost != null && printedCost > maximumCost) return false;
@@ -283,7 +284,7 @@ function optionsFor(
         : spec.selector === "active-friendly" || spec.selector === "all-friendly" || evoSourceChoice
           ? [controller]
           : targetOwners(match, controllerId, spec, chooserId, priorChoices);
-      return owners.flatMap((owner) => owner.bakugan
+      return owners.flatMap((owner) => combatants(owner)
         .filter((bakugan) => !evoSourceChoice || canonicalEvoTargetAllowed(ruleDefinitionForCard(card), bakugan))
         .filter((bakugan) => !spec.openState || (spec.openState === "open" ? bakugan.open : !bakugan.open))
         .filter((bakugan) => !spec.fusionState || (spec.fusionState === "fused" ? Boolean(bakugan.fused) : !bakugan.fused))
@@ -305,7 +306,7 @@ function optionsFor(
         .filter((hero) => !spec.notPlayedThisTurn || hero.playedTurn !== match.turn)
         .map((hero) => option(hero.id, hero.displayName || hero.name, owner.id, `${hero.cost === "X" ? "X" : hero.cost} Energy`, cardPreview(hero))));
     case "evo":
-      return targetOwners(match, controllerId, spec, chooserId, priorChoices).flatMap((owner) => owner.bakugan.flatMap((bakugan) => {
+      return targetOwners(match, controllerId, spec, chooserId, priorChoices).flatMap((owner) => combatants(owner).flatMap((bakugan) => {
         const evo = bakugan.evoStack.at(-1);
         return evo && cardMatchesSpec(evo, spec) && (!spec.notPlayedThisTurn || evo.playedTurn !== match.turn)
           ? [option(evo.id, evo.displayName || evo.name, owner.id, `${evo.cost === "X" ? "X" : evo.cost} Energy`, cardPreview(evo))]
@@ -317,7 +318,7 @@ function optionsFor(
         ...owner.heroes
           .filter((candidate) => cardMatchesSpec(candidate, spec))
           .map((candidate) => option(candidate.id, candidate.displayName || candidate.name, owner.id, "Hero in play", cardPreview(candidate))),
-        ...owner.bakugan.flatMap((bakugan) => {
+        ...combatants(owner).flatMap((bakugan) => {
           const candidate = bakugan.evoStack.at(-1);
           return [
             ...(candidate && cardMatchesSpec(candidate, spec)
@@ -356,7 +357,7 @@ function optionsFor(
           const requestedOwner = spec.owner ?? spec.targetOwner;
           if (requestedOwner === "any" || !requestedOwner) return true;
           const attachedOwner = placement.attachedTo
-            ? match.players.find((owner) => owner.bakugan.some((bakugan) => bakugan.id === placement.attachedTo))?.id
+            ? match.players.find((owner) => combatants(owner).some((bakugan) => bakugan.id === placement.attachedTo))?.id
             : placement.playerId;
           return Boolean(attachedOwner && ownerIds.has(attachedOwner));
         })
@@ -365,7 +366,7 @@ function optionsFor(
     case "hand-card": {
       const ownerSpec: ChoiceSpec = { ...spec, owner: spec.owner ?? spec.targetOwner ?? "controller" };
       return targetOwners(match, controllerId, ownerSpec, chooserId, priorChoices).flatMap((owner) => {
-        const active = owner.bakugan.find((bakugan) => bakugan.id === match.selected[owner.id]);
+        const active = combatants(owner).find((bakugan) => bakugan.id === match.selected[owner.id]);
         return owner.hand
           .filter((candidate) => candidate.id !== card.id && cardMatchesSpec(candidate, spec))
           .filter((candidate) => candidate.type !== "Evo" || !spec.cardType || Boolean(active && canonicalEvoTargetAllowed(ruleDefinitionForCard(candidate), active)))

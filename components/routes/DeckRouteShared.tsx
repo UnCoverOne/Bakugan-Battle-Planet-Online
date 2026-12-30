@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { STARTER_DECKS, type DeckRecord } from "../../lib/data";
-import { rankedCopyLimit, type RankedRuleset } from "../../lib/ranked";
+import { rankedCopyLimit, rankedEnabledSets, type RankedRuleset } from "../../lib/ranked";
+import type { MetaSetCode } from "../../lib/meta-formats";
 import type { DeckRestriction } from "../../lib/deck-validation";
 import { uniqueDeckName } from "../../lib/deck-transfer";
 
@@ -13,10 +14,11 @@ import {LucideIcon} from "../design-system/LucideIcon";
 
 export function useCompetitiveRules() {
   const [attempt, setAttempt] = useState(0);
-  const [rules, setRules] = useState<{ deckSize: number; copyLimit: number; restrictions: DeckRestriction[]; loading: boolean; error: string | null }>({
+  const [rules, setRules] = useState<{ deckSize: number; copyLimit: number; restrictions: DeckRestriction[]; enabledSets: MetaSetCode[]; loading: boolean; error: string | null }>({
     deckSize: 0,
     copyLimit: rankedCopyLimit({}),
     restrictions: [],
+    enabledSets: [],
     loading: true,
     error: null,
   });
@@ -33,6 +35,7 @@ export function useCompetitiveRules() {
             deckSize,
             copyLimit: rankedCopyLimit(result.ruleset!),
             restrictions: result.ruleset!.restrictions!,
+            enabledSets: rankedEnabledSets(result.ruleset!),
             loading: false,
             error: null,
           });

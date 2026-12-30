@@ -1,4 +1,5 @@
 "use client";
+import {combatants} from "../../lib/combatants";
 
 import { useEffect } from "react";
 import type { MatchState, PlayerState } from "../../lib/game";
@@ -52,7 +53,7 @@ export function SelectionInteractionLayer({
     for (const zone of zones) {
       const ownerPlayer = playerForZone(match, player, zone.dataset.zoneOwner);
       const slot = Math.max(0, Number(zone.dataset.slot ?? 1) - 1);
-      const bakugan = ownerPlayer?.bakugan[slot];
+      const bakugan = ownerPlayer && combatants(ownerPlayer)[slot];
       const localZone = zone.dataset.zoneOwner === "player";
       const normalSelectable = Boolean(localZone && bakugan && normalSelectableIds.has(bakugan.id));
       const fusionSelectable = Boolean(localZone && bakugan && fusionSelectableIds.has(bakugan.id));

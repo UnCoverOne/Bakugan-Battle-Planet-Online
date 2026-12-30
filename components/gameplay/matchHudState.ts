@@ -1,8 +1,10 @@
+import {combatants} from "../../lib/combatants";
 import {
   alternateWinEffectPending,
   cardChoiceSpec,
   effectPlayCardIsLegal,
   cardRerollTimingLegal,
+  geoganPlayTimingLegal,
   playerCanActivateIntrinsicReroll,
   type CardChoices,
   type GameCard,
@@ -141,6 +143,7 @@ export function playableHandCards(
     card.type !== "Flip" && card.type !== "Flip Hero"
     && card.type !== "Character"
     && cardRerollTimingLegal(match, player.id, card)
+    && (card.type !== "Geogan" || geoganPlayTimingLegal(match,player.id))
     && (card.type !== "Evo" || legalEvoTargets(match, player.id, card).length > 0)
   ));
 }
@@ -429,7 +432,7 @@ export function shouldAutomaticallyPass(
 
 function activeBakuganId(match: MatchState, player: PlayerState) {
   return match.selected[player.id]
-    ?? player.bakugan.find((bakugan) => bakugan.open)?.id
+    ?? combatants(player).find((bakugan) => bakugan.open)?.id
     ?? player.bakugan[0]?.id;
 }
 

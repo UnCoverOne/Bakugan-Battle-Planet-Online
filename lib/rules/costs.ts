@@ -1,3 +1,4 @@
+import { combatants } from "../combatants";
 import { cardTypeMatches } from "../card-types";
 import type { CardChoices, GameCard, MatchState, PlayerState } from "../game";
 import { ruleDefinitionForCard } from "./catalogue";
@@ -17,6 +18,7 @@ export type CardCostBreakdown = {
   frostStrike: number;
   empowerCost: number;
   empowerSelected: boolean;
+  stokeCost?: number;
   freeBase: boolean;
   additionalCosts: Array<{ kind: "discard"; amount: number; choiceId: keyof CardChoices }>;
   total: number;
@@ -94,7 +96,11 @@ export function cardCostBreakdown(
   let empowerCost = empowerSelected && /\bEmpower\s*:/i.test(card.effect)
     ? Number(printedEmpowerCost ?? 3)
     : 0;
-  let reductions = 0;
+  const stokeCost=(choices.stoke===true||choices.stoke==="yes")&&/\bStoke\s*:/i.test(card.effect)&&!player.heroes.some(h=>/you may Stoke cards for free/i.test(h.effect))?Number(card.effect.match(/\bStoke\s*:[\s\S]*?pay(?: an additional)?\s+(\d+)\s+\[Energy\]/i)?.[1]??0):0;
+  const flipPreparation = state.flipPrePayment;
+  let reductions = flipPreparation?.ready && flipPreparation.cardId === card.id
+    && flipPreparation.controllerId === playerId && state.phase === "damage"
+    && state.revealedFlip?.id === card.id ? flipPreparation.reduction : 0;
   let increases = 0;
   let freeBase = Boolean(context.forcedFreeBase);
   const additionalCosts: CardCostBreakdown["additionalCosts"] = [];
@@ -150,7 +156,7 @@ export function cardCostBreakdown(
   }
 
   if (card.type === "Baku-Gear" && choices.targetBakuganId) {
-    const target = player.bakugan.find((bakugan) => bakugan.id === choices.targetBakuganId);
+    const target = combatants(player).find((bakugan) => bakugan.id === choices.targetBakuganId);
     if (target) {
       for (const cell of new Set(effectiveBakucoreCells(state, target, player))) {
         const core = state.placements.find((placement) => placement.cell === cell)?.core;
@@ -169,9 +175,10 @@ export function cardCostBreakdown(
     frostStrike,
     empowerCost,
     empowerSelected,
+    stokeCost,
     freeBase,
     additionalCosts,
-    total: Math.max(0, base - reductions + increases + frostStrike) + empowerCost,
+    total: Math.max(0, base - reductions + increases + frostStrike) + empowerCost + stokeCost,
   };
 }
 
@@ -317,7 +324,7 @@ export function energyProductionValue(state: MatchState, playerId: string) {
   const player = playerById(state, playerId);
   const activeSources = [
     ...player.heroes,
-    ...player.bakugan.flatMap((bakugan) => [bakugan.evoStack.at(-1) ?? (bakugan.fused ? bakugan.fusionCharacter : undefined) ?? bakugan.character, ...(bakugan.bakuGear ?? [])]),
+    ...combatants(player).flatMap((bakugan) => [bakugan.evoStack.at(-1) ?? (bakugan.fused ? bakugan.fusionCharacter : undefined) ?? bakugan.character, ...(bakugan.bakuGear ?? [])]),
   ];
   let production = 1;
   for (const source of activeSources) {

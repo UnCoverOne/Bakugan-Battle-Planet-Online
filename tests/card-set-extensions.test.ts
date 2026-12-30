@@ -22,9 +22,12 @@ test("every supported card set is fully addressable", () => {
   assert.equal(bySet("PS1").length, 21);
   assert.equal(bySet("CP").length, 6);
   assert.equal(bySet("DI").length, 4);
+  // SG review candidates are not part of the public, live catalogue.
+  assert.equal(bySet("SG").length, 0);
+  assert.equal(CARD_SET_INFO.SG.collectorTotal, 324);
   assert.equal(CARDS.length, CONTENT_MANIFEST.cardCount);
   assert.equal(CARDS.length, 1734);
-  assert.deepEqual(CONTENT_MANIFEST.sets, { BB: 374, BR: 249, AA: 220, EX: 2, AV: 272, FF: 276, DI: 4, PS1: 21, SV: 310, CP: 6 });
+  assert.deepEqual(CONTENT_MANIFEST.sets, { BB: 374, BR: 249, AA: 220, EX: 2, AV: 272, FF: 276, DI: 4, PS1: 21, SV: 310, CP: 6, SG: 0 });
   assert.equal(CARD_SET_INFO.BR.collectorTotal, 248);
   assert.equal(CARD_SET_INFO.AA.collectorTotal, 220);
   assert.equal(CARD_SET_INFO.EX.collectorTotal, 2);
@@ -50,7 +53,7 @@ test("every extension card has rules provenance and a self-hosted art source", (
     assert.equal(definition.sourceText, card.effect);
     assert.ok(definition.provenance.citations.some((citation) => citation.sourceId === "bp-card-printing"));
     if (card.hasProvidedScan) {
-      assert.match(card.art, /^\/assets\/cards\/sets\/(?:br|aa|ex|av|ff|sv|ps1|cp|di)\/full\/.+\.(?:webp|svg)$/);
+      assert.match(card.art, /^\/assets\/cards\/sets\/(?:br|aa|ex|av|ff|sv|ps1|cp|di|sg)\/full\/.+\.(?:webp|svg)$/);
       assert.ok(repositoryAssetExists(card.art), `${card.catalogId} full scan is missing`);
       assert.ok(repositoryAssetExists(cardArtSource(card, "thumbnail")), `${card.catalogId} thumbnail is missing`);
     } else {

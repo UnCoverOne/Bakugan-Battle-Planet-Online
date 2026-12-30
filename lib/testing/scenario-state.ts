@@ -5,7 +5,7 @@ import {HEX_CELLS,CENTER_CELL,legalPlacementCells,type GameCard,type PlayerState
 import {initializeMatch,reduceMatch} from "../engine/reducer";
 import {ensureEngineMetadata} from "../engine/events";
 import {canonicalJson} from "../engine/commands";
-import {replayStateHash} from "../engine/replay-codec";
+import {replayStateHash} from "../engine/replay-state-hash";
 import {assertStateWithinRuntimeLimits} from "../engine/limits";
 import {normalizeEnergyCardState} from "../rules/costs";
 import {turnDrawCounts} from "../rules/turn-draw";

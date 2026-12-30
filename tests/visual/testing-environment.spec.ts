@@ -91,7 +91,7 @@ test("testing uses the regular match HUD, logical countdown and native Draw acti
    return {stacked:root.getAttribute("data-hud-layout")==="portrait",
      compact:root.getAttribute("data-hud-density")==="compact",
      narrowTracker:root.hasAttribute("data-hud-narrow-tracker"),
-     players:[gap("opponent",true),gap("player",false)],utilities:[gap("upper",true),gap("lower",false)],
+     players:[gap("opponent",true),gap("player",false)],
      actionHeight:action.getBoundingClientRect().height,progressionHeight:progression.getBoundingClientRect().height,
      playerHeight:region("player").getBoundingClientRect().height,
      background:getComputedStyle(action).backgroundColor,border:getComputedStyle(action).borderTopWidth};
@@ -104,7 +104,8 @@ test("testing uses the regular match HUD, logical countdown and native Draw acti
  if(!geometry.stacked){
    const edge=geometry.compact?4:6;
    expect(geometry.players).toEqual([edge,edge]);
-   expect(geometry.utilities).toEqual([edge,edge]);
+   // Testing omits the live-only menu/chat utilities.
+   await expect(hud.locator('[data-hud-region="upper"]')).toHaveCount(0);
  }
  const contextHud=workspace.locator('[data-hud-region="context"]');
  await expect(contextHud).toHaveCSS("pointer-events","none");
@@ -154,16 +155,19 @@ test("scenario setup applies and saves a validated custom checkpoint",async({pag
  test.setTimeout(100000);
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
  await page.goto("/admin?tab=testing");await page.getByRole("link",{name:"New scenario",exact:true}).click();
- const workspace=page.getByRole("region",{name:"Gameplay testing workspace"}),setup=workspace.getByRole("complementary",{name:"Scenario setup"});
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"}),setup=workspace.getByRole("dialog",{name:"Scenario setup"});
  await expect(setup).toBeVisible({timeout:45000});
  await setup.getByRole("textbox",{name:"Scenario name"}).fill("Power checkpoint");
- await setup.getByRole("spinbutton",{name:"Turn",exact:true}).fill("0");
- await setup.getByRole("button",{name:"Apply setup"}).click();
- await expect(setup.getByRole("alert")).toContainText("Turn");
+ const turn=setup.getByRole("spinbutton",{name:"Turn",exact:true});
+ await expect(turn).toHaveAttribute("min","1");
+ const initialTurn=await turn.inputValue();
+ await turn.fill("0");
+ await turn.blur();
+ await expect(turn).toHaveValue(initialTurn);
  await expect(workspace.locator(":scope > header h1")).toHaveText("Standard match");
  await setup.getByRole("spinbutton",{name:"Turn",exact:true}).fill("4");
  await setup.getByRole("combobox",{name:"Phase",exact:true}).selectOption("power");
- await setup.getByRole("combobox",{name:"Configuration",exact:true}).selectOption("Players");
+ await setup.getByRole("button",{name:"Players",exact:true}).click();
  await setup.getByRole("spinbutton",{name:"Floating Energy",exact:true}).fill("6");
  await setup.getByRole("button",{name:"Apply setup"}).click();
  await expect(workspace.locator(":scope > header h1")).toHaveText("Power checkpoint",{timeout:45000});
@@ -191,26 +195,24 @@ test("interactive test commands, checkpoints, branches and recovery work at each
  await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});
  const opening=await session.getAttribute("data-test-fingerprint");
  const live=await page.evaluate(()=>[localStorage.getItem("bbp-active-match-v1"),localStorage.getItem("bbp-player-id")]);
- await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
- const actions=workspace.getByRole("complementary",{name:"Test gameplay actions"});
- await actions.getByRole("button",{name:"Draw card",exact:true}).click();
+ await workspace.locator('[data-action="draw-card"]').click();
  await expect(session).toHaveAttribute("data-test-node","1",{timeout:45000});
- await actions.getByRole("button",{name:/^Player B(?: · Priority)?$/}).click();
- await actions.getByRole("button",{name:"Draw card",exact:true}).click();
+ await workspace.getByRole("button",{name:"Switch player perspective"}).click();
+ await workspace.locator('[data-action="draw-card"]').click();
  await expect(session).toHaveAttribute("data-test-phase","energize",{timeout:45000});
- await actions.getByRole("button",{name:"Skip Energize",exact:true}).click();
+ await workspace.locator('[data-action="skip-energize"]').click();
  await expect(session).toHaveAttribute("data-test-node","3",{timeout:45000});
  const firstBranch=await session.getAttribute("data-test-fingerprint");
  await workspace.getByRole("button",{name:"Test timeline",exact:true}).click();
- const timeline=workspace.getByRole("complementary",{name:"Test timeline"});
+ const timeline=workspace.getByRole("dialog",{name:"Test timeline"});
  await timeline.getByRole("textbox",{name:"Checkpoint name"}).fill("Skip Energy");
  await timeline.getByRole("button",{name:"Save",exact:true}).click();
  await expect(timeline.getByText("Skip Energy",{exact:true})).toBeVisible();
  await workspace.getByRole("button",{name:"Previous test step"}).click();
  await expect(session).toHaveAttribute("data-test-node","2");
- await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
- await actions.getByRole("combobox",{name:"Gameplay action type"}).selectOption("Energize");
- await actions.getByRole("button",{name:"Energize",exact:true}).click();
+ await timeline.getByRole("button",{name:"Close timeline"}).click();
+ await workspace.locator('[data-zone-kind="hand"][data-zone-owner="player"] [data-hand-drag-source=true]').last().click();
+ await workspace.locator('[data-action="energize-card"]').click();
  await expect(session).toHaveAttribute("data-test-node","4",{timeout:45000});
  const secondBranch=await session.getAttribute("data-test-fingerprint");expect(secondBranch).not.toEqual(firstBranch);
  await page.reload();await expect(session).toHaveAttribute("data-test-node","4",{timeout:45000});
@@ -226,6 +228,17 @@ test("interactive test commands, checkpoints, branches and recovery work at each
  expect(forbidden).toEqual([]);
 });
 
+async function inspectField(editor: import("@playwright/test").Locator, scope: "match"|"player", field:string) {
+ await editor.getByRole("combobox",{name:"Scope",exact:true}).selectOption(scope);
+ await editor.getByRole("combobox",{name:"Field",exact:true}).selectOption(field);
+ return editor.getByRole("textbox",{name:"JSON value"});
+}
+async function stageField(editor: import("@playwright/test").Locator, scope:"match"|"player", field:string, value:string){
+ const input=await inspectField(editor,scope,field);
+ await input.fill(value);
+ await editor.getByRole("button",{name:"Stage JSON edit"}).click();
+}
+
 test("paused administrator edits preserve current play, branches and browser recovery",async({page,context,baseURL})=>{
  test.setTimeout(120000);
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
@@ -236,21 +249,16 @@ test("paused administrator edits preserve current play, branches and browser rec
  const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
  const session=workspace.locator("[data-test-session]");
  await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});
- await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
- const actions=workspace.getByRole("complementary",{name:"Test gameplay actions"});
- await actions.getByRole("button",{name:"Draw card",exact:true}).click();
+ await workspace.locator('[data-action="draw-card"]').click();
  await expect(session).toHaveAttribute("data-test-node","1",{timeout:45000});
  const afterDraw=await session.getAttribute("data-test-fingerprint");
  await workspace.getByRole("button",{name:"Edit current state"}).click();
  await workspace.getByRole("dialog",{name:"Edit Current State"}).getByRole("button",{name:"Advanced state inspector"}).click();
  const editor=workspace.getByRole("dialog",{name:"Advanced state inspector"});
  await expect(editor).toBeVisible();
- await editor.getByRole("button",{name:"Players",exact:true}).click();
- await editor.getByRole("spinbutton",{name:"energy",exact:true}).fill("7");
- await editor.getByRole("button",{name:"Match",exact:true}).click();
+ await stageField(editor,"player","energy","7");
  await expect(editor.getByText("1 / 32 operations",{exact:false})).toBeVisible();
- await editor.getByRole("spinbutton",{name:"pending Damage",exact:true}).fill("3");
- await editor.getByRole("button",{name:"Players",exact:true}).click();
+ await stageField(editor,"match","pendingDamage","3");
  await expect(editor.getByText("2 / 32 operations",{exact:false})).toBeVisible();
  await editor.getByRole("button",{name:"Apply 2 edits"}).click();
  await expect(session).toHaveAttribute("data-test-node","2",{timeout:45000});
@@ -261,23 +269,19 @@ test("paused administrator edits preserve current play, branches and browser rec
  await expect(session).toHaveAttribute("data-test-fingerprint",firstBranch!);
  await workspace.getByRole("button",{name:"Edit current state"}).click();
  await workspace.getByRole("dialog",{name:"Edit Current State"}).getByRole("button",{name:"Advanced state inspector"}).click();
- await editor.getByRole("button",{name:"Match",exact:true}).click();
- await expect(editor.getByRole("spinbutton",{name:"pending Damage",exact:true})).toHaveValue("3");
- await editor.getByRole("button",{name:"Players",exact:true}).click();
- await expect(editor.getByRole("spinbutton",{name:"energy",exact:true})).toHaveValue("7");
+ await expect(await inspectField(editor,"match","pendingDamage")).toHaveValue("3");
+ await expect(await inspectField(editor,"player","energy")).toHaveValue("7");
  await editor.getByRole("button",{name:"Close state editor"}).click();
  await workspace.getByRole("button",{name:"Previous test step"}).click();
  await expect(session).toHaveAttribute("data-test-node","1");
  await expect(session).toHaveAttribute("data-test-fingerprint",afterDraw!);
  await workspace.getByRole("button",{name:"Edit current state"}).click();
  await workspace.getByRole("dialog",{name:"Edit Current State"}).getByRole("button",{name:"Advanced state inspector"}).click();
- await editor.getByRole("button",{name:"Players",exact:true}).click();
- await editor.getByRole("spinbutton",{name:"energy",exact:true}).fill("9");
- await editor.getByRole("button",{name:"Match",exact:true}).click();
+ await stageField(editor,"player","energy","9");
  await editor.getByRole("button",{name:"Apply 1 edit"}).click();
  await expect(session).toHaveAttribute("data-test-node","3",{timeout:45000});
  await workspace.locator(':scope > footer button[aria-label="Test timeline"]').click();
- const timeline=workspace.getByRole("complementary",{name:"Test timeline"});
+ const timeline=workspace.getByRole("dialog",{name:"Test timeline"});
  await expect(timeline.getByRole("button",{name:"Go to step 2"})).toBeVisible();
  await expect(timeline.getByRole("button",{name:"Go to step 3"})).toBeVisible();
  await timeline.getByRole("button",{name:"Go to step 2"}).click();
@@ -304,13 +308,12 @@ test("current state editor overlays the testing board without moving or resizing
  await workspace.getByRole("button",{name:"Edit current state"}).click();
  const editor=workspace.getByRole("dialog",{name:"Edit Current State"});
  await expect(editor).toBeVisible();
- await expect(workspace).not.toHaveAttribute("data-execution-open", "true");
+ await expect(workspace.getByRole("button",{name:"Gameplay actions",exact:true})).toHaveCount(0);
  await unchanged();
  await editor.getByRole("button",{name:"Close state editor"}).click();
  await expect(editor).toBeHidden();
  await unchanged();
- await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
- await expect(workspace).toHaveAttribute("data-execution-open","true");
+ await expect(workspace.locator('[data-action="draw-card"]')).toBeEnabled();
 });
 
 test("visual state editor supports navigation, deterministic draft review and safe dismissal",async({page,context,baseURL})=>{
@@ -322,34 +325,34 @@ test("visual state editor supports navigation, deterministic draft review and sa
  const session=workspace.locator("[data-test-session]");
  await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});
  await workspace.getByRole("button",{name:"Edit current state"}).click();
- await workspace.getByRole("dialog",{name:"Edit Current State"}).getByRole("button",{name:"Advanced state inspector"}).click();
- const editor=workspace.getByRole("dialog",{name:"Advanced state inspector"});
- await expect(editor).toBeVisible();
- for(const section of ["Match","Players","Cards","Bakugan","Hide Matrix","Effects","Advanced"]){
-  const button=editor.getByRole("button",{name:section,exact:true});
-  await expect(button).toBeVisible();
-  await button.click();
-  await expect(button).toHaveAttribute("aria-current","page");
+ const launcher=workspace.getByRole("dialog",{name:"Edit Current State"});
+ for(const section of ["Match","Players","Cards","Bakugan","Hide Matrix","Effects","Advanced state inspector"]){
+   await expect(launcher.getByRole("button",{name:section,exact:true})).toBeVisible();
  }
+ await launcher.getByRole("button",{name:"Hide Matrix",exact:true}).click();
+ await expect(workspace.locator("[data-test-matrix-editor]")).toBeVisible();
+ const hand=workspace.locator('[data-zone-kind="hand"][data-zone-owner="player"]');
+ await expect(hand).toBeHidden();
+ await workspace.getByRole("button",{name:"Done",exact:true}).click();
+ await expect(workspace.locator("[data-test-matrix-editor]")).toHaveCount(0);
+ await expect(hand).toBeVisible();
+ await workspace.getByRole("button",{name:"Edit current state"}).click();
+ await launcher.getByRole("button",{name:"Cards",exact:true}).click();
+ const cards=workspace.getByRole("dialog",{name:"Edit Cards",exact:true});
+ await expect(cards.getByRole("button",{name:"Add cards",exact:true})).toBeVisible();
+ await cards.getByRole("button",{name:"Close state editor"}).click();
+ await workspace.getByRole("button",{name:"Edit current state"}).click();
+ await launcher.getByRole("button",{name:"Advanced state inspector"}).click();
+ const editor=workspace.getByRole("dialog",{name:"Advanced state inspector"});
  await expect(editor.getByRole("textbox",{name:"JSON value"})).toBeVisible();
- await editor.getByRole("button",{name:"Hide Matrix",exact:true}).click();
- await expect(editor.getByRole("group",{name:"Hide Matrix cells"})).toBeVisible();
- await editor.getByRole("button",{name:"Cards",exact:true}).click();
- await expect(editor.getByRole("button",{name:"Add cards",exact:true})).toBeVisible();
- await editor.getByRole("button",{name:"Match",exact:true}).click();
- await editor.getByRole("spinbutton",{name:"pending Damage",exact:true}).fill("2");
- await editor.getByRole("button",{name:"Players",exact:true}).click();
+ await stageField(editor,"match","pendingDamage","2");
  await expect(editor.getByText("1 / 32 operations",{exact:false})).toBeVisible();
- await editor.getByRole("button",{name:"Match",exact:true}).click();
- await editor.getByRole("spinbutton",{name:"pending Damage",exact:true}).fill("3");
- await editor.getByRole("button",{name:"Players",exact:true}).click();
+ await stageField(editor,"match","pendingDamage","3");
  await expect(editor.getByText("1 / 32 operations",{exact:false})).toBeVisible();
  await expect(editor.getByText(/0 → 3/)).toBeVisible();
  await editor.getByRole("button",{name:"Undo last"}).click();
  await expect(editor.getByText("0 / 32 operations",{exact:false})).toBeVisible();
- await editor.getByRole("button",{name:"Match",exact:true}).click();
- await editor.getByRole("spinbutton",{name:"pending Damage",exact:true}).fill("4");
- await editor.getByRole("button",{name:"Players",exact:true}).click();
+ await stageField(editor,"match","pendingDamage","4");
  const extent=await editor.boundingBox(),viewport=page.viewportSize()!;
  expect(extent).not.toBeNull();
  expect(extent!.x).toBeGreaterThanOrEqual(-1);
@@ -373,14 +376,12 @@ test("rules diagnostics inspect a worker step and pause playback at its breakpoi
  const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
  const session=workspace.locator("[data-test-session]");
  const diagnosticButton=workspace.getByRole("button",{name:"Rules diagnostics",exact:true});
- const diagnostics=workspace.getByRole("complementary",{name:"Rules diagnostics"});
+ const diagnostics=workspace.getByRole("dialog",{name:"Rules diagnostics"});
  await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});
- await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
- const actions=workspace.getByRole("complementary",{name:"Test gameplay actions"});
- await actions.getByRole("button",{name:"Draw card",exact:true}).click();
+ await workspace.locator('[data-action="draw-card"]').click();
  await expect(session).toHaveAttribute("data-test-node","1");
- await actions.getByRole("button",{name:/^Player B(?: · Priority)?$/}).click();
- await actions.getByRole("button",{name:"Draw card",exact:true}).click();
+ await workspace.getByRole("button",{name:"Switch player perspective"}).click();
+ await workspace.locator('[data-action="draw-card"]').click();
  await expect(session).toHaveAttribute("data-test-node","2");
  await diagnosticButton.click();
  await expect(diagnostics).toBeVisible();
@@ -446,7 +447,7 @@ test("a draft handoff runs a preset and loads a second unpublished printing",asy
  expect(await page.evaluate(key=>sessionStorage.getItem(key),draft.entries[0][0])).not.toBeNull();
  await page.evaluate(()=>sessionStorage.setItem("allow-test-recovery","1"));
  await workspace.getByRole("button",{name:"Draft presets",exact:true}).click();
- const panel=workspace.getByRole("complementary",{name:"Draft presets"});
+ const panel=workspace.getByRole("dialog",{name:"Draft presets"});
  await panel.locator("input[type=file]").setInputFiles({name:"flip-review.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(second))});
  await panel.getByRole("button",{name:second.card.displayName,exact:true}).click();
  await panel.getByRole("button",{name:"Apply preset",exact:true}).click();
@@ -454,10 +455,9 @@ test("a draft handoff runs a preset and loads a second unpublished printing",asy
  expect(await page.evaluate(key=>sessionStorage.getItem(key),draft.entries[0][0])).toBeNull();
  await expect(panel.getByRole("button",{name:actionName,exact:true})).toBeVisible();
  await panel.getByRole("button",{name:"Close setup",exact:true}).click();
- await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
- await workspace.getByRole("button",{name:"Flip damage card",exact:true}).click();
+ await workspace.locator('[data-action="flip-damage"]').click();
  await expect(session).toHaveAttribute("data-test-node","1");
- await expect(workspace.getByRole("button",{name:"Play "+second.card.displayName,exact:true})).toBeVisible();
+ await expect(workspace.locator('[data-action="play-flip"]')).toBeVisible();
  await page.reload();
  await expect(session).toHaveAttribute("data-test-node","1",{timeout:45000});
 });
@@ -503,10 +503,8 @@ test("replay checkpoint handoff restores both recorded players and runs a new co
    expect(bounds.height).toBeGreaterThan(bounds.width);
    expect(bounds.width).toBeGreaterThan(0);
  }
- await workspace.getByRole("button",{name:"Gameplay actions",exact:true}).click();
- const actions=workspace.getByRole("complementary",{name:"Test gameplay actions"});
- await actions.getByRole("button",{name:/^Recorded B/}).click();
- await actions.getByRole("button",{name:"Draw card",exact:true}).click();
+ await workspace.getByRole("button",{name:"Switch player perspective"}).click();
+ await workspace.locator('[data-action="draw-card"]').click();
  await expect(session).toHaveAttribute("data-test-node","1");
  expect(await session.getAttribute("data-test-fingerprint")).not.toEqual(checkpoint.fingerprint);
  await page.reload();
@@ -527,7 +525,7 @@ test("advanced diagnostics inspect AI, verify assertions and exercise real prese
   const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
   const session=workspace.locator("[data-test-session]");
   await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});
-  const diagnostics=workspace.getByRole("complementary",{name:"Rules diagnostics"});
+  const diagnostics=workspace.getByRole("dialog",{name:"Rules diagnostics"});
   await workspace.getByRole("button",{name:"Rules diagnostics",exact:true}).click();
   await diagnostics.getByRole("button",{name:"AI",exact:true}).click();
   await diagnostics.getByRole("button",{name:"Inspect decision"}).click();
@@ -605,7 +603,7 @@ test("interactive motion matches live timing and respects playback and accessibi
  await inactive();
 });
 
-test("the gameplay viewport keeps hand previews and controls clear of testing panels",async({page,context,baseURL})=>{
+test("testing windows preserve the gameplay viewport and restore hand previews",async({page,context,baseURL})=>{
  test.setTimeout(90000);
  await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
  await hydrateAdministrator(page);
@@ -614,26 +612,22 @@ test("the gameplay viewport keeps hand previews and controls clear of testing pa
  const hud=workspace.locator("[data-test-hud]");
  await expect(hud).toBeVisible({timeout:45000});
  const original=await hud.boundingBox();
- for(const name of ["Gameplay actions","Test timeline","Rules diagnostics"]){
+ for(const name of ["Test timeline","Rules diagnostics","AI controllers"]){
    const toggle=workspace.getByRole("button",{name,exact:true});
    await toggle.click();
-   const panel=workspace.getByRole("complementary",{name:name==="Gameplay actions"?"Test gameplay actions":name});
+   const panel=workspace.getByRole("dialog",{name,exact:true});
    await expect(panel).toBeVisible();
    const edge=await panel.boundingBox();
-   const hand=workspace.locator('[data-zone-kind="hand"][data-zone-owner="player"] [data-card-id]').last();
-   await hand.hover({timeout:6000});
-   const preview=workspace.locator("[data-card-preview-visible=true]");
-   await expect(preview).toBeVisible();
-   for(const element of [hud,workspace.locator("[data-gameplay-surface]"),hand,preview]){
-     await expect.poll(async()=>{
-       const r=await element.boundingBox();
-       return !!r&&r.width>0&&r.height>0&&(r.x>=edge!.x+edge!.width-1||r.y+r.height<=edge!.y+1)
-         &&r.x>=-1&&r.x+r.width<=page.viewportSize()!.width+1;
-     },{message:name+" must leave "+element+" accessible",timeout:3000}).toBe(true);
-   }
+   expect(edge!.x).toBeGreaterThanOrEqual(-1);
+   expect(edge!.x+edge!.width).toBeLessThanOrEqual(page.viewportSize()!.width+1);
+   const current=await hud.boundingBox();
+   for(const key of ["x","y","width","height"] as const)expect(Math.abs(current![key]-original![key])).toBeLessThanOrEqual(1);
    await toggle.click();
-   await expect(hud).toHaveJSProperty("clientWidth",Math.round(original!.width));
-   await expect(hud).toHaveJSProperty("clientHeight",Math.round(original!.height));
+   await expect(panel).toHaveCount(0);
+   const hand=workspace.locator('[data-zone-kind="hand"][data-zone-owner="player"] [data-card-id]').last();
+   await hand.hover();
+   await expect(workspace.locator("[data-card-preview-visible=true]")).toBeVisible();
+   await expect(workspace.locator('[data-action="draw-card"]')).toBeEnabled();
  }
 });
 
@@ -684,7 +678,7 @@ test("interactive Cubbo Bot controls only the assigned seat and can be paused, s
  const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
  const session=workspace.locator("[data-test-session]");
  await expect(session).toHaveAttribute("data-test-node","0",{timeout:45000});
- const menu=workspace.locator('summary[aria-label="AI controllers"]');
+ const menu=workspace.getByRole("button",{name:"AI controllers",exact:true});
  await menu.click();
  const a=workspace.getByLabel("Player 1 controller"),b=workspace.getByLabel("Player 2 controller");
  await expect(a).toHaveValue("manual");
@@ -725,7 +719,7 @@ test("testing battlefield context menu adds cards through the Compendium gallery
  const menu=workspace.getByRole("menu",{name:"Testing context actions"});
  await expect(menu.getByRole("button",{name:"Add cards",exact:true})).toBeVisible();
  await menu.getByRole("button",{name:"Add cards",exact:true}).click();
- const gallery=workspace.getByRole("dialog",{name:"Test card catalogue"});
+ const gallery=workspace.getByRole("dialog",{name:"Add cards",exact:true});
  await expect(gallery).toBeVisible();
  await expect(gallery.locator("[data-cards-gallery]")).toHaveAttribute("data-cards-view","detailed");
  await expect(gallery.getByRole("searchbox",{name:"Search card catalogue"})).toBeVisible();

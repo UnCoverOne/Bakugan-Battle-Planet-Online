@@ -50,7 +50,7 @@ export const CARD_FILTER_LABELS: Record<CardFilterFacet, string> = {
 };
 
 export const FACTIONS = ["Aquos", "Aurelus", "Darkus", "Haos", "Pyrus", "Ventus"] as const;
-export const CARD_TYPES = ["Action", "Flip", "Flip Hero", "Hero", "Baku-Gear", "Evo", "Character"] as const;
+export const CARD_TYPES = ["Action", "Flip", "Flip Hero", "Hero", "Baku-Gear", "Evo", "Character", "Geogan"] as const;
 export { CORE_TYPES } from "./core-types";
 
 export const FACTION_SYMBOLS: Record<string, string> = {
@@ -131,10 +131,10 @@ export function createCardFilterOptionCatalogue(cards: readonly GameCard[]): Car
       .toSorted()
       .map((value) => ({ value, label: value })),
     coreType: CORE_TYPE_OPTIONS,
-    bPower: [...new Set(cards.filter((card) => card.type === "Character" || card.type === "Evo")
+    bPower: [...new Set(cards.filter((card) => card.type === "Character" || card.type === "Evo" || card.type === "Geogan")
       .map((card) => card.bPower).filter((value): value is number => value !== null))]
       .sort((a, b) => a - b).map((value) => ({ value: String(value), label: String(value) })),
-    damage: [...new Set(cards.filter((card) => card.type === "Character" || card.type === "Evo")
+    damage: [...new Set(cards.filter((card) => card.type === "Character" || card.type === "Evo" || card.type === "Geogan")
       .map((card) => card.damage).filter((value): value is number => value !== null))]
       .sort((a, b) => a - b).map((value) => ({ value: String(value), label: String(value) })),
     keyword: [...new Set(cards.flatMap((card) => card.mechanics))]
@@ -201,7 +201,7 @@ export function cardMatchesFilters(card: GameCard, filters: CardFilterState) {
     || (isCharacter
       ? explicitlyIncludesCharacter
       : filters.cost.includes(String(card.cost)));
-  const statsCard = isCharacter || card.type === "Evo";
+  const statsCard = isCharacter || card.type === "Evo" || card.type === "Geogan";
   const bPowerMatches = filters.bPower.length === 0 || (!statsCard && mixesCharacterAndNonCharacter) || (card.bPower !== null && filters.bPower.includes(String(card.bPower)));
   const damageMatches = filters.damage.length === 0 || (!statsCard && mixesCharacterAndNonCharacter) || (card.damage !== null && filters.damage.includes(String(card.damage)));
   const rarityMatches = filters.rarity.length === 0

@@ -131,7 +131,7 @@ test("Inspector artwork, responsive tabs, printings, zoom and focus controls use
   assert.match(view, /<CardFactionTag key=\{faction\} faction=\{faction\}/);
   assert.match(view, /galleryStyles\.typeTag/);
   assert.match(view, /<Stat label="Energy">\{card.cost\}<\/Stat>/);
-  assert.match(view, /<dt>Roll Accuracy<\/dt>/);
+  assert.match(view, /<dt>\{card\.type\s*===\s*"Geogan"\s*\?\s*"Drop Accuracy"\s*:\s*"Roll Accuracy"\}<\/dt>/);
   assert.match(view, /<dt>Double Core Chance<\/dt>/);
   assert.match(view, /role="tablist"/);
   assert.match(view, /onTabsKeyDown/);

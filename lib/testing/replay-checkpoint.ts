@@ -1,6 +1,6 @@
 import { CURRENT_GAME_VERSION_PROFILE, type GameVersionProfile } from "../content/versions";
 import type { CompactReplayCommand, ReplayFrame } from "../engine/replay-types";
-import { replayStateHash } from "../engine/replay-codec";
+import { replayStateHash } from "../engine/replay-state-hash";
 import { assertStateWithinRuntimeLimits } from "../engine/limits";
 import { ruleDefinitionForCard } from "../rules/catalogue";
 import type { MatchState } from "../game";

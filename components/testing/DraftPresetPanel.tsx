@@ -3,6 +3,7 @@ import {TestingWindow} from "./TestingWindow";
 
 import { useEffect, useRef, useState } from "react";
 import { DRAFT_BYTES, DRAFT_LIMIT, testDraftFromBundle, validateTestDrafts, type TestDraft } from "../../lib/testing/draft-input";
+import type { CardType } from "../../lib/game";
 import type { TestDraftPreset } from "../../lib/testing/session";
 import { LucideIcon } from "../design-system/LucideIcon";
 import styles from "./TestExecution.module.css";
@@ -15,7 +16,8 @@ const presets = {
   Flip: "Damage · Flip on top of deck",
   "Flip Hero": "Damage · Flip Hero on top of deck",
   Character: "Selection · Draft Character on the team",
-} as const;
+  Geogan: "Power · Geogan in hand",
+} satisfies Record<CardType, string>;
 
 export function DraftPresetPanel({ value, busy, error, onApply, onClose }: {
   value: TestDraftPreset;

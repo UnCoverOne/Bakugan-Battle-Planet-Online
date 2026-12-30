@@ -13,6 +13,7 @@ import {
 } from "../lib/patch-notes-server";
 import { WEBSITE_PATCHES } from "../lib/content/website-updates";
 import {articleKey,articleVersionKey,articleHref} from "../lib/patch-notes-presentation";
+import { acknowledgeDraftSave, upgradeArticle } from "../lib/patch-editor-model";
 
 const original = defaultAsManaged(WEBSITE_PATCHES.find((p) => p.version === "1.0.0")!);
 test("imported images survive renames and reordering, but never return after removal", () => {
@@ -178,4 +179,48 @@ test("formatted before and after text persists as independent snapshots",()=>{
   const result=normalizePatch({...original,format:2,sections:[{title:"Comparison",changes:[{type:"compare",comparisons:[{mode:"text",beforeRich:rich,after:"New effect"}]}]}]});
   assert.equal(result.sections[0].changes[0].comparisons?.[0].before,"Historical effect");
   assert.deepEqual(result.sections[0].changes[0].comparisons?.[0].beforeRich,rich);
+});
+
+
+test("background draft acknowledgement preserves live editor content and advances revision", () => {
+  const submitted = upgradeArticle(structuredClone(original));
+  const current = { ...submitted, title: "Typed while saving", sections: [...submitted.sections, {id:"new", title:"New section", changes:[]}] };
+  const saved = { ...submitted, articleId:"1.0.0", revision:7, status:"draft" as const, hasLive:true, updatedAt:123, updatedBy:"admin" };
+  const acknowledged = acknowledgeDraftSave(current, saved);
+  assert.equal(acknowledged.title, current.title);
+  assert.equal(acknowledged.sections, current.sections, "editor content must retain its identity");
+  assert.equal(acknowledged.summaryRich, current.summaryRich);
+  assert.equal(acknowledged.revision,7);
+  assert.equal(acknowledged.articleId,"1.0.0");
+  assert.equal(acknowledged.status,"draft");
+  assert.equal(acknowledged.hasLive,true);
+  assert.equal(acknowledged.updatedAt,123);
+  assert.equal(acknowledged.updatedBy,"admin");
+});
+
+test("rich formatting round trips through the editor document and sanitizer", async () => {
+  const {toTiptapDocument,fromTiptapDocument}=await import("../lib/patch-tiptap-format");
+  const {cleanRichText,richPlainText}=await import("../lib/patch-rich-text");
+  const input=cleanRichText([
+    {tag:"h3",children:[{tag:"text",text:"Title"}]},
+    {tag:"p",attrs:{align:"center",lineHeight:1.5,indent:2},children:[
+      {tag:"span",attrs:{color:"#4389e8",fontSize:18,fontFamily:"serif"},children:[{tag:"strong",children:[{tag:"text",text:"Hello"}]}]},
+      {tag:"reference",reference:{kind:"card",id:"BB-001"}},
+    ]},
+    {tag:"aside",attrs:{notice:"warning"},children:[{tag:"p",children:[{tag:"text",text:"Warning"}]}]},
+  ]);
+  const output=fromTiptapDocument(toTiptapDocument(input));
+  assert.deepEqual(output,input);
+  assert.equal(richPlainText(output),richPlainText(input));
+  assert.deepEqual(cleanRichText([{tag:"span",attrs:{color:"url(javascript:bad)",fontSize:200,fontFamily:"evil"},children:[{tag:"text",text:"Safe"}]}]),[{tag:"span",children:[{tag:"text",text:"Safe"}]}]);
+});
+
+test("cover framing preserves both axes and clamps invalid ranges", () => {
+  const framed=normalizePatch({...original,bannerPosition:25,bannerPositionX:75});
+  assert.equal(framed.bannerPosition,25);
+  assert.equal(framed.bannerPositionX,75);
+  assert.equal(normalizePatch({...original,bannerPositionX:150}).bannerPositionX,100);
+  assert.equal(normalizePatch({...original,bannerPositionX:-10}).bannerPositionX,0);
+  assert.equal(normalizePatch({...original,bannerPositionX:NaN}).bannerPositionX,undefined);
+  assert.equal(normalizePatch(original).bannerPositionX,undefined);
 });

@@ -4,7 +4,7 @@ import type {IsolatedDefinitions} from "../rules/isolated-definitions";
 import type {ReplayTestCheckpoint} from "./replay-checkpoint";
 import {withEngineTrace,type EngineTraceSink} from "../engine/execution-trace";
 import {diffTestState,recordTestTrace,TestCommandRejected,traceNewChoices,type TestStepDiagnostics} from "./diagnostics";
-import {replayStateHash} from "../engine/replay-codec";
+import {replayStateHash} from "../engine/replay-state-hash";
 import {projectEventsForPlayer,type PublicGameEvent} from "../engine/projection";
 import {EngineCommandError,EngineInvariantError,type GameCommand,type GameEvent} from "../engine/types";
 import {executeTestTransition,testCommandTime,testFault} from "./transition";

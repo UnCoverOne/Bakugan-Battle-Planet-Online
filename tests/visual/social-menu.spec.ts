@@ -97,7 +97,9 @@ test("hidden account invitations work in both directions without directory disco
     await inbox.getByRole("button",{name:"Join lobby"}).click();
     const acceptance=await accepted;
     expect(acceptance.ok(),await acceptance.text()).toBeTruthy();
-    const membership=await guest.request.get("/api/lobby/session");
+    // Retry only a transport-level ECONNRESET on this idempotent read.
+    const membership=await guest.request.get("/api/lobby/session",{maxRetries:2});
+    expect(membership.ok(),await membership.text()).toBeTruthy();
     expect((await membership.json()).lobby.id).toBe(lobby.lobby.id);
     await expect.poll(async()=>{const r=await host.request.get("/api/social?action=invitations");return (await r.json()).outgoing?.length;}).toBe(0);
     // Leave the first lobby, then invite the hidden account by its known profile.

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { type CardChoices, type MatchState } from "../../lib/game";
-import { recordTrainingAiTrace, trainingAiTraceForExport } from "../../lib/training-ai-trace";
+import { recordTrainingAiTrace } from "../../lib/training-ai-trace";
 import { accountIsAdministrator } from "../../lib/admin-ai-visibility";
 import { dispatchLocalGameAction, dispatchLocalGameCommand } from "../../lib/engine/local-command-dispatcher";
 import type {PublicGameEvent} from "../../lib/engine/projection";
@@ -22,8 +22,6 @@ import {
   withOpponentAiRecoveryDiagnostic,
 } from "../../lib/opponentAiCanAct";
 import { canUndoLatest } from "../../lib/undo";
-import { loadLocalReplayHistory } from "../../lib/replay-local-store";
-import { flushLocalReplayJournalAndWait } from "../../lib/replay-journal";
 import {
   manualTieBreakState,
   shouldStartManualTieBreak,
@@ -62,24 +60,6 @@ import {
 
 const OPPONENT_AI_DECISION_TIMEOUT_MS = 8_000;
 const OPPONENT_AI_WORKER_READY_TIMEOUT_MS = 2_500;
-
-function downloadJsonFile(filename: string, value: unknown) {
-  const blob = new Blob([JSON.stringify(value, null, 2)], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-function engineHistoryFilename(match: MatchState, exportedAt: number) {
-  const identity = (match.code || match.id).replace(/[^A-Za-z0-9_-]+/g, "-");
-  const timestamp = new Date(exportedAt).toISOString().replace(/[:.]/g, "-");
-  return `bakugan-engine-history-${identity}-${timestamp}.json`;
-}
 
 type StoredGameScreenState = {
   route: string;
@@ -744,43 +724,8 @@ export function GameplayClient() {
     const match = current.match;
     if (!match) throw new Error("No active match is available.");
     const exportedAt = Date.now();
-    let history: unknown;
-
-    if (current.online) {
-      const response = await fetch(
-        `/api/admin?section=match-engine-history&code=${encodeURIComponent(match.code)}`,
-        { cache: "no-store" },
-      );
-      const result = await response.json() as { history?: unknown; error?: string };
-      if (!response.ok || !result.history) {
-        throw new Error(result.error ?? "The engine history could not be downloaded.");
-      }
-      history = result.history;
-    } else {
-      await flushLocalReplayJournalAndWait();
-      const journal = await loadLocalReplayHistory(match.id);
-      history = {
-        format: "bakugan-engine-history",
-        schemaVersion: 1,
-        source: "local",
-        exportedAt,
-        exportedByAdministratorId: authUser?.id,
-        match: {
-          id: match.id,
-          code: match.code,
-          updatedAt: exportedAt,
-          currentState: match,
-        },
-        journal,
-      };
-    }
-
-    // Augment either the local journal or authoritative server history at download
-    // time. AI trace data is never written to match state or the database.
-    if (history && typeof history === "object" && !Array.isArray(history)) {
-      history = { ...history, aiTrace: trainingAiTraceForExport(match.id) };
-    }
-    downloadJsonFile(engineHistoryFilename(match, exportedAt), history);
+    const { exportMatchEngineHistory } = await import("../../lib/admin-engine-history-client");
+    await exportMatchEngineHistory(match, current.online, authUser?.id, exportedAt);
   }, [administrator, authUser?.id]);
 
   useEffect(() => {

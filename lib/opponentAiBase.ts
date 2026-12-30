@@ -1,3 +1,4 @@
+import {combatants,combatantsOrEmpty} from "./combatants";
 import { cardTypeMatches } from "./card-types";
 import {currentEnergyCapacity} from "./rules/costs";
 import { maximumHandSizeForPlayer } from "./rules/hand-limit";
@@ -9,6 +10,7 @@ import {
   beginCorePlacement,
   cancelCardChoice,
   cardRerollTimingLegal,
+  geoganPlayTimingLegal,
   cloneMatch,
   discardToHandLimit,
   energizeCard,
@@ -275,7 +277,7 @@ function characteristicsWithProjectedTop(
 ) {
   const projected = cloneProjectedMatch(match);
   const owner = playerById(projected, playerId);
-  const target = owner?.bakugan.find((bakugan) => bakugan.id === bakuganId);
+  const target = combatantsOrEmpty(owner).find((bakugan) => bakugan.id === bakuganId);
   if (!owner || !target) return undefined;
   if (top.type === "Character") target.evoStack = [];
   else if (target.evoStack.at(-1)?.id !== top.id) target.evoStack.push(top);
@@ -371,7 +373,7 @@ export function evoMarginalValue(
 ) {
   if (card.type !== "Evo") return 0;
   const player = playerById(match, playerId);
-  const target = player?.bakugan.find((bakugan) => bakugan.id === targetBakuganId);
+  const target = combatantsOrEmpty(player).find((bakugan) => bakugan.id === targetBakuganId);
   if (!player || !target) return 0;
   let legal = false;
   try {
@@ -577,7 +579,7 @@ function projectedRollCharacteristics(
   }
   const projected = cloneProjectedMatch(match);
   const player = playerById(projected, playerId);
-  const bakugan = player?.bakugan.find((candidate) => candidate.id === bakuganId);
+  const bakugan = combatantsOrEmpty(player).find((candidate) => candidate.id === bakuganId);
   if (!player || !bakugan) return { power: 0, damage: 0, value: -1.25 };
   for (const placement of projected.placements) {
     if (placement.attachedTo === bakugan.id) delete placement.attachedTo;
@@ -700,7 +702,7 @@ function bestForecast(match: MatchState, playerId: string, bakugan: Bakugan) {
   if (cache.best.has(cacheKey)) return cache.best.get(cacheKey);
 
   const opponent = opponentOf(match, playerId);
-  const opponentBakugan = opponent?.bakugan.find(
+  const opponentBakugan = opponent && combatantsOrEmpty(opponent).find(
     (candidate) => candidate.id === match.selected[opponent.id],
   );
   const opponentTarget = opponent && match.targets[opponent.id]
@@ -727,7 +729,7 @@ function bestForecast(match: MatchState, playerId: string, bakugan: Bakugan) {
 
 function expectedOpenChance(match: MatchState, playerId: string) {
   const player = playerById(match, playerId);
-  const selected = player?.bakugan.find((candidate) => candidate.id === match.selected[playerId]);
+  const selected = combatantsOrEmpty(player).find((candidate) => candidate.id === match.selected[playerId]);
   if (!selected) return 0;
   return bestForecast(match, playerId, selected)?.openProbability ?? selected.rollAccuracy / 100;
 }
@@ -925,7 +927,7 @@ function bakuganOwner(match: MatchState, bakuganId: string) {
 
 function bakuganHasShadowStrike(match: MatchState, bakuganId: string) {
   const owner = bakuganOwner(match, bakuganId);
-  const bakugan = owner?.bakugan.find((candidate) => candidate.id === bakuganId);
+  const bakugan = combatantsOrEmpty(owner).find((candidate) => candidate.id === bakuganId);
   return Boolean(owner && bakugan
     && evaluateBakuganCharacteristics(match, bakugan, owner).shadowStrike);
 }
@@ -945,9 +947,10 @@ function implicitActionTargetId(
   const targetPlayer = actionTargetsEnemy(match, playerId, choices, action, sourceText)
     ? opponentOf(match, playerId)
     : playerById(match, playerId);
-  return targetPlayer?.bakugan.find((bakugan) => bakugan.id === match.selected[targetPlayer.id])?.id
-    ?? targetPlayer?.bakugan.find((bakugan) => bakugan.open)?.id
-    ?? targetPlayer?.bakugan[0]?.id;
+  if (!targetPlayer) return undefined;
+  return combatantsOrEmpty(targetPlayer).find((bakugan) => bakugan.id === match.selected[targetPlayer.id])?.id
+    ?? combatantsOrEmpty(targetPlayer).find((bakugan) => bakugan.open)?.id
+    ?? targetPlayer.bakugan[0]?.id;
 }
 
 function shadowStrikeBlocksReduction(
@@ -1075,7 +1078,7 @@ function projectedControllerRerollValue(
   const player = playerById(match, playerId);
   const opponent = opponentOf(match, playerId);
   const roll = match.rolls[playerId];
-  const bakugan = player?.bakugan.find(
+  const bakugan = combatantsOrEmpty(player).find(
     (candidate) => candidate.id === match.selected[playerId],
   );
   if (!player || !opponent || !roll || !bakugan || !availableRollTargets(match).length) {
@@ -1181,7 +1184,7 @@ function imminentDamageFlipReservationPenalty(
   }
   const opponent = opponentOf(match, playerId);
   if (!opponent || !brawlCurrentlyWon(match, opponent.id)) return 0;
-  const attacking = opponent.bakugan.find(b => b.id === match.selected[opponent.id]);
+  const attacking = combatants(opponent).find(b => b.id === match.selected[opponent.id]);
   const incomingDamage = attacking ? prospectiveAttackDamage(match, opponent, attacking) : totalDamage(match, opponent.id);
   if (incomingDamage <= 0) return 0;
 
@@ -1517,11 +1520,17 @@ function optionScore(
   const polarity = effectPolarity(match, controllerId, card, selectedChoices, chooserId);
 
   if (field.kind === "bakugan") {
-    const owner = match.players.find((player) => player.bakugan.some(
+    const owner = match.players.find((player) => combatantsOrEmpty(player).some(
       (candidate) => candidate.id === id,
     ));
-    const bakugan = owner?.bakugan.find((candidate) => candidate.id === id);
+    const bakugan = combatantsOrEmpty(owner).find((candidate) => candidate.id === id);
     if (!bakugan) return -100;
+    if(field.label==="Choose a combatant for the inspection reaction"){
+      const inspected=controller.deckCards[0];
+      const negative=Boolean(inspected&&/-\d+\s*\[(?:B|Damage)/i.test(inspected.effect));
+      const preferred=negative?owner?.id!==controllerId:owner?.id===controllerId;
+      return (preferred?10:-10)+(owner&&match.selected[owner.id]===id?2:0);
+    }
     if (
       card.type === "Evo"
       && (field.id === "sourceBakuganId" || field.label === "Choose the matching Character")
@@ -1570,7 +1579,7 @@ function optionScore(
   }
   if (field.kind === "core") {
     const placement = match.placements.find((candidate) => candidate.cell === id);
-    const target = chooser.bakugan.find(
+    const target = combatants(chooser).find(
       (bakugan) => bakugan.id === match.selected[chooserId],
     ) ?? chooser.bakugan[0];
     const coreValue = placement && target ? coreValueForBakugan(placement.core, target) : 0;
@@ -1667,6 +1676,13 @@ function optionScore(
     return id === opponent.id ? 1 : 0;
   }
   if (field.kind === "confirm") {
+    if(field.label==="Reduce the cost of this Flip?")return (id==="yes"?10:0)*(chooserId===controllerId?1:-1);
+    if(field.label==="Use inspection reaction?"){
+      const inspected=controller.deckCards[0];
+      const positive=Boolean(inspected&&/\+\d+\s*\[(?:B|Damage)/i.test(inspected.effect));
+      const negative=Boolean(inspected&&/-\d+\s*\[(?:B|Damage)/i.test(inspected.effect));
+      return id==="yes"&&positive!==negative?3:id==="no"?0:-1;
+    }
     const marginal = optionalEffectValue(match, controllerId, card, sourceText);
     const controllerScore = id === "yes"
       ? marginal - 0.15
@@ -1841,7 +1857,7 @@ function futurePriorityProjection(match: MatchState, playerId: string) {
   projected.priority = playerId;
   projected.passes = [];
   for (const player of projected.players) {
-    const selected = player.bakugan.find((bakugan) => (
+    const selected = combatants(player).find((bakugan) => (
       bakugan.id === projected.selected[player.id]
     )) ?? player.bakugan[0];
     if (!selected) continue;
@@ -2451,7 +2467,7 @@ function bestBakugan(match: MatchState, playerId: string) {
 
 function bestRollTarget(match: MatchState, playerId: string) {
   const player = playerById(match, playerId)!;
-  const bakugan = player.bakugan.find(
+  const bakugan = combatants(player).find(
     (candidate) => candidate.id === match.selected[playerId],
   ) ?? player.bakugan[0];
   return bestForecast(match, playerId, bakugan)?.target;
@@ -2544,7 +2560,7 @@ type PreRollDecisionContext = {
 
 function selectedRollForecast(match: MatchState, playerId: string) {
   const player = playerById(match, playerId);
-  const selected = player?.bakugan.find(
+  const selected = combatantsOrEmpty(player).find(
     (candidate) => candidate.id === match.selected[playerId],
   );
   return selected ? bestForecast(match, playerId, selected) : undefined;
@@ -2651,7 +2667,7 @@ function applyProjectedRollSample(
   sample: RollForecastSample,
 ) {
   const player = playerById(projected, playerId);
-  const bakugan = player?.bakugan.find(
+  const bakugan = combatantsOrEmpty(player).find(
     (candidate) => candidate.id === sample.outcome.bakuganId,
   );
   if (!player || !bakugan) return;
@@ -2950,7 +2966,7 @@ function preRollConditionalCostImprovementChance(
   const player = playerById(match, playerId);
   const selectedId = match.selected[playerId];
   if (!player || !selectedId) return 0;
-  const selected = player.bakugan.find((bakugan) => bakugan.id === selectedId);
+  const selected = combatants(player).find((bakugan) => bakugan.id === selectedId);
   if (!selected || selected.open) return 0;
 
   const modifiers = ruleDefinitionForCard(card).play.costModifiers.filter((modifier) => {
@@ -3106,7 +3122,7 @@ export function evaluatePlayableCard(
     `${playerId}:${card.id}`,
     () => {
       if (card.type === "Flip" || card.type === "Flip Hero" || card.type === "Character") return null;
-  if (!cardRerollTimingLegal(match, playerId, card)) return null;
+  if (!cardRerollTimingLegal(match, playerId, card) || (card.type === "Geogan" && !geoganPlayTimingLegal(match, playerId))) return null;
   let baseChoices: CardChoices;
   try {
     // The tactical planner must not announce cards whose mandatory choices
@@ -3119,7 +3135,8 @@ export function evaluatePlayableCard(
   const paymentPlan = planOpponentAiPayment(match, playerId, card, baseChoices);
   if (!paymentPlan) return null;
   const { choices, payment } = paymentPlan;
-  const baseScore = cardValue(match, playerId, card, choices);
+  const active = combatantsOrEmpty(match.players.find(p=>p.id===playerId)).find(b=>b.id===match.selected[playerId]);
+  const baseScore = card.type === "Geogan" ? ((card.dropAccuracy ?? 95)/100)*((card.bPower ?? 0)/200+(card.damage ?? 0)*.35) - ((active?.open ? active.bPower : 0)/200+(active?.open ? active.damage : 0)*.35) - payment.cost*.72 : cardValue(match, playerId, card, choices);
   const preRollContext = match.phase === "preRoll"
     ? createPreRollDecisionContext(match, playerId)
     : undefined;
@@ -3283,6 +3300,7 @@ export function chooseOpponentAiCommand(
       return input.pendingDamage > 0 ? { type: "REVEAL_DAMAGE_FLIP" } : null;
     }
     const flip = input.revealedFlip;
+    if(input.flipPrePayment?.cardId===flip.id&&!input.flipPrePayment.ready)return null;
     const baseChoices = chooseCardChoices(input, playerId, flip);
     const paymentPlan = planOpponentAiPayment(input, playerId, flip, baseChoices);
     const legal = !alternateWinEffectPending(input)

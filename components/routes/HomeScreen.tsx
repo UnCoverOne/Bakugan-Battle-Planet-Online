@@ -144,7 +144,7 @@ export function HomeScreen() {
           {featuredDeck ? <DeckGalleryBody
             deck={featuredDeck}
             href={`/decks/public/${encodeURIComponent(featuredDeck.id)}`}
-            legalFormats={legalDeckFormats(featuredDeck, rules.restrictions, rules.deckSize)}
+            legalFormats={legalDeckFormats(featuredDeck, [], rules.deckSize, rules.copyLimit)}
             creatorName={featuredDeck.creator ?? "Community Brawler"}
             creatorUserId={(featuredDeck as typeof featuredDeck & { creatorUserId?: string }).creatorUserId}
             featured

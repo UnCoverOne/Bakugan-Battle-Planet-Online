@@ -444,7 +444,7 @@ export function programForCard(card: GameCard, source = card.effect): RuleProgra
   // The card-entry batch object for a trigger-only card deliberately carries
   // an empty effect; do not fall back to the card's printed self-trigger.
   if (!source.trim()) return { cardId: definition.cardId, source, instructions: [] };
-  const instructions = definition.abilities.flatMap((ability) => ability.instructions);
+  const instructions = definition.abilities.filter(ability => ability.kind !== "pre-payment").flatMap((ability) => ability.instructions);
   const selected = source === card.effect
     ? instructions
     : instructions.filter((instruction) => instruction.sourceText === source || source.includes(instruction.sourceText));

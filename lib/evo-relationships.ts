@@ -1,4 +1,5 @@
 import evoTargets from "../content/evo-character-targets.json";
+import sgEvoTargets from "../content/imports/sg-evo-targets.json";
 
 /**
  * The single runtime Evo relationship registry. Generated from the reviewed
@@ -13,7 +14,7 @@ export type EvoCharacterRelationship = {
   readonly cancelled: boolean;
 };
 
-const relationships: Readonly<Record<string, EvoCharacterRelationship>> = evoTargets;
+const relationships: Readonly<Record<string, EvoCharacterRelationship>> = { ...evoTargets, ...sgEvoTargets };
 
 /** Unknown and cancelled Evos deliberately have no legal target. */
 export function evoCharacterTargets(evoId: string): readonly string[] {

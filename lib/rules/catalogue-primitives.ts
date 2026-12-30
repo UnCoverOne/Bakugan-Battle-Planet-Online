@@ -55,6 +55,12 @@ function controlledCardNames(text: string) {
 }
 
 export function conditionFor(text: string): RuleCondition {
+  if(/if you have drawn an extra card this turn/i.test(text))return {kind:"extra-draw",minimum:1};
+  if(/if you have Stoked a card this turn/i.test(text))return {kind:"stoked-this-turn"};
+  const factionMatch=text.match(/^If that Bakugan is ((?:\[(?:Aquos|Darkus|Haos|Pyrus|Ventus|Aurelus)\](?:\s*(?:or|and)\s*)?)+),/i);
+  if(factionMatch)return {kind:"faction-any",factions:[...factionMatch[1].matchAll(/\[([^\]]+)\]/g)].map(m=>m[1] as Faction)};
+  const namedHero=text.match(/^If you have a ([^,]+, Team Strike) in play,/i); if(namedHero)return {kind:"controls-named-cards",names:[namedHero[1]]};
+  const previousFaction=text.match(/^If that card is \[(Aquos|Darkus|Haos|Pyrus|Ventus|Aurelus)\]/i);if(previousFaction)return {kind:"previous-card-faction",faction:previousFaction[1] as Faction};
   const normalizedText = text.replace(/\s+/g, " ").trim();
   const statThreshold = normalizedText.match(/\bif (?:the|your|that) Bakugan['’]s \[(B|Damage(?: Rating| Power)?)\] (?:becomes|is) (\d+) or (?:greater|more)\b/i);
   if (statThreshold) return { kind: "bakugan-stat-threshold", stat: statThreshold[1].toLowerCase() === "b" ? "power" : "damage", minimum: Number(statThreshold[2]) };
@@ -347,7 +353,7 @@ function triggerFor(text: string): TriggerDefinition | undefined {
     [/when you play this(?: card)?|when this is played/i, "CARD_PLAYED", "controller", "self"],
     [/when you play/i, "CARD_PLAYED", "controller"],
     [/when you select a Bakugan/i, "BAKUGAN_SELECTED", "controller"],
-    [/when this opens|when you turn this face up/i, "BAKUGAN_OPENED", "controller", "self"],
+    [/when this(?: Bakugan)? opens|when you turn this face up/i, "BAKUGAN_OPENED", "controller", "self"],
     [/when you open a Bakugan|when your Bakugan opens/i, "BAKUGAN_OPENED", "controller"],
     [/when you discard|if this is discarded/i, "CARD_DISCARDED", "controller"],
     [/(?:\[?Victor\]?)[\s]*[-,:]/i, "VICTOR_DECLARED", "controller"],
@@ -477,11 +483,12 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   }
   const comparativeDraw = /each player reveals the top card of their deck[;.\s]+if yours costs (?:the most|more),\s*draw it\b/i.test(text.replace(/\s+/g, " "));
   const actions: RuleAction[] = [];
+  if(/when an effect would reduce an enemy's \[B\] or \[Damage\], it is reduced by double that amount/i.test(text)) return [{kind:"amplify-stat-reduction",multiplier:2}];
   if (comparativeDraw) actions.push({ kind: "compare-revealed-deck-costs", reward: "draw" });
   // In “When you <Fusion> another Bakugan, <Fusion> this”, the first token
   // describes the trigger. Only the second token is an executable effect.
   const executableText = text.replace(/^When you\s+<Fusion>[^,]+,\s*/i, "");
-  const intrinsicCharacteristic = ["Character", "Evo"].includes(card.type)
+  const intrinsicCharacteristic = (["Character", "Evo", "Geogan"].includes(card.type) || (card.type==="Baku-Gear"&&/^\s*\+?\[(?:DoubleStrike|ShadowStrike)\]/i.test(text)))
     && !/\b(?:when|victor\s*[-:]|at (?:the )?end of|play this)\b/i.test(text);
   const duration = /^at the start of the game\b/i.test(text)
     ? durationFor(text)
@@ -533,7 +540,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     });
   }
   const previousCardCostDamage = text.match(
-    /\+\[Damage (?:Rating|Power)\]\s+equal to\s+(?:(twice)\s+)?the\s+(?:discarded|revealed)\s+card(?:'s|’s)\s+(?:\[Energy\]|Energy)\s+cost/i,
+    /\+\[Damage(?: Rating| Power)?\]\s+equal to\s+(?:(twice)\s+)?the\s+(?:discarded|revealed)\s+card(?:'s|’s)\s+(?:\[Energy\]|Energy)\s+cost/i,
   );
   if (previousCardCostDamage) actions.push({
     kind: "modify-stat",
@@ -1011,7 +1018,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     costScope: "empower",
   });
 
-  const intrinsicReroll = ["Character", "Evo"].includes(card.type)
+  const intrinsicReroll = ["Character", "Evo", "Geogan"].includes(card.type)
     && /(?:once each turn|any time).*miss a Roll|miss a Roll.*(?:once each turn|any time)/i.test(text);
   const rerollDirective = /\b(?:may|must)\s+Reroll\b|\bto\s+Reroll\b|^\s*Reroll\b/i.test(text);
   if (rerollDirective && !intrinsicReroll) actions.push({

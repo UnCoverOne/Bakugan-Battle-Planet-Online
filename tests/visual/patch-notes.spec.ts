@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { hydrateAdministrator } from "./fixtures/admin-hydration";
+import type { ManagedPatch } from "../../lib/patch-notes-server";
 
 test("patch archive uses one non-wrapping preview per release and opens a separate article", async ({ page }) => {
   await page.goto("/updates");
@@ -76,4 +78,67 @@ test("update archive offers independent article type filters",async({page})=>{
   await patch.click();await expect(patch).toHaveAttribute("aria-pressed","true");
   await page.getByRole("button",{name:"All Updates",exact:true}).click();
   await expect(page.getByRole("button",{name:"All Updates",exact:true})).toHaveAttribute("aria-pressed","true");
+});
+
+
+test("draft autosave keeps paragraph styling, focus, selection and subsequent edits", async ({page}) => {
+  test.setTimeout(45000);
+  await page.setViewportSize({width:1440,height:900});
+  await hydrateAdministrator(page);
+  const draft: ManagedPatch = {
+    articleId:"9.9.9", articleType:"patch", version:"9.9.9", title:"Autosave fixture", summary:"", summaryRich:[],
+    status:"draft", revision:1, format:2, publishedAt:null, updatedAt:1, updatedBy:"admin",
+    sections:[{id:"section",title:"Changes",changes:[{id:"text",type:"richText",title:"",elementId:"",before:"",after:"",explanation:"",classification:"adjustment",
+      rich:[{tag:"p",children:[{tag:"text",text:"Paragraph"}]},{tag:"ul",children:[{tag:"li",children:[{tag:"text",text:"List item"}]}]}]}]}]
+  };
+  const requests: {patch:ManagedPatch;expectedRevision:number}[] = [];
+  let releaseFirst = () => {};
+  const firstResponse = new Promise<void>(resolve => { releaseFirst = resolve; });
+  await page.route(url=>url.pathname==="/api/admin/patch-notes",async route=>{
+    if(route.request().method()==="GET")return route.fulfill({json:{patches:[draft],elements:[]}});
+    const body=route.request().postDataJSON() as {patch:ManagedPatch;expectedRevision:number};
+    requests.push(body);
+    if(requests.length===1)await firstResponse;
+    return route.fulfill({json:{patch:{...body.patch,revision:body.expectedRevision+1,updatedAt:Date.now(),updatedBy:"admin"}}});
+  });
+  await page.goto("/updates");
+  await page.getByRole("button",{name:"Manage Articles"}).click();
+  const dialog=page.getByRole("dialog",{name:"Website Updates"});
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate(el=>el.parentElement===document.body)).toBe(true);
+  await dialog.getByRole("button",{name:/Autosave fixture/}).click();
+  await dialog.getByRole("button",{name:"Edit sections"}).click();
+  await dialog.getByRole("button",{name:"Edit Section text"}).click();
+  const editor=dialog.getByRole("textbox",{name:"Section text"});
+  const status=dialog.locator("[data-save-state]");
+  // Tiptap wraps list text in its own paragraph and may add a trailing paragraph.
+  const paragraph=editor.locator(":scope > p").first();
+  await expect(paragraph).toHaveText("Paragraph");
+  const typography=(el:Element)=>{const style=getComputedStyle(el);return [style.color,style.fontSize,style.fontFamily,style.lineHeight];};
+  expect(await paragraph.evaluate(typography)).toEqual(await editor.locator("li > p").evaluate(typography));
+  await paragraph.click();
+  await page.keyboard.press("End");
+  await page.keyboard.insertText(" first");
+  await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
+  const before=await editor.boundingBox();
+  try {
+    await expect.poll(()=>requests.length).toBe(1);
+    await expect(status).toHaveAttribute("data-save-state","saving");
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveAttribute("contenteditable","true");
+    await page.keyboard.insertText(" second");
+    expect(await editor.boundingBox()).toEqual(before);
+  } finally { releaseFirst(); }
+  await expect.poll(()=>requests.length).toBe(2);
+  await expect(status).toHaveAttribute("data-save-state","saved");
+  expect(requests[1].expectedRevision).toBe(2);
+  expect(JSON.stringify(requests[1].patch.sections)).toContain("Paragraph first second");
+  await expect(editor).toBeFocused();
+  await expect(paragraph).toHaveText("Paragraph first second");
+  expect(await editor.boundingBox()).toEqual(before);
+  const expectedTypography=await paragraph.evaluate(typography);
+  await dialog.getByRole("button",{name:"Preview",exact:true}).click();
+  const rendered=dialog.getByText("Paragraph first second",{exact:true});
+  await expect(rendered).toBeVisible();
+  expect(await rendered.evaluate(typography)).toEqual(expectedTypography);
 });
