@@ -331,7 +331,11 @@ test("visual state editor supports navigation, deterministic draft review and sa
  }
  await launcher.getByRole("button",{name:"Hide Matrix",exact:true}).click();
  await expect(workspace.locator("[data-test-matrix-editor]")).toBeVisible();
+ const hand=workspace.locator('[data-zone-kind="hand"][data-zone-owner="player"]');
+ await expect(hand).toBeHidden();
  await workspace.getByRole("button",{name:"Done",exact:true}).click();
+ await expect(workspace.locator("[data-test-matrix-editor]")).toHaveCount(0);
+ await expect(hand).toBeVisible();
  await workspace.getByRole("button",{name:"Edit current state"}).click();
  await launcher.getByRole("button",{name:"Cards",exact:true}).click();
  const cards=workspace.getByRole("dialog",{name:"Edit Cards",exact:true});

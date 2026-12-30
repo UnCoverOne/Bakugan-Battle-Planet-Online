@@ -111,9 +111,11 @@ test("draft autosave keeps paragraph styling, focus, selection and subsequent ed
   await dialog.getByRole("button",{name:"Edit Section text"}).click();
   const editor=dialog.getByRole("textbox",{name:"Section text"});
   const status=dialog.locator("[data-save-state]");
-  const paragraph=editor.locator("p");
+  // Tiptap wraps list text in its own paragraph and may add a trailing paragraph.
+  const paragraph=editor.locator(":scope > p").first();
+  await expect(paragraph).toHaveText("Paragraph");
   const typography=(el:Element)=>{const style=getComputedStyle(el);return [style.color,style.fontSize,style.fontFamily,style.lineHeight];};
-  expect(await paragraph.evaluate(typography)).toEqual(await editor.locator("li").evaluate(typography));
+  expect(await paragraph.evaluate(typography)).toEqual(await editor.locator("li > p").evaluate(typography));
   await paragraph.click();
   await page.keyboard.press("End");
   await page.keyboard.insertText(" first");
