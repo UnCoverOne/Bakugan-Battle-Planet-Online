@@ -1,6 +1,7 @@
 import registry from "./card-identity-registry.json";
 
-const PRINTED_NAME_ALIASES: Readonly<Record<string, string>> = Object.freeze({"might of cyndeous":"might of cyndeus"});
+import {canonicalConstructionName,legacyConstructionIdentity,normalizeText} from "./legacy-construction-key.mjs";
+export {canonicalConstructionName,legacyConstructionIdentity} from "./legacy-construction-key.mjs";
 const reprints:Readonly<Record<string,string>>=registry.reprints;
 const legacy:Readonly<Record<string,string|string[]>>=registry.legacy;
 const PREFIX="identity:";
@@ -8,9 +9,6 @@ const stable=(id:string)=>PREFIX+(Object.hasOwn(reprints,id)?reprints[id]:id);
 type IdentityCard={id?:string;catalogId?:string;name?:string;displayName?:string;effect?:string;constructionIdentity?:string};
 type ProfileCard=IdentityCard&{type?:string;cost?:number|string;faction?:string;factions?:readonly string[];bPower?:number|null;damage?:number|null;armorRating?:number|null;coreTypes?:readonly string[];evolvesFrom?:string|null;fusionFace?:string;fusionPairId?:string;dropAccuracy?:number;doubleCoreChance?:number};
 
-function normalizeText(value:string){return value.normalize("NFKC").toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/g," ").trim();}
-export function canonicalConstructionName(value:string){const normalized=normalizeText(value);return PRINTED_NAME_ALIASES[normalized]??normalized;}
-export function legacyConstructionIdentity(card:IdentityCard){return canonicalConstructionName(card.name||card.displayName||"")+"\u001f"+normalizeText(card.effect||"");}
 export function constructionIdentityForCard(card:IdentityCard):string{
   const id=card.catalogId??card.id;
   if(!id)return legacyConstructionIdentity(card);
@@ -23,7 +21,7 @@ export function constructionIdentityForCard(card:IdentityCard):string{
 export function canonicalRestrictionIdentities(identity:string):string[]{
   if(identity.startsWith(PREFIX))return [stable(identity.slice(PREFIX.length))];
   const ids=Object.hasOwn(legacy,identity)?legacy[identity]:undefined;
-  const known=[...(ids===undefined?[]:(Array.isArray(ids)?ids:[ids]).map(stable)),...(runtimeLegacy.get(identity)??[])];
+  const known=[...(ids===undefined?[]:(Array.isArray(ids)?ids:[ids]).map(stable)),...(bundledLegacy.get(identity)??[]),...(runtimeLegacy.get(identity)??[])];
   return known.length?[...new Set(known)]:[identity];
 }
 
@@ -60,7 +58,17 @@ export function potentialReprints(card:ProfileCard,catalogue:readonly ProfileCar
 
 /** Only approved live printings contribute sets to meta eligibility. The
  * registry is refreshed atomically alongside the application's catalogue. */
+const bundledLegacy=new Map<string,Set<string>>();
 const runtimeLegacy=new Map<string,Set<string>>();
+function addLegacy(index:Map<string,Set<string>>,key:string,identity:string){
+  let group=index.get(key);if(!group)index.set(key,group=new Set());
+  group.add(identity);
+}
+/** Register the frozen source catalogue before live overrides are applied.
+ * Its aliases must survive publication text corrections and catalogue resets. */
+export function registerBundledPrintingAliases(cards:readonly IdentityCard[]){
+  for(const card of cards)addLegacy(bundledLegacy,legacyConstructionIdentity(card),constructionIdentityForCard(card));
+}
 const liveIdentityById=new Map<string,string>();
 const liveSetsByIdentity=new Map<string,Set<string>>();
 export function replaceLivePrintingIndex(cards:readonly IdentityCard[]){
@@ -69,7 +77,8 @@ export function replaceLivePrintingIndex(cards:readonly IdentityCard[]){
     const id=card.catalogId??card.id;if(!id)continue;
     const identity=constructionIdentityForCard(card),set=id.split("-")[0].toUpperCase();
     liveIdentityById.set(id,identity);
-    const old=legacyConstructionIdentity(card);let aliases=runtimeLegacy.get(old);if(!aliases)runtimeLegacy.set(old,aliases=new Set());aliases.add(identity);
+    const old=legacyConstructionIdentity(card);
+    if(!bundledLegacy.get(old)?.has(identity))addLegacy(runtimeLegacy,old,identity);
     let sets=liveSetsByIdentity.get(identity);if(!sets)liveSetsByIdentity.set(identity,sets=new Set());
     sets.add(set);
   }

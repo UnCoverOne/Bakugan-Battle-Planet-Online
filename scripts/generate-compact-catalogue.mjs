@@ -1,5 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import {decodeCompactCard,compactCardSlug,compactCardNumber} from "../lib/content/compact-catalogue-codec.mjs";
+import {legacyConstructionIdentity} from "../lib/content/legacy-construction-key.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = file => JSON.parse(readFileSync(path.join(root, file), "utf8"));
@@ -66,6 +68,29 @@ for (const type of new Set([...Object.keys(counts), ...Object.keys(meta.typeCoun
   if (counts[type] !== meta.typeCounts[type]) fail("Unexpected " + type + " count");
 }
 
+// Keep historical keys in the source-only lock, shipping just the aliases
+// that the immutable bundled catalogue cannot reconstruct. A future source
+// text correction automatically moves its old key into the exceptional map.
+const identityLock=read("content/card-identity-registry.lock.json");
+const reprints=identityLock.reprints;
+const anchor=id=>Object.hasOwn(reprints,id)?reprints[id]:id;
+for(const [id,target] of Object.entries(reprints)){
+  if(typeof target!=="string"||id===target||Object.hasOwn(reprints,target))fail("Invalid reprint link: "+id);
+}
+const derivedAliases=new Map();
+for(const card of records){
+  const key=legacyConstructionIdentity(card);
+  let group=derivedAliases.get(key);
+  if(!group)derivedAliases.set(key,group=new Set());
+  group.add(anchor(card.id));
+}
+const exceptionalAliases=Object.fromEntries(Object.entries(identityLock.legacy).flatMap(([key,value])=>{
+  const targets=Array.isArray(value)?value:[value];
+  const missing=[...new Set(targets.map(anchor))].filter(id=>!derivedAliases.get(key)?.has(id));
+  return missing.length?[[key,missing.length===1?missing[0]:missing]]:[];
+}));
+emit("lib/content/card-identity-registry.json",JSON.stringify({reprints,legacy:exceptionalAliases})+"\n");
+
 // Every optional-field layout is preserved. Dictionary entries compress frequent
 // strings without changing their type; literal strings beginning with ~ escape it.
 const frequencies = new Map();
@@ -83,11 +108,6 @@ function encode(value) {
   const index = dictionary.get(value);
   return index !== undefined ? "~" + index : value.startsWith("~") ? "~" + value : value;
 }
-function decode(value) {
-  if (Array.isArray(value)) return value.map(decode);
-  if (typeof value !== "string" || !value.startsWith("~")) return value;
-  return value.startsWith("~~") ? value.slice(1) : strings[Number(value.slice(1))];
-}
 const layouts = [];
 const layoutIds = new Map();
 const rows = records.map(card => {
@@ -103,18 +123,19 @@ const rows = records.map(card => {
       if (card.art === prefix + ".webp") return "~aw";
       if (card.art === prefix + ".svg") return "~as";
     }
+    if(key==="displayName"&&card.displayName===card.name)return "~dn";
+    if(key==="factions"&&card.factions.length===1&&card.factions[0]===card.faction)return "~f";
+    if(key==="number"&&card.number===compactCardNumber(card.id))return "~n";
+    if(key==="slug"){
+      const slug=compactCardSlug(card.name);
+      if(card.slug===slug)return "~sl";
+      if(card.slug===card.id+"-"+slug)return "~si";
+    }
+    if(key==="collectorNumber"&&card.collectorNumber===String(card.number))return "~cn";
     return encode(card[key]);
   })];
 });
-const restored = rows.map(([layout, ...values]) => {
-  const keys = layouts[layout];
-  const id = decode(values[keys.indexOf("id")]);
-  return Object.fromEntries(keys.map((key, i) => {
-    const value = values[i];
-    if (key === "art" && (value === "~aw" || value === "~as")) return [key, "/assets/cards/sets/" + id.split("-")[0] + "/full/" + id + (value === "~aw" ? ".webp" : ".svg")];
-    return [key, decode(value)];
-  }));
-});
+const restored = rows.map(([layout,...values])=>decodeCompactCard(strings,layouts[layout],values));
 if (JSON.stringify(restored) !== JSON.stringify(records)) fail("Compact catalogue roundtrip changed card data.");
 emit("lib/catalog.compact.generated.json", JSON.stringify({ strings, layouts, rows }) + "\n");
 

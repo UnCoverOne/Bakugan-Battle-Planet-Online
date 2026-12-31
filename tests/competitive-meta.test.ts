@@ -44,7 +44,7 @@ test("player-visible set lists include only published catalogue sets in canonica
   assert.deepEqual(availableMetaSets(["gg-1","gr-1"]),["GR","GG"]);
 });
 
-import {constructionIdentityForCard,replaceLivePrintingIndex,importedConstructionIdentity,legacyConstructionIdentity} from "../lib/content/construction-identity";
+import {constructionIdentityForCard,replaceLivePrintingIndex,importedConstructionIdentity,legacyConstructionIdentity,canonicalRestrictionIdentities} from "../lib/content/construction-identity";
 import {canonicalDeckRestrictions} from "../lib/deck-validation";
 import {CARDS} from "../lib/data";
 import sgImport from "../content/imports/sg.json";
@@ -77,4 +77,22 @@ test("canonical identity is permanent, distinct Character profiles stay separate
   assert.notEqual(importedConstructionIdentity(novel,[original]),constructionIdentityForCard(original));
   assert.equal(importedConstructionIdentity(novel,[original],original.catalogId),constructionIdentityForCard(original));
   assert.throws(()=>importedConstructionIdentity({...novel,cost:99},[original],original.catalogId));
+});
+
+
+import identityLock from "../content/card-identity-registry.lock.json";
+
+test("compact identity registry preserves every historical alias without live publications",()=>{
+  try{
+    replaceLivePrintingIndex([]);
+    for(const [key,value] of Object.entries(identityLock.legacy as Record<string,string|string[]>)){
+      const expected=(Array.isArray(value)?value:[value]).map(id=>constructionIdentityForCard({id}));
+      const actual=canonicalRestrictionIdentities(key);
+      for(const identity of expected)assert.ok(actual.includes(identity),"Missing historical identity: "+identity);
+    }
+    const original=CARD_BY_ID.get("br-6")!;
+    const legacy=legacyConstructionIdentity(original);
+    replaceLivePrintingIndex([{...original,effect:"Updated wording"}]);
+    assert.ok(canonicalRestrictionIdentities(legacy).includes(constructionIdentityForCard(original)));
+  }finally{replaceLivePrintingIndex(CARDS);}
 });
