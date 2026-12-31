@@ -15,7 +15,7 @@ type Picker={path:RulePath;schema:RuleSchema;label:string;mode:"insert"|"replace
 type Menu={path:RulePath;schema:RuleSchema;name:string};
 type Snapshot={rules:AuthoredRules;selection:RulePath;nav:string};
 // Session-local clipboard, explicitly operated by the editor; no persistence or system clipboard permission.
-let clipboard:{schema:RuleSchema;value:unknown}|undefined;
+let clipboard:{schema:RuleSchema;entries:unknown[]}|undefined;
 const maxEntries=500,maxHistory=40;
 const isArray=(value:unknown):value is unknown[]=>Array.isArray(value);
 const same=(a:RulePath,b:RulePath)=>pathKey(a)===pathKey(b);
@@ -30,8 +30,9 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
   const [nav,setNav]=useState(value.abilities[0]?.id??"play"),[selection,setSelection]=useState<RulePath>(value.abilities.length?["abilities",0]:["play"]);
   const [inspecting,setInspecting]=useState(false),[picker,setPicker]=useState<Picker>(),[menu,setMenu]=useState<Menu>(),[collapsed,setCollapsed]=useState<Set<string>>(new Set());
   const [past,setPast]=useState<Snapshot[]>([]),[future,setFuture]=useState<Snapshot[]>([]),[feedback,setFeedback]=useState("");
-  const [inline,setInline]=useState<{path:RulePath;text:string}>();
+  const [inline,setInline]=useState<{path:RulePath;text:string}>(),[bulk,setBulk]=useState<{parent:RulePath;indices:number[]}>();
   const [drag,setDrag]=useState<RulePath>(),[drop,setDrop]=useState<string>(),[query,setQuery]=useState(""),[searchOpen,setSearchOpen]=useState(false),[showReference,setShowReference]=useState(false);
+  const longPress=useRef<{timer:number;x:number;y:number}|undefined>(undefined),skipClick=useRef<{key:string;until:number}|undefined>(undefined);
   const workspace=useRef<HTMLElement>(null),inspector=useRef<HTMLElement>(null),previous=useRef(JSON.stringify(value)),lastEmitted=useRef<string|null>(null),lastSelected=useRef<HTMLElement|null>(null);
   const currentSignature=JSON.stringify(value);
   // External restore, import, or publication invalidates history, never replay a previous draft over it.
@@ -39,7 +40,7 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
     if(previous.current===currentSignature)return;
     previous.current=currentSignature;
     if(lastEmitted.current===currentSignature){lastEmitted.current=null;return;}
-    setPast([]);setFuture([]);setMenu(undefined);setPicker(undefined);setCollapsed(new Set());setInspecting(false);
+    setPast([]);setFuture([]);setBulk(undefined);setMenu(undefined);setPicker(undefined);setCollapsed(new Set());setInspecting(false);
     setNav(value.abilities[0]?.id??"play");setSelection(value.abilities.length?["abilities",0]:["play"]);
   },[currentSignature,value]);
   const abilityIndex=value.abilities.findIndex(ability=>ability.id===nav),activePath:RulePath=abilityIndex>=0?["abilities",abilityIndex]:nav==="provenance"?["provenance"]:["play"];
@@ -51,7 +52,7 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
   const select=(path:RulePath,open=true)=>{setSelection(path);setNav(navFor(value,path));setInspecting(open);setMenu(undefined);setPicker(undefined);};
   const commit=(next:AuthoredRules,path=selection,nextNav=navFor(next,path),open=inspecting)=>{
     if(disabled||JSON.stringify(normalize(next))===currentSignature)return;
-    setPast(old=>[...old.slice(-(maxHistory-1)),snapshot()]);setFuture([]);emit(next);setSelection(path);setNav(nextNav);setInspecting(open);setMenu(undefined);setPicker(undefined);setInline(undefined);setFeedback("");
+    setPast(old=>[...old.slice(-(maxHistory-1)),snapshot()]);setFuture([]);emit(next);setSelection(path);setNav(nextNav);setInspecting(open);setMenu(undefined);setPicker(undefined);setInline(undefined);setBulk(undefined);setFeedback("");
   };
   const change=(path:RulePath,next:unknown)=>{
     if(path[0]==="abilities"&&path.length===2&&isRuleObject(next)&&next.kind==="triggered"&&!next.trigger)next={...next,trigger:defaultRuleValue(ruleSchema("TriggerDefinition"))};
@@ -60,9 +61,9 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
   function restore(direction:"undo"|"redo"){
     if(disabled)return;const stack=direction==="undo"?past:future,entry=stack.at(-1);if(!entry)return;
     if(direction==="undo"){setPast(stack.slice(0,-1));setFuture(old=>[...old,snapshot()]);}else{setFuture(stack.slice(0,-1));setPast(old=>[...old,snapshot()]);}
-    emit(entry.rules);setSelection(entry.selection);setNav(entry.nav);setMenu(undefined);setPicker(undefined);setCollapsed(new Set());setFeedback(direction==="undo"?"Change undone":"Change redone");
+    emit(entry.rules);setSelection(entry.selection);setNav(entry.nav);setBulk(undefined);setMenu(undefined);setPicker(undefined);setCollapsed(new Set());setFeedback(direction==="undo"?"Change undone":"Change redone");
   }
-  const navTo=(id:string)=>{const index=value.abilities.findIndex(ability=>ability.id===id);select(index>=0?["abilities",index]:id==="provenance"?["provenance"]:["play"],false);setNav(id);setCollapsed(new Set());setQuery("");};
+  const navTo=(id:string)=>{const index=value.abilities.findIndex(ability=>ability.id===id);select(index>=0?["abilities",index]:id==="provenance"?["provenance"]:["play"],false);setNav(id);setCollapsed(new Set());setBulk(undefined);setQuery("");};
   const focusPath=(path:RulePath)=>{select(path);setCollapsed(new Set());setQuery("");window.requestAnimationFrame(()=>{const row=Array.from(workspace.current?.querySelectorAll<HTMLElement>("[data-rule-path]")??[]).find(node=>node.dataset.rulePath===pathKey(path));if(row&&row.getClientRects().length)row.scrollIntoView({block:"nearest"});else inspector.current?.scrollIntoView({block:"start"});});};
   useEffect(()=>{
     if(!focusIssue)return;const path=issuePath(value,focusIssue.message)??(focusIssue.message.startsWith("Provenance")?["provenance"]:undefined);if(path)focusPath(path);
@@ -72,6 +73,8 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
   const closeInspector=()=>{setInspecting(false);setPicker(undefined);setMenu(undefined);window.requestAnimationFrame(()=>{const row=Array.from(workspace.current?.querySelectorAll<HTMLElement>("[data-rule-path]")??[]).find(node=>node.dataset.rulePath===pathKey(selection));const button=row?.querySelector<HTMLElement>("button[aria-pressed]")??lastSelected.current;if(button?.isConnected){button.scrollIntoView({block:"nearest"});button.focus({preventScroll:true});}});};
   useEffect(()=>{if(inspecting&&workspace.current&&workspace.current.clientWidth<=680)inspector.current?.scrollIntoView({block:"start"});},[inspecting]);
   const safeguard=async(title:string,consequence:string)=>confirm({title,consequence,confirmLabel:"Continue"});
+  const clearPress=()=>{if(longPress.current){window.clearTimeout(longPress.current.timer);longPress.current=undefined;}};
+  useEffect(()=>()=>{if(longPress.current)window.clearTimeout(longPress.current.timer);},[]);
   const listFor=(path:RulePath)=>{const list=readPath(value,path);return isArray(list)?list:[];};
   const insert=(path:RulePath,index:number,entry:unknown)=>{
     const list=listFor(path);if(disabled||list.length>=maxEntries)return;const next=[...list];next.splice(index,0,entry);const target=[...path,index];commit(writePath(value,path,next),target,undefined,true);setCollapsed(new Set());
@@ -110,9 +113,24 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
     insert(parentPath(path),index+1,duplicateRuleEntry(schema,item));
   };
   const paste=async(path:RulePath,schema:RuleSchema,index:number)=>{
-    if(!clipboard||disabled)return;const item=clipboard.value;if(validateRuleValue(schema,item).length){setFeedback("The copied rule is not compatible with this list.");return;}
-    if(hasChoiceDependencies(item)&&!await safeguard("Paste dependent rules?","The copied rule retains engine choice references. Verify its referenced selections in this card."))return;
-    insert(path,index,duplicateRuleEntry(schema,item));
+    if(!clipboard||disabled)return;const entries=clipboard.entries,list=listFor(path);if(entries.some(item=>validateRuleValue(schema,item).length)||list.length+entries.length>maxEntries){setFeedback("The copied rules are not compatible with this list or exceed its capacity.");return;}
+    if(hasChoiceDependencies(entries)&&!await safeguard("Paste dependent rules?","The copied rules retain engine choice references. Verify their referenced selections in this card."))return;
+    const next=[...list];next.splice(index,0,...entries.map(item=>duplicateRuleEntry(schema,item)));commit(writePath(value,path,next),[...path,index],undefined,true);setCollapsed(new Set());
+  };
+  const toggleBulk=(path:RulePath)=>{const index=path.at(-1),parent=parentPath(path);if(typeof index!=="number")return;
+    setBulk(current=>{const indices=current&&same(current.parent,parent)?current.indices:[];return {parent,indices:indices.includes(index)?indices.filter(i=>i!==index):[...indices,index].sort((a,b)=>a-b)};});setMenu(undefined);};
+  const bulkAction=async(action:"up"|"down"|"delete"|"copy",path:RulePath,schema:RuleSchema)=>{
+    if(!bulk||!same(bulk.parent,path)||!bulk.indices.length||disabled&&action!=="copy")return;
+    const list=listFor(path),indices=bulk.indices.filter(i=>i>=0&&i<list.length),selected=indices.map(i=>list[i]);if(!indices.length)return;
+    if(action==="copy"){clipboard={schema,entries:structuredClone(selected)};setFeedback(`${selected.length} rules copied.`);setBulk(undefined);return;}
+    if(action==="delete"){
+      if(!await safeguard(`Remove ${indices.length} rules?`,hasChoiceDependencies(selected)?"These rules may define choices or depend on earlier results. Review dependent effects after removing them.":"The selected rules will be removed from the draft. You can undo the change."))return;
+      const next=list.filter((_,i)=>!indices.includes(i));commit(writePath(value,path,next),next.length?[...path,Math.min(indices[0],next.length-1)]:parentPath(path),undefined,false);setCollapsed(new Set());return;
+    }
+    if(action==="up"&&indices[0]===0||action==="down"&&indices.at(-1)===list.length-1)return;
+    if(hasChoiceDependencies(list)&&!await safeguard("Reorder dependent rules?","Changing order can change choice availability or previous-result values. Review the sequence after moving it."))return;
+    const next=[...list],direction=action==="up"?-1:1,ordered=action==="up"?indices:[...indices].reverse();for(const index of ordered)[next[index],next[index+direction]]=[next[index+direction],next[index]];
+    const moved=indices.map(index=>index+direction);commit(writePath(value,path,next),[...path,moved[0]],undefined,false);setBulk({parent:path,indices:moved});setCollapsed(new Set());
   };
   const toggleCollapse=(path:RulePath)=>setCollapsed(old=>{const next=new Set(old),key=pathKey(path);if(next.has(key))next.delete(key);else next.add(key);return next;});
   const actionMenu=(path:RulePath,schema:RuleSchema,name:string,removable:boolean)=>{
@@ -123,7 +141,8 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
       {isList&&<><button type="button" disabled={disabled||list.length>=maxEntries} onClick={()=>startAdd(parent,schema,index)}>Insert above</button><button type="button" disabled={disabled||list.length>=maxEntries} onClick={()=>startAdd(parent,schema,index+1)}>Insert below</button>
         <button type="button" disabled={disabled||index===0} onClick={()=>void move(path,index-1)}>Move up</button><button type="button" disabled={disabled||index===list.length-1} onClick={()=>void move(path,index+1)}>Move down</button>
         {!choice&&<button type="button" disabled={disabled||list.length>=maxEntries} onClick={()=>void duplicate(path,schema)}>Duplicate</button>}
-        <button type="button" onClick={()=>{clipboard={schema,value:structuredClone(readPath(value,path))};setFeedback("Rule copied. Use Paste in a compatible list.");setMenu(undefined);}}>Copy</button>
+        {parent[0]!=="abilities"||parent.length>1?<button type="button" onClick={()=>toggleBulk(path)}>Select multiple</button>:null}
+        <button type="button" onClick={()=>{clipboard={schema,entries:[structuredClone(readPath(value,path))]};setFeedback("Rule copied. Use Paste in a compatible list.");setMenu(undefined);}}>Copy</button>
         <button type="button" disabled={disabled||!clipboard||list.length>=maxEntries} onClick={()=>void paste(parent,schema,index+1)}>Paste below</button></>}
       {removable&&<button type="button" className={styles.danger} disabled={disabled} onClick={()=>void remove(path)}>Delete {name}</button>}
     </div>;
@@ -132,8 +151,9 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
     const node=resolveRuleSchema(schema);if(node.kind!=="array")return null;const list=listFor(path),name=listName(String(path.at(-1)));
     return <div className={styles.sequence} key={pathKey(path)} data-empty={list.length===0}>
       <div className={styles.groupHeader}>{list.length>0&&<span>{label} <small>{list.length}</small></span>}<button type="button" className={styles.addButton} disabled={disabled||list.length>=maxEntries} onClick={()=>startAdd(path,node.item,list.length)} aria-label={"Add "+name+" to "+label}><LucideIcon name="plus" size={15}/><span>Add {name}</span></button></div>
+      {bulk&&same(bulk.parent,path)&&<div className={styles.bulkBar} aria-label="Selected rules"><strong>{bulk.indices.length} selected</strong><button type="button" disabled={disabled||!bulk.indices.length||bulk.indices[0]===0} onClick={()=>void bulkAction("up",path,node.item)} aria-label="Move selected rules up"><LucideIcon name="arrow-up" size={15}/></button><button type="button" disabled={disabled||!bulk.indices.length||bulk.indices.at(-1)===list.length-1} onClick={()=>void bulkAction("down",path,node.item)} aria-label="Move selected rules down"><LucideIcon name="arrow-down" size={15}/></button><button type="button" disabled={!bulk.indices.length} onClick={()=>void bulkAction("copy",path,node.item)} aria-label="Copy selected rules"><LucideIcon name="copy" size={15}/></button><button type="button" disabled={disabled||!bulk.indices.length} onClick={()=>void bulkAction("delete",path,node.item)} aria-label="Delete selected rules"><LucideIcon name="trash-2" size={15}/></button><button type="button" onClick={()=>setBulk(undefined)} aria-label="Exit multiple selection"><LucideIcon name="x" size={15}/></button></div>}
       {list.map((item,index)=>renderNode([...path,index],node.item,item,name,true,depth))}
-      {clipboard&&validateRuleValue(node.item,clipboard.value).length===0&&<button type="button" className={styles.addButton} disabled={disabled||list.length>=maxEntries} onClick={()=>void paste(path,node.item,list.length)}>Paste {name}</button>}
+      {clipboard&&clipboard.entries.every(item=>validateRuleValue(node.item,item).length===0)&&<button type="button" className={styles.addButton} disabled={disabled||list.length>=maxEntries} onClick={()=>void paste(path,node.item,list.length)}>Paste {name}</button>}
     </div>;
   }
   function renderChildren(path:RulePath,schema:RuleSchema,item:unknown,depth:number){
@@ -155,12 +175,14 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
   function renderNode(path:RulePath,schema:RuleSchema,item:unknown,name:string,removable:boolean,depth:number):ReactNode{
     const key=pathKey(path),children=visualFields(schema,item),selected=same(selection,path),closed=collapsed.has(key),index=path.at(-1),listItem=typeof index==="number",canDrop=listItem&&drag&&same(parentPath(drag),parentPath(path))&&!same(drag,path);
     const inlineAmount=name==="effect"&&isRuleObject(item)&&typeof item.amount==="number"&&(item.kind==="draw"||item.kind==="modify-stat");
+    const bulkActive=listItem&&bulk&&same(bulk.parent,parentPath(path));
     const info=summary(item,names),invalid=validateRuleValue(schema,item).length>0,match=!query||`${info.title} ${info.detail} ${name}`.toLowerCase().includes(query.toLowerCase());
     const caption=name==="instruction"?`Instruction ${Number(index)+1}`:name==="condition"?"If":human(name);
     return <div className={styles.node} key={key} data-kind={name} data-drop={drop===key}>
-      <div className={styles.logicRow} data-active={selected} data-match={query?match:undefined} data-rule-path={key} onDragOver={event=>{if(canDrop&&!disabled){event.preventDefault();event.stopPropagation();setDrop(key);}}} onDragLeave={()=>setDrop(undefined)} onDrop={event=>{if(canDrop&&drag&&typeof index==="number"){event.preventDefault();event.stopPropagation();void move(drag,index);}setDrag(undefined);setDrop(undefined);}}>
+      <div className={styles.logicRow} data-active={selected} data-match={query?match:undefined} data-rule-path={key} data-multi={bulkActive&&bulk.indices.includes(index as number)} onDragOver={event=>{if(canDrop&&!disabled){event.preventDefault();event.stopPropagation();setDrop(key);}}} onDragLeave={()=>setDrop(undefined)} onDrop={event=>{if(canDrop&&drag&&typeof index==="number"){event.preventDefault();event.stopPropagation();void move(drag,index);}setDrag(undefined);setDrop(undefined);}}>
+        {bulkActive&&<input className={styles.bulkCheck} data-bb-control="choice" type="checkbox" aria-label={"Select "+caption} checked={bulk.indices.includes(index as number)} onChange={()=>toggleBulk(path)}/>}
         {children.length>0?<button type="button" className={styles.iconButton} aria-label={(closed?"Expand ":"Collapse ")+caption} aria-expanded={!closed} onClick={()=>toggleCollapse(path)}><LucideIcon name={closed?"chevron-right":"chevron-down"} size={16}/></button>:listItem?<button type="button" className={styles.grip} draggable={!disabled} disabled={disabled} aria-label={"Drag "+name+" to reorder"} onDragStart={event=>{setDrag(path);event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",key);}} onDragEnd={()=>{setDrag(undefined);setDrop(undefined);}}><LucideIcon name="list" size={16}/></button>:<span className={styles.marker}/>}
-        <button type="button" className={styles.logicSelect} aria-pressed={selected} onClick={event=>{lastSelected.current=event.currentTarget;select(path);}} onContextMenu={event=>{event.preventDefault();setMenu({path,schema,name});}}>
+        <button type="button" className={styles.logicSelect} aria-pressed={selected} onClick={event=>{if(skipClick.current?.key===key&&skipClick.current.until>Date.now()){skipClick.current=undefined;return;}if(listItem&&parentPath(path).length>1&&(event.ctrlKey||event.metaKey||bulkActive)){toggleBulk(path);return;}lastSelected.current=event.currentTarget;select(path);}} onContextMenu={event=>{event.preventDefault();clearPress();setMenu({path,schema,name});}} onPointerDown={event=>{if(event.pointerType!=="touch")return;clearPress();longPress.current={x:event.clientX,y:event.clientY,timer:window.setTimeout(()=>{skipClick.current={key,until:Date.now()+1000};setMenu({path,schema,name});longPress.current=undefined;},550)};}} onPointerMove={event=>{if(longPress.current&&Math.hypot(event.clientX-longPress.current.x,event.clientY-longPress.current.y)>10)clearPress();}} onPointerCancel={clearPress} onPointerUp={clearPress}>
           <span className={styles.rowLabel}>{caption}</span><span className={styles.rowContent}><strong>{info.title}</strong>{info.detail&&<small>{info.detail}</small>}</span>{invalid&&<LucideIcon name="circle-alert" className={styles.invalid} size={15}/>}</button>
         {inlineAmount&&!disabled&&(inline&&same(inline.path,path)?<input className={styles.inlineAmount} data-bb-control="field" aria-label="Quick edit amount" type="number" autoFocus value={inline.text} onChange={event=>setInline({path,text:event.target.value})} onBlur={()=>{const number=Number(inline.text);if(inline.text.trim()&&Number.isFinite(number))commit(writePath(value,[...path,"amount"],number),path,undefined,false);setInline(undefined);}} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}if(event.key==="Escape"){event.preventDefault();event.stopPropagation();setInline(undefined);}}}/>:<button type="button" className={styles.quickEdit} title="Edit amount" aria-label={"Quick edit amount: "+info.title} onClick={()=>setInline({path,text:String((item as Record<string,unknown>).amount)})}><LucideIcon name="pencil" size={13}/></button>)}
         {listItem&&children.length>0&&<button type="button" className={styles.grip} draggable={!disabled} disabled={disabled} aria-label={"Drag "+name+" to reorder"} onDragStart={event=>{setDrag(path);event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",key);}} onDragEnd={()=>{setDrag(undefined);setDrop(undefined);}}><LucideIcon name="list" size={16}/></button>}
@@ -182,7 +204,7 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
   const ruleIssues=issues.filter(issue=>(issue.field==="rules"||issue.field==="provenance"||issue.field==="effect"||issue.field==="mechanics")&&issue.severity!=="info");
   return <section ref={workspace} className={styles.workspace} data-rule-workspace="" data-inspecting={inspecting} onKeyDown={event=>{
     const target=event.target as HTMLElement;
-    if(event.key==="Escape"&&(menu||picker||inspecting)){event.preventDefault();event.stopPropagation();if(menu)setMenu(undefined);else if(picker)setPicker(undefined);else closeInspector();return;}
+    if(event.key==="Escape"&&(menu||picker||bulk||inspecting)){event.preventDefault();event.stopPropagation();if(menu)setMenu(undefined);else if(picker)setPicker(undefined);else if(bulk)setBulk(undefined);else closeInspector();return;}
     if(target.closest("input,textarea,select,[contenteditable=true]"))return;
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="z"){event.preventDefault();event.stopPropagation();restore(event.shiftKey?"redo":"undo");}
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="y"){event.preventDefault();event.stopPropagation();restore("redo");}

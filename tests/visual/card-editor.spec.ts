@@ -83,6 +83,16 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  await expect(effect).toBeVisible();
  const workspaceFits=await workspace.evaluate(node=>node.scrollWidth<=node.clientWidth+1);
  expect(workspaceFits).toBe(true);
+ await workspace.getByRole("button",{name:"Effect actions",exact:true}).click();
+ await workspace.getByRole("button",{name:"Duplicate",exact:true}).click();
+ await workspace.getByRole("button",{name:"Back to logic"}).click();
+ await workspace.getByRole("button",{name:"Effect actions",exact:true}).first().click();
+ await workspace.getByRole("button",{name:"Select multiple",exact:true}).click();
+ await workspace.getByRole("checkbox",{name:"Select Effect",exact:true}).last().check();
+ await workspace.getByRole("button",{name:"Copy selected rules"}).click();
+ await workspace.getByRole("button",{name:"Paste effect",exact:true}).click();
+ await workspace.getByRole("button",{name:"Back to logic"}).click();
+ await expect(workspace.locator('[data-kind="effect"]')).toHaveCount(4);
  await editor.getByLabel("Editor actions",{exact:true}).click();
  const download=page.waitForEvent("download");
  await editor.getByRole("button",{name:"Export bundle",exact:true}).click();
@@ -91,6 +101,8 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  expect(exported.card.id).toBe("bb-93");expect(exported.card.effect).toContain("[B]");
  expect(exported.authoredRules.provenance.reviewed).toBe(false);
  expect(exported.authoredRules.abilities.length).toBeGreaterThan(1);
+ const copied=exported.authoredRules.abilities[1].instructions[0];
+ expect(copied.effects).toHaveLength(4);expect(copied.actions).toEqual(copied.effects);
  await editor.getByRole("button",{name:"Save Draft",exact:true}).click();
  await expect(editor.locator("footer").getByRole("status")).toContainText("Development draft saved");
  await testInfo.attach("card-editor-"+testInfo.project.name,{body:await page.screenshot(),contentType:"image/png"});
