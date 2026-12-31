@@ -239,3 +239,31 @@ test("rich editor uses compact groups and stable anchored menus at desktop and m
   await compactToolbar.getByRole("button",{name:"More formatting"}).click();
   await expect(page.getByRole("dialog",{name:"More formatting"}).getByRole("button",{name:"Font family"})).toBeVisible();
 });
+
+test("catalogue stat entries automatically group and adapt to the selected article width",async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await hydrateAdministrator(page);
+  const changes=["bb-300","bb-251","sg-209"].map((id,i)=>({
+    id:"card-"+i,type:"catalogueChange" as const,title:"",elementId:"",before:"",after:"",explanation:"",classification:"fix" as const,
+    references:[{kind:"card" as const,id}],showArt:true,showClassification:true,rich:[],
+    comparisons:[{title:"B-Power",mode:"value" as const,before:"300 B",after:"700 B",beforeLabel:"Before",afterLabel:"After",highlight:false},
+      {title:"Damage",mode:"text" as const,before:"3 D",after:"4 D",beforeLabel:"Before",afterLabel:"After",highlight:true}]
+  }));
+  const draft:ManagedPatch={articleId:"9.9.9",articleType:"patch",version:"9.9.9",title:"Catalogue grid fixture",summary:"",summaryRich:[],status:"draft",revision:1,format:2,publishedAt:null,updatedAt:1,updatedBy:"admin",sections:[{id:"section",title:"Character Card Stats",changes}]};
+  await page.route(url=>url.pathname==="/api/admin/patch-notes",route=>route.fulfill({json:{patches:[draft],elements:[]}}));
+  await page.goto("/updates");await page.getByRole("button",{name:"Manage Articles"}).click();
+  const dialog=page.getByRole("dialog",{name:"Website Updates"});
+  await dialog.getByRole("button",{name:/Catalogue grid fixture/}).click();
+  await dialog.getByRole("button",{name:"Preview",exact:true}).click();
+  const grid=dialog.locator("[data-catalogue-change-grid]");
+  await expect(grid).toHaveCount(1);await expect(grid.locator("[data-catalogue-change]")).toHaveCount(3);
+  await expect(grid.locator("[data-value-transition]")).toHaveCount(6);
+  await expect(grid.locator("[data-catalogue-change]").first()).toHaveAttribute("data-faction","aurelus");
+  const columns=()=>grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  await expect.poll(columns).toBe(3);
+  await dialog.getByRole("button",{name:"Mobile",exact:true}).click();
+  await expect.poll(columns).toBe(1);
+  expect(await grid.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await expect(grid.locator("[data-value-transition]").first()).toContainText("300 B");
+  await expect(grid.locator("[data-value-transition]").first()).toContainText("700 B");
+});

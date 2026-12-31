@@ -1,6 +1,7 @@
 import type { ManagedPatch } from "../../lib/patch-notes-server";
 import { patchDate, articleTypeLabel } from "../../lib/patch-notes-presentation";
 import { PatchArticleChange, patchArticleImages } from "./PatchArticleChange";
+import {groupArticleChanges} from "../../lib/article-change-layout";
 import { PatchRichContent } from "./PatchRichContent";
 import { ImageViewerGallery, ImageViewerTrigger } from "../media/ImageViewer";
 import styles from "../../app/(workspace)/updates/page.module.css";
@@ -36,9 +37,12 @@ export function PatchBody({ patch, preview = false }: { patch: ManagedPatch; pre
         >
           <h2>{section.title}</h2>
           <div className={styles.sectionChanges}>
-            {section.changes.map((change,changeIndex) => (
-              <PatchArticleChange key={change.id} change={change} preview={preview} imageGroupId={sectionIndex+":"+changeIndex} />
-            ))}
+            {groupArticleChanges(section.changes).map(group=>group.layout==="grid"?
+              <div key={group.entries[0].change.id} className={styles.catalogueChangeGrid} data-catalogue-change-grid data-count={group.entries.length}>
+                {group.entries.map(({change,index})=><PatchArticleChange key={change.id} change={change} preview={preview} imageGroupId={sectionIndex+":"+index} catalogueLayout="grid"/>)}
+              </div>:
+              group.entries.map(({change,index})=><PatchArticleChange key={change.id} change={change} preview={preview} imageGroupId={sectionIndex+":"+index}/>)
+            )}
           </div>
         </section>
       ))}
