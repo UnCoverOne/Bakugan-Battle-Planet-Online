@@ -1,18 +1,13 @@
 import vinext from "vinext";
 import { defineConfig } from "vite";
 import { assetRevisions } from "./scripts/asset-revisions.mjs";
+import { resolveRollout } from "./scripts/rollout.mjs";
 import { fileURLToPath } from "node:url";
 
 const r2: string | null = null;
 
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
-const buildId = (
-  process.env.CF_PAGES_COMMIT_SHA
-  ?? process.env.GITHUB_SHA
-  ?? process.env.BUILD_ID
-  ?? `local-${Date.now().toString(36)}`
-).slice(0, 24);
 
 const localBindingConfig = {
   main: "./worker/index.ts",
@@ -31,7 +26,8 @@ const localBindingConfig = {
     : [],
 };
 
-export default defineConfig(async () => {
+export default defineConfig(async ({ command }) => {
+  const { buildId, compatibilityId } = resolveRollout(process.cwd(), process.env, command === "build");
   // Keep Wrangler and Miniflare state project-local. These are non-secret tool
   // settings; application environment belongs in ignored `.env*` files.
   process.env.WRANGLER_WRITE_LOGS ??= "false";
@@ -44,6 +40,7 @@ export default defineConfig(async () => {
   return {
     define: {
       __BBP_BUILD_ID__: JSON.stringify(buildId),
+      __BBP_COMPATIBILITY_ID__: JSON.stringify(compatibilityId),
       __BBP_ASSET_REVISIONS__: JSON.stringify(assetRevisions(fileURLToPath(new URL("./public/assets", import.meta.url)))),
     },
     worker: { format: "es" as const },
@@ -64,3 +61,4 @@ export default defineConfig(async () => {
     ],
   };
 });
+

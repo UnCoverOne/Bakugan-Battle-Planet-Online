@@ -53,4 +53,6 @@ timeout \
   "${SITES_BUILD_TIMEOUT:-15m}" \
   "${vinext}" build
 
+node scripts/write-rollout-manifest.mjs
 bash "${script_dir}/validate-artifact.sh"
+

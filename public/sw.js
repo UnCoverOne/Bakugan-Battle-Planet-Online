@@ -1,10 +1,11 @@
-const BUILD_ID = (
+const COMPATIBILITY_ID = (
+  new URL(self.location.href).searchParams.get("compatibility") ||
   new URL(self.location.href).searchParams.get("build") || "development"
 )
   .replace(/[^a-z0-9._-]/gi, "")
   .slice(0, 48) || "development";
 const CACHE_PREFIX = "bbp-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}${BUILD_ID}`;
+const CACHE_NAME = `${CACHE_PREFIX}${COMPATIBILITY_ID}`;
 const OFFLINE_URL = "/offline";
 const ART_CACHE_NAME = "bbp-art-v1";
 const ART_ENTRY_LIMIT = 600;
@@ -103,3 +104,4 @@ self.addEventListener("fetch", (event) => {
     })());
   }
 });
+

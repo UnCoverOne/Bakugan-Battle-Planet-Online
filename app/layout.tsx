@@ -12,6 +12,8 @@ import { GuestExperienceController } from "../components/application/GuestExperi
 import { AssetFreshness } from "../components/AssetFreshness";
 import { WebVitalsReporter } from "../components/WebVitalsReporter";
 
+const SILENT_STYLESHEET_URL = "/silent-ui.css";
+
 export const metadata: Metadata = {
   title: {
     default: "Bakugan Battle Planet Online",
@@ -26,6 +28,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
+      <head>
+        {/* Stable, separately served CSS allows cosmetic rollouts without replacing compiled chunks. */}
+        <link rel="stylesheet" href={SILENT_STYLESHEET_URL} />
+      </head>
       <body>
         <AssetFreshness />
         <WebVitalsReporter />
@@ -38,3 +44,4 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     </html>
   );
 }
+
