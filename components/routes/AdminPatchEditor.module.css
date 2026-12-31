@@ -11,7 +11,7 @@
 .error,.success{padding:12px 15px;border:1px solid var(--bb-deck-warning-border);color:var(--bb-deck-warning-text);background:var(--bb-active)}
 .success{border-color:var(--bb-success);background:var(--bb-activity-success-panel);color:var(--bb-activity-success)}
 .searchLabel{display:grid;gap:7px;background:var(--bb-panel-deep);padding:16px;border:1px solid var(--bb-border-panel);font-size:13px}
-.root input,.root textarea,.root select{box-sizing:border-box;width:100%;min-width:0;background:var(--bb-activity-surface);color:var(--bb-text-soft);border:1px solid var(--bb-border-hover);border-radius:0;padding:10px;font-size:14px;line-height:1.45}
+.root :is(input,textarea,select):not(:where([data-patch-editor-surface] *)){box-sizing:border-box;width:100%;min-width:0;background:var(--bb-activity-surface);color:var(--bb-text-soft);border:1px solid var(--bb-border-hover);border-radius:0;padding:10px;font-size:14px;line-height:1.45}
 .root textarea{resize:vertical}
 .patchList{display:grid;gap:9px}
 .patchRow{width:100%;display:flex;align-items:center;gap:15px;text-align:left;background:var(--bb-panel-deep);color:var(--bb-text-soft);border:1px solid var(--bb-border-panel);padding:17px}
@@ -32,7 +32,7 @@
 .canvas{min-width:0;background:var(--bb-panel-deep);border:1px solid var(--bb-border-panel);padding:20px}
 .form{display:grid;gap:17px}
 .form h2{margin:0;font-size:22px}
-.form label,.sectionHead label{font-size:12px;color:var(--bb-text-tertiary);font-weight:700;display:grid;gap:7px;min-width:0}
+.form label:not(:where([data-patch-editor-surface] *)),.sectionHead label:not(:where([data-patch-editor-surface] *)){font-size:12px;color:var(--bb-text-tertiary);font-weight:700;display:grid;gap:7px;min-width:0}
 .form>button,.elementSelect>button{background:var(--bb-panel);border:1px solid var(--bb-border-hover);padding:9px 12px;color:var(--bb-focus);font-weight:700}
 .form .hint{font-size:12px;color:var(--bb-muted);line-height:1.5;margin:0}
 .sectionHead{display:flex;gap:12px;align-items:end}
@@ -71,9 +71,9 @@
 /* Redesigned shared authoring workspace. */
 .root{color:var(--bb-text);gap:10px;padding-block:8px}
 .toolbar,.outline,.canvas,.searchLabel,.patchRow,.mobileActions{background:var(--bb-panel);border-color:var(--bb-border);border-radius:var(--bb-radius)}
-.root input,.root textarea,.root select{background:var(--bb-nav);border-color:var(--bb-border);color:var(--bb-text);border-radius:var(--bb-radius)}
-.root button:not(.primary){border-radius:var(--bb-radius)}
-.toolbarLeft>button,.toolbarActions>button,.mobileActions>button,.form>button,.inlineTools button,.outlineTop button,.media button,.blockActions button,.articleActions button,.selectedReferences button,.inlinePicker button,.comparisonEditor button{padding:7px 10px}
+.root :is(input,textarea,select):not(:where([data-patch-editor-surface] *)){background:var(--bb-nav);border-color:var(--bb-border);color:var(--bb-text);border-radius:var(--bb-radius)}
+.root button:not(.primary):not(:where([data-patch-editor-surface] *)){border-radius:var(--bb-radius)}
+.toolbarLeft>button,.toolbarActions>button,.mobileActions>button,.form>button,.inlineTools button,.outlineTop button,.media button,.blockActions button,.articleActions button,.selectedReferences button,.inlinePicker button,.comparisonEditor button:not(:where([data-patch-editor-surface] *)){padding:7px 10px}
 .toolbar{padding:10px 12px}
 .toolbarActions{position:relative}
 .articleActions,.blockActions>div{position:absolute;right:0;top:100%;z-index:22;display:grid;gap:3px;background:var(--bb-panel);padding:6px;border:1px solid var(--bb-border);min-width:150px;box-shadow:0 5px 16px #0005}
@@ -113,7 +113,7 @@
 @media(max-width:600px){.toolbarActions>button:nth-of-type(3){display:none}.sectionNavigator{top:59px}.root{padding-bottom:8px}.mediaGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .overviewForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
 .detailsFields{display:grid;gap:10px;min-width:0}
-.overviewForm label{display:grid;gap:5px;font-size:12px;color:var(--bb-muted);font-weight:600;min-width:0}
+.overviewForm label:not(:where([data-patch-editor-surface] *)){display:grid;gap:5px;font-size:12px;color:var(--bb-muted);font-weight:600;min-width:0}
 .overviewForm h2,.overviewForm h3{margin:0 0 8px}
 .overviewSummary,.overviewForm>.hint{grid-column:1/-1}
 .overviewForm>.hint{font-size:12px;color:var(--bb-muted)}
