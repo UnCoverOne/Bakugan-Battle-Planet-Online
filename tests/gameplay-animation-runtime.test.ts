@@ -207,3 +207,15 @@ test("both deck backs and discard piles stay upright throughout a single damage 
     assert.equal(resolveAnchor({ownerId,zone:"energy"},"local",root)?.rect.rotation,ownerId==="remote"?180:0);
   }
 });
+
+
+test("protected roll resources cannot be superseded by ordinary board feedback",()=>{
+  const scheduler=new AnimationScheduler<string>(2),reasons:string[]=[];
+  scheduler.advance(0);
+  assert.equal(scheduler.add({...job("roll","core",r=>reasons.push("roll:"+r)),protected:true,essential:true}),true);
+  assert.equal(scheduler.add(job("feedback","core",r=>reasons.push("feedback:"+r))),false);
+  assert.equal(scheduler.add({...job("queued","core",r=>reasons.push("queued:"+r)),policy:"sequential"}),true);
+  scheduler.advance(400);
+  assert.deepEqual(reasons,["feedback:superseded","roll:complete"]);
+  assert.equal(scheduler.frames()[0].id,"queued");
+});

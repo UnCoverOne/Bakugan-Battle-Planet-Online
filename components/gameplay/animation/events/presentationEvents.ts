@@ -1,7 +1,7 @@
 import type {MatchState,CoinFlipResult} from "../../../../lib/game";
 import type {PublicGameEvent} from "../../../../lib/engine/projection";
 import {currentRollOutcomes,rollResultCells} from "../../../../lib/rolling";
-import {rollResultSignature,type RollWitness} from "../../../../lib/rollIdentity";
+import {rollResultSignature,rollResolutionVersion,type RollWitness} from "../../../../lib/rollIdentity";
 import {rollContactPlan,type RollContact} from "../../rollMagneticMotion";
 import {isCompletedSeriesResult} from "../../../../lib/match-result-navigation";
 import {presentationContinuity,type PresentationMode,type TransitionContinuity} from "../../presentationContinuity";
@@ -110,7 +110,7 @@ export function resolvePresentationTransition(previous:MatchState|null,current:M
         candidate.signature===roll.payload.signature&&candidate.version<=current.version&&
         (!previous||(previous.id===current.id&&previous.gameNumber===current.gameNumber&&
           current.version>previous.version&&candidate.version>previous.version)));
-      if(witnessed)events.push(roll);
+      if(witnessed||(previous&&rollResolutionVersion(previous,current,options.projectedEvents??[])!==null))events.push(roll);
     }
     return result;
   }

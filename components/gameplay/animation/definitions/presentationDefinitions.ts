@@ -87,7 +87,7 @@ export const rollDefinition:PresentationDefinition<"roll-resolved">={
       cues.push(...cue("roll-result",resultAt));
       if(hasTransfer)cues.push(...cue("core-transfer",transferAt),...cue("core-land",transferAt+ROLL_MOTION.transferLift+ROLL_MOTION.transferTravel));
     }
-    return duration>0?{id:event.id,resource:"battle:roll",resources:event.payload.resources,policy:"replace",duration,essential:true,blocking:true,cues:remainingCues(cues,elapsed,duration)}:null;
+    return duration>0?{id:event.id,resource:"battle:roll",resources:event.payload.resources,policy:"replace",duration,essential:true,protected:true,blocking:true,cues:remainingCues(cues,elapsed,duration)}:null;
   },
 };
 export const coinDefinition:PresentationDefinition<"coin-flip">={

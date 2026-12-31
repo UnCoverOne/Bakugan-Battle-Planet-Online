@@ -5,7 +5,7 @@ import type {PresentationAudio} from "../../../application/audio/AudioMixer";
 import type {SoundName,TimedCue} from "../../../application/audio/soundLibrary";
 import {AnimationScheduler,playbackRate,type SchedulingPolicy,type SettlementReason} from "./scheduler";
 export type PresentationResources={own:(cleanup:()=>void)=>void;hide:(element:Element|null|undefined,attribute?:string,value?:string)=>()=>void;focus:(level:GameplayFocusLevel)=>()=>void};
-export type MotionTask={cues?:readonly TimedCue[];cueKey?:string;id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;blocking?:boolean;focus?:GameplayFocusLevel;acquire?:(scope:PresentationResources)=>void|(()=>void);duration:number|null;delay?:number;essential?:boolean;onFrame:(progress:number)=>void;onSettle?:(reason:SettlementReason)=>void};
+export type MotionTask={cues?:readonly TimedCue[];cueKey?:string;id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;blocking?:boolean;focus?:GameplayFocusLevel;acquire?:(scope:PresentationResources)=>void|(()=>void);duration:number|null;delay?:number;essential?:boolean;protected?:boolean;onFrame:(progress:number)=>void;onSettle?:(reason:SettlementReason)=>void};
 export type PresentationCancel=(reason?:"cancelled"|"skipped")=>void;
 export type MotionDriver={now:()=>number;request:(callback:(now:number)=>void)=>number;cancel:(id:number)=>void;timeout:(callback:()=>void,ms:number)=>number;clearTimeout:(id:number)=>void};
 const browserDriver:MotionDriver={now:()=>performance.now(),request:callback=>window.requestAnimationFrame(callback),cancel:id=>window.cancelAnimationFrame(id),timeout:(callback,ms)=>window.setTimeout(callback,ms),clearTimeout:id=>window.clearTimeout(id)};
@@ -53,6 +53,8 @@ export class MotionRuntime{
   settle(key:string){if(this.settledKeys.has(key))return;this.settledKeys.add(key);if(this.settledKeys.size>128)this.settledKeys.delete(this.settledKeys.values().next().value!);this.changed();}
   get focusOpacity(){return this.focus.opacity;}
   get blocking(){return this.blockers.size>0;}
+  /** Retain the gameplay barrier across a cancelled/restarted visual task. */
+  acquireBlocking(){const token=Symbol("retained-presentation");this.update(()=>{this.blockers.add(token);});return ()=>{if(this.blockers.has(token))this.update(()=>{this.blockers.delete(token);});};}
   get active(){return this.scheduler.active;}
   subscribe(listener:()=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener);};}
   private changed(){if(!this.mutation)this.publish();}

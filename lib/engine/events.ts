@@ -1,3 +1,4 @@
+import {rollResultSignature} from "../rollIdentity";
 import {combatants,findCombatant} from "../combatants";
 import { requireCurrentSession } from "../session-version";
 import { cloneMatch, type GameCard, type MatchState } from "../game";
@@ -403,6 +404,8 @@ export function deriveTransitionEvents(
     });
   }
 
+  const rollSignature=rollResultSignature(after);
+  const resolvedRoll=before.gameNumber===after.gameNumber&&rollSignature&&rollSignature!==rollResultSignature(before);
   events.push({
     type: "COMMAND_COMPLETED",
     actorId: envelope.actorId,
@@ -411,6 +414,7 @@ export function deriveTransitionEvents(
       commandType: envelope.command.type,
       previousVersion: before.version,
       newVersion: after.version,
+      ...(resolvedRoll?{rollSignature,rollGameNumber:after.gameNumber}:{}),
     },
   });
   return events;
