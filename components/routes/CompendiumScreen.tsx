@@ -91,6 +91,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
     const staged=imports.filter(entry=>entry.status!=="live"&&(publicationFilter==="all"||entry.status===publicationFilter)).map(importedPreview).filter(card=>!CARDS.some(live=>live.catalogId===card.catalogId));
     return publicationFilter==="all"?[...CARDS,...staged]:staged;
   },[administrator,publicationFilter,imports,catalogueRevision]);
+  const [editorBrowseCards,setEditorBrowseCards]=useState<readonly import("../../lib/game").GameCard[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editingCard,setEditingCard]=useState<import("../../lib/game").GameCard|null>(null);
   const [desktopSidebarVisible, setDesktopSidebarVisible] = useState(true);
@@ -271,7 +272,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
   }, { resetPage: true });
   const selectCard = (card: typeof CARDS[number], trigger?: HTMLElement | null) => {
     inspectorTrigger.current = trigger ?? inspectorTrigger.current;
-    if(administrator&&imports.some(entry=>entry.card.id===card.catalogId&&entry.status!=="live")){setEditingCard(card);return;}
+    if(administrator&&imports.some(entry=>entry.card.id===card.catalogId&&entry.status!=="live")){setEditorBrowseCards(cards);setEditingCard(card);return;}
     navigate({ card: card.slug ?? card.catalogId, printing: "", tab: "overview" }, { push: true });
   };
   const selectCore = (core: typeof CORE_COMPENDIUM[number], trigger?: HTMLElement | null) => {
@@ -359,10 +360,12 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
                   pageSize={COMPENDIUM_PAGE_SIZE} noun="cards" onPageChange={next => changeResultsPage(next, "cards")} />
               </div>}
             </main>
-            {editingCard && administrator ? <AdminCardEditor key={editingCard.catalogId} card={editingCard} onClose={()=>setEditingCard(null)}/> : selected && (
+            {editingCard && administrator ? <AdminCardEditor card={editingCard} browseCards={editorBrowseCards} onBrowseCard={setEditingCard} onClose={()=>setEditingCard(null)}/> : selected && (
               <CardInspector
                 card={selected}
                 allCards={scopedCards}
+                browseCards={cards.filter(card=>!administrator||!imports.some(entry=>entry.card.id===card.catalogId&&entry.status!=="live"))}
+                onBrowseCard={card=>navigate({card:card.slug??card.catalogId,printing:card.catalogId},{push:true})}
                 tab={state.tab}
                 printingId={state.printing}
                 onPrintingChange={(printing) => navigate({ printing }, { push: true })}
@@ -371,7 +374,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
                 onClose={closeInspector}
                 returnFocusRef={inspectorTrigger}
                 onShare={() => void copyCurrentLink(selected.displayName)}
-                onEdit={authUser?.roles?.includes("administrator")?setEditingCard:undefined}
+                onEdit={authUser?.roles?.includes("administrator")?card=>{setEditorBrowseCards(cards);setEditingCard(card);}:undefined}
                 onManageRestriction={authUser?.roles?.includes("administrator")&&selected.type!=="Character"?()=>{window.location.assign(`/admin?tab=ranked&card=${encodeURIComponent(selected.catalogId)}`)}:undefined}
                 collectionEnabled={Boolean(authUser)&&(!administrator||!imports.some(entry=>entry.card.id===selected.catalogId&&entry.status!=="live"))}
                 collection={collection}

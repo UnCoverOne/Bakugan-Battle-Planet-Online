@@ -1,7 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import styles from "./InspectorModal.module.css";
 
 // Both the Inspector and its artwork zoom can be open simultaneously. A shared
@@ -17,6 +17,8 @@ type InspectorModalProps = {
   onClose?: () => void;
   returnFocusRef?: { current: HTMLElement | null };
   className?: string;
+  elevated?: boolean;
+  onKeyDown?: (event:ReactKeyboardEvent<HTMLElement>)=>void;
 };
 
 export function InspectorModal({
@@ -27,6 +29,8 @@ export function InspectorModal({
   onClose,
   returnFocusRef,
   className,
+  elevated=false,
+  onKeyDown: onPanelKeyDown,
 }: InspectorModalProps) {
   const [mounted, setMounted] = useState(false);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -106,6 +110,7 @@ export function InspectorModal({
     <div
       data-ui={`${dataUi}-backdrop`}
       className={styles.backdrop}
+      data-elevated={elevated||undefined}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onCloseRef.current?.();
@@ -113,6 +118,7 @@ export function InspectorModal({
     >
       <aside
         ref={panelRef}
+        onKeyDown={onPanelKeyDown}
         data-ui={dataUi}
         data-inspector-dialog="true"
         className={[styles.panel, className].filter(Boolean).join(" ")}

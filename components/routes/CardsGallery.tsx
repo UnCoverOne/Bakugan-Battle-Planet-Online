@@ -22,6 +22,7 @@ type CardsGalleryProps = {
   selectedId?: string;
   selectedIds?: readonly string[];
   onSelect: (card: GameCard, trigger: HTMLButtonElement) => void;
+  onInspect?: (card: GameCard, trigger: HTMLButtonElement) => void;
   /** Optional builder controls are outside the artwork/inspect button. */
   renderControls?: (card: GameCard) => ReactNode;
   contextActions?: (card: GameCard) => ContextAction[];
@@ -31,7 +32,7 @@ type CardsGalleryProps = {
 };
 
 /** The Cards catalogue's two visual modes, independent of BakuCores and the inspector. */
-export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect, renderControls, resolveCard, contextActions, publicationStatus, collection = false }: CardsGalleryProps) {
+export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect, onInspect, renderControls, resolveCard, contextActions, publicationStatus, collection = false }: CardsGalleryProps) {
   const menu = useContextMenu();
   const compact = density === "compact";
 
@@ -49,7 +50,7 @@ export function CardsGallery({ cards, density, selectedId, selectedIds, onSelect
       const tile = <button key={card.catalogId} type="button" className={styles.tile}
         aria-label={`Inspect ${displayed.displayName}, ${factions.join(" / ")}, ${displayed.type}, ${setName}${rolling ? `, Roll Accuracy ${rolling.rollAccuracy}%, Double Core Chance ${rolling.doubleCoreChance}%` : ""}`}
         aria-pressed={selectedId === displayed.catalogId || Boolean(selectedIds?.includes(displayed.catalogId))}
-        {...menu.bind(displayed.displayName, [{label:"Inspect card",run:()=>onSelect(displayed, document.activeElement as HTMLButtonElement)}, {label:"Copy card name",run:()=>{void navigator.clipboard.writeText(displayed.displayName).catch(()=>{});}}, ...(contextActions?.(displayed)??[])])}
+        {...menu.bind(displayed.displayName, [{label:"Inspect card",run:()=>(onInspect??onSelect)(displayed, document.activeElement as HTMLButtonElement)}, {label:"Copy card name",run:()=>{void navigator.clipboard.writeText(displayed.displayName).catch(()=>{});}}, ...(contextActions?.(displayed)??[])])}
         onClick={event => onSelect(displayed, event.currentTarget)}>
         <ArtworkFrame source={displayed.art} className={styles.artwork} data-card-preview>
           <ResponsiveCardImage card={displayed} presentation="tile" alt="" />

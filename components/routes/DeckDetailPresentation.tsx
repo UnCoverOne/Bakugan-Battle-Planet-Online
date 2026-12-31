@@ -243,6 +243,7 @@ export function DeckDetailPresentation({ deck, publicView = false, notify, prima
   const [showStats, setShowStats] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [inspection, setInspection] = useState<Inspection | null>(null);
+  const browseCards=[...deck.bakuganIds.flatMap(id=>{const entry=BAKUGAN.find(item=>item.id===id);return entry?[preferredCardPrinting(entry.character,deck.printingPreferences)]:[];}),...CARD_TYPES.flatMap(type=>cards.filter(entry=>type==="Flip"?isFlipCardType(entry.card.type):entry.card.type===type).map(entry=>entry.card))];
   const [inspectorTab, setInspectorTab] = useState<CardInspectorTab>("overview");
   const [inspectorPrinting, setInspectorPrinting] = useState("");
   const inspectorTrigger = useRef<HTMLElement | null>(null);
@@ -393,6 +394,7 @@ export function DeckDetailPresentation({ deck, publicView = false, notify, prima
       {inspection.kind === "card"
         ? <CardInspector mode="embedded" card={inspection.card} allCards={CARDS}
           tab={inspectorTab} printingId={inspectorPrinting} onPrintingChange={setInspectorPrinting}
+          browseCards={browseCards} onBrowseCard={card=>{setInspectorPrinting(card.catalogId);setInspection({kind:"card",card});}}
           onSelectCard={card => { setInspectorTab("overview"); setInspectorPrinting(""); setInspection({ kind: "card", card }); }} onTabChange={setInspectorTab}
           onClose={() => { setInspection(null); inspectorTrigger.current?.focus(); }}
           onShare={() => void copyText((globalThis.location?.origin ?? "") + "/compendium?card=" +

@@ -23,13 +23,13 @@ test("collection data is normalized and updated by catalogue ID", () => {
 });
 
 test("alternate card printings share a collection tile but aggregate separately", () => {
-  const representative = collectionCards(CARDS).find((card) => card.catalogId === "bb-283");
+  const representative = collectionCards(CARDS).find((card) => card.catalogId === "br-6");
   assert.ok(representative);
   const ids = cardCollectionIds(representative, CARDS);
-  assert.deepEqual(ids, ["bb-283", "av-160"]);
+  assert.deepEqual(ids, ["br-6", "sg-1"]);
   const entry = collectionEntryForIds({
-    "bb-283": { standard: 1, foil: 0, wishlist: 0 },
-    "av-160": { standard: 0, foil: 2, wishlist: 3 },
+    "br-6": { standard: 1, foil: 0, wishlist: 0 },
+    "sg-1": { standard: 0, foil: 2, wishlist: 3 },
   }, ids);
   assert.deepEqual(entry, { standard: 1, foil: 2, wishlist: 3 });
 });

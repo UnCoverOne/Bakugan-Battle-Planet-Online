@@ -86,7 +86,7 @@ test("Training AI worker failures are bounded and recover across match steps", (
   assert.match(client, /recoverOpponentAiCommand/);
   assert.match(readiness, /recoveryEnergizeCardId\(match, playerId\)/);
   assert.match(readiness, /recoveryBakuganId\(match, playerId\)/);
-  assert.match(readiness, /PRIORITY_PHASES\.has\(match\.phase\)[\s\S]*type: "PASS_PRIORITY"/);
+  assert.match(readiness, /canPassPriority\(match, playerId\)[\s\S]*type: "PASS_PRIORITY"/);
   assert.match(readiness, /match\.phase === "handLimit"[\s\S]*type: "DISCARD_TO_HAND_LIMIT"/);
   assert.match(readiness, /match\.phase === "damage"[\s\S]*type: "PLAY_DAMAGE_FLIP"/);
 });
@@ -101,7 +101,7 @@ test("Energy count is authoritative and arrival uses the shared movement runtime
 
 test("board decisions share the action and context HUD with keyboard accessible targets",()=>{
   const decisions=read("components/gameplay/DecisionSessionLayer.tsx"),targets=read("components/gameplay/TargetingLayer.tsx"),hud=read("components/gameplay/MatchHudLayer.tsx");
-  assert.match(decisions,/publishBoardChoiceHud/);assert.match(decisions,/clearBoardChoiceHud\(hudId\)/);
+  assert.match(decisions,/usePublishBoardChoiceHud/);assert.match(read("components/gameplay/boardChoiceHud.ts"),/store\.clear\(owner,id\)/);
   assert.match(targets,/setAttribute\("tabindex",valid&&!current\.busy\?"0":"-1"\)/);
   assert.match(targets,/setAttribute\("aria-pressed"/);
   assert.match(hud,/activeBoardChoice\?\.prompt/);assert.match(hud,/label="Cancel Card"/);
