@@ -11,7 +11,7 @@ export function CardBrowseControls({position,onSelect,disabled=false}:{position:
   if (!position) return null;
   return <div className={styles.navigation} role="group" aria-label="Browse cards">
     <button data-bb-control="button" type="button" aria-label="Previous card" title="Previous card" disabled={disabled||!position.previous} onClick={()=>position.previous&&onSelect(position.previous)}><LucideIcon name="chevron-left" size={18}/></button>
-    <span role="status" aria-live="polite">{position.index+1} of {position.total}</span>
+    <span role="status" aria-label="Card position" aria-live="polite">{position.index+1} / {position.total}</span>
     <button data-bb-control="button" type="button" aria-label="Next card" title="Next card" disabled={disabled||!position.next} onClick={()=>position.next&&onSelect(position.next)}><LucideIcon name="chevron-right" size={18}/></button>
   </div>;
 }

@@ -1,4 +1,6 @@
-.navigation { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 100%; }
-.navigation button { display: grid; place-items: center; padding: 0; width: 36px; min-height: 36px; }
+/* Intrinsic, single-line controls: never add a row to the identity block. */
+.navigation { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; }
+.navigation button { display: grid; place-items: center; box-sizing: border-box; padding: 0; width: 32px; min-height: 36px; }
 .navigation span { color: var(--bb-text-soft); font: 600 .8rem/1.2 var(--bb-font-interface); font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media(max-width: 900px) { .navigation button { width: 44px; min-height: 44px; } }
+@media(max-width: 900px) { .navigation button { width: 40px; min-height: 40px; } }
+@media(max-width: 520px) { .navigation { gap: 2px; } .navigation button { width: 36px; } .navigation span { font-size: .75rem; } }

@@ -14,6 +14,12 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  const editor=page.getByRole("dialog",{name:/Edit Card/});
  await expect(editor.locator('[data-card-editor="bb-93"]')).toBeVisible({timeout:30000});
  await expect(editor.getByRole("tab",{name:"Properties",exact:true})).toBeVisible();
+ const browsing=editor.getByRole("group",{name:"Browse cards"});
+ await expect(browsing).toBeVisible();
+ const identity=editor.getByText("BB-93 · BB",{exact:true});
+ const navBounds=await browsing.boundingBox(), identityBounds=await identity.boundingBox();
+ expect(navBounds!.x).toBeGreaterThan(identityBounds!.x);
+ expect(navBounds!.y).toBeLessThan(identityBounds!.y+identityBounds!.height);
  const displayName=editor.getByLabel("Display name",{exact:true});
  await expect(displayName).toHaveCSS("background-color","rgb(21, 27, 35)");
  await expect(displayName).toHaveCSS("min-height","44px");
@@ -49,11 +55,11 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  expect(exported.authoredRules.provenance.reviewed).toBe(false);
  expect(exported.authoredRules.abilities.length).toBeGreaterThan(1);
  await editor.getByRole("button",{name:"Save Draft",exact:true}).click();
- await expect(editor.getByRole("status")).toContainText("Development draft saved");
+ await expect(editor.locator("footer").getByRole("status")).toContainText("Development draft saved");
  await testInfo.attach("card-editor-"+testInfo.project.name,{body:await page.screenshot(),contentType:"image/png"});
  await editor.getByRole("button",{name:"Close dialog"}).click();
  await page.getByRole("button",{name:"Edit Card",exact:true}).click();
- await expect(page.getByRole("dialog",{name:/Edit Card/}).getByRole("status")).toContainText("Restored local draft");
+ await expect(page.getByRole("dialog",{name:/Edit Card/}).locator("footer").getByRole("status")).toContainText("Restored local draft");
  const actual=await page.request.get("/api/admin?section=card-editor&id=bb-93",{headers:{"Accept-Encoding":"identity"}});expect(actual.ok()).toBe(true);
  expect((await actual.json()).card.effect).not.toBe("Fury: Draw 1. [B]");
  await page.goto("/compendium");await expect(page.getByRole("main").first()).toBeVisible();

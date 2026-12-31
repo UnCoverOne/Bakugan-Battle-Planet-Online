@@ -392,18 +392,20 @@ export function CardInspector(props: InspectorProps) {
       <div className={styles.heading}>
         <h2 id={id + "-title"} title={label}>{label}</h2>
         <div className={styles.tags} aria-label="Card details">{identityTags}</div>
-        {browseSelect&&browse&&<CardBrowseControls position={browse} onSelect={browseSelect}/> }
       </div>
       {hasAdminActions && <div className={`${styles.headerActions} ${styles.adminActions}`} role="group" aria-label="Administrator actions">
         {onEdit && displayedCard && <button data-bb-control="button" type="button" onClick={()=>onEdit(displayedCard)}>Edit Card</button>}
         {canEditIllustration&&<button data-bb-control="button" type="button" onClick={()=>setCropEditing(true)}><LucideIcon name="pencil" size={16}/> Edit illustration</button>}
         {onManageRestriction && <button data-bb-control="button" type="button" onClick={onManageRestriction}>Manage restriction</button>}
       </div>}
-      <div className={styles.headerActions}>
+      <div className={styles.headerTools}>
+        {browseSelect&&browse&&<CardBrowseControls position={browse} onSelect={browseSelect}/>}
+        <div className={styles.headerActions}>
         {onShare && <button data-bb-control="button" type="button" onClick={onShare} aria-label={"Copy link to " + label}
-          title="Copy link">Share</button>}
+          title="Copy link"><span className={styles.actionLabel}>Share</span><LucideIcon name="link" size={18} className={styles.actionIcon}/></button>}
         {onClose && <button data-bb-control="button" type="button" data-inspector-close onClick={onClose}
-          aria-label={"Close " + (core ? "BakuCore" : "card") + " inspector"}>Close</button>}
+          aria-label={"Close " + (core ? "BakuCore" : "card") + " inspector"}><span className={styles.actionLabel}>Close</span><LucideIcon name="x" size={18} className={styles.actionIcon}/></button>}
+        </div>
       </div>
     </header>
     <div className={styles.workspace}>
