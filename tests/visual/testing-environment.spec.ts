@@ -412,6 +412,7 @@ type TestingSources = {
  token:string;
  draft:{url:string;entries:[string,string][]};
  fixation:{url:string;entries:[string,string][]};
+ aquocrawler:{url:string;entries:[string,string][];checkpoint:ReplayTestCheckpoint};
  replay:{url:string;entries:[string,string][];reference:ReplayTestReference;checkpoint:ReplayTestCheckpoint};
  second:CardAuthoringBundle;
  actionName:string;
@@ -780,5 +781,33 @@ test("Fixation resolution target survives HUD updates, perspective changes and t
  await expect(confirm).toBeDisabled();
  await expect(target).toBeVisible();
  await expect(workspace.getByText("Gameplay presentation paused")).toHaveCount(0);
+ expect(faults).toEqual([]);
+});
+
+test("Aquocrawler exposes both Batch priority passes and permits declining the Energize trigger",async({page,context,baseURL})=>{
+ test.setTimeout(100000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
+ const faults:string[]=[];page.on("pageerror",error=>faults.push(error.message));
+ const source=testingSources().aquocrawler;
+ await page.route(url=>url.pathname==="/api/replays/test-checkpoint",route=>route.fulfill({json:{checkpoint:source.checkpoint}}));
+ await page.goto(await seedHandoff(page,source));
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ const session=workspace.locator("[data-test-session]");
+ await expect(session).toHaveAttribute("data-test-phase","energize",{timeout:45000});
+ const pass=workspace.locator('[data-action="pass-turn"]');
+ await expect(pass).toBeVisible();
+ await pass.click();
+ await expect(session).toHaveAttribute("data-test-node","1");
+ await workspace.getByRole("button",{name:"Switch player perspective"}).click();
+ await expect(pass).toBeVisible();
+ await pass.click();
+ await expect(session).toHaveAttribute("data-test-node","2");
+ await workspace.getByRole("button",{name:"Switch player perspective"}).click();
+ // The shared optional choice presenter must permit Skip even if payment is disabled.
+ await expect(workspace.getByText("Pay 2 Energy?",{exact:false}).first()).toBeVisible();
+ const skip=workspace.getByRole("button",{name:"Skip",exact:true}).first();
+ await expect(skip).toBeEnabled();
+ await skip.click();
+ await expect(session).toHaveAttribute("data-test-phase","selection");
  expect(faults).toEqual([]);
 });

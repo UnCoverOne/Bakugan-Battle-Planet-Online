@@ -102,3 +102,31 @@ The shared decision HUD is scoped to the mounted gameplay session (live/Training
 Testing board commands reject ignored, locked, obsolete or rejected submissions instead of treating them as successful. The isolated worker still owns execution and validation, with its single-flight lease intact. A presentation error pauses playback and AI, exposes the message in Diagnostics and keeps the accepted worker state and timeline mounted. Retry battlefield rebuilds presentation only; seeking to a valid checkpoint also recovers the presentation without replaying a command automatically.
 
 The visual regression for Fixation exercises an authored resolution-time Bakugan choice, both priority passes, seat switching, confirmation and restoring the pending choice by seeking back. The decision-store tests exercise notification deduplication, publisher ownership and independent session scopes.
+
+
+### Priority and Batch resolution contract
+
+The rules engine and all interaction adapters use `lib/priority-eligibility.ts`
+for ordinary priority, start-of-game and Energize Batch-only windows, and Reset
+resolution. Passing priority is not permission to play cards: the latter is
+limited to regular priority windows. Energize decisions remain independent
+until both seats finish. Outstanding Draw, choice, coin flip, reroll, trigger
+order, and effect-card-play continuations block ordinary passing.
+
+The Testing HUD uses the regular gameplay action model, while deterministic
+simulation, Training AI readiness/planning/recovery, and deadline recovery use
+the same window predicate. A paid self-Energize trigger retains its existing
+resolution/Draw continuation; the step finishes only when both decisions and
+all Batch interactions are complete. A timeout chooses the outstanding
+Energize seat rather than repeatedly waiting on an already-completed seat.
+
+The existing State diagnostics' **Batch and choices** section exposes the
+classified priority window, current effect, expected next action, and detected
+orphaned resolution references. Interventions that introduce those orphaned
+references are rejected rather than silently deleting pending effects.
+
+Regression coverage exercises the five SV self-Energize triggers, the native
+HUD/AI/recovery passes, timeout and Draw continuation, and a browser checkpoint
+at the Aquocrawler priority window. Other mechanics sharing these windows use
+the same eligibility contract; this does not add new card-specific exceptions
+or new priority windows to the underlying game rules.

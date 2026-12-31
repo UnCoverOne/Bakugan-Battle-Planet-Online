@@ -1,3 +1,4 @@
+import { inspectPriorityResolution } from "../priority-eligibility";
 /** Optional execution of verified Testing interventions; loaded only when needed. */
 import {BAKUGAN,CARD_BY_ID,CORES} from "../data-runtime";
 import {HEX_CELLS,type Core,type GameCard,type MatchState,type PlayerState,type Phase} from "../game";
@@ -102,6 +103,9 @@ function validateState(next:MatchState,before:MatchState){
   if(!request||typeof request.controllerId!=="string"||!next.players.some(p=>p.id===request.controllerId)
    ||!Array.isArray(request.triggers)||!Array.isArray(request.triggerIds))throw Error("Invalid pending trigger order.");
  }
+ const priorIssues=inspectPriorityResolution(before).issues;
+ const issues=inspectPriorityResolution(next).issues.filter(issue=>!priorIssues.includes(issue));
+ if(issues.length)throw Error(issues.join(" "));
  assertStateWithinRuntimeLimits(next);
 }
 export function applyTestIntervention(parent:MatchState,input:unknown,cards?:ReadonlyMap<string,GameCard>):MatchState{
@@ -262,3 +266,4 @@ export function applyTestIntervention(parent:MatchState,input:unknown,cards?:Rea
  if(JSON.stringify(next).length>2_000_000)throw Error("Edited match exceeds the safe test snapshot size.");
  return next;
 }
+

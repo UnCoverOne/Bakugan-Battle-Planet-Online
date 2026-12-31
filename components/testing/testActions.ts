@@ -1,3 +1,4 @@
+import { canPassPriority } from "../../lib/priority-eligibility";
 import type {GameCommand} from "../../lib/engine/types";
 import {fusionActivationRequirements,playerCanActivateIntrinsicReroll,type MatchState} from "../../lib/game";
 import {playerCanDrawTurnCard} from "../../lib/turnStart";
@@ -66,7 +67,7 @@ export function testActions(match:MatchState,actor:"test-a"|"test-b",clock:numbe
  for(const c of p.energyZone)if(energyCardCanTap(energySnapshot,playerId,c.id))add(c.displayName,{type:"TAP_ENERGY_CARD",cardId:c.id},"Uncharge Energy",c.id);
  if(playerCanActivateIntrinsicReroll(match,playerId))add("Reroll",{type:"ACTIVATE_REROLL"});
  if(match.priority===playerId&&isPriorityWindow(match)&&!match.pendingReroll&&!match.pendingEffectPlay)for(const b of p.bakugan)for(const requirement of fusionActivationRequirements(match,playerId,b.id).filter(r=>r.legal))add(b.name+" · "+requirement.label,{type:"ACTIVATE_FUSION",bakuganId:b.id,requirement:requirement.id},"Fusion");
- const pass=match.pendingEffectPlay?match.pendingEffectPlay.controllerId===playerId&&match.pendingEffectPlay.optional:match.priority===playerId&&(isPriorityWindow(match)||(match.phase==="draw"&&match.turn===1&&match.batch.length>0)||(match.phase==="energize"&&match.players.every(p=>p.energizedThisTurn)&&match.batch.length>0)||(match.phase==="reset"&&match.batch.length>0));
+ const pass=match.pendingEffectPlay?match.pendingEffectPlay.controllerId===playerId&&match.pendingEffectPlay.optional:canPassPriority(match,playerId)&&(match.phase!=="reset"||match.batch.length>0);
  if(pass)add(match.pendingEffectPlay?"Skip optional play":"Pass priority",{type:"PASS_PRIORITY"});
  if(match.priority===playerId&&!match.batch.length&&!match.pendingEffectPlay&&(match.phase==="charge"||match.phase==="reset"||match.phase==="handLimit"&&!handDiscardRequirement(match,playerId)))add("Advance step",{type:"NEXT_TURN"});
  return actions;
@@ -82,3 +83,4 @@ export function testLifecycleActions(match:MatchState,actor:"test-a"|"test-b"):T
  if(match.priority===player.id&&!match.batch.length&&!match.pendingEffectPlay&&(match.phase==="charge"||match.phase==="reset"||match.phase==="handLimit"&&!handDiscardRequirement(match,player.id)))return [{label:"Advance step",actor,command:{type:"NEXT_TURN"}}];
  return [];
 }
+

@@ -1,3 +1,4 @@
+import { canPassPriority, canPlayInPriority, canMakeEnergizeDecision, isRegularPriorityPhase, REGULAR_PRIORITY_PHASES } from "../../lib/priority-eligibility";
 import {combatants} from "../../lib/combatants";
 import {
   alternateWinEffectPending,
@@ -43,13 +44,7 @@ export type MatchHudActionKey =
   | "skip-flip"
   | "select";
 
-export const PRIORITY_WINDOW_PHASES = [
-  "preRoll",
-  "power",
-  "victor",
-  "postDamage",
-  "endPlay",
-] as const;
+export const PRIORITY_WINDOW_PHASES = REGULAR_PRIORITY_PHASES;
 
 export type HudPlayerPair = {
   player: PlayerState | null;
@@ -117,9 +112,7 @@ export function matchRoundTarget(match: Pick<MatchState, "format"> | null | unde
 }
 
 export function isPriorityWindow(match: Pick<MatchState, "phase"> | null | undefined) {
-  return Boolean(match && PRIORITY_WINDOW_PHASES.includes(
-    match.phase as (typeof PRIORITY_WINDOW_PHASES)[number],
-  ));
+  return isRegularPriorityPhase(match?.phase);
 }
 
 export function cardIsAffordable(card: GameCard, player: PlayerState) {
@@ -135,7 +128,7 @@ export function playableHandCards(
   if (match.pendingEffectPlay?.controllerId === player.id) {
     return player.hand.filter((card) => effectPlayCardIsLegal(match, player.id, card));
   }
-  if (!isPriorityWindow(match) || match.priority !== player.id) return [];
+  if (!canPlayInPriority(match, player.id)) return [];
   // Affordability is deliberately not a selection filter. Players may inspect
   // and select any otherwise legal card; the authoritative payment action then
   // spends generated Energy, auto-taps the shortfall, or reports insufficiency.
@@ -150,7 +143,7 @@ export function playableHandCards(
 
 export function playableDiscardCards(match:MatchState|null|undefined,playerId?:string):readonly GameCard[]{
   const {player}=resolveHudPlayers(match,playerId);
-  if(!match||!player||match.pendingChoice||match.pendingEffectPlay||match.pendingReroll||match.pendingCoinFlip||match.triggerOrders?.some(r=>!r.orderedIds)||hasPendingDraws(match)||alternateWinEffectPending(match)||!isPriorityWindow(match)||match.priority!==player.id)return [];
+  if(!match||!player||match.pendingChoice||match.pendingEffectPlay||match.pendingReroll||match.pendingCoinFlip||match.triggerOrders?.some(r=>!r.orderedIds)||hasPendingDraws(match)||alternateWinEffectPending(match)||!canPlayInPriority(match,player.id))return [];
   return player.discard.filter(card=>ruleDefinitionForCard(card).play.sourceZones.includes("discard")&&card.type!=="Character"&&card.type!=="Flip"&&card.type!=="Flip Hero"&&cardRerollTimingLegal(match,player.id,card)&&(card.type!=="Evo"||legalEvoTargets(match,player.id,card).length>0)&&cardPaymentModes(match,player.id,card).some(mode=>mode.legal));
 }
 
@@ -162,9 +155,7 @@ export function canEnergizeCard(
   return Boolean(
     match
     && player
-    && !hasPendingDraws(match)
-    && match.phase === "energize"
-    && !player.energizedThisTurn
+    && canMakeEnergizeDecision(match, player.id)
     && player.hand.length,
   );
 }
@@ -177,9 +168,7 @@ export function canSkipEnergizing(
   return Boolean(
     match
     && player
-    && !hasPendingDraws(match)
-    && match.phase === "energize"
-    && !player.energizedThisTurn,
+    && canMakeEnergizeDecision(match, player.id),
   );
 }
 
@@ -196,7 +185,7 @@ export function resolvedHandActionMode(
   const { player } = resolveHudPlayers(match, playerId);
   if (handDiscardRequirement(match, playerId)) return "discard";
   if(match?.pendingChoice||match?.triggerOrders?.some(r=>!r.orderedIds))return null;
-  if (match?.phase === "energize" && player && !player.energizedThisTurn && !hasPendingDraws(match)) {
+  if (match && player && canMakeEnergizeDecision(match, player.id)) {
     return "energize";
   }
   if (match && player && playableHandCards(match, player.id).length > 0) {
@@ -266,17 +255,8 @@ export function visibleMatchHudActions({
   const { player } = resolveHudPlayers(match, playerId);
   const playCards = playableHandCards(match, player?.id);
   const canPlay = Boolean(playCards.length);
-  const resetResolutionWindow = Boolean(match?.phase === "reset" && match.batch.length);
-  const startEffectResolutionWindow = Boolean(
-    match?.phase === "draw" && match.turn === 1 && match.batch.length > 0,
-  );
-  const canPass = Boolean(
-    match
-    && player
-    && !hasPendingDraws(match)
-    && (isPriorityWindow(match) || resetResolutionWindow || startEffectResolutionWindow)
-    && match.priority === player.id,
-  );
+  const canPass = Boolean(match && player && canPassPriority(match, player.id)
+    && (match.phase !== "reset" || match.batch.length > 0));
   const selectedPlayable = playCards.some((card) => card.id === selectedCardId);
   const fusion = Boolean(
     match && player && selectedCharacterId
@@ -501,3 +481,4 @@ export function defaultCardChoices(
 // Delay only when the rules engine confirms no legal response exists. Retain a
 // short visual handoff instead of a full 1.5-second idle wait each priority.
 export const AUTOMATIC_PASS_DELAY_MS = 650;
+

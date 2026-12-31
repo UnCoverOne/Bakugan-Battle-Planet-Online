@@ -1,3 +1,4 @@
+import { inspectPriorityResolution } from "../priority-eligibility";
 import type { EngineTraceEntry, EngineTraceSink, TraceBoundary } from "../engine/execution-trace";
 import { ENGINE_METADATA_KEY, type EngineBackedMatchState, type GameCommand } from "../engine/types";
 import type { MatchState } from "../game";
@@ -80,7 +81,7 @@ export function inspectTestState(match: MatchState, clock: number): Record<State
     Battlefield: { placements, selected, targets, rolls },
     "Player A": players[0],
     "Player B": players[1],
-    "Batch and choices": { batch, pendingChoice, triggerOrders },
+    "Batch and choices": { resolution: inspectPriorityResolution(match), batch, pendingChoice, triggerOrders },
     Rules: rules,
     Engine: {
       phase: engine?.phase,
@@ -205,3 +206,4 @@ export function traceNewChoices(before: MatchState, after: MatchState, emit: Eng
     emit({ kind: "choice", label: "Discard to hand limit", outcome: "waiting" }, "choice");
   }
 }
+

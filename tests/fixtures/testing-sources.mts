@@ -1,3 +1,4 @@
+import { energizeCard } from "../../lib/game";
 import { CARD_BY_ID } from "../../lib/data";
 import { CONTROLLED_CATALOGUE } from "../../lib/content/catalogue";
 import { createCardAuthoringBundle } from "../../lib/content/card-authoring";
@@ -50,4 +51,20 @@ const checkpoint = { match, clock: opening.clock, fingerprint: replayStateHash(m
 const reference: ReplayTestReference = {
   id: match.id, storage: "server", before: match.version, after: match.version + 1, command: "DRAW_TURN_CARD",
 };
-console.log(JSON.stringify({ token, draft, fixation, second, actionName: first.card.displayName, replay: { ...handoff({ replay: reference }), reference, checkpoint } }));
+// Begin at the exact shared-HUD failure: both players have Energized and
+// Aquocrawler's self trigger is waiting for its first priority pass.
+const energizeMatch=structuredClone(match);
+energizeMatch.phase="energize";
+energizeMatch.turn=3;
+energizeMatch.startingPlayer=energizeMatch.players[0].id;
+energizeMatch.priority=energizeMatch.startingPlayer;
+energizeMatch.passes=[];
+energizeMatch.players[0].energizedThisTurn=false;
+energizeMatch.players[1].energizedThisTurn=true;
+energizeMatch.players[0].hand=[{...CARD_BY_ID.get("sv-2")!,id:"recorded-a-aquocrawler"}];
+const energized=energizeCard(energizeMatch,energizeMatch.players[0].id,"recorded-a-aquocrawler");
+const energizeCheckpoint={match:energized,clock:opening.clock,fingerprint:replayStateHash(energized)};
+const energizeReference:ReplayTestReference={...reference,before:energized.version,after:energized.version+1,command:"PASS_PRIORITY"};
+const aquocrawler={...handoff({replay:energizeReference}),checkpoint:energizeCheckpoint};
+console.log(JSON.stringify({ token, draft, fixation, aquocrawler, second, actionName: first.card.displayName, replay: { ...handoff({ replay: reference }), reference, checkpoint } }));
+
