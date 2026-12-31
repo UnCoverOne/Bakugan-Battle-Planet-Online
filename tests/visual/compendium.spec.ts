@@ -28,6 +28,16 @@ test("selected cards preserve result state and use the modal inspector", async (
   const inspector = page.locator('[data-ui="card-inspector"]');
   await expect(inspector).toBeVisible();
   await expect(inspector.getByRole("tab")).toHaveCount(2);
+  const header = inspector.locator('[data-ui="inspector-header"]');
+  await expect(header.getByRole("button", { name: "Administrator actions" })).toHaveCount(0);
+  await expect(header.getByRole("button", { name: "Close card inspector" })).toBeVisible();
+  const toolbarBounds = (await header.getByRole("group", { name: "Inspector controls" }).boundingBox())!;
+  const headerBounds = (await header.boundingBox())!;
+  expect(toolbarBounds.x + toolbarBounds.width).toBeLessThanOrEqual(headerBounds.x + headerBounds.width + 1);
+  if (headerBounds.width <= 620) {
+    const titleBounds = (await header.getByRole("heading").boundingBox())!;
+    expect(toolbarBounds.y + toolbarBounds.height).toBeLessThanOrEqual(titleBounds.y);
+  }
   await inspector.getByRole("tab", { name: "References" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("references");
   const url = new URL(page.url());

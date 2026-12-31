@@ -4,3 +4,23 @@
 .navigation span { color: var(--bb-text-soft); font: 600 .8rem/1.2 var(--bb-font-interface); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media(max-width: 900px) { .navigation button { width: 40px; min-height: 40px; } }
 @media(max-width: 520px) { .navigation { gap: 2px; } .navigation button { width: 36px; } .navigation span { font-size: .75rem; } }
+
+/* Inspector toolbar variant; the standalone editor retains its existing navigation. */
+.navigation.segmented {
+  gap: 0;
+  border: 1px solid var(--bb-border);
+  border-radius: 5px;
+  background: var(--bb-panel);
+}
+.navigation.segmented button {
+  width: var(--inspector-control-size, 38px);
+  height: var(--inspector-control-size, 38px);
+  min-height: var(--inspector-control-size, 38px);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--bb-text-soft);
+}
+.navigation.segmented button:not(:disabled):hover { background: var(--bb-panel-hover); color: var(--bb-text); }
+.navigation.segmented button:disabled { opacity: .4; cursor: default; }
+.navigation.segmented span { min-width: 5ch; text-align: center; padding-inline: 3px; }

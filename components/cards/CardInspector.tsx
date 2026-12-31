@@ -241,7 +241,7 @@ export function CardInspector(props: InspectorProps) {
     if(next)browseSelect?.(next);
   };
   const handleBrowseKey = (event:KeyboardEvent<HTMLElement>) => {
-    if (!zoom && !cropEditing && browseSelect) browseCardKey(event,browse,browseSelect);
+    if (!zoom && !cropEditing && !adminMenuOpen && browseSelect) browseCardKey(event,browse,browseSelect);
   };
   const preferredCorePrintingId = "preferredCorePrintingId" in props ? props.preferredCorePrintingId : undefined;
   const baseCard = useMemo(() => {
@@ -263,6 +263,21 @@ export function CardInspector(props: InspectorProps) {
   const [fusionFace, setFusionFace] = useState<"a" | "b">(card?.fusionFace === "b" ? "b" : "a");
   const [zoom, setZoom] = useState(false);
   const [cropEditing,setCropEditing]=useState(false);
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  const adminMenuRef = useRef<HTMLDivElement>(null);
+  const adminTriggerRef = useRef<HTMLButtonElement>(null);
+  const dismissAdminMenu = (restoreFocus = false) => {
+    setAdminMenuOpen(false);
+    if (restoreFocus) adminTriggerRef.current?.focus();
+  };
+  useEffect(() => {
+    if (!adminMenuOpen) return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !adminMenuRef.current?.contains(event.target)) setAdminMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
+  }, [adminMenuOpen]);
   const {authUser}=useAppFields(["authUser"]);
   const zoomTrigger = useRef<HTMLElement | null>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -275,6 +290,7 @@ export function CardInspector(props: InspectorProps) {
   useEffect(() => {
     setFusionFace(card?.fusionFace === "b" ? "b" : "a");
     setZoom(false);
+    setAdminMenuOpen(false);
   }, [rawKey, card?.fusionFace]);
   const cardPrint = printings.find(candidate => candidate.catalogId === (printingId || localPrinting))
     ?? printings.find(candidate => candidate.catalogId === baseCard?.catalogId) ?? baseCard;
@@ -388,25 +404,46 @@ export function CardInspector(props: InspectorProps) {
   const canEditIllustration = Boolean(!props.readOnly && authUser?.roles?.includes("administrator") && displayedCard?.hasProvidedScan);
   const hasAdminActions = Boolean((onEdit && displayedCard) || canEditIllustration || onManageRestriction);
   const contents = <>
-    <header className={hasAdminActions ? `${styles.header} ${styles.adminHeader}` : styles.header}>
+    <header className={styles.header} data-ui="inspector-header">
       <div className={styles.heading}>
         <h2 id={id + "-title"} title={label}>{label}</h2>
         <div className={styles.tags} aria-label="Card details">{identityTags}</div>
       </div>
-      {hasAdminActions && <div className={`${styles.headerActions} ${styles.adminActions}`} role="group" aria-label="Administrator actions">
-        {onEdit && displayedCard && <button data-bb-control="button" type="button" onClick={()=>onEdit(displayedCard)}>Edit Card</button>}
-        {canEditIllustration&&<button data-bb-control="button" type="button" onClick={()=>setCropEditing(true)}><LucideIcon name="pencil" size={16}/> Edit illustration</button>}
-        {onManageRestriction && <button data-bb-control="button" type="button" onClick={onManageRestriction}>Manage restriction</button>}
+      {(browseSelect && browse || onShare || hasAdminActions || onClose) && <div className={styles.headerTools} role="group" aria-label="Inspector controls">
+        {browseSelect && browse && <CardBrowseControls position={browse} onSelect={browseSelect} segmented />}
+        {(onShare || hasAdminActions || onClose) && <div className={styles.headerActions} data-browsing={Boolean(browseSelect && browse)}>
+          {onShare && <button className={styles.toolButton} data-bb-control="button" type="button" onClick={onShare}
+            aria-label={"Copy link to " + label} title="Copy link"><LucideIcon name="link" size={18}/></button>}
+          {hasAdminActions && <div className={styles.adminMenu} ref={adminMenuRef}
+            onBlur={event => {
+              if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) dismissAdminMenu();
+            }}
+            onKeyDown={event => {
+              if (event.key === "Escape" && adminMenuOpen) {
+                event.preventDefault();
+                event.stopPropagation();
+                dismissAdminMenu(true);
+              }
+            }}>
+            <button className={styles.toolButton} data-bb-control="button" type="button" ref={adminTriggerRef}
+              aria-label="Administrator actions" title="Administrator actions"
+              aria-expanded={adminMenuOpen} aria-controls={id + "-admin-actions"}
+              onClick={() => setAdminMenuOpen(open => !open)}><LucideIcon name="ellipsis" size={20}/></button>
+            <div className={styles.adminMenuPanel} id={id + "-admin-actions"} role="group" aria-label="Card administration" hidden={!adminMenuOpen}>
+              {onEdit && displayedCard && <button data-bb-control="button" type="button"
+                onClick={() => { dismissAdminMenu(true); onEdit(displayedCard); }}><LucideIcon name="file-pen-line" size={17}/> Edit Card</button>}
+              {canEditIllustration && <button data-bb-control="button" type="button"
+                onClick={() => { dismissAdminMenu(true); setCropEditing(true); }}><LucideIcon name="image" size={17}/> Edit illustration</button>}
+              {onManageRestriction && <button data-bb-control="button" type="button"
+                onClick={() => { dismissAdminMenu(true); onManageRestriction(); }}><LucideIcon name="shield" size={17}/> Manage restriction</button>}
+            </div>
+          </div>}
+          {onClose && <div className={styles.closeGroup} data-separated={Boolean(onShare || hasAdminActions)}>
+            <button className={styles.toolButton} data-bb-control="button" type="button" data-inspector-close onClick={onClose}
+              aria-label={"Close " + (core ? "BakuCore" : "card") + " inspector"} title="Close inspector"><LucideIcon name="x" size={20}/></button>
+          </div>}
+        </div>}
       </div>}
-      <div className={styles.headerTools}>
-        {browseSelect&&browse&&<CardBrowseControls position={browse} onSelect={browseSelect}/>}
-        <div className={styles.headerActions}>
-        {onShare && <button data-bb-control="button" type="button" onClick={onShare} aria-label={"Copy link to " + label}
-          title="Copy link"><span className={styles.actionLabel}>Share</span><LucideIcon name="link" size={18} className={styles.actionIcon}/></button>}
-        {onClose && <button data-bb-control="button" type="button" data-inspector-close onClick={onClose}
-          aria-label={"Close " + (core ? "BakuCore" : "card") + " inspector"}><span className={styles.actionLabel}>Close</span><LucideIcon name="x" size={18} className={styles.actionIcon}/></button>}
-        </div>
-      </div>
     </header>
     <div className={styles.workspace}>
       <div className={styles.artColumn}>
@@ -475,12 +512,13 @@ export function CardInspector(props: InspectorProps) {
   </>;
   const inspection = mode === "embedded"
     ? <aside data-ui="card-inspector" aria-label={label + " inspector"}
-        onKeyDown={handleBrowseKey} className={[styles.inspector, styles.embedded, hasAdminActions && styles.adminInspector, className].filter(Boolean).join(" ")}>
+        onKeyDown={handleBrowseKey} className={[styles.inspector, styles.embedded, className].filter(Boolean).join(" ")}>
         {contents}
       </aside>
     : <InspectorModal dataUi="card-inspector" titleId={id + "-title"} elevated={props.readOnly}
         onClose={onClose} returnFocusRef={returnFocusRef} onKeyDown={handleBrowseKey}
-        className={[styles.inspector, styles.modal, hasAdminActions && styles.adminInspector, className].filter(Boolean).join(" ")}>
+         onEscape={() => { if (!adminMenuOpen) return false; dismissAdminMenu(true); return true; }}
+        className={[styles.inspector, styles.modal, className].filter(Boolean).join(" ")}>
         {contents}
       </InspectorModal>;
 

@@ -198,15 +198,20 @@ test("Faction tags use the approved brighter palette and sharp white symbols acr
 });
 
 
-test("Administrative inspector controls opt into a separate container-responsive header", () => {
+test("Inspector uses a shared container-responsive toolbar for players and administrators", () => {
   const view = file("components/cards/CardInspector.tsx");
   const css = file("components/cards/CardInspector.module.css");
-  assert.ok(view.includes('hasAdminActions ? \`${styles.header} ${styles.adminHeader}\` : styles.header'.replaceAll("\\\\", "")));
-  assert.ok(view.includes('hasAdminActions && styles.adminInspector'));
+  const modal = file("components/cards/InspectorModal.tsx");
+  assert.ok(view.includes('aria-label="Inspector controls"'));
   assert.ok(view.includes('aria-label="Administrator actions"'));
-  assert.ok(css.includes('@container admin-inspector (max-width: 760px)'));
-  assert.ok(css.includes('.adminHeader .adminActions { grid-column: 1 / -1; grid-row: 2;'));
-  assert.ok(css.includes('.headerActions { display: flex; flex: none; gap: 7px; }'));
+  assert.ok(view.includes('aria-expanded={adminMenuOpen}'));
+  assert.ok(view.includes('hidden={!adminMenuOpen}'));
+  assert.ok(view.includes('onEscape={() =>'));
+  assert.ok(modal.includes('if (!onEscapeRef.current?.()) onCloseRef.current?.()'));
+  assert.ok(css.includes('container: card-inspector / inline-size'));
+  assert.ok(css.includes('@container card-inspector (max-width: 620px)'));
+  assert.ok(css.includes('grid-template-areas: "tools" "identity"'));
+  assert.doesNotMatch(css, /\.adminHeader|\.adminInspector|height: 2\.46em/);
 });
 
 test("Printed Fusion tokens use the existing Fusion symbol in shared card text", () => {

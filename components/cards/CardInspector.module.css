@@ -7,36 +7,91 @@
   flex-direction: column;
   background: var(--bb-panel-deep);
   color: var(--bb-text);
+  container: card-inspector / inline-size;
 }
 .modal { width: min(66rem, calc(100vw - 2 * var(--space-5))); height: min(92dvh, 56rem); }
 .embedded { width: 100%; height: 100%; }
 
 .header {
-  display: flex;
+  --inspector-control-size: 38px;
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "identity tools";
   flex: none;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 21px 26px 18px;
+  gap: 16px;
+  padding: 14px 24px;
   border-bottom: 1px solid var(--bb-border-panel);
 }
-.heading { min-width: 0; flex: 1 1 auto; }
+.header:not(:has(.headerTools)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "identity"; gap: 0; }
+.heading { grid-area: identity; min-width: 0; display: grid; gap: 6px; }
 .heading h2 {
-  margin: 0 0 12px;
-  font: 700 clamp(1.3rem, 2.4vw, 1.85rem)/1.23 var(--bb-font-display);
-  height: 2.46em; /* Reserve exactly two lines, even for one-line names. */
-  overflow: hidden;
+  margin: 0;
+  font: 700 clamp(1.25rem, 3cqi, 1.75rem)/1.15 var(--bb-font-display);
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
 }
-.tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
-.headerActions { display: flex; flex: none; gap: 7px; }
-.headerTools { display: flex; flex: none; align-items: center; gap: 8px; }
-.actionIcon { display: none; }
-.headerActions button,
+.tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.headerTools { grid-area: tools; display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+.headerActions { display: flex; flex: none; align-items: center; gap: 4px; }
+.headerActions[data-browsing="true"] { border-inline-start: 1px solid var(--bb-border-panel); padding-inline-start: 10px; }
+.closeGroup { display: flex; align-items: center; }
+.closeGroup[data-separated="true"] { border-inline-start: 1px solid var(--bb-border-panel); padding-inline-start: 4px; }
+.headerTools .toolButton {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--inspector-control-size);
+  height: var(--inspector-control-size);
+  min-height: var(--inspector-control-size);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bb-text-soft);
+  cursor: pointer;
+}
+.headerTools .toolButton:hover,
+.headerTools .toolButton[aria-expanded="true"] {
+  background: var(--bb-panel-hover);
+  border-color: var(--bb-border-hover);
+  color: var(--bb-text);
+}
+.headerTools button:focus-visible { outline: 2px solid var(--bb-focus); outline-offset: -2px; }
+.adminMenu { position: relative; }
+.adminMenuPanel {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  display: grid;
+  gap: 2px;
+  width: min(230px, calc(100cqi - 76px));
+  padding: 4px;
+  border: 1px solid var(--bb-border-hover);
+  border-radius: 5px;
+  background: var(--bb-nav);
+  box-shadow: 0 10px 24px var(--bb-nav-shadow-translucent);
+}
+.adminMenuPanel[hidden] { display: none; }
+.adminMenuPanel button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--bb-text);
+  font: 600 .875rem/1.3 var(--bb-font-interface);
+  text-align: start;
+  cursor: pointer;
+}
+.adminMenuPanel button svg { flex: none; }
+.adminMenuPanel button:hover { background: var(--bb-panel-hover); }
 .zoomHeader button {
   min-height: 36px;
   padding: 4px 11px;
@@ -46,7 +101,6 @@
   font: 600 .82rem/1.3 var(--bb-font-interface);
   cursor: pointer;
 }
-.headerActions button:hover,
 .zoomHeader button:hover {
   background: var(--bb-panel-hover);
   border-color: var(--bb-border-hover);
@@ -351,7 +405,7 @@
 
 @media(max-width: 900px) {
   .modal { width: 100vw; height: 100dvh; max-height: none; }
-  .header { padding: max(16px, env(safe-area-inset-top)) 16px 14px; }
+  .modal .header { padding-block-start: max(14px, env(safe-area-inset-top)); }
   .workspace {
     display: block;
     overflow-y: auto;
@@ -374,16 +428,6 @@
   .zoom { width: 100vw; height: 100dvh; max-height: none; }
 }
 @media(max-width: 520px) {
-  .heading h2 { font-size: 1.27rem; }
-  .header { gap: 8px; }
-  .headerActions { gap: 4px; }
-  .headerActions button { padding: 4px 8px; min-height: 36px; }
-  .headerTools { gap: 4px; }
-  .headerTools .headerActions button { display: grid; place-items: center; width: 36px; padding: 0; }
-  .actionLabel { display: none; }
-  .actionIcon { display: block; }
-  .heading .tags { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .heading .tags > * { flex: none; }
   .overview, .references, .collectionPanel { padding: 20px 17px calc(26px + env(safe-area-inset-bottom)); }
   .stats { gap: 16px 22px; }
   .stat dd { font-size: 1.7rem; }
@@ -393,32 +437,24 @@
   .inspector *, .inspector *::before, .inspector *::after { scroll-behavior: auto !important; }
 }
 
-/* Only inspectors with administrative controls establish a responsive container. */
-.adminInspector { container: admin-inspector / inline-size; }
-.adminHeader { gap: 7px; }
-.adminHeader .heading { flex: 1 1 auto; }
-.adminActions { flex-wrap: wrap; justify-content: flex-end; min-width: 0; flex: 0 1 auto; }
-.adminActions button { max-width: 100%; overflow-wrap: anywhere; }
-@container admin-inspector (max-width: 760px) {
-  .adminHeader {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px 8px;
+/* The same layout responds to modal and embedded inspector widths, regardless of role. */
+@container card-inspector (max-width: 620px) {
+  .header {
+    --inspector-control-size: 44px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "tools" "identity";
+    gap: 8px;
+    padding: 10px 16px 12px;
   }
-  .adminHeader .heading { grid-column: 1; grid-row: 1; }
-  .adminHeader .heading h2 { height: auto; }
-  .adminHeader > .headerTools { grid-column: 2; grid-row: 1; }
-  .adminHeader .headerTools { align-self: center; }
-  .adminHeader .adminActions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
-  .adminHeader .headerActions button { min-height: 44px; }
+  .headerTools { justify-content: space-between; gap: 6px; }
+  .headerActions { margin-inline-start: auto; gap: 2px; }
+  .headerActions[data-browsing="true"] { border: 0; padding: 0; }
+  .heading h2 { font-size: 1.3rem; }
+  .adminMenuPanel button { min-height: 44px; }
 }
-
-@container admin-inspector (max-width: 520px) {
-  .headerTools { gap: 4px; }
-  .headerTools .headerActions { gap: 4px; }
-  .headerTools .headerActions button { display: grid; place-items: center; width: 36px; min-height: 36px; padding: 0; }
-  .actionLabel { display: none; }
-  .actionIcon { display: block; }
-  .heading .tags { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .heading .tags > * { flex: none; }
+@container card-inspector (max-width: 360px) {
+  .header { padding-inline: 10px; }
+  .headerTools { gap: 4px; flex-wrap: wrap; }
+  .headerActions { gap: 0; }
+  .closeGroup[data-separated="true"] { padding-inline-start: 2px; }
 }

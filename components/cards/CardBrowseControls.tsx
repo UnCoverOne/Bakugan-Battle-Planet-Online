@@ -7,9 +7,9 @@ import styles from "./CardBrowseControls.module.css";
 
 export type CardBrowsePosition = ReturnType<typeof cardBrowsePosition>;
 
-export function CardBrowseControls({position,onSelect,disabled=false}:{position:CardBrowsePosition;onSelect:(card:GameCard)=>void;disabled?:boolean}) {
+export function CardBrowseControls({position,onSelect,disabled=false,segmented=false}:{position:CardBrowsePosition;onSelect:(card:GameCard)=>void;disabled?:boolean;segmented?:boolean}) {
   if (!position) return null;
-  return <div className={styles.navigation} role="group" aria-label="Browse cards">
+  return <div className={segmented ? `${styles.navigation} ${styles.segmented}` : styles.navigation} role="group" aria-label="Browse cards">
     <button data-bb-control="button" type="button" aria-label="Previous card" title="Previous card" disabled={disabled||!position.previous} onClick={()=>position.previous&&onSelect(position.previous)}><LucideIcon name="chevron-left" size={18}/></button>
     <span role="status" aria-label="Card position" aria-live="polite">{position.index+1} / {position.total}</span>
     <button data-bb-control="button" type="button" aria-label="Next card" title="Next card" disabled={disabled||!position.next} onClick={()=>position.next&&onSelect(position.next)}><LucideIcon name="chevron-right" size={18}/></button>

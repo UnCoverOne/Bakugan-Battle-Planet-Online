@@ -15,6 +15,8 @@ type InspectorModalProps = {
   titleId: string;
   describedBy?: string;
   onClose?: () => void;
+  /** Return true when a nested disclosure consumed Escape before the dialog. */
+  onEscape?: () => boolean;
   returnFocusRef?: { current: HTMLElement | null };
   className?: string;
   elevated?: boolean;
@@ -27,6 +29,7 @@ export function InspectorModal({
   titleId,
   describedBy,
   onClose,
+  onEscape,
   returnFocusRef,
   className,
   elevated=false,
@@ -35,11 +38,13 @@ export function InspectorModal({
   const [mounted, setMounted] = useState(false);
   const panelRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
+  const onEscapeRef = useRef(onEscape);
 
   useEffect(() => setMounted(true), []);
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    onEscapeRef.current = onEscape;
+  }, [onClose, onEscape]);
 
   useEffect(() => {
     if (!mounted) return;
@@ -72,7 +77,7 @@ export function InspectorModal({
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        onCloseRef.current?.();
+        if (!onEscapeRef.current?.()) onCloseRef.current?.();
         return;
       }
       if (event.key !== "Tab" || !panel) return;

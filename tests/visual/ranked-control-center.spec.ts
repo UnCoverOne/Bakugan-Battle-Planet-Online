@@ -52,6 +52,7 @@ test("Ranked administration keeps compact responsive controls, shared card inspe
   await ranked.locator('[data-ui="card-grid"]').getByRole("button",{name:/^Inspect /}).first().click();
   const inspector=page.locator('[data-ui="card-inspector"]');
   await expect(inspector).toBeVisible();
+  await inspector.getByRole("button",{name:"Administrator actions"}).click();
   await inspector.getByRole("button",{name:"Manage restriction"}).click();
   const editor=page.getByRole("dialog",{name:"Ranked restriction"});
   await expect(editor).toBeVisible();
