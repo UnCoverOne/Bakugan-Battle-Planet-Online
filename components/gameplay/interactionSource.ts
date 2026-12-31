@@ -16,8 +16,8 @@ export function useInteractionSource(match:InteractionFrame["match"],playerId:st
   // Nonlinear seeks and perspective changes remount snapshot controls. An
   // in-flight callback from that mount must not operate on a retired frame.
   useLayoutEffect(()=>{
-    generation.current++;
-    return()=>{generation.current++;frame.current={route:"inactive"};};
+    const activeGeneration=++generation.current;
+    return()=>{generation.current=activeGeneration+1;frame.current={route:"inactive"};};
   },[scope]);
   return useRef<InteractionSource>(snapshot?{read:()=>frame.current,generation:()=>generation.current}:{read:readMatchStore,generation:matchRuntimeGeneration}).current;
 }

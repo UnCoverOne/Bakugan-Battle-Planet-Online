@@ -42,7 +42,8 @@ export function TestMatchHud({match,playerId,clock,portalRoot,input,placement}:{
   const [dragError,setDragError]=useState("");
   const boardChoice=useBoardChoiceHud();
   const setup=Boolean(placement)||match.phase==="startingPlayer";
-  const command=useCallback((candidate:GameCommand)=>input.locked?Promise.reject(Error("The test is busy.")):input.onCommand(candidate),[input.locked,input.onCommand]);
+  const {locked,onCommand}=input;
+  const command=useCallback((candidate:GameCommand)=>locked?Promise.reject(Error("The test is busy.")):onCommand(candidate),[locked,onCommand]);
   const submitDecision=useCallback<DecisionCommand>((action,payload)=>command(apiActionToCommand(action,payload)),[command]);
   const play=(cardId:string,choices:CardChoices)=>command({type:"PREPARE_CARD_PLAY",cardId,choices});
   const discard=(ids:string[])=>{

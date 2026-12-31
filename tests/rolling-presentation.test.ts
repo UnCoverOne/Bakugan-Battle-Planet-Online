@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch,type RollOutcome,type MatchState} from "../lib/game";
 import type {PublicGameEvent} from "../lib/engine/projection";
+import {ENGINE_VERSION,RULES_VERSION,CARD_CATALOGUE_VERSION,DIGITAL_ADAPTATION_VERSION,CONTENT_SCHEMA_VERSION} from "../lib/engine/types";
 import {observeRollWitnesses,rollResultSignature} from "../lib/rollIdentity";
 import {currentRollOutcomes,rollResultCells} from "../lib/rolling";
 import {rollPresentationViews,rollFactionColor,ROLL_FACTION_COLORS} from "../components/gameplay/rollPresentationView";
@@ -241,7 +242,12 @@ test("coalesced roll receipts are scoped to the current game and version interva
   const {match}=fixture();
   const before={...match,rolls:{},version:10};
   const after={...match,version:13};
-  const receipt={gameId:match.id,type:"COMMAND_COMPLETED",payload:{newVersion:12,rollSignature:rollResultSignature(after),rollGameNumber:match.gameNumber}} as PublicGameEvent;
+  const receipt:PublicGameEvent={
+    gameId:match.id,commandId:"roll-command",sequence:12,type:"COMMAND_COMPLETED",actorId:match.players[0].id,
+    engineVersion:ENGINE_VERSION,rulesVersion:RULES_VERSION,cardCatalogueVersion:CARD_CATALOGUE_VERSION,
+    digitalAdaptationVersion:DIGITAL_ADAPTATION_VERSION,contentSchemaVersion:CONTENT_SCHEMA_VERSION,createdAt:1000,
+    payload:{commandType:"CONFIRM_ROLL",previousVersion:11,newVersion:12,rollSignature:rollResultSignature(after),rollGameNumber:match.gameNumber},
+  };
   assert.equal(observeRollWitnesses(before,after,[],[receipt])[0]?.version,12);
   assert.deepEqual(observeRollWitnesses(before,after,[],[{...receipt,gameId:"other"}]),[]);
   assert.deepEqual(observeRollWitnesses(before,after,[],[{...receipt,payload:{...receipt.payload,newVersion:9}}]),[]);

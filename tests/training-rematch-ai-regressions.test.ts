@@ -141,7 +141,8 @@ test("Training AI falls back to a journaled legal command after the planner disp
   const recovery = client.slice(rejection - 700, rejection + 900);
   assert.match(recovery, /recoverOpponentAiCommand\(recoveryMatch, "training-bot"\)/);
   assert.match(recovery, /withOpponentAiRecoveryDiagnostic\(recoveryMatch/);
-  assert.match(recovery, /publishMatch\(recovered\)/);
+  assert.match(recovery, /projected\s*=>\s*\{\s*events\s*=\s*projected;\s*\}/);
+  assert.match(recovery, /publishMatch\(recovered,\s*events\)/);
   assert.doesNotMatch(recovery, /throw cause/);
 });
 

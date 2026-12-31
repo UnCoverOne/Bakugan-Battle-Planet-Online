@@ -3228,7 +3228,6 @@ export function opponentAiCanAct(match: MatchState, playerId: string) {
   if (match.phase === "startingPlayer" && Date.now() >= match.startingPlayerRevealedAt) return true;
   if (match.phase === "placement" && match.priority === playerId) return true;
   if (playerCanDrawTurnCard(match, playerId)) return true;
-  const player = playerById(match, playerId)!;
   if (canMakeEnergizeDecision(match, playerId)) return true;
   if (match.phase === "selection" && !match.selected[playerId]) return true;
   if (
