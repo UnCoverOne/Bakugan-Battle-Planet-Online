@@ -15,7 +15,10 @@ type Picker={path:RulePath;schema:RuleSchema;label:string;mode:"insert"|"replace
 type Menu={path:RulePath;schema:RuleSchema;name:string};
 type Snapshot={rules:AuthoredRules;selection:RulePath;nav:string};
 // Session-local clipboard, explicitly operated by the editor; no persistence or system clipboard permission.
-let clipboard:{schema:RuleSchema;entries:unknown[]}|undefined;
+type RuleClipboard={schema:RuleSchema;entries:unknown[]};
+let sessionClipboard:RuleClipboard|undefined;
+const getSessionClipboard=()=>sessionClipboard;
+function saveSessionClipboard(value:RuleClipboard){sessionClipboard=value;}
 const maxEntries=500,maxHistory=40;
 const isArray=(value:unknown):value is unknown[]=>Array.isArray(value);
 const same=(a:RulePath,b:RulePath)=>pathKey(a)===pathKey(b);
@@ -27,6 +30,8 @@ const fieldName=(name:string)=>name==="whenTrue"?"Then":name==="whenFalse"?"Othe
 
 export function AbilityBuilder({value,onChange,disabled,printedText,suggested,issues,onRegenerate,onRestore,focusIssue,reference}:Props){
   const confirm=useConfirmation();
+  const [clipboard,setClipboard]=useState(getSessionClipboard);
+  const copyToClipboard=(entry:RuleClipboard)=>{saveSessionClipboard(entry);setClipboard(entry);};
   const [nav,setNav]=useState(value.abilities[0]?.id??"play"),[selection,setSelection]=useState<RulePath>(value.abilities.length?["abilities",0]:["play"]);
   const [inspecting,setInspecting]=useState(false),[picker,setPicker]=useState<Picker>(),[menu,setMenu]=useState<Menu>(),[collapsed,setCollapsed]=useState<Set<string>>(new Set());
   const [past,setPast]=useState<Snapshot[]>([]),[future,setFuture]=useState<Snapshot[]>([]),[feedback,setFeedback]=useState("");
@@ -56,6 +61,11 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
   };
   const change=(path:RulePath,next:unknown)=>{
     if(path[0]==="abilities"&&path.length===2&&isRuleObject(next)&&next.kind==="triggered"&&!next.trigger)next={...next,trigger:defaultRuleValue(ruleSchema("TriggerDefinition"))};
+    const old=readPath(value,path);
+    if(isRuleObject(old)&&isRuleObject(next)&&typeof old.selector==="string"&&old.id!==next.id){
+      // Choice slots carry engine meaning. Never rename downstream references automatically.
+      void confirm({title:"Change choice reference?",consequence:"Existing effects still refer to the previous engine choice slot. Review dependent effects and update their references explicitly before publishing.",confirmLabel:"Change reference"}).then(accepted=>{if(accepted)commit(writePath(value,path,next),path,navFor(value,path),true);});return;
+    }
     commit(writePath(value,path,next),path,navFor(value,path),true);
   };
   function restore(direction:"undo"|"redo"){
@@ -122,7 +132,7 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
   const bulkAction=async(action:"up"|"down"|"delete"|"copy",path:RulePath,schema:RuleSchema)=>{
     if(!bulk||!same(bulk.parent,path)||!bulk.indices.length||disabled&&action!=="copy")return;
     const list=listFor(path),indices=bulk.indices.filter(i=>i>=0&&i<list.length),selected=indices.map(i=>list[i]);if(!indices.length)return;
-    if(action==="copy"){clipboard={schema,entries:structuredClone(selected)};setFeedback(`${selected.length} rules copied.`);setBulk(undefined);return;}
+    if(action==="copy"){copyToClipboard({schema,entries:structuredClone(selected)});setFeedback(`${selected.length} rules copied.`);setBulk(undefined);return;}
     if(action==="delete"){
       if(!await safeguard(`Remove ${indices.length} rules?`,hasChoiceDependencies(selected)?"These rules may define choices or depend on earlier results. Review dependent effects after removing them.":"The selected rules will be removed from the draft. You can undo the change."))return;
       const next=list.filter((_,i)=>!indices.includes(i));commit(writePath(value,path,next),next.length?[...path,Math.min(indices[0],next.length-1)]:parentPath(path),undefined,false);setCollapsed(new Set());return;
@@ -142,7 +152,7 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
         <button type="button" disabled={disabled||index===0} onClick={()=>void move(path,index-1)}>Move up</button><button type="button" disabled={disabled||index===list.length-1} onClick={()=>void move(path,index+1)}>Move down</button>
         {!choice&&<button type="button" disabled={disabled||list.length>=maxEntries} onClick={()=>void duplicate(path,schema)}>Duplicate</button>}
         {parent[0]!=="abilities"||parent.length>1?<button type="button" onClick={()=>toggleBulk(path)}>Select multiple</button>:null}
-        <button type="button" onClick={()=>{clipboard={schema,entries:[structuredClone(readPath(value,path))]};setFeedback("Rule copied. Use Paste in a compatible list.");setMenu(undefined);}}>Copy</button>
+        <button type="button" onClick={()=>{copyToClipboard({schema,entries:[structuredClone(readPath(value,path))]});setFeedback("Rule copied. Use Paste in a compatible list.");setMenu(undefined);}}>Copy</button>
         <button type="button" disabled={disabled||!clipboard||list.length>=maxEntries} onClick={()=>void paste(parent,schema,index+1)}>Paste below</button></>}
       {removable&&<button type="button" className={styles.danger} disabled={disabled} onClick={()=>void remove(path)}>Delete {name}</button>}
     </div>;
@@ -220,7 +230,7 @@ export function AbilityBuilder({value,onChange,disabled,printedText,suggested,is
     <div className={styles.workGrid}>
       <nav className={styles.navigator} aria-label="Rule navigator"><div className={styles.paneHeader}><strong>Navigator</strong></div><label className={styles.mobileNavigator}><span>Rule section</span><select data-bb-control="field" value={nav} onChange={event=>navTo(event.target.value)}><option value="play">Play & costs</option>{value.abilities.map((ability,i)=><option key={ability.id} value={ability.id}>Ability {i+1} · {ability.trigger?summary(ability.trigger).title:summary(ability).title}</option>)}<option value="provenance">Sources & provenance</option></select></label>
         <div className={styles.navItems}><button type="button" className={styles.navItem} aria-pressed={nav==="play"} onClick={()=>navTo("play")}><strong>Play & costs</strong><small>{value.play.choices.length} choices · {value.play.costModifiers.length} costs</small></button>
-          <div className={styles.navHeading}>Abilities <span>{value.abilities.length}</span></div>{value.abilities.map((ability,i)=><button type="button" key={ability.id+"-"+i} className={styles.navItem} aria-pressed={nav===ability.id} onClick={()=>navTo(ability.id)}><strong>{i+1}. {ability.trigger?summary(ability.trigger).title:summary(ability).title}</strong><small>{ability.instructions.length} instruction{ability.instructions.length===1?"":"s"}</small></button>)}
+          <div className={styles.navHeading}>Abilities <span>{value.abilities.length}</span></div>{value.abilities.map((ability,i)=><button type="button" key={ability.id+"-"+i} className={styles.navItem} aria-pressed={nav===ability.id} draggable={!disabled} data-drop={drop===pathKey(["abilities",i])} onDragStart={event=>{setDrag(["abilities",i]);event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",ability.id);}} onDragEnd={()=>{setDrag(undefined);setDrop(undefined);}} onDragOver={event=>{if(drag?.length===2&&drag[0]==="abilities"&&drag[1]!==i&&!disabled){event.preventDefault();setDrop(pathKey(["abilities",i]));}}} onDragLeave={()=>setDrop(undefined)} onDrop={event=>{if(drag?.length===2&&drag[0]==="abilities"&&!disabled){event.preventDefault();void move(drag,i);}setDrag(undefined);setDrop(undefined);}} onClick={()=>navTo(ability.id)}><strong>{i+1}. {ability.trigger?summary(ability.trigger).title:summary(ability).title}</strong><small>{ability.instructions.length} instruction{ability.instructions.length===1?"":"s"}</small></button>)}
           <button type="button" className={styles.navItem} aria-pressed={nav==="provenance"} onClick={()=>navTo("provenance")}><strong>Sources & provenance</strong></button></div>
         <ActionButton tone="secondary" size="compact" disabled={disabled||value.abilities.length>=maxEntries} onClick={addAbility}><LucideIcon name="plus" size={16}/> Add ability</ActionButton>
       </nav>

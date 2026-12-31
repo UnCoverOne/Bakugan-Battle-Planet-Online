@@ -20,6 +20,7 @@ function newEntry(schema:RuleSchema){
 }
 export function RuleField({schema,value,onChange,label,depth=0,disabled=false,hideFields=[],compact=false}:Props){
   const node=resolveRuleSchema(schema);
+  const display=compact?logicHuman:human;
   const [picking,setPicking]=useState(false);
   const props={depth:depth+1,disabled,compact};
   if(depth>32)return <div role="alert">This nested value exceeds the editor depth limit.</div>;
@@ -35,19 +36,19 @@ export function RuleField({schema,value,onChange,label,depth=0,disabled=false,hi
     </div>;
     return <div className={styles.group}>
       {variants.length>12?<>
-        <Field label={allLiterals?label:label+" type"}><ActionButton type="button" tone="secondary" disabled={disabled} onClick={()=>setPicking(!picking)}>{selected>=0?human(ruleVariantLabel(variants[selected])):"Select a supported value"}<LucideIcon name="chevron-down" size={16}/></ActionButton></Field>
+        <Field label={allLiterals?label:label+" type"}><ActionButton type="button" tone="secondary" disabled={disabled} onClick={()=>setPicking(!picking)}>{selected>=0?display(ruleVariantLabel(variants[selected])):"Select a supported value"}<LucideIcon name="chevron-down" size={16}/></ActionButton></Field>
         {picking&&<MechanicPicker schema={schema} label={"Select "+label.toLowerCase()} current={selected} onCancel={()=>setPicking(false)} onSelect={variant=>{if(variant!==variants[selected])onChange(allLiterals?newEntry(variant):replaceVariant(variant,value));setPicking(false);}}/>}
       </>:<Field label={allLiterals?label:label+" type"}>
         <select data-bb-control="field" disabled={disabled} value={selected<0?"":String(selected)} onChange={event=>{const index=Number(event.target.value);if(event.target.value!==""&&variants[index])onChange(allLiterals?newEntry(variants[index]):replaceVariant(variants[index],value));}}>
           {selected<0&&<option value="">Select a supported value</option>}
-          {variants.map((variant,index)=><option key={index} value={index}>{human(ruleVariantLabel(variant))}</option>)}
+          {variants.map((variant,index)=><option key={index} value={index}>{display(ruleVariantLabel(variant))}</option>)}
         </select>
       </Field>}
       {selected>=0&&!allLiterals&&variants[selected].kind!=="literal"&&<RuleField {...props} hideFields={hideFields} schema={variants[selected]} value={value} onChange={onChange} label={label}/>}
       {selected<0&&<p role="alert">The stored value does not match the current typed model. Select a replacement deliberately.</p>}
     </div>;
   }
-  if(node.kind==="literal")return <div className={styles.literal}><span>{label}</span><strong>{human(String(node.value))}</strong></div>;
+  if(node.kind==="literal")return <div className={styles.literal}><span>{label}</span><strong>{display(String(node.value))}</strong></div>;
   if(node.kind==="boolean")return <label className={styles.check}><input data-bb-control="choice" type="checkbox" checked={value===true} disabled={disabled} onChange={event=>onChange(event.target.checked)}/>{label}</label>;
   if(node.kind==="number")return <Field label={label}><input data-bb-control="field" type="number" step="any" disabled={disabled} value={typeof value==="number"&&Number.isFinite(value)?value:""} onChange={event=>onChange(event.target.value===""?null:Number(event.target.value))}/></Field>;
   if(node.kind==="string")return <Field label={label}>{label==="Source text"||label==="Note"||label==="Effect text"?<textarea data-bb-control="field" rows={3} disabled={disabled} value={typeof value==="string"?value:""} onChange={event=>onChange(event.target.value)}/>:<input data-bb-control="field" disabled={disabled} value={typeof value==="string"?value:""} onChange={event=>onChange(event.target.value)}/>}</Field>;
