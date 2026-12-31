@@ -14,6 +14,9 @@ import {TestCardCataloguePicker} from "./TestCardCataloguePicker";
 import type {TestEditorTarget} from "./TestContextMenu";
 import {useInterventionDraft} from "./state-editor/useInterventionDraft";
 import styles from "./TestStateEditor.module.css";
+import dynamic from "next/dynamic";
+import type {CardInspectorTab} from "../../lib/compendium";
+const CardInspector=dynamic(()=>import("../cards/CardInspector").then(m=>m.CardInspector),{ssr:false});
 
 type Section="Match"|"Players"|"Cards"|"Bakugan"|"Hide Matrix"|"Effects"|"Advanced";
 type Scope="match"|"player"|"bakugan"|"rules";
@@ -89,6 +92,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const [cardSearch,setCardSearch]=useState("");
  const [dragId,setDragId]=useState<string|null>(null);
  const [selectedMenu,setSelectedMenu]=useState<{id:string;x:number;y:number}|null>(null);
+ const [inspected,setInspected]=useState<GameCard|null>(null),[inspectorTab,setInspectorTab]=useState<CardInspectorTab>("overview");
  const [picker,setPicker]=useState<"add"|"replace"|"character"|null>(initialTarget?.picker??null);
  const [scope,setScope]=useState<Scope>("match");
  const [field,setField]=useState<string>("pendingDamage");
@@ -106,6 +110,8 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const cards=zoneCards(view,seat,zone,slot);
  const selected=cards.find(c=>c.id===cardId)??cards[0];
  const filtered=cards.map((card,index)=>({card,index})).filter(({card})=>!cardSearch||card.displayName.toLowerCase().includes(cardSearch.toLowerCase()));
+ const browseCards=[...new Map(filtered.map(({card})=>[card.catalogId,card])).values()];
+ const inspect=(card:GameCard)=>{setInspectorTab("overview");setInspected(card);setSelectedMenu(null);};
  const fields=scope==="match"?TEST_EDIT_MATCH_FIELDS:scope==="player"?TEST_EDIT_PLAYER_FIELDS:scope==="bakugan"?TEST_EDIT_BAKUGAN_FIELDS:TEST_EDIT_RULE_FIELDS;
  const stagedValue=<T,>(targetScope:Scope,key:string,defaultValue:T,targetSeat=seat,targetSlot=slot):T=>
   stagedValueWithTarget(targetScope,key,defaultValue,targetSeat,targetSlot);
@@ -177,7 +183,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
   if(stage({type:"adjust",bakuganId:bakugan.id,stat,amount:value}))setModifierInputs(old=>({...old,[stat]:"0"}));
  };
  const zoneList=(["hand","deck","discard","energy","heroes","evo","gear"] as const);
- return <TestingWindow label={advanced?"Advanced state inspector":"Edit "+section} size={advanced||section==="Cards"?"wide":"standard"} panelRef={dialogRef} className={styles.dialog} hidden={Boolean(picker)} onClose={requestClose}>
+ return <><TestingWindow label={advanced?"Advanced state inspector":"Edit "+section} size={advanced||section==="Cards"?"wide":"standard"} panelRef={dialogRef} className={styles.dialog} hidden={Boolean(picker)} onClose={requestClose}>
    <header className={styles.header}>
     <h2 className={styles.heading} id="test-state-editor-heading">{advanced?"Advanced state inspector":section==="Cards"?"Edit "+zoneName(zone):"Edit "+section}</h2>
     <button data-bb-control="button" className={styles.close} type="button" aria-label="Close state editor" onClick={requestClose}><LucideIcon name="x"/></button>
@@ -215,6 +221,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
        <label className={styles.field} style={{marginBottom:12}}>Find in this zone<input data-bb-control="field" type="search" value={cardSearch} placeholder="Filter by card name…" onChange={e=>setCardSearch(e.target.value)}/></label>
        {filtered.length?<ZoneCardGallery cards={filtered.map(item=>item.card)} selectedId={selected?.id} busy={busy||applying} onSelect={id=>{setCardId(id);setSelectedMenu(null);}} onContextMenu={(id,event)=>{event.preventDefault();event.stopPropagation();setCardId(id);setSelectedMenu({id,x:event.clientX,y:event.clientY});}} onDragChange={setDragId} onMove={(id,index)=>moveCard(id,location(zone,slot),filtered[index]?.index??index)}/>:<p className={styles.empty}>{cards.length?"No cards match that search.":"This zone is empty. Add cards from the catalogue."}</p>}
        {selectedMenu&&selected&&createPortal(<div className={styles.inlineCardMenu} role="menu" style={{left:Math.max(8,Math.min(selectedMenu.x,window.innerWidth-220)),top:Math.max(8,Math.min(selectedMenu.y,window.innerHeight-230))}}>
+        <button data-bb-control="button" type="button" onClick={()=>inspect(selected)}>Inspect card</button>
         <button data-bb-control="button" type="button" onClick={()=>{stage({type:"duplicate-card",seat,cardId:selectedMenu.id});setSelectedMenu(null);}}>Duplicate</button>
         <button data-bb-control="button" type="button" onClick={()=>{setPicker("replace");setSelectedMenu(null);}}>Replace</button>
         <button data-bb-control="button" type="button" onClick={()=>{moveCard(selectedMenu.id,location(zone,slot),0);setSelectedMenu(null);}}>Move to top</button>
@@ -240,6 +247,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
          if(n!==undefined&&(!Number.isSafeInteger(n)||n<0||n>100)){setMessage("Enter a destination index from 0 to 100.");return;}
          moveCard(selected.id,nextLocation,n);
         }}>{direct?"Move":"Stage move"}</button>
+        <button type="button" className="bb-button" onClick={()=>inspect(selected)}>Inspect card</button>
         <button type="button" className="bb-button" onClick={()=>setPicker("replace")}>Replace</button>
         <button type="button" className="bb-button" onClick={()=>stage({type:"duplicate-card",seat,cardId:selected.id})}>Duplicate</button>
         <button type="button" className={"bb-button "+styles.danger} onClick={()=>stage({type:"remove-card",seat,cardId:selected.id})}>Remove</button>
@@ -337,5 +345,5 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
      :{type:"replace-bakugan",seat,slot,catalogId:card.catalogId});
     if(direct||(!advanced&&section==="Bakugan"&&!pending.length)){if(await commit(edits,picker==="add"?"Add cards":"Replace card"))setPicker(null);}else if(stageDraftBatch(edits))setPicker(null);
    }}/>}
- </TestingWindow>;
+ </TestingWindow>{inspected&&<CardInspector readOnly card={inspected} allCards={browseCards} browseCards={browseCards} onBrowseCard={setInspected} tab={inspectorTab} onTabChange={setInspectorTab} onClose={()=>setInspected(null)}/>}</>;
 }

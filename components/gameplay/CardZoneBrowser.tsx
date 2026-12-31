@@ -38,6 +38,7 @@ export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,
   const canInspect=!observer&&!busy&&!selection&&!order&&!targeting&&!hudControlled;
   const browseCards=canInspect?[...new Set(cards.map(card=>card.catalogId))].flatMap(id=>{const card=CARD_BY_ID.get(id);return card?[card]:[];}):[];
   const inspectedCard=browseCards.find(card=>card.catalogId===inspected);
+  useEffect(()=>{if(inspected&&!inspectedCard)setInspected(null);},[inspected,inspectedCard]);
   const [root,setRoot]=useState<HTMLElement|null>(null);
   const grid=useReflow<HTMLDivElement>(cards.map(card=>card.id),Boolean(root&&order&&!observer));
   useEffect(()=>{setRoot(document.body);},[]);
