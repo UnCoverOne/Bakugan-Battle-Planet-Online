@@ -55,3 +55,7 @@
 .iconChoices button[aria-pressed=true]:hover:not(:disabled){border-color:var(--bb-focus);background:var(--bb-deck-accent-deep)}
 
 @media(max-width:650px){.workspaceStatusChips{display:none}.mobileMenuState{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px 8px;border-bottom:1px solid var(--bb-border);margin-bottom:4px}.workspaceState{gap:4px}.workspaceIdentity strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}}
+
+/* Rules use the available workspace width. The original scan remains accessible in Reference. */
+.dialog:has([data-rules-active="true"]){width:min(1480px,calc(100vw - 32px))}.inspectorBody[data-rules-active="true"]{grid-template-columns:minmax(0,1fr)}.inspectorBody[data-rules-active="true"]>.preview{display:none}.inspectorBody[data-rules-active="true"] .scrollPane{padding:12px;scrollbar-gutter:auto}.rulesSection{min-width:0}.ruleReferenceImage{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid var(--bb-border);color:var(--bb-muted);background:var(--bb-panel);padding:6px 9px;cursor:zoom-in;font:inherit;font-size:.8rem;border-radius:4px}.ruleReferenceImage img{width:54px;max-height:80px;object-fit:contain}
+@media(max-width:850px){.dialog:has([data-rules-active="true"]){width:100vw}.inspectorBody[data-rules-active="true"] .scrollPane{padding:8px}}

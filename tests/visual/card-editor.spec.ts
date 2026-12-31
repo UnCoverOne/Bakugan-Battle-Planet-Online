@@ -64,7 +64,25 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  await editor.getByRole("tab",{name:/^Rules/}).click();
  await expect(editor.getByRole("button",{name:"Add ability",exact:true})).toBeVisible();
  await editor.getByRole("button",{name:"Add ability",exact:true}).click();
+ const workspace=editor.locator("[data-rule-workspace]");
+ await expect(workspace.getByRole("complementary",{name:"Rule properties"})).toBeVisible();
+ await workspace.getByRole("button",{name:"Back to logic"}).click();
  await expect(editor.getByRole("button",{name:"Remove ability 2",exact:true})).toBeVisible();
+ await workspace.getByRole("button",{name:"Add effect to Effects"}).click();
+ await workspace.getByRole("textbox",{name:"Search mechanics"}).fill("draw");
+ await workspace.getByRole("button",{name:"Draw",exact:true}).click();
+ const properties=workspace.getByRole("complementary",{name:"Rule properties"});
+ await expect(properties.getByRole("spinbutton",{name:"Amount",exact:true})).toBeVisible();
+ await properties.getByRole("spinbutton",{name:"Amount",exact:true}).fill("2");
+ await properties.getByRole("button",{name:"Back to logic"}).click();
+ const effect=workspace.locator('[data-kind="effect"]').getByText("Draw 2 cards",{exact:true});
+ await expect(effect).toBeVisible();
+ await workspace.getByRole("button",{name:"Undo rule change"}).click();
+ await expect(workspace.locator('[data-kind="effect"]').getByText("Draw 0 cards",{exact:true})).toBeVisible();
+ await workspace.getByRole("button",{name:"Redo rule change"}).click();
+ await expect(effect).toBeVisible();
+ const workspaceFits=await workspace.evaluate(node=>node.scrollWidth<=node.clientWidth+1);
+ expect(workspaceFits).toBe(true);
  await editor.getByLabel("Editor actions",{exact:true}).click();
  const download=page.waitForEvent("download");
  await editor.getByRole("button",{name:"Export bundle",exact:true}).click();
@@ -86,3 +104,4 @@ test("authenticated Compendium editor keeps printed symbols and authored rules i
  await context.clearCookies();
  expect((await page.request.get("/api/admin?section=card-editor&id=bb-93")).ok()).toBe(false);
 });
+

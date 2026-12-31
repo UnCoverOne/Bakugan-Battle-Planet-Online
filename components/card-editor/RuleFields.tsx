@@ -4,8 +4,10 @@ import {ActionButton,Field} from "../design-system/primitives";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {defaultRuleValue,isRuleObject,resolveRuleSchema,ruleVariantLabel,ruleVariants,safeRuleKey,selectRuleVariant,type RuleSchema} from "../../lib/content/rule-authoring-schema";
 import styles from "./RuleFields.module.css";
+import {MechanicPicker} from "./MechanicPicker";
+import {fieldOrder,human as logicHuman,replaceVariant} from "./rule-logic";
 
-type Props={schema:RuleSchema;value:unknown;onChange:(value:unknown)=>void;label:string;depth?:number;disabled?:boolean};
+type Props={schema:RuleSchema;value:unknown;onChange:(value:unknown)=>void;label:string;depth?:number;disabled?:boolean;hideFields?:readonly string[];compact?:boolean};
 const human=(value:string)=>value.replace(/([a-z0-9])([A-Z])/g,"$1 $2").replace(/[-_]/g," ").replace(/^./,s=>s.toUpperCase());
 const itemLabel=(value:unknown,fallback:string)=>isRuleObject(value)?human(String(value.kind??value.label??value.id??fallback)):typeof value==="string"?human(value):fallback;
 function without(record:Record<string,unknown>,key:string){const next={...record};delete next[key];return next;}
@@ -16,24 +18,32 @@ function newEntry(schema:RuleSchema){
   }
   return value;
 }
-export function RuleField({schema,value,onChange,label,depth=0,disabled=false}:Props){
+export function RuleField({schema,value,onChange,label,depth=0,disabled=false,hideFields=[],compact=false}:Props){
   const node=resolveRuleSchema(schema);
-  const [filter,setFilter]=useState("");
-  const props={depth:depth+1,disabled};
+  const [picking,setPicking]=useState(false);
+  const props={depth:depth+1,disabled,compact};
   if(depth>32)return <div role="alert">This nested value exceeds the editor depth limit.</div>;
   if(node.kind==="union"){
     const variants=ruleVariants(node),match=selectRuleVariant(variants,value);
     const selected=match<0&&value===null?variants.findIndex(option=>option.kind==="number"):match;
     const allLiterals=variants.every(option=>option.kind==="literal");
+    const fixedNumber=compact&&selected>=0&&resolveRuleSchema(variants[selected]).kind==="number"&&variants.some(variant=>resolveRuleSchema(variant).kind==="object");
+    if(fixedNumber)return <div className={styles.group}>
+      <RuleField {...props} schema={variants[selected]} value={value} onChange={onChange} label={label}/>
+      <ActionButton type="button" size="compact" tone="quiet" disabled={disabled} onClick={()=>setPicking(!picking)}>Use dynamic value <LucideIcon name="chevron-down" size={14}/></ActionButton>
+      {picking&&<MechanicPicker schema={schema} label={"Value for "+label.toLowerCase()} current={selected} onCancel={()=>setPicking(false)} onSelect={variant=>{if(variant!==variants[selected])onChange(replaceVariant(variant,value));setPicking(false);}}/>}
+    </div>;
     return <div className={styles.group}>
-      {variants.length>12&&<input className="bb-field" aria-label={"Filter "+label+" types"} placeholder="Find mechanic…" value={filter} disabled={disabled} onChange={event=>setFilter(event.target.value)}/>}
-      <Field label={allLiterals?label:label+" type"}>
-        <select data-bb-control="field" disabled={disabled} value={selected<0?"":String(selected)} onChange={event=>{const index=Number(event.target.value);if(event.target.value!==""&&variants[index]){onChange(newEntry(variants[index]));setFilter("");}}}>
+      {variants.length>12?<>
+        <Field label={allLiterals?label:label+" type"}><ActionButton type="button" tone="secondary" disabled={disabled} onClick={()=>setPicking(!picking)}>{selected>=0?human(ruleVariantLabel(variants[selected])):"Select a supported value"}<LucideIcon name="chevron-down" size={16}/></ActionButton></Field>
+        {picking&&<MechanicPicker schema={schema} label={"Select "+label.toLowerCase()} current={selected} onCancel={()=>setPicking(false)} onSelect={variant=>{if(variant!==variants[selected])onChange(allLiterals?newEntry(variant):replaceVariant(variant,value));setPicking(false);}}/>}
+      </>:<Field label={allLiterals?label:label+" type"}>
+        <select data-bb-control="field" disabled={disabled} value={selected<0?"":String(selected)} onChange={event=>{const index=Number(event.target.value);if(event.target.value!==""&&variants[index])onChange(allLiterals?newEntry(variants[index]):replaceVariant(variants[index],value));}}>
           {selected<0&&<option value="">Select a supported value</option>}
-          {variants.map((variant,index)=>({variant,index})).filter(({variant,index})=>index===selected||human(ruleVariantLabel(variant)).toLowerCase().includes(filter.toLowerCase())).map(({variant,index})=><option key={index} value={index}>{human(ruleVariantLabel(variant))}</option>)}
+          {variants.map((variant,index)=><option key={index} value={index}>{human(ruleVariantLabel(variant))}</option>)}
         </select>
-      </Field>
-      {selected>=0&&!allLiterals&&variants[selected].kind!=="literal"&&<RuleField {...props} schema={variants[selected]} value={value} onChange={onChange} label={label}/>}
+      </Field>}
+      {selected>=0&&!allLiterals&&variants[selected].kind!=="literal"&&<RuleField {...props} hideFields={hideFields} schema={variants[selected]} value={value} onChange={onChange} label={label}/>}
       {selected<0&&<p role="alert">The stored value does not match the current typed model. Select a replacement deliberately.</p>}
     </div>;
   }
@@ -46,19 +56,19 @@ export function RuleField({schema,value,onChange,label,depth=0,disabled=false}:P
   if(node.kind==="object"){
     const record=isRuleObject(value)?value:{};
     const aliases=node.fields.some(field=>field.name==="effects")&&node.fields.some(field=>field.name==="actions");
-    const fields=node.fields.filter(field=>!(aliases&&field.name==="actions")&&field.name!=="reviewed");
+    const fields=node.fields.filter(field=>!(aliases&&field.name==="actions")&&field.name!=="reviewed"&&!hideFields.includes(field.name)).sort((a,b)=>compact?fieldOrder(a.name)-fieldOrder(b.name):0);
     const instruction=aliases&&fields.some(field=>field.name==="sourceText");
-    const technical=instruction?fields.filter(field=>["id","sourceText","repeatWhileSelected"].includes(field.name)&&(!field.optional||record[field.name]!==undefined)):[];
+    const technical=fields.filter(field=>(instruction&&["id","sourceText"].includes(field.name)||compact&&["id","sourceText"].includes(field.name)&&!node.fields.some(f=>f.name==="selector"))&&(!field.optional||record[field.name]!==undefined));
     const visibleFields=fields.filter(field=>!technical.includes(field));
     const optional=fields.filter(field=>field.optional&&record[field.name]===undefined);
     const unknown=Object.keys(record).filter(key=>!node.fields.some(field=>field.name===key)&&record[key]!==undefined);
-    return <fieldset className={styles.object} disabled={disabled}>
-      <legend>{label}</legend>
+    return <fieldset className={compact?styles.compactObject:styles.object} disabled={disabled} aria-label={compact?label:undefined}>
+      {!compact&&<legend>{label}</legend>}
       {visibleFields.filter(field=>!field.optional||record[field.name]!==undefined).map(field=><div key={field.name} className={styles.field}>
-        {field.optional&&<ActionButton size="icon" type="button" className={styles.removeField} tone="quiet" aria-label={"Remove "+human(field.name)} onClick={()=>onChange(without(record,field.name))}>Remove</ActionButton>}
-        <RuleField {...props} schema={field.schema} value={record[field.name]} label={human(field.name)} onChange={next=>onChange({...record,[field.name]:next})}/>
+        {field.optional&&<ActionButton size="icon" type="button" className={styles.removeField} tone="quiet" aria-label={"Remove "+human(field.name)} onClick={()=>onChange(without(record,field.name))}>{compact?<LucideIcon name="x" size={14}/>:"Remove"}</ActionButton>}
+        <RuleField {...props} schema={field.schema} value={record[field.name]} label={compact?logicHuman(field.name):human(field.name)} onChange={next=>onChange({...record,[field.name]:next})}/>
       </div>)}
-      {technical.length>0&&<details className={styles.technical}><summary>Instruction details</summary>{technical.map(field=><div key={field.name} className={styles.field}>{field.optional&&<ActionButton type="button" tone="quiet" onClick={()=>onChange(without(record,field.name))}>Remove {human(field.name)}</ActionButton>}<RuleField {...props} schema={field.schema} value={record[field.name]} label={human(field.name)} onChange={next=>onChange({...record,[field.name]:next})}/></div>)}</details>}
+      {technical.length>0&&<details className={styles.technical}><summary>Technical properties</summary>{technical.map(field=><div key={field.name} className={styles.field}>{field.optional&&<ActionButton type="button" tone="quiet" onClick={()=>onChange(without(record,field.name))}>Remove {human(field.name)}</ActionButton>}<RuleField {...props} schema={field.schema} value={record[field.name]} label={compact?logicHuman(field.name):human(field.name)} onChange={next=>onChange({...record,[field.name]:next})}/></div>)}</details>}
       {optional.length>0&&<Field label={"Add optional field to "+label}><select data-bb-control="field" value="" onChange={event=>{const field=optional.find(f=>f.name===event.target.value);if(field)onChange({...record,[field.name]:newEntry(field.schema)});}}><option value="">Choose field…</option>{optional.map(field=><option key={field.name} value={field.name}>{human(field.name)}</option>)}</select></Field>}
       {unknown.map(key=><div key={key} className={styles.warning} role="alert">Unsupported field: {key}<ActionButton type="button" tone="quiet" onClick={()=>onChange(without(record,key))}>Remove field</ActionButton></div>)}
     </fieldset>;
@@ -98,3 +108,4 @@ function RuleRecord({item,value,onChange,label,depth,disabled}:{item:RuleSchema;
     <label htmlFor={id}>New entry key</label><input className="bb-field" id={id} value={key} onChange={event=>setKey(event.target.value)}/><ActionButton type="button" tone="secondary" disabled={!safeRuleKey(key)||Object.hasOwn(record,key)} onClick={()=>{onChange({...record,[key]:newEntry(item)});setKey("");}}>Add entry</ActionButton>
   </fieldset>;
 }
+
