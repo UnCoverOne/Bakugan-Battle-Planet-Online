@@ -48,7 +48,9 @@ test("Card printing carousel groups reviewed canonical printings, not cards shar
   const differentText = {...identical,id:"br-996",catalogId:"br-996",constructionIdentity:"identity:br-996",effect:"Different effect"};
   assert.deepEqual(inspectorCardPrintings(original,[original,identical,differentStats,differentFaction,differentText]).map(card=>card.catalogId),["bb-270","br-999"]);
   assert.deepEqual(inspectorCardPrintings(differentStats,[original,identical,differentStats]).map(card=>card.catalogId),["br-998"]);
-  assert.deepEqual(inspectorCardPrintings(sample("br-6"),CARDS).map(card=>card.catalogId),["br-6","sg-1"]);
+  const base=sample("br-6");
+  const stagedPrinting={...base,id:"sg-1",catalogId:"sg-1",number:1,collectorNumber:"1"};
+  assert.deepEqual(inspectorCardPrintings(base,[base,stagedPrinting]).map(card=>card.catalogId),["br-6","sg-1"]);
 });
 
 test("Actual Evo base relationships resolve by exact Character name and faction", () => {

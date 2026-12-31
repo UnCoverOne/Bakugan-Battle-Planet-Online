@@ -3,7 +3,9 @@ import test from "node:test";
 import {cardBrowsePosition} from "../lib/card-browse";
 import {CARD_BY_ID} from "../lib/data";
 test("browse sequence is bounded to the supplied order and separates physical printings",()=>{
- const cards=["sg-1","bb-8","br-6"].map(id=>CARD_BY_ID.get(id)!);
+ const original=CARD_BY_ID.get("br-6")!;
+ const reprint={...original,id:"sg-1",catalogId:"sg-1"};
+ const cards=[reprint,CARD_BY_ID.get("bb-8")!,original];
  assert.equal(cardBrowsePosition(cards,"sg-1")?.previous,undefined);
  assert.equal(cardBrowsePosition(cards,"sg-1")?.next?.catalogId,"bb-8");
  assert.equal(cardBrowsePosition(cards,"br-6")?.previous?.catalogId,"bb-8");
