@@ -319,11 +319,15 @@ function AdministratorInspector({data,accountId,onClose,onSaved,browseCards,onBr
   const issueList=(items:typeof validation.issues)=>items.map((issue,index)=><button data-bb-control="button" type="button" className={styles.issue} data-severity={issue.severity} key={issue.code+"-"+index} onClick={()=>goToIssue(issue.field,issue.message)}><LucideIcon name={issue.severity==="error"?"circle-alert":issue.severity==="warning"?"info":"check"} size={17}/><span><strong>{issue.field.replace(/([a-z])([A-Z])/g,"$1 $2")}</strong>{issue.message}</span><LucideIcon name="chevron-right" size={15}/></button>);
   return <div className={styles.inspector} data-card-editor={canonical.id} aria-busy={busy} onKeyDown={event=>{if(!busy&&!zoom)browseCardKey(event,browse,next=>void goToCard(next));}}>
       <div className={styles.workspaceHeader}>
-        <div className={styles.workspaceIdentity}><strong>{draft.displayName||card.displayName}</strong><span>{canonical.id.toUpperCase()} · {cardSetCode(canonical)}</span><CardBrowseControls position={browse} onSelect={next=>void goToCard(next)} disabled={busy}/></div>
+        <div className={styles.workspaceIdentity}><strong>{draft.displayName||card.displayName}</strong><span>{canonical.id.toUpperCase()} · {cardSetCode(canonical)}</span></div>
         <div className={styles.workspaceState}>
+          <CardBrowseControls position={browse} onSelect={next=>void goToCard(next)} disabled={busy}/>
+          <div className={styles.workspaceStatusChips}>
           <StatusChip tone={data.status==="incomplete"?"danger":data.status==="pending-review"?"warning":"success"}>{CARD_PUBLICATION_LABEL[data.status??"live"]}{data.publishedRevision?" · Rev "+data.publishedRevision:""}</StatusChip>
           {changed&&<StatusChip tone="info">Draft changes</StatusChip>}
+          </div>
           <details className={styles.menu}><summary aria-label="Editor actions" title="Editor actions"><LucideIcon name="ellipsis"/></summary><div className={styles.menuList} onClick={event=>{if((event.target as HTMLElement).closest("button"))event.currentTarget.closest("details")?.removeAttribute("open");}}>
+            <div className={styles.mobileMenuState}><StatusChip tone={data.status==="incomplete"?"danger":data.status==="pending-review"?"warning":"success"}>{CARD_PUBLICATION_LABEL[data.status??"live"]}{data.publishedRevision?" · Rev "+data.publishedRevision:""}</StatusChip>{changed&&<StatusChip tone="info">Draft changes</StatusChip>}</div>
             <button data-bb-control="button" type="button" disabled={busy||!!stale} onClick={()=>file.current?.click()}><LucideIcon name="files"/>Import draft</button>
             <button data-bb-control="button" type="button" disabled={busy||!!stale} onClick={exportDraft}><LucideIcon name="download"/>Export bundle</button>
             <button data-bb-control="button" type="button" disabled={!canPublish} onClick={()=>void previewPublication()}><LucideIcon name="check"/>Server validation</button>

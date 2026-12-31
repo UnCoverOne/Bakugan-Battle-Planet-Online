@@ -14,13 +14,13 @@
 .header {
   display: flex;
   flex: none;
-  align-items: start;
+  align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 12px;
   padding: 21px 26px 18px;
   border-bottom: 1px solid var(--bb-border-panel);
 }
-.heading { min-width: 0; }
+.heading { min-width: 0; flex: 1 1 auto; }
 .heading h2 {
   margin: 0 0 12px;
   font: 700 clamp(1.3rem, 2.4vw, 1.85rem)/1.23 var(--bb-font-display);
@@ -34,6 +34,8 @@
 }
 .tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .headerActions { display: flex; flex: none; gap: 7px; }
+.headerTools { display: flex; flex: none; align-items: center; gap: 8px; }
+.actionIcon { display: none; }
 .headerActions button,
 .zoomHeader button {
   min-height: 36px;
@@ -376,6 +378,12 @@
   .header { gap: 8px; }
   .headerActions { gap: 4px; }
   .headerActions button { padding: 4px 8px; min-height: 36px; }
+  .headerTools { gap: 4px; }
+  .headerTools .headerActions button { display: grid; place-items: center; width: 36px; padding: 0; }
+  .actionLabel { display: none; }
+  .actionIcon { display: block; }
+  .heading .tags { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .heading .tags > * { flex: none; }
   .overview, .references, .collectionPanel { padding: 20px 17px calc(26px + env(safe-area-inset-bottom)); }
   .stats { gap: 16px 22px; }
   .stat dd { font-size: 1.7rem; }
@@ -399,9 +407,18 @@
   }
   .adminHeader .heading { grid-column: 1; grid-row: 1; }
   .adminHeader .heading h2 { height: auto; }
-  .adminHeader > .headerActions:not(.adminActions) { grid-column: 2; grid-row: 1; }
+  .adminHeader > .headerTools { grid-column: 2; grid-row: 1; }
+  .adminHeader .headerTools { align-self: center; }
   .adminHeader .adminActions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
   .adminHeader .headerActions button { min-height: 44px; }
 }
 
-.heading > [role="group"] { margin-top: 8px; }
+@container admin-inspector (max-width: 520px) {
+  .headerTools { gap: 4px; }
+  .headerTools .headerActions { gap: 4px; }
+  .headerTools .headerActions button { display: grid; place-items: center; width: 36px; min-height: 36px; padding: 0; }
+  .actionLabel { display: none; }
+  .actionIcon { display: block; }
+  .heading .tags { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .heading .tags > * { flex: none; }
+}
