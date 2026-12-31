@@ -1,0 +1,2 @@
+.framingImage{position:relative;overflow:hidden;min-width:0}
+.framingImage img{position:absolute;display:block;width:var(--frame-zoom,100%);height:var(--frame-zoom,100%);max-width:none;max-height:none;left:var(--frame-x,50%);top:var(--frame-y,50%);transform:translate(calc(0% - var(--frame-x,50%)),calc(0% - var(--frame-y,50%)));object-fit:cover;object-position:var(--frame-x,50%) var(--frame-y,50%);border-radius:0}

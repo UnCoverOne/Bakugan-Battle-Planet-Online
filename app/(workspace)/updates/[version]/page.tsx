@@ -45,7 +45,7 @@ export default async function WebsitePatchDetailPage({ params }: Props) {
       >
         <PatchBody patch={patch} />
       </PatchArticleContents>
-      <RelatedArticles articles={relatedPatches(patches,patch).map(p=>({key:articleKey(p),href:articleHref(p),title:p.title,version:p.version,type:articleTypeLabel(p.articleType),date:p.publishedAt,cover:p.cover?.src,bannerPosition:p.bannerPosition,bannerPositionX:p.bannerPositionX}))} />
+      <RelatedArticles articles={relatedPatches(patches,patch).map(p=>({key:articleKey(p),href:articleHref(p),title:p.title,version:p.version,type:articleTypeLabel(p.articleType),date:p.publishedAt,cover:p.cover?.src,bannerPosition:p.bannerPosition,bannerPositionX:p.bannerPositionX,bannerZoom:p.bannerZoom,thumbnailFraming:p.thumbnailFraming}))} />
       <nav className={styles.articleNavigation} aria-label="Update navigation">
         <div className={styles.adjacent}>
           {older && (

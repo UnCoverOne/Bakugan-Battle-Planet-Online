@@ -14,6 +14,7 @@ import {
 import { WEBSITE_PATCHES } from "../lib/content/website-updates";
 import {articleKey,articleVersionKey,articleHref} from "../lib/patch-notes-presentation";
 import { acknowledgeDraftSave, upgradeArticle } from "../lib/patch-editor-model";
+import {coverFraming,coverGeometry,framingVariables} from "../lib/article-framing";
 
 const original = defaultAsManaged(WEBSITE_PATCHES.find((p) => p.version === "1.0.0")!);
 test("imported images survive renames and reordering, but never return after removal", () => {
@@ -223,4 +224,25 @@ test("cover framing preserves both axes and clamps invalid ranges", () => {
   assert.equal(normalizePatch({...original,bannerPositionX:-10}).bannerPositionX,0);
   assert.equal(normalizePatch({...original,bannerPositionX:NaN}).bannerPositionX,undefined);
   assert.equal(normalizePatch(original).bannerPositionX,undefined);
+});
+
+test("article framing stores independent thumbnail controls and inherits legacy banner positions",()=>{
+  const inherited=normalizePatch({...original,bannerPosition:20,bannerPositionX:90});
+  assert.deepEqual(coverFraming(inherited,"thumbnail"),{x:90,y:20,zoom:100});
+  const framed=normalizePatch({...inherited,bannerZoom:175,thumbnailFraming:{x:10,y:30,zoom:140}});
+  assert.deepEqual(coverFraming(framed),{x:90,y:20,zoom:175});
+  assert.deepEqual(coverFraming(framed,"thumbnail"),{x:10,y:30,zoom:140});
+  assert.deepEqual(normalizePatch({...framed,bannerZoom:500,thumbnailFraming:{x:-2,y:200,zoom:1}}).thumbnailFraming,{x:0,y:100,zoom:100});
+  assert.equal(normalizePatch({...framed,bannerZoom:NaN}).bannerZoom,undefined);
+  assert.equal(normalizePatch({...framed,thumbnailFraming:{x:50,y:"invalid",zoom:100}}).thumbnailFraming,undefined);
+  assert.equal(normalizePatch({...framed,bannerZoom:500}).bannerZoom,250);
+  assert.deepEqual(framingVariables(coverFraming(framed)),{"--frame-x":"90%","--frame-y":"20%","--frame-zoom":"175%"});
+});
+test("cover geometry never leaves blank image edges at any supported crop",()=>{
+  for(const image of [{width:1800,height:600},{width:600,height:1800}])
+    for(const frame of [{width:1248,height:380},{width:358,height:180},{width:297,height:124}])
+      for(const x of [0,50,100])for(const y of [0,50,100])for(const zoom of [100,150,250]){
+        const g=coverGeometry(image,frame,{x,y,zoom});
+        assert.ok(g.left<=0&&g.top<=0&&g.left+g.width>=frame.width-1e-8&&g.top+g.height>=frame.height-1e-8);
+      }
 });

@@ -3,6 +3,7 @@ import type { PatchChange, PatchImage, ManagedPatch } from "../../lib/patch-note
 import { useState } from "react";
 import {articleKey} from "../../lib/patch-notes-presentation";
 import { PatchHeading, PatchBody } from "./PatchBody";
+import { ResponsiveArticlePreview } from "./ArticleFramingEditor";
 import styles from "./AdminPatchEditor.module.css";
 
 export const blocks = [
@@ -113,8 +114,7 @@ export function PatchBlockEditor({
 export function ArticlePreview({ patch }: { patch: ManagedPatch }) {
   return (
     <div className={styles.articlePreview}>
-      <PatchHeading patch={patch} />
-      <PatchBody patch={patch} preview />
+      <ResponsiveArticlePreview><PatchHeading patch={patch} /><PatchBody patch={patch} preview /></ResponsiveArticlePreview>
     </div>
   );
 }

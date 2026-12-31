@@ -4,17 +4,23 @@ import { PatchArticleChange, patchArticleImages } from "./PatchArticleChange";
 import { PatchRichContent } from "./PatchRichContent";
 import { ImageViewerGallery, ImageViewerTrigger } from "../media/ImageViewer";
 import styles from "../../app/(workspace)/updates/page.module.css";
+import framed from "./ArticleFramedImage.module.css";
+import { OriginalImage } from "../media/OriginalImage";
+import {coverFraming,framingVariables} from "../../lib/article-framing";
+import type {CSSProperties} from "react";
 
-export function PatchHeading({ patch, children }: { patch: ManagedPatch; children?: React.ReactNode }) {
+export function PatchHeading({ patch, children, framingPreview=false }: { patch: ManagedPatch; children?: React.ReactNode; framingPreview?:boolean }) {
   const date = patchDate(patch.publishedAt);
   const mode=patch.bannerMode??"separate",banner=patch.cover?.src&&mode!=="cover";
   const identity=<div className={styles.articleIdentity}><div className={styles.metadata}><span>{articleTypeLabel(patch.articleType)} · v{patch.version}</span><span>{date??"Development update"}</span></div><h1>{patch.title}</h1></div>;
-  return <header className={styles.heading}>
-    {banner?<div className={styles.banner} data-mode={mode}><div className={styles.bannerImage} style={{"--banner-position":(patch.bannerPosition??50)+"%","--banner-position-x":(patch.bannerPositionX??50)+"%"} as React.CSSProperties}><ImageViewerTrigger className={styles.imageTrigger} image={{...patch.cover!,id:"article-cover",caption:undefined}}/></div>{identity}</div>:identity}
+  return <header className={styles.heading} data-heading-type={patch.articleType??"patch"} data-framing-preview={framingPreview||undefined}>
+    {banner?<div className={styles.banner} data-mode={mode}><div data-article-image-frame className={`${styles.bannerImage} ${framed.framingImage}`} style={framingVariables(coverFraming(patch)) as CSSProperties}>{framingPreview?<OriginalImage src={patch.cover!.src} alt={patch.cover!.alt}/>:<ImageViewerTrigger className={styles.imageTrigger} image={{...patch.cover!,id:"article-cover",caption:undefined}}/>}</div>{identity}</div>:identity}
+    {!framingPreview&&<>
     {banner&&patch.cover?.caption&&<p className={styles.bannerCaption}>{patch.cover.caption}</p>}
     {children}
     {patch.summaryRich?<PatchRichContent nodes={patch.summaryRich}/>:patch.summary&&<p>{patch.summary}</p>}
     {!date&&<p className={styles.notice}>These are development notes. An official release date has not been announced.</p>}
+    </>}
   </header>;
 }
 export function PatchBody({ patch, preview = false }: { patch: ManagedPatch; preview?: boolean }) {

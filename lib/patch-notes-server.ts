@@ -1,3 +1,4 @@
+import {normalizeThumbnailFraming,optionalFramingNumber,type ArticleFraming} from "./article-framing";
 import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
 import { ensureAdministrationSchema, type AccountDatabase } from "./account-server";
 import { ValidationError, ConflictError } from "./server-errors";
@@ -42,14 +43,12 @@ export type PatchChange = {
   classification: "buff" | "nerf" | "adjustment" | "fix" | "new";
 };
 export type PatchSection = { id: string; title: string; changes: PatchChange[] };
-export type ManagedPatch = {
+export type ManagedPatch = ArticleFraming & {
   articleId?: string;
   articleType?: ArticleType;
   parentVersion?: string;
   cover?: PatchImage;
   bannerMode?: "overlay"|"separate"|"cover";
-  bannerPosition?: number;
-  bannerPositionX?: number;
   summaryRich?: RichNode[];
   relatedArticles?: string[];
   version: string;
@@ -243,8 +242,10 @@ export function normalizePatch(raw: unknown): ManagedPatch {
   return {
     format: x.format===2?2:1,
     bannerMode: x.bannerMode==="overlay"||x.bannerMode==="separate"||x.bannerMode==="cover"?x.bannerMode:undefined,
-    bannerPosition: typeof x.bannerPosition==="number"&&Number.isFinite(x.bannerPosition)?Math.max(0,Math.min(100,x.bannerPosition)):undefined,
-    bannerPositionX: typeof x.bannerPositionX==="number"&&Number.isFinite(x.bannerPositionX)?Math.max(0,Math.min(100,x.bannerPositionX)):undefined,
+    bannerPosition: optionalFramingNumber(x.bannerPosition,0,100),
+    bannerPositionX: optionalFramingNumber(x.bannerPositionX,0,100),
+    bannerZoom: optionalFramingNumber(x.bannerZoom,100,250),
+    thumbnailFraming: normalizeThumbnailFraming(x.thumbnailFraming),
     summaryRich,
     articleId,
     articleType,

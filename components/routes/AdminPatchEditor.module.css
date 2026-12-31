@@ -61,7 +61,7 @@
 .articlePreview,.media,.revisions {display:grid;min-width:0;gap:14px;overflow-wrap:anywhere;align-content:start}
 .media img{width:100%;height:auto;max-height:300px;object-fit:contain}
 .media button,.revisions button{justify-self:start;background:var(--bb-deck-raised);color:var(--bb-text-soft);border:1px solid var(--bb-border-hover);padding:8px 12px}
-.articlePreview img{max-width:100%}
+.articlePreview img:not([data-article-image-frame] img){max-width:100%}
 .revisions .two>div,.two>*{min-width:0}
 .changeHeader,.miniActions{flex-wrap:wrap}
 @media(max-width:600px){.root,.editorLayout,.canvas,.form,.changeEditor,.media,.two{min-width:0;grid-template-columns:minmax(0,1fr)}.mobileActions{bottom:0}}
@@ -127,10 +127,5 @@
 .saveStatus[data-save-state=saved]{color:var(--bb-muted)}
 .saveStatus[data-save-state=failed]{color:var(--bb-activity-danger)}
 
-.cropPanel{display:grid;gap:10px;min-width:0;padding:12px;border:1px solid var(--bb-border);border-radius:var(--bb-radius)}
-.cropLabels{display:flex;justify-content:space-between;font-size:12px;color:var(--bb-muted)}
-.cropPanel input[type=range]{width:100%;min-width:0}
-.cropPanel .cropHeader img{object-fit:cover;max-height:380px}
-.cropCard{display:grid;gap:8px;overflow:hidden;border:1px solid var(--bb-border);border-radius:var(--bb-radius);padding-bottom:8px}
-.cropPanel .cropCard img{width:100%;height:124px;object-fit:cover;display:block}
-.cropCard strong{padding:0 10px}
+.coverThumbnail{aspect-ratio:21/9;border-radius:var(--bb-radius);background:var(--bb-nav)}
+.media .coverThumbnail img{width:var(--frame-zoom,100%);height:var(--frame-zoom,100%);max-height:none;object-fit:cover}

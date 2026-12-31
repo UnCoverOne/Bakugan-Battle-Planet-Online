@@ -1,6 +1,6 @@
 .page{width:min(calc(100% - 2 * var(--space-5)),var(--content-standard));margin:var(--space-5) auto var(--space-9);min-width:0;color:var(--bb-text)}
-.heading{padding-bottom:var(--space-5);margin-bottom:var(--space-5);border-bottom:1px solid var(--bb-border)}
-.heading h1{font:800 clamp(30px,4vw,42px)/1.12 var(--bb-font-display);text-transform:uppercase;margin:0 0 10px;overflow-wrap:anywhere}
+.heading{container-type:inline-size;padding-bottom:var(--space-5);margin-bottom:var(--space-5);border-bottom:1px solid var(--bb-border)}
+.heading h1{font:800 clamp(30px,4cqw,42px)/1.12 var(--bb-font-display);text-transform:uppercase;margin:0 0 10px;overflow-wrap:anywhere}
 .heading>p{max-width:85ch;margin:0;color:var(--bb-muted);font:400 15px/1.6 var(--bb-font-content);overflow-wrap:anywhere}
 .archiveToolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
 .archiveToolbar h2{margin:0;font:700 23px/1.2 var(--bb-font-display);text-transform:uppercase}
@@ -119,9 +119,9 @@ ul.prose {padding-left:1.4em;list-style:disc}
 .patchEntry[data-type=hotfix]{padding:12px 16px;border-left:3px solid #d59a3a}
 .patchEntry[data-type=hotfix] .version{color:#d59a3a}
 .patchEntry[data-type=hotfix] .previewHeading h3{font-size:clamp(15px,2vw,19px)}
-.detailPage[data-article-type=hotfix]>.heading{padding-bottom:16px;margin-bottom:20px}
-.detailPage[data-article-type=hotfix]>.heading h1{font-size:clamp(26px,3vw,34px)}
-.detailPage[data-article-type=hotfix] .metadata>span:first-child{color:#d59a3a}
+.heading[data-heading-type=hotfix]{padding-bottom:16px;margin-bottom:20px}
+.heading[data-heading-type=hotfix] h1{font-size:clamp(26px,3cqw,34px)}
+.heading[data-heading-type=hotfix] .metadata>span:first-child{color:#d59a3a}
 .detailPage[data-article-type=hotfix] .notesSection h2{border-left-color:#d59a3a;font-size:clamp(19px,2.5vw,23px)}
 .detailPage[data-article-type=hotfix] .notesSection+.notesSection{margin-top:22px;padding-top:16px}
 .detailPage[data-article-type=hotfix] .sectionChanges{gap:9px}
@@ -137,7 +137,6 @@ ul.prose {padding-left:1.4em;list-style:disc}
 .relatedCard{box-sizing:border-box;flex:0 0 calc((100% - 24px)/3);min-width:0;height:280px;display:flex;flex-direction:column;overflow:hidden;scroll-snap-align:start;background:var(--bb-panel);border:1px solid var(--bb-border);color:var(--bb-text);text-decoration:none}
 .relatedCard:hover{border-color:var(--bb-border-hover);background:var(--bb-panel-hover)}
 .relatedCover{height:124px;flex:none;display:grid;place-items:center;background:var(--bb-nav);color:var(--bb-muted);overflow:hidden}
-.relatedCover img{width:100%;height:124px;object-fit:cover;display:block}
 .relatedText{padding:12px;display:flex;flex:1;min-height:0;flex-direction:column;gap:5px;overflow:hidden}
 .relatedText small,.relatedText span{font:400 12px/1.4 var(--bb-font-interface);color:var(--bb-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .relatedText strong{font:700 16px/1.25 var(--bb-font-interface);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
@@ -150,11 +149,9 @@ ul.prose {padding-left:1.4em;list-style:disc}
 /* Shared editorial presentation: container width, not viewport width. */
 .articleIdentity{min-width:0}
 .banner{position:relative;display:grid;min-width:0;gap:14px}
-.banner>img{width:100%;aspect-ratio:21/9;object-fit:cover;display:block;border-radius:var(--bb-radius,5px)}
 .banner[data-mode=overlay]{isolation:isolate;min-height:180px;overflow:hidden;border-radius:var(--bb-radius,5px)}
-.banner[data-mode=overlay]>img{grid-area:1/1;height:100%;min-height:180px;max-height:380px}
 .banner[data-mode=overlay]::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.92),rgba(0,0,0,.04) 85%);z-index:0;pointer-events:none}
-.banner[data-mode=overlay]>.articleIdentity{grid-area:1/1;align-self:end;padding:clamp(12px,3vw,32px);z-index:1;position:relative;color:white}
+.banner[data-mode=overlay]>.articleIdentity{grid-area:1/1;align-self:end;padding:clamp(12px,3cqw,32px);z-index:1;position:relative;color:white}
 .banner[data-mode=overlay] h1,.banner[data-mode=overlay] .metadata{color:white}
 .bannerCaption{font-size:12px!important;color:var(--bb-muted)!important}
 .richTypography{min-width:0;overflow-wrap:anywhere;color:var(--bb-text);white-space:pre-wrap;font:400 16px/1.55 var(--bb-font-content)}
@@ -200,12 +197,10 @@ ul.prose {padding-left:1.4em;list-style:disc}
 .responsiveGallery .imageTrigger{min-width:0;width:100%;align-content:start}
 .responsiveGallery img{width:100%;height:auto;object-fit:contain}
 .responsiveGallery[data-uniform=true] img{aspect-ratio:16/9;object-fit:cover}
-@media(max-width:600px){.banner[data-mode=overlay] h1{font-size:clamp(20px,5vw,28px)}.banner .metadata{flex-wrap:wrap}}
-.bannerImage{min-width:0}
-.bannerImage .imageTrigger{width:100%;padding:0;border:0;background:transparent}
-.bannerImage img{width:100%;aspect-ratio:21/9;object-fit:cover;object-position:var(--banner-position-x,50%) var(--banner-position,50%);border-radius:5px}
-.banner[data-mode=overlay] .bannerImage{grid-area:1/1;min-height:180px}
-.banner[data-mode=overlay] .bannerImage .imageTrigger,.banner[data-mode=overlay] .bannerImage img{height:100%;min-height:180px;max-height:380px}
+@container (max-width:600px){.banner[data-mode=overlay] h1{font-size:clamp(20px,5cqw,28px)}.banner .metadata{flex-wrap:wrap}}
+.bannerImage{min-width:0;aspect-ratio:21/9;border-radius:var(--bb-radius,5px);background:var(--bb-nav)}
+.bannerImage .imageTrigger{position:absolute;inset:0;display:block;width:100%;height:100%;padding:0;border:0;background:transparent;overflow:hidden}
+.banner[data-mode=overlay] .bannerImage{grid-area:1/1;aspect-ratio:auto;min-height:clamp(180px,42.857cqw,380px)}
 .banner[data-mode=overlay]>.articleIdentity{pointer-events:none}
 
 .richTypography h5{font-size:1em;font-weight:600}
@@ -216,3 +211,5 @@ ul.prose {padding-left:1.4em;list-style:disc}
 .richTypography mark{color:inherit}
 .richTypography code{font-family:monospace;background:var(--bb-nav);padding:0 .2em}
 .richTypography :where(td,th)>p{margin:0}
+
+.heading[data-framing-preview=true]{margin:0;padding:0;border:0}

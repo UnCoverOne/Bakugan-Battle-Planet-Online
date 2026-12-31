@@ -142,3 +142,44 @@ test("draft autosave keeps paragraph styling, focus, selection and subsequent ed
   await expect(rendered).toBeVisible();
   expect(await rendered.evaluate(typography)).toEqual(expectedTypography);
 });
+
+test("article framing previews reference dimensions and saves independent thumbnail crops",async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await hydrateAdministrator(page);
+  const coverSrc="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#456078"/></svg>');
+  const draft:ManagedPatch={articleId:"9.9.9",articleType:"patch",version:"9.9.9",title:"Cover framing fixture",summary:"",summaryRich:[],status:"draft",revision:1,format:2,publishedAt:null,updatedAt:1,updatedBy:"admin",sections:[],cover:{src:coverSrc,alt:"Cover artwork",caption:""},bannerMode:"overlay",bannerPosition:20,bannerPositionX:75};
+  const requests:ManagedPatch[]=[];
+  await page.route(url=>url.pathname==="/api/admin/patch-notes",async route=>{
+    if(route.request().method()==="GET")return route.fulfill({json:{patches:[draft],elements:[]}});
+    const body=route.request().postDataJSON() as {patch:ManagedPatch;expectedRevision:number};
+    requests.push(body.patch);
+    return route.fulfill({json:{patch:{...body.patch,revision:body.expectedRevision+1,updatedAt:Date.now(),updatedBy:"admin"}}});
+  });
+  await page.goto("/updates");
+  await page.getByRole("button",{name:"Manage Articles"}).click();
+  const editor=page.getByRole("dialog",{name:"Website Updates"});
+  await editor.getByRole("button",{name:/Cover framing fixture/}).click();
+  await editor.getByRole("button",{name:"Edit framing"}).click();
+  const framing=page.getByRole("dialog",{name:"Frame cover artwork"});
+  await expect(framing).toBeVisible();
+  const frame=framing.locator("[data-article-image-frame]");
+  await expect.poll(()=>frame.evaluate(el=>el.clientWidth)).toBe(1248);
+  await framing.getByRole("button",{name:"Mobile",exact:true}).click();
+  await expect.poll(()=>frame.evaluate(el=>el.clientWidth)).toBe(358);
+  await framing.getByRole("slider",{name:"Zoom"}).press("End");
+  await expect.poll(()=>frame.evaluate(el=>el.style.getPropertyValue("--frame-zoom"))).toBe("250%");
+  await framing.getByRole("button",{name:"Article thumbnail"}).click();
+  await expect(framing.getByRole("checkbox",{name:"Use banner framing"})).toBeChecked();
+  await framing.getByRole("button",{name:"Reset framing"}).click();
+  await expect(framing.getByRole("checkbox",{name:"Use banner framing"})).not.toBeChecked();
+  await expect.poll(()=>frame.evaluate(el=>el.style.getPropertyValue("--frame-zoom"))).toBe("100%");
+  await framing.getByRole("button",{name:"Apply framing"}).click();
+  await expect(framing).not.toBeVisible();
+  await expect.poll(()=>requests.at(-1)?.bannerZoom).toBe(250);
+  expect(requests.at(-1)?.thumbnailFraming).toEqual({x:50,y:50,zoom:100});
+  await editor.getByRole("button",{name:"Edit framing"}).click();
+  await framing.getByRole("button",{name:"Reset framing"}).click();
+  await framing.getByRole("button",{name:"Cancel",exact:true}).click();
+  await editor.getByRole("button",{name:"Edit framing"}).click();
+  await expect.poll(()=>framing.locator("[data-article-image-frame]").evaluate(el=>el.style.getPropertyValue("--frame-zoom"))).toBe("250%");
+});
