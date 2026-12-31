@@ -30,6 +30,8 @@ const FACTIONS: readonly GameCard["faction"][] = [
 const SINGULAR_NON_FACTION_BAKUGAN = /\b(?:a|an|one)\s+non-\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s+Bakugan\b/i;
 
 const RULES_TEXT_NORMALIZATIONS: Partial<Record<string, string>> = {
+  // SV-247a omits "hand" in the physical printing; Sync reveals from hand.
+  "sv-247a": "[Victor], Sync: You may reveal a card in your hand that costs 2 [Energy] to <Fusion>",
   // The Battle Brawlers source row flattened Titan Nillious's visually
   // separated Core-condition and open-trigger lines into one sentence. Keep
   // the locked catalogue text intact, but compile the reviewed timing and

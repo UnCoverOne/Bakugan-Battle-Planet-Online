@@ -59,6 +59,14 @@ const records = meta.catalogueOrder.flatMap(code => {
   if (cards.length !== set.recordCount) fail(code + ": unexpected record count");
   for (const card of cards) {
     if (!card.id.startsWith(code.toLowerCase() + "-") || ids.has(card.id) || card.number > set.collectorTotal) fail("Invalid or duplicate printing: " + card.id);
+    // SV Character scans provide two core symbols and printed base stats.
+    // An empty effect can be legitimate; missing characteristics cannot.
+    if (code === "SV" && card.type === "Character") {
+      if (!Number.isInteger(card.bPower) || card.bPower <= 0 ||
+          !Number.isInteger(card.damage) || card.damage < 0 ||
+          card.coreTypes.length !== 2) fail("Missing SV Character characteristics: " + card.id);
+      if (card.fusionFace === "b" && card.factions.length !== 2) fail("Missing SV fused faction: " + card.id);
+    }
     ids.add(card.id);
     counts[card.type] = (counts[card.type] ?? 0) + 1;
   }

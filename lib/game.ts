@@ -3597,11 +3597,17 @@ case "swap-bakucore": {
         }
       } else if (action.verb === "control" && action.object === "baku-gear") {
         const gearId = choices.targetCardId;
-        const destination = target;
-        if (gearId && destination && destination.open) for (const owner of state.players) {
+        const destination = action.targetChoiceId === "sourceBakuganId"
+          ? combatants(player).find(bakugan => bakugan.id === choices.sourceBakuganId)
+          : target;
+        const eligibleOwners = action.playerScope === "controller" ? [player] : state.players;
+        if (choices.confirmed !== false && gearId && destination && destination.open) for (const owner of eligibleOwners) {
           const sourceBakugan = combatants(owner).find((bakugan) => bakugan.bakuGear?.some((gear) => gear.id === gearId));
           const gearIndex = sourceBakugan?.bakuGear?.findIndex((gear) => gear.id === gearId) ?? -1;
-          if (!sourceBakugan || gearIndex < 0 || (destination.bakuGear?.length ?? 0) >= 1) continue;
+          if (!sourceBakugan || sourceBakugan.id === destination.id || gearIndex < 0) continue;
+          const attached = destination.bakuGear ?? [];
+          const movedGear = sourceBakugan.bakuGear![gearIndex];
+          if (attached.length >= 1 && (action.playerScope !== "controller" || attached.length >= 2 || ![...attached, movedGear].some(isDualWieldGear))) continue;
           const [gear] = sourceBakugan.bakuGear!.splice(gearIndex, 1);
           destination.bakuGear = [...(destination.bakuGear ?? []), gear];
           emitGameEvent(state, {

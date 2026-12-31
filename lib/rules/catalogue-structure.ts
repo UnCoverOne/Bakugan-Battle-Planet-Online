@@ -857,6 +857,12 @@ function choicesForText(card: GameCard, text: string, defaultTiming: ChoiceSpec[
     selected.maximumCost = printedMaximum;
     result.push(selected);
   }
+  if (/attach one of your Baku-Gear in play to this/i.test(text)) {
+    const selected = choice("targetCardId", "resolve", "card-in-play", "Choose one of your Baku-Gear to move", true);
+    selected.cardTypes = ["Baku-Gear"];
+    selected.owner = selected.targetOwner = "controller";
+    result.push(selected);
+  }
   const discardGearRecovery = /\breturn\s+a\s+Baku-Gear\s+from\s+(?:your\s+|the\s+)?discard\s+pile\s+to\s+your\s+hand\b/i.test(text);
   if (!discardGearRecovery && !negateMatch && !/destroy all/i.test(text) && !/Baku-Gear and\/or Hero/i.test(text) && /(?:destroy|return|choose|take control)[^.;]*Baku-Gear/i.test(text)) {
     const selected = choice("targetCardId", targetTiming, "card-in-play", "Choose a Baku-Gear");
@@ -1695,7 +1701,7 @@ export function abilityDefinitionsForCard(card: GameCard): AbilityDefinition[] {
     const continuesTrigger = Boolean(activeTrigger) && (
       fusionContinuation ||
       instruction.condition.kind === "mode-selected"
-      || /^(?:then\b|shuffle\s+your\s+deck\b|this\s+gets\b[^.]*\brevealed\s+card\b|you\s+may\s+(?:put|play|attach)\s+(?:it|that\s+card|the\s+(?:chosen|revealed)\s+card|an?\s+\[(?:FT|FF|SD|MS|HE)\])\b|if\s+(?:it(?:['’]?s|\b)|they\b|you do\b|an?\s+[^,.]+\s+cards?\s+is\s+revealed\s+this\s+way\b|one\s+of\s+(?:them|those\s+cards)\b|the\s+revealed\s+card\b))/i.test(
+      || /^(?:then\b|make\s+an?\s+\[[^\]]+\]\s+attack\b[^.]*\brevealed\s+card\b|shuffle\s+your\s+deck\b|this\s+gets\b[^.]*\brevealed\s+card\b|you\s+may\s+(?:put|play|attach)\s+(?:it|that\s+card|the\s+(?:chosen|revealed)\s+card|an?\s+\[(?:FT|FF|SD|MS|HE)\])\b|if\s+(?:it(?:['’]?s|\b)|they\b|you do\b|an?\s+[^,.]+\s+cards?\s+is\s+revealed\s+this\s+way\b|one\s+of\s+(?:them|those\s+cards)\b|the\s+revealed\s+card\b))/i.test(
         instruction.sourceText.trim(),
       )
     );

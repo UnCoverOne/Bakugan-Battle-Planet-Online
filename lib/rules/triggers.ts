@@ -52,7 +52,7 @@ function activeSources(state: MatchState, owner: PlayerState, event: RuleEvent) 
   // Keep the selected Bakugan active even while closed so existing pre-open and
   // reroll semantics remain intact, and also include every other open Bakugan.
   const bakuganSources = combatants(owner)
-    .filter((bakugan) => bakugan.open || bakugan.id === selectedId)
+    .filter((bakugan) => bakugan.open || bakugan.id === selectedId || (event.name === "FUSION_COMPLETED" && bakugan.id === event.targetBakuganId))
     .flatMap((bakugan) => [bakugan.evoStack.at(-1) ?? (bakugan.fused ? bakugan.fusionCharacter : undefined) ?? bakugan.character, ...(bakugan.bakuGear ?? [])]);
   const playedSource = event.card && (event.controllerId ?? event.actorId) === owner.id ? event.card : undefined;
   // Some printed triggers grant permission to play the source itself from hand
@@ -193,6 +193,9 @@ function triggerMatches(
         ?? (sourceBakugan.fused ? sourceBakugan.fusionCharacter : undefined)
         ?? sourceBakugan.character;
       if (activeCard.id !== source.id && !sourceBakugan.bakuGear?.some(gear => gear.id === source.id)) return false;
+    } else if (event.name === "FUSION_COMPLETED") {
+      const sourceBakugan = sourceBakuganFor(owner, source);
+      if (!sourceBakugan?.fused || sourceBakugan.id !== event.targetBakuganId || sourceBakugan.fusionCharacter?.id !== source.id) return false;
     } else if (source.id !== event.card?.id) return false;
   }
   if (trigger.energizeSourceZone && trigger.energizeSourceZone !== event.energizeSourceZone) return false;
@@ -208,6 +211,8 @@ function triggerMatches(
     if (!trigger.factions.some((faction) => playedFactions.includes(faction))) return false;
   }
   // Gear Victor triggers belong only to the Bakugan carrying the Gear.
+  if (event.name === "VICTOR_DECLARED" && source.type === "Character" && ["sv-223b", "sv-228b", "sv-229", "sv-233b", "sv-242b", "sv-247a", "sv-251a"].includes(source.catalogId)
+    && sourceBakuganFor(owner, source)?.id !== event.targetBakuganId) return false;
   if (event.name === "VICTOR_DECLARED" && source.type === "Baku-Gear"
     && sourceBakuganFor(owner, source)?.id !== event.targetBakuganId) return false;
   if (!sourceTargetMatches(source, owner, event, triggerText)) return false;
@@ -262,11 +267,13 @@ export function collectRuleTriggers(state: MatchState, event: RuleEvent): RuleOb
         // The event identifies the victor, not the other Bakugan selected at resolution.
         const selectsAnother = ability.instructions.some(instruction =>
           instruction.choices.some(choice => choice.id === "targetBakuganId" && choice.excludeSourceBakugan));
-        const controllerTargetBakuganId = !selectsAnother && event.actorId === owner.id
+        const selectsFusionTarget = event.name === "FUSION_COMPLETED" && ability.instructions.some(instruction =>
+          instruction.choices.some(choice => choice.id === "targetBakuganId"));
+        const controllerTargetBakuganId = !selectsAnother && !selectsFusionTarget && event.actorId === owner.id
           ? (actionOnThis || sourceLocalTarget ? sourceBakuganId : event.targetBakuganId)
           : undefined;
         const choices: CardChoices = {
-          ...(ability.trigger.source === "self" ? event.choices ?? {} : {}),
+          ...(ability.trigger.source === "self" && event.name !== "FUSION_COMPLETED" ? event.choices ?? {} : {}),
           ...(sourceBakuganId ? { sourceBakuganId } : {}),
           ...(controllerTargetBakuganId ? { targetBakuganId: controllerTargetBakuganId } : {}),
           ...(event.card?.id ? { eventCardId: event.card.id } : {}),
