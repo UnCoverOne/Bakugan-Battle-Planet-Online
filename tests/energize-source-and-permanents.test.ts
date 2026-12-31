@@ -115,18 +115,20 @@ test("Titan Pharol chooses exactly two physical discard cards, leaving the other
   assert.equal(energy(state, owner.id).discard.some((entry) => entry.id === "discard-first"), false);
 });
 
-test("Trox x Sairus face-up trigger is local to its Bakugan and chooses discard Energy", () => {
+test("Trox x Sairus Fusion-completed trigger is local to its Bakugan and chooses discard Energy", () => {
   const { match, owner, source } = matchFor("sv-243b");
   owner.hand = [];
   owner.discard = [card("bb-7", "discard-target"), card("bb-8", "discard-keep")];
   const bakugan = owner.bakugan[0];
-  bakugan.character = source;
+  bakugan.character = card("sv-243a", "sairus-unfused");
+  bakugan.fusionCharacter = source;
+  bakugan.fused = true;
   bakugan.name = source.displayName || source.name;
   bakugan.faction = source.faction;
   bakugan.open = true;
   match.selected[owner.id] = bakugan.id;
-  assert.equal(ruleDefinitionForCard(source).abilities.find((a) => a.kind === "triggered")?.trigger?.event, "BAKUGAN_OPENED");
-  emitGameEvent(match, { id: "sairus-face-up", type: "open", playerId: owner.id, targetBakuganId: bakugan.id });
+  assert.equal(ruleDefinitionForCard(source).abilities.find((a) => a.kind === "triggered")?.trigger?.event, "FUSION_COMPLETED");
+  emitGameEvent(match, { id: "sairus-face-up", type: "fusion", playerId: owner.id, targetBakuganId: bakugan.id, sourceCards: [bakugan.character] });
   let state = pendingOrSettled(match);
   const field = state.pendingChoice?.schema.fields.find((candidate) => candidate.id === "discardCardIds");
   assert.ok(field, "face-up must prompt a discard-card selection");
@@ -136,13 +138,17 @@ test("Trox x Sairus face-up trigger is local to its Bakugan and chooses discard 
   assert.ok(energy(state, owner.id).discard.some((entry) => entry.id === "discard-target"));
 });
 
-test("Trox x Sairus does not trigger when a different Bakugan opens", () => {
+test("Trox x Sairus does not retrigger on opening or when a different Bakugan fuses", () => {
   const { match, owner, source } = matchFor("sv-243b");
   const bakugan = owner.bakugan[0];
-  bakugan.character = source;
+  bakugan.character = card("sv-243a", "sairus-unfused");
+  bakugan.fusionCharacter = source;
+  bakugan.fused = true;
   bakugan.open = true;
   match.selected[owner.id] = bakugan.id;
-  emitGameEvent(match, { id: "other-bakugan-opens", type: "open", playerId: owner.id, targetBakuganId: owner.bakugan[1].id });
+  emitGameEvent(match, { id: "sairus-opens-again", type: "open", playerId: owner.id, targetBakuganId: bakugan.id });
+  assert.equal(match.batch.some((object) => object.card.id === source.id), false);
+  emitGameEvent(match, { id: "other-bakugan-fuses", type: "fusion", playerId: owner.id, targetBakuganId: owner.bakugan[1].id });
   assert.equal(match.batch.some((object) => object.card.id === source.id), false);
 });
 

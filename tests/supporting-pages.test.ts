@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { hasClientVersionMismatch } from "../lib/client-status";
+import { hasClientVersionMismatch, hasClientCompatibilityMismatch } from "../lib/client-status";
 
 const source = (path: string) => readFileSync(path, "utf8");
 
@@ -91,24 +91,27 @@ test("cloud conflicts preserve pending local entities while merging remote and l
   assert.doesNotMatch(settings, /SyncConflictPanel/);
 });
 
-test("client freshness compares authoritative build identities without duplicate registration", () => {
+test("client freshness compares authoritative compatibility identities without duplicate registration", () => {
   assert.equal(hasClientVersionMismatch("build-a", "build-a"), false);
   assert.equal(hasClientVersionMismatch("development", "build-b"), false);
   assert.equal(hasClientVersionMismatch("build-a", "build-b"), true);
+  assert.equal(hasClientCompatibilityMismatch("epoch-a", { buildId: "build-b", compatibilityId: "epoch-a" }), false);
+  assert.equal(hasClientCompatibilityMismatch("epoch-a", { buildId: "build-b", compatibilityId: "epoch-b" }), true);
 
   const freshness = source("components/AssetFreshness.tsx");
   const layout = source("app/layout.tsx");
   const versionApi = source("app/api/version/route.ts");
 
   assert.match(freshness, /fetch\(\s*`\/api\/version\?client=/);
-  assert.match(freshness, /\.register\(`\/sw\.js\?build=\$\{encodeURIComponent\(BUILD_ID\)\}`/);
+  assert.match(freshness, /\.register\(`\/sw\.js\?compatibility=\$\{encodeURIComponent\(COMPATIBILITY_ID\)\}`/);
   assert.match(freshness, /clearOldApplicationCaches\(\)/);
-  assert.match(source("public/sw.js"), /CACHE_NAME = `\$\{CACHE_PREFIX\}\$\{BUILD_ID\}`/);
-  assert.match(freshness, /hasClientVersionMismatch\(BUILD_ID, serverBuildId\)/);
+  assert.match(source("public/sw.js"), /CACHE_NAME = `\$\{CACHE_PREFIX\}\$\{COMPATIBILITY_ID\}`/);
+  assert.match(freshness, /hasClientCompatibilityMismatch\(COMPATIBILITY_ID, result\)/);
   assert.doesNotMatch(freshness, /existingBrowserData|notifyAfterClaim/);
   assert.doesNotMatch(layout, /ServiceWorkerRegistration/);
   assert.equal(existsSync("components/ServiceWorkerRegistration.tsx"), false);
   assert.match(versionApi, /BUILD_ID/);
+  assert.match(versionApi, /compatibilityId: COMPATIBILITY_ID/);
   assert.match(versionApi, /no-store, no-cache, must-revalidate/);
 });
 
