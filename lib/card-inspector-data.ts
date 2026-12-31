@@ -5,29 +5,19 @@ import { DEVELOPER_RULINGS, type RulingRecord } from "./developer-rulings";
 import { RULEBOOK_IDS, ruleAnchor } from "./rulebook-reader";
 
 const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
-const same = (left: readonly string[], right: readonly string[]) =>
-  left.length === right.length && [...left].sort().join("|") === [...right].sort().join("|");
 const identity = (card: GameCard) => card.constructionIdentity ?? card.catalogId;
 const baseFace = (card: GameCard, cards: readonly GameCard[]) =>
   card.fusionFace === "b"
     ? cards.find(candidate => candidate.fusionPairId && candidate.fusionPairId === card.fusionPairId && candidate.fusionFace === "a") ?? card
     : card;
 
-/** Printings must share the actual gameplay profile, not merely a printed name. */
+/** Only explicitly shared canonical identities group printings. Printed wording and art may differ. */
 export function inspectorCardPrintings(selected: GameCard, cards: readonly GameCard[]) {
   const base = baseFace(selected, cards);
   return cards.filter(candidate =>
     candidate.fusionFace !== "b" &&
     identity(candidate) === identity(base) &&
-    candidate.type === base.type &&
-    candidate.cost === base.cost &&
-    candidate.bPower === base.bPower &&
-    candidate.damage === base.damage &&
-    candidate.armorRating === base.armorRating &&
-    candidate.effect === base.effect &&
-    candidate.evolvesFrom === base.evolvesFrom &&
-    same(candidate.factions, base.factions) &&
-    same(candidate.coreTypes, base.coreTypes)
+    candidate.type === base.type
   ).toSorted(compareCardCollectorOrder);
 }
 

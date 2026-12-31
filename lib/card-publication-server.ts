@@ -1,3 +1,4 @@
+import {constructionIdentityForCard} from "./content/construction-identity";
 import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
 import { reviewedPublicationDefinition } from "./content/card-publication";
 import { CONTROLLED_CATALOGUE, textFingerprint } from "./content/catalogue";
@@ -61,7 +62,7 @@ export async function loadPublishedCards(db: AccountDatabase): Promise<import(".
     if (card.id !== row.catalog_id || definition.cardId !== row.catalog_id ||
         textFingerprint(JSON.stringify({card,definition})) !== row.fingerprint)
       throw new ConflictError("Published card integrity check failed.");
-    return {...card,id:row.catalog_id,catalogId:row.catalog_id,
+    return {...card,id:row.catalog_id,catalogId:row.catalog_id,constructionIdentity:constructionIdentityForCard(card),
       publication:{revision:row.revision,definition:reviewedPublicationDefinition(definition)}};
   });
   // New linked Fusion faces activate only after both revisions are approved.

@@ -307,7 +307,7 @@ export async function POST(request: Request) {
       let candidate: ReturnType<typeof prepareCardPublication>;
       try {
         const importedBase=await importedCardBase(db,catalogId);
-        candidate = prepareCardPublication(catalogId, body.draft as CardDraft, body.rules as AuthoredRules, importedBase, importedBase?(await listImportedCards(db)).map(entry=>entry.card):[]);
+        candidate = prepareCardPublication(catalogId, body.draft as CardDraft, body.rules as AuthoredRules, importedBase, importedBase?(await listImportedCards(db)).map(entry=>entry.card):[],Boolean(importedBase&&await activeCardPublicationRevision(db,catalogId)===0));
       } catch (error) {
         throw new ValidationError(error instanceof Error ? error.message : "Invalid card revision.");
       }

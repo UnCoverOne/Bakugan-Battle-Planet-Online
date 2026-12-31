@@ -1,6 +1,6 @@
 import { rankedCopyLimit } from "./ranked";
 import type { DeckFormat } from "./data";
-import { deckConstructionIdentity, type DeckRestriction, type ValidationCard } from "./deck-validation";
+import { deckConstructionIdentity, canonicalDeckRestrictions, type DeckRestriction, type ValidationCard } from "./deck-validation";
 
 export function createBuilderCardControls(
   cardIds: readonly string[],
@@ -13,7 +13,7 @@ export function createBuilderCardControls(
   allowsCard: (id:string)=>boolean = ()=>true,
 ) {
   const counts = new Map<string, number>();
-  const limits = new Map(restrictions.map(rule => [rule.constructionIdentity, rule.limit]));
+  const limits = new Map(canonicalDeckRestrictions(restrictions).map(rule => [rule.constructionIdentity, rule.limit]));
   for (const id of cardIds) {
     const card = catalogue.get(id);
     if (card) {

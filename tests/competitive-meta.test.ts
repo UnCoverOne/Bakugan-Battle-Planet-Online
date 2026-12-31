@@ -43,3 +43,38 @@ test("player-visible set lists include only published catalogue sets in canonica
   assert.deepEqual(availableMetaSets([]),[]);
   assert.deepEqual(availableMetaSets(["gg-1","gr-1"]),["GR","GG"]);
 });
+
+import {constructionIdentityForCard,replaceLivePrintingIndex,importedConstructionIdentity,legacyConstructionIdentity} from "../lib/content/construction-identity";
+import {canonicalDeckRestrictions} from "../lib/deck-validation";
+import {CARDS} from "../lib/data";
+import sgImport from "../content/imports/sg.json";
+
+test("published reprints inherit meta eligibility bidirectionally, without unlocking pending candidates",()=>{
+  const original=CARD_BY_ID.get("br-6")!;
+  const reprint=sgImport.find(card=>card.id==="sg-1")!;
+  assert.equal(constructionIdentityForCard(original),constructionIdentityForCard(reprint));
+  try{
+    replaceLivePrintingIndex([original]);
+    assert.equal(deckAllowedInMeta("custom",{bakuganIds:[],cardIds:["br-6"]},["SG"]),false);
+    replaceLivePrintingIndex([original,reprint]);
+    assert.equal(deckAllowedInMeta("battle-planet",{bakuganIds:[],cardIds:["sg-1"]}),true);
+    assert.equal(deckAllowedInMeta("custom",{bakuganIds:[],cardIds:["br-6"]},["SG"]),true);
+  }finally{replaceLivePrintingIndex(CARDS);}
+});
+
+test("canonical identity is permanent, distinct Character profiles stay separate and legacy limits merge strictly",()=>{
+  for(const [originalId,reprintId] of [["br-6","sg-1"],["bb-134","sg-52"],["bb-158","sg-109"],["bb-180","sg-115"]]){
+    const original=CARD_BY_ID.get(originalId)!;
+    const reprint=sgImport.find(card=>card.id===reprintId)!;
+    const identity=constructionIdentityForCard(original);
+    assert.equal(constructionIdentityForCard(reprint),identity);
+    assert.equal(constructionIdentityForCard({...reprint,effect:"Corrected text"}),identity);
+    assert.deepEqual(canonicalDeckRestrictions([{constructionIdentity:legacyConstructionIdentity(original),limit:2},{constructionIdentity:legacyConstructionIdentity(reprint),limit:0}]),[{constructionIdentity:identity,limit:0}]);
+  }
+  assert.notEqual(constructionIdentityForCard(CARD_BY_ID.get("bb-283")!),constructionIdentityForCard(CARD_BY_ID.get("av-160")!));
+  const original=CARD_BY_ID.get("br-6")!;
+  const novel={...original,id:"sg-999",catalogId:"sg-999",constructionIdentity:undefined,effect:"Different wording"};
+  assert.notEqual(importedConstructionIdentity(novel,[original]),constructionIdentityForCard(original));
+  assert.equal(importedConstructionIdentity(novel,[original],original.catalogId),constructionIdentityForCard(original));
+  assert.throws(()=>importedConstructionIdentity({...novel,cost:99},[original],original.catalogId));
+});

@@ -1,3 +1,4 @@
+import {constructionIdentityForCard,importedConstructionIdentity} from "./construction-identity";
 import { validateCardDraft, type CardDraft } from "./card-authoring";
 import { CONTROLLED_CATALOGUE, textFingerprint, type ControlledCardRecord } from "./catalogue";
 import type { AuthoredRules } from "./rule-authoring-schema";
@@ -15,6 +16,7 @@ export function prepareCardPublication(
   rules: AuthoredRules,
   importedBase?: ControlledCardRecord,
   importedCatalogue: readonly ControlledCardRecord[] = [],
+  allowReprintReview=false,
 ) {
   const base = CONTROLLED_CATALOGUE.find(card => card.id === catalogId) ?? importedBase;
   if (!base || draft.id !== catalogId) throw Error("Unknown or mismatched printing.");
@@ -39,7 +41,19 @@ export function prepareCardPublication(
   // explicitly unreviewed until a publication workflow records that approval.
   const definition: RuleDefinition = validation.authoredDefinition;
   // Publishing a correction must not split existing alternate-printing copy limits.
-  const card = {...validation.draft,constructionIdentity:base.constructionIdentity};
+  let identity=constructionIdentityForCard(base);
+  if(allowReprintReview&&importedBase&&typeof draft.constructionIdentity==="string"&&draft.constructionIdentity.startsWith("identity:")&&draft.constructionIdentity!==identity){
+    const catalogue=[...CONTROLLED_CATALOGUE,...importedCatalogue];
+    if(draft.constructionIdentity==="identity:"+catalogId){
+      if(constructionIdentityForCard({id:catalogId})!==draft.constructionIdentity)throw Error("Registered reprint identity cannot be changed.");
+      identity=draft.constructionIdentity;
+    }else{
+      const target=catalogue.find(card=>card.id!==catalogId&&constructionIdentityForCard(card)===draft.constructionIdentity);
+      if(!target)throw Error("Unknown reprint identity.");
+      identity=importedConstructionIdentity(validation.draft,catalogue,target.id);
+    }
+  }
+  const card = {...validation.draft,constructionIdentity:identity};
   return {
     card,
     definition,

@@ -5,6 +5,8 @@ import {LucideIcon} from "../design-system/LucideIcon";
 import {GameSymbol} from "../cards/GameEffectText";
 import {OriginalImage} from "../media/OriginalImage";
 import {cardCollectorLabel,cardSetCode,CARD_SET_INFO,CONTROLLED_CATALOGUE} from "../../lib/content/catalogue";
+import {CARDS} from "../../lib/data";
+import {samePrintingProfile,constructionIdentityForCard} from "../../lib/content/construction-identity";
 import {BAKUCORE_SYMBOLS} from "../../lib/reference";
 import type {CardDraft,CardAuthoringIssue} from "../../lib/content/card-authoring";
 import type {GameCard,CoreType,Faction} from "../../lib/game";
@@ -18,10 +20,15 @@ function Property({field,issues,children,full=false}:{field:keyof CardDraft;issu
   const messages=issues.filter(issue=>issue.field===field&&issue.severity!=="info");
   return <div data-editor-field={field} className={full?styles.full:styles.property} data-invalid={messages.some(issue=>issue.severity==="error")||undefined}>{children}{messages.map((issue,index)=><small key={issue.code+"-"+index} className={styles.fieldIssue} data-severity={issue.severity}>{issue.message}</small>)}</div>;
 }
-export function CardPropertiesEditor({draft,onChange,disabled,issues=[]}:{draft:CardDraft;onChange:(patch:Partial<CardDraft>)=>void;disabled:boolean;issues?:CardAuthoringIssue[]}){
+export function CardPropertiesEditor({draft,onChange,disabled,issues=[],allowReprintReview=false}:{draft:CardDraft;onChange:(patch:Partial<CardDraft>)=>void;disabled:boolean;issues?:CardAuthoringIssue[];allowReprintReview?:boolean}){
   const combat=draft.type==="Character"||draft.type==="Evo"||draft.type==="Geogan",set=cardSetCode(draft),id=useId();
   const names=useMemo(()=>[...new Set(CONTROLLED_CATALOGUE.filter(card=>card.type==="Character").map(card=>card.name))].sort(),[]);
   const pairs=useMemo(()=>[...new Set(CONTROLLED_CATALOGUE.flatMap(card=>card.fusionPairId?[card.fusionPairId]:[]))].sort(),[]);
+  const reprintChoices=allowReprintReview&&!draft.fusionPairId?CARDS.filter(card=>card.catalogId!==draft.id&&!card.fusionPairId&&samePrintingProfile(draft,card,true)):[];
+  const ownIdentity=constructionIdentityForCard({id:draft.id});
+  const reprintOptions=new Map<string,string>([[ownIdentity,ownIdentity==="identity:"+draft.id?"Separate card":"Registered reprint"]]);
+  for(const candidate of reprintChoices)reprintOptions.set(constructionIdentityForCard(candidate),candidate.catalogId.toUpperCase()+" · "+candidate.displayName);
+  if(!reprintOptions.has(draft.constructionIdentity))reprintOptions.set(draft.constructionIdentity,"Current identity");
   const prop=(field:keyof CardDraft,children:ReactNode,full=false)=><Property field={field} issues={issues} full={full}>{children}</Property>;
   const factionIcon=(faction:Faction)=><OriginalImage src={"/assets/symbols/factions/"+faction.toLowerCase()+".png"} alt="" width={24} height={24}/>;
   return <section className={styles.editorSection}>
@@ -53,6 +60,6 @@ export function CardPropertiesEditor({draft,onChange,disabled,issues=[]}:{draft:
       <label className={styles.check+" "+styles.full}><input data-bb-control="choice" type="checkbox" checked={Boolean(draft.hasProvidedScan)} onChange={e=>onChange({hasProvidedScan:e.target.checked})}/>Provided scan available</label>
     </fieldset>
     <div className={styles.identity}><h3>Printing</h3><dl className={styles.identityDetails}><dt>Catalogue ID</dt><dd>{draft.id}</dd><dt>Set</dt><dd>{CARD_SET_INFO[set].name} · {cardCollectorLabel({...draft,catalogId:draft.id})}</dd></dl></div>
-    <details className={styles.ruleSection}><summary>Technical identity</summary>{prop("name",<Field label="Internal name"><input data-bb-control="field" disabled={disabled} value={draft.name} onChange={e=>onChange({name:e.target.value})}/></Field>)}<dl className={styles.identityDetails}><dt>Stable slug</dt><dd>{draft.slug}</dd><dt>Construction identity</dt><dd>{draft.constructionIdentity}</dd></dl></details>
+    <details className={styles.ruleSection}><summary>Technical identity</summary>{allowReprintReview&&!draft.fusionPairId&&prop("constructionIdentity",<Field label="Canonical card / reprint"><select data-bb-control="field" disabled={disabled} value={draft.constructionIdentity} onChange={event=>onChange({constructionIdentity:event.target.value})}>{[...reprintOptions].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></Field>,true)}{prop("name",<Field label="Internal name"><input data-bb-control="field" disabled={disabled} value={draft.name} onChange={e=>onChange({name:e.target.value})}/></Field>)}<dl className={styles.identityDetails}><dt>Stable slug</dt><dd>{draft.slug}</dd><dt>Construction identity</dt><dd>{draft.constructionIdentity}</dd></dl></details>
   </section>;
 }

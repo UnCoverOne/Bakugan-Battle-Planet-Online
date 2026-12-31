@@ -1,3 +1,4 @@
+import {canonicalRestrictionIdentities} from "./content/construction-identity";
 import { RANKED_DEFAULT_DECK_SIZE, rankedCopyLimit } from "./ranked";
 export type DeckValidationSection = "identity" | "team" | "cores" | "mainDeck";
 
@@ -99,6 +100,17 @@ function issue(
   detail: Partial<Omit<DeckValidationIssue, "code" | "section" | "path" | "message">> = {},
 ): DeckValidationIssue {
   return { code, section, path, message, ...detail };
+}
+
+/** Read legacy rules without rewriting historical ruleset or match snapshots.
+ * When several old restriction entries converge, retain the strictest limit. */
+export function canonicalDeckRestrictions(restrictions:readonly DeckRestriction[]):DeckRestriction[]{
+  const result=new Map<string,DeckRestriction>();
+  for(const restriction of restrictions)for(const constructionIdentity of canonicalRestrictionIdentities(restriction.constructionIdentity)){
+    const existing=result.get(constructionIdentity);
+    if(!existing||restriction.limit<existing.limit)result.set(constructionIdentity,{...restriction,constructionIdentity});
+  }
+  return [...result.values()];
 }
 
 function frequencies(values: string[]) {
@@ -235,7 +247,7 @@ export function validateDeckConstruction(
   }
 
   if (options.restrictions?.length) {
-    const restrictions = new Map(options.restrictions?.map((restriction) => [restriction.constructionIdentity, restriction]) ?? []);
+    const restrictions = new Map(canonicalDeckRestrictions(options.restrictions??[]).map((restriction) => [restriction.constructionIdentity, restriction]));
     for (const [constructionIdentity, count] of frequencies(constructionKeys)) {
       const restriction = restrictions.get(constructionIdentity);
       if (!restriction || count <= restriction.limit) continue;

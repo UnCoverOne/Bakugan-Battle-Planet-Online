@@ -97,7 +97,7 @@ export function emptyCardDraft(number = 1,set:CardSetCode="BB",printingId?:strin
     number: safeNumber,
     name: displayName,
     displayName,
-    constructionIdentity: constructionIdentityForCard({ displayName, effect }),
+    constructionIdentity: constructionIdentityForCard({id:printingId??set.toLowerCase()+"-"+safeNumber,displayName,effect}),
     faction: "Aquos",
     factions: ["Aquos"],
     type: "Action",
@@ -145,7 +145,7 @@ export function normalizeCardDraft(value: unknown): CardDraft {
     number,
     name,
     displayName,
-    constructionIdentity: constructionIdentityForCard({ name, displayName, effect }),
+    constructionIdentity: constructionIdentityForCard({id:typeof candidate.id==="string"&&candidate.id.trim()?candidate.id.trim():`bb-${number}`,name,displayName,effect,constructionIdentity:candidate.constructionIdentity}),
     faction,
     factions,
     type,
@@ -212,7 +212,7 @@ export function validateCardDraft(
   if ((set==="BB" && draft.id!=="bb-"+draft.number)||(base&&(draft.id!==base.id||draft.number!==base.number||draft.collectorNumber!==base.collectorNumber)))
     issues.push(issue("error","CARD_ID_NUMBER_MISMATCH","id","Existing printing identities and collector numbers cannot be changed in the editor."));
   if(options.baseCardId&&!base)issues.push(issue("error","UNKNOWN_BASE","catalogue","The original printing is no longer available; review the draft in source control."));
-  if(base&&draft.name===base.name&&draft.displayName===base.displayName&&draft.effect===base.effect)draft.constructionIdentity=base.constructionIdentity;
+  if(base)draft.constructionIdentity=constructionIdentityForCard(base);
   if (typeof draftInput.cost!=="number"&&draftInput.cost!=="X"||typeof draftInput.cost==="number"&&(!Number.isInteger(draftInput.cost)||draftInput.cost<0))issues.push(issue("error","COST_INVALID","cost","Energy cost must be a non-negative whole number or X."));
   if (!draft.name.trim()) issues.push(issue("error", "NAME_REQUIRED", "name", "Internal name is required."));
   if (typeof draftInput.displayName!=="string"||!draftInput.displayName.trim()) issues.push(issue("error", "DISPLAY_NAME_REQUIRED", "displayName", "Display name is required."));
