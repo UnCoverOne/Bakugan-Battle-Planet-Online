@@ -1,39 +1,42 @@
-import type {PatchChange} from "./patch-notes-server";
-import {richPlainText,type ArticleComparison} from "./patch-rich-text";
+import type {ArticleComparison} from "./patch-rich-text";
 import {numericPatchComparison} from "./patch-notes-presentation";
 
-/** A plain, short value can be displayed as a transition, including old
- * articles that stored a numerical correction as an ability comparison.
- * Authored rich text and long values always retain the comparison columns. */
+const statDefinitions = [
+  { title:"B-Power", token:"[B]", names:["b","bpower","bp","power"], suffix:/\s*(?:B(?:-?Power)?|\[B\])$/i },
+  { title:"Damage", token:"[Damage Rating]", names:["d","damage","damagerating","damagepower"], suffix:/\s*(?:D(?:amage(?:\s+Rating)?)?|\[(?:D|Damage(?: Rating)?)\])$/i },
+  { title:"Energy cost", token:"[Energy]", names:["energy","energycost","cost"], suffix:/\s*(?:Energy|\[Energy\])$/i },
+] as const;
+const statNumber=/^[+-]?\d+(?:\.\d+)?$/;
+const normalizedStatName=(value:string)=>value.toLowerCase().replace(/[^a-z]/g,"");
+
+/** Preserve explicit rich text and images. Numeric legacy text and short
+ * explicit values can share the compact transition renderer. Values with a
+ * recognized unit use the game's native symbol once, beside the stat label. */
 export function articleValueComparison(comparison:ArticleComparison) {
   if(comparison.mode==="image"||comparison.beforeRich!==undefined||comparison.afterRich!==undefined)return null;
-  const numeric=numericPatchComparison(comparison.before,comparison.after);
-  const before=numeric?.before??comparison.before.trim(),after=numeric?.after??comparison.after.trim();
-  if(!before||!after||before.length>32||after.length>32||/[\r\n]/.test(before+after))return null;
-  if(comparison.mode!=="value"&&!numeric)return null;
-  const unit=numeric?.before.match(/\s(B|D)$/i)?.[1]?.toUpperCase();
-  const title=comparison.title&&numeric?.label&&comparison.title.toLowerCase()!==numeric.label.toLowerCase()?comparison.title+" · "+numeric.label:comparison.title||numeric?.label;
-  return {title:title||(unit==="B"?"B-Power":unit==="D"?"Damage":""),before,after};
+  const beforeRaw=comparison.before.trim(),afterRaw=comparison.after.trim();
+  if(!beforeRaw||!afterRaw||/[\r\n]/.test(beforeRaw+afterRaw))return null;
+  const numeric=numericPatchComparison(beforeRaw,afterRaw);
+  const title=comparison.title.trim()||numeric?.label||"";
+  const named=statDefinitions.find(stat=>stat.names.some(name=>name===normalizedStatName(title)));
+  const strip=(value:string,stat:typeof statDefinitions[number])=>value.replace(stat.suffix,"").trim();
+  const byUnit=statDefinitions.find(stat=>stat.suffix.test(beforeRaw)&&stat.suffix.test(afterRaw)&&statNumber.test(strip(beforeRaw,stat))&&statNumber.test(strip(afterRaw,stat)));
+  const stat=named??byUnit;
+  if(stat){
+    const before=strip(numeric?.label?numeric.before:beforeRaw,stat),after=strip(numeric?.label?numeric.after:afterRaw,stat);
+    if(statNumber.test(before)&&statNumber.test(after)&&before.length<=32&&after.length<=32)
+      return {title:named||!title?stat.title:title,before,after,token:stat.token};
+  }
+  const before=numeric?.before??beforeRaw,after=numeric?.after??afterRaw;
+  if(before.length>32||after.length>32||comparison.mode!=="value"&&!numeric)return null;
+  return {title:comparison.title&&numeric?.label&&normalizedStatName(comparison.title)!==normalizedStatName(numeric.label)?comparison.title+" · "+numeric.label:title,before,after,token:undefined};
 }
-export function isNumericalCatalogueChange(change:PatchChange) {
-  return change.type==="catalogueChange"&&!!change.comparisons?.length&&change.comparisons.every(c=>!!articleValueComparison(c));
-}
-export function canGroupCatalogueChange(change:PatchChange) {
-  return isNumericalCatalogueChange(change)&&change.references?.length===1&&(change.comparisons?.length??0)<=4
-    &&(change.title?.length??0)<=100&&richPlainText(change.rich??[]).length<=180
-    &&(change.rich??[]).every(n=>n.tag==="p");
-}
-export type ArticleChangeGroup={layout:"single"|"grid";entries:{change:PatchChange;index:number}[]};
-/** Only group adjacent, compact entries. Retain the original change indices
- * so image-viewer groups and article anchors remain stable. */
-export function groupArticleChanges(changes:readonly PatchChange[]):ArticleChangeGroup[] {
-  const groups:ArticleChangeGroup[]=[];
-  let run:ArticleChangeGroup["entries"]=[];
-  const flush=()=>{if(run.length)groups.push({layout:run.length>1?"grid":"single",entries:run});run=[];};
-  changes.forEach((change,index)=>{
-    if(canGroupCatalogueChange(change))run.push({change,index});
-    else{flush();groups.push({layout:"single",entries:[{change,index}]});}
-  });
-  flush();
-  return groups;
+
+/** Separate scalar transitions from text/image comparisons so the identity
+ * header can contain the changed stats. Keep original indices for image IDs. */
+export function partitionArticleComparisons(comparisons:readonly ArticleComparison[]) {
+  const values:{comparison:ArticleComparison;index:number}[]=[];
+  const details:{comparison:ArticleComparison;index:number}[]=[];
+  comparisons.forEach((comparison,index)=>(articleValueComparison(comparison)?values:details).push({comparison,index}));
+  return {values,details};
 }

@@ -131,25 +131,31 @@ test("hotfixes are distinct in archive filtering and excluded from homepage feat
   assert.match(homepage,/articleType!=="hotfix"/);
 });
 
-import {articleValueComparison,groupArticleChanges} from "../lib/article-change-layout";
+import {articleValueComparison,partitionArticleComparisons} from "../lib/article-change-layout";
 import type {ArticleComparison} from "../lib/patch-rich-text";
-import type {PatchChange} from "../lib/patch-notes-server";
 const statComparison:ArticleComparison={title:"B-Power",mode:"value",before:"300 B",after:"700 B",beforeLabel:"Before",afterLabel:"After",highlight:true};
-const catalogueChange=(id:string):PatchChange=>({id,type:"catalogueChange",title:"",elementId:"",before:"",after:"",explanation:"",classification:"fix",references:[{kind:"card",id:"bb-300"}],comparisons:[statComparison],rich:[]});
-test("article comparisons use compact values without stripping authored rich text or images",()=>{
-  assert.deepEqual(articleValueComparison(statComparison),{title:"B-Power",before:"300 B",after:"700 B"});
-  assert.deepEqual(articleValueComparison({...statComparison,mode:"text",title:""}),{title:"B-Power",before:"300 B",after:"700 B"});
+test("catalogue stat comparisons resolve native symbol units and retain custom values",()=>{
+  const b={title:"B-Power",before:"300",after:"700",token:"[B]"};
+  assert.deepEqual(articleValueComparison(statComparison),b);
+  assert.deepEqual(articleValueComparison({...statComparison,mode:"text",title:""}),b);
+  assert.deepEqual(articleValueComparison({...statComparison,title:"",before:"300 [B]",after:"700 [B]"}),b);
+  assert.deepEqual(articleValueComparison({...statComparison,title:"Damage Rating",before:"3 D",after:"4 D"}),{title:"Damage",before:"3",after:"4",token:"[Damage Rating]"});
+  assert.deepEqual(articleValueComparison({...statComparison,title:"Energy cost",before:"3",after:"2"}),{title:"Energy cost",before:"3",after:"2",token:"[Energy]"});
+  assert.deepEqual(articleValueComparison({...statComparison,title:"Publication",before:"Draft",after:"Live"}),{title:"Publication",before:"Draft",after:"Live",token:undefined});
   assert.equal(articleValueComparison({...statComparison,mode:"text",before:"Draw 1 card",after:"Draw 2 cards"}),null);
   assert.equal(articleValueComparison({...statComparison,mode:"image"}),null);
   assert.equal(articleValueComparison({...statComparison,mode:"text",beforeRich:[{tag:"text",text:"300 B"}]}),null);
   assert.equal(articleValueComparison({...statComparison,before:""}),null);
   assert.equal(articleValueComparison({...statComparison,before:"Long description ".repeat(8)}),null);
 });
-test("only consecutive compact catalogue changes form grids; original indices are retained",()=>{
-  const text:PatchChange={...catalogueChange("text"),type:"richText",rich:[{tag:"p",children:[{tag:"text",text:"Separate changes"}]}]};
-  const ability:PatchChange={...catalogueChange("ability"),comparisons:[{...statComparison,mode:"text",before:"Draw one card.",after:"Draw two cards."}]};
-  const many:PatchChange={...catalogueChange("many"),comparisons:Array.from({length:5},()=>statComparison)};
-  const changes=[catalogueChange("a"),catalogueChange("b"),text,catalogueChange("c"),ability,catalogueChange("d"),catalogueChange("e"),many];
-  assert.deepEqual(groupArticleChanges(changes).map(g=>[g.layout,g.entries.map(e=>e.index)]),[["grid",[0,1]],["single",[2]],["single",[3]],["single",[4]],["grid",[5,6]],["single",[7]]]);
-  assert.deepEqual(groupArticleChanges([]),[]);
+test("mixed catalogue changes separate stats and details without changing image indices",()=>{
+  const effect:ArticleComparison={...statComparison,title:"",mode:"text",before:"Draw one card.",after:"Draw two cards."};
+  const image:ArticleComparison={...statComparison,mode:"image",images:[{src:"/before.webp",alt:"Before",caption:""}]};
+  const damage:ArticleComparison={...statComparison,title:"Damage",before:"3 D",after:"4 D"};
+  const result=partitionArticleComparisons([effect,statComparison,image,damage]);
+  assert.deepEqual(result.values.map(e=>e.index),[1,3]);
+  assert.deepEqual(result.details.map(e=>e.index),[0,2]);
+  assert.deepEqual(partitionArticleComparisons([statComparison]).details,[]);
+  assert.deepEqual(partitionArticleComparisons([effect]).values,[]);
+  assert.deepEqual(partitionArticleComparisons([]),{values:[],details:[]});
 });

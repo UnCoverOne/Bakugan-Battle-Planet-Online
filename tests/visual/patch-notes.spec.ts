@@ -240,30 +240,57 @@ test("rich editor uses compact groups and stable anchored menus at desktop and m
   await expect(page.getByRole("dialog",{name:"More formatting"}).getByRole("button",{name:"Font family"})).toBeVisible();
 });
 
-test("catalogue stat entries automatically group and adapt to the selected article width",async({page})=>{
+test("catalogue entries use single rows with compact stat and plain effect comparisons on desktop and mobile",async({page})=>{
   await page.setViewportSize({width:1440,height:900});
   await hydrateAdministrator(page);
+  const stat={title:"B-Power",mode:"value" as const,before:"300 B",after:"700 B",beforeLabel:"Before",afterLabel:"After",highlight:false};
+  const damage={...stat,title:"Damage",mode:"text" as const,before:"3 D",after:"4 D"};
+  const effect={title:"",mode:"text" as const,before:"When this Bakugan opens, it gets +100 [B].",after:"When this Bakugan opens, it gets +200 [B].",beforeLabel:"Before",afterLabel:"After",highlight:true};
   const changes=["bb-300","bb-251","sg-209"].map((id,i)=>({
-    id:"card-"+i,type:"catalogueChange" as const,title:"",elementId:"",before:"",after:"",explanation:"",classification:"fix" as const,
-    references:[{kind:"card" as const,id}],showArt:true,showClassification:true,rich:[],
-    comparisons:[{title:"B-Power",mode:"value" as const,before:"300 B",after:"700 B",beforeLabel:"Before",afterLabel:"After",highlight:false},
-      {title:"Damage",mode:"text" as const,before:"3 D",after:"4 D",beforeLabel:"Before",afterLabel:"After",highlight:true}]
+    id:"card-"+i,type:"catalogueChange" as const,title:"",elementId:"",before:"",after:"",explanation:"",
+    classification:i===1?"buff" as const:"fix" as const,references:[{kind:"card" as const,id}],showArt:true,showClassification:true,rich:[],
+    comparisons:i===0?[stat]:i===1?[stat,damage,effect]:[{...effect,beforeRich:[{tag:"p" as const,children:[{tag:"text" as const,text:"[Victor]: Draw a card."}]}],afterRich:[{tag:"p" as const,children:[{tag:"text" as const,text:"[Victor]: Draw 2 cards."}]}]}]
   }));
-  const draft:ManagedPatch={articleId:"9.9.9",articleType:"patch",version:"9.9.9",title:"Catalogue grid fixture",summary:"",summaryRich:[],status:"draft",revision:1,format:2,publishedAt:null,updatedAt:1,updatedBy:"admin",sections:[{id:"section",title:"Character Card Stats",changes}]};
+  const draft:ManagedPatch={articleId:"9.9.9",articleType:"patch",version:"9.9.9",title:"Catalogue row fixture",summary:"",summaryRich:[],status:"draft",revision:1,format:2,publishedAt:null,updatedAt:1,updatedBy:"admin",sections:[{id:"section",title:"Character Card Stats",changes}]};
   await page.route(url=>url.pathname==="/api/admin/patch-notes",route=>route.fulfill({json:{patches:[draft],elements:[]}}));
   await page.goto("/updates");await page.getByRole("button",{name:"Manage Articles"}).click();
   const dialog=page.getByRole("dialog",{name:"Website Updates"});
-  await dialog.getByRole("button",{name:/Catalogue grid fixture/}).click();
+  await dialog.getByRole("button",{name:/Catalogue row fixture/}).click();
   await dialog.getByRole("button",{name:"Preview",exact:true}).click();
-  const grid=dialog.locator("[data-catalogue-change-grid]");
-  await expect(grid).toHaveCount(1);await expect(grid.locator("[data-catalogue-change]")).toHaveCount(3);
-  await expect(grid.locator("[data-value-transition]")).toHaveCount(6);
-  await expect(grid.locator("[data-catalogue-change]").first()).toHaveAttribute("data-faction","aurelus");
-  const columns=()=>grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);
-  await expect.poll(columns).toBe(3);
+  const cards=dialog.locator("[data-catalogue-change]");
+  await expect(cards).toHaveCount(3);
+  const single=cards.nth(0),mixed=cards.nth(1),effectOnly=cards.nth(2);
+  await expect(single).toHaveAttribute("data-faction","aurelus");
+  await expect(single.locator("span[data-classification=fix]")).toHaveText("Correction");
+  await expect(single.locator("[data-value-transition]")).toHaveCount(1);
+  await expect(single.locator("[data-catalogue-details]")).toHaveCount(0);
+  await expect(single.locator("[data-value-transition] img[alt='B-Power']")).toBeVisible();
+  await expect(mixed.locator("[data-value-transition]")).toHaveCount(2);
+  await expect(mixed.locator("[data-value-transition] img[alt='Damage Rating']")).toBeVisible();
+  const comparison=mixed.locator("[data-catalogue-comparison]");
+  await expect(comparison.locator("h4")).toHaveText(["Before","After"]);
+  await expect(comparison.locator("mark,s,del,svg")).toHaveCount(0);
+  await expect(comparison.locator("img[alt='B-Power']")).toHaveCount(2);
+  await expect(effectOnly.locator("[data-catalogue-stats]")).toHaveCount(0);
+  await expect(effectOnly.locator("[data-catalogue-comparison] img[alt='Victor']")).toHaveCount(2);
+  const fontSizes=()=>single.locator("[data-value-transition] strong").evaluateAll(els=>els.map(el=>getComputedStyle(el).fontSize));
+  await expect.poll(fontSizes).toEqual(["18px","18px"]);
+  const rows=()=>cards.evaluateAll(els=>els.every((el,i)=>i===0||el.getBoundingClientRect().top>=els[i-1].getBoundingClientRect().bottom-1));
+  await expect.poll(rows).toBe(true);
+  const columns=()=>comparison.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  await expect.poll(columns).toBe(2);
+  await expect.poll(()=>single.evaluate(el=>el.clientWidth<=760)).toBe(true);
+  await expect.poll(()=>single.evaluate(el=>{
+    const identity=el.querySelector("[data-catalogue-identity]")!,stats=el.querySelector("[data-catalogue-stats]")!,tag=el.querySelector("span[data-classification]")!;
+    return stats.getBoundingClientRect().left>=identity.getBoundingClientRect().right-1&&tag.getBoundingClientRect().left>=stats.getBoundingClientRect().right-1;
+  })).toBe(true);
   await dialog.getByRole("button",{name:"Mobile",exact:true}).click();
   await expect.poll(columns).toBe(1);
-  expect(await grid.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
-  await expect(grid.locator("[data-value-transition]").first()).toContainText("300 B");
-  await expect(grid.locator("[data-value-transition]").first()).toContainText("700 B");
+  await expect.poll(rows).toBe(true);
+  await expect.poll(()=>cards.evaluateAll(els=>els.every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true);
+  await expect.poll(()=>single.evaluate(el=>{
+    const identity=el.querySelector("[data-catalogue-identity]")!,stats=el.querySelector("[data-catalogue-stats]")!;
+    return stats.getBoundingClientRect().top>=identity.getBoundingClientRect().bottom-1;
+  })).toBe(true);
+  await expect.poll(fontSizes).toEqual(["18px","18px"]);
 });
