@@ -6,6 +6,7 @@ import { BrawlExperienceLayer } from "./BrawlExperienceLayer";
 import { GameplayAnimationProvider } from "./animation/GameplayAnimationProvider";
 import { MatchStateCoordinator } from "./MatchStateCoordinator";
 import { GameplayClient } from "./GameplayClient";
+import {BoardChoiceHudProvider} from "./boardChoiceHud";
 import { PhaseTransitionLayer } from "./PhaseTransitionLayer";
 import { readPresentationPublication, useMatchSelector } from "./matchStore";
 import type { RollPresentationRecord } from "./bakuCorePresentationState";
@@ -31,6 +32,7 @@ export function GameplayRuntime() {
   const playerId = useMatchSelector(state => state.playerId);
   const publication = readPresentationPublication(match, playerId);
   return (
+    <BoardChoiceHudProvider>
     <GameplayAnimationProvider match={match} playerId={playerId} events={publication?.events} observedAt={publication?.observedAt} rollWitnesses={publication?.rollWitnesses}>
       <BakuCorePresentationProvider match={match} playerId={playerId} recovery={rollRecovery}>
         <MatchStateCoordinator>
@@ -41,5 +43,6 @@ export function GameplayRuntime() {
         </MatchStateCoordinator>
       </BakuCorePresentationProvider>
     </GameplayAnimationProvider>
+    </BoardChoiceHudProvider>
   );
 }

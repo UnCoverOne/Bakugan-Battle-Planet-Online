@@ -1,3 +1,4 @@
+import { canPassPriority, priorityWindow } from "../priority-eligibility";
 import {legalCoreReturnCells,pendingCoreReturnsForPlayer} from "../coreReturns";
 import {maximumHandSizeForPlayer} from "../rules/hand-limit";
 import { chooseOpponentAiCommandWithMetrics } from "../opponentAi";
@@ -91,7 +92,7 @@ function automaticTestCommand(match: MatchState): { actor: TestActor; command: G
     if (next) return cell ? {actor:priority,command:{type:"PLACE_CORE",coreId:next.core.id,cell}} : null;
     return {actor:priority,command:{type:"NEXT_TURN"}};
   }
-  if (match.phase === "energize" && match.players.every(player=>player.energizedThisTurn) && match.batch.length) {
+  if (priorityWindow(match) === "batch-only" && canPassPriority(match, match.priority)) {
     return {actor:priority,command:{type:"PASS_PRIORITY"}};
   }
   if (match.phase === "charge" || (match.phase === "reset" && !match.batch.length)
@@ -110,3 +111,4 @@ function automaticTestCommand(match: MatchState): { actor: TestActor; command: G
   }
   return null;
 }
+

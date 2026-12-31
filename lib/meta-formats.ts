@@ -1,3 +1,4 @@
+import {livePrintingSets} from "./content/construction-identity";
 export type LobbyMeta = "battle-planet" | "battle-brawlers" | "armored-alliance" | "geogan-rising" | "unlimited" | "competitive" | "custom";
 
 /**
@@ -84,6 +85,8 @@ export function metaAllowsSet(meta: LobbyMeta, setCode: MetaSetCode, enabledSets
 /** Unknown future catalogue prefixes are accepted only by Unlimited. */
 export function metaAllowsCatalogId(meta: LobbyMeta, catalogId: string, enabledSets?: readonly MetaSetCode[]) {
   if (meta === "unlimited") return true;
+  const printings=livePrintingSets(catalogId);
+  if(printings)return META_SET_CODES.some(code=>printings.has(code)&&metaAllowsSet(meta,code,enabledSets));
   const setCode = metaSetCodeFromCatalogId(catalogId);
   return Boolean(setCode && metaAllowsSet(meta, setCode, enabledSets));
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { createContext, createElement, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {createBoardChoiceStore} from "./boardChoiceStore";
 
 export type BoardChoiceHudState = {
   id: string;
@@ -51,29 +52,45 @@ export function boardChoicePrompt(input:BoardChoicePromptInput){
   return input.fieldLabel+" · "+count+"/"+range;
 }
 
-let snapshot: BoardChoiceHudState | null = null;
-const listeners = new Set<() => void>();
+type Store=ReturnType<typeof createBoardChoiceStore<BoardChoiceHudState>>;
+const BoardChoiceContext=createContext<Store|null>(null);
+const emptySnapshot=()=>null;
+const emptySubscribe=()=>()=>{};
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+export function BoardChoiceHudProvider({children}:{children:ReactNode}){
+  const [store]=useState(()=>createBoardChoiceStore<BoardChoiceHudState>());
+  return createElement(BoardChoiceContext.Provider,{value:store},children);
 }
 
-function getSnapshot() {
-  return snapshot;
+export function useBoardChoiceHud(){
+  const store=useContext(BoardChoiceContext);
+  return useSyncExternalStore(store?.subscribe??emptySubscribe,store?.getSnapshot??emptySnapshot,emptySnapshot);
 }
 
-export function publishBoardChoiceHud(next: BoardChoiceHudState) {
-  snapshot = next;
-  for (const listener of listeners) listener();
-}
-
-export function clearBoardChoiceHud(id: string) {
-  if (snapshot?.id !== id) return;
-  snapshot = null;
-  for (const listener of listeners) listener();
-}
-
-export function useBoardChoiceHud() {
-  return useSyncExternalStore(subscribe, getSnapshot, () => null);
+/** Publish presentation changes only. Commands always delegate to the latest
+ * committed callbacks, even when a parent rerenders with new function identities. */
+export function usePublishBoardChoiceHud(session:BoardChoiceHudState|null,revision:string){
+  const store=useContext(BoardChoiceContext);
+  const [owner]=useState(()=>Symbol("decision-hud"));
+  const latest=useRef(session);
+  const id=session?.id;
+  useLayoutEffect(()=>{latest.current=session;});
+  useLayoutEffect(()=>{
+    if(!store||!id)return;
+    return()=>store.clear(owner,id);
+  },[store,owner,id]);
+  useLayoutEffect(()=>{
+    const next=latest.current;
+    if(!store||!next||next.id!==id)return;
+    const invoke=(key:"confirm"|"cancel"|"clearError"|"secondary"|"decline"|"back")=>()=>{
+      const active=latest.current;
+      if(active?.id===id&&id&&store.owns(owner,id))active[key]?.();
+    };
+    store.publish(owner,{
+      ...next,confirm:invoke("confirm"),cancel:invoke("cancel"),clearError:invoke("clearError"),
+      secondary:next.secondary?invoke("secondary"):undefined,
+      decline:next.decline?invoke("decline"):undefined,
+      back:next.back?invoke("back"):undefined,
+    },revision);
+  },[store,owner,id,revision]);
 }

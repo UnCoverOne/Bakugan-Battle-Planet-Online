@@ -411,6 +411,8 @@ test("rules diagnostics inspect a worker step and pause playback at its breakpoi
 type TestingSources = {
  token:string;
  draft:{url:string;entries:[string,string][]};
+ fixation:{url:string;entries:[string,string][]};
+ aquocrawler:{url:string;entries:[string,string][];checkpoint:ReplayTestCheckpoint};
  replay:{url:string;entries:[string,string][];reference:ReplayTestReference;checkpoint:ReplayTestCheckpoint};
  second:CardAuthoringBundle;
  actionName:string;
@@ -729,4 +731,83 @@ test("testing battlefield context menu adds cards through the Compendium gallery
  await expect(workspace.locator("[data-test-node]")).toHaveAttribute("data-test-node","1",{timeout:45000});
  await expect(gallery).toHaveCount(0);
  await expect(workspace.getByRole("dialog",{name:"Edit Current State"})).toHaveCount(0);
+});
+
+test("Fixation resolution target survives HUD updates, perspective changes and timeline seeking",async({page,context,baseURL})=>{
+ test.setTimeout(120000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
+ const faults:string[]=[];page.on("pageerror",error=>faults.push(error.message));
+ const url=await seedHandoff(page,testingSources().fixation);
+ await page.goto(url);
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ const session=workspace.locator("[data-test-session]");
+ await expect(session).toHaveAttribute("data-test-phase","power",{timeout:45000});
+ // The preset's active Bakugan opened this turn. Open an inactive Character
+ // on the previous turn so exactly one legal target exists.
+ await workspace.getByRole("button",{name:"Edit current state",exact:true}).click();
+ await workspace.getByRole("dialog",{name:"Edit Current State"}).getByRole("button",{name:"Advanced state inspector"}).click();
+ const editor=workspace.getByRole("dialog",{name:"Advanced state inspector"});
+ await editor.getByRole("combobox",{name:"Scope",exact:true}).selectOption("bakugan");
+ await editor.getByRole("combobox",{name:"Player",exact:true}).selectOption("A");
+ await editor.getByRole("combobox",{name:"Bakugan",exact:true}).selectOption("1");
+ await editor.getByRole("combobox",{name:"Field",exact:true}).selectOption("open");
+ await editor.getByRole("textbox",{name:"JSON value"}).fill("true");
+ await editor.getByRole("button",{name:"Stage JSON edit"}).click();
+ await editor.getByRole("combobox",{name:"Field",exact:true}).selectOption("openedTurn");
+ await editor.getByRole("textbox",{name:"JSON value"}).fill("1");
+ await editor.getByRole("button",{name:"Stage JSON edit"}).click();
+ await editor.getByRole("button",{name:"Apply 2 edits"}).click();
+ await expect(session).toHaveAttribute("data-test-node","1",{timeout:45000});
+ await workspace.locator('[data-zone-kind="hand"][data-zone-owner="player"]').getByRole("button",{name:/Fixation/}).click();
+ await workspace.locator('[data-action="play-card"]').click();
+ await expect(session).toHaveAttribute("data-test-node","2");
+ await workspace.locator('[data-action="pass-turn"]').click();
+ await expect(session).toHaveAttribute("data-test-node","3");
+ await workspace.getByRole("button",{name:"Switch player perspective"}).click();
+ await workspace.locator('[data-action="pass-turn"]').click();
+ await expect(session).toHaveAttribute("data-test-node","4");
+ await workspace.getByRole("button",{name:"Switch player perspective"}).click();
+ const confirm=workspace.locator('[data-action="confirm-choice"]');
+ await expect(confirm).toBeVisible();
+ await expect(confirm).toBeDisabled();
+ const target=workspace.locator('[data-target-valid="true"][data-target-candidate="true"]').first();
+ await target.click();
+ await expect(confirm).toBeEnabled();
+ await confirm.click();
+ await expect(session).toHaveAttribute("data-test-node","5");
+ await workspace.getByRole("button",{name:"Previous test step"}).click();
+ await expect(session).toHaveAttribute("data-test-node","4");
+ await expect(confirm).toBeVisible();
+ await expect(confirm).toBeDisabled();
+ await expect(target).toBeVisible();
+ await expect(workspace.getByText("Gameplay presentation paused")).toHaveCount(0);
+ expect(faults).toEqual([]);
+});
+
+test("Aquocrawler exposes both Batch priority passes and permits declining the Energize trigger",async({page,context,baseURL})=>{
+ test.setTimeout(100000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);await hydrateAdministrator(page);
+ const faults:string[]=[];page.on("pageerror",error=>faults.push(error.message));
+ const source=testingSources().aquocrawler;
+ await page.route(url=>url.pathname==="/api/replays/test-checkpoint",route=>route.fulfill({json:{checkpoint:source.checkpoint}}));
+ await page.goto(await seedHandoff(page,source));
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ const session=workspace.locator("[data-test-session]");
+ await expect(session).toHaveAttribute("data-test-phase","energize",{timeout:45000});
+ const pass=workspace.locator('[data-action="pass-turn"]');
+ await expect(pass).toBeVisible();
+ await pass.click();
+ await expect(session).toHaveAttribute("data-test-node","1");
+ await workspace.getByRole("button",{name:"Switch player perspective"}).click();
+ await expect(pass).toBeVisible();
+ await pass.click();
+ await expect(session).toHaveAttribute("data-test-node","2");
+ await workspace.getByRole("button",{name:"Switch player perspective"}).click();
+ // The shared optional choice presenter must permit Skip even if payment is disabled.
+ await expect(workspace.getByText("Pay 2 Energy?",{exact:false}).first()).toBeVisible();
+ const skip=workspace.getByRole("button",{name:"Skip",exact:true}).first();
+ await expect(skip).toBeEnabled();
+ await skip.click();
+ await expect(session).toHaveAttribute("data-test-phase","selection");
+ expect(faults).toEqual([]);
 });

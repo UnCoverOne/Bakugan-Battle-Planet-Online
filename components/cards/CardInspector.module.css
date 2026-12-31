@@ -403,3 +403,5 @@
   .adminHeader .adminActions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
   .adminHeader .headerActions button { min-height: 44px; }
 }
+
+.heading > [role="group"] { margin-top: 8px; }

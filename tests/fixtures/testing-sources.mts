@@ -1,3 +1,4 @@
+import { energizeCard } from "../../lib/game";
 import { CARD_BY_ID } from "../../lib/data";
 import { CONTROLLED_CATALOGUE } from "../../lib/content/catalogue";
 import { createCardAuthoringBundle } from "../../lib/content/card-authoring";
@@ -29,6 +30,14 @@ function handoff(source: Parameters<typeof prepareTestingHandoff>[2]) {
 const first = bundle("bb-2");
 const second = bundle("bb-138");
 const draft = handoff({ draft: testDraftFromBundle(first) });
+const fixationCard=CONTROLLED_CATALOGUE.find(card=>card.id==="bb-8")!;
+const fixationRules=authoredRulesFromDefinition(reviewedRuleDefinitionForAuthoring("bb-8"));
+fixationRules.abilities[0].instructions[0].choices=[{
+  id:"targetBakuganId",timing:"resolve",selector:"chosen-bakugan",
+  label:"Choose a Bakugan to retract",chooser:"controller",owner:"any",
+  openState:"open",notOpenedThisTurn:true,minimum:1,maximum:1,
+}];
+const fixation=handoff({draft:testDraftFromBundle(createCardAuthoringBundle(fixationCard,"bb-8",fixationRules))});
 
 const opening = new TestTimeline(createTestRecipe(token,"replay-browser")).opening;
 const match = JSON.parse(JSON.stringify(opening.match).replaceAll("test-a","recorded-a").replaceAll("test-b","recorded-b")) as typeof opening.match;
@@ -42,4 +51,20 @@ const checkpoint = { match, clock: opening.clock, fingerprint: replayStateHash(m
 const reference: ReplayTestReference = {
   id: match.id, storage: "server", before: match.version, after: match.version + 1, command: "DRAW_TURN_CARD",
 };
-console.log(JSON.stringify({ token, draft, second, actionName: first.card.displayName, replay: { ...handoff({ replay: reference }), reference, checkpoint } }));
+// Begin at the exact shared-HUD failure: both players have Energized and
+// Aquocrawler's self trigger is waiting for its first priority pass.
+const energizeMatch=structuredClone(match);
+energizeMatch.phase="energize";
+energizeMatch.turn=3;
+energizeMatch.startingPlayer=energizeMatch.players[0].id;
+energizeMatch.priority=energizeMatch.startingPlayer;
+energizeMatch.passes=[];
+energizeMatch.players[0].energizedThisTurn=false;
+energizeMatch.players[1].energizedThisTurn=true;
+energizeMatch.players[0].hand=[{...CARD_BY_ID.get("sv-2")!,id:"recorded-a-aquocrawler"}];
+const energized=energizeCard(energizeMatch,energizeMatch.players[0].id,"recorded-a-aquocrawler");
+const energizeCheckpoint={match:energized,clock:opening.clock,fingerprint:replayStateHash(energized)};
+const energizeReference:ReplayTestReference={...reference,before:energized.version,after:energized.version+1,command:"PASS_PRIORITY"};
+const aquocrawler={...handoff({replay:energizeReference}),checkpoint:energizeCheckpoint};
+console.log(JSON.stringify({ token, draft, fixation, aquocrawler, second, actionName: first.card.displayName, replay: { ...handoff({ replay: reference }), reference, checkpoint } }));
+

@@ -26,6 +26,7 @@ import {
   rollTargetCanConfirm,
   rollResultSignature,
 } from "../../lib/rolling";
+import type {PublicGameEvent} from "../../lib/engine/projection";
 import { dispatchLocalGameAction } from "../../lib/engine/local-command-dispatcher";
 import { useBakuCorePresentation,useRollVisualElapsed } from "./BakuCorePresentation";
 import {measureCoreTransfer,type CoreTransferGeometry} from "./animation/geometry/coreAnchors";
@@ -40,7 +41,7 @@ import {TargetingLayer} from "./TargetingLayer";
 import type {ChoiceField} from "../../lib/rules/choices";
 import {useBoardChoiceHud} from "./boardChoiceHud";
 import actionStyles from "./MatchHudLayer.module.css";
-import { matchCommandHeaders, readMatchStore } from "./matchStore";
+import { sendMatchCommand, readMatchStore } from "./matchStore";
 import {
   orientMatrixPoint,
   playerUsesOppositeMatrixPerspective,
@@ -108,10 +109,10 @@ export function BakuCoreLayer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const {phase,presentationMatch,reducedMotion,rollPresentationPending,deferredCoreCells,transferringCoreCells,dismissRollResults}=useBakuCorePresentation();
-  const resultSignature=rollResultSignature(match);
+  const rollSnapshot=presentationMatch??match;
+  const resultSignature=rollResultSignature(rollSnapshot);
   const showPresentation=(!readOnly||allowReadOnlyRollPresentation)&&Boolean(resultSignature);
   const showTrace=showPresentation&&(phase==="target"||phase==="trace"||phase==="results");
-  const rollSnapshot=presentationMatch??match;
 
   useEffect(() => {
     let frame = 0;
@@ -189,44 +190,22 @@ export function BakuCoreLayer({
     action: "target" | "roll",
     payload: Record<string, unknown>,
   ) => {
-    if ((readOnly&&!testSubmit) || !match || !actorId || busy) return;
+    if ((readOnly&&!testSubmit) || !match || !actorId || busy || rollPresentationPending) return;
     setBusy(true);
     setError("");
     try {
       if(testSubmit)await testSubmit(action==="target"?{type:"SELECT_ROLL_TARGET",cell:String(payload.cell)}:{type:"CONFIRM_ROLL"});
       else {
-      const stored = readMatchStore();
-      if (!stored.online) {
-        let next = dispatchLocalGameAction(match, actorId, action, payload);
-        const bot = next.players.find((player) => player.id === "training-bot");
-        if (action === "target" && bot && playerCanSelectRollTarget(next, bot.id)) {
-          const selectedCell = String(payload.cell ?? "");
-          const choices = availableRollTargets(next);
-          const botCell = choices.find((placement) => placement.cell !== selectedCell)?.cell
-            ?? choices[0]?.cell;
-          if (botCell) next = dispatchLocalGameAction(next, bot.id, "target", { cell: botCell });
+        const stored = readMatchStore(),current=stored.match;
+        if(!current||current.id!==match.id||current.version!==match.version||(stored.playerId??current.players[0]?.id)!==actorId)throw new Error("The game changed before your roll action. Please try again.");
+        if (!stored.online) {
+          let events:readonly PublicGameEvent[]=[];
+          // The dedicated Training AI loop publishes its own commands.
+          const next=dispatchLocalGameAction(current,actorId,action,payload,projected=>{events=projected;});
+          if(!writeCoordinatedMatch(next,events))throw new Error("The game changed before your roll action. Please try again.");
+        } else {
+          await sendMatchCommand(action,payload,stored,current.version);
         }
-        if (action === "roll" && bot && playerCanConfirmRoll(next, bot.id)) {
-          next = dispatchLocalGameAction(next, bot.id, "roll");
-        }
-        writeCoordinatedMatch(next);
-      } else {
-        const response = await fetch("/api/game", {
-          method: "POST",
-          cache: "no-store",
-          headers: matchCommandHeaders(stored),
-          body: JSON.stringify({
-            action,
-            code: match.code,
-            playerId: actorId,
-            expectedVersion: match.version,
-            payload,
-          }),
-        });
-        const data = await response.json() as { state?: MatchState; error?: string };
-        if (data.state) writeCoordinatedMatch(data.state);
-        if (!response.ok) throw new Error(data.error ?? "The BakuCore action could not be completed.");
-      }
       }
       setSelectedCoreCell("");
     } catch (caught) {

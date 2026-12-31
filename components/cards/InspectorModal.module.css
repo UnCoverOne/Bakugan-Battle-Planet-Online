@@ -26,3 +26,6 @@
   .backdrop { padding: 0; }
   .panel { width: 100vw; height: 100dvh; max-height: none; border: 0; }
 }
+
+.backdrop[data-elevated="true"] { z-index: 40000; }
+.backdrop[data-elevated="true"]:has([data-ui="inspector-art-zoom"]) { z-index: 40001; }

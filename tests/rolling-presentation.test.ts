@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {STARTER_DECKS,makePlayer} from "../lib/data";
 import {createMatch,type RollOutcome,type MatchState} from "../lib/game";
-import {observeRollWitnesses} from "../lib/rollIdentity";
+import type {PublicGameEvent} from "../lib/engine/projection";
+import {ENGINE_VERSION,RULES_VERSION,CARD_CATALOGUE_VERSION,DIGITAL_ADAPTATION_VERSION,CONTENT_SCHEMA_VERSION} from "../lib/engine/types";
+import {observeRollWitnesses,rollResultSignature} from "../lib/rollIdentity";
 import {currentRollOutcomes,rollResultCells} from "../lib/rolling";
 import {rollPresentationViews,rollFactionColor,ROLL_FACTION_COLORS} from "../components/gameplay/rollPresentationView";
 import {ROLL_MOTION,ROLL_PRIMARY_CONTACT_AT,ROLL_SECONDARY_CONTACT_AT,rollResultAt,rollContactPlan,rollHasSecondaryContact,rollImpactPose,rollCorePose,rollScrimOpacity,rollPanelPose,rollPanelCorePose,buildRollMagneticPath,rollTrajectoryPose,rollRibbon,rollTransferPose} from "../components/gameplay/rollMagneticMotion";
-import {rollPresentationStage,ROLL_TOTAL_MS,ROLL_RESULTS_MS,rollResultDismissalElapsed,rollPresentationDuration} from "../components/gameplay/bakuCorePresentationState";
+import {restoreRollPresentationRecord,rollCheckpointElapsed,rollPresentationStage,ROLL_TOTAL_MS,ROLL_RESULTS_MS,rollResultDismissalElapsed,rollPresentationDuration} from "../components/gameplay/bakuCorePresentationState";
 
 function fixture(){
   const local=makePlayer("local","Dan",STARTER_DECKS[0]),remote=makePlayer("remote","Magnus",STARTER_DECKS[1]);
@@ -233,4 +235,30 @@ test("roll witness queue accepts adjacent resolutions and survives coalesced ver
  const reroll=observeRollWitnesses(match,mutated,one);
  assert.equal(reroll.length,2);
  assert.notEqual(reroll[0].signature,reroll[1].signature);
+});
+
+
+test("coalesced roll receipts are scoped to the current game and version interval",()=>{
+  const {match}=fixture();
+  const before={...match,rolls:{},version:10};
+  const after={...match,version:13};
+  const receipt:PublicGameEvent={
+    gameId:match.id,commandId:"roll-command",sequence:12,type:"COMMAND_COMPLETED",actorId:match.players[0].id,
+    engineVersion:ENGINE_VERSION,rulesVersion:RULES_VERSION,cardCatalogueVersion:CARD_CATALOGUE_VERSION,
+    digitalAdaptationVersion:DIGITAL_ADAPTATION_VERSION,contentSchemaVersion:CONTENT_SCHEMA_VERSION,createdAt:1000,
+    payload:{commandType:"CONFIRM_ROLL",previousVersion:11,newVersion:12,rollSignature:rollResultSignature(after),rollGameNumber:match.gameNumber},
+  };
+  assert.equal(observeRollWitnesses(before,after,[],[receipt])[0]?.version,12);
+  assert.deepEqual(observeRollWitnesses(before,after,[],[{...receipt,gameId:"other"}]),[]);
+  assert.deepEqual(observeRollWitnesses(before,after,[],[{...receipt,payload:{...receipt.payload,newVersion:9}}]),[]);
+  assert.deepEqual(observeRollWitnesses(before,after,[],[{...receipt,payload:{...receipt.payload,rollGameNumber:99}}]),[]);
+  assert.deepEqual(observeRollWitnesses(before,after,[],[{...receipt,payload:{...receipt.payload,rollSignature:"stale"}}]),[]);
+  assert.equal(observeRollWitnesses({...before,phase:"target"},after,[]).length,1);
+});
+
+test("roll recovery checkpoints preserve logical animation time during interruptions",()=>{
+  const record=restoreRollPresentationRecord({signature:"roll",startedAt:100,elapsedMs:250},"roll",100_000);
+  assert.equal(rollCheckpointElapsed(record,100_000,6000),250);
+  assert.equal(rollCheckpointElapsed({...record,completed:true},100_000,6000),6000);
+  assert.equal(rollCheckpointElapsed(restoreRollPresentationRecord(record,"other",100_000),100_000,6000),0);
 });

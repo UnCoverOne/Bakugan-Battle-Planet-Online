@@ -33,3 +33,10 @@ A single non-interactive scrim inside the gameplay surface darkens board art to 
 No-Core results settle without transfer. Early dismissal without a Core settles immediately. Replay seeking displays settled snapshots; adjacent playback uses the same presentation and respects playback rate. Existing game rules, deadlines, match state and faction palette are unchanged. Authoritative action deadlines continue during the visual presentation.
 
 Run `npm run test:rolling-presentation`, `npm run test:gameplay-animation` and the existing preview and browser CI suites. Visual review should cover single/dual faction, every deviation, both misses, primary and secondary collisions, rerolls, live/replay, compact and wide board layouts, refresh, dismissal and reduced motion.
+
+
+## Reliability contract
+
+Training human and AI roll commands publish independently through the shared match store. Online roll commands use the authenticated command transport and idempotent retry path. Public command completion receipts include the resolved roll identity when it changes; a scoped forward receipt or a previously observed active roll decision can establish continuity through coalesced snapshots. Unrelated gaps and replay seeks do not synthesize historical animations.
+
+A roll retains its resolved snapshot, logical time checkpoint, and blocking lease across viewport or visibility interruptions. Legacy recovery records remain readable. Ordinary competing feedback cannot replace a protected roll. Automated draw, passing, phase advancement and Training AI wait for the active roll; Testing perspective changes are temporarily locked while a blocking presentation runs. Existing deadlines and explicit result dismissal are unchanged.

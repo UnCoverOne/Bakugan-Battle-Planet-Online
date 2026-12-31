@@ -6,6 +6,10 @@ import {LucideIcon} from "../design-system/LucideIcon";
 import {CardArt} from "../cards/CardArt";
 import type {ChoiceCardPreview} from "../../lib/rules/choices";
 import styles from "./CardZoneBrowser.module.css";
+import dynamic from "next/dynamic";
+import {CARD_BY_ID} from "../../lib/data";
+import type {CardInspectorTab} from "../../lib/compendium";
+const CardInspector=dynamic(()=>import("../cards/CardInspector").then(m=>m.CardInspector),{ssr:false});
 
 export type ZoneBrowserCard=ChoiceCardPreview;
 function ZoneCardTile({card,...props}:{card:ZoneBrowserCard}&ComponentPropsWithoutRef<"figure">){
@@ -30,6 +34,11 @@ type Props={
 };
 export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,observer=false,selection,order,showPositions,owners,onSwitch,footer,error,targeting=false,hudControlled=false,playable,onPlay,onEdit}:Props){
   const titleId=useId(),panel=useRef<HTMLElement>(null),dragging=useRef("");
+  const [inspected,setInspected]=useState<string|null>(null),[inspectorTab,setInspectorTab]=useState<CardInspectorTab>("overview");
+  const canInspect=!observer&&!busy&&!selection&&!order&&!targeting&&!hudControlled;
+  const browseCards=canInspect?[...new Set(cards.map(card=>card.catalogId))].flatMap(id=>{const card=CARD_BY_ID.get(id);return card?[card]:[];}):[];
+  const inspectedCard=browseCards.find(card=>card.catalogId===inspected);
+  useEffect(()=>{if(inspected&&!inspectedCard)setInspected(null);},[inspected,inspectedCard]);
   const [root,setRoot]=useState<HTMLElement|null>(null);
   const grid=useReflow<HTMLDivElement>(cards.map(card=>card.id),Boolean(root&&order&&!observer));
   useEffect(()=>{setRoot(document.body);},[]);
@@ -42,14 +51,14 @@ export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,
   useEffect(()=>{
     if(!root||observer)return;
     const key=(event:KeyboardEvent)=>{
-      if(event.key==="Escape"){event.preventDefault();event.stopPropagation();if(!busy)onClose?.();}
+      if(event.key==="Escape"&&!inspectedCard){event.preventDefault();event.stopPropagation();if(!busy)onClose?.();}
     };
     document.addEventListener("keydown",key,true);return()=>document.removeEventListener("keydown",key,true);
-  },[root,observer,onClose,busy]);
+  },[root,observer,onClose,busy,inspectedCard]);
   if(!root)return null;
   const count=cards.length,columns=Math.max(1,Math.min(5,count));
   const move=(id:string,index:number,delta:number)=>{const target=cards[index+delta];if(!busy&&target)order?.move(id,target.id);};
-  return createPortal(<div className={styles.backdrop} data-observer={observer} data-hud-controlled={hudControlled} onPointerDown={event=>{if(event.target===event.currentTarget&&!busy)onClose?.();}}>
+  return <>{createPortal(<div className={styles.backdrop} data-observer={observer} data-hud-controlled={hudControlled} onPointerDown={event=>{if(event.target===event.currentTarget&&!busy)onClose?.();}}>
     <section ref={panel} tabIndex={-1} role="dialog" aria-modal={!observer&&!hudControlled} aria-labelledby={titleId} className={styles.panel}
       style={{"--zone-columns":columns} as CSSProperties} data-zone-kind={zone==="deck"?"deck-browser":"discard-browser"} data-zone-owner={owner}
       data-card-zone-browser="true" data-discard-targeting={zone==="discard"&&targeting} data-zone-targeting={targeting}
@@ -81,6 +90,9 @@ export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,
             <ZoneCardTile card={card}
               data-browser-eligible={selection?String(eligible):undefined} data-browser-selected={selection?String(selected):undefined}
               tabIndex={0}
+              onClick={canInspect&&CARD_BY_ID.has(card.catalogId)?()=>{setInspectorTab("overview");setInspected(card.catalogId);}:undefined}
+              onKeyDown={canInspect&&CARD_BY_ID.has(card.catalogId)?event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setInspectorTab("overview");setInspected(card.catalogId);}}:undefined}
+              role={canInspect&&CARD_BY_ID.has(card.catalogId)?"button":undefined}
               aria-label={card.displayName||card.name}
               draggable={Boolean(order&&!busy)} onDragStart={event=>{if(!order||busy){event.preventDefault();return;}dragging.current=card.id;event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",card.id);}}
               onDragEnd={()=>{dragging.current="";}} onDragOver={event=>{if(order&&!busy)event.preventDefault();}}
@@ -93,7 +105,7 @@ export function CardZoneBrowser({zone,owner,cards,visibility,onClose,busy=false,
       </div>
       {(footer||error)&&<footer className={styles.footer}>{error&&<p role="alert">{error}</p>}{footer}</footer>}
     </section>
-  </div>,root);
+  </div>,root)}{inspectedCard&&<CardInspector readOnly card={inspectedCard} allCards={browseCards} browseCards={browseCards} onBrowseCard={card=>setInspected(card.catalogId)} tab={inspectorTab} onTabChange={setInspectorTab} onClose={()=>setInspected(null)}/>}</>;
 }
 export function ZoneBrowserButton({children,onClick,disabled,secondary=false}:{children:ReactNode;onClick:()=>void;disabled?:boolean;secondary?:boolean}){
   return <button type="button" className={styles.action} data-secondary={secondary} disabled={disabled} onClick={onClick}>{children}</button>;

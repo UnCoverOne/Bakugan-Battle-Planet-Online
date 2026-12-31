@@ -1,15 +1,8 @@
+import { canPassPriority, canPlayInPriority, canMakeEnergizeDecision, priorityWindow } from "../../lib/priority-eligibility";
 import { fusionActivationRequirements, type Bakugan, type MatchState, type PlayerState } from "../../lib/game";
 import { playerCanConfirmRoll, playerCanSelectRollTarget } from "../../lib/rolling";
 import { playerCanDrawTurnCard } from "../../lib/turnStart";
 import {maximumHandSizeForPlayer} from "../../lib/rules/hand-limit";
-
-const PRIORITY_PHASES = new Set([
-  "preRoll",
-  "power",
-  "victor",
-  "postDamage",
-  "endPlay",
-]);
 
 export function selectionPlayer(
   match: MatchState | null | undefined,
@@ -48,7 +41,7 @@ export function fusionSelectableCharacterBakugan(
   playerId?: string,
 ): readonly Bakugan[] {
   const player = selectionPlayer(match, playerId);
-  if (!match || !player || !PRIORITY_PHASES.has(match.phase) || match.priority !== player.id) return [];
+  if (!match || !player || !canPlayInPriority(match, player.id)) return [];
   if (match.pendingChoice || match.pendingCoinFlip || match.pendingReroll) return [];
   return player.bakugan.filter((bakugan) => fusionActivationRequirements(match, player.id, bakugan.id).some((requirement) => requirement.legal));
 }
@@ -81,7 +74,7 @@ export function playerActionTooltip({
     return "Draw your next card.";
   }
 
-  if (match.phase === "energize" && !player.energizedThisTurn) {
+  if (canMakeEnergizeDecision(match, player.id)) {
     return selectedHandCardId
       ? "Energize the selected card."
       : "Select a card to Energize, or skip.";
@@ -106,7 +99,10 @@ export function playerActionTooltip({
       : "Both targets locked.";
   }
 
-  if (PRIORITY_PHASES.has(match.phase) && match.priority === player.id) {
+  if (canPassPriority(match, player.id) && priorityWindow(match) === "batch-only") {
+    return "Pass priority to resolve the Batch.";
+  }
+  if (canPlayInPriority(match, player.id)) {
     const fusionTarget = fusionSelectableCharacterBakugan(match, player.id)
       .find((bakugan) => bakugan.id === selectedCharacterId);
     if (fusionTarget) return `Press Fuse to activate ${fusionTarget.name}'s Fusion ability.`;

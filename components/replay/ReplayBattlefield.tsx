@@ -20,6 +20,7 @@ import { TurnProgressTracker } from "../gameplay/TurnProgressTracker";
 import {useCorePlacement} from "../gameplay/useCorePlacement";
 import {useBakuCorePresentation} from "../gameplay/BakuCorePresentation";
 import {TestMatchHud,type TestHudInput} from "../testing/TestMatchHud";
+import {BoardChoiceHudProvider} from "../gameplay/boardChoiceHud";
 import type {PublicGameEvent} from "../../lib/engine/projection";
 
 type TestSnapshotInput=TestHudInput&{events?:readonly PublicGameEvent[];onEditZone?:(owner:"player"|"opponent",zone:"discard")=>void};
@@ -64,6 +65,7 @@ export function ReplayBattlefield({
     ? {...match,players:match.players.map(p=>isTrainingBot(p.id)?{...p,name:aiPlayerName(p)}:p)} : match;
   return (
     <BattlefieldReducedMotion.Provider value={diagnostics?.reduced??false}>
+    <BoardChoiceHudProvider key={`${match.id}:${match.gameNumber}:${playerId??""}:${presentationEpoch}`}>
     <GameplayAnimationProvider key={`${match.id}:snapshot:${playerId??""}:${presentationEpoch}`} match={presented} playerId={playerId} mode="replay" events={testInput?.events} observedAt={observedAt} rate={playbackRate} paused={paused} portalRoot={portalRoot} onBlockingChange={onBlockingChange} observe={diagnostics?.observe} cancelRequest={diagnostics?.cancelRequest} layoutWidth={diagnostics?.layoutWidth}>
     <BakuCorePresentationProvider
       match={presented}
@@ -73,6 +75,7 @@ export function ReplayBattlefield({
       <ReplayBoardContent match={presented} playerId={playerId} portalRoot={portalRoot} snapshotLabel={snapshotLabel} containerLayout={containerLayout} authoredCheckpoint={authoredCheckpoint} testInput={testInput} observedAt={observedAt}/>
     </BakuCorePresentationProvider>
     </GameplayAnimationProvider>
+    </BoardChoiceHudProvider>
     </BattlefieldReducedMotion.Provider>
   );
 }
@@ -100,8 +103,8 @@ function ReplayBoardContent({match,playerId,portalRoot,snapshotLabel,containerLa
         onDrawCard={submit?()=>submit({type:"DRAW_TURN_CARD"}):undefined}
         onTapEnergyCard={submit?cardId=>submit({type:"TAP_ENERGY_CARD",cardId}):undefined}
         onPlayDiscard={submit?cardId=>submit({type:"PREPARE_CARD_PLAY",cardId,choices:{}}):undefined}
-        onFlipDamage={submit?()=>void submit({type:"REVEAL_DAMAGE_FLIP"}):undefined}
-        onFlipTieBreak={submit&&tieBreakCanFlip(match,playerId)?()=>void submit({type:"REVEAL_DAMAGE_FLIP"}):undefined}
+        onFlipDamage={submit?()=>void submit({type:"REVEAL_DAMAGE_FLIP"}).catch(()=>{/* Testing Workspace displays the rejection. */}):undefined}
+        onFlipTieBreak={submit&&tieBreakCanFlip(match,playerId)?()=>void submit({type:"REVEAL_DAMAGE_FLIP"}).catch(()=>{/* Testing Workspace displays the rejection. */}):undefined}
       />
       {testInput?<TestMatchHud match={match} playerId={playerId} clock={observedAt} portalRoot={portalRoot} input={testInput} placement={placementActive?placement:null}/>:<TurnProgressTracker match={match} mode="replay" snapshotLabel={snapshotLabel}/>}
       <PhaseTransitionLayer match={match} playerId={playerId} mode="replay" portalRoot={portalRoot}/>

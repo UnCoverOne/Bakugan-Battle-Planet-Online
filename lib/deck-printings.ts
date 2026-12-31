@@ -1,3 +1,4 @@
+import {canonicalRestrictionIdentities,legacyConstructionIdentity} from "./content/construction-identity";
 import { CARD_BY_ID, CARDS, type DeckRecord } from "./data";
 import { deckConstructionIdentity } from "./deck-validation";
 import { inspectorCardPrintings } from "./card-inspector-data";
@@ -30,11 +31,13 @@ export function countConstructionCopies(ids: readonly string[]): Map<string, num
 }
 
 export function preferredCardPrinting(card: GameCard, preferences?: DeckRecord["printingPreferences"]): GameCard {
-  const id = preferences?.[cardPrintingKey(card)];
-  if (!id) return card;
-  const candidate = CARD_BY_ID.get(id);
-  return candidate && inspectorCardPrintings(card, CARDS).some(print => print.catalogId === candidate.catalogId)
-    ? candidate : card;
+  if(!preferences)return card;
+  const valid=inspectorCardPrintings(card,CARDS);
+  const preferred=preferences[cardPrintingKey(card)];
+  if(preferred)return valid.find(print=>print.catalogId===preferred)??card;
+  // Legacy preferences were keyed by mutable text; the selected physical ID
+  // is unambiguous and is accepted only within this canonical printing group.
+  return valid.find(print=>Object.entries(preferences).some(([key,id])=>key.startsWith("card:")&&id===print.catalogId&&(canonicalRestrictionIdentities(key.slice(5)).includes(deckConstructionIdentity(card))||key==="card:"+legacyConstructionIdentity(print))))??card;
 }
 
 export function preferredCorePrinting(core: Core, preferences?: DeckRecord["printingPreferences"]): Core {

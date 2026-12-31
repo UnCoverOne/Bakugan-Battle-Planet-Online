@@ -128,7 +128,7 @@ test("One quantity counter is shared across printings and both Builder galleries
   assert.match(builder, /cardCounts\.get\(cardPrintingKey\(card\)\)/);
   assert.match(builder, /renderControls=\{card => <BuilderQuantity/);
   assert.match(builder, /onPrintingChange=\{next => \{ setInspectorPrinting\(next\); selectPreferredPrinting\(cardPrintingKey\(inspection\.card\), next\); \}\}/);
-  assert.match(helper, /inspectorCardPrintings\(card, CARDS\)/);
+  assert.match(helper, /inspectorCardPrintings\(card,\s*CARDS\)/);
   assert.match(controls, /deckConstructionIdentity/);
   assert.match(inspector, /onPrintingChange\?\.\(next\)/);
   assert.doesNotMatch(builder, /printingCounts|copies of this printing|alternateCount/);

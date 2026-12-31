@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useDeferredValue,useEffect,useId,useMemo,useRef,useState,type KeyboardEvent} from "react";
+import {useCallback,useDeferredValue,useEffect,useId,useImperativeHandle,useMemo,useRef,useState,type KeyboardEvent,type Ref} from "react";
 import type {GameCard} from "../../lib/game";
 import type {RuleDefinition} from "../../lib/rules/model";
 import type {ControlledCardRecord} from "../../lib/content/catalogue";
@@ -23,6 +23,8 @@ import {CardPropertiesEditor} from "../card-editor/CardPropertiesEditor";
 import {PrintedTextEditor} from "../card-editor/PrintedTextEditor";
 import {RuleField} from "../card-editor/RuleFields";
 import styles from "./AdministratorCardManagement.module.css";
+import {cardBrowsePosition} from "../../lib/card-browse";
+import {CardBrowseControls,browseCardKey} from "../cards/CardBrowseControls";
 
 type RollingSettings={catalogId:string;rollAccuracy:number;doubleCoreChance:number;defaultRollAccuracy:number;defaultDoubleCoreChance:number};
 type EditorRecord={status?:CardPublicationStatus;imported?:boolean;importIssues?:import("../../lib/content/card-authoring").CardAuthoringIssue[];canonical:ControlledCardRecord;card:GameCard;reviewed:RuleDefinition;originalReviewed:RuleDefinition;rolling?:RollingSettings;metadataFingerprint:string;publishedRevision:number};
@@ -69,13 +71,13 @@ function download(filename:string,value:string){
 function liveChanges(draft:CardDraft,current:GameCard):LiveCardPatch{
   return Object.fromEntries(LIVE_CARD_FIELDS.filter(field=>draft[field]!==current[field]&&draft[field]!==undefined).map(field=>[field,draft[field]]));
 }
-function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRecord;accountId:string;onClose:()=>void;onSaved:()=>Promise<EditorRecord>}){
+function AdministratorInspector({data,accountId,onClose,onSaved,browseCards,onBrowseCard,initialTab,closeRef,onBusyChange}:{data:EditorRecord;accountId:string;onClose:()=>void;onSaved:()=>Promise<EditorRecord>;browseCards?:readonly GameCard[];onBrowseCard?:(card:GameCard,tab:Tab)=>void;initialTab:Tab;closeRef:Ref<{close:()=>void}>;onBusyChange:(busy:boolean)=>void}){
   const {notify}=useAppFields(["notify"]);
   const confirmAction=useConfirmation(),key=storageKey(accountId,data.canonical.id),id=useId();
   const [initial]=useState(()=>restoreLocal(data,key));
   const [draft,setDraft]=useState(initial.draft),[rules,setRules]=useState(initial.rules);
   const [stale,setStale]=useState(initial.stale),[status,setStatus]=useState(initial.message),[saved,setSaved]=useState(initial.message.startsWith("Recovered the previous")?serialize(draftFor(data),ruleFor(data)):serialize(initial.draft,initial.rules));
-  const [tab,setTab]=useState<Tab>("properties"),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [tab,setTab]=useState<Tab>(initialTab==="rolling"&&!data.rolling?"properties":initialTab),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [focusAbility,setFocusAbility]=useState<{id:string;request:number}|undefined>(undefined);
   const [showValidation,setShowValidation]=useState(false),[zoom,setZoom]=useState(false),[compare,setCompare]=useState<{title:string;card:CardDraft;rules:AuthoredRules}|null>(null);
   const [activeRevision,setActiveRevision]=useState(data.publishedRevision??0);
@@ -126,12 +128,17 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     window.addEventListener("pageshow",resetTransfer);
     return()=>window.removeEventListener("pageshow",resetTransfer);
   },[]);
-  const close=async()=>{
+  const canLeave=async()=>{
     if(busy)return;
     if(rollingChanged&&!await confirmAction({title:"Discard unsaved rolling changes?",consequence:"The current live rolling probabilities will be retained.",confirmLabel:"Discard"}))return;
     if(!stale&&signature!==saved&&!persist()&&!await confirmAction({title:"Close without saving draft?",consequence:"Local draft storage is unavailable. Export first to keep the changes.",confirmLabel:"Discard"}))return;
-    onClose();
+    return true;
   };
+  const close=async()=>{if(await canLeave())onClose();};
+  const browse=onBrowseCard?cardBrowsePosition(browseCards,card.catalogId):undefined;
+  const goToCard=async(next:GameCard)=>{if(await canLeave())onBrowseCard?.(next,tab);};
+  useImperativeHandle(closeRef,()=>({close:()=>{if(zoom)setZoom(false);else void close();}}));
+  useEffect(()=>{onBusyChange(busy);},[busy,onBusyChange]);
   const resetDraft=async()=>{
     if(!await confirmAction({title:"Discard development draft?",objectName:card.displayName,consequence:"Restore the reviewed properties and rules. Live metadata and rolling overrides are not changed.",confirmLabel:"Discard draft"}))return;
     const next=draftFor(data),nextRules=ruleFor(data);
@@ -304,15 +311,15 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
     setTab(issueTab(field));setShowValidation(false);
     window.requestAnimationFrame(()=>{const target=Array.from(document.querySelectorAll<HTMLElement>("[data-editor-field]")).find(node=>node.dataset.editorField===field);if(target){for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.setAttribute("open","");if(target.tagName==="DETAILS")target.setAttribute("open","");target.scrollIntoView({block:"center"});target.querySelector<HTMLElement>("input,select,textarea,button")?.focus({preventScroll:true});}else document.getElementById(id+"-panel-"+issueTab(field))?.focus();});
   };
+  useEffect(()=>{if(initialTab!=="history")return;let cancelled=false;mutate({action:"card-publication-history",catalogId:canonical.id}).then(result=>{if(!cancelled&&Array.isArray(result.revisions)){setHistory(result.revisions);setActiveRevision(result.activeRevision??0);}}).catch(cause=>{if(!cancelled)setError(cause instanceof Error?cause.message:"Revision history failed.");});return()=>{cancelled=true;};},[initialTab,canonical.id]);
   const openTab=(next:Tab)=>{setTab(next);if(next==="history"&&history===null&&!busy)void loadHistory();};
   const comparePublished=()=>{setCompare({title:"Published definition",card:draftFor(data),rules:ruleFor(data)});openTab("history");};
   const differenceKeys=compare?Object.keys({...compare.card,...draft}).filter(key=>JSON.stringify(compare.card[key as keyof CardDraft])!==JSON.stringify(draft[key as keyof CardDraft])):[];
   const ruleDifferences=compare?(["play","abilities","provenance"] as const).filter(key=>JSON.stringify(compare.rules[key])!==JSON.stringify(rules[key])):[];
   const issueList=(items:typeof validation.issues)=>items.map((issue,index)=><button data-bb-control="button" type="button" className={styles.issue} data-severity={issue.severity} key={issue.code+"-"+index} onClick={()=>goToIssue(issue.field,issue.message)}><LucideIcon name={issue.severity==="error"?"circle-alert":issue.severity==="warning"?"info":"check"} size={17}/><span><strong>{issue.field.replace(/([a-z])([A-Z])/g,"$1 $2")}</strong>{issue.message}</span><LucideIcon name="chevron-right" size={15}/></button>);
-  return <CardEditorDialog title="Edit Card" onClose={()=>{if(zoom)setZoom(false);else void close();}} busy={busy}>
-    <div className={styles.inspector} data-card-editor={canonical.id} aria-busy={busy}>
+  return <div className={styles.inspector} data-card-editor={canonical.id} aria-busy={busy} onKeyDown={event=>{if(!busy&&!zoom)browseCardKey(event,browse,next=>void goToCard(next));}}>
       <div className={styles.workspaceHeader}>
-        <div className={styles.workspaceIdentity}><strong>{draft.displayName||card.displayName}</strong><span>{canonical.id.toUpperCase()} · {cardSetCode(canonical)}</span></div>
+        <div className={styles.workspaceIdentity}><strong>{draft.displayName||card.displayName}</strong><span>{canonical.id.toUpperCase()} · {cardSetCode(canonical)}</span><CardBrowseControls position={browse} onSelect={next=>void goToCard(next)} disabled={busy}/></div>
         <div className={styles.workspaceState}>
           <StatusChip tone={data.status==="incomplete"?"danger":data.status==="pending-review"?"warning":"success"}>{CARD_PUBLICATION_LABEL[data.status??"live"]}{data.publishedRevision?" · Rev "+data.publishedRevision:""}</StatusChip>
           {changed&&<StatusChip tone="info">Draft changes</StatusChip>}
@@ -339,7 +346,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
           <div className={styles.scrollPane}>
             {stale&&<div className={styles.notice} role="alert"><strong>Draft from an older version</strong><p>The reviewed card changed. Review or discard the previous draft.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" onClick={()=>void loadStaleDraft()}>Review old draft</ActionButton><ActionButton type="button" tone="quiet" onClick={()=>void resetDraft()}>Discard old draft</ActionButton></div></div>}
             <div role="tabpanel" tabIndex={-1} id={id+"-panel-"+tab} aria-labelledby={id+"-"+tab} className={styles.editorSection}>
-              {tab==="properties"&&<><CardPropertiesEditor draft={draft} onChange={patch} disabled={busy||Boolean(stale)} issues={validation.issues}/>{!data.imported&&!data.publishedRevision&&<details className={styles.ruleSection}><summary>Live artwork override</summary><p className={styles.hint}>Applies only artwork and reference metadata. Other changes remain in the draft.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!metadataValid} onClick={()=>void saveMetadata()}>Apply metadata only</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void resetMetadata()}>Restore artwork</ActionButton></div></details>}</>}
+              {tab==="properties"&&<><CardPropertiesEditor draft={draft} onChange={patch} disabled={busy||Boolean(stale)} issues={validation.issues} allowReprintReview={Boolean(data.imported&&!data.publishedRevision)}/>{!data.imported&&!data.publishedRevision&&<details className={styles.ruleSection}><summary>Live artwork override</summary><p className={styles.hint}>Applies only artwork and reference metadata. Other changes remain in the draft.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!metadataValid} onClick={()=>void saveMetadata()}>Apply metadata only</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void resetMetadata()}>Restore artwork</ActionButton></div></details>}</>}
               {tab==="printed"&&<PrintedTextEditor draft={draft} rules={rules} suggested={suggested} reviewedText={data.reviewed.sourceText} onChange={patch} onRegenerate={()=>void regenerate()} disabled={busy||Boolean(stale)}/>}
               {tab==="rules"&&<section className={styles.editorSection} data-editor-field="rules">
                 <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!suggested} onClick={()=>void regenerate()}><LucideIcon name="sparkles" size={16}/> Generate rules</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void restoreRules()}>Restore reviewed</ActionButton></div>
@@ -376,11 +383,12 @@ function AdministratorInspector({data,accountId,onClose,onSaved}:{data:EditorRec
           <ActionButton type="button" disabled={!canPublish} onClick={()=>void publish()}>{unpublished?"Approve & Publish":"Publish Changes"}</ActionButton>
         </div>
       </footer>
-    </div>
-  </CardEditorDialog>;
+    </div>;
 }
-export function AdminCardEditor({card,onClose}:{card:GameCard;onClose:()=>void}){
+export function AdminCardEditor({card,onClose,browseCards,onBrowseCard}:{card:GameCard;onClose:()=>void;browseCards?:readonly GameCard[];onBrowseCard?:(card:GameCard)=>void}){
   const {authUser}=useAppFields(["authUser"]);
+  const [initialTab,setInitialTab]=useState<Tab>("properties"),[editorBusy,setEditorBusy]=useState(false);
+  const closeRef=useRef<{close:()=>void}>(null);
   const [data,setData]=useState<EditorRecord|null>(null),[error,setError]=useState(""),[attempt,setAttempt]=useState(0);
   const reload=useCallback(async()=>{const result=await request(card.catalogId);setData(result);return result;},[card.catalogId]);
   useEffect(()=>{
@@ -389,6 +397,11 @@ export function AdminCardEditor({card,onClose}:{card:GameCard;onClose:()=>void})
     return()=>controller.abort();
   },[card.catalogId,attempt]);
   if(!authUser?.roles?.includes("administrator"))return <CardEditorDialog title="Card editor" onClose={onClose}><p className={styles.loading} role="alert">Administrator access is required.</p></CardEditorDialog>;
-  if(!data)return <CardEditorDialog title={"Edit Card — "+card.displayName} onClose={onClose}><div className={styles.loading}>{error?<p role="alert">{error}</p>:<p role="status">Loading card properties…</p>}{error&&<ActionButton type="button" onClick={()=>setAttempt(value=>value+1)}>Retry</ActionButton>}</div></CardEditorDialog>;
-  return <AdministratorInspector key={data.canonical.id+":"+authUser.id} data={data} accountId={authUser.id} onClose={onClose} onSaved={reload}/>;
+  const record=data?.canonical.id===card.catalogId?data:null;
+  return <CardEditorDialog title="Edit Card" busy={editorBusy&&!!record} onClose={()=>{if(record&&closeRef.current)closeRef.current.close();else onClose();}}>
+    {record?<AdministratorInspector key={record.canonical.id+":"+authUser.id} data={record} accountId={authUser.id} onClose={onClose} onSaved={reload} browseCards={browseCards} onBrowseCard={onBrowseCard?(next,tab)=>{setInitialTab(tab);setError("");setEditorBusy(false);onBrowseCard(next);}:undefined} initialTab={initialTab} closeRef={closeRef} onBusyChange={setEditorBusy}/>:<div className={styles.loading}>
+      <CardBrowseControls position={onBrowseCard?cardBrowsePosition(browseCards,card.catalogId):undefined} onSelect={next=>{setError("");onBrowseCard?.(next);}}/>
+      {error?<p role="alert">{error}</p>:<p role="status">Loading card properties…</p>}{error&&<ActionButton type="button" onClick={()=>setAttempt(value=>value+1)}>Retry</ActionButton>}
+    </div>}
+  </CardEditorDialog>;
 }

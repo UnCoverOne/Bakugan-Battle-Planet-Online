@@ -1,9 +1,13 @@
+import { canPassPriority, canMakeEnergizeDecision } from "./priority-eligibility";
 import { maximumHandSizeForPlayer } from "./rules/hand-limit";
 import {
   beginCorePlacement,
   completeCoinFlip,
   discardToHandLimit,
   energizeCard,
+  effectPlayCardIsLegal,
+  prepareCardPlay,
+  skipPendingEffectPlay,
   legalPlacementCells,
   orderTriggers,
   passPriority,
@@ -27,13 +31,15 @@ import {
 import { drawTurnCard, playerCanDrawTurnCard } from "./turnStart";
 import type { GameCommand } from "./engine/types";
 
-const PRIORITY_PHASES = new Set<MatchState["phase"]>([
-  "preRoll",
-  "power",
-  "victor",
-  "postDamage",
-  "endPlay",
-]);
+
+
+function recoverEffectPlayCommand(match: MatchState, playerId: string): GameCommand | null {
+  const opportunity = match.pendingEffectPlay;
+  if (!opportunity || opportunity.controllerId !== playerId) return null;
+  if (opportunity.optional) return { type: "PASS_PRIORITY" };
+  const card = match.players.find(player => player.id === playerId)?.hand.find(candidate => effectPlayCardIsLegal(match, playerId, candidate));
+  return card ? { type: "PREPARE_CARD_PLAY", cardId: card.id, choices: {} } : null;
+}
 
 /**
  * Lightweight readiness check used by the UI. Tactical planning stays
@@ -50,14 +56,15 @@ export function opponentAiCanAct(match: MatchState, playerId: string) {
   if (match.triggerOrders.some(
     (request) => request.controllerId === playerId && !request.orderedIds,
   )) return true;
-  if (match.phase === "draw" && match.turn === 1 && match.batch.length > 0 && match.priority === playerId) return true;
+  if (match.pendingChoice || match.pendingCoinFlip || match.triggerOrders.some(request => !request.orderedIds)) return false;
+  if (match.pendingEffectPlay) return match.pendingEffectPlay.controllerId === playerId;
   if (
     match.phase === "startingPlayer"
     && Date.now() >= match.startingPlayerRevealedAt
   ) return true;
   if (match.phase === "placement" && match.priority === playerId) return true;
   if (playerCanDrawTurnCard(match, playerId)) return true;
-  if (match.phase === "energize" && !player.energizedThisTurn) return true;
+  if (canMakeEnergizeDecision(match, playerId)) return true;
   if (match.phase === "selection" && !match.selected[playerId]) return true;
   if (
     (match.phase === "target" || match.phase === "reroll")
@@ -67,12 +74,7 @@ export function opponentAiCanAct(match: MatchState, playerId: string) {
     )
   ) return true;
   if (match.phase === "damage" && match.pendingLoser === playerId) return true;
-  if (
-    match.phase === "reset"
-    && match.batch.length > 0
-    && match.priority === playerId
-  ) return true;
-  if (PRIORITY_PHASES.has(match.phase) && match.priority === playerId) return true;
+  if (canPassPriority(match, playerId) && (match.phase !== "reset" || match.batch.length)) return true;
   return match.phase === "handLimit" && match.priority === playerId;
 }
 
@@ -281,7 +283,9 @@ function conservativeChoiceAnswers(match: MatchState, playerId: string) {
   ))) {
     const scalar = ["number", "mode", "confirm"].includes(field.kind);
     const count = Math.min(field.maximum, Math.max(field.minimum, scalar ? 1 : 0));
-    const values = field.options.slice(0, count).map((option) => option.id);
+    const enabled = field.options.filter(option => !option.disabled);
+    const values = field.id === "confirmed" && enabled.some(option => option.id === "no")
+      ? ["no"] : enabled.slice(0, count).map((option) => option.id);
     if (
       field.id === "discardCardIds"
       || field.id === "handCardIds"
@@ -314,9 +318,8 @@ export function recoverOpponentAiCommand(match: MatchState, playerId: string): G
   if (triggerOrder) {
     return { type: "ORDER_TRIGGERS", requestId: triggerOrder.id, orderedIds: triggerOrder.triggers.map((trigger) => trigger.id) };
   }
-  if (match.phase === "draw" && match.turn === 1 && match.batch.length > 0 && match.priority === playerId) {
-    return { type: "PASS_PRIORITY" };
-  }
+  if (match.pendingChoice || match.pendingCoinFlip || match.triggerOrders.some(request => !request.orderedIds)) return null;
+  if (match.pendingEffectPlay) return recoverEffectPlayCommand(match, playerId);
   if (match.phase === "startingPlayer" && Date.now() >= match.startingPlayerRevealedAt) return { type: "BEGIN_CORE_PLACEMENT" };
   if (match.phase === "placement" && match.priority === playerId) {
     const used = new Set(match.placements.filter((placement) => placement.playerId === playerId).map((placement) => placement.core.id));
@@ -325,7 +328,7 @@ export function recoverOpponentAiCommand(match: MatchState, playerId: string): G
     return core && cell ? { type: "PLACE_CORE", coreId: core.id, cell } : null;
   }
   if (playerCanDrawTurnCard(match, playerId)) return { type: "DRAW_TURN_CARD" };
-  if (match.phase === "energize" && !player.energizedThisTurn) {
+  if (canMakeEnergizeDecision(match, playerId)) {
     const cardId = recoveryEnergizeCardId(match, playerId);
     return { type: "ENERGIZE", cardId };
   }
@@ -344,8 +347,7 @@ export function recoverOpponentAiCommand(match: MatchState, playerId: string): G
     if (match.revealedFlip) return { type: "PLAY_DAMAGE_FLIP", choices: {} };
     if (match.pendingDamage > 0) return { type: "REVEAL_DAMAGE_FLIP" };
   }
-  if ((match.phase === "reset" && match.batch.length > 0 && match.priority === playerId)
-    || (PRIORITY_PHASES.has(match.phase) && match.priority === playerId)) {
+  if (canPassPriority(match, playerId) && (match.phase !== "reset" || match.batch.length)) {
     return { type: "PASS_PRIORITY" };
   }
   if (match.phase === "handLimit" && match.priority === playerId) {
@@ -400,6 +402,12 @@ export function recoverOpponentAiFailure(
       );
     }
 
+    if (match.pendingEffectPlay) {
+      const command = recoverEffectPlayCommand(match, playerId);
+      if (command?.type === "PASS_PRIORITY") return skipPendingEffectPlay(match, playerId);
+      if (command?.type === "PREPARE_CARD_PLAY") return prepareCardPlay(match, playerId, command.cardId, command.choices);
+      return null;
+    }
     if (
       match.phase === "startingPlayer"
       && Date.now() >= match.startingPlayerRevealedAt
@@ -419,7 +427,7 @@ export function recoverOpponentAiFailure(
     if (playerCanDrawTurnCard(match, playerId)) {
       return drawTurnCard(match, playerId);
     }
-    if (match.phase === "energize" && !player.energizedThisTurn) {
+    if (canMakeEnergizeDecision(match, playerId)) {
       return energizeCard(match, playerId, recoveryEnergizeCardId(match, playerId));
     }
     if (match.phase === "selection" && !match.selected[playerId]) {
@@ -439,15 +447,7 @@ export function recoverOpponentAiFailure(
       if (match.revealedFlip) return resolveManualDamage(match, playerId);
       if (match.pendingDamage > 0) return flipDamageCard(match, playerId);
     }
-    if (
-      match.phase === "reset"
-      && match.batch.length > 0
-      && match.priority === playerId
-    ) return passPriority(match, playerId);
-    if (match.phase === "draw" && match.turn === 1 && match.batch.length > 0 && match.priority === playerId) {
-      return passPriority(match, playerId);
-    }
-    if (PRIORITY_PHASES.has(match.phase) && match.priority === playerId) {
+    if (canPassPriority(match, playerId) && (match.phase !== "reset" || match.batch.length)) {
       return passPriority(match, playerId);
     }
     if (match.phase === "handLimit" && match.priority === playerId) {

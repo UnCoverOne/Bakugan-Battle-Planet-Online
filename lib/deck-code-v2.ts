@@ -195,9 +195,8 @@ function activePreferences(deck: DeckRecord): Preference[] {
     const key = cardPrintingKey(card);
     if (seen.has(key)) continue;
     seen.add(key);
-    const preferredId = deck.printingPreferences[key];
-    if (preferredId && preferredId !== id
-      && preferredCardPrinting(card, deck.printingPreferences).catalogId === preferredId) {
+    const preferredId = preferredCardPrinting(card, deck.printingPreferences).catalogId;
+    if (preferredId !== id) {
       preferences.push({ kind: 0, source: id, target: preferredId });
     }
   }

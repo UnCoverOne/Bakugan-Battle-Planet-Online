@@ -1,0 +1,4 @@
+.navigation { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 100%; }
+.navigation button { display: grid; place-items: center; padding: 0; width: 36px; min-height: 36px; }
+.navigation span { color: var(--bb-text-soft); font: 600 .8rem/1.2 var(--bb-font-interface); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media(max-width: 900px) { .navigation button { width: 44px; min-height: 44px; } }

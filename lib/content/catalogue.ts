@@ -2,7 +2,8 @@ import compactCatalogue from "../catalog.compact.generated.json";
 import { CARD_SET_CODES, CARD_SET_INFO, CARD_SET_POLICY, EXPECTED_TYPE_COUNTS, CATALOGUE_SET_ORDER, type CardSetCode } from "./card-sets.generated";
 export { CARD_SET_CODES, CARD_SET_INFO, type CardSetCode } from "./card-sets.generated";
 import type { GameCard } from "../game";
-import { constructionIdentityForCard } from "./construction-identity";
+import {decodeCompactCard} from "./compact-catalogue-codec.mjs";
+import { constructionIdentityForCard, registerBundledPrintingAliases } from "./construction-identity";
 import {
   CARD_CATALOGUE_VERSION,
   CONTENT_SCHEMA_VERSION,
@@ -48,22 +49,11 @@ export function compareCardCollectorOrder(
 }
 
 const compact = compactCatalogue as unknown as { strings: string[]; layouts: string[][]; rows: [number, ...unknown[]][] };
-function decode(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(decode);
-  if (typeof value !== "string" || !value.startsWith("~")) return value;
-  return value.startsWith("~~") ? value.slice(1) : compact.strings[Number(value.slice(1))];
-}
-
-export const CONTROLLED_CATALOGUE = Object.freeze(compact.rows.map(([layout, ...values]) => {
-  const keys = compact.layouts[layout];
-  const id = decode(values[keys.indexOf("id")]) as string;
-  const record = Object.fromEntries(keys.map((key, index) => {
-    const value = values[index];
-    if (key === "art" && (value === "~aw" || value === "~as")) return [key, "/assets/cards/sets/" + id.split("-")[0] + "/full/" + id + (value === "~aw" ? ".webp" : ".svg")];
-    return [key, decode(value)];
-  })) as Omit<ControlledCardRecord, "constructionIdentity">;
-  return Object.freeze({ ...record, constructionIdentity: constructionIdentityForCard(record) });
+export const CONTROLLED_CATALOGUE = Object.freeze(compact.rows.map(([layout,...values])=>{
+  const record=decodeCompactCard(compact.strings,compact.layouts[layout],values) as unknown as Omit<ControlledCardRecord,"constructionIdentity">;
+  return Object.freeze({...record,constructionIdentity:constructionIdentityForCard(record)});
 }));
+registerBundledPrintingAliases(CONTROLLED_CATALOGUE);
 
 export function textFingerprint(value: string) {
   let hash = 0x811c9dc5;

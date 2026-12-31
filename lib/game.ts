@@ -1,3 +1,4 @@
+import { canFinishEnergizeStep, canMakeEnergizeDecision, isRegularPriorityPhase, priorityPassError, priorityWindow, priorityBlocker } from "./priority-eligibility";
 import { activeCombatant, combatants, findCombatant, createTemporaryCombatant } from "./combatants";
 import { cardTypeMatches } from "./card-types";
 import {COIN_PRESENTATION_MS} from "./coinTiming";
@@ -581,9 +582,7 @@ const withVersion = (state: MatchState) => {
   // Energize-triggered abilities enter the Batch during the Energize Step.
   // Do not advance to Selection until all players finish their decisions AND
   // the pending Batch, choice and effect-Draw queue have finished resolving.
-  if (state.phase === "energize" && state.players.every((player) => player.energizedThisTurn)
-    && state.batch.length === 0 && state.triggerOrders.length === 0
-    && !state.pendingChoice && !hasQueuedEffectDraw(state)) {
+  if (canFinishEnergizeStep(state)) {
     setPhase(state, "selection", "Roll Phase • Selection Step", state.startingPlayer);
   }
   state.version += 1;
@@ -895,6 +894,7 @@ const beginTurn = (state: MatchState) => {
 export const energizeCard = (input: MatchState, playerId: string, cardId?: string) => {
   const state = cloneMatch(input); const player = playerById(state, playerId);
   if (state.phase !== "energize" || player.energizedThisTurn) throw new Error("Your Energize decision is already complete.");
+  if (!canMakeEnergizeDecision(state, playerId)) throw new Error("Complete the pending decision before Energizing.");
   if (cardId) {
     const index = player.hand.findIndex((card) => card.id === cardId); if (index < 0) throw new Error("Choose a card in your hand.");
     const [card] = player.hand.splice(index, 1);
@@ -1684,7 +1684,7 @@ function validateCardPlayRequest(state: MatchState, request: PendingCardPlay, ch
     throw new Error("This mandatory Reroll card can be played only after the first roll and before the Victor Step.");
   }
   if (request.origin === "priority") {
-    if (!["preRoll", "power", "victor", "postDamage", "endPlay"].includes(state.phase) || state.priority !== request.controllerId) {
+    if (!isRegularPriorityPhase(state.phase) || state.priority !== request.controllerId) {
       throw new Error("You do not have priority in a card-play window.");
     }
     if(request.sourceOwnerId!==request.controllerId||!(request.sourceZone==="hand"||request.sourceZone==="discard"&&ruleDefinitionForCard(card).play.sourceZones.includes("discard"))){throw Error("This card cannot be played from that zone.");}
@@ -2524,7 +2524,7 @@ export function activateFusion(
   requirementId?: string,
 ) {
   const state = cloneMatch(input);
-  if (!["preRoll", "power", "victor", "postDamage", "endPlay"].includes(state.phase) || state.priority !== playerId) {
+  if (!isRegularPriorityPhase(state.phase) || state.priority !== playerId) {
     throw new Error("You do not have priority to activate Fusion.");
   }
   if (state.pendingChoice || state.pendingCoinFlip || state.pendingReroll || state.triggerOrders.some((request) => !request.orderedIds)) {
@@ -4737,8 +4737,7 @@ export function resumePendingEffectAfterDamage(state: MatchState) {
     if (!completed || state.pendingChoice || state.pendingReroll || hasQueuedEffectDraw(state)) return true;
   }
   finalizeRerollContinuation(state, resume.sourceEffectId);
-  if (!state.pendingChoice && !state.pendingReroll && !hasQueuedEffectDraw(state)
-    && ["preRoll", "power", "victor", "postDamage", "endPlay"].includes(state.phase)) {
+  if (!priorityBlocker(state) && priorityWindow(state) !== "none") {
     state.priority = state.startingPlayer;
     state.deadline = deadlineFor(state.phase);
   }
@@ -4757,16 +4756,13 @@ export function resumePendingEffectAfterDraw(state: MatchState, sourceEffectId?:
     if (!completed || state.pendingChoice || state.pendingReroll || hasQueuedEffectDraw(state)) return;
   }
   finalizeRerollContinuation(state, sourceEffectId);
-  if (!state.pendingChoice && !state.pendingReroll && !hasQueuedEffectDraw(state)
-    && ["preRoll", "power", "victor", "postDamage", "endPlay"].includes(state.phase)) {
+  if (!priorityBlocker(state) && priorityWindow(state) !== "none") {
     state.priority = state.startingPlayer;
     state.deadline = deadlineFor(state.phase);
   }
   // Manual Draw completion bypasses withVersion; finish the Energize Step
   // here too, once the paid Energize trigger and any other Batch effects end.
-  if (state.phase === "energize" && state.players.every((player) => player.energizedThisTurn)
-    && state.batch.length === 0 && state.triggerOrders.length === 0
-    && !state.pendingChoice && !hasQueuedEffectDraw(state)) {
+  if (canFinishEnergizeStep(state)) {
     setPhase(state, "selection", "Roll Phase • Selection Step", state.startingPlayer);
   }
 }
@@ -5050,14 +5046,8 @@ const advanceEmptyBatch = (state: MatchState) => {
 
 export const passPriority = (input: MatchState, playerId: string) => {
   const state = cloneMatch(input);
-  if (hasQueuedEffectDraw(state)) throw new Error("Complete every pending Draw action before passing priority.");
-  if (state.pendingCoinFlip) throw new Error("Wait for the pending coin flip to finish before passing priority.");
-  if (state.pendingChoice) throw new Error("Complete the pending player choice before passing priority.");
-  if (state.triggerOrders.some((request) => !request.orderedIds)) throw new Error("Order every simultaneous trigger before passing priority.");
-  const startEffectPriority = state.phase === "draw" && state.turn === 1 && state.batch.length > 0;
-  const energizeTriggerPriority = state.phase === "energize" && state.batch.length > 0
-    && state.players.every((player) => player.energizedThisTurn);
-  if ((!startEffectPriority && !energizeTriggerPriority && !["preRoll", "power", "victor", "postDamage", "endPlay", "reset"].includes(state.phase)) || state.priority !== playerId) throw new Error("You do not have priority.");
+  const reason = priorityPassError(state, playerId);
+  if (reason) throw new Error(reason);
   state.priorityEpoch += 1;
   state.undoWindow = undefined;
   state.passes.push(playerId); entry(state, "game", `${playerById(state, playerId).name} passed priority.`); const other = otherPlayer(state, playerId);

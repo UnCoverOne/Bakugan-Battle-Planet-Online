@@ -94,3 +94,39 @@ The State Editor can stage **add-card**, **remove-card**, **duplicate-card**, **
 New physical instances receive unique deterministic IDs derived from the match and parent frame version to preserve replay fingerprints. Removed cards are cleaned from energy-orientation and revealed/deck metadata where applicable; pending Batch references reject unsafe removal. The engine reconciles deck counts, enforces zone compatibility, retained Bakugan/Core identities and snapshot limits, and records successful interventions in the existing verified testing timeline. Deck-building limits are not applied to these test-only card changes. Existing Live, Training, Replay and other player interfaces do not expose these administrator controls.
 
 To verify: `npm run test:testing` for interventions, isolation and replay reconstruction; `npm run lint` and `npx tsc --noEmit` for UI types; `npm run test:visual -- tests/visual/testing-environment.spec.ts` with the authenticated browser test fixture for visual context interaction.
+
+## Session-owned decision presentation and recovery
+
+The shared decision HUD is scoped to the mounted gameplay session (live/Training or snapshot). The store publishes only semantic revisions and ignores callback-only parent renders. Callbacks always delegate to the latest committed decision handler; unmount cleanup cannot clear a newer publisher's choice. Snapshot perspective changes and nonlinear timeline seeks rotate the presentation scope, invalidating stale callbacks without changing the engine or replay journal.
+
+Testing board commands reject ignored, locked, obsolete or rejected submissions instead of treating them as successful. The isolated worker still owns execution and validation, with its single-flight lease intact. A presentation error pauses playback and AI, exposes the message in Diagnostics and keeps the accepted worker state and timeline mounted. Retry battlefield rebuilds presentation only; seeking to a valid checkpoint also recovers the presentation without replaying a command automatically.
+
+The visual regression for Fixation exercises an authored resolution-time Bakugan choice, both priority passes, seat switching, confirmation and restoring the pending choice by seeking back. The decision-store tests exercise notification deduplication, publisher ownership and independent session scopes.
+
+
+### Priority and Batch resolution contract
+
+The rules engine and all interaction adapters use `lib/priority-eligibility.ts`
+for ordinary priority, start-of-game and Energize Batch-only windows, and Reset
+resolution. Passing priority is not permission to play cards: the latter is
+limited to regular priority windows. Energize decisions remain independent
+until both seats finish. Outstanding Draw, choice, coin flip, reroll, trigger
+order, and effect-card-play continuations block ordinary passing.
+
+The Testing HUD uses the regular gameplay action model, while deterministic
+simulation, Training AI readiness/planning/recovery, and deadline recovery use
+the same window predicate. A paid self-Energize trigger retains its existing
+resolution/Draw continuation; the step finishes only when both decisions and
+all Batch interactions are complete. A timeout chooses the outstanding
+Energize seat rather than repeatedly waiting on an already-completed seat.
+
+The existing State diagnostics' **Batch and choices** section exposes the
+classified priority window, current effect, expected next action, and detected
+orphaned resolution references. Interventions that introduce those orphaned
+references are rejected rather than silently deleting pending effects.
+
+Regression coverage exercises the five SV self-Energize triggers, the native
+HUD/AI/recovery passes, timeout and Draw continuation, and a browser checkpoint
+at the Aquocrawler priority window. Other mechanics sharing these windows use
+the same eligibility contract; this does not add new card-specific exceptions
+or new priority windows to the underlying game rules.

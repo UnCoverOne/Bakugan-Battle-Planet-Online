@@ -1,3 +1,4 @@
+import { canPassPriority, canPlayInPriority, canMakeEnergizeDecision, priorityWindow } from "./priority-eligibility";
 import {combatants,combatantsOrEmpty} from "./combatants";
 import { cardTypeMatches } from "./card-types";
 import {currentEnergyCapacity} from "./rules/costs";
@@ -14,6 +15,8 @@ import {
   cloneMatch,
   discardToHandLimit,
   energizeCard,
+  effectPlayCardIsLegal,
+  skipPendingEffectPlay,
   legalPlacementCells,
   orderTriggers,
   placeCore,
@@ -89,9 +92,7 @@ import {
   recordOpponentAiEnergizePlan,
 } from "./opponentAiDecisionCache";
 
-const PRIORITY_PHASES = new Set<MatchState["phase"]>([
-  "preRoll", "power", "victor", "postDamage", "endPlay",
-]);
+
 const ROLL_FORECAST_SAMPLES = 20;
 
 function playerById(match: MatchState, playerId: string) {
@@ -1624,6 +1625,21 @@ function optionScore(
     return cardValue(match, controllerId, card, { xValue: amount }) - amount * 0.12;
   }
   if (field.kind === "mode") {
+    if (field.id === "confirmed" && /\bpay\s+\d+\s+\[Energy\]/i.test(sourceText)) {
+      // Score only the resolving paid clause with its confirmation selected.
+      const available = maximumPayableEnergy(match, controllerId);
+      const entries = activeCardActionEntries(match, controllerId, card, { confirmed: true }, { execution: "all", source: sourceText });
+      let payment = 0;
+      let marginal = 0;
+      for (const { action } of entries) {
+        if (action.kind === "pay-energy") payment += forecastNumberValue(match, action.amount, controllerId, card);
+        else if (action.kind !== "draw" || controller.deckCards.length) marginal += estimateRuleActionValue(action, match, controllerId, card, { confirmed: true });
+      }
+      const reserve = available - payment;
+      const opportunityCost = payment * (reserve < 2 && controller.hand.length ? 1.5 : 0.85);
+      const score = id === "yes" ? (reserve < 0 ? -100 : marginal - opportunityCost - 0.15) : id === "no" ? 0 : -1;
+      return chooserId === controllerId ? score : -score;
+    }
     // Opponent-controlled "accept an attack or destroy Energy" alternatives
     // must compare *both* mandatory outcomes. Do not treat this as the
     // card controller's optional yes/no effect, and do not inspect deck order.
@@ -3207,19 +3223,19 @@ export function opponentAiCanAct(match: MatchState, playerId: string) {
   if (match.triggerOrders.some(
     (request) => request.controllerId === playerId && !request.orderedIds,
   )) return true;
+  if (match.pendingEffectPlay) return match.pendingEffectPlay.controllerId === playerId;
+  if (match.pendingChoice || match.triggerOrders.some(request => !request.orderedIds)) return false;
   if (match.phase === "startingPlayer" && Date.now() >= match.startingPlayerRevealedAt) return true;
   if (match.phase === "placement" && match.priority === playerId) return true;
   if (playerCanDrawTurnCard(match, playerId)) return true;
-  const player = playerById(match, playerId)!;
-  if (match.phase === "energize" && !player.energizedThisTurn) return true;
+  if (canMakeEnergizeDecision(match, playerId)) return true;
   if (match.phase === "selection" && !match.selected[playerId]) return true;
   if (
     (match.phase === "target" || match.phase === "reroll")
     && (playerCanSelectRollTarget(match, playerId) || playerCanConfirmRoll(match, playerId))
   ) return true;
   if (match.phase === "damage" && match.pendingLoser === playerId) return true;
-  if (match.phase === "reset" && match.batch.length && match.priority === playerId) return true;
-  if (PRIORITY_PHASES.has(match.phase) && match.priority === playerId) return true;
+  if (canPassPriority(match, playerId) && (match.phase !== "reset" || match.batch.length)) return true;
   return match.phase === "handLimit" && match.priority === playerId;
 }
 
@@ -3273,6 +3289,20 @@ export function chooseOpponentAiCommand(
     )).map((trigger) => trigger.id);
     return { type: "ORDER_TRIGGERS", requestId: triggerOrder.id, orderedIds: ids };
   }
+  if (input.pendingChoice || input.triggerOrders.some(request => !request.orderedIds)) return null;
+  if (input.pendingEffectPlay) {
+    const opportunity = input.pendingEffectPlay;
+    if (opportunity.controllerId !== playerId) return null;
+    const ranked = player.hand.filter(card => effectPlayCardIsLegal(input, playerId, card))
+      .filter(card => opportunity.free || card.cost === "X" || card.cost <= maximumPayableEnergy(input, playerId))
+      .map(card => ({ card, score: cardValue(input, playerId, card) }))
+      .sort((a, b) => b.score - a.score);
+    const best = ranked[0];
+    if (best && (!opportunity.optional || best.score > 0)) {
+      return { type: "PREPARE_CARD_PLAY", cardId: best.card.id, choices: {} };
+    }
+    return opportunity.optional ? { type: "PASS_PRIORITY" } : null;
+  }
   if (input.phase === "startingPlayer" && Date.now() >= input.startingPlayerRevealedAt) {
     return { type: "BEGIN_CORE_PLACEMENT" };
   }
@@ -3281,7 +3311,7 @@ export function chooseOpponentAiCommand(
     return placement ? { type: "PLACE_CORE", coreId: placement.core.id, cell: placement.cell } : null;
   }
   if (playerCanDrawTurnCard(input, playerId)) return { type: "DRAW_TURN_CARD" };
-  if (input.phase === "energize" && !player.energizedThisTurn) {
+  if (canMakeEnergizeDecision(input, playerId)) {
     const plan = planOpponentEnergize(input, playerId);
     return { type: "ENERGIZE", cardId: plan.shouldEnergize ? plan.cardId : undefined };
   }
@@ -3317,10 +3347,10 @@ export function chooseOpponentAiCommand(
       choices: paymentPlan?.choices ?? baseChoices,
     };
   }
-  if (input.phase === "reset" && input.batch.length && input.priority === playerId) {
+  if (canPassPriority(input, playerId) && priorityWindow(input) !== "regular" && (input.phase !== "reset" || input.batch.length)) {
     return { type: "PASS_PRIORITY" };
   }
-  if (PRIORITY_PHASES.has(input.phase) && input.priority === playerId) {
+  if (canPlayInPriority(input, playerId)) {
     if (alternateWinEffectPending(input)) return { type: "PASS_PRIORITY" };
     if (playerCanActivateIntrinsicReroll(input, playerId)) {
       return { type: "ACTIVATE_REROLL" };
@@ -3371,7 +3401,7 @@ export function advanceOpponentAi(
     case "ACTIVATE_REROLL": return activateIntrinsicReroll(input, playerId);
     case "PREPARE_CARD_PLAY": return prepareCardPlay(input, playerId, command.cardId, command.choices);
     case "PLAY_CARD": return playCardWithAutoEnergy(input, playerId, command.cardId, command.choices);
-    case "PASS_PRIORITY": return passPriority(input, playerId);
+    case "PASS_PRIORITY": return input.pendingEffectPlay?.controllerId === playerId ? skipPendingEffectPlay(input, playerId) : passPriority(input, playerId);
     case "DISCARD_TO_HAND_LIMIT": return discardToHandLimit(input, playerId, command.cardIds);
     default: return null;
   }

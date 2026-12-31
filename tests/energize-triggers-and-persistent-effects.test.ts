@@ -1,3 +1,8 @@
+import { visibleMatchHudActions, shouldAutomaticallyPass, playableHandCards } from "../components/gameplay/matchHudState";
+import { canPassPriority, canPlayInPriority, priorityWindow } from "../lib/priority-eligibility";
+import { opponentAiCanAct, recoverOpponentAiCommand } from "../lib/opponentAiCanAct";
+import { chooseOpponentAiCommand } from "../lib/opponentAi";
+import { resolveExpiredDeadline } from "../lib/deadlines";
 import { temporaryAmount } from "../lib/rules/temporary";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -235,4 +240,64 @@ test("Swampugan FF-33 presents a skippable single-card hand Energize choice", ()
   assert.equal(definition.abilities.flatMap((ability) => ability.instructions)
     .flatMap((instruction) => instruction.choices)
     .some((choice) => choice.id === "confirmed"), false);
+});
+
+
+function hudActions(match: MatchState, playerId: string) {
+  return visibleMatchHudActions({ match, playerId, mode: null, selectedCardId: "", selectionPending: false });
+}
+
+test("Energize Batch priority is shared by the engine, ordinary HUD, auto-pass and Training AI", () => {
+  const { state, first, second } = fixture("ENERGIZE-PRIORITY-INTEGRATION");
+  state.phase = "energize";
+  first.energizedThisTurn = second.energizedThisTurn = false;
+  first.hand = [card("sv-2", "priority-aquocrawler"), card("bb-5", "held")];
+  let next = energizeCard(state, first.id, "priority-aquocrawler");
+  assert.equal(next.batch.length, 1);
+  assert.equal(priorityWindow(next), "none");
+  assert.equal(hudActions(next, first.id)["pass-turn"], false);
+  assert.equal(hudActions(next, second.id)["skip-energize"], true);
+  next = energizeCard(next, second.id);
+  assert.equal(priorityWindow(next), "batch-only");
+  for (let i = 0; i < 2; i++) {
+    const actor = next.priority;
+    const opponent = next.players.find(player => player.id !== actor)!;
+    assert.equal(canPassPriority(next, actor), true);
+    assert.equal(canPlayInPriority(next, actor), false);
+    assert.equal(hudActions(next, actor)["pass-turn"], true);
+    assert.equal(hudActions(next, opponent.id)["pass-turn"], false);
+    assert.equal(playableHandCards(next, actor).length, 0);
+    assert.equal(shouldAutomaticallyPass(next, actor), true);
+    assert.equal(opponentAiCanAct(next, actor), true);
+    assert.equal(chooseOpponentAiCommand(next, actor)?.type, "PASS_PRIORITY");
+    assert.equal(recoverOpponentAiCommand(next, actor)?.type, "PASS_PRIORITY");
+    next = passPriority(next, actor);
+  }
+  assert.ok(next.pendingChoice);
+  assert.equal(canPassPriority(next, first.id), false);
+  assert.equal(hudActions(next, first.id)["pass-turn"], false);
+  next = submitCardChoice(next, first.id, { confirmed: true });
+  assert.ok(activePendingDraw(next));
+  assert.equal(canPassPriority(next, first.id), false);
+  next = drawPendingCard(next, first.id);
+  assert.equal(next.batch.length, 0);
+  assert.equal(next.phase, "selection");
+});
+
+test("expired Energize deadline completes the outstanding seat, Batch and paid Draw", () => {
+  const { state, first, second } = fixture("ENERGIZE-DEADLINE");
+  state.phase = "energize";
+  first.energizedThisTurn = second.energizedThisTurn = false;
+  first.connected = second.connected = true;
+  first.hand = [card("sv-2", "deadline-aquocrawler")];
+  let next = energizeCard(state, first.id, "deadline-aquocrawler");
+  next = resolveExpiredDeadline(next, next.deadline + 1);
+  assert.equal(next.players[1].energizedThisTurn, true);
+  for (let i = 0; i < 2; i++) next = resolveExpiredDeadline(next, next.deadline + 1);
+  assert.ok(next.pendingChoice);
+  next = submitCardChoice(next, first.id, { confirmed: true });
+  assert.ok(activePendingDraw(next));
+  next = resolveExpiredDeadline(next, next.deadline + 1);
+  assert.equal(next.phase, "selection");
+  assert.equal(next.batch.length, 0);
 });

@@ -25,6 +25,8 @@ import { IllustrationCropEditor } from "./IllustrationCropEditor";
 import { CardArt } from "./CardArt";
 import { useAppFields } from "../application/AppProvider";
 import styles from "./CardInspector.module.css";
+import { cardBrowsePosition } from "../../lib/card-browse";
+import { CardBrowseControls, browseCardKey } from "./CardBrowseControls";
 
 type SharedProps = {
   tab?: CardInspectorTab;
@@ -36,6 +38,9 @@ type SharedProps = {
   onManageRestriction?: () => void;
   returnFocusRef?: { current: HTMLElement | null };
   className?: string;
+  readOnly?: boolean;
+  browseCards?: readonly GameCard[];
+  onBrowseCard?: (card: GameCard) => void;
   collectionEnabled?: boolean;
   collection?: Collection;
   onCollectionChange?: (catalogId: string, field: CollectionField, delta: number) => void;
@@ -229,6 +234,15 @@ export function CardInspector(props: InspectorProps) {
   const core = "core" in props ? props.core : undefined;
   const allCards = props.allCards ?? EMPTY_CARDS;
   const onSelectCard = "onSelectCard" in props ? props.onSelectCard : undefined;
+  const browseSelect = props.card ? props.onBrowseCard : undefined;
+  const browse = props.card && browseSelect ? cardBrowsePosition(props.browseCards, props.card.catalogId) : undefined;
+  const browseByStep = (step:number) => {
+    const next = step < 0 ? browse?.previous : browse?.next;
+    if(next)browseSelect?.(next);
+  };
+  const handleBrowseKey = (event:KeyboardEvent<HTMLElement>) => {
+    if (!zoom && !cropEditing && browseSelect) browseCardKey(event,browse,browseSelect);
+  };
   const preferredCorePrintingId = "preferredCorePrintingId" in props ? props.preferredCorePrintingId : undefined;
   const baseCard = useMemo(() => {
     if (!card?.fusionPairId) return card;
@@ -268,6 +282,14 @@ export function CardInspector(props: InspectorProps) {
   const corePrint = corePrintings.find(candidate => candidate.id === (printingId || localPrinting))
     ?? corePrintings.find(candidate => candidate.id === defaultPrinting) ?? corePrintings[0];
   const displayedCore = corePrint?.card;
+  const previousBrowseCard=browse?.previous, nextBrowseCard=browse?.next;
+  useEffect(()=>{
+    const connection=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+    if(connection?.saveData||connection?.effectiveType?.includes("2g"))return;
+    for(const neighbor of [previousBrowseCard,nextBrowseCard]){
+      if(neighbor?.hasProvidedScan){const image=new Image();image.fetchPriority="low";image.src=cardArtSource(neighbor,"full");}
+    }
+  },[previousBrowseCard,nextBrowseCard]);
   const currentId = cardPrint?.catalogId ?? corePrint?.id ?? "";
   const slides = baseCard ? printings.map(candidate => candidate.catalogId) : corePrintings.map(candidate => candidate.id);
   const slideIndex = Math.max(0, slides.indexOf(currentId));
@@ -296,13 +318,14 @@ export function CardInspector(props: InspectorProps) {
   const onImageTouchEnd = (event: TouchEvent<HTMLElement>) => {
     const from = touchStart.current;
     touchStart.current = null;
-    if (!from || !hasMultiple) return;
+    if (!from || (!hasMultiple && !browse)) return;
     const touch = event.changedTouches[0];
     const dx = touch.clientX - from.x;
     const dy = touch.clientY - from.y;
     if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.35) {
       suppressClick.current = true;
-      navigatePrinting(dx < 0 ? 1 : -1);
+      if(browse)browseByStep(dx < 0 ? 1 : -1);
+      else navigatePrinting(dx < 0 ? 1 : -1);
     }
   };
   const onImageClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -310,7 +333,7 @@ export function CardInspector(props: InspectorProps) {
     openZoom(event.currentTarget);
   };
   const onArtworkKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (!hasMultiple || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+    if (browse || !hasMultiple || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
     event.preventDefault();
     navigatePrinting(event.key === "ArrowRight" ? 1 : -1);
   };
@@ -362,13 +385,14 @@ export function CardInspector(props: InspectorProps) {
       : null;
   const currentCollectionId = cardPrint?.catalogId ?? corePrint?.id ?? "";
 
-  const canEditIllustration = Boolean(authUser?.roles?.includes("administrator") && displayedCard?.hasProvidedScan);
+  const canEditIllustration = Boolean(!props.readOnly && authUser?.roles?.includes("administrator") && displayedCard?.hasProvidedScan);
   const hasAdminActions = Boolean((onEdit && displayedCard) || canEditIllustration || onManageRestriction);
   const contents = <>
     <header className={hasAdminActions ? `${styles.header} ${styles.adminHeader}` : styles.header}>
       <div className={styles.heading}>
         <h2 id={id + "-title"} title={label}>{label}</h2>
         <div className={styles.tags} aria-label="Card details">{identityTags}</div>
+        {browseSelect&&browse&&<CardBrowseControls position={browse} onSelect={browseSelect}/> }
       </div>
       {hasAdminActions && <div className={`${styles.headerActions} ${styles.adminActions}`} role="group" aria-label="Administrator actions">
         {onEdit && displayedCard && <button data-bb-control="button" type="button" onClick={()=>onEdit(displayedCard)}>Edit Card</button>}
@@ -385,7 +409,7 @@ export function CardInspector(props: InspectorProps) {
     <div className={styles.workspace}>
       <div className={styles.artColumn}>
         <div className={styles.carousel} aria-label={"Artwork for " + label}>
-          {hasMultiple && <button type="button" className={styles.previous}
+          {hasMultiple && <button type="button" data-printing-navigation className={styles.previous}
             onClick={() => navigatePrinting(-1)} disabled={slideIndex === 0}
             aria-label="Previous printing"><LucideIcon name="chevron-left" size={24}/></button>}
           <div className={styles.artStack}>
@@ -410,7 +434,7 @@ export function CardInspector(props: InspectorProps) {
               </div>
             </div>}
           </div>
-          {hasMultiple && <button type="button" className={styles.next}
+          {hasMultiple && <button type="button" data-printing-navigation className={styles.next}
             onClick={() => navigatePrinting(1)} disabled={slideIndex === slides.length - 1}
             aria-label="Next printing"><LucideIcon name="chevron-right" size={24}/></button>}
         </div>
@@ -449,17 +473,17 @@ export function CardInspector(props: InspectorProps) {
   </>;
   const inspection = mode === "embedded"
     ? <aside data-ui="card-inspector" aria-label={label + " inspector"}
-        className={[styles.inspector, styles.embedded, hasAdminActions && styles.adminInspector, className].filter(Boolean).join(" ")}>
+        onKeyDown={handleBrowseKey} className={[styles.inspector, styles.embedded, hasAdminActions && styles.adminInspector, className].filter(Boolean).join(" ")}>
         {contents}
       </aside>
-    : <InspectorModal dataUi="card-inspector" titleId={id + "-title"}
-        onClose={onClose} returnFocusRef={returnFocusRef}
+    : <InspectorModal dataUi="card-inspector" titleId={id + "-title"} elevated={props.readOnly}
+        onClose={onClose} returnFocusRef={returnFocusRef} onKeyDown={handleBrowseKey}
         className={[styles.inspector, styles.modal, hasAdminActions && styles.adminInspector, className].filter(Boolean).join(" ")}>
         {contents}
       </InspectorModal>;
 
   return <>{inspection}{zoom && <InspectorModal dataUi="inspector-art-zoom"
-      titleId={id + "-zoom-title"} onClose={() => setZoom(false)}
+      titleId={id + "-zoom-title"} elevated={props.readOnly} onClose={() => setZoom(false)}
       returnFocusRef={zoomTrigger} className={styles.zoom}>
       <div className={styles.zoomHeader}>
         <h2 id={id + "-zoom-title"}>{label}</h2>

@@ -21,6 +21,8 @@ export function rollResultDismissalElapsed(stage: RollPresentationStage, reduced
 export type RollPresentationRecord = {
   signature: string;
   startedAt: number;
+  elapsedMs?: number;
+  completed?: boolean;
 };
 export type RollPresentationPhase = "target" | "trace" | "results" | "transfer" | "settled";
 export type RollPresentationStage = {
@@ -48,10 +50,17 @@ export function rollPresentationStorageKey(matchId: string, playerId?: string) {
 export function restoreRollPresentationRecord(raw: unknown, signature: string, now: number): RollPresentationRecord {
   if (raw && typeof raw === "object" && "signature" in raw && raw.signature === signature) {
     if ("startedAt" in raw && typeof raw.startedAt === "number" && Number.isFinite(raw.startedAt)) {
-      return {signature, startedAt: Math.min(now, raw.startedAt)};
+      return {signature, startedAt: Math.min(now, raw.startedAt),
+        ...("elapsedMs" in raw&&typeof raw.elapsedMs==="number"&&Number.isFinite(raw.elapsedMs)?{elapsedMs:Math.max(0,raw.elapsedMs)}:{}),
+        ...("completed" in raw&&raw.completed===true?{completed:true}:{})};
     }
   }
   return {signature, startedAt: now};
+}
+
+/** Logical checkpoint; hidden and paused wall-clock time cannot consume animation. */
+export function rollCheckpointElapsed(record:RollPresentationRecord,now:number,total:number){
+  return record.completed?total:Math.max(0,Math.min(total,record.elapsedMs??now-record.startedAt));
 }
 
 /** One absolute timeline for trace, results and transfer. Remounts resume or settle. */

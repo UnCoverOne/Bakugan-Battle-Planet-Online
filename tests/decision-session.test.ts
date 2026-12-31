@@ -1,3 +1,4 @@
+import {createBoardChoiceStore} from "../components/gameplay/boardChoiceStore";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync,existsSync} from "node:fs";
@@ -82,4 +83,37 @@ test("only native decision surfaces remain and share guarded command ownership",
   assert.match(controls,/<DecisionSessionLayer[^>]*submit=\{submit\}/);
   assert.match(controls,/<DeckInspectionLayer[^>]*submit=\{submit\}/);
   assert.doesNotMatch(read("DecisionSessionLayer.tsx")+read("DeckInspectionLayer.tsx"),/fetch\(/);
+});
+
+test("decision HUD publishes only semantic changes and rejects retired owners",()=>{
+  const store=createBoardChoiceStore<{id:string;prompt:string;confirm:()=>void}>();
+  const a=Symbol("session-a"),b=Symbol("session-b");
+  let renders=0;
+  const unsubscribe=store.subscribe(()=>{renders++;});
+  const first={id:"choice",prompt:"Choose a Bakugan",confirm:()=>{}};
+  store.publish(a,first,"revision-1");
+  // A HUD subscriber rerender produces a different callback and object.
+  store.publish(a,{...first,confirm:()=>{}},"revision-1");
+  assert.equal(renders,1);assert.equal(store.getSnapshot(),first);
+  store.publish(a,{...first,prompt:"Confirm selected Bakugan"},"revision-2");
+  assert.equal(renders,2);
+  store.publish(b,{...first},"revision-1");
+  store.clear(a,"choice");
+  assert.notEqual(store.getSnapshot(),null);
+  assert.equal(renders,3);
+  store.clear(b,"choice");store.clear(b,"choice");
+  assert.equal(renders,4);assert.equal(store.getSnapshot(),null);
+  unsubscribe();
+  store.publish(a,first,"revision-3");assert.equal(renders,4);
+});
+
+test("decision HUD stores do not leak across live, replay or test sessions",()=>{
+  const first=createBoardChoiceStore<{id:string}>(),second=createBoardChoiceStore<{id:string}>();
+  const owner=Symbol("session");
+  first.publish(owner,{id:"same-choice"},"1");
+  assert.equal(second.getSnapshot(),null);
+  second.publish(owner,{id:"same-choice"},"1");
+  first.clear(owner,"same-choice");
+  assert.equal(first.getSnapshot(),null);
+  assert.equal(second.getSnapshot()?.id,"same-choice");
 });

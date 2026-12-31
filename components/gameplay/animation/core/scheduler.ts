@@ -1,7 +1,7 @@
 /** Deterministic logical clock and exclusive semantic resource scheduler. */
 export type SettlementReason="complete"|"superseded"|"cancelled"|"skipped"|"failed"|"budget";
 export type SchedulingPolicy="parallel"|"sequential"|"replace";
-export type AnimationJob<T>={id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;duration:number|null;delay?:number;essential?:boolean;payload:T;settle:(reason:SettlementReason)=>void};
+export type AnimationJob<T>={id:string;resource:string;resources?:readonly string[];policy?:SchedulingPolicy;duration:number|null;delay?:number;essential?:boolean;protected?:boolean;payload:T;settle:(reason:SettlementReason)=>void};
 type Active<T>=AnimationJob<T>&{start:number};
 export type AnimationFrame<T>={id:string;payload:T;progress:number};
 export const MAX_ACTIVE_ANIMATIONS=16;
@@ -45,6 +45,9 @@ export class AnimationScheduler<T>{
     this.seen.add(job.id);if(this.seen.size>512)this.seen.delete(this.seen.values().next().value!);
     return this.transaction(()=>{
       const policy=job.policy??"replace",active=[...this.jobs.values()].filter(other=>this.conflicts(other,job)),queued=[...this.pending.values()].filter(other=>this.conflicts(other,job));
+      if(!job.protected&&policy!=="sequential"&&[...active,...queued].some(other=>other.protected)){
+        this.notify(job,"superseded");return false;
+      }
       if(policy==="sequential"&&(active.length||queued.length||this.jobs.size>=this.maxActive)){
         if(this.pending.size>=this.maxActive){this.notify(job,"budget");return false;}
         this.pending.set(job.id,job);return true;
@@ -56,7 +59,7 @@ export class AnimationScheduler<T>{
         try{for(const other of [...active,...queued])this.finish(other.id,"superseded");}finally{this.cancellationDepth--;}
       }
       if(job.essential&&this.jobs.size>=this.maxActive){
-        const expendable=[...this.jobs.values()].find(other=>!other.essential);
+        const expendable=[...this.jobs.values()].find(other=>!other.essential&&!other.protected)??(job.protected?[...this.jobs.values()].find(other=>!other.protected):undefined);
         if(expendable){this.cancellationDepth++;try{this.finish(expendable.id,"budget");}finally{this.cancellationDepth--;}}
       }
       if(this.jobs.size>=this.maxActive){this.notify(job,"budget");return false;}

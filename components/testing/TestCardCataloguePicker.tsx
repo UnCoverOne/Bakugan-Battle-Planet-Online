@@ -10,6 +10,9 @@ import {FilterControls} from "../routes/CatalogueFilters";
 import type {TestCardLocation} from "../../lib/testing/intervention";
 import {evoCanTarget} from "../../lib/evo";
 import styles from "./TestCardCataloguePicker.module.css";
+import dynamic from "next/dynamic";
+import type {CardInspectorTab} from "../../lib/compendium";
+const CardInspector=dynamic(()=>import("../cards/CardInspector").then(m=>m.CardInspector),{ssr:false});
 
 type PickerMode="add"|"replace"|"character";
 export type TestCardSelection={card:GameCard;quantity:number};
@@ -20,6 +23,7 @@ export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose,maxS
  const [page,setPage]=useState(1);
  const [counts,setCounts]=useState<Record<string,number>>({});
  const [showFilters,setShowFilters]=useState(false);
+ const [inspected,setInspected]=useState<GameCard|null>(null),[inspectorTab,setInspectorTab]=useState<CardInspectorTab>("overview");
  const allowed=useMemo(()=>CARDS.filter(card=>{
   if(mode==="character")return card.type==="Character";
   if(card.type==="Character")return false;
@@ -53,7 +57,7 @@ export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose,maxS
   });
  };
  const confirm=()=>{if(selection.length)onSelect(selection);};
- return <TestingWindow label={mode==="add"?"Add cards":"Replace card"} size="expanded" className={styles.dialog} onClose={onClose}>
+ return <><TestingWindow label={mode==="add"?"Add cards":"Replace card"} size="expanded" className={styles.dialog} onClose={onClose}>
    <header className={styles.header}>
     <h2>{mode==="add"?"Add cards":mode==="character"?"Replace Character":"Replace card"}</h2>
     <button className="bb-button" type="button" onClick={onClose} aria-label="Close card catalogue">×</button>
@@ -66,7 +70,7 @@ export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose,maxS
    {showFilters&&<div className={styles.filters}><FilterControls state={state} filterOptions={filters} onChange={(key,values)=>patch({[key]:values})} onFusionChange={fusionOnly=>patch({fusionOnly})} onSortChange={sort=>patch({sort})}/></div>}
    <div className={styles.results}>
     <p aria-live="polite">{results.length.toLocaleString()} matching cards · {selection.length} printing{selection.length===1?"":"s"} selected</p>
-    <CardsGallery cards={visible} density="gallery" selectedIds={selection.map(item=>item.card.catalogId)} onSelect={card=>pick(card)} renderControls={mode==="add"?card=><div className={styles.quantity}>
+    <CardsGallery cards={visible} density="gallery" selectedIds={selection.map(item=>item.card.catalogId)} onSelect={card=>pick(card)} onInspect={card=>{setInspectorTab("overview");setInspected(card);}} renderControls={mode==="add"?card=><div className={styles.quantity}>
       <button type="button" aria-label={`Remove one ${card.displayName}`} disabled={!counts[card.catalogId]} onClick={()=>changeCount(card,-1)}>−</button>
       <span aria-label={`Quantity of ${card.displayName}`}>{counts[card.catalogId]??0}</span>
       <button type="button" aria-label={`Add one ${card.displayName}`} disabled={(counts[card.catalogId]??0)>=32||!counts[card.catalogId]&&selection.length>=maxSelections} onClick={()=>changeCount(card,1)}>+</button>
@@ -79,5 +83,5 @@ export function TestCardCataloguePicker({mode,zone,bakugan,onSelect,onClose,maxS
     <span className={styles.selection}>{mode==="add"?`${total} cards · ${selection.length} printings`:selection[0]?.card.displayName??"Select a card"}</span>
     <button type="button" className="bb-button bb-button--primary" disabled={!selection.length} onClick={confirm}>{mode==="add"?"Add selected cards":"Choose card"}</button>
    </footer>
- </TestingWindow>;
+ </TestingWindow>{inspected&&<CardInspector readOnly card={inspected} allCards={CARDS} browseCards={results} onBrowseCard={setInspected} tab={inspectorTab} onTabChange={setInspectorTab} onClose={()=>setInspected(null)}/>}</>;
 }

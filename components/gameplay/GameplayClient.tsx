@@ -168,6 +168,7 @@ export function GameplayClient() {
     context: OpponentAiWorkerErrorContext;
   }>());
   const { rollPresentationPending } = useBakuCorePresentation();
+  const rollPendingRef=useRef(rollPresentationPending);rollPendingRef.current=rollPresentationPending;
   const setup=storedState.match?.phase==="startingPlayer";
   const corePlacementMode=placementMode(storedState.match);
   const choiceBlocked=Boolean(storedState.match?.pendingChoice||storedState.match?.triggerOrders.some(r=>!r.orderedIds));
@@ -738,6 +739,7 @@ export function GameplayClient() {
       || !match
       || !actorId
       || commandPending
+      || rollPresentationPending
       || !["charge", "reset"].includes(match.phase)
       || resetResolutionPending
       || (storedState.online && actorId !== match.startingPlayer)
@@ -746,7 +748,7 @@ export function GameplayClient() {
     const key = `end-phase:${match.id}:${match.version}:${match.phase}`;
     const delay = Math.max(0, match.deadline - Date.now());
     const timeout = window.setTimeout(() => {
-      if (automaticActionKey.current === key) return;
+      if (rollPendingRef.current||automaticActionKey.current === key) return;
       automaticActionKey.current = key;
       void advanceEndPhase().catch(() => {
         if (automaticActionKey.current === key) automaticActionKey.current = "";
@@ -760,7 +762,7 @@ export function GameplayClient() {
     storedState.match?.phase,
     storedState.match?.version,
     storedState.match?.deadline,
-    commandPending,
+    commandPending,rollPresentationPending,
     storedState.match?.batch.length,
     storedState.match?.pendingChoice?.id,
     storedState.match?.triggerOrders.length,
@@ -808,7 +810,7 @@ export function GameplayClient() {
       void (async () => {
         try {
           const latest = readMatchStore().match;
-          if (generation!==matchRuntimeGeneration() || !latest || latest.id !== match.id || latest.version !== match.version) return;
+          if (rollPendingRef.current||generation!==matchRuntimeGeneration() || !latest || latest.id !== match.id || latest.version !== match.version) return;
           recordTrainingAiTrace(latest, "request");
           let decision: GameCommand | null = null;
           let diagnostic: {
@@ -849,7 +851,7 @@ export function GameplayClient() {
           }
 
           const current = readMatchStore().match;
-          if (generation!==matchRuntimeGeneration() || current?.id !== latest.id || current.version !== latest.version) {
+          if (rollPendingRef.current||generation!==matchRuntimeGeneration() || current?.id !== latest.id || current.version !== latest.version) {
             recordTrainingAiTrace(latest, "stale-response");
             return;
           }
@@ -863,14 +865,16 @@ export function GameplayClient() {
               })
               : latest;
             try {
+              let events:readonly PublicGameEvent[]=[];
               const next = dispatchLocalGameCommand(
                 decisionState,
                 "training-bot",
                 command,
                 storedState.playerId ?? latest.players[0]?.id,
+                projected=>{events=projected;},
               );
               recordTrainingAiTrace(latest, "dispatch-success", { command: command.type, nextVersion: next.version });
-              publishMatch(next);
+              publishMatch(next,events);
             } catch (cause) {
               const detail = cause instanceof Error ? cause.message : String(cause);
               recordTrainingAiTrace(latest, "dispatch-error", {
@@ -885,6 +889,7 @@ export function GameplayClient() {
                 if (generation!==matchRuntimeGeneration() || recoveryMatch?.id !== latest.id || recoveryMatch.version !== latest.version) return;
                 const fallback = recoverOpponentAiCommand(recoveryMatch, "training-bot");
                 if (!fallback || JSON.stringify(fallback) === JSON.stringify(command)) return;
+                let events:readonly PublicGameEvent[]=[];
                 const recovered = dispatchLocalGameCommand(
                   withOpponentAiRecoveryDiagnostic(recoveryMatch, {
                     reason: "rejected-planner-command",
@@ -894,13 +899,14 @@ export function GameplayClient() {
                   "training-bot",
                   fallback,
                   storedState.playerId ?? recoveryMatch.players[0]?.id,
+                  projected=>{events=projected;},
                 );
                 recordTrainingAiTrace(recoveryMatch, "dispatch-success", {
                   command: fallback.type,
                   nextVersion: recovered.version,
                   detail: "recovery after rejected planner command",
                 });
-                publishMatch(recovered);
+                publishMatch(recovered,events);
               } catch (recoveryCause) {
                 recordTrainingAiTrace(latest, "dispatch-error", {
                   detail: `Recovery failed: ${recoveryCause instanceof Error ? recoveryCause.message : String(recoveryCause)}`.slice(0, 300),
@@ -956,6 +962,7 @@ export function GameplayClient() {
     const actorId = storedState.playerId ?? match?.players[0]?.id;
     if (
       !storedState.automaticDraw
+      || rollPresentationPending
       || commandPending
       || !match
       || !actorId
@@ -966,7 +973,7 @@ export function GameplayClient() {
     const delay = Math.max(0, (match.drawReadyAt ?? Date.now()) - Date.now());
     const key = `draw:${match.version}:${actorId}`;
     const timeout = window.setTimeout(() => {
-      if (automaticActionKey.current === key) return;
+      if (rollPendingRef.current||automaticActionKey.current === key) return;
       automaticActionKey.current = key;
       void drawCard().catch(() => {
         if (automaticActionKey.current === key) automaticActionKey.current = "";
@@ -975,7 +982,7 @@ export function GameplayClient() {
     return () => window.clearTimeout(timeout);
   }, [
     storedState.automaticDraw,
-    commandPending,
+    commandPending,rollPresentationPending,
     storedState.match?.phase,
     storedState.match?.version,
     storedState.playerId,
@@ -989,6 +996,7 @@ export function GameplayClient() {
     const actorId = storedState.playerId ?? match?.players[0]?.id;
     const eligible = (
       storedState.automaticPass
+      && !rollPresentationPending
       && !dragActive && !commandPending
       && Boolean(match)
       && Boolean(actorId)
@@ -1008,7 +1016,7 @@ export function GameplayClient() {
     }
     const delay = Math.max(0, automaticPassSchedule.current.dueAt - Date.now());
     const timeout = window.setTimeout(() => {
-      if (dragActiveRef.current||commandInFlight.current||automaticActionKey.current === key) return;
+      if (rollPendingRef.current||dragActiveRef.current||commandInFlight.current||automaticActionKey.current === key) return;
       automaticActionKey.current = key;
       void passTurn().catch(() => {
         if (automaticActionKey.current === key) automaticActionKey.current = "";
@@ -1016,7 +1024,7 @@ export function GameplayClient() {
     }, delay);
     return () => window.clearTimeout(timeout);
   }, [
-    storedState.automaticPass,
+    storedState.automaticPass,rollPresentationPending,
     dragActive,commandPending,
     storedState.match?.phase,
     storedState.match?.priority,

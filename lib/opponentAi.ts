@@ -1,3 +1,4 @@
+import { canPassPriority, canPlayInPriority, priorityWindow } from "./priority-eligibility";
 import {combatants,combatantsOrEmpty} from "./combatants";
 import {currentEnergyCapacity} from "./rules/costs";
 import { setTurnAdjustment } from "./rules/temporary";
@@ -1550,7 +1551,7 @@ function advanceOpponentAiStep(input: MatchState, playerId: string): MatchState 
   if (playerCanResolvePendingDraw(input, playerId)) {
     return drawPendingCard(input, playerId);
   }
-  if (input.phase === "draw" && input.turn === 1 && input.batch.length > 0 && input.priority === playerId) {
+  if (priorityWindow(input) === "batch-only" && canPassPriority(input, playerId)) {
     return passPriority(input, playerId);
   }
   if (
@@ -1567,8 +1568,7 @@ function advanceOpponentAiStep(input: MatchState, playerId: string): MatchState 
   const hasPendingDecision = Boolean(input.pendingChoice)
     || input.triggerOrders.some((request) => request.controllerId === playerId && !request.orderedIds);
   if (
-    ["preRoll", "power", "victor", "postDamage", "endPlay"].includes(input.phase)
-    && input.priority === playerId
+    canPlayInPriority(input, playerId)
     && !hasPendingDecision
   ) return advanceWithCombatPolicy(input, playerId);
   return advanceBaseOpponentAi(input, playerId);
@@ -1586,7 +1586,7 @@ function chooseOpponentAiCommandInternal(
   if (playerCanResolvePendingDraw(input, playerId)) {
     return { type: "DRAW_PENDING_CARD" };
   }
-  if (input.phase === "draw" && input.turn === 1 && input.batch.length > 0 && input.priority === playerId) {
+  if (priorityWindow(input) === "batch-only" && canPassPriority(input, playerId)) {
     return { type: "PASS_PRIORITY" };
   }
   if (
@@ -1612,8 +1612,7 @@ function chooseOpponentAiCommandInternal(
   const hasPendingDecision = Boolean(input.pendingChoice)
     || input.triggerOrders.some((request) => request.controllerId === playerId && !request.orderedIds);
   if (
-    ["preRoll", "power", "victor", "postDamage", "endPlay"].includes(input.phase)
-    && input.priority === playerId
+    canPlayInPriority(input, playerId)
     && !hasPendingDecision
   ) return chooseWithCombatPolicy(input, playerId, trace);
   return chooseBaseOpponentAiCommand(input, playerId);

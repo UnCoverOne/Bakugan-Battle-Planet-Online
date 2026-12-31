@@ -40,20 +40,17 @@ test("Selected printing survives URL round-trips without changing the playable c
   assert.equal(coreCompendiumSearchParams(parseCoreCompendiumState("printing=orphan")).has("printing"), false);
 });
 
-test("Card printing carousel groups exact playable profiles, not cards sharing a name", () => {
+test("Card printing carousel groups reviewed canonical printings, not cards sharing a name", () => {
   const original = sample("bb-270");
-  const identical = { ...original, id: "br-999", catalogId: "br-999", number: 999,
-    art: "/assets/cards/sets/resurgence/full/999.webp", rarity: "Rare" };
-  const differentStats = { ...identical, id: "br-998", catalogId: "br-998", bPower: 1500 };
-  const differentFaction = { ...identical, id: "br-997", catalogId: "br-997", faction: "Darkus" as const,
-    factions: ["Darkus" as const] };
-  const differentText = { ...identical, id: "br-996", catalogId: "br-996", effect: "Different effect" };
-  const result = inspectorCardPrintings(original, [
-    original, identical, differentStats, differentFaction, differentText,
-  ]);
-  assert.deepEqual(result.map(card => card.catalogId), ["bb-270", "br-999"]);
-  assert.deepEqual(inspectorCardPrintings(differentStats, [original, identical, differentStats])
-    .map(card => card.catalogId), ["br-998"]);
+  const identical = {...original, id:"br-999", catalogId:"br-999", number:999};
+  const differentStats = {...identical,id:"br-998",catalogId:"br-998",constructionIdentity:"identity:br-998",bPower:1500};
+  const differentFaction = {...identical,id:"br-997",catalogId:"br-997",constructionIdentity:"identity:br-997",faction:"Darkus" as const,factions:["Darkus" as const]};
+  const differentText = {...identical,id:"br-996",catalogId:"br-996",constructionIdentity:"identity:br-996",effect:"Different effect"};
+  assert.deepEqual(inspectorCardPrintings(original,[original,identical,differentStats,differentFaction,differentText]).map(card=>card.catalogId),["bb-270","br-999"]);
+  assert.deepEqual(inspectorCardPrintings(differentStats,[original,identical,differentStats]).map(card=>card.catalogId),["br-998"]);
+  const base=sample("br-6");
+  const stagedPrinting={...base,id:"sg-1",catalogId:"sg-1",number:1,collectorNumber:"1"};
+  assert.deepEqual(inspectorCardPrintings(base,[base,stagedPrinting]).map(card=>card.catalogId),["br-6","sg-1"]);
 });
 
 test("Actual Evo base relationships resolve by exact Character name and faction", () => {

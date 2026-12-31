@@ -154,6 +154,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
   const [exitAfterSave, setExitAfterSave] = useState(false);
   const [activeMenu, setActiveMenu] = useState<BuilderMenu | null>(null);
   const [inspection, setInspection] = useState<BuilderInspection | null>(null);
+  const [browseCards,setBrowseCards]=useState<readonly GameCard[]>([]);
   const [inspectorTab, setInspectorTab] = useState<CardInspectorTab>("overview");
   const [inspectorPrinting, setInspectorPrinting] = useState("");
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "error">("saved");
@@ -496,7 +497,8 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
     }
     commit({ ...deck, coreIds: next });
   };
-  const inspectCard = (card: GameCard) => {
+  const inspectCard = (card: GameCard, sequence:readonly GameCard[]=[]) => {
+    setBrowseCards(sequence.map(item=>preferredCardPrinting(item,deck.printingPreferences)));
     setInspectorTab("overview");
     setInspectorPrinting(preferredCardPrinting(card, deck.printingPreferences).catalogId);
     setInspection({ kind: "card", card });
@@ -715,7 +717,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
               :
               <CardsGallery cards={galleryPagination.items.flatMap(item => item.kind === "core" ? [] : [item.card])}
                 density={galleryDensity==="detailed"?"gallery":"compact"} resolveCard={card => preferredCardPrinting(card, deck.printingPreferences)}
-                onSelect={card => inspectCard(card)}
+                onSelect={card => inspectCard(card,galleryItems.flatMap(item=>item.kind==="core"?[]:[item.card]))}
                 contextActions={card=>[{label:"Add to deck",run:()=>onGalleryCardAdjust(card,1),disabled:!canAddGalleryCard(card)},{label:"Remove from deck",run:()=>onGalleryCardAdjust(card,-1),disabled:!(galleryCategory==="characters"?characterCounts.get(cardPrintingKey(card)):cardCounts.get(cardPrintingKey(card)))}]}
                 renderControls={card => <BuilderQuantity name={card.displayName}
                   count={galleryCategory === "characters" ? characterCounts.get(cardPrintingKey(card)) ?? 0 : cardCounts.get(cardPrintingKey(card)) ?? 0}
@@ -757,7 +759,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
               return <div className={styles.teamGroup} key={character?.id ?? index}>
                 {character && display ?
                   <div className={styles.teamCharacter}>
-                    <button type="button" className={cardTileStyles.tile} onClick={() => inspectCard(character.character)}
+                    <button type="button" className={cardTileStyles.tile} onClick={() => inspectCard(display,deck.bakuganIds.flatMap(id=>{const entry=CARD_BY_ID.get(id);return entry?[entry]:[];}))}
                       aria-label={`Inspect ${character.name}`}>
                       <span className={cardTileStyles.artwork}>
                         <ResponsiveCardImage card={display} presentation="tile" alt={character.name} />
@@ -827,7 +829,7 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
           {mainDeckCards.length ?
             <CardsGallery cards={mainDeckCards.map(entry => entry.card)} density={galleryDensity==="detailed"?"gallery":"compact"}
               resolveCard={card => preferredCardPrinting(card, deck.printingPreferences)}
-              onSelect={card => inspectCard(card)}
+              onSelect={card => inspectCard(card,mainDeckCards.map(entry=>entry.card))}
               contextActions={card=>[{label:"Add another copy",run:()=>adjustCard(card.catalogId,1),disabled:!cardControls.canAdd(card.catalogId)},{label:"Remove one copy",run:()=>adjustCard(card.catalogId,-1),disabled:!cardCounts.get(cardPrintingKey(card))}]}
               renderControls={card => <BuilderQuantity name={card.displayName}
                 count={cardCounts.get(cardPrintingKey(card)) ?? 0}
@@ -905,7 +907,8 @@ function DeckBuilderEditor({ id, returnTo: requestedReturn, scope, recovered }: 
         <CardInspector card={inspection.card} allCards={CARDS} tab={inspectorTab} printingId={inspectorPrinting}
           mode="embedded"
           onPrintingChange={next => { setInspectorPrinting(next); selectPreferredPrinting(cardPrintingKey(inspection.card), next); }}
-          onTabChange={setInspectorTab} onSelectCard={inspectCard} onClose={() => setInspection(null)}
+          browseCards={browseCards} onBrowseCard={card=>{setInspectorPrinting(card.catalogId);setInspection({kind:"card",card});}}
+          onTabChange={setInspectorTab} onSelectCard={card=>inspectCard(card)} onClose={() => setInspection(null)}
           onShare={() => void copyText(`${globalThis.location?.origin ?? ""}/compendium?card=${encodeURIComponent(inspection.card.catalogId)}&printing=${encodeURIComponent(inspectorPrinting)}`).then(() => notify("Card link copied."))} />
       </div>}
       {inspection?.kind === "core" && <div className={styles.inspectorOverlay}>

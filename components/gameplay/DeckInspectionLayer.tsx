@@ -4,7 +4,7 @@ import {useBakuCorePresentation} from "./BakuCorePresentation";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CardChoices } from "../../lib/game";
 import {moveDecisionId,type DecisionCommand} from "./decisionSessionState";
-import {clearBoardChoiceHud,publishBoardChoiceHud,type BoardChoiceHudState} from "./boardChoiceHud";
+import {usePublishBoardChoiceHud,type BoardChoiceHudState} from "./boardChoiceHud";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {validateChoices,type ChoiceOption} from "../../lib/rules/choices";
 import type {InteractionSource,InteractionFrame} from "./interactionSource";
@@ -31,10 +31,7 @@ function cardName(option: ChoiceOption) {
 function DeckDecisionHud({session,revision}:{session:BoardChoiceHudState;revision:string}){
   const runtime=useMotionRuntime();
   useLayoutEffect(()=>runtime.schedule({id:runtime.nextId("deck-decision:"+session.id),resource:"gameplay:deck-decision-focus",duration:null,focus:"subtle",essential:true,onFrame:()=>{}}),[runtime,session.id]);
-  useLayoutEffect(()=>{publishBoardChoiceHud(session);return()=>clearBoardChoiceHud(session.id);},
-    // The revision covers every input that can change callbacks or presentation.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [session.id,revision]);
+  usePublishBoardChoiceHud(session,revision);
   return null;
 }
 

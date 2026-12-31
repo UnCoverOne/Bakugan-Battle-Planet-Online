@@ -1,3 +1,4 @@
+import {canonicalDeckRestrictions} from "./deck-validation";
 import { auditStatement, ensureAuditSchema } from "./admin-audit-server";
 import type { AccountDatabase, AccountUser } from "./account-server";
 import { CARDS } from "./data";
@@ -67,7 +68,7 @@ function parseRuleset(value: string | null | undefined): RankedRuleset | null {
       meta: "competitive",
       enabledSets: rankedEnabledSets(raw),
       copyLimit: rankedCopyLimit(raw),
-      restrictions: raw.restrictions.map(normalizeRestriction).filter((item): item is DeckRestriction => Boolean(item)),
+      restrictions: canonicalDeckRestrictions(raw.restrictions.map(normalizeRestriction).filter((item): item is DeckRestriction => Boolean(item))),
       publishedAt: Number(raw.publishedAt) || 0,
       publishedBy: raw.publishedBy ? String(raw.publishedBy) : undefined,
     };
@@ -125,13 +126,13 @@ export async function getRankedRulesAdministration(db: AccountDatabase) {
 
 function normalizedRestrictions(value: unknown) {
   if (!Array.isArray(value)) throw new ValidationError("Restrictions must be an array.");
-  const byIdentity = new Map<string, DeckRestriction>();
+  const entries:DeckRestriction[]=[];
   for (const raw of value) {
     const restriction = normalizeRestriction(raw);
     if (!restriction) throw new ValidationError("Invalid card restriction.");
-    byIdentity.set(restriction.constructionIdentity, restriction);
+    entries.push(restriction);
   }
-  return [...byIdentity.values()];
+  return canonicalDeckRestrictions(entries);
 }
 
 type RulesetSettings = { enabledSets?: unknown; meta?: unknown; copyLimit?: unknown; expectedVersion?: unknown; expectedDraftUpdatedAt?: unknown };

@@ -1,9 +1,12 @@
+import { canPassPriority, canMakeEnergizeDecision } from "./priority-eligibility";
+import { activePendingDraw, drawPendingCard } from "./drawQueue";
 import {
   beginCorePlacement,
   completeCoinFlip,
   concedeMatch,
   discardToHandLimit,
   energizeCard,
+  skipPendingEffectPlay,
   legalPlacementCells,
   nextTurn,
   orderTriggers,
@@ -84,12 +87,19 @@ export function resolveExpiredDeadline(input: MatchState, now = Date.now()) {
     && !state.batch.length
     && !state.triggerOrders.length
   ) return nextTurn(state);
-  const actorId = state.priority;
+  const pendingDraw = activePendingDraw(state);
+
+  // Energize is independent for each seat. The original priority holder may
+  // already have finished, so recover the actual outstanding decision owner.
+  const actorId = pendingDraw?.playerId ?? (state.phase === "energize" && !state.pendingChoice && !state.triggerOrders.some(request => !request.orderedIds)
+    ? state.players.find(player => canMakeEnergizeDecision(state, player.id))?.id ?? state.priority
+    : state.priority);
   const actor = state.players.find((player) => player.id === actorId);
   if (!actor) return input;
   if (!actor.connected && applyConnectionGrace(state, actorId, now)) return state;
   const decisionTimeouts = recordDecisionTimeout(state, actorId);
   if (decisionTimeouts >= 3 && ["preRoll", "power", "victor", "damage", "postDamage", "reroll", "retract", "endPlay", "reset", "handLimit"].includes(state.phase)) return concedeMatch(state, actorId);
+  if (pendingDraw) return drawPendingCard(state, actorId);
   if (state.pendingChoice) {
     const fields = state.pendingChoice.schema.fields.filter((candidate) => candidate.chooserId === actorId);
     if (!fields.length) return input;
@@ -97,9 +107,7 @@ export function resolveExpiredDeadline(input: MatchState, now = Date.now()) {
   }
   const triggerOrder = state.triggerOrders.find((request) => request.controllerId === actorId && !request.orderedIds);
   if (triggerOrder) return orderTriggers(state, actorId, triggerOrder.id, triggerOrder.triggerIds);
-  if (state.phase === "draw" && state.turn === 1 && state.batch.length && state.priority === actorId) {
-    return passPriorityWithTieBreak(state, actorId);
-  }
+
   if (state.phase === "retract") {
     const core = pendingCoreReturnsForPlayer(state, actorId)[0]?.core;
     const cell = legalCoreReturnCells(state)[0];
@@ -112,7 +120,7 @@ export function resolveExpiredDeadline(input: MatchState, now = Date.now()) {
     return core && cell ? placeCoreOrReturnCore(state, actorId, core.id, cell) : input;
   }
   if (state.phase === "draw" && playerCanDrawTurnCard(state, actorId, now)) return drawTurnCard(state, actorId, now);
-  if (state.phase === "energize" && !actor.energizedThisTurn) return energizeCard(state, actorId);
+  if (canMakeEnergizeDecision(state, actorId)) return energizeCard(state, actorId);
   if (state.phase === "selection" && !state.selected[actorId]) {
     const bakugan = actor.bakugan.find((candidate) => !candidate.open) ?? actor.bakugan[0];
     return bakugan ? selectBakugan(state, actorId, bakugan.id) : input;
@@ -128,7 +136,8 @@ export function resolveExpiredDeadline(input: MatchState, now = Date.now()) {
     if (state.revealedFlip) return resolveManualDamage(state, actorId);
     if (state.pendingDamage > 0) return flipDamageCard(state, actorId);
   }
-  if (["preRoll", "power", "victor", "postDamage", "endPlay", "reset"].includes(state.phase)) return passPriorityWithTieBreak(state, actorId);
+  if (state.pendingEffectPlay?.controllerId === actorId && state.pendingEffectPlay.optional) return skipPendingEffectPlay(state, actorId);
+  if (canPassPriority(state, actorId)) return passPriorityWithTieBreak(state, actorId);
   if (state.phase === "handLimit") {
     const amount = Math.max(0, actor.hand.length - 7);
     return discardToHandLimit(state, actorId, actor.hand.slice(0, amount).map((card) => card.id));

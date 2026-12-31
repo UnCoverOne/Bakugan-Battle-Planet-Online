@@ -1,3 +1,4 @@
+import { constructionIdentityForCard, replaceLivePrintingIndex } from "./content/construction-identity";
 import { safeLiveCardPatch } from "./content/card-editor-live";
 import { RANKED_DEFAULT_DECK_SIZE, RANKED_DEFAULT_COPY_LIMIT } from "./ranked";
 import { CONTROLLED_CATALOGUE } from "./content/catalogue";
@@ -6,6 +7,7 @@ import { deckValidationMessages, validateDeckConstruction, type DeckRestriction 
 
 const records = CONTROLLED_CATALOGUE;
 export const CARDS: GameCard[] = records.map((record) => ({ ...record, id: record.id, catalogId: record.id }));
+replaceLivePrintingIndex(CARDS);
 export const CARD_BY_ID = new Map(CARDS.map((card) => [card.catalogId, card]));
 export const BASE_CARD_BY_ID = new Map(CARDS.map((card) => [card.catalogId, {
   ...card,
@@ -215,11 +217,12 @@ export function applyCardOverrides(overrides: CardOverrideRecord[], published: r
     if (card.publication && !card.testingDraft && card.id === card.catalogId) next.set(card.catalogId, card);
   }
   const cards = Array.from(next.values(), card => ({
-    ...card, factions: [...card.factions], mechanics: [...card.mechanics], coreTypes: [...card.coreTypes],
+    ...card, constructionIdentity:constructionIdentityForCard(card), factions: [...card.factions], mechanics: [...card.mechanics], coreTypes: [...card.coreTypes],
   }));
   CARDS.splice(0, CARDS.length, ...cards);
   CARD_BY_ID.clear();
   for (const card of cards) CARD_BY_ID.set(card.catalogId, card);
+  replaceLivePrintingIndex(CARDS);
   publishBakugan();
   return CARDS;
 }

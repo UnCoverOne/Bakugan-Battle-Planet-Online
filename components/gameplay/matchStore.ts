@@ -283,7 +283,7 @@ export function publishMatch(next: MatchState, rememberPrevious = true, events:r
   const current = snapshot.match;
   if (!current || current.id !== next.id || next.version <= current.version) return false;
   const normalized = normalizeMatchState(next);
-  const witnessed=observeRollWitnesses(current,normalized,rollPublications);
+  const witnessed=observeRollWitnesses(current,normalized,rollPublications,events);
   rollPublications.splice(0,rollPublications.length,...witnessed);
   presentationPublication={matchId:normalized.id,version:normalized.version,playerId:snapshot.playerId,events:Array.isArray(events)?events:NO_PRESENTATION_EVENTS,observedAt:Date.now(),rollWitnesses:[...rollPublications]};
   snapshot = { ...snapshot, match: normalized };

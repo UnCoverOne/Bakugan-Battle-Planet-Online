@@ -21,7 +21,7 @@ export function reconcileChoiceAnswers(current: CardChoices, fields: readonly Ch
       .slice(0, field.maximum);
     if (retained.length) next = assign(next, field, retained);
   }
-  return next;
+  return JSON.stringify(next)===JSON.stringify(current)?current:next;
 }
 
 export function retainLegalSelection(selectedId: string, legal: readonly string[]) {

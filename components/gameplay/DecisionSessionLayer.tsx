@@ -13,7 +13,7 @@ import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {useBakuCorePresentation} from "./BakuCorePresentation";
 import type {InteractionSource,InteractionFrame} from "./interactionSource";
 import {renderableDeckInspectionField} from "./deckInspectionPresentation";
-import {boardChoicePrompt,clearBoardChoiceHud,publishBoardChoiceHud} from "./boardChoiceHud";
+import {boardChoicePrompt,usePublishBoardChoiceHud,type BoardChoiceHudState} from "./boardChoiceHud";
 import {reconcileChoiceAnswers,reconcileOrderedIds} from "./choiceSelectionContinuity";
 import {assignChoice,canToggleTarget,choiceComplete,choiceValues,discardTargetOwners,toggleChoice} from "./targetingState";
 import {canCancelCardDecision,canSubmitDecision,completedChoiceAnswers,decisionFields,decisionPresentation,legalNumberOptions,moveDecisionId,nextDecisionField,orderedTriggerIdsForSubmission,type DecisionCommand} from "./decisionSessionState";
@@ -144,11 +144,9 @@ export function DecisionSessionLayer({source,match,playerId:seat,submit,commandP
   const prompt=trigger?"Arrange effects in resolution order.":field?.id==="empower"?("Optional additional effect"+(empowerCost!==undefined?" · "+empowerCost+" Energy":"")):field?presentation==="physical"||presentation==="options"?boardChoicePrompt({sourceName:pending?.schema.sourceName??"",fieldLabel:field.label,targetKind:field.kind,selectedNames:selected,minimum:field.minimum,maximum:field.maximum,complete:valid,canCancel:cancellable}):field.label:"";
   const panel=active&&Boolean(trigger||presentation==="options"||presentation==="order");
   useLayoutEffect(()=>{if(panel)return runtime.schedule({id:runtime.nextId("decision:"+hudId),resource:"gameplay:decision-focus",duration:null,focus:"subtle",essential:true,onFrame:()=>{}});},[runtime,hudId,panel]);
-  // Publish one session to all existing board and HUD consumers. The
-  // callbacks are replaced on every relevant render; cleanup is id-scoped.
-  useLayoutEffect(()=>{
-    if(!active||!match||!playerId)return;
-    publishBoardChoiceHud({
+  // Callback identity is not a presentation change. The session publisher
+  // delegates actions to current callbacks without notifying subscribers again.
+  const hudSession:BoardChoiceHudState|null=active&&match&&playerId?{
       id:hudId,matchId:match.id,playerId,prompt,sourceId:trigger?undefined:pending?.schema.sourceId,
       sourceName:trigger?"Simultaneous triggers":pending?.schema.sourceName,sourceCard:trigger?undefined:sourceCard,sourceEffectId:trigger?undefined:pending?.pendingEffectId,
       targetKind:!trigger&&presentation==="physical"?field?.kind:undefined,field:!trigger&&presentation==="physical"?field:undefined,
@@ -159,12 +157,8 @@ export function DecisionSessionLayer({source,match,playerId:seat,submit,commandP
       canDecline:!trigger&&!binary&&Boolean(declineField),decline:()=>submitAnswers({confirmed:false}),canBack,back,
       controls:!trigger&&field&&presentation==="number"?<><NumberControl field={field} answers={resolved} busy={effectiveBusy} onChange={setNumber}/>{paymentPreview&&<small>Available Energy: {paymentPreview.available}{paymentPreview.total!==undefined?<> · Cost: {paymentPreview.total} · Remaining capacity: {Math.max(0,paymentPreview.available-paymentPreview.total)}</>:<> · Cost depends on payment mode</>}</small>}</>:!trigger&&field?.id==="empower"&&empowerText?<EnergyText text={empowerText}/>:!trigger&&binary?field?.options.find(o=>o.id==="yes")?.description:undefined,
       busy:effectiveBusy,error,confirm:trigger?confirmOrder:binary?()=>chooseBinary("yes"):()=>advance(),cancel,clearError:()=>setError(""),
-    });
-    return()=>clearBoardChoiceHud(hudId);
-  // Only actual session/selection changes may republish; HUD subscribers must
-  // not create a render-publication loop by rendering their parent.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[active,hudId,match,playerId,field,answers,completed,ordered,error,effectiveBusy,ready,submit]);
+  }:null;
+  usePublishBoardChoiceHud(hudSession,JSON.stringify([match?.version,hudId,field,answers,completed,ordered,error,effectiveBusy,ready,trigger?.id,prompt,valid,last,cancellable,canBack,declineField?.id,paymentPreview,empowerCost]));
   if(!active||!match||!playerId)return null;
   if(trigger)return <DecisionPanel title="Order triggered effects"><div data-trigger-order="true"><div className={styles.orderLabel}>Resolves first</div><ReorderList ids={ordered.filter(id=>trigger.triggers.some(t=>t.id===id))} busy={effectiveBusy} onMove={(id,target)=>setOrdered(old=>moveDecisionId(old,id,target))} render={id=>{const effect=trigger.triggers.find(t=>t.id===id)!;return <><span className={styles.token}><CardToken card={effect.card}/></span><span className={styles.optionCopy}><strong>{effect.card.displayName||effect.card.name}</strong><small>{effect.effect??effect.card.effect}</small></span></>;}}/><div className={styles.orderLabel}>Resolves last</div></div></DecisionPanel>;
   if(!field)return null;
