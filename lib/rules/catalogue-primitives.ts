@@ -211,6 +211,8 @@ export function conditionFor(text: string): RuleCondition {
       right: 7,
     },
   };
+  const victorHeroCount = normalizedText.match(/\bif you control (no|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) or more Heroes\b/i);
+  if (victorHeroCount) return { kind: "expression", expression: { kind: "compare-number", left: { kind: "count", source: "hero", owner: "controller" }, operator: ">=", right: numberValue(victorHeroCount[1], 1) } };
   if (/(?:\[?Victor\]?)[\s]*[-,:]/i.test(text)) return { kind: "victor" };
   if (/\bSacrifice\b/i.test(text)) return { kind: "selection-made", choiceId: "discardCardIds" };
   const flippedAttackCount = normalizedText.match(/\bif you have flipped (three|\d+) or more cards this attack\b/i);
@@ -496,7 +498,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   const scale = dynamicSourceFor(text);
   const scope = scopeFor(text);
   const unfuse = /turn\s+(?:one of your|a|an|one of the)\s+<Fusion>\s+Bakugan\s+face down/i.test(text);
-  const fusionAction = !unfuse && /(?:^|[,;:]|\bthen\b|\bmay\b|\bmust\b)\s*<Fusion>(?!\s+Bakugan)/i.test(executableText);
+  const fusionAction = !unfuse && /(?:^|[,;:]|\bthen\b|\bmay\b|\bmust\b|\bto\b)\s*<Fusion>(?!\s+Bakugan)/i.test(executableText);
   const fusionEffect: RuleAction | undefined = unfuse
     ? { kind: "fusion", operation: "unfuse", targetChoiceId: "targetBakuganId" }
     : fusionAction ? {
@@ -553,6 +555,9 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
     const frostScale = dynamicSourceForStat(text, match);
     actions.push({ kind: "modify-stat", stat: "frost", amount: numberValueForDynamicAmount(text, Number(match[1]), frostScale), duration, scope });
   }
+  if (/\+\[FrostStrike\]\s+equal to the revealed card(?:'s|’s)\s+\[Energy\]\s+cost/i.test(text)) actions.push({
+    kind: "modify-stat", stat: "frost", amount: { kind: "previous-result", property: "card-cost" }, duration: "turn", scope: "target",
+  });
   if (/\+?\[Double\s*Strike\]|\bDouble\s*Strike\b/i.test(text)) actions.push({ kind: "grant-keyword", keyword: "DoubleStrike", duration });
   if (/\+?\[ShadowStrike\]|\bShadowStrike\b/i.test(text)) actions.push({ kind: "grant-keyword", keyword: "ShadowStrike", duration });
   // Armor negation is explicitly bounded by the printed “this turn” clause;
@@ -771,6 +776,7 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   }
   for (const [pattern, verb, object] of movement) {
     if (!pattern.test(text)) continue;
+    if (verb === "attach" && object === "baku-gear" && /attach\s+(?:an?\s+)?\[(?:FT|FF|SD|MS|HE)\]/i.test(text)) continue;
     if (verb === "shuffle" && /shuffle your discard pile,? then randomly reveal/i.test(text)) continue;
     if (verb === "destroy" && object === "energy" && /destroy all but/i.test(text)) continue;
     const wholeHand = verb === "shuffle" && /shuffle your (?:entire )?hand into your deck/i.test(text);
@@ -806,6 +812,9 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
       ? { kind: "schedule", timing: "after-attack", effects: [movementAction] }
       : movementAction);
   }
+  if (/attach one of your Baku-Gear in play to this/i.test(text)) actions.push({
+    kind: "move", verb: "control", object: "baku-gear", amount: 1, playerScope: "controller", targetChoiceId: "sourceBakuganId",
+  });
   const destroyAllButEnergy = text.match(/both players must destroy all but (one|two|three|four|five|\d+) Energy cards they have/i);
   if (destroyAllButEnergy) {
     actions.push({
@@ -928,6 +937,8 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
       ...(factions.length > 1 ? { factions } : {}),
     });
   }
+  const revealedCostAttack = text.match(/\bmakes?\s+an?\s+\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s+attack with \[Damage\] equal to the revealed card(?:'s|’s) \[Energy\] cost/i);
+  if (revealedCostAttack) actions.push({ kind: "attack", faction: revealedCostAttack[1] as Faction, amount: { kind: "previous-result", property: "card-cost" } });
   const damageAttack = text.match(/\bmakes?\s+an?\s+\[(Aquos|Pyrus|Darkus|Haos|Ventus|Aurelus)\]\s+attack\s+equal to the\s+\[Damage(?: Rating)?\]\s+of one of your Bakugan\b/i);
   if (damageAttack) actions.push({
     kind: "attack",
@@ -1061,7 +1072,9 @@ export function parseAtomicEffects(card: GameCard, text: string): RuleAction[] {
   // this” still has a real self-entry trigger and must retain it.
   const syncHasSelfEntry = /\bSync:/i.test(text)
     && /when you play this(?: card)?|when this is played/i.test(text);
-  const trigger = /\bSync:/i.test(text) && !syncHasSelfEntry ? undefined : triggerFor(text);
+  const trigger = card.fusionFace === "b" && /when you turn this face up/i.test(text)
+    ? { event: "FUSION_COMPLETED" as const, relationship: "controller" as const, source: "self" as const, optional: /\bmay\b/i.test(text) }
+    : /\bSync:/i.test(text) && !syncHasSelfEntry && !/\[?Victor\]?[\s]*[-,:]/i.test(text) ? undefined : triggerFor(text);
   if (trigger) actions.push({ kind: "trigger", event: trigger.event, definition: trigger });
   if (!actions.length) actions.push({ kind: "sequence", effects: [] });
   return actions;

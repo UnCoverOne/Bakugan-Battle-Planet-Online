@@ -7,7 +7,7 @@ import {fetchCardImports} from "../../lib/card-import-client";
 import {CARD_PUBLICATION_LABEL,type CardPublicationStatus} from "../../lib/content/card-import";
 import {CONTROLLED_CATALOGUE,cardSetCode,textFingerprint} from "../../lib/content/catalogue";
 import {CARD_EDITOR_VERSION,cardDraftFromCatalogue,createCardAuthoringBundle,parseCardAuthoringBundle,serializeCardAuthoringBundle,validateCardDraft,type CardDraft} from "../../lib/content/card-authoring";
-import {authoredRulesFromDefinition,isRuleObject,ruleSchema,synchronizeRuleAliases,type AuthoredRules} from "../../lib/content/rule-authoring-schema";
+import {authoredRulesFromDefinition,isRuleObject,synchronizeRuleAliases,type AuthoredRules} from "../../lib/content/rule-authoring-schema";
 import {LIVE_CARD_FIELDS,liveCardPatchErrors,type LiveCardPatch} from "../../lib/content/card-editor-live";
 import {testDraftFromBundle} from "../../lib/testing/draft-input";
 import {prepareTestingHandoff} from "../../lib/testing/testing-handoff";
@@ -21,7 +21,6 @@ import {AbilityBuilder} from "../card-editor/AbilityBuilder";
 import {LucideIcon,type LucideIconName} from "../design-system/LucideIcon";
 import {CardPropertiesEditor} from "../card-editor/CardPropertiesEditor";
 import {PrintedTextEditor} from "../card-editor/PrintedTextEditor";
-import {RuleField} from "../card-editor/RuleFields";
 import styles from "./AdministratorCardManagement.module.css";
 import {cardBrowsePosition} from "../../lib/card-browse";
 import {CardBrowseControls,browseCardKey} from "../cards/CardBrowseControls";
@@ -78,7 +77,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved,browseCards,onBr
   const [draft,setDraft]=useState(initial.draft),[rules,setRules]=useState(initial.rules);
   const [stale,setStale]=useState(initial.stale),[status,setStatus]=useState(initial.message),[saved,setSaved]=useState(initial.message.startsWith("Recovered the previous")?serialize(draftFor(data),ruleFor(data)):serialize(initial.draft,initial.rules));
   const [tab,setTab]=useState<Tab>(initialTab==="rolling"&&!data.rolling?"properties":initialTab),[busy,setBusy]=useState(false),[error,setError]=useState("");
-  const [focusAbility,setFocusAbility]=useState<{id:string;request:number}|undefined>(undefined);
+  const [focusIssue,setFocusIssue]=useState<{message:string;request:number}|undefined>(undefined);
   const [showValidation,setShowValidation]=useState(false),[zoom,setZoom]=useState(false),[compare,setCompare]=useState<{title:string;card:CardDraft;rules:AuthoredRules}|null>(null);
   const [activeRevision,setActiveRevision]=useState(data.publishedRevision??0);
   const [history,setHistory]=useState<NonNullable<Awaited<ReturnType<typeof mutate>>["revisions"]>|null>(null);
@@ -307,12 +306,13 @@ function AdministratorInspector({data,accountId,onClose,onSaved,browseCards,onBr
   };
   const original:GameCard={...canonical,catalogId:canonical.id,id:canonical.id};
   const goToIssue=(field:string,message:string)=>{
-    if(field==="rules"){const match=message.match(/^Abilities\[(\d+)\]/);const ability=match?rules.abilities[Number(match[1])]:rules.abilities.find(item=>message.startsWith(item.id+":")||item.instructions.some(instruction=>message.startsWith(instruction.id+":")));if(ability)setFocusAbility(previous=>({id:ability.id,request:(previous?.request??0)+1}));}
+    if(field==="rules"||field==="provenance")setFocusIssue(previous=>({message:field==="provenance"&& !message.startsWith("Provenance")?"Provenance: "+message:message,request:(previous?.request??0)+1}));
     setTab(issueTab(field));setShowValidation(false);
+    if(field==="rules"||field==="provenance")return;
     window.requestAnimationFrame(()=>{const target=Array.from(document.querySelectorAll<HTMLElement>("[data-editor-field]")).find(node=>node.dataset.editorField===field);if(target){for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.setAttribute("open","");if(target.tagName==="DETAILS")target.setAttribute("open","");target.scrollIntoView({block:"center"});target.querySelector<HTMLElement>("input,select,textarea,button")?.focus({preventScroll:true});}else document.getElementById(id+"-panel-"+issueTab(field))?.focus();});
   };
   useEffect(()=>{if(initialTab!=="history")return;let cancelled=false;mutate({action:"card-publication-history",catalogId:canonical.id}).then(result=>{if(!cancelled&&Array.isArray(result.revisions)){setHistory(result.revisions);setActiveRevision(result.activeRevision??0);}}).catch(cause=>{if(!cancelled)setError(cause instanceof Error?cause.message:"Revision history failed.");});return()=>{cancelled=true;};},[initialTab,canonical.id]);
-  const openTab=(next:Tab)=>{setTab(next);if(next==="history"&&history===null&&!busy)void loadHistory();};
+  const openTab=(next:Tab)=>{setFocusIssue(undefined);setTab(next);if(next==="history"&&history===null&&!busy)void loadHistory();};
   const comparePublished=()=>{setCompare({title:"Published definition",card:draftFor(data),rules:ruleFor(data)});openTab("history");};
   const differenceKeys=compare?Object.keys({...compare.card,...draft}).filter(key=>JSON.stringify(compare.card[key as keyof CardDraft])!==JSON.stringify(draft[key as keyof CardDraft])):[];
   const ruleDifferences=compare?(["play","abilities","provenance"] as const).filter(key=>JSON.stringify(compare.rules[key])!==JSON.stringify(rules[key])):[];
@@ -338,7 +338,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved,browseCards,onBr
         </div>
       </div>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={event=>{const selected=event.target.files?.[0];if(selected)void importDraft(selected);}}/>
-      <div className={styles.inspectorBody}>
+      <div className={styles.inspectorBody} data-rules-active={tab==="rules"}>
         <aside className={styles.preview} aria-label="Original card reference">
           <button type="button" className={styles.previewImage} onClick={()=>setZoom(!zoom)} aria-label={zoom?"Close enlarged card":"Enlarge original card"} aria-expanded={zoom}><ResponsiveCardImage card={original} presentation="inspector" alt={"Original scan of "+canonical.displayName}/><span><LucideIcon name="image" size={16}/> Original scan</span></button>
           <div className={styles.referenceDetails}><span>{draft.faction} · {draft.type}</span>{rolling&&<div className={styles.rollingSummary}><BakuganRollingStat kind="rollAccuracy" value={rolling.rollAccuracy} plain/><BakuganRollingStat kind="doubleCoreChance" value={rolling.doubleCoreChance} plain/></div>}{changed&&<span className={styles.hint}>Draft differs from published definition</span>}</div>
@@ -352,11 +352,8 @@ function AdministratorInspector({data,accountId,onClose,onSaved,browseCards,onBr
             <div role="tabpanel" tabIndex={-1} id={id+"-panel-"+tab} aria-labelledby={id+"-"+tab} className={styles.editorSection}>
               {tab==="properties"&&<><CardPropertiesEditor draft={draft} onChange={patch} disabled={busy||Boolean(stale)} issues={validation.issues} allowReprintReview={Boolean(data.imported&&!data.publishedRevision)}/>{!data.imported&&!data.publishedRevision&&<details className={styles.ruleSection}><summary>Live artwork override</summary><p className={styles.hint}>Applies only artwork and reference metadata. Other changes remain in the draft.</p><div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!metadataValid} onClick={()=>void saveMetadata()}>Apply metadata only</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void resetMetadata()}>Restore artwork</ActionButton></div></details>}</>}
               {tab==="printed"&&<PrintedTextEditor draft={draft} rules={rules} suggested={suggested} reviewedText={data.reviewed.sourceText} onChange={patch} onRegenerate={()=>void regenerate()} disabled={busy||Boolean(stale)}/>}
-              {tab==="rules"&&<section className={styles.editorSection} data-editor-field="rules">
-                <div className={styles.actions}><ActionButton type="button" tone="secondary" disabled={busy||!!stale||!suggested} onClick={()=>void regenerate()}><LucideIcon name="sparkles" size={16}/> Generate rules</ActionButton><ActionButton type="button" tone="quiet" disabled={busy||!!stale} onClick={()=>void restoreRules()}>Restore reviewed</ActionButton></div>
-                <details className={styles.ruleSection}><summary>Play, costs & choices</summary><RuleField schema={ruleSchema("CardPlayDefinition")} value={rules.play} label="Card play" onChange={value=>updateRules({play:value as AuthoredRules["play"]})} disabled={busy||!!stale}/></details>
-                <AbilityBuilder focusAbility={focusAbility} value={rules.abilities} onChange={abilities=>updateRules({abilities})} disabled={busy||!!stale}/>
-                <details className={styles.ruleSection} data-editor-field="provenance"><summary>Sources & provenance</summary><RuleField schema={ruleSchema("RuleProvenance")} value={rules.provenance} label="Provenance" onChange={value=>updateRules({provenance:value as AuthoredRules["provenance"]})} disabled={busy||!!stale}/></details>
+              {tab==="rules"&&<section data-editor-field="rules" className={styles.rulesSection}>
+                <AbilityBuilder key={canonical.id} focusIssue={focusIssue} value={rules} onChange={next=>updateRules(next)} disabled={busy||!!stale} printedText={draft.effect??""} suggested={suggested} issues={validation.issues} onRegenerate={()=>void regenerate()} onRestore={()=>void restoreRules()} reference={<button type="button" className={styles.ruleReferenceImage} onClick={()=>setZoom(!zoom)} aria-label="Enlarge original card"><ResponsiveCardImage card={original} presentation="inspector" alt={"Original scan of "+canonical.displayName}/><span>Original scan</span></button>}/>
               </section>}
               {tab==="rolling"&&card.type==="Character"&&rolling&&<section className={styles.editorSection}>
                 <h3>Rolling probabilities</h3><div className={styles.rollingFields}>
@@ -373,7 +370,7 @@ function AdministratorInspector({data,accountId,onClose,onSaved,browseCards,onBr
                 {history===null?<p className={styles.hint}>{busy?"Loading revisions…":"No revisions loaded."}</p>:history.length===0?<p className={styles.hint}>No saved revisions.</p>:<ol className={styles.revisionList}>{history.map(entry=><li key={entry.revision}><div><strong>Revision {entry.revision}</strong><StatusChip tone={entry.revision===activeRevision?"success":"neutral"}>{entry.revision===activeRevision?"Live":"Saved"}</StatusChip><span>{new Date(entry.created_at).toLocaleString()} · {entry.actor_id}</span></div><div className={styles.actions}><ActionButton type="button" tone="quiet" disabled={busy} onClick={()=>void compareRevision(entry.revision)}>Compare</ActionButton><ActionButton type="button" tone="secondary" disabled={busy||!!stale} onClick={()=>void restoreRevision(entry.revision)}>Restore draft</ActionButton></div></li>)}</ol>}
               </section>}
             </div>
-            {tab!=="history"&&validation.issues.some(issue=>issueTab(issue.field)===tab&&issue.severity!=="info")&&<div className={styles.tabIssues}>{issueList(validation.issues.filter(issue=>issueTab(issue.field)===tab&&issue.severity!=="info"))}</div>}
+            {tab!=="history"&&tab!=="rules"&&validation.issues.some(issue=>issueTab(issue.field)===tab&&issue.severity!=="info")&&<div className={styles.tabIssues}>{issueList(validation.issues.filter(issue=>issueTab(issue.field)===tab&&issue.severity!=="info"))}</div>}
           </div>
         </div>
       </div>
@@ -409,3 +406,4 @@ export function AdminCardEditor({card,onClose,browseCards,onBrowseCard}:{card:Ga
     </div>}
   </CardEditorDialog>;
 }
+

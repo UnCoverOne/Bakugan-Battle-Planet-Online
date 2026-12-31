@@ -4,6 +4,7 @@ import { BAKUGAN, CARDS, CORES, makePlayer, STARTER_DECKS } from "../lib/data";
 import {
   activateFusion,
   createMatch,
+  collectTriggersForEvent,
   fusionActivationRequirements,
   passPriority,
   type Bakugan,
@@ -87,4 +88,31 @@ test("Fusion-triggered self effects use the triggering Fusion Bakugan", () => {
     operation: "fuse",
     targetChoiceId: "sourceBakuganId",
   });
+});
+
+test("restored SV-224b draws when fused, rather than waiting for its next opening", () => {
+  const { state } = fusionState("sv-224a", 2);
+  let next = activateFusion(state, "first", "fusion-target");
+  next = passPriority(next, "first");
+  next = passPriority(next, "second");
+  assert.equal(next.players[0].bakugan[0].fused, true);
+  assert.equal(next.batch.filter(effect => effect.card.catalogId === "sv-224b" && effect.kind === "trigger").length, 1);
+  next = passPriority(next, next.priority);
+  next = passPriority(next, next.priority);
+  const queued = next as MatchState & { pendingDrawQueue?: Array<{ remaining: number; playerId: string }> };
+  assert.equal(queued.pendingDrawQueue?.[0]?.remaining, 1);
+  assert.equal(queued.pendingDrawQueue?.[0]?.playerId, "first");
+});
+
+test("SV-251a only gains its Victor Fusion trigger when the source wins with three Heroes", () => {
+  const { state } = fusionState("sv-251a");
+  const source = state.players[0].bakugan[0];
+  source.open = true;
+  const event = { type: "victor" as const, playerId: "first", targetBakuganId: source.id };
+  const relevant = (id: string, targetBakuganId = source.id) => collectTriggersForEvent(state, { ...event, targetBakuganId, id }).filter(effect => effect.card.catalogId === "sv-251a");
+  state.players[0].heroes = CARDS.filter(card => card.type === "Hero").slice(0, 2);
+  assert.equal(relevant("two-heroes").length, 0);
+  state.players[0].heroes = CARDS.filter(card => card.type === "Hero").slice(0, 3);
+  assert.equal(relevant("other-victor", "another-bakugan").length, 0);
+  assert.equal(relevant("three-heroes").length, 1);
 });

@@ -182,7 +182,11 @@ test("every printed Reroll card maps to exactly one appropriate authoritative ab
     || /when[^.]*Reroll/i.test(card.effect)
   ));
   const intrinsic = printed.filter((card) => !actions.includes(card));
-  assert.equal(actions.length, 33);
+  assert.equal(actions.length, 35);
+  // The restored face-up SV effects are authoritative Reroll actions, not intrinsic abilities.
+  for (const id of ["sv-231b", "sv-241b"]) {
+    assert.ok(actions.some((card) => card.catalogId === id), `${id} must be counted among the printed Reroll effects`);
+  }
   assert.equal(intrinsic.length, 27);
   for (const card of actions) {
     const rerolls = compileCardEffect(card).instructions

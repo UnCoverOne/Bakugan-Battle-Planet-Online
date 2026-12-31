@@ -53,16 +53,16 @@ test("silent rollout declaration is single-use and bound to the exact reviewed p
     writeFileSync(join(root, "rollout.json"), '{"mode":"standard"}');
     git("add", "."); git("commit", "-qm", "base");
     const base = git("rev-parse", "HEAD");
-    const standard = resolveRollout(root, {});
+    const standard = resolveRollout(root, { NODE_ENV: "test" });
     assert.equal(standard.compatibilityId, base.slice(0, 24));
     writeFileSync(join(root, "rollout.json"), JSON.stringify({ mode: "silent", baseCommit: base, compatibilityId: standard.compatibilityId }));
     mkdirSync(join(root, "public")); writeFileSync(join(root, "public/silent-ui.css"), "body {} ");
     git("add", "."); git("commit", "-qm", "silent");
-    const silent = resolveRollout(root, {});
+    const silent = resolveRollout(root, { NODE_ENV: "test" });
     assert.equal(silent.mode, "silent"); assert.equal(silent.compatibilityId, standard.compatibilityId); assert.notEqual(silent.buildId, standard.buildId);
     writeFileSync(join(root, "public/silent-ui.css"), "body {color:red}");
     git("add", "."); git("commit", "-qm", "undeclared");
-    assert.equal(resolveRollout(root, {}).mode, "standard");
+    assert.equal(resolveRollout(root, { NODE_ENV: "test" }).mode, "standard");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
