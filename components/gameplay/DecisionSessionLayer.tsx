@@ -12,7 +12,8 @@ import {OriginalImage} from "../media/OriginalImage";
 import {useMotionRuntime} from "./animation/core/useMotionRuntime";
 import {useBakuCorePresentation} from "./BakuCorePresentation";
 import type {InteractionSource,InteractionFrame} from "./interactionSource";
-import {renderableDeckInspectionField} from "./deckInspectionPresentation";
+import {decisionDeckPresentationField,disclosedDeckOptions,isFullDeckSearchField,isTopDeckField,orderedDisclosedDeckOptions,passiveDeckViewerIds,renderableDeckInspectionField} from "./deckInspectionPresentation";
+import {CardZoneBrowser} from "./CardZoneBrowser";
 import {boardChoicePrompt,usePublishBoardChoiceHud,type BoardChoiceHudState} from "./boardChoiceHud";
 import {reconcileChoiceAnswers,reconcileOrderedIds} from "./choiceSelectionContinuity";
 import {assignChoice,canToggleTarget,choiceComplete,choiceValues,discardTargetOwners,toggleChoice} from "./targetingState";
@@ -80,7 +81,8 @@ export function DecisionSessionLayer({source,match,playerId:seat,submit,commandP
   },[triggerKey,trigger]);
   const effectiveBusy=busy||commandPending||interactionLocked;
   const resolved=completedChoiceAnswers(fields,answers);
-  const field=ready===key?nextDecisionField(fields,completed,resolved):undefined;
+  const completedForPresentation=[...new Set([...completed,...passiveDeckViewerIds(fields,resolved,playerId)])];
+  const field=ready===key?nextDecisionField(fields,completedForPresentation,resolved):undefined;
   const presentation=field?decisionPresentation(field,match,playerId):undefined;
   const sourceCard=useMemo(()=>{
     if(!pending||!match)return undefined;
@@ -100,8 +102,15 @@ export function DecisionSessionLayer({source,match,playerId:seat,submit,commandP
   const active=Boolean(!blocked&&match&&playerId&&(trigger||field));
   const hudId=active?JSON.stringify([identity,trigger?"triggers":field?.id]):"";
   const selected=field?choiceValues(resolved,field):[];
+  const deckView=active&&!trigger?decisionDeckPresentationField(fields,field,completedForPresentation,playerId):undefined;
+  const deckViewActive=Boolean(deckView&&field&&deckView.id===field.id);
+  const deckSelection=Boolean(deckViewActive&&presentation==="options");
+  const deckOrder=Boolean(deckViewActive&&presentation==="order"&&deckView&&!deckView.viewerOnly&&deckView.maximum>0);
+  const deckSearch=Boolean(deckView&&isFullDeckSearchField(deckView));
+  const deckCards=deckView?((deckSelection||deckSearch)?disclosedDeckOptions(deckView):orderedDisclosedDeckOptions(deckView,choiceValues(resolved,deckView))).flatMap(option=>option.card?[option.card]:[]):[];
+
   const valid=Boolean(field&&choiceComplete(resolved,field));
-  const last=Boolean(field&&fields.every(f=>f===field||completed.includes(String(f.id))&&choiceComplete(resolved,f)));
+  const last=Boolean(field&&fields.every(f=>f===field||completedForPresentation.includes(String(f.id))&&choiceComplete(resolved,f)));
   const canBack=Boolean(completed.length&&!pending?.irreversibleInformation&&!trigger);
   const declineField=fields.find(f=>f.id==="confirmed"&&f.options.some(o=>o.id==="no"&&!o.disabled));
   const allowed=(id:string)=>Boolean(field?.options.some(o=>o.id===id&&!o.disabled));
@@ -142,15 +151,15 @@ export function DecisionSessionLayer({source,match,playerId:seat,submit,commandP
   const binaryYes=field?.id==="empower"?"Empower":field?.options.find(o=>o.id==="yes"&&o.label.toLowerCase()!=="yes")?.label??"Activate";
   const binaryNo=field?.id==="empower"?"Without Empower":field?.options.find(o=>o.id==="no"&&o.label.toLowerCase()!=="no")?.label??"Skip";
   const prompt=trigger?"Arrange effects in resolution order.":field?.id==="empower"?("Optional additional effect"+(empowerCost!==undefined?" · "+empowerCost+" Energy":"")):field?presentation==="physical"||presentation==="options"?boardChoicePrompt({sourceName:pending?.schema.sourceName??"",fieldLabel:field.label,targetKind:field.kind,selectedNames:selected,minimum:field.minimum,maximum:field.maximum,complete:valid,canCancel:cancellable}):field.label:"";
-  const panel=active&&Boolean(trigger||presentation==="options"||presentation==="order");
+  const panel=active&&Boolean(trigger||deckView||presentation==="options"||presentation==="order");
   useLayoutEffect(()=>{if(panel)return runtime.schedule({id:runtime.nextId("decision:"+hudId),resource:"gameplay:decision-focus",duration:null,focus:"subtle",essential:true,onFrame:()=>{}});},[runtime,hudId,panel]);
   // Callback identity is not a presentation change. The session publisher
   // delegates actions to current callbacks without notifying subscribers again.
   const hudSession:BoardChoiceHudState|null=active&&match&&playerId?{
       id:hudId,matchId:match.id,playerId,prompt,sourceId:trigger?undefined:pending?.schema.sourceId,
       sourceName:trigger?"Simultaneous triggers":pending?.schema.sourceName,sourceCard:trigger?undefined:sourceCard,sourceEffectId:trigger?undefined:pending?.pendingEffectId,
-      targetKind:!trigger&&presentation==="physical"?field?.kind:undefined,field:!trigger&&presentation==="physical"?field:undefined,
-      selectedIds:selected,discardOwners:discardTargetOwners(field,match,playerId),presentation:trigger?"trigger-order":presentation,
+      targetKind:!trigger&&(presentation==="physical"||deckSelection)?field?.kind:undefined,field:!trigger&&(presentation==="physical"||deckSelection)?field:undefined,
+      selectedIds:selected,discardOwners:discardTargetOwners(field,match,playerId),presentation:trigger?"trigger-order":deckView?"deck-browser":presentation,
       confirmLabel:trigger?"Confirm order":binary?binaryYes:last?presentation==="physical"?"Confirm targets":presentation==="number"&&field?.id==="xValue"?"Confirm X = "+(selected[0]??"—"):"Confirm choice":"Next",
       secondaryLabel:binary?binaryNo:undefined,secondary:binary?()=>chooseBinary("no"):undefined,secondaryDisabled:binary&&!allowed("no"),
       canCancel:cancellable&&!trigger,canConfirm:trigger?Boolean(orderedTriggerIdsForSubmission(ordered,trigger.triggerIds)):binary?allowed("yes"):valid&&(!last||Boolean(pending&&canSubmitDecision(pending,playerId,fields,resolved))),
@@ -158,12 +167,29 @@ export function DecisionSessionLayer({source,match,playerId:seat,submit,commandP
       controls:!trigger&&field&&presentation==="number"?<><NumberControl field={field} answers={resolved} busy={effectiveBusy} onChange={setNumber}/>{paymentPreview&&<small>Available Energy: {paymentPreview.available}{paymentPreview.total!==undefined?<> · Cost: {paymentPreview.total} · Remaining capacity: {Math.max(0,paymentPreview.available-paymentPreview.total)}</>:<> · Cost depends on payment mode</>}</small>}</>:!trigger&&field?.id==="empower"&&empowerText?<EnergyText text={empowerText}/>:!trigger&&binary?field?.options.find(o=>o.id==="yes")?.description:undefined,
       busy:effectiveBusy,error,confirm:trigger?confirmOrder:binary?()=>chooseBinary("yes"):()=>advance(),cancel,clearError:()=>setError(""),
   }:null;
-  usePublishBoardChoiceHud(hudSession,JSON.stringify([match?.version,hudId,field,answers,completed,ordered,error,effectiveBusy,ready,trigger?.id,prompt,valid,last,cancellable,canBack,declineField?.id,paymentPreview,empowerCost]));
+  usePublishBoardChoiceHud(hudSession,JSON.stringify([match?.version,hudId,field,answers,completed,ordered,error,effectiveBusy,ready,trigger?.id,prompt,valid,last,cancellable,canBack,declineField?.id,paymentPreview,empowerCost,deckView?.id,deckSelection]));
   if(!active||!match||!playerId)return null;
   if(trigger)return <DecisionPanel title="Order triggered effects"><div data-trigger-order="true"><div className={styles.orderLabel}>Resolves first</div><ReorderList ids={ordered.filter(id=>trigger.triggers.some(t=>t.id===id))} busy={effectiveBusy} onMove={(id,target)=>setOrdered(old=>moveDecisionId(old,id,target))} render={id=>{const effect=trigger.triggers.find(t=>t.id===id)!;return <><span className={styles.token}><CardToken card={effect.card}/></span><span className={styles.optionCopy}><strong>{effect.card.displayName||effect.card.name}</strong><small>{effect.effect??effect.card.effect}</small></span></>;}}/><div className={styles.orderLabel}>Resolves last</div></div></DecisionPanel>;
   if(!field)return null;
+  const optionsPanel=()=> <div className={styles.options}>{field.options.map(option=><button type="button" key={option.id} aria-pressed={selected.includes(option.id)} disabled={effectiveBusy||!canToggleTarget(field,selected,option.id)} onClick={()=>toggle(option.id)}>{option.card&&<CardArt className={styles.card} src={option.card.art} cardType={option.card.type} alt="" presentation="readable"/>}<span className={styles.optionCopy}><strong>{option.label}</strong>{option.description&&<small>{option.description}</small>}</span></button>)}{!field.options.length&&<p>No legal options available.</p>}</div>;
+  if(deckView){
+    const deckOwner=deckView.options.find(option=>option.ownerId)?.ownerId??deckView.chooserId;
+    const move=(id:string,target:string)=>setAnswers(old=>assignChoice(old,deckView,moveDecisionId(choiceValues(old,deckView),id,target)));
+    const reset=()=>setAnswers(old=>assignChoice(old,deckView,deckView.options.filter(option=>!option.disabled).map(option=>option.id).slice(0,deckView.maximum)));
+    return <>
+      {deckSelection&&<TargetingLayer session={{id:hudId,field,selected,sourceId:pending!.schema.sourceId,sourceEffectId:pending!.pendingEffectId,busy:effectiveBusy,toggle}}/>}
+      <CardZoneBrowser zone="deck" owner={deckOwner===playerId?"player":"opponent"} cards={deckCards}
+        visibility={deckView.visibility==="public"?"public":"private"} hudControlled busy={effectiveBusy}
+        targeting={deckSelection}
+        selection={deckSelection?{selected,eligible:new Set(field.options.filter(option=>canToggleTarget(field,selected,option.id)).map(option=>option.id)),minimum:field.minimum,maximum:field.maximum,instruction:field.label}:undefined}
+        showPositions={!deckSearch&&isTopDeckField(deckView)}
+        order={deckOrder?{destination:deckView.deckDestination??"top",move,reset}:undefined}
+        footer={!deckViewActive&&presentation==="options"?<div className={styles.deckOptions} role="group" aria-label={field.label}><strong>{field.label}</strong>{optionsPanel()}</div>:undefined}
+      />
+    </>;
+  }
   if(presentation==="physical")return <TargetingLayer session={{id:hudId,field,selected,sourceId:pending!.schema.sourceId,sourceEffectId:pending!.pendingEffectId,busy:effectiveBusy,toggle}}/>;
   if(presentation==="order")return <DecisionPanel title={field.label}><ReorderList ids={field.maximum===0?field.options.map(o=>o.id):selected} busy={effectiveBusy} readOnly={field.viewerOnly||field.maximum===0} onMove={(id,target)=>setAnswers(old=>assignChoice(old,field,moveDecisionId(selected,id,target)))} render={id=>{const option=field.options.find(o=>o.id===id);return <>{option?.card&&<CardArt className={styles.card} src={option.card.art} cardType={option.card.type} alt="" presentation="readable"/>}<span className={styles.optionCopy}><strong>{option?.label??id}</strong>{option?.description&&<small>{option.description}</small>}</span></>;}}/></DecisionPanel>;
-  if(presentation==="options")return <DecisionPanel title={field.label}><div className={styles.options}>{field.options.map(option=><button type="button" key={option.id} aria-pressed={selected.includes(option.id)} disabled={effectiveBusy||!canToggleTarget(field,selected,option.id)} onClick={()=>toggle(option.id)}>{option.card&&<CardArt className={styles.card} src={option.card.art} cardType={option.card.type} alt="" presentation="readable"/>}<span className={styles.optionCopy}><strong>{option.label}</strong>{option.description&&<small>{option.description}</small>}</span></button>)}</div>{!field.options.length&&<p>No legal options available.</p>}</DecisionPanel>;
+  if(presentation==="options")return <DecisionPanel title={field.label}>{optionsPanel()}</DecisionPanel>;
   return null;
 }

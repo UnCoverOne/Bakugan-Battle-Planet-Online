@@ -83,7 +83,7 @@ export function fieldRepresentation(field:ChoiceField,representations:readonly T
     if(kind==="energy")return r.zone==="energy";
     if(kind==="hand-cards")return r.zone==="hand";
     if(kind==="discard-pile-cards")return r.zone==="discard-browser";
-    if(kind==="deck-card")return r.zone==="deck-browser";
+    if(kind==="deck-card"||kind==="deck-order")return r.zone==="deck-browser";
     return (kind==="card"||kind==="permanent-cards")&&["hero","baku-gear","character-card"].includes(r.zone);
   });
 }

@@ -1,3 +1,4 @@
+import {disclosedDeckPreviewOption} from "./deckInspectionPresentation";
 import {combatants} from "../../lib/combatants";
 import {publicBrawlCards} from "./brawlState";
 import {batchEffectIsPublic} from "./batchPresentationState";
@@ -245,7 +246,7 @@ export function previewElementFromTarget(target: EventTarget | null): PreviewEle
   }
 }
 
-function resolveCard(match: MatchState | null, element: PreviewElement, metadata: ZoneMetadata) {
+function resolveCard(match: MatchState | null, element: PreviewElement, metadata: ZoneMetadata, playerId?:string) {
   if(metadata.zoneKind==="brawl-source")return publicBrawlCards(match).find(c=>c.id===elementData(metadata.zone,"cardId"))??null;
   if(metadata.zoneKind==="target-source"){
     const id=elementData(metadata.zone,"cardId");
@@ -254,7 +255,7 @@ function resolveCard(match: MatchState | null, element: PreviewElement, metadata
   }
   if(metadata.zoneKind==="deck-browser"){
     const id=elementData(element,"cardId");
-    const option=match?.pendingChoice?.schema.fields.filter(f=>f.kind==="deck-card"||f.kind==="deck-order").flatMap(f=>f.options).find(o=>o.id===id&&o.card);
+    const option=disclosedDeckPreviewOption(match?.pendingChoice?.schema.fields,playerId??match?.players[0]?.id,id);
     if(!option?.card||option.card.catalogId==="hidden")return null;
     const canonical=cardsInMatch(match).find(c=>c.id===id&&c.catalogId===option.card!.catalogId);
     const definition=CARD_BY_ID.get(option.card.catalogId);
@@ -345,7 +346,7 @@ export function describePreviewElement(
   const batchEffect=metadata.zoneKind==="batch"?match?.batch.find(e=>e.id===elementData(element,"ruleObjectId")):undefined;
   if(metadata.zoneKind==="batch"&&(!batchEffect||!batchEffectIsPublic(batchEffect)))return null;
   const interaction=timeline?.interaction??(match&&batchEffect?effectInteraction(match,batchEffect,"pending"):undefined);
-  const card=timeline?.card??batchEffect?.card??resolveCard(match,element,metadata);
+  const card=timeline?.card??batchEffect?.card??resolveCard(match,element,metadata,playerId);
   if (!card || card.catalogId==="hidden") return null;
   const side = cardPreviewSideForZone(metadata.zoneKind, metadata.zoneOwner);
   const orientation = cardPreviewOrientation(card.type);

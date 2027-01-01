@@ -14,6 +14,8 @@ import {
   isFullDeckSearchField,
   isInspectedDeckPlayCardPlayable,
   renderableDeckInspectionField,
+  observableMixedDeckField,
+  disclosedDeckOptions,
 } from "./deckInspectionPresentation";
 import { reconcileOrderedIds,reconcileChoiceAnswers } from "./choiceSelectionContinuity";
 import {choiceValues,choiceComplete,canToggleTarget,toggleChoice} from "./targetingState";
@@ -40,7 +42,7 @@ export function DeckInspectionLayer({source,match,playerId:seat,submit:submitCom
   const playerId=seat??match?.players[0]?.id;
   const placementBlocked=match?.phase==="placement"||match?.phase==="retract"||match?.phase==="startingPlayer";
   const pending=placementBlocked||rollPresentationPending||match?.phase==="result"||match?.triggerOrders.some(r=>!r.orderedIds)?undefined:match?.pendingChoice;
-  const deckField=useMemo(()=>renderableDeckInspectionField(pending?.schema.fields,playerId),[pending,playerId]);
+  const deckField=useMemo(()=>renderableDeckInspectionField(pending?.schema.fields,playerId)??observableMixedDeckField(pending?.schema.fields,playerId),[pending,playerId]);
   const searchMode=Boolean(deckField&&isFullDeckSearchField(deckField)),directSelection=deckField?.kind==="deck-card";
   const selectionField=useMemo(()=>directSelection?deckField:pending?.schema.fields.find(field=>
     field.kind==="deck-card"&&field.chooserId===deckField?.chooserId&&(field.deckScope?field.deckScope.kind===deckField?.deckScope?.kind:searchMode?/\bfrom your deck\b/i.test(field.label):/\btop\s+\d+\s+cards?\b/i.test(field.label))
@@ -67,7 +69,8 @@ export function DeckInspectionLayer({source,match,playerId:seat,submit:submitCom
   const owner=deckField.options.find(o=>o.ownerId)?.ownerId??deckField.chooserId;
   const allowReorder=!searchMode&&deckField.kind==="deck-order"&&!deckField.viewerOnly;
   const selectionActive=Boolean(selectionField&&(!deckField.orderRemainder||!orderStep));
-  const options=orderedIds.map(id=>cardOptionById(deckField.options,id)).filter((o):o is ChoiceOption=>Boolean(o?.card));
+  const disclosed=disclosedDeckOptions(deckField);
+  const options=orderedIds.map(id=>cardOptionById(disclosed,id)).filter((o):o is ChoiceOption=>Boolean(o?.card));
   const displayed=searchMode?[...options].sort((a,b)=>cardName(a).localeCompare(cardName(b))||a.id.localeCompare(b.id)):options;
   const visible=deckField.orderRemainder&&orderStep?displayed.filter(o=>!selectedIds.includes(o.id)):displayed;
   const resolvingEffect=match.batch.find(effect=>effect.id===pending.pendingEffectId);

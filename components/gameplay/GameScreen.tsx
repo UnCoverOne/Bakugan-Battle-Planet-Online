@@ -47,7 +47,7 @@ import { boardStackPositions, PORTRAIT_BOARD_ZONE, gearOffsets, deckOffsets } fr
 import { ZoneCounter } from "./ZoneCounter";
 import {useBoardChoiceHud} from "./boardChoiceHud";
 import {CardZoneBrowser} from "./CardZoneBrowser";
-import {renderableDeckInspectionField} from "./deckInspectionPresentation";
+import {observableMixedDeckField,renderableDeckInspectionField} from "./deckInspectionPresentation";
 import {playableDiscardCards} from "./matchHudState";
 
 const styles = { ...gameStyles, ...coreStyles, ...characterStyles };
@@ -801,7 +801,7 @@ export function GameScreen({
   const revealOpponentAiCards = useAdministratorAiVisibility(match, playerId);
   const localPlayerId = playerId ?? match?.players[0]?.id;
   const opposingPlayerId=match?.players.find(player=>player.id!==localPlayerId)?.id;
-  const deckBrowserActive=(presentationMode==="live"||enableSnapshotActions)&&!match?.triggerOrders.some(r=>!r.orderedIds)&&Boolean(renderableDeckInspectionField(match?.pendingChoice?.schema.fields,localPlayerId));
+  const deckBrowserActive=(presentationMode==="live"||enableSnapshotActions)&&!match?.triggerOrders.some(r=>!r.orderedIds)&&Boolean(activeTargeting?.presentation==="deck-browser"||renderableDeckInspectionField(match?.pendingChoice?.schema.fields,localPlayerId)||observableMixedDeckField(match?.pendingChoice?.schema.fields,localPlayerId));
   const discardPlayable=onPlayDiscard&&openDiscardOwner==="player"&&!activeTargeting?new Set(playableDiscardCards(match,localPlayerId).map(c=>c.id)):undefined;
   const playDiscard=async(id:string)=>{if(!onPlayDiscard||discardPlayLock.current||!discardPlayable?.has(id))return;discardPlayLock.current=true;setDiscardPlayBusy(true);setDiscardPlayError("");try{await onPlayDiscard(id);setOpenDiscardOwner(null);}catch(cause){setDiscardPlayError(cause instanceof Error?cause.message:"Could not play card.");}finally{discardPlayLock.current=false;setDiscardPlayBusy(false);}};
   const temporaryEnergyFaceCardIds = new Set(

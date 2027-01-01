@@ -14,12 +14,14 @@ import {
   type GameCard,
   type PendingEffect,
 } from "../lib/game";
-import { ruleDefinitionForCard } from "../lib/rules/catalogue";
+import { authorRuleDefinitionForCard, ruleDefinitionForCard } from "../lib/rules/catalogue";
 import { buildChoiceSchemaFromSpecs, validateChoices } from "../lib/rules/choices";
 import { enhanceDeckInspectionAbilities } from "../lib/rules/deck-inspection";
 import { compileCardEffect } from "../lib/rules/effects";
 import { createRuleObject } from "../lib/rules/objects";
 import type { AbilityDefinition } from "../lib/rules/model";
+import { decisionDeckPresentationField, passiveDeckViewerIds, renderableDeckInspectionField } from "../components/gameplay/deckInspectionPresentation";
+import { completedChoiceAnswers, nextDecisionField } from "../components/gameplay/decisionSessionState";
 
 function catalogueCard(catalogId: string, instance = `test-${catalogId}`) {
   const source = CARDS.find((card) => card.catalogId === catalogId);
@@ -666,4 +668,35 @@ test("discard recovery choices refer to discard instances rather than the hand",
  const definition=ruleDefinitionForCard(catalogueCard(id));assert.ok(definition.abilities.some(a=>a.instructions.some(i=>i.choices.some(c=>c.selector==="discard-card"))),id);
  }
  assert.ok(ruleDefinitionForCard(catalogueCard("br-116")).play.sourceZones.includes("discard"));
+});
+
+test("compiled Scan uses the same gallery for placement and inspection reactions without changing legal answers",()=>{
+  const state=matchWithKnownDeck();
+  // Compile the actual Scan + Draw text through the draft compiler, independent
+  // of whether the SG printing has been published in this catalogue.
+  const scan={...catalogueCard("bb-78"),effect:"[Scan] & [Draw] 3"};
+  const instructions=authorRuleDefinitionForCard(scan).abilities.flatMap(ability=>ability.instructions);
+  const placement=instructions.find(instruction=>instruction.effects.some(effect=>effect.kind==="scan-bottom"));
+  const reaction=instructions.find(instruction=>instruction.effects.some(effect=>effect.kind==="inspection-reaction"));
+  assert.ok(placement);assert.ok(reaction);
+  for(const instruction of [placement,reaction]){
+    const schema=buildChoiceSchemaFromSpecs(state,"a",scan,instruction.choices,"resolve");
+    const viewer=schema.fields.find(field=>field.id==="orderedCardIds");
+    assert.ok(viewer);
+    assert.equal(viewer.viewerOnly,true);
+    assert.equal(viewer.options[0]?.card?.id,state.players[0].deckCards[0].id);
+    assert.equal(renderableDeckInspectionField(schema.fields,"a"),undefined);
+    const answers=completedChoiceAnswers(schema.fields,{});
+    const completed=passiveDeckViewerIds(schema.fields,answers,"a");
+    const active=nextDecisionField(schema.fields,completed,answers);
+    assert.equal(active?.id,instruction===placement?"mode":"confirmed");
+    assert.equal(decisionDeckPresentationField(schema.fields,active,completed,"a"),viewer);
+    assert.equal(decisionDeckPresentationField(schema.fields,active,completed,"b"),undefined);
+    if(instruction===placement){
+      assert.doesNotThrow(()=>validateChoices(schema,"a",{...answers,mode:"top"}));
+      assert.doesNotThrow(()=>validateChoices(schema,"a",{...answers,mode:"bottom"}));
+    }else{
+      assert.doesNotThrow(()=>validateChoices(schema,"a",{confirmed:false}));
+    }
+  }
 });
