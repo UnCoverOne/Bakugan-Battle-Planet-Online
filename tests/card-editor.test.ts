@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {projectGameplayFlow} from "../components/card-editor/gameplay-flow";
 import {CONTROLLED_CATALOGUE,textFingerprint} from "../lib/content/catalogue";
 import {CARDS,CARD_BY_ID,applyCardOverrides} from "../lib/data";
 import {normalizeCardEdit} from "../lib/administration-server";
@@ -76,4 +77,13 @@ test("printed syntax highlights known mechanics and distinguishes unknown symbol
  assert.ok(parts.some(part=>part.value==="Fury"&&part.kind==="mechanic"));
  assert.ok(parts.some(part=>part.value==="[B]"&&part.kind==="symbol"));
  assert.ok(parts.some(part=>part.value==="[UnknownToken]"&&part.kind==="unknown"));
+});
+
+
+test("Cloak Defense reviewed catalogue rules are recognized without modifying the executable draft",()=>{
+ const rules=authoredRulesFromDefinition(reviewedRuleDefinitionForAuthoring("sg-3"));
+ const before=structuredClone(rules);
+ const flow=rules.abilities.flatMap(ability=>projectGameplayFlow(ability.instructions));
+ assert.deepEqual(flow.map(step=>step.title),["Scan","Draw 3 cards"]);
+ assert.deepEqual(rules,before);
 });

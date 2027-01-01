@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {createScanSteps,flowChoice,isStandardScan,moveFlowStep,projectGameplayFlow} from "../components/card-editor/gameplay-flow";
 import {ruleSchema,ruleVariants,synchronizeRuleAliases,validateRuleValue,type AuthoredRules} from "../lib/content/rule-authoring-schema";
 import {choiceLabels,duplicateRuleEntry,hasChoiceDependencies,issuePath,newRuleEntry,readPath,replaceVariant,schemaAt,summary,variantTitle,visualFields,writePath} from "../components/card-editor/rule-logic";
 
@@ -34,4 +35,32 @@ test("new and duplicated abilities receive distinct IDs without rewriting typed 
  const fresh=newRuleEntry(schema) as typeof existing;assert.equal(fresh.instructions[0].condition.kind,"always");assert.equal(fresh.instructions[0].effects.length,0);
  assert.ok(hasChoiceDependencies({kind:"modify-stat",targetChoiceId:"targetBakuganId"}));assert.ok(hasChoiceDependencies({kind:"draw",amount:{kind:"previous-result",property:"card-cost"}}));assert.equal(hasChoiceDependencies({kind:"draw",amount:2}),false);
  assert.equal(summary({kind:"draw",amount:2}).title,"Draw 2 cards");assert.equal(summary({kind:"modify-stat",amount:500,stat:"power",duration:"turn"}).title,"+500 B-Power");assert.deepEqual(choiceLabels(fixture(),0),{});
+});
+
+test("standard Scan plus Draw is a lossless two-step projection",()=>{
+ const rules=fixture(),scan=createScanSteps(),draw={...rules.abilities[0].instructions[0],sourceText:"Draw 3",effects:[{kind:"draw",amount:3} as const],actions:[{kind:"draw",amount:3} as const]};
+ const instructions=[...scan,draw],before=structuredClone(instructions);
+ assert.equal(isStandardScan(instructions,0),true);
+ assert.deepEqual(projectGameplayFlow(instructions).map(({title,start,count})=>({title,start,count})),[{title:"Scan",start:0,count:2},{title:"Draw 3 cards",start:2,count:1}]);
+ assert.deepEqual(instructions,before);
+ for(const step of scan)assert.deepEqual(validateRuleValue(ruleSchema("RuleInstruction"),step),[]);
+ assert.notEqual(createScanSteps()[0].id,scan[0].id);
+ const steps=projectGameplayFlow(instructions);
+ const moved=moveFlowStep(instructions,steps,0,1);
+ assert.deepEqual(moved,[draw,...scan]);assert.deepEqual(moveFlowStep(moved,projectGameplayFlow(moved),1,-1),instructions);
+});
+
+test("modified, reordered, filtered, or partially present Scan never hides its technical instructions",()=>{
+ const cases=[
+  (steps:ReturnType<typeof createScanSteps>)=>{steps[0].choices[0].visibility="public";},
+  (steps:ReturnType<typeof createScanSteps>)=>{steps[0].choices.reverse();},
+  (steps:ReturnType<typeof createScanSteps>)=>{steps[1].independentChoices=false;},
+  (steps:ReturnType<typeof createScanSteps>)=>{steps[1].condition={kind:"always"};},
+  (steps:ReturnType<typeof createScanSteps>)=>{steps[1].effects.push({kind:"draw",amount:1});},
+  (steps:ReturnType<typeof createScanSteps>)=>{steps.reverse();},
+  (steps:ReturnType<typeof createScanSteps>)=>{steps.pop();},
+ ];
+ for(const mutate of cases){const steps=createScanSteps();mutate(steps);assert.ok(projectGameplayFlow(steps).every(step=>step.kind==="instruction"));}
+ const scan=createScanSteps();assert.equal(flowChoice(scan[0].choices[0]).detail.includes("Choose up to 1"),false);
+ assert.equal(flowChoice(scan[0].choices[0]).detail.includes("Look privately"),true);
 });

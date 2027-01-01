@@ -15,3 +15,31 @@
 .bulkBar{display:flex;align-items:center;gap:4px;padding:4px 6px;background:var(--bb-deck-accent-deep);border:1px solid var(--bb-focus);border-radius:4px;flex-wrap:wrap}.bulkBar strong{flex:1;font-size:.75rem;min-width:70px}.bulkBar button{display:inline-grid;place-items:center;width:30px;height:32px;border:0;border-radius:4px;color:var(--bb-text);background:transparent;cursor:pointer}.bulkBar button:hover{background:var(--bb-panel-hover)}.bulkCheck{flex:none;width:17px;height:17px;accent-color:var(--bb-focus);margin:0 3px}.logicRow[data-multi="true"]{border-color:var(--bb-focus);background:var(--bb-deck-accent-deep)}
 @container (max-width:680px){.bulkBar button{width:37px;height:44px}.bulkCheck{width:20px;height:20px}}
 .navItem[data-drop="true"]{box-shadow:0 -3px 0 var(--bb-focus)}
+
+/* Gameplay flow is a view over the same editor, not another rule representation. */
+.viewSwitch{display:flex;align-items:center;gap:4px;padding:4px;border:1px solid var(--bb-border);background:var(--bb-nav);border-radius:6px;max-width:100%;width:max-content}
+.viewSwitch button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:6px 12px;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--bb-muted);font:inherit;font-size:.81rem;cursor:pointer}
+.viewSwitch button[aria-pressed=true]{background:var(--bb-panel);border-color:var(--bb-focus);color:var(--bb-text)}
+.flow{display:grid;gap:10px;min-width:0}
+.flowStart{display:flex;align-items:center;gap:8px;color:var(--bb-focus);padding:3px 4px;min-width:0}
+.flowStartButton{flex:1;display:grid;gap:3px;text-align:left;background:none;border:0;color:var(--bb-text);font:inherit;font-weight:600;cursor:pointer;min-width:0;overflow-wrap:anywhere;min-height:32px}
+.flowStartButton small{font-weight:400;color:var(--bb-muted);font-size:.76rem}
+.flowStep{position:relative;display:grid;gap:4px;min-width:0}
+.flowStep+.flowStep:before{content:"";position:absolute;left:22px;top:-10px;height:10px;border-left:1px solid var(--bb-border-hover)}
+.flowRow{display:flex;align-items:center;gap:7px;min-width:0;padding:5px 6px;background:var(--bb-panel);border:1px solid var(--bb-border);border-radius:6px}
+.flowStep[data-match=true] .flowRow{border-color:var(--bb-focus)}
+.flowGlyph{flex:none;color:#76ba96}.flowStep[data-flow-step=scan] .flowGlyph{color:#82a8dc}
+.flowTitle{flex:1;min-width:0;display:grid;gap:3px;text-align:left;padding:5px 0;background:none;border:0;color:var(--bb-text);font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.flowTitle strong{font-size:.9rem;font-weight:650;line-height:1.35}.flowTitle small{color:var(--bb-muted);font-size:.76rem;line-height:1.4}
+.flowToggle,.flowQuick{flex:none;display:grid;place-items:center;width:34px;min-height:36px;border:0;background:transparent;border-radius:4px;color:var(--bb-muted);cursor:pointer;padding:0}
+.flowToggle{width:26px}.flowToggle:hover,.flowQuick:hover{background:var(--bb-panel-hover);color:var(--bb-text)}
+.flowDetails{display:grid;gap:8px;min-width:0;padding:10px 8px 8px 14px;margin-left:12px;border-left:1px solid var(--bb-border-hover)}
+.flowLine{display:flex;align-items:flex-start;gap:8px;min-width:0;text-align:left;color:var(--bb-text);font:inherit;font-size:.82rem;}
+button.flowLine{width:100%;border:1px solid var(--bb-border);border-radius:4px;background:var(--bb-panel);padding:8px;cursor:pointer}
+.flowLine>svg{flex:none;margin-top:2px;color:var(--bb-muted)}.flowLine>div{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}.flowLine strong,.flowBranch strong{font-weight:600}.flowLine small,.flowBranch small{display:block;color:var(--bb-muted);font-size:.76rem}
+.flowEffect{display:grid;gap:5px;min-width:0}.flowBranch{display:grid;gap:6px;min-width:0;padding:9px 10px;background:var(--bb-panel);border:1px solid var(--bb-border);border-left:2px solid #c58d4a;border-radius:4px;text-align:left;color:var(--bb-text);font:inherit;font-size:.81rem;overflow-wrap:anywhere}
+button.flowBranch{cursor:pointer}.flowBranch>strong{color:#d4aa53}.flowBranch p{margin:0;color:var(--bb-muted)}.flowBranch .flowLine{background:var(--bb-panel-deep)}
+.flowAdd{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;width:100%;border:1px dashed var(--bb-border-hover);border-radius:5px;color:var(--bb-muted);background:transparent;font:inherit;cursor:pointer}.flowAdd:hover:not(:disabled){color:var(--bb-text);border-color:var(--bb-focus);background:var(--bb-panel)}
+.pickerDetail{display:block;font-size:.72rem;color:var(--bb-muted);margin-top:3px}
+@container(max-width:680px){.viewSwitch{width:100%}.viewSwitch button{flex:1;min-height:44px;padding:5px 7px}.flowRow{gap:4px;padding:4px}.flowToggle,.flowQuick{width:40px;min-height:44px}.flowGlyph{width:17px}.flowTitle{min-height:44px;align-content:center}.flowDetails{margin-left:7px;padding-left:9px}.flowAdd,button.flowLine,button.flowBranch{min-height:44px}}
+@container(max-width:350px){.flowGlyph{display:none}.flowToggle,.flowQuick{width:36px}.flowRow{gap:2px}.flowTitle strong{font-size:.82rem}.flowTitle small{font-size:.72rem}.flowDetails{margin-left:3px;padding-left:6px}}
