@@ -99,3 +99,20 @@ export async function publishCardRevision(db: AccountDatabase, catalogId:string,
   if (result[0].meta.changes!==1 || result[1].meta.changes!==1) throw new ConflictError("The card revision has changed. Reload before continuing.");
   return {revision:next,fingerprint:candidate.fingerprint,published:true};
 }
+
+/** Administrator testing only: latest staged revision for each printing whose
+ * active head is older. Do not mix the card and rules from different revisions. */
+export async function loadStagedCardRevisions(db: AccountDatabase) {
+  const rows=await db.prepare(
+    "SELECT r.catalog_id,r.revision,r.fingerprint,r.card_json,r.rules_json FROM card_publication_revisions r "+
+    "LEFT JOIN card_publication_heads h ON h.catalog_id=r.catalog_id "+
+    "WHERE r.revision=(SELECT MAX(latest.revision) FROM card_publication_revisions latest WHERE latest.catalog_id=r.catalog_id) "+
+    "AND r.revision>COALESCE(h.revision,0) ORDER BY r.catalog_id"
+  ).all<{catalog_id:string;revision:number;fingerprint:string;card_json:string;rules_json:string}>();
+  return (rows.results??[]).map(row=>{
+    const card=JSON.parse(row.card_json) as Candidate["card"],definition=JSON.parse(row.rules_json) as Candidate["definition"];
+    if(card.id!==row.catalog_id||definition.cardId!==row.catalog_id||textFingerprint(JSON.stringify({card,definition}))!==row.fingerprint)
+      throw new ConflictError("Staged card integrity check failed.");
+    return {card,definition,revision:row.revision};
+  });
+}

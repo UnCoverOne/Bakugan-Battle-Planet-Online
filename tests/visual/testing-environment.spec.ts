@@ -811,3 +811,29 @@ test("Aquocrawler exposes both Batch priority passes and permits declining the E
  await expect(session).toHaveAttribute("data-test-phase","selection");
  expect(faults).toEqual([]);
 });
+
+test("regular testing catalogue lists and inserts an unpublished Pending Review printing",async({page,context,baseURL})=>{
+ test.setTimeout(110000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
+ await hydrateAdministrator(page);
+ const bundle=testingSources().second;
+ const id="sg-1-testing-preview",card={...bundle.card,id,number:1,collectorNumber:"1",slug:"testing-pending-preview",displayName:"Testing Pending Preview",constructionIdentity:"identity:"+id};
+ const definition={...bundle.authoredDefinition!,cardId:id,printingId:id,cardName:card.displayName};
+ await page.route(url=>url.pathname==="/api/admin"&&url.searchParams.get("section")==="testing-catalogue",route=>route.fulfill({json:{imports:[{card,definition,status:"pending-review",issues:[],approvedRevision:0}],staged:[]}}));
+ await page.goto("/admin/testing");
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ await expect(workspace.getByLabel("Game play area",{exact:true})).toBeVisible({timeout:45000});
+ await workspace.getByRole("button",{name:"Edit current state"}).click();
+ await workspace.getByRole("dialog",{name:"Edit Current State"}).getByRole("button",{name:"Cards",exact:true}).click();
+ await workspace.getByRole("dialog",{name:"Edit Cards",exact:true}).getByRole("button",{name:"Add cards",exact:true}).click();
+ const gallery=workspace.getByRole("dialog",{name:"Add cards",exact:true});
+ await gallery.getByRole("combobox",{name:"Card version"}).selectOption("pending-review");
+ await expect(gallery.getByText("1 matching cards",{exact:false})).toBeVisible();
+ await expect(gallery.getByText("Pending Review",{exact:true}).last()).toBeVisible();
+ await gallery.locator('[data-cards-gallery] button[aria-pressed]').first().click();
+ await gallery.getByRole("button",{name:"Add selected cards"}).click();
+ await expect(workspace.locator("[data-test-node]")).toHaveAttribute("data-test-node","1",{timeout:45000});
+ await expect(gallery).toHaveCount(0);
+ // A real worker commitment and persistent snapshot, not only a catalogue tile.
+ await expect.poll(()=>page.evaluate(()=>{const s=sessionStorage.getItem("bbp-testing-session-v1:cc-0");return s?JSON.parse(s).recipe.catalogueDrafts?.[0]?.card?.id:null;})).toBe(id);
+});

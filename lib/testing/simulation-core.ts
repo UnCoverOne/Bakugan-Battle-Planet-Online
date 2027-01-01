@@ -23,7 +23,7 @@ export function runSimulation(
 ): SimulationRun {
   const started = performance.now();
   const input = { ...recipe, seed };
-  if(input.drafts&&!runtime)throw Error("Draft runtime is required.");
+  if((input.drafts||input.catalogueDrafts?.length)&&!runtime)throw Error("Draft runtime is required.");
   const prepared=runtime??{cards:new Map<string,GameCard>(),definitions:new Map()};
   const opening = createTestOpening(input, checkpoint, prepared);
   let position = { match: opening.match, clock: opening.clock };

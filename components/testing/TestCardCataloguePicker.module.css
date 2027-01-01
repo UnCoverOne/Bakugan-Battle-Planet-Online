@@ -12,3 +12,5 @@
 .quantity button:hover,.quantity button:focus-visible{background:var(--bb-panel-hover)}
 .quantity button:disabled{opacity:.35;cursor:default}
 .quantity span{min-width:30px;text-align:center}
+
+.version{display:block;padding:5px 8px;font-size:.75rem;font-weight:600;background:var(--bb-panel);border:1px solid var(--bb-border);color:var(--bb-text);text-align:center}.version[data-source="pending-review"]{color:#e5b763}.version[data-source="incomplete"]{color:#ef8c8c}.version[data-source="local"],.version[data-source="staged"],.version[data-source="preset"]{color:#8bbcf7}.toolbar select{max-width:100%;min-height:40px}

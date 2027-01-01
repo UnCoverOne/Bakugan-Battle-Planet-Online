@@ -1,10 +1,10 @@
 import { inspectPriorityResolution } from "../priority-eligibility";
 /** Optional execution of verified Testing interventions; loaded only when needed. */
-import {BAKUGAN,CARD_BY_ID,CORES} from "../data-runtime";
+import {CARD_BY_ID,CORES} from "../data-runtime";
 import {HEX_CELLS,type Core,type GameCard,type MatchState,type PlayerState,type Phase} from "../game";
 import {assertStateWithinRuntimeLimits} from "../engine/limits";
 import {ensureEngineMetadata} from "../engine/events";
-import {draftCharacter} from "./draft-presets";
+import {testCharacterSelection} from "./draft-presets";
 import {evoCanTarget} from "../evo";
 import {setTurnAdjustment} from "../rules/temporary";
 import {ensureRulesState} from "../rules/state";
@@ -184,13 +184,13 @@ export function applyTestIntervention(parent:MatchState,input:unknown,cards?:Rea
    for(const id of ids)remove(p,id);
   }else if(edit.type==="replace-bakugan"){
    const p=playerAt(next,edit.seat),old=p.bakugan[edit.slot];
-   const character=BAKUGAN.find(b=>b.character.catalogId===edit.catalogId)??draftCharacter(edit.catalogId,cards??new Map());
-   if(!character)throw Error("Unknown Bakugan Character.");
-   const replacement=structuredClone(character);
+   const selected=testCharacterSelection(edit.catalogId,cards??new Map());
+   if(!selected)throw Error("Unknown Bakugan Character.");
+   const replacement=structuredClone(selected.character);
    p.bakugan[edit.slot]={...replacement,id:old.id,character:{...replacement.character,id:old.character.id},
     ...(replacement.fusionCharacter?{fusionCharacter:{...replacement.fusionCharacter,id:old.fusionCharacter?.id??old.id+"-fusion"}}:{}),
     open:old.open,heldCoreCells:old.heldCoreCells,evoStack:old.evoStack,bakuGear:old.bakuGear,
-    fused:false,rollAccuracy:old.rollAccuracy,doubleCoreChance:old.doubleCoreChance,...(old.openedTurn===undefined?{}:{openedTurn:old.openedTurn})};
+    fused:selected.fused,rollAccuracy:old.rollAccuracy,doubleCoreChance:old.doubleCoreChance,...(old.openedTurn===undefined?{}:{openedTurn:old.openedTurn})};
   }else if(edit.type==="replace-core"){
    const p=playerAt(next,edit.seat),old=p.cores[edit.slot];
    const source=CORES.find(c=>c.id===edit.catalogId||(c.catalogId??c.id)===edit.catalogId);

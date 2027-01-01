@@ -12,6 +12,7 @@ import {ResponsiveCardImage} from "../gameplay/ResponsiveCardImage";
 import {LucideIcon} from "../design-system/LucideIcon";
 import {TestCardCataloguePicker} from "./TestCardCataloguePicker";
 import type {TestEditorTarget} from "./TestContextMenu";
+import {useTestingCatalogue} from "./TestingCatalogueContext";
 import {useInterventionDraft} from "./state-editor/useInterventionDraft";
 import styles from "./TestStateEditor.module.css";
 import dynamic from "next/dynamic";
@@ -76,6 +77,7 @@ const describe=(e:TestEdit,match:MatchState):{title:string;detail:string}=>{
 export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initialTarget}:{
  match:MatchState;cursor:number;busy:boolean;error:string;onClose:()=>void;onApply:(edit:TestIntervention)=>Promise<boolean>;initialTarget?:Target|null;onUndo?:()=>void;canUndo?:boolean;
 }){
+ const catalogue=useTestingCatalogue();
  const cardFocus=initialTarget?.cardId?resolveCardLocation(match,initialTarget.cardId):null;
  const initialSection:Section=initialTarget?.section??(initialTarget?.picker==="character"?"Bakugan":initialTarget?.zone||initialTarget?.cardId?"Cards":initialTarget?.bakuganSlot!==undefined?"Bakugan":initialTarget?.coreId?"Hide Matrix":"Match");
  const dialogRef=useRef<HTMLElement|null>(null);
@@ -100,7 +102,7 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
  const [name,setName]=useState("Administrator adjustment");
  const [modifierInputs,setModifierInputs]=useState<Record<string,string>>({});
  const [confirmation,setConfirmation]=useState<"discard"|"clear-zone"|null>(null);
- const {pending,setPending,preview,message,setMessage,stageBatch:stageDraftBatch,stage:stageDraft,stageSet:stageSetWithTarget,stagedValue:stagedValueWithTarget}=useInterventionDraft(match);
+ const {pending,setPending,preview,message,setMessage,stageBatch:stageDraftBatch,stage:stageDraft,stageSet:stageSetWithTarget,stagedValue:stagedValueWithTarget}=useInterventionDraft(match,catalogue.byId);
  const direct=!advanced&&section!=="Advanced"&&!pending.length;
  const commit=async(edits:TestEdit[],label:string)=>{if(busy||applying)return false;setApplying(true);setMessage("");try{const ok=await onApply({label,edits});if(!ok)setMessage("Change could not be applied.");return ok;}catch(cause){setMessage(cause instanceof Error?cause.message:"Change could not be applied.");return false;}finally{setApplying(false);}};
  const stage=(edit:TestEdit)=>{if(!direct)return stageDraft(edit);void commit([edit],edit.type.replaceAll("-"," "));return true;};
@@ -345,5 +347,5 @@ export function TestStateEditor({match,cursor,busy,error,onClose,onApply,initial
      :{type:"replace-bakugan",seat,slot,catalogId:card.catalogId});
     if(direct||(!advanced&&section==="Bakugan"&&!pending.length)){if(await commit(edits,picker==="add"?"Add cards":"Replace card"))setPicker(null);}else if(stageDraftBatch(edits))setPicker(null);
    }}/>}
- </TestingWindow>{inspected&&<CardInspector readOnly card={inspected} allCards={browseCards} browseCards={browseCards} onBrowseCard={setInspected} tab={inspectorTab} onTabChange={setInspectorTab} onClose={()=>setInspected(null)}/>}</>;
+ </TestingWindow>{inspected&&<CardInspector readOnly card={inspected} allCards={catalogue.cards} browseCards={browseCards} onBrowseCard={setInspected} tab={inspectorTab} onTabChange={setInspectorTab} onClose={()=>setInspected(null)}/>}</>;
 }

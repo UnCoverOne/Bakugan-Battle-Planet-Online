@@ -1,6 +1,6 @@
 import {evaluateTestAssertion,validateTestAssertions,type TestAssertion} from "./assertions";
 import type {nextControlledTestDecision,testAiDecision,TestSeat} from "./ai";
-import type {IsolatedDefinitions} from "../rules/isolated-definitions";
+import {withIsolatedTestRules,type IsolatedDefinitions} from "../rules/isolated-definitions";
 import type {ReplayTestCheckpoint} from "./replay-checkpoint";
 import {withEngineTrace,type EngineTraceSink} from "../engine/execution-trace";
 import {diffTestState,recordTestTrace,TestCommandRejected,traceNewChoices,type TestStepDiagnostics} from "./diagnostics";
@@ -37,11 +37,12 @@ export class TestTimeline{
  private interventionExecutor?:TestInterventionExecutor;
  constructor(recipe:TestRecipe,recovery?:TestHistory,expectedFingerprint?:string,checkpoint?:ReplayTestCheckpoint,
   runtime?:{cards:ReadonlyMap<string,GameCard>;definitions:IsolatedDefinitions},interventionExecutor?:TestInterventionExecutor){
-  const validated=validateTestRecipeCore(recipe, (value) => {
+  const validated=validateTestRecipeCore(recipe, (value, catalogue) => {
+   if(catalogue&&recipe.catalogueDrafts&&value===recipe.catalogueDrafts)return recipe.catalogueDrafts;
    if(!recipe.drafts||value!==recipe.drafts.cards)throw Error("Drafts must be fully validated before opening.");
    return recipe.drafts.cards;
   });
-  if(validated.drafts&&!runtime)throw Error("Draft runtime is required.");
+  if((validated.drafts||validated.catalogueDrafts?.length)&&!runtime)throw Error("Draft runtime is required.");
   const prepared=runtime??{cards:new Map<string,GameCard>(),definitions:new Map()};
   this.definitions=prepared.definitions;this.cards=prepared.cards;
   this.interventionExecutor=interventionExecutor;
@@ -87,7 +88,8 @@ export class TestTimeline{
   if(!Number.isSafeInteger(clock)||clock>1900000000000)throw Error("Test logical clock exceeds its limit.");
   emit?.({kind:"command",label:"Administrator intervention",detail:{label:edit.label,edits:edit.edits.length,clock}},"command");
   if(!this.interventionExecutor)throw Error("Administrator intervention executor has not loaded.");
-  const match=this.interventionExecutor(parent.match,edit,this.cards);
+  const execute=this.interventionExecutor;
+   const match=withIsolatedTestRules(this.opening.recipe.sessionId,this.definitions,()=>execute(parent.match,edit,this.cards));
   emit?.({kind:"command",label:"Administrator intervention",outcome:"completed",detail:{phase:match.phase,version:match.version}},"command");
   return frameFrom(match,clock);
  }

@@ -29,7 +29,7 @@ function buildPlayer(seat:Seat,input:ScenarioPlayer,turn:number,cards:ReadonlyMa
   const base=draftCharacter(b.character,cards);
   if(!base)throw Error("Unknown Character: "+b.character);
   const instance:Bakugan={...structuredClone(base),id:owner+"-bakugan-"+index,character:{...structuredClone(base.character),id:owner+"-character-"+index},
-   fused:fused.has(b.character),open:b.open,heldCoreCells:[],evoStack:[],bakuGear:[],rollAccuracy:b.accuracy,doubleCoreChance:b.doubleCore,...(b.open?{openedTurn:turn}:{})};
+   fused:Boolean(b.fused||fused.has(b.character)),open:b.open,heldCoreCells:[],evoStack:[],bakuGear:[],rollAccuracy:b.accuracy,doubleCoreChance:b.doubleCore,...(b.open?{openedTurn:turn}:{})};
   if(instance.fusionCharacter)instance.fusionCharacter.id=owner+"-fusion-"+index;
   for(const id of b.evo){const evo=card(id);if(!evoCanTarget(evo,instance))throw Error(evo.name+" cannot evolve "+instance.name+".");instance.evoStack.push({...evo,playedTurn:turn});}
   for(const id of b.gear){const gear=card(id);if(gear.type!=="Baku-Gear")throw Error(gear.name+" is not Baku-Gear.");instance.bakuGear!.push({...gear,playedTurn:turn});}

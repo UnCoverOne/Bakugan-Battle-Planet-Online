@@ -7,14 +7,17 @@ import type { ScenarioBakugan, ScenarioConfig } from "./scenario";
 
 export function draftCharacter(id: string, cards: ReadonlyMap<string, GameCard>): Bakugan | undefined {
   const original = BAKUGAN.find(b => b.character.catalogId === id);
-  const card = cards.get(id);
-  if (!card) return original;
+  const front=cards.get(id);
+  const paired=original?.character.fusionPairId?[...cards.values()].find(c=>c.fusionFace==="b"&&c.fusionPairId===original.character.fusionPairId):undefined;
+  if(!front&&!paired)return original;
+  const card = front ?? original?.character;
+  if (!card) return undefined;
   if (card.type !== "Character" || card.fusionFace === "b" || card.bPower === null || card.damage === null) return undefined;
   const fusionCharacter = card.fusionPairId
-    ? [...cards.values()].find(c => c.fusionPairId === card.fusionPairId && c.fusionFace === "b") ?? original?.fusionCharacter
+    ? paired ?? [...cards.values()].find(c => c.fusionPairId === card.fusionPairId && c.fusionFace === "b") ?? (original?.fusionCharacter?.fusionPairId===card.fusionPairId?original?.fusionCharacter:undefined)
     : undefined;
   return {
-    id, name: card.displayName, faction: card.faction, bPower: card.bPower, damage: card.damage, art: card.art,
+    ...original, id, name: card.displayName, faction: card.faction, bPower: card.bPower, damage: card.damage, art: card.art,
     rollAccuracy: original?.rollAccuracy ?? 90, doubleCoreChance: original?.doubleCoreChance ?? 5,
     character: card, fusionCharacter, open: false, heldCoreCells: [], evoStack: [], bakuGear: [],
   };
@@ -112,4 +115,17 @@ export function draftPreset(
     config.players[seat] = player;
   }
   return { scenario: config, damage, fused };
+}
+
+/** A fused face is a selectable printing, but its physical team slot is
+ * always built from the corresponding front and the resolved back. */
+export function testCharacterSelection(id:string,cards:ReadonlyMap<string,GameCard>){
+  const selected=cards.get(id)??CARD_BY_ID.get(id);
+  if(!selected||selected.type!=="Character")return undefined;
+  const fused=selected.fusionFace==="b";
+  const front=fused?[...cards.values(),...CARD_BY_ID.values()].find(card=>card.fusionFace==="a"&&card.fusionPairId===selected.fusionPairId):selected;
+  if(!front)return undefined;
+  const character=draftCharacter(front.catalogId,cards);
+  if(!character||fused&&!character.fusionCharacter)return undefined;
+  return {character,fused};
 }

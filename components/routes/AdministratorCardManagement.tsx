@@ -3,9 +3,10 @@ import {useCallback,useDeferredValue,useEffect,useId,useImperativeHandle,useMemo
 import type {GameCard} from "../../lib/game";
 import type {RuleDefinition} from "../../lib/rules/model";
 import type {ControlledCardRecord} from "../../lib/content/catalogue";
+import {cardDraftBaseFingerprint as draftFingerprint,cardDraftStorageKey as storageKey,type LocalCardDraft as LocalDraft} from "../../lib/content/card-editor-draft";
 import {fetchCardImports} from "../../lib/card-import-client";
 import {CARD_PUBLICATION_LABEL,type CardPublicationStatus} from "../../lib/content/card-import";
-import {CONTROLLED_CATALOGUE,cardSetCode,textFingerprint} from "../../lib/content/catalogue";
+import {CONTROLLED_CATALOGUE,cardSetCode} from "../../lib/content/catalogue";
 import {CARD_EDITOR_VERSION,cardDraftFromCatalogue,createCardAuthoringBundle,parseCardAuthoringBundle,serializeCardAuthoringBundle,validateCardDraft,type CardDraft} from "../../lib/content/card-authoring";
 import {authoredRulesFromDefinition,isRuleObject,synchronizeRuleAliases,type AuthoredRules} from "../../lib/content/rule-authoring-schema";
 import {LIVE_CARD_FIELDS,liveCardPatchErrors,type LiveCardPatch} from "../../lib/content/card-editor-live";
@@ -29,9 +30,6 @@ type RollingSettings={catalogId:string;rollAccuracy:number;doubleCoreChance:numb
 type EditorRecord={status?:CardPublicationStatus;imported?:boolean;importIssues?:import("../../lib/content/card-authoring").CardAuthoringIssue[];canonical:ControlledCardRecord;card:GameCard;reviewed:RuleDefinition;originalReviewed:RuleDefinition;rolling?:RollingSettings;metadataFingerprint:string;publishedRevision:number};
 type Tab="properties"|"printed"|"rules"|"rolling"|"history";
 const issueTab=(field:string):Tab=>field==="effect"||field==="mechanics"?"printed":field==="rules"||field==="provenance"?"rules":"properties";
-type LocalDraft={version:string;baseFingerprint:string;draft:CardDraft;rules:AuthoredRules;updatedAt:number};
-const storageKey=(accountId:string,cardId:string)=>"bbp-card-editor-draft-v2:"+encodeURIComponent(accountId)+":"+encodeURIComponent(cardId);
-const draftFingerprint=(data:EditorRecord)=>textFingerprint(JSON.stringify({card:data.card,reviewed:data.reviewed,publishedRevision:data.publishedRevision}));
 const draftFor=(data:EditorRecord):CardDraft=>{const {catalogId,publication,...card}=data.card;void catalogId;void publication;return cardDraftFromCatalogue({...data.canonical,...card,id:data.canonical.id,constructionIdentity:card.constructionIdentity??data.canonical.constructionIdentity});};
 const ruleFor=(data:EditorRecord)=>authoredRulesFromDefinition(data.reviewed);
 const serialize=(draft:CardDraft,rules:AuthoredRules)=>JSON.stringify({draft,rules});

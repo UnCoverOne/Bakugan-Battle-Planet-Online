@@ -36,7 +36,7 @@ import {
 } from "../../../lib/administration-server";
 import { loadAdministratorMatchEngineHistory } from "../../../lib/admin-engine-history-server";
 import { CARDS } from "../../../lib/data";
-import { listCardPublicationRevisions, storeCardPublicationRevision, loadCardPublicationRevision, activeCardPublicationRevision, publishCardRevision } from "../../../lib/card-publication-server";
+import { loadStagedCardRevisions, listCardPublicationRevisions, storeCardPublicationRevision, loadCardPublicationRevision, activeCardPublicationRevision, publishCardRevision } from "../../../lib/card-publication-server";
 import { prepareCardPublication, reviewedPublicationDefinition } from "../../../lib/content/card-publication";
 import type { CardDraft } from "../../../lib/content/card-authoring";
 import type { AuthoredRules } from "../../../lib/content/rule-authoring-schema";
@@ -125,6 +125,10 @@ export async function GET(request: Request) {
     const id = url.searchParams.get("id");
     const code = url.searchParams.get("code");
     if (section === "users") return json({ ...(await listUsers(db,url.searchParams)), correlationId });
+    if (section === "testing-catalogue") {
+      const [imports,staged]=await Promise.all([listImportedCards(db),loadStagedCardRevisions(db)]);
+      return json({imports:imports.filter(entry=>entry.status!=="live"),staged,correlationId});
+    }
     if (section === "card-imports") return json({imports:await listImportedCards(db),correlationId});
     if (section === "card-editor") {
       if(!id)throw new ValidationError("Select a card printing.");

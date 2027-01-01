@@ -1,5 +1,6 @@
 "use client";
 import {lazy,Suspense,useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
+import {createTestingCatalogue,TestingCatalogueProvider,type TestingCatalogue} from "./TestingCatalogueContext";
 import {fetchPublishedCatalogue} from "../../lib/card-publication-client";
 import {resolveTestContext,type TestContextTarget,type TestEditorTarget} from "./testContextTarget";
 import {scenarioMatrixPreview,editScenarioMatrix} from "./scenarioMatrixEditing";
@@ -61,6 +62,7 @@ export function TestingWorkspace({accountId}:{accountId:string}){
 function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{accountId:string;scenarioId:string|null;newScenario:boolean;entryKey:string|null;handoff:string|null}){
   const confirmAction=useConfirmation();
   const [launch,setLaunch]=useState<Launch|null>(null),[opening,setOpening]=useState<TestOpening|null>(null);
+  const [catalogue,setCatalogue]=useState<TestingCatalogue>(),[catalogueWarning,setCatalogueWarning]=useState("");
   const [error,setError]=useState(""),[storageWarning,setStorageWarning]=useState(""),[busy,setBusy]=useState(true);
   const [viewer,setViewer]=useState<"test-a"|"test-b">("test-a"),[portalRoot,setPortalRoot]=useState<HTMLElement|null>(null);
   const backRef=useRef<HTMLAnchorElement>(null);
@@ -157,17 +159,25 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       if(!recipe.replay&&!recipe.publications&&!launch.expectedFingerprint){
         recipe={...recipe,publications:await fetchPublishedCatalogue(controller.signal)};
       }
+      let warnings:string[]=[];
+      if(!recipe.replay&&recipe.catalogueDrafts===undefined&&launch.expectedFingerprint)warnings.push("This saved test predates the testing catalogue. Use Refresh testing catalogue to load drafts.");
+      if(!recipe.replay&&recipe.catalogueDrafts===undefined&&!launch.expectedFingerprint){
+        const {fetchTestingCatalogue}=await import("../../lib/card-testing-catalogue-client");
+        const captured=await fetchTestingCatalogue(accountId,controller.signal);
+        recipe={...recipe,catalogueDrafts:captured.drafts};warnings=captured.warnings;
+      }
       const checkpoint=recipe.replay?await (await import("../../lib/replay-testing-client")).readReplayTestingSource(recipe.replay,accountId,controller.signal):undefined;
-      const verified=launch.recipe.drafts?(await loadDraftValidation()).testDraftRuntime(launch.recipe.sessionId,launch.recipe.drafts.cards):undefined;
+      const verified=recipe.drafts||recipe.catalogueDrafts!==undefined?(await loadDraftValidation()).testRecipeRuntime(recipe):undefined;
       const handle=await openTestSession(makeTestWorker,recipe,controller.signal,undefined,{history:launch.history,expectedFingerprint:launch.expectedFingerprint,checkpoint});
-      return {handle,verified};
+      return {handle,verified,warnings};
     };
-    void open().then(({handle,verified})=>{
+    void open().then(({handle,verified,warnings})=>{
       if(controller.signal.aborted){handle.close();return;}
       installed=true;runtime.current?.close();runtime.current=handle;
       displayRules.current?.();
       displayRules.current=verified?registerDisplayedTestRules(handle.opening.recipe.sessionId,verified.definitions):undefined;
       const result=handle.opening,next=handle.view;
+       setCatalogue(createTestingCatalogue(result.recipe,verified?.cards));setCatalogueWarning(warnings.join(" "));
       applied.current=result;currentView.current=next;setOpening(result);setView(next);setWorkerLost(false);setBusy(false);setBlocking(false);setMatrixEditing(false);setContext(null);setEditorContext(null);recoverPresentation();
       setRejections([]);setStoppedAt(undefined);
       storedAssertions.current=launch.assertions??[];setAssertions(storedAssertions.current);
@@ -305,8 +315,8 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     if(!draft||busy||operating)return;
     if(view?.history.nodes.length&&!await confirmAction({title:"Replace test opening?",consequence:"Applying setup replaces this session’s command history and checkpoints. Saved scenarios are retained.",confirmLabel:"Apply setup"}))return;
     try{const config=validateScenarioConfig(draft),recipe=createTestRecipe(opening?.recipe.sessionId??crypto.randomUUID(),draftSeed,config);
-      setBusy(true);setSetupError("");setSaveNotice("");setLaunch({recipe,attempt:(launch?.attempt??0)+1});}
-    catch(cause){setSetupError(cause instanceof Error?cause.message:"Invalid scenario setup.");}
+      setBusy(true);setSetupError("");setSaveNotice("");setLaunch({recipe:{...recipe,publications:opening?.recipe.publications,catalogueDrafts:opening?.recipe.catalogueDrafts},attempt:(launch?.attempt??0)+1});
+    }catch(cause){setSetupError(cause instanceof Error?cause.message:"Invalid scenario setup.");}
   };
   const applyDraftPreset=async(preset:TestDraftPreset)=>{
     if(!opening?.recipe.drafts||busy||operating)return;
@@ -314,14 +324,20 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     try{
       await loadDraftValidation();
       const recipe=createTestRecipe(crypto.randomUUID(),opening.recipe.seed,undefined,{drafts:preset});
-      setBusy(true);setSetupError("");setLaunch({recipe,attempt:(launch?.attempt??0)+1});
+      setBusy(true);setSetupError("");setLaunch({recipe:{...recipe,publications:opening.recipe.publications,catalogueDrafts:opening.recipe.catalogueDrafts},attempt:(launch?.attempt??0)+1});
     }catch(cause){setSetupError(cause instanceof Error?cause.message:"Invalid draft preset.");}
+  };
+  const reloadCatalogue=async(publishedOnly=false)=>{
+    if(!opening||busy||operating||opening.recipe.replay||dirty||publishedOnly&&opening.recipe.drafts)return;
+    if(!await confirmAction({title:publishedOnly?"Test published versions?":"Refresh testing catalogue?",consequence:"Restart the opening and clear the current test timeline. Saved scenarios and local drafts are retained.",confirmLabel:"Restart test"}))return;
+    const recipe={...opening.recipe,sessionId:crypto.randomUUID(),publications:undefined,catalogueDrafts:publishedOnly?[]:undefined};
+    pauseAi();setPanel(null);setBusy(true);setLaunch({recipe,attempt:(launch?.attempt??0)+1});
   };
   const save=(now:number,copy=false)=>{
     if(!opening?.recipe.scenario||busy||operating||dirty||!view)return;
     try{
       const previous=copy?null:savedRef.current,id=previous?.id??crypto.randomUUID(),updatedAt=Math.max(now,(previous?.revision??0)+1);
-      persistSavedScenario(accountId,{id,recipe:opening.recipe,updatedAt},previous?.revision);
+      persistSavedScenario(accountId,{id,recipe:createTestRecipe(opening.recipe.sessionId,opening.recipe.seed,opening.recipe.scenario),updatedAt},previous?.revision);
       savedRef.current={id,revision:updatedAt};
       const recovered=persist(opening,view);
       setStorageWarning(recovered?"":"Scenario saved, but current session recovery is unavailable.");
@@ -405,7 +421,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
   const cancelPress=()=>{if(press.current){window.clearTimeout(press.current.timer);press.current=null;}};
   const openContext=(element:Element|null,x:number,y:number)=>{if(!view||busy||workerLost||setup||playing||matrixEditing||Boolean(view.frame.fault)||panel==="editor"&&editorContext)return;const target=element;const region=portalRoot?.querySelector<HTMLElement>("[data-hide-matrix-region]");const rect=region?.getBoundingClientRect();const isObject=target?.closest("[data-zone-kind],[data-card-id],[data-target-player-id],[data-turn-progress-tracker]");const inMatrix=Boolean(target?.closest("[data-hide-matrix-region]")||(!isObject&&rect&&x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom));setContext({x,y,target:resolveTestContext(view.frame.match,viewer==="test-a"?"A":"B",target,inMatrix)});};
   useEffect(()=>()=>{if(press.current)window.clearTimeout(press.current.timer);},[]);
-  return <section className={styles.workspace} data-setup-open={setup||undefined} data-diagnostics-open={panel==="diagnostics"||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
+  return <TestingCatalogueProvider value={catalogue}><section className={styles.workspace} data-setup-open={setup||undefined} data-diagnostics-open={panel==="diagnostics"||undefined} data-testing-workspace aria-label="Gameplay testing workspace">
     <header className={styles.header}>
       <Link ref={backRef} href={back} className={styles.iconButton} aria-label="Return to Testing" title="Return to Testing" onClick={async e=>{pauseAi();if(!dirty)return;e.preventDefault();if(await confirmAction({title:"Leave setup?",consequence:"Unapplied setup changes will be lost.",confirmLabel:"Leave"}))window.location.assign(back);}}><LucideIcon name="arrow-left"/></Link>
       <h1>{testRecipeTitle(opening?.recipe)}</h1>
@@ -434,7 +450,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     {setup&&draft&&!matrixEditing&&<ScenarioEditor value={draft} seed={draftSeed} busy={busy} dirty={dirty} error={setupError} onChange={v=>{setDraft(v);setSetupError("");setSaveNotice("");}} onSeed={v=>{setDraftSeed(v);setSetupError("");setSaveNotice("");}} onApply={()=>void applySetup()} onRevert={revertSetup} onClose={closeSetup} onEditMatrix={openMatrix}/>}
     {!setup&&view&&panel==="editor"&&editorContext&&<TestStateEditor key={JSON.stringify(editorContext)} match={view.frame.match} cursor={view.history.cursor} busy={busy||operating||workerLost} error={executionError} initialTarget={editorContext} canUndo={view.history.cursor>0} onUndo={()=>seek(parent)} onClose={()=>{setPanel(null);setEditorContext(null);}} onApply={applyIntervention}/>}
     {panel==="ai"&&<TestAiControls onClose={()=>setPanel(null)} seats={aiSeats} paused={aiPaused} message={aiMessage} canRun={aiAvailable} canConfigure={Boolean(view&&!busy&&!operating&&!setup&&!dirty&&!workerLost&&!playing)} onChange={changeController} onPause={pauseAi} onResume={resumeAi} onStep={stepAi}/>}
-    {panel==="session"&&<TestingWindow label="Session management" size="compact" modal={false} onClose={()=>setPanel(null)}><header><h2>Session management</h2><button aria-label="Close session management" onClick={()=>setPanel(null)}><LucideIcon name="x"/></button></header><div className={styles.sessionActions}><button className="bb-button" type="button" disabled={busy||operating||!opening?.recipe.scenario||dirty} onClick={()=>save(Date.now(),true)}>Save a copy</button><button className="bb-button" type="button" disabled={busy||operating||!opening} onClick={()=>void restart()}>New test</button><button className="bb-button" type="button" disabled={locked||!view||["lobby","result"].includes(view.frame.match.phase)} onClick={async()=>{if(await confirmAction({title:"Resolve deadline?",consequence:"Advance the logical clock and apply the engine’s normal timeout behavior, including automatic decisions and timeout penalties.",confirmLabel:"Resolve deadline"}))submit("system",{type:"RESOLVE_DEADLINE"});}}>Resolve deadline</button><button className="bb-button" type="button" disabled={busy||operating} onClick={()=>void discard()}>Discard test</button></div></TestingWindow>}
+    {panel==="session"&&<TestingWindow label="Session management" size="compact" modal={false} onClose={()=>setPanel(null)}><header><h2>Session management</h2><button aria-label="Close session management" onClick={()=>setPanel(null)}><LucideIcon name="x"/></button></header><div className={styles.sessionActions}><button className="bb-button" type="button" disabled={busy||operating||!opening?.recipe.scenario||dirty} onClick={()=>save(Date.now(),true)}>Save a copy</button><button className="bb-button" type="button" disabled={busy||operating||!opening} onClick={()=>void restart()}>New test</button><button className="bb-button" type="button" disabled={busy||operating||!opening||Boolean(opening.recipe.replay)} onClick={()=>void reloadCatalogue()}>Refresh testing catalogue</button><button className="bb-button" type="button" disabled={busy||operating||!opening||Boolean(opening.recipe.replay||opening.recipe.drafts)} onClick={()=>void reloadCatalogue(true)}>Test published versions</button><button className="bb-button" type="button" disabled={locked||!view||["lobby","result"].includes(view.frame.match.phase)} onClick={async()=>{if(await confirmAction({title:"Resolve deadline?",consequence:"Advance the logical clock and apply the engine’s normal timeout behavior, including automatic decisions and timeout penalties.",confirmLabel:"Resolve deadline"}))submit("system",{type:"RESOLVE_DEADLINE"});}}>Resolve deadline</button><button className="bb-button" type="button" disabled={busy||operating} onClick={()=>void discard()}>Discard test</button></div></TestingWindow>}
     {!setup&&view&&panel==="timeline"&&<TestTimelinePanel history={view.history} busy={busy||operating||workerLost} onClose={()=>setPanel(null)} onOperate={intent=>{pauseAi();setPlaying(false);void operate(intent);}}/>}
     {!setup&&view&&panel==="diagnostics"&&<TestDiagnosticsPanel view={view} rejections={rejections.filter(attempt=>attempt.cursor===view.history.cursor)} breakpoints={breakpoints} stoppedAt={stoppedAt} error={presentationFailure||executionError} onToggleBreakpoint={toggleBreakpoint} onClose={closeDiagnostics} busy={busy||operating||workerLost} seed={opening?.recipe.seed??""} hasReplay={Boolean(opening?.recipe.replay)} analyze={analyze} simulate={simulate} assertions={assertions} onAssertions={saveAssertions} onExport={(source,checkpoint)=>void exportRegression(source,checkpoint)} recording={recording} presentation={presentation} onPresentation={setPresentation} onCancelPresentation={()=>setCancelPresentation(value=>value+1)}/>}
     </Suspense>
@@ -453,6 +469,7 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
     </footer>
     {executionError&&panel!=="diagnostics"&&<p className={styles.warning} role="alert">{executionError}</p>}
     {saveNotice&&<p className={styles.warning} role="status">{saveNotice}</p>}
+    {catalogueWarning&&<p className={styles.warning} role="alert">{catalogueWarning}</p>}
     {storageWarning&&<p className={styles.warning} role="status">{storageWarning}</p>}
-  </section>;
+  </section></TestingCatalogueProvider>;
 }

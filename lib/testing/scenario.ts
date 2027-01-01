@@ -7,7 +7,7 @@ export type Seat=typeof SEATS[number];
 export const ZONES=["hand","deck","energy","discard","heroes"] as const;
 export type ScenarioZone=typeof ZONES[number];
 export const ZONE_LABELS:Record<ScenarioZone,string>={hand:"Hand",deck:"Deck",energy:"Energy",discard:"Discard",heroes:"Heroes"};
-export type ScenarioBakugan={character:string;open:boolean;evo:string[];gear:string[];power:number;damage:number;frost:number;doubleStrike:boolean;shadowStrike:boolean;accuracy:number;doubleCore:number};
+export type ScenarioBakugan={character:string;open:boolean;fused?:true;evo:string[];gear:string[];power:number;damage:number;frost:number;doubleStrike:boolean;shadowStrike:boolean;accuracy:number;doubleCore:number};
 export type ScenarioPlayer={name:string;zones:Record<ScenarioZone,string[]>;bakugan:ScenarioBakugan[];cores:string[];energy:number;uncharged:number[];selected:number|null;energized:boolean};
 export type ScenarioPlacement={seat:Seat;core:number;cell:string;holder:{seat:Seat;slot:number}|null};
 export type ScenarioBatchEntry={seat:Seat;handIndex:number};
@@ -24,7 +24,7 @@ function oneOf<T extends string>(v:unknown,values:readonly T[],path:string):T{if
 const ids=(v:unknown,path:string,max=40)=>array(v,path,max).map((item,i)=>id(item,path+" "+(i+1)));
 function bakugan(v:unknown,path:string):ScenarioBakugan{
  const b=record(v,path);
- return {character:id(b.character,path+" Character"),open:bool(b.open,path+" Open"),evo:ids(b.evo,path+" Evo",5),gear:ids(b.gear,path+" Gear",2),
+ return {character:id(b.character,path+" Character"),open:bool(b.open,path+" Open"),...(b.fused!==undefined&&bool(b.fused,path+" Fused")?{fused:true as const}:{}),evo:ids(b.evo,path+" Evo",5),gear:ids(b.gear,path+" Gear",2),
  power:num(b.power,path+" B-Power",-10000,10000),damage:num(b.damage,path+" Damage",-100,100),frost:num(b.frost,path+" FrostStrike",0,100),
  doubleStrike:bool(b.doubleStrike,path+" DoubleStrike"),shadowStrike:bool(b.shadowStrike,path+" ShadowStrike"),
  accuracy:num(b.accuracy,path+" Roll accuracy",0,100),doubleCore:num(b.doubleCore,path+" Double Core",0,100)};

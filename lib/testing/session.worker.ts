@@ -10,7 +10,7 @@ const scope=self as unknown as Scope;
 // The full authored-card validator and generated rule schema load only for draft sessions.
 async function workerRecipe(value:unknown):Promise<TestRecipe>{
  const input=value&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:null;
- if(input?.drafts!==undefined){
+ if(input?.drafts!==undefined||input?.catalogueDrafts!==undefined){
   const {validateTestDrafts}=await import("./draft-input");
   return validateTestRecipeCore(value,validateTestDrafts);
  }
@@ -31,7 +31,7 @@ scope.onmessage=async({data})=>{
    if(timeline)throw Error("Test worker already owns a session.");
    const recipe=await workerRecipe(data.recipe);
    applyCardOverrides([],recipe.publications??[]);
-   const runtime=recipe.drafts?(await import("./draft-input")).testDraftRuntime(recipe.sessionId,recipe.drafts.cards):undefined;
+   const runtime=recipe.drafts||recipe.catalogueDrafts?.length?(await import("./draft-input")).testRecipeRuntime(recipe):undefined;
    const interventionExecutor=data.history?.nodes?.some(node=>node?.command?.type==="TEST_INTERVENTION")
     ? (await import("./intervention")).applyTestIntervention : undefined;
    const next=new TestTimeline(recipe,data.history,data.expectedFingerprint,data.checkpoint,runtime,interventionExecutor);
@@ -59,7 +59,7 @@ scope.onmessage=async({data})=>{
    if(timeline)throw Error("Simulation requires a separate worker.");
    const recipe=await workerRecipe(data.recipe),options=validateSimulationOptions(data.options);
    applyCardOverrides([],recipe.publications??[]);
-   const runtime=recipe.drafts?(await import("./draft-input")).testDraftRuntime(recipe.sessionId,recipe.drafts.cards):undefined;
+   const runtime=recipe.drafts||recipe.catalogueDrafts?.length?(await import("./draft-input")).testRecipeRuntime(recipe):undefined;
    const {runSimulation}=await import("./simulation-core");
    for(let run=1;run<=options.runs;run++){
     const seed=options.seed+":"+run;

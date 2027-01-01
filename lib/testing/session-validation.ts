@@ -12,7 +12,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const seedPattern=/^[a-zA-Z0-9._:-]{1,128}$/;
 
 /** Shared recipe checks. The provided draft validator must perform full authored-rule validation. */
-export function validateTestRecipeCore(value:unknown, validateTestDrafts:(input:unknown)=>TestDraft[]):TestRecipe{
+export function validateTestRecipeCore(value:unknown, validateTestDrafts:(input:unknown,catalogue?:boolean)=>TestDraft[]):TestRecipe{
   if(!isRecord(value)||value.schema!==TEST_SESSION_SCHEMA||value.template!=="standard-opening"
     ||typeof value.sessionId!=="string"||!uuid.test(value.sessionId)||typeof value.seed!=="string"||!seedPattern.test(value.seed))
     throw new Error("Invalid test session recipe.");
@@ -31,6 +31,8 @@ export function validateTestRecipeCore(value:unknown, validateTestDrafts:(input:
       throw Error("Only a Hero can start in play.");
     drafts={cards,focus,...(value.drafts.activeHero?{activeHero:true}:{})};
   }
+  const catalogueDrafts=value.catalogueDrafts===undefined?undefined:validateTestDrafts(value.catalogueDrafts,true);
+  if(value.replay&&catalogueDrafts?.length)throw Error("Replay checkpoints cannot use draft catalogue overrides.");
   let publications:GameCard[]|undefined;
   if(value.publications!==undefined){
     if(!Array.isArray(value.publications)||value.publications.length>2000||JSON.stringify(value.publications).length>2_000_000)throw Error("Invalid published catalogue snapshot.");
@@ -40,5 +42,5 @@ export function validateTestRecipeCore(value:unknown, validateTestDrafts:(input:
   }
   return {schema:TEST_SESSION_SCHEMA,sessionId:value.sessionId,seed:value.seed,template:"standard-opening",versions:{...CURRENT_GAME_VERSION_PROFILE},
     ...(value.scenario===undefined?{}:{scenario:validateScenarioConfig(value.scenario)}),...(drafts?{drafts}:{}),
-    ...(value.replay===undefined?{}:{replay:validateReplayTestReference(value.replay)}),...(publications?{publications}:{})};
+    ...(value.replay===undefined?{}:{replay:validateReplayTestReference(value.replay)}),...(publications?{publications}:{}),...(catalogueDrafts?{catalogueDrafts}:{})};
 }

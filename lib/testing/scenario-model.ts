@@ -9,7 +9,7 @@ export function scenarioFromOpening(match:MatchState,name="Custom match"):Scenar
   const p=match.players.find(p=>p.id===pid(s))!;
   const zones={hand:p.hand,deck:p.deckCards,energy:p.energyZone,discard:p.discard,heroes:p.heroes};
   const item:ScenarioPlayer={name:p.name,zones:Object.fromEntries(ZONES.map(z=>[z,zones[z].map(c=>c.catalogId)])) as ScenarioPlayer["zones"],
-   bakugan:p.bakugan.map(b=>({character:b.character.catalogId,open:b.open,evo:b.evoStack.map(c=>c.catalogId),gear:(b.bakuGear??[]).map(c=>c.catalogId),power:0,damage:0,frost:0,doubleStrike:false,shadowStrike:false,accuracy:b.rollAccuracy,doubleCore:b.doubleCoreChance})),
+   bakugan:p.bakugan.map(b=>({character:b.character.catalogId,open:b.open,...(b.fused?{fused:true as const}:{}),evo:b.evoStack.map(c=>c.catalogId),gear:(b.bakuGear??[]).map(c=>c.catalogId),power:0,damage:0,frost:0,doubleStrike:false,shadowStrike:false,accuracy:b.rollAccuracy,doubleCore:b.doubleCoreChance})),
    cores:p.cores.map(c=>c.catalogId??c.id),energy:p.energy,uncharged:p.energyZone.flatMap((c,i)=>p.unchargedEnergyIds?.includes(c.id)?[i]:[]),selected:null,energized:false};
   return [s,item];
  })) as Record<Seat,ScenarioPlayer>;

@@ -1,7 +1,7 @@
 import type {GameCard} from "../game";
 import {validateTestRecipeCore} from "./session-validation";
 import {validateTestAssertions,type TestAssertion} from "./assertions";
-import {DRAFT_BYTES} from "./draft-limits";
+import {DRAFT_BYTES,TEST_CATALOGUE_BYTES} from "./draft-limits";
 import type {TestDraft} from "./draft-input";
 import type {ReplayTestReference} from "./replay-checkpoint";
 import {CURRENT_GAME_VERSION_PROFILE,type GameVersionProfile} from "../content/versions";
@@ -11,14 +11,14 @@ import {TEST_HISTORY_BYTES,emptyTestHistory,validateTestHistory,type TestHistory
 export const TEST_SESSION_SCHEMA=1 as const;
 export const TEST_SESSION_PREFIX="bbp-testing-session-v1:";
 export type TestDraftPreset={cards:TestDraft[];focus:string;activeHero?:true};
-export type TestRecipe={schema:typeof TEST_SESSION_SCHEMA;sessionId:string;seed:string;template:"standard-opening";versions:GameVersionProfile;scenario?:ScenarioConfig;drafts?:TestDraftPreset;replay?:ReplayTestReference;publications?:GameCard[]};
+export type TestRecipe={schema:typeof TEST_SESSION_SCHEMA;sessionId:string;seed:string;template:"standard-opening";versions:GameVersionProfile;scenario?:ScenarioConfig;drafts?:TestDraftPreset;replay?:ReplayTestReference;publications?:GameCard[];catalogueDrafts?:TestDraft[]};
 export type TestSessionRecord={recipe:TestRecipe;fingerprint:string;entryKey?:string;savedScenarioId?:string;savedRevision?:number;history?:TestHistory;assertions?:TestAssertion[]};
 export type TestSessionRecovery={kind:"empty"}|{kind:"ready";record:TestSessionRecord}|{kind:"invalid"|"unavailable";message:string};
 type SessionStorage=Pick<Storage,"getItem"|"setItem"|"removeItem">;
 const isRecord=(value:unknown):value is Record<string,unknown>=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fingerprintPattern=/^[0-9a-f]{16}$/;
-export type DraftValidator=(input:unknown)=>TestDraft[];
+export type DraftValidator=(input:unknown,catalogue?:boolean)=>TestDraft[];
 const rejectDrafts:DraftValidator=()=>{throw Error("Draft validation required.");};
 
 export function createTestRecipe(sessionId:string,seed:string,scenario?:ScenarioConfig,source?:{drafts:TestDraftPreset}|{replay:ReplayTestReference},validateDrafts:DraftValidator=rejectDrafts):TestRecipe{
@@ -53,7 +53,7 @@ export function readTestSession(storage:SessionStorage,accountId:string,validate
   catch{return {kind:"unavailable",message:"Session storage is unavailable. Tests can run without recovery."};}
   if(raw===null)return {kind:"empty"};
   try{
-    if(raw.length>SCENARIO_MAX_BYTES+DRAFT_BYTES+TEST_HISTORY_BYTES+2_000_000+16384)throw new Error("Saved test session exceeds the size limit.");
+    if(raw.length>SCENARIO_MAX_BYTES+DRAFT_BYTES+TEST_CATALOGUE_BYTES+TEST_HISTORY_BYTES+2_000_000+16384)throw new Error("Saved test session exceeds the size limit.");
     return {kind:"ready",record:validateTestRecord(JSON.parse(raw),validateDrafts)};
   }catch(cause){return {kind:"invalid",message:cause instanceof Error?cause.message:"Invalid saved test session."};}
 }

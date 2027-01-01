@@ -1,7 +1,7 @@
 "use client";
 
 import {useMemo,useState} from "react";
-import type {MatchState} from "../../../lib/game";
+import type {GameCard,MatchState} from "../../../lib/game";
 import type {Seat} from "../../../lib/testing/scenario";
 import {applyTestIntervention,TEST_EDIT_LIMIT,type TestEdit} from "../../../lib/testing/intervention";
 
@@ -24,15 +24,15 @@ export function replaceDraftSet(state:MatchState,edits:TestEdit[],scope:EditorSc
  return next;
 }
 /** Use the exact deterministic testing reducer to preview the whole atomic batch. */
-export function previewDraft(state:MatchState,pending:TestEdit[]):{value:MatchState;error:string}{
+export function previewDraft(state:MatchState,pending:TestEdit[],cards?:ReadonlyMap<string,GameCard>):{value:MatchState;error:string}{
  if(!pending.length)return {value:state,error:""};
- try{return {value:applyTestIntervention(state,{label:"Preview",edits:pending}),error:""};}
+ try{return {value:applyTestIntervention(state,{label:"Preview",edits:pending},cards),error:""};}
  catch(cause){return {value:state,error:cause instanceof Error?cause.message:"Invalid staged intervention."};}
 }
-export function useInterventionDraft(state:MatchState){
+export function useInterventionDraft(state:MatchState,cards?:ReadonlyMap<string,GameCard>){
  const [pending,setPending]=useState<TestEdit[]>([]);
  const [message,setMessage]=useState("");
- const preview=useMemo(()=>previewDraft(state,pending),[state,pending]);
+ const preview=useMemo(()=>previewDraft(state,pending,cards),[state,pending,cards]);
  const stageBatch=(edits:TestEdit[])=>{
   if(!edits.length)return false;
   if(pending.length+edits.length>TEST_EDIT_LIMIT){

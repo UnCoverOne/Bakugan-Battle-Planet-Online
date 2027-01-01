@@ -52,7 +52,7 @@ function auditWorker(file, eager) {
   if (visited.has(file)) return;
   visited.add(file);
   const source = parse(file);
-  if (/^(?:app|components|worker)\/|\/(?:card-publication-client|replay-testing-client|browser-library|testing-handoff|account-server|replay-archive-server|replay-local-store)\./.test(file)) {
+  if (/^(?:app|components|worker)\/|\/(?:card-publication-client|card-testing-catalogue-client|replay-testing-client|browser-library|testing-handoff|account-server|replay-archive-server|replay-local-store)\./.test(file)) {
     errors.push(file + ": test worker depends on application I/O.");
   }
   if (eager && /\/(?:opponentAi[^/]*|testing\/(?:ai|simulation))\.[jt]s$/.test(file)) {

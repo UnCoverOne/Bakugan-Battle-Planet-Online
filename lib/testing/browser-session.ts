@@ -16,7 +16,7 @@ export function createTestRecipe(sessionId:string,seed:string,scenario?:Scenario
 /** Standard sessions must validate synchronously so transport cancellation owns
  * the worker immediately; only first-time draft validation requires a load. */
 export function validateBrowserTestRecipe(value:unknown){
- if(value&&typeof value==="object"&&!Array.isArray(value)&&"drafts" in value&&value.drafts!==undefined&&!validator)
+ if(value&&typeof value==="object"&&!Array.isArray(value)&&(("drafts" in value&&value.drafts!==undefined)||("catalogueDrafts" in value&&value.catalogueDrafts!==undefined))&&!validator)
   return loadDraftValidation().then(()=>core.validateTestRecipe(value,validator));
  return core.validateTestRecipe(value,validator);
 }

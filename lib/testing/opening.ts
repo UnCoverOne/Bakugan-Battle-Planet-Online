@@ -1,4 +1,4 @@
-import {testDraftRuntime} from "./draft-input";
+import {testRecipeRuntime} from "./draft-input";
 import {validateTestRecipe,type TestRecipe} from "./session";
 import {createTestOpening as createCoreOpening} from "./opening-core";
 import type {TestOpening} from "./opening-core";
@@ -12,5 +12,5 @@ export type {TestOpening} from "./opening-core";
 export function createTestOpening(input:TestRecipe,checkpoint?:ReplayTestCheckpoint,
   runtime?:{cards:ReadonlyMap<string,GameCard>;definitions:IsolatedDefinitions}):TestOpening{
   const recipe=validateTestRecipe(input);
-  return createCoreOpening(recipe,checkpoint,runtime??testDraftRuntime(recipe.sessionId,recipe.drafts?.cards));
+  return createCoreOpening(recipe,checkpoint,runtime??testRecipeRuntime(recipe));
 }

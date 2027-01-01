@@ -1,5 +1,5 @@
 import {withIsolatedTestRules,type IsolatedDefinitions} from "../rules/isolated-definitions";
-import {draftPreset} from "./draft-presets";
+import {draftCharacter,draftPreset} from "./draft-presets";
 import {validateReplayTestCheckpoint,type ReplayTestCheckpoint} from "./replay-checkpoint";
 import type {GameCard} from "../game";
 import {makePlayer,STARTER_DECKS} from "../data-runtime";
@@ -24,7 +24,8 @@ export type TestOpening={recipe:TestRecipe;match:MatchState;clock:number;fingerp
  */
 export function createTestOpening(input:TestRecipe, checkpoint?:ReplayTestCheckpoint,
   runtime?:{cards:ReadonlyMap<string,GameCard>;definitions:IsolatedDefinitions}):TestOpening{
-  const recipe=validateTestRecipeCore(input, (value) => {
+  const recipe=validateTestRecipeCore(input, (value, catalogue) => {
+    if(catalogue&&input.catalogueDrafts&&value===input.catalogueDrafts)return input.catalogueDrafts;
     if (!input.drafts || value !== input.drafts.cards) throw Error("Drafts must be fully validated before opening.");
     return input.drafts.cards;
   });
@@ -35,19 +36,37 @@ export function createTestOpening(input:TestRecipe, checkpoint?:ReplayTestCheckp
   if(recipe.drafts){
     if (!runtime) throw Error("Draft runtime is required.");
     const {cards,definitions}=runtime;
-    const preset=draftPreset(standardOpening(recipe).match,recipe.drafts.cards,recipe.drafts.focus,cards,definitions,recipe.drafts.activeHero);
-    return withIsolatedTestRules(recipe.sessionId,definitions,()=>createScenarioOpening(recipe,{...preset,cards}));
+    return withIsolatedTestRules(recipe.sessionId,definitions,()=>{
+      const preset=draftPreset(standardOpening(recipe).match,recipe.drafts!.cards,recipe.drafts!.focus,cards,definitions,recipe.drafts!.activeHero);
+      return createScenarioOpening(recipe,{...preset,cards});
+    });
   }
-  return recipe.scenario?createScenarioOpening(recipe):standardOpening(recipe);
+  if(recipe.catalogueDrafts?.length&&!runtime)throw Error("Testing catalogue runtime is required.");
+  if(!runtime?.cards.size)return recipe.scenario?createScenarioOpening(recipe):standardOpening(recipe);
+  return withIsolatedTestRules(recipe.sessionId,runtime.definitions,()=>recipe.scenario
+    ?createScenarioOpening(recipe,{scenario:recipe.scenario,cards:runtime.cards,damage:false,fused:new Set()})
+    :standardOpening(recipe,runtime.cards));
 }
 
-function standardOpening(recipe:TestRecipe):TestOpening{
+function standardOpening(recipe:TestRecipe,cards:ReadonlyMap<string,GameCard>=new Map()):TestOpening{
   const seed=recipe.seed;
   let clock=TEST_GENESIS_TIME;
   const players=withDeterministicRuntime({now:clock,randomSeed:seed+":players"},()=>[
     makePlayer("test-a","Player A",STARTER_DECKS[0]),
     makePlayer("test-b","Player B",STARTER_DECKS[1]),
   ]);
+  if(cards.size){
+    const resolve=(card:GameCard)=>{const source=cards.get(card.catalogId);return source?{...structuredClone(source),id:card.id}:card;};
+    for(const player of players){
+      player.hand=player.hand.map(resolve);player.deckCards=player.deckCards.map(resolve);
+      player.bakugan=player.bakugan.map(base=>{
+        if(!cards.has(base.character.catalogId)&&!cards.has(base.fusionCharacter?.catalogId??""))return base;
+        const draft=draftCharacter(base.character.catalogId,cards);
+        if(!draft)throw Error("Unavailable starter Character: "+base.character.catalogId);
+        return {...base,...draft,id:base.id,character:resolve(base.character),...(draft.fusionCharacter?{fusionCharacter:{...structuredClone(draft.fusionCharacter),id:base.fusionCharacter?.id??draft.fusionCharacter.id}}:{})};
+      });
+    }
+  }
   let state=initializeMatch("TEST","bo1",structuredClone(players),{
     commandId:"test-create",actorId:players[0].id,issuedAt:clock,randomSeed:seed+":create",requestHash:"test-create"
   }).state;
