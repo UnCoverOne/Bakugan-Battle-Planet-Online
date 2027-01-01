@@ -6,6 +6,7 @@ import {useAppFields} from "../application/AppProvider";
 import {AccountRequired} from "../application/AccountRequired";
 import {sortSocialAccounts,type SocialAccountSummary} from "../../lib/social";
 import {useSocial,type SocialTab} from "./SocialProvider";
+import {SocialNotifications} from "./SocialNotifications";
 import {Conversation} from "./Conversation";
 import styles from "./SocialProvider.module.css";
 import {SocialAvatar,Presence,SocialOptions,allAccounts} from "./SocialActions";
@@ -72,18 +73,28 @@ function Inbox(){
  </div>;
 }
 function Requests(){
- const {snapshot,invitations,outgoingInvitations,invitationError,invitationsLoaded,refreshInvitations,perform,openConversation}=useSocial();
+ const {snapshot,invitations,outgoingInvitations,invitationError,invitationsLoaded,refreshInvitations,perform,openConversation,highlightedRequest}=useSocial();
  const [busy,setBusy]=useState(""),[error,setError]=useState("");
+ const list=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  if(!highlightedRequest)return;
+  const frame=requestAnimationFrame(()=>{
+   const target=list.current?.querySelector<HTMLElement>('[data-highlighted="true"]');
+   target?.scrollIntoView({block:"nearest"});
+   target?.focus({preventScroll:true});
+  });
+  return()=>cancelAnimationFrame(frame);
+ },[highlightedRequest]);
  const act=async(action:string,account?:SocialAccountSummary,invite?:{id:string})=>{
   if(busy)return;setBusy(account?.userId??invite?.id??action);setError("");
   try{await perform(action,account,invite?.id);}catch(cause){setError(cause instanceof Error?cause.message:"Request failed.");}
   finally{setBusy("");}
  };
- return <div className={styles.list}>
+ return <div ref={list} className={styles.list}>
   {error&&<p className={styles.error} role="alert">{error}</p>}
   <section><h3 className={styles.groupLabel}>Incoming lobby invitations <small>{invitations.length}</small></h3>
    {invitationError&&<div role="status">{invitationError} <button type="button" className="bb-button" onClick={()=>void refreshInvitations()}>Retry</button></div>}
-   {invitations.map(invite=><article key={invite.id} className={styles.request}>
+   {invitations.map(invite=><article key={invite.id} className={styles.request} tabIndex={-1} data-highlighted={highlightedRequest==="invite:"+invite.id||undefined}>
     <div className={styles.requestIdentity}><SocialAvatar account={invite.inviter}/><button data-bb-control="button" type="button" className={styles.identity} onClick={()=>openConversation(invite.inviter)}><strong>{invite.inviter.displayName}</strong><small>{invite.mode} · {invite.meta} · {invite.rulesFormat} · {invite.format==="bo3"?"Best of 3":"Best of 1"}</small></button></div>
     {invite.availability!=="open" ? <span>{{full:"Lobby full",closed:"Lobby closed",started:"Match started",busy:"Already in a lobby"}[invite.availability]}</span> :
     <div className={styles.requestActions}><button type="button" disabled={Boolean(busy)} className="bb-button bb-button--primary" onClick={()=>void act("accept-invite",undefined,invite)}>Join lobby</button><ActionButton disabled={Boolean(busy)} onClick={()=>void act("decline-invite",undefined,invite)}>Decline</ActionButton></div>}
@@ -99,7 +110,7 @@ function Requests(){
    {!invitationError&&invitationsLoaded&&!outgoingInvitations.length&&<p className={styles.empty}>No outgoing lobby invitations.</p>}
   </section>
   <section><h3 className={styles.groupLabel}>Incoming friend requests <small>{snapshot.incomingRequests.length}</small></h3>
-   {snapshot.incomingRequests.map(account=><article key={account.userId} className={styles.request}><div className={styles.requestIdentity}><SocialAvatar account={account}/><button data-bb-control="button" type="button" className={styles.identity} onClick={()=>openConversation(account)}><strong>{account.displayName}</strong><Presence account={account}/></button></div><div className={styles.requestActions}><ActionButton disabled={Boolean(busy)} onClick={()=>void act("accept-friend",account)}>Accept</ActionButton><ActionButton disabled={Boolean(busy)} onClick={()=>void act("decline-friend",account)}>Decline</ActionButton></div></article>)}
+   {snapshot.incomingRequests.map(account=><article key={account.userId} className={styles.request} tabIndex={-1} data-highlighted={highlightedRequest==="friend:"+account.userId||undefined}><div className={styles.requestIdentity}><SocialAvatar account={account}/><button data-bb-control="button" type="button" className={styles.identity} onClick={()=>openConversation(account)}><strong>{account.displayName}</strong><Presence account={account}/></button></div><div className={styles.requestActions}><ActionButton disabled={Boolean(busy)} onClick={()=>void act("accept-friend",account)}>Accept</ActionButton><ActionButton disabled={Boolean(busy)} onClick={()=>void act("decline-friend",account)}>Decline</ActionButton></div></article>)}
    {!snapshot.incomingRequests.length&&<p className={styles.empty}>No incoming requests.</p>}
   </section>
   <section><h3 className={styles.groupLabel}>Outgoing friend requests <small>{snapshot.outgoingRequests.length}</small></h3>
@@ -145,7 +156,9 @@ export function SocialDrawer(){
    {(socialError||messageError)&&<div className={styles.warning} role="status"><span>{socialError||messageError}</span><button type="button" className="bb-button" onClick={()=>{void refresh();void refreshInbox();}}>Retry</button></div>}
    {tab==="Brawlers"?<Brawlers query={query} setQuery={setQuery} collapsed={collapsed} setCollapsed={setCollapsed}/>:tab==="Requests"?<Requests/>:current?<Conversation key={current.userId} account={current}/>:<Inbox/>}
   </>}
+  <SocialNotifications inDrawer/>
  </dialog>;
 }
+
 
 

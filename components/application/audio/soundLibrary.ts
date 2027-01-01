@@ -1,12 +1,15 @@
 /** Original, compact procedural effects. Durations are seconds; frequencies Hz.
  * A sound is one voice, even when composed of several layers. No network assets. */
-export type SoundBus="interface"|"battlefield"|"sequence"|"alert";
+export type SoundBus="interface"|"battlefield"|"sequence"|"alert"|"notification";
 export type Tone={wave:OscillatorType|"noise";from:number;to:number;length:number;gain:number;at?:number;attack?:number;filter?:number};
 export type SoundProfile={bus:SoundBus;priority:number;layers:readonly Tone[]};
 const tone=(wave:Tone["wave"],from:number,to:number,length:number,gain:number,at=0,attack=.006):Tone=>({wave,from,to,length,gain,at,attack});
 const noise=(filter:number,length:number,gain:number,at=0):Tone=>({...tone("noise",1,1,length,gain,at,.003),filter});
 const effect=(bus:SoundBus,priority:number,...layers:Tone[]):SoundProfile=>({bus,priority,layers});
 export const SOUND_LIBRARY={
+ "social-message":effect("notification",2,tone("sine",590,550,.14,.08,0,.015)),
+ "social-friend":effect("notification",2,tone("sine",650,650,.23,.08,0,.015),tone("sine",1300,1300,.12,.012,0,.018)),
+ "social-invite":effect("notification",3,tone("sine",660,660,.19,.075,0,.015),tone("sine",495,495,.22,.07,.15,.015)),
  "ui-click":effect("interface",0,tone("sine",620,410,.055,.035)),
  draw:effect("battlefield",1,noise(3200,.095,.044),tone("triangle",380,610,.08,.027)),
  card:effect("battlefield",2,noise(1400,.065,.045),tone("triangle",290,155,.085,.065)),
@@ -49,3 +52,4 @@ export const SOUND_LIBRARY={
 } as const satisfies Record<string,SoundProfile>;
 export type SoundName=keyof typeof SOUND_LIBRARY;
 export type TimedCue={at:number;sound:SoundName;key?:string};
+

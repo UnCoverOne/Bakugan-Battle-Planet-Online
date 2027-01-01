@@ -43,6 +43,8 @@ export type AppSettings = {
   gameSoundVolume?: number;
   uiSoundsEnabled?: boolean;
   uiSoundVolume?: number;
+  notificationSoundsEnabled?: boolean;
+  notificationSoundVolume?: number;
   musicEnabled?: boolean;
   musicVolume?: number;
   masterVolume?: number;
@@ -567,3 +569,4 @@ export function mergeSnapshots(local: UserSnapshot, cloud: UserSnapshot): UserSn
   };
   return retainDeviceState(merged, local);
 }
+

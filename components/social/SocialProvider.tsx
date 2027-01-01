@@ -19,6 +19,8 @@ import { useAppFields } from "../application/AppProvider";
 import { EMPTY_INBOX, type MessageInbox } from "../../lib/social-messages";
 import { useInvitationInbox } from "./useInvitationInbox";
 import { messageRequest } from "./message-client";
+import {useAudioMixer} from "../application/audio/AudioProvider";
+import {enqueueSocialNotifications,isSocialNotificationRoute,type SocialNotification,type SocialNotificationInput} from "../../lib/social-notifications";
 
 const EMPTY_SNAPSHOT: SocialSnapshot = {
   friends: [],
@@ -32,6 +34,10 @@ const EMPTY_SNAPSHOT: SocialSnapshot = {
 
 export type SocialTab = "Brawlers" | "Messages" | "Requests";
 type SocialContextValue = ReturnType<typeof useInvitationInbox> & {
+  notifications: SocialNotification[];
+  dismissNotification(id:string):void;
+  openNotification(item:SocialNotification):void;
+  highlightedRequest:string|null;
   inbox: MessageInbox;
   inboxRevision: number;
   messageError: string;
@@ -66,6 +72,23 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   } = useAppFields(["authUser", "notify", "requestAccountAccess"]);
   const userId=authUser?.id;
   const router = useRouter();
+  const pathname=usePathname();
+  const mixer=useAudioMixer();
+  const routeRef=useRef(pathname);routeRef.current=pathname;
+  const [notifications,setNotifications]=useState<SocialNotification[]>([]);
+  const [highlightedRequest,setHighlightedRequest]=useState<string|null>(null);
+  const publish=useCallback((items:SocialNotificationInput[])=>{
+    if(!items.length||!isSocialNotificationRoute(routeRef.current))return;
+    setNotifications(current=>enqueueSocialNotifications(current,items));
+    // One sound per delivery batch; invitations take precedence over other events.
+    const preferred=items.find(item=>item.kind==="invite")??items.find(item=>item.kind==="friend")??items[0];
+    mixer?.notification(preferred.kind);
+  },[mixer]);
+  const dismissNotification=useCallback((id:string)=>setNotifications(current=>current.filter(item=>item.id!==id)),[]);
+  useEffect(()=>{
+    if(!isSocialNotificationRoute(pathname))setNotifications([]);
+    setHighlightedRequest(null);
+  },[pathname]);
   const [directorySnapshot, setSnapshot] = useState<SocialSnapshot>(EMPTY_SNAPSHOT);
   const { invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, confirmOutgoing, resolveInvitation } = useInvitationInbox(userId);
   const knownInvitations=useRef<{userId?:string;initialized:boolean;ids:Set<string>}>({initialized:false,ids:new Set()});
@@ -75,12 +98,14 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     if(!invitationsLoaded||invitationError||!userId)return;
     const next=knownInvitations.current;
     if(next.initialized){
-      const messages=invitations.filter(item=>item.availability==="open"&&!next.ids.has(item.id)).map(item=>`${item.inviter.displayName} has invited you to a lobby.`);
-      if(messages.length)notify(messages.join(" "));
+      const events:SocialNotificationInput[]=invitations.filter(item=>item.availability==="open"&&!next.ids.has(item.id)).map(item=>({kind:"invite",targetId:item.id,sender:item.inviter.displayName,mode:item.mode}));
+      publish(events);
     }
+    const available=new Set(invitations.filter(item=>item.availability==="open").map(item=>item.id));
+    setNotifications(current=>current.some(item=>item.kind==="invite"&&!available.has(item.targetId))?current.filter(item=>item.kind!=="invite"||available.has(item.targetId)):current);
     next.ids=new Set(invitations.map(item=>item.id));
     next.initialized=true;
-  },[userId,invitations,invitationsLoaded,invitationError,notify]);
+  },[userId,invitations,invitationsLoaded,invitationError,publish]);
   const lobbySession=useLobbySession();
   const recovery=lobbySession.recovery;
   const snapshot=useMemo<SocialSnapshot>(()=>{
@@ -103,7 +128,6 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const knownMessages=useRef<Map<string,number>|null>(null);
   const visiblePeer=useRef<string|null>(null);
   visiblePeer.current=open&&tab==="Messages"?peer?.userId??null:null;
-  const pathname=usePathname();
   useEffect(()=>{setOpen(false);},[pathname]);
   const inboxGeneration=useRef(0);
   const inboxPending=useRef<Promise<void>|null>(null);
@@ -121,16 +145,16 @@ export function SocialProvider({ children }: { children: ReactNode }) {
           const result=await messageRequest<{inbox:MessageInbox}>();
           if(generation===inboxGeneration.current&&activeUser.current===userId){
             const previous=knownMessages.current;
-            const messages:string[]=[];
+            const messages:SocialNotificationInput[]=[];
             const accounts=[...(result.inbox.accounts??[]),...snapshotRef.current.friends,...snapshotRef.current.onlineBrawlers,...snapshotRef.current.offlineBrawlers,...snapshotRef.current.incomingRequests,...snapshotRef.current.outgoingRequests];
             for(const item of result.inbox.conversations){
               if(previous&&item.unread>0&&item.latest.senderId===item.peerId&&item.latest.id>(previous.get(item.peerId)??0)&&!(visiblePeer.current===item.peerId&&document.visibilityState==="visible")){
-                const name=accounts.find(account=>account.userId===item.peerId)?.displayName;
-                messages.push(name?`New message from ${name}.`:"New message received.");
+                const account=accounts.find(account=>account.userId===item.peerId);
+                messages.push({kind:"message",targetId:item.peerId,sender:account?.displayName??"Brawler",account,body:item.latest.body});
               }
             }
             knownMessages.current=new Map(result.inbox.conversations.map(item=>[item.peerId,item.latest.id]));
-            if(messages.length)notify(messages.join(" "));
+            publish(messages);
             setInbox(result.inbox);setInboxRevision(n=>n+1);setMessageError("");
           }
         } catch(error) {
@@ -141,7 +165,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     const pending=run().finally(()=>{if(inboxPending.current===pending)inboxPending.current=null;});
     inboxPending.current=pending;
     return pending;
-  },[userId,notify]);
+  },[userId,publish]);
   useEffect(()=>()=>{inboxGeneration.current++;inboxPending.current=null;inboxQueued.current=false;},[]);
   const directory=useRef(new Map<string,SocialAccountSummary>());
   const directoryRevision=useRef<number|null>(null);
@@ -170,11 +194,13 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         directory.current=decoded.accounts;directoryRevision.current=result.compact.revision;
         const previous=knownRequests.current;
         const incoming=decoded.snapshot.incomingRequests;
-        knownRequests.current=new Set(incoming.map(account=>account.userId));
+        const incomingIds=new Set(incoming.map(account=>account.userId));
+        knownRequests.current=incomingIds;
         if(previous){
-          const messages=incoming.filter(account=>!previous.has(account.userId)).map(account=>`${account.displayName} has sent you a friend request.`);
-          if(messages.length)notify(messages.join(" "));
+          const events:SocialNotificationInput[]=incoming.filter(account=>!previous.has(account.userId)).map(account=>({kind:"friend",targetId:account.userId,sender:account.displayName}));
+          publish(events);
         }
+        setNotifications(current=>current.some(item=>item.kind==="friend"&&!incomingIds.has(item.targetId))?current.filter(item=>item.kind!=="friend"||incomingIds.has(item.targetId)):current);
         setSnapshot(decoded.snapshot);setSocialError("");
       }
     } catch (error) {
@@ -188,7 +214,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         if(refreshTimer.current===null)refreshTimer.current=setTimeout(()=>{refreshTimer.current=null;void refreshLatest.current();},100);
       }
     }
-  }, [userId,notify]);
+  }, [userId,publish]);
   useEffect(() => {
     if(refreshTimer.current!==null){clearTimeout(refreshTimer.current);refreshTimer.current=null;}
     refreshLatest.current = refresh;
@@ -367,9 +393,22 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     if (!isInvitation) await refresh();
   }, [userId, notify, refresh, refreshInvitations, requestAccountAccess, router, snapshot.activeLobby?.code, lobbySession, confirmOutgoing, resolveInvitation]);
 
-  const openConversation=useCallback((account:SocialAccountSummary)=>{setPeer(account);setTab("Messages");setOpen(true);},[]);
-  const value = useMemo(() => ({ invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, confirmOutgoing, resolveInvitation, snapshot, inbox, inboxRevision, messageError, socialError, tab, setTab, peer, setPeer, openConversation, refreshInbox, open, setOpen, loading, refresh, perform }), [invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, confirmOutgoing, resolveInvitation, snapshot, inbox, inboxRevision, messageError, socialError, tab, peer, openConversation, refreshInbox, open, loading, refresh, perform]);
+  const openConversation=useCallback((account:SocialAccountSummary)=>{setHighlightedRequest(null);setPeer(account);setTab("Messages");setOpen(true);},[]);
+  const openNotification=useCallback((item:SocialNotification)=>{
+    dismissNotification(item.id);
+    if(item.kind==="message"){
+      const snapshot=snapshotRef.current;
+      const account=[...(inbox.accounts??[]),...snapshot.friends,...snapshot.onlineBrawlers,...snapshot.offlineBrawlers,...snapshot.incomingRequests,...snapshot.outgoingRequests].find(account=>account.userId===item.targetId)??item.account;
+      if(account){openConversation(account);return;}
+      setPeer(null);setTab("Messages");setHighlightedRequest(null);
+    }else{
+      setTab("Requests");setHighlightedRequest(item.id);
+    }
+    setOpen(true);
+  },[dismissNotification,inbox.accounts,openConversation]);
+  const value = useMemo(() => ({ notifications,dismissNotification,openNotification,highlightedRequest,invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, confirmOutgoing, resolveInvitation, snapshot, inbox, inboxRevision, messageError, socialError, tab, setTab, peer, setPeer, openConversation, refreshInbox, open, setOpen, loading, refresh, perform }), [notifications,dismissNotification,openNotification,highlightedRequest,invitations, outgoingInvitations, invitationError, invitationsLoaded, refreshInvitations, confirmOutgoing, resolveInvitation, snapshot, inbox, inboxRevision, messageError, socialError, tab, peer, openConversation, refreshInbox, open, loading, refresh, perform]);
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
 }
+
 
 

@@ -70,3 +70,6 @@
 .composer button{min-width:44px;padding:8px}
 @media(max-width:850px){.drawer{width:100%;border:0;height:100dvh}.header{padding-top:max(12px,env(safe-area-inset-top))}}
 @media(max-width:360px){.tabs button{font-size:12px;gap:3px}.tabs button svg{width:15px}.row{grid-template-columns:44px minmax(0,1fr) 30px 44px;gap:2px}}
+
+
+.request[data-highlighted=true]{outline:1px solid var(--bb-focus-warm);outline-offset:-1px;background:var(--bb-panel-hover);scroll-margin:8px}

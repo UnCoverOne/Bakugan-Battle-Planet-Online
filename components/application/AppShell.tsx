@@ -10,6 +10,7 @@ import { AccountAccessModal, GuestAccountPrompt } from "./AccountAccessModal";
 import { isAccountRequiredPage } from "../../lib/account-intent";
 import { useAppFields } from "./AppProvider";
 import { SocialProvider } from "../social/SocialProvider";
+import {SocialNotifications} from "../social/SocialNotifications";
 import { SocialDrawer } from "../social/SocialMenu";
 import { SiteNavigation } from "./SiteNavigation";
 import { MusicLayer } from "./MusicLayer";
@@ -61,9 +62,9 @@ export function AppShell({ children }:React.PropsWithChildren) {
   const immersiveMatch = pathname === "/play/match" || pathname === "/admin/testing" || pathname === "/admin/testing/" || Boolean(authUser && /^\/profile\/records\/[^/]+\/replay\/?$/.test(pathname));
   const cardCreator = /^\/card-creator\/?$/.test(pathname);
   return (
-    <SocialProvider key={authUser?.id ?? "guest"}>
+    <AudioProvider key={authUser?.id ?? "guest"}>
+      <SocialProvider key={authUser?.id ?? "guest"}>
       <SettingsMenuProvider>
-      <AudioProvider>
       <MusicLayer />
       <div className={immersiveMatch ? "blank-shell immersive-shell" : cardCreator ? "blank-shell card-creator-shell" : "blank-shell"}>
         <a className="skip-link" href="#main-content">Skip to content</a>
@@ -79,10 +80,12 @@ export function AppShell({ children }:React.PropsWithChildren) {
           mode={accountAccessMode} onClose={closeAccountAccess} />}
         {toast && <p role="status">{toast}</p>}
         {versionMismatch && <VersionMismatchScreen onRefresh={() => window.location.reload()} />}
+        {!immersiveMatch && <SocialNotifications/>}
         <SocialDrawer />
       </div>
-      </AudioProvider>
       </SettingsMenuProvider>
-    </SocialProvider>
+      </SocialProvider>
+    </AudioProvider>
   );
 }
+
