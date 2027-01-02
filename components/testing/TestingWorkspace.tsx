@@ -1,5 +1,5 @@
 "use client";
-import {lazy,Suspense,useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
+import {lazy,Suspense,useCallback,useEffect,useId,useRef,useState,type CSSProperties} from "react";
 import {createTestingCatalogue,TestingCatalogueProvider,type TestingCatalogue} from "./TestingCatalogueContext";
 import {fetchPublishedCatalogue} from "../../lib/card-publication-client";
 import {resolveTestContext,type TestContextTarget,type TestEditorTarget} from "./testContextTarget";
@@ -61,6 +61,7 @@ export function TestingWorkspace({accountId}:{accountId:string}){
 }
 function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{accountId:string;scenarioId:string|null;newScenario:boolean;entryKey:string|null;handoff:string|null}){
   const confirmAction=useConfirmation();
+  const catalogueWarningDescriptionId=useId();
   const [launch,setLaunch]=useState<Launch|null>(null),[opening,setOpening]=useState<TestOpening|null>(null);
   const [catalogue,setCatalogue]=useState<TestingCatalogue>(),[catalogueWarnings,setCatalogueWarnings]=useState<string[]>([]);
   const [error,setError]=useState(""),[storageWarning,setStorageWarning]=useState(""),[busy,setBusy]=useState(true);
@@ -431,7 +432,8 @@ function SessionWorkspace({accountId,scenarioId,newScenario,entryKey,handoff}:{a
       <button type="button" className={styles.iconButton} disabled={busy||operating||playing||blocking||!opening} aria-label="Switch player perspective" title={blocking?"Wait for the current animation to finish":viewer==="test-a"?"Viewing Player A — switch to B":"Viewing Player B — switch to A"} aria-pressed={viewer==="test-b"} onClick={()=>changeViewer(viewer==="test-a"?"test-b":"test-a")}><LucideIcon name="arrow-down-up"/></button>
       <button type="button" className={styles.iconButton} aria-label="Edit current state" title="Edit current state" aria-expanded={panel==="editor"} disabled={!view||busy||operating||workerLost||dirty||setup||playing||Boolean(view?.frame.fault)||view.history.nodes.length>=TEST_HISTORY_LIMIT} onClick={()=>togglePanel("editor")}><LucideIcon name="pencil"/></button>
       <button type="button" className={styles.iconButton} aria-label="AI controllers" title="AI controllers" aria-expanded={panel==="ai"} disabled={busy||dirty} onClick={()=>togglePanel("ai")}><LucideIcon name="bot"/></button>
-      <button type="button" className={styles.iconButton} aria-label="Session management" title={catalogueWarnings.length?"Session management — testing catalogue needs attention":"Session management"} aria-description={catalogueWarnings.length?"Testing catalogue needs attention. Open to review the warnings.":undefined} data-catalogue-warning={catalogueWarnings.length>0||undefined} aria-expanded={panel==="session"} disabled={dirty} onClick={()=>togglePanel("session")}><LucideIcon name="ellipsis"/></button>
+      <button type="button" className={styles.iconButton} aria-label="Session management" title={catalogueWarnings.length?"Session management — testing catalogue needs attention":"Session management"} aria-describedby={catalogueWarnings.length?catalogueWarningDescriptionId:undefined} data-catalogue-warning={catalogueWarnings.length>0||undefined} aria-expanded={panel==="session"} disabled={dirty} onClick={()=>togglePanel("session")}><LucideIcon name="ellipsis"/></button>
+      {catalogueWarnings.length>0&&<span id={catalogueWarningDescriptionId} hidden>Testing catalogue needs attention. Open to review the warnings.</span>}
     </header>
     <div className={styles.board} ref={setPortalRoot} aria-busy={busy||operating} style={presentation.width?{"--test-board-width":presentation.width+"px"} as CSSProperties:undefined} data-test-session={opening?.recipe.sessionId} data-test-fingerprint={view?.frame.fingerprint} data-test-perspective={viewer} data-test-node={view?.history.cursor} data-test-phase={view?.frame.match.phase} onContextMenu={event=>{if(event.defaultPrevented||!view||busy||workerLost||setup||playing||matrixEditing||Boolean(view.frame.fault))return;event.preventDefault();openContext(event.target instanceof Element?event.target:null,event.clientX,event.clientY);}}
       onPointerDown={event=>{if(event.pointerType!=="touch")return;const x=event.clientX,y=event.clientY,target=event.target instanceof Element?event.target:null;press.current={x,y,timer:window.setTimeout(()=>{press.current=null;openContext(target,x,y);},500)};}}
