@@ -4,6 +4,8 @@ import { createBuilderCardControls } from "../lib/builder-card-selection";
 import { rankedCopyLimit, rankedMeta } from "../lib/ranked";
 import {
   validateDeckConstruction,
+  cardFactionEligible,
+  type ValidationCard,
   type DeckValidationCatalogue,
   type ValidatableDeck,
 } from "../lib/deck-validation";
@@ -124,4 +126,39 @@ test("existing Ranked rulesets retain default settings until republished", () =>
   assert.equal(rankedCopyLimit({}), 3);
   assert.equal(rankedCopyLimit({copyLimit:0}), 3);
   assert.equal(rankedCopyLimit({copyLimit:4}), 4);
+});
+
+test("Fusion Evo faction eligibility requires either faction, while other dual-Faction cards require both", () => {
+  const fusionEvo: ValidationCard = {catalogId: "fusion-evo", type: "Evo", faction: "Aquos", factions: ["Aquos", "Ventus"]};
+  const action: ValidationCard = {...fusionEvo, catalogId: "dual-action", type: "Action"};
+  const singleEvo: ValidationCard = {...fusionEvo, catalogId: "single-evo", factions: ["Aquos"]};
+  for (const [team, evoEligible, actionEligible] of [
+    [["Aquos"], true, false],
+    [["Ventus"], true, false],
+    [["Aquos", "Ventus"], true, true],
+    [["Pyrus"], false, false],
+    [[], false, false],
+  ] as const) {
+    assert.equal(cardFactionEligible(fusionEvo, team), evoEligible);
+    assert.equal(cardFactionEligible(action, team), actionEligible);
+  }
+  assert.equal(cardFactionEligible(singleEvo, ["Aquos"]), true);
+  assert.equal(cardFactionEligible(singleEvo, ["Ventus"]), false);
+  assert.equal(cardFactionEligible({...singleEvo, factions: []}, ["Aquos"]), true);
+});
+
+test("construction applies the Fusion Evo exception in every format using catalogue team factions", () => {
+  const fusionEvo: ValidationCard = {catalogId: "fusion-evo", type: "Evo", name: "Fusion Evo", faction: "Pyrus", factions: ["Pyrus", "Ventus"]};
+  const dualAction: ValidationCard = {...fusionEvo, catalogId: "dual-action", name: "Dual Action", type: "Action"};
+  const expandedCards = new Map<string, ValidationCard>(cards);
+  expandedCards.set(fusionEvo.catalogId, fusionEvo);
+  expandedCards.set(dualAction.catalogId, dualAction);
+  const expandedCatalogue = {...catalogue, cards: expandedCards};
+  for (const format of ["standard", "singleton", "competitive"] as const) {
+    const mismatch = (id: string) => validateDeckConstruction({...legalDeck(), format, cardIds: [id]}, expandedCatalogue)
+      .issues.find(issue => issue.code === "main_deck.faction_mismatch");
+    assert.equal(mismatch(fusionEvo.catalogId), undefined, format);
+    assert.equal(mismatch(dualAction.catalogId)?.cardId, dualAction.catalogId, format);
+    assert.equal(mismatch("aquos-1")?.cardId, "aquos-1", format);
+  }
 });

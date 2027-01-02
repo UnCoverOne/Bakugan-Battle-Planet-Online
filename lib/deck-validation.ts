@@ -46,6 +46,7 @@ export type ValidationCard = {
   displayName?: string;
   effect?: string;
   constructionIdentity?: string;
+  type?: string;
   faction?: string;
   factions?: string[];
 };
@@ -111,6 +112,17 @@ export function canonicalDeckRestrictions(restrictions:readonly DeckRestriction[
     if(!existing||restriction.limit<existing.limit)result.set(constructionIdentity,{...restriction,constructionIdentity});
   }
   return [...result.values()];
+}
+
+/** Ruling #38: dual-Faction Evos need only one of their printed Factions.
+ * All other cards retain their normal all-Factions construction requirement.
+ * This is independent of the exact Character/face required to play an Evo.
+ */
+export function cardFactionEligible(card: ValidationCard, teamFactions: readonly string[]): boolean {
+  const factions = card.factions?.length ? card.factions : card.faction ? [card.faction] : [];
+  return card.type === "Evo" && factions.length > 1
+    ? factions.some(faction => teamFactions.includes(faction))
+    : factions.every(faction => teamFactions.includes(faction));
 }
 
 function frequencies(values: string[]) {
@@ -219,16 +231,15 @@ export function validateDeckConstruction(
   }
 
   const teamFactions = [...new Set(characters.flatMap((character) => character.character?.factions?.length ? character.character.factions : [character.faction]))];
-  const incompatible = cards.find((card) => {
-    const factions = card.factions?.length ? card.factions : card.faction ? [card.faction] : [];
-    return !factions.every((faction) => teamFactions.includes(faction));
-  });
+  const incompatible = cards.find(card => !cardFactionEligible(card, teamFactions));
   if (incompatible) {
     issues.push(issue(
       "main_deck.faction_mismatch",
       "mainDeck",
       "cardIds",
-      "Every Main Deck card must share a faction with at least one Bakugan on the team.",
+      incompatible.type === "Evo"
+        ? "An Evo must share at least one Faction with a Bakugan on the team."
+        : "Every Faction of a Main Deck card must be represented on the Bakugan Team.",
       { cardId: incompatible.catalogId },
     ));
   }
