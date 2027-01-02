@@ -10,7 +10,7 @@ The online game treats tabletop motion as a versioned digital-adaptation rules d
 - roll lane and pickup window;
 - per-Bakugan accuracy threshold;
 - undershoot, overshoot, left/right skew, closed miss, and open-without-Core deviation;
-- four-BakuCore magnet rotation phase;
+- three-BakuCore magnet rotation phase;
 - Double Core chance and before/after/side selection;
 - contested primary and secondary pickup resolution;
 - animation path generation;
@@ -25,12 +25,14 @@ The online game treats tabletop motion as a versioned digital-adaptation rules d
 The profile currently declares:
 
 - an 1,800 × 1,000 projected play surface;
-- a four-BakuCore magnet phase period;
+- a three-BakuCore magnet phase period;
 - miss outcome weights;
 - 40/40/20 Double Core selection for before/after/side;
 - normalized-accuracy priority for contested primary pickups;
 - primary-pickup priority over secondary pickups;
 - an explicit all-closed repeat policy and a 64-attempt fail-closed limit.
+
+On an accurate roll, the magnet faces down at the target and at each positive multiple of three grid spaces before it. The earliest available BakuCore inside the roll lane at one of these distances intercepts the roll; empty slots still count toward the distance. The v3 profile changes the period from four to three spaces without changing accuracy, deviation, Double Core, or Geogan Drop rules.
 
 Changing these values is a rules change. It requires a new digital-adaptation version, focused simulation tests, replay review, and the permanent physical-simulation CI gate.
 

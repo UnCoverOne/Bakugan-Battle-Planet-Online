@@ -72,19 +72,25 @@ function resolve(
   );
 }
 
-test("four-Core magnet phase opens on cores 1, 3 and 1 when aiming at 5, 7 and 9", () => {
+test("three-Core magnet phase opens on the earliest eligible Core at three-space intervals", () => {
   const orderedRow = [4, 3, 2, 1, 0, -1, -2, -3, -4].map((r) => cell(0, r));
   const cases = [
-    { count: 5, openedIndex: 0 },
-    { count: 7, openedIndex: 2 },
-    { count: 9, openedIndex: 0 },
+    { count: 1, openedIndex: 0 },
+    { count: 2, openedIndex: 1 },
+    { count: 3, openedIndex: 2 },
+    { count: 4, openedIndex: 0 },
+    { count: 5, openedIndex: 1 },
+    { count: 6, openedIndex: 2 },
+    { count: 7, openedIndex: 0 },
+    { count: 8, openedIndex: 1 },
+    { count: 9, openedIndex: 2 },
   ];
   for (const { count, openedIndex } of cases) {
     const row = orderedRow.slice(0, count);
     const match = rollMatch(row);
     assert.equal(rotationPhaseOpenCell(match, "player-a", row.at(-1)!), row[openedIndex]);
     const outcome = resolve(match, 1, 1);
-    assert.equal(outcome.result, "path-intercept");
+    assert.equal(outcome.result, count <= 3 ? "intended-core" : "path-intercept");
     assert.deepEqual(outcome.cores, [row[openedIndex]]);
   }
 });
@@ -143,20 +149,35 @@ test("Accuracy remains the majority gate for the intended result", () => {
   assert.equal(results.filter((outcome) => outcome.result !== "intended-core").length, 10);
 });
 
-test("empty Hide Matrix slots still advance the four-Core rotation phase", () => {
-  const first = cell(0, 4);
+test("empty Hide Matrix slots still advance the three-Core rotation phase", () => {
+  const first = cell(0, 3);
   const target = cell(0, 0);
   const gapped = rollMatch([first, target], target);
   assert.equal(rotationPhaseOpenCell(gapped, "player-a", target), first);
   assert.deepEqual(resolve(gapped, 1, 1).cores, [first]);
 
-  const threeLengthsAway = cell(0, 3);
-  const shortGap = rollMatch([threeLengthsAway, target], target);
-  assert.equal(rotationPhaseOpenCell(shortGap, "player-a", target), target);
+  for (const distance of [1, 2, 4]) {
+    const nonAlignedCore = cell(0, distance);
+    const gap = rollMatch([nonAlignedCore, target], target);
+    assert.equal(rotationPhaseOpenCell(gap, "player-a", target), target);
+  }
 });
 
-test("four-Core physical spacing is symmetric from the opposite player's edge", () => {
-  const first = cell(0, -4);
+test("an unavailable earliest intercept is skipped in favour of the next eligible Core", () => {
+  const earliest = cell(0, 4);
+  const next = cell(0, 1);
+  const target = cell(0, -2);
+  const match = rollMatch([earliest, next, target], target);
+  assert.equal(rotationPhaseOpenCell(match, "player-a", target), earliest);
+  match.placements[0].attachedTo = match.players[1].bakugan[0].id;
+  assert.equal(rotationPhaseOpenCell(match, "player-a", target), next);
+  assert.deepEqual(resolve(match, 1, 1).cores, [next]);
+  match.placements[1].attachedTo = match.players[1].bakugan[0].id;
+  assert.equal(rotationPhaseOpenCell(match, "player-a", target), target);
+});
+
+test("three-Core physical spacing is symmetric from the opposite player's edge", () => {
+  const first = cell(0, -3);
   const target = cell(0, 0);
   const match = rollMatch([first, target], target);
   assert.equal(rotationPhaseOpenCell(match, "player-b", target), first);

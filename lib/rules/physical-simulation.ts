@@ -58,7 +58,7 @@ export const BATTLE_PLANET_PHYSICAL_SIMULATION_PROFILE: PhysicalSimulationProfil
     laneHalfWidth: 42,
   }),
   rotation: Object.freeze({
-    openPeriodCoreLengths: 4,
+    openPeriodCoreLengths: 3,
   }),
   missWeights: Object.freeze({
     closed: 30,
@@ -522,7 +522,7 @@ export function resolvePhysicalRollOutcome(
     undershoot: "The roll stopped short and opened on the nearest closer Core.",
     "skew-left": "The roll skewed left and opened on an adjacent BakuCore.",
     "skew-right": "The roll skewed right and opened on an adjacent BakuCore.",
-    "path-intercept": "The magnet's four-Core rotation phase faced down on an earlier Core in the lane.",
+    "path-intercept": `The magnet's ${profile.rotation.openPeriodCoreLengths}-Core rotation phase faced down on an earlier Core in the lane.`,
   };
   const note = notes[result] + (doubleCore
     ? ` The second-Core check used ${profile.doubleCore.beforeWeight}/${profile.doubleCore.afterWeight}/${profile.doubleCore.sideWeight} before/after/side weighting.`

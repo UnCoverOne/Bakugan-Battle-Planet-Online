@@ -142,7 +142,8 @@ for (const turn of [1, 2] as const) {
   test(`4DE99E game 2 turn ${turn}: Aquos Cubbo ranks a +650 Magic Shield over the observed inferior target`, () => {
     const { match, ai, cubbo } = rollCase(turn);
     const observed = turn === 1 ? "h3-3" : "h3-2";
-    const alternative = match.placements.find((placement) => placement.cell === "h3-4");
+    // Under the three-Core rotation, h3-4 is intercepted; h2-2 is the stronger route.
+    const alternative = match.placements.find((placement) => placement.cell === "h2-2");
     const inferior = match.placements.find((placement) => placement.cell === observed);
     assert.ok(alternative && inferior);
     const better = forecastAiRoll(match, ai.id, cubbo, alternative);
@@ -153,8 +154,8 @@ for (const turn of [1, 2] as const) {
     );
     const chosen = bestAiRollTarget(match, ai.id);
     assert.equal(
-      chosen?.core.type,
-      "Magic Shield",
+      chosen?.cell,
+      alternative.cell,
       `Target ${chosen?.cell} was selected; ${diagnostic(match, ai.id, cubbo)}`,
     );
 

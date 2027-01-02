@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import {
   CENTER_CELL,
   HEX_CELLS,
+  rotationPhaseOpenCell,
   createMatch,
   type Bakugan,
   type Core,
@@ -213,7 +214,7 @@ test("resolution choices use their stored schema and locate the source in the ba
   assert.notEqual(next.phase, "result");
 });
 
-test("roll targeting values the resolved modulo-four Core, not the selected Core", () => {
+test("roll targeting values the resolved modulo-three Core, not the selected Core", () => {
   const aiBakugan = bakugan("ai-b", "Aquos", 500, 5);
   const ai = player("ai", [aiBakugan]);
   const human = player("human", [bakugan("human-b", "Pyrus", 500, 5)]);
@@ -221,7 +222,7 @@ test("roll targeting values the resolved modulo-four Core, not the selected Core
   match.selected[ai.id] = aiBakugan.id;
   match.selected[human.id] = human.bakugan[0].id;
   const row = [4, 3, 2, 1, 0].map((r) => cell(0, r));
-  const values = [-500, 0, 0, 250, 1000];
+  const values = [-500, 0, 650, 250, 1000];
   match.placements = row.map((cellId, index) => ({
     playerId: index % 2 ? human.id : ai.id,
     core: core("row-" + (index + 1), values[index]),
@@ -230,9 +231,11 @@ test("roll targeting values the resolved modulo-four Core, not the selected Core
   }));
   match.targets[human.id] = row[1];
 
+  assert.equal(rotationPhaseOpenCell(match, ai.id, row[3]), row[0]);
+  assert.equal(rotationPhaseOpenCell(match, ai.id, row[4]), row[1]);
   const next = advanceOpponentAi(match, ai.id);
   assert.ok(next);
-  assert.equal(next.targets[ai.id], row[3]);
+  assert.equal(next.targets[ai.id], row[2]);
   assert.notEqual(next.targets[ai.id], row[4]);
 });
 

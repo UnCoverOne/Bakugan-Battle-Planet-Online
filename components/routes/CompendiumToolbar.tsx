@@ -29,7 +29,7 @@ export function CompendiumToolbar({ section, onSectionChange, query, onSearch, o
     return () => query.removeEventListener("change", update);
   }, []);
   const catalogue = section === "cards" || section === "cores";
-  const placeholder = { cards: "Search cards…", cores: "Search BakuCores…", glossary: "Search terms…", rules: "Search rules…", rulings: "Search rulings…" }[section];
+  const placeholder = { cards: "Search cards…", cores: "Search BakuCores…", glossary: "Search terms…", rules: "Search rules…", rulings: "Search rulings…", mechanics: "Search mechanics…" }[section];
   const expanded = mobile ? sidebarOpen : desktopSidebarVisible;
   return <div className={styles.sticky}>
     <CompendiumNavigation active={section} onSelect={onSectionChange} collection={collection} />
