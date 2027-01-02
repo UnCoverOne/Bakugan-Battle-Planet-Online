@@ -1,5 +1,6 @@
 import {configureAmbientAudioSession} from "./audioEnvironment";
 import {normalizeAppSettings} from "../../../lib/settings-preferences";
+import {NOTIFICATION_SOUNDS,type NotificationKind} from "./notificationSounds";
 import {SOUND_LIBRARY,type SoundBus,type SoundName,type Tone} from "./soundLibrary";
 
 export type PresentationAudio={play:(name:SoundName,group:string,rate:number)=>void;stop:(group:string)=>void;stopAll:()=>void;activeVoices?:()=>number};
@@ -9,11 +10,11 @@ type Bus=SoundBus|"music";
 type Mix=Record<Bus|"master",number>;
 type Graph={context:AudioContext;master:GainNode;limiter:DynamicsCompressorNode;buses:Record<Bus,GainNode>;noise:AudioBuffer|null};
 type Voice={owner:symbol;group:string;bus:SoundBus;priority:number;stop:()=>void};
-const buses:Bus[]=["interface","battlefield","sequence","alert","music"];
+const buses:Bus[]=["interface","battlefield","sequence","alert","notification","music"];
 export const MAX_EFFECT_VOICES=12;
 export function audioMix(settings:unknown):Mix{
  const s=normalizeAppSettings(settings),game=s.gameSoundsEnabled?(s.gameSoundVolume??55)/100:0;
- return {master:(s.masterVolume??100)/100,interface:s.uiSoundsEnabled?(s.uiSoundVolume??70)/100:0,battlefield:game,sequence:game,alert:game,music:s.musicEnabled===false?0:1};
+ return {master:(s.masterVolume??100)/100,interface:s.uiSoundsEnabled?(s.uiSoundVolume??70)/100:0,battlefield:game,sequence:game,alert:game,notification:s.notificationSoundsEnabled===false?0:(s.notificationSoundVolume??55)/100,music:s.musicEnabled===false?0:1};
 }
 function browserContext(){
  if(typeof window==="undefined")return null;
@@ -30,6 +31,12 @@ export class AudioMixer{
  private voices=new Set<Voice>();
  private unlockListeners=new Set<()=>void>();
  private ui=Symbol("interface");
+ private social=Symbol("notification");
+ private notificationBuffers=new Map<string,AudioBuffer>();
+ private notificationLoads=new Set<string>();
+ private lastNotificationAt=-Infinity;
+ private lastNotificationPriority=0;
+
  constructor(settings:unknown,private readonly createContext:()=>AudioContext|null=browserContext){this.mix=audioMix(settings);}
  private releaseGraph(graph:Graph){
    for(const node of [...Object.values(graph.buses),graph.limiter,graph.master]){try{node.disconnect();}catch{/* already disconnected */}}
@@ -38,7 +45,7 @@ export class AudioMixer{
  graph():Graph|null{
    if(this.value?.context.state==="closed"){
      for(const voice of [...this.voices])voice.stop();
-     this.releaseGraph(this.value);this.value=null;
+     this.releaseGraph(this.value);this.value=null;this.notificationBuffers.clear();this.notificationLoads.clear();this.lastNotificationAt=-Infinity;this.lastNotificationPriority=0;
    }
    if(this.value)return this.value;
    let context:AudioContext|null=null;
@@ -72,6 +79,7 @@ export class AudioMixer{
    const notify=!this.unlocked||this.value?.context.state!=="running";
    this.unlocked=true;this.resume();
    if(!notify)return;
+   const graph=this.value;if(graph&&this.mix.notification&&this.mix.master)for(const entry of Object.values(NOTIFICATION_SOUNDS))if(entry.sample)this.loadNotificationBuffer(graph,entry.sample);
    for(const listener of [...this.unlockListeners]){try{listener();}catch{/* optional transport */}}
  }
  setHidden(hidden:boolean,suspendContext=false){
@@ -91,6 +99,38 @@ export class AudioMixer{
    },stop:group=>this.stop(owner,group),stopAll:()=>this.stop(owner),activeVoices:()=>[...this.voices].filter(voice=>voice.owner===owner).length};
  }
  click(){this.play(this.ui,"ui-click","click",1);}
+ notification(kind:NotificationKind){
+   if(!this.unlocked||this.hidden||!this.mix.master||!this.mix.notification)return;
+   const graph=this.value;if(!graph||graph.context.state!=="running")return;
+   const entry=NOTIFICATION_SOUNDS[kind],priority=kind==="invite"?3:kind==="friend"?2:1,now=graph.context.currentTime;
+   // Coalesce closely spaced equal/lower-priority events, but allow invitations to supersede them.
+   if(now-this.lastNotificationAt<.5&&priority<=this.lastNotificationPriority)return;
+   this.lastNotificationAt=now;this.lastNotificationPriority=priority;
+   this.stop(this.social);
+   const buffer=entry.sample?this.notificationBuffers.get(entry.sample):undefined;
+   if(buffer&&this.playNotificationBuffer(graph,buffer,priority))return;
+   if(entry.sample)this.loadNotificationBuffer(graph,entry.sample);
+   this.play(this.social,entry.fallback,"notification",1);
+ }
+ private loadNotificationBuffer(graph:Graph,url:string){
+   if(this.notificationLoads.has(url))return;
+   this.notificationLoads.add(url);
+   void fetch(url).then(response=>{if(!response.ok)throw Error("Notification sample unavailable");return response.arrayBuffer();})
+     .then(data=>graph.context.decodeAudioData(data))
+     .then(decoded=>{if(this.value===graph)this.notificationBuffers.set(url,decoded);})
+     .catch(()=>{/* procedural fallback remains available */});
+ }
+ private playNotificationBuffer(graph:Graph,buffer:AudioBuffer,priority:number){
+   if(this.voices.size>=MAX_EFFECT_VOICES)return false;
+   const source=graph.context.createBufferSource();
+   let done=false;
+   const voice:Voice={owner:this.social,group:"notification",bus:"notification",priority,stop:()=>{
+     if(done)return;done=true;this.voices.delete(voice);source.onended=null;
+     try{source.stop();}catch{/* ended */}try{source.disconnect();}catch{/* disconnected */}
+   }};
+   try{source.buffer=buffer;source.connect(graph.buses.notification);source.onended=()=>voice.stop();this.voices.add(voice);source.start();return true;}
+   catch{voice.stop();return false;}
+ }
  private stop(owner:symbol,group?:string){for(const voice of [...this.voices])if(voice.owner===owner&&(group===undefined||voice.group===group))voice.stop();}
  private noiseBuffer(graph:Graph){
    if(graph.noise)return graph.noise;
@@ -141,7 +181,8 @@ export class AudioMixer{
  }
  dispose(){
    for(const voice of [...this.voices])voice.stop();
-   const graph=this.value;this.value=null;this.unlocked=false;this.hidden=false;this.unlockListeners.clear();
+   const graph=this.value;this.value=null;this.unlocked=false;this.hidden=false;this.unlockListeners.clear();this.notificationBuffers.clear();this.notificationLoads.clear();this.lastNotificationAt=-Infinity;this.lastNotificationPriority=0;
    if(graph)this.releaseGraph(graph);
  }
 }
+

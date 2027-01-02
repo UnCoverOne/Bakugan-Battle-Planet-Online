@@ -61,6 +61,7 @@ function Preferences({category,settings,patch}:{category:PreferenceCategory;sett
     <Range label="Master Volume" description="Overall output for music and sound effects." value={settings.masterVolume??100} onChange={masterVolume=>patch({masterVolume})}/>
     <AudioChannel label="Music" description="Menu, Training, battle and match-result soundtrack." enabled={settings.musicEnabled!==false} volume={settings.musicVolume??55} onEnabled={musicEnabled=>patch({musicEnabled})} onVolume={musicVolume=>patch({musicVolume})}/>
     <AudioChannel label="UI Sounds" description="Navigation and interface control feedback." enabled={settings.uiSoundsEnabled!==false} volume={settings.uiSoundVolume??70} onEnabled={uiSoundsEnabled=>patch({uiSoundsEnabled})} onVolume={uiSoundVolume=>patch({uiSoundVolume})}/>
+    <AudioChannel label="Notification Sounds" description="Incoming messages, friend requests and game invitations." enabled={settings.notificationSoundsEnabled!==false} volume={settings.notificationSoundVolume??55} onEnabled={notificationSoundsEnabled=>patch({notificationSoundsEnabled})} onVolume={notificationSoundVolume=>patch({notificationSoundVolume})}/>
     <AudioChannel label="Game Sounds" description="Cards, rolls, damage, priority and match-result cues." enabled={settings.gameSoundsEnabled!==false} volume={settings.gameSoundVolume??55} onEnabled={gameSoundsEnabled=>patch({gameSoundsEnabled})} onVolume={gameSoundVolume=>patch({gameSoundVolume})}/>
   </>;
 }
@@ -138,3 +139,4 @@ export function SettingsMenu({onClose}:{onClose:()=>void}){
     </footer>}
   </dialog>;
 }
+

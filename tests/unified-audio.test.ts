@@ -28,7 +28,7 @@ function runtimeFixture(){
  return {runtime,played,stopped,advance(ms:number){now+=ms;const callbacks=[...frames.values()];frames.clear();for(const callback of callbacks)callback(now);}};
 }
 test("shared mix uses normalized preferences and one master",()=>{
- assert.deepEqual(audioMix({masterVolume:40,uiSoundsEnabled:false,gameSoundVolume:25,musicEnabled:false}),{master:.4,interface:0,battlefield:.25,sequence:.25,alert:.25,music:0});
+ assert.deepEqual(audioMix({masterVolume:40,uiSoundsEnabled:false,gameSoundVolume:25,musicEnabled:false}),{master:.4,interface:0,battlefield:.25,sequence:.25,alert:.25,notification:.55,music:0});
  assert.equal(audioMix({gameSoundsEnabled:false,gameSoundVolume:20}).battlefield,0);
  assert.equal(audioMix({gameSoundVolume:20}).sequence,.2);
  assert.equal(audioMix({masterVolume:0}).master,0);
@@ -88,7 +88,7 @@ test("legacy controllers are gone; both live and Replay share audio and music ro
  const read=(name:string)=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
  assert.equal(existsSync("components/application/UISoundLayer.tsx"),false);
  assert.equal(existsSync("components/gameplay/GameplaySoundLayer.tsx"),false);
- assert.match(read("components/application/AppShell.tsx"),/<AudioProvider>[\s\S]*<MusicLayer/);
+ assert.match(read("components/application/AppShell.tsx"),/<AudioProvider(?: [^>]*)?>[\s\S]*<MusicLayer/);
  assert.match(read("components/application/MusicLayer.tsx"),/gain\.connect\(graph\.buses\.music\)/);
  assert.match(read("components/gameplay/animation/GameplayAnimationProvider.tsx"),/<PresentationAudioCues/);
  assert.match(read("components/replay/ReplayBattlefield.tsx"),/<GameplayAnimationProvider/);
@@ -111,4 +111,16 @@ test("externally closed audio context releases stale voices before recreating th
  assert.equal(count,2);assert.equal(mixer.voiceCount,0);assert.ok(first.stopped>0);
  scope.play("draw","new",1);assert.equal(mixer.voiceCount,1);
  mixer.dispose();assert.equal(mixer.voiceCount,0);assert.equal(second.closed,1);
+});
+
+
+test("social notification voices coalesce, up-prioritize and respect independent mute",()=>{
+ const fake=fakeContext(),mixer=new AudioMixer({},()=>fake.context);
+ mixer.notification("message");assert.equal(fake.created,0);
+ mixer.unlock();mixer.notification("message");assert.equal(mixer.voiceCount,1);
+ const first=fake.created;mixer.notification("message");assert.equal(fake.created,first);
+ mixer.notification("invite");assert.equal(mixer.voiceCount,1);assert.ok(fake.created>first);
+ mixer.configure({notificationSoundsEnabled:false});assert.equal(mixer.voiceCount,0);
+ mixer.notification("friend");assert.equal(mixer.voiceCount,0);
+ mixer.dispose();
 });

@@ -10,6 +10,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   gameSoundVolume: 55,
   uiSoundsEnabled: true,
   uiSoundVolume: 70,
+  notificationSoundsEnabled: true,
+  notificationSoundVolume: 55,
   musicEnabled: true,
   musicVolume: 55,
   masterVolume: 100,
@@ -60,6 +62,8 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     gameSoundVolume,
     uiSoundsEnabled: boolean("uiSoundsEnabled", DEFAULT_APP_SETTINGS.uiSoundsEnabled ?? true),
     uiSoundVolume: percent("uiSoundVolume", DEFAULT_APP_SETTINGS.uiSoundVolume ?? 70),
+    notificationSoundsEnabled: boolean("notificationSoundsEnabled", true),
+    notificationSoundVolume: percent("notificationSoundVolume", 55),
     musicEnabled: boolean("musicEnabled", DEFAULT_APP_SETTINGS.musicEnabled ?? true),
     musicVolume: percent("musicVolume", DEFAULT_APP_SETTINGS.musicVolume ?? 55),
     masterVolume: percent("masterVolume", DEFAULT_APP_SETTINGS.masterVolume ?? 100),
@@ -75,7 +79,7 @@ export function normalizeAppSettings(value: unknown): AppSettings {
 export const PREFERENCE_KEYS={
   Gameplay:["automaticDraw","automaticPass","logDetail"],
   Display:["cardPreviewDelay","cardScale","textScale","reducedMotion","highContrast"],
-  Audio:["masterVolume","musicEnabled","musicVolume","uiSoundsEnabled","uiSoundVolume","gameSoundsEnabled","gameSoundVolume"],
+  Audio:["masterVolume","musicEnabled","musicVolume","uiSoundsEnabled","uiSoundVolume","gameSoundsEnabled","gameSoundVolume","notificationSoundsEnabled","notificationSoundVolume"],
 } as const;
 export type PreferenceCategory=keyof typeof PREFERENCE_KEYS;
 
@@ -91,3 +95,4 @@ export function hasCustomPreferences(settings:unknown){
   return Object.values(PREFERENCE_KEYS).flat().some(key=>normalized[key]!==defaults[key])||
     normalized.challenges!==defaults.challenges||normalized.replayLinks!==defaults.replayLinks;
 }
+
