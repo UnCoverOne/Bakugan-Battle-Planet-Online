@@ -19,7 +19,6 @@
 .highlight { color: var(--bb-white); background: var(--bb-selection); }
 .empty { padding: 20px 0; }
 .schematicGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
-.contestGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
 .schematic { margin: 0; padding: 10px; background: var(--bb-panel-inset); border: 1px solid var(--bb-border-divider); border-radius: var(--bb-radius); min-width: 0; }
 .schematic svg { display: block; width: 100%; height: auto; }
 .schematic figcaption { font: 600 .85rem/1.4 var(--bb-font-interface); color: var(--bb-text-soft); text-align: center; margin-top: 6px; }
@@ -28,10 +27,7 @@
 .picked { fill: var(--bb-panel-hover); stroke: var(--bb-focus); stroke-width: 2.5; }
 .intended { fill: none; stroke: var(--bb-muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .rollPath { fill: none; stroke: var(--bb-focus); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.opposingPath { fill: none; stroke: var(--bb-muted); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.svgLabel { fill: var(--bb-text-soft); font-size: 10px; font-family: var(--bb-font-interface); text-anchor: middle; }
 @media (max-width: 900px) { .reader { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {
   .schematicGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .contestGrid { grid-template-columns: minmax(0, 1fr); }
 }

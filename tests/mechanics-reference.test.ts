@@ -49,3 +49,11 @@ test("Mechanics numerical documentation derives from the physical profile and ap
     assert.equal(bytes.readUInt32BE(20), illustration.height);
   }
 });
+
+test("Contested BakuCores remains a text-only reference topic", () => {
+  const topic = MECHANICS_CHAPTERS.flatMap(chapter => chapter.topics)
+    .find(topic => topic.id === "mechanics-contested-bakucores");
+  assert.ok(topic && topic.paragraphs.length > 0);
+  assert.equal(topic.illustrations, undefined);
+  assert.equal(topic.schematic, undefined);
+});

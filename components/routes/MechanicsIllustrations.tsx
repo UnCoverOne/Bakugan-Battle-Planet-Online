@@ -8,14 +8,14 @@ function Hex({ x, y, kind = "core", radius = 19 }: { x: number; y: number; kind?
   return <polygon points={points} className={styles[kind]}/>;
 }
 
-function Arrow({ from, to, opposing = false, dashed = false }: {
-  from: readonly [number, number]; to: readonly [number, number]; opposing?: boolean; dashed?: boolean;
+function Arrow({ from, to, dashed = false }: {
+  from: readonly [number, number]; to: readonly [number, number]; dashed?: boolean;
 }) {
   const dx = to[0] - from[0], dy = to[1] - from[1];
   const length = Math.hypot(dx, dy) || 1;
   const ux = dx / length, uy = dy / length;
   const wing = (side: number) => `${to[0] - ux * 7 - uy * 4 * side} ${to[1] - uy * 7 + ux * 4 * side}`;
-  return <path className={dashed ? styles.intended : opposing ? styles.opposingPath : styles.rollPath}
+  return <path className={dashed ? styles.intended : styles.rollPath}
     d={`M${from[0]} ${from[1]} L${to[0]} ${to[1]} M${wing(-1)} L${to[0]} ${to[1]} L${wing(1)}`}/>;
 }
 
@@ -46,34 +46,5 @@ export function DeviationIllustration() {
       </svg>
       <figcaption>{title}</figcaption>
     </figure>)}
-  </div>;
-}
-
-export function ContestIllustration() {
-  return <div className={styles.contestGrid}>
-    <figure className={styles.schematic}>
-      <svg viewBox="0 0 220 145" role="img" aria-label="Two opposing rolls contest one primary Core. The winning roll collects it and the opposing roll opens without a Core.">
-        <Hex x={110} y={72} kind="picked" radius={25}/>
-        <Arrow from={[110, 140]} to={[110, 72]}/>
-        <Arrow from={[110, 5]} to={[110, 42]} opposing/>
-        <text className={styles.svgLabel} x={160} y={40}>Opens</text>
-        <text className={styles.svgLabel} x={160} y={52}>without Core</text>
-        <text className={styles.svgLabel} x={165} y={94}>Core collected</text>
-      </svg>
-      <figcaption>Contested primary pickup</figcaption>
-    </figure>
-    <figure className={styles.schematic}>
-      <svg viewBox="0 0 220 145" role="img" aria-label="Each Bakugan collects its own primary Core. The attempted secondary pickup yields to the opposing primary pickup.">
-        <Hex x={110} y={51} kind="picked" radius={25}/>
-        <Hex x={110} y={94.3} kind="picked" radius={25}/>
-        <Arrow from={[110, 5]} to={[110, 51]} opposing/>
-        <Arrow from={[110, 140]} to={[110, 94.3]}/>
-        <Arrow from={[110, 94.3]} to={[110, 51]} dashed/>
-        <text className={styles.svgLabel} x={169} y={49}>Primary wins</text>
-        <text className={styles.svgLabel} x={54} y={69}>Second Core</text>
-        <text className={styles.svgLabel} x={54} y={81}>denied</text>
-      </svg>
-      <figcaption>Primary pickup takes precedence</figcaption>
-    </figure>
   </div>;
 }

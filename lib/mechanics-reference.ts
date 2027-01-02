@@ -8,7 +8,7 @@ export type MechanicsTopic = {
   paragraphs: readonly string[];
   table?: readonly { outcome: string; weight: number }[];
   illustrations?: readonly MechanicsIllustration[];
-  schematic?: "deviation" | "contested";
+  schematic?: "deviation";
 };
 export type MechanicsChapter = { id: string; title: string; topics: readonly MechanicsTopic[] };
 const period = profile.rotation.openPeriodCoreLengths;
@@ -57,7 +57,7 @@ export const MECHANICS_CHAPTERS: readonly MechanicsChapter[] = [
     { id: "mechanics-contested-bakucores", title: "Contested BakuCores", paragraphs: [
       "When both Bakugan attempt to collect the same primary BakuCore, the better normalized accuracy result wins the pickup. The other Bakugan opens without a BakuCore.",
       "Primary pickups always take precedence over secondary pickups. Contested secondary pickups are resolved using the normalized accuracy results.",
-    ], schematic: "contested" },
+    ]},
     { id: "mechanics-repeated-rolls", title: "Repeated Rolls", paragraphs: [
       "If both Bakugan remain closed, their rolls automatically repeat using the same targets until at least one Bakugan opens.",
     ]},

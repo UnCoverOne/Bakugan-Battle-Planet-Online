@@ -5,7 +5,7 @@ import { MECHANICS_INTRO, selectMechanics, type MechanicsTopic } from "../../lib
 import { OriginalImage } from "../media/OriginalImage";
 import { CompendiumSidebar } from "./CompendiumSidebar";
 import { ContentsNavigation } from "./ContentsNavigation";
-import { DeviationIllustration, ContestIllustration } from "./MechanicsIllustrations";
+import { DeviationIllustration } from "./MechanicsIllustrations";
 import styles from "./MechanicsReference.module.css";
 
 function highlight(value: string, query: string): ReactNode {
@@ -37,7 +37,6 @@ function Topic({ topic, query }: { topic: MechanicsTopic; query: string }) {
       src={"/assets/compendium/mechanics/" + illustration.file} alt={illustration.alt}
       width={illustration.width} height={illustration.height} loading="lazy" decoding="async" />)}
     {topic.schematic === "deviation" && <DeviationIllustration />}
-    {topic.schematic === "contested" && <ContestIllustration />}
   </section>;
 }
 
