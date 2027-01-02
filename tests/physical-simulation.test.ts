@@ -29,7 +29,7 @@ function targetState(): MatchState {
   state.selected = { a: a.bakugan[0].id, b: b.bakugan[0].id };
   state.targets = { a: "h3-3", b: "h3-3" };
   state.placements = [
-    { playerId: "a", core: { ...CORES[0], id: "core-intercept" }, cell: "h3-7", order: 0 },
+    { playerId: "a", core: { ...CORES[0], id: "core-intercept" }, cell: "h3-6", order: 0 },
     { playerId: "b", core: { ...CORES[1], id: "core-target" }, cell: "h3-3", order: 1 },
     { playerId: "a", core: { ...CORES[2], id: "core-side" }, cell: "h4-3", order: 2 },
   ];
@@ -69,6 +69,8 @@ function outcome(playerId: string, accuracyRoll: number, coreCell = "h3-3"): Rol
 
 test("the physical simulation profile is versioned and internally valid", () => {
   assert.equal(BATTLE_PLANET_PHYSICAL_SIMULATION_PROFILE.id, DIGITAL_ADAPTATION_VERSION);
+  assert.equal(BATTLE_PLANET_PHYSICAL_SIMULATION_PROFILE.rotation.openPeriodCoreLengths, 3);
+  assert.ok(describePhysicalSimulationProfile().some((line) => line.includes("every 3 BakuCore lengths")));
   assert.deepEqual(validatePhysicalSimulationProfile(BATTLE_PLANET_PHYSICAL_SIMULATION_PROFILE), []);
   assert.ok(describePhysicalSimulationProfile().some((line) => line.includes("normalized accuracy")));
 });
@@ -84,12 +86,13 @@ test("invalid physical profiles fail before consuming random values", () => {
   assert.equal(draws, 0);
 });
 
-test("the four-Core rotation phase intercepts an earlier available Core", () => {
+test("the three-Core rotation phase intercepts an earlier available Core", () => {
   const state = targetState();
-  assert.equal(physicalRotationPhaseOpenCell(state, HEX_CELLS, "a", "h3-3"), "h3-7");
+  assert.equal(physicalRotationPhaseOpenCell(state, HEX_CELLS, "a", "h3-3"), "h3-6");
   const roll = resolvePhysicalRollOutcome(state, HEX_CELLS, state.players[0], queue([0, 0, 99, 0]));
   assert.equal(roll.result, "path-intercept");
-  assert.deepEqual(roll.cores, ["h3-7"]);
+  assert.deepEqual(roll.cores, ["h3-6"]);
+  assert.match(roll.note, /3-Core rotation phase/);
   assert.equal(roll.simulationProfileId, DIGITAL_ADAPTATION_VERSION);
 });
 
@@ -158,14 +161,14 @@ test("primary pickups take precedence over a Double Core secondary pickup", () =
   const bBakugan = state.players[1].bakugan.find((bakugan) => bakugan.id === state.selected.b)!;
   aBakugan.id = "a-bakugan";
   bBakugan.id = "b-bakugan";
-  const alpha = outcome("a", 10, "h3-7");
-  alpha.cores = ["h3-7", "h3-3"];
+  const alpha = outcome("a", 10, "h3-6");
+  alpha.cores = ["h3-6", "h3-3"];
   alpha.doubleCore = true;
   alpha.path.push({ x: 3, y: 3 });
   const beta = outcome("b", 20, "h3-3");
   const resolved = resolvePhysicalCoreCollisions(state, [alpha, beta]);
   const afterAlpha = resolved.outcomes.find((roll) => roll.playerId === "a")!;
-  assert.deepEqual(afterAlpha.cores, ["h3-7"]);
+  assert.deepEqual(afterAlpha.cores, ["h3-6"]);
   assert.equal(afterAlpha.doubleCore, false);
   assert.ok(resolved.collisionDecisions.some((decision) => decision.kind === "secondary-yielded" && decision.winnerPlayerId === "b"));
 });
