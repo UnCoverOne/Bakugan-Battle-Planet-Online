@@ -80,3 +80,10 @@
    temporarily hide the fixed hand layers so neither artwork nor hit targets
    can overlap the editable matrix and its Done control. */
 .board:has([data-test-matrix-editor]) [data-zone-kind=hand]{visibility:hidden;pointer-events:none}
+
+/* Catalogue review belongs to session management, not the battlefield. */
+.header button[data-catalogue-warning]{position:relative}
+.header button[data-catalogue-warning]::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--bb-presence-away);pointer-events:none}
+.catalogueNotice{min-width:0;padding:10px 12px;border:1px solid var(--bb-border);border-inline-start:3px solid var(--bb-presence-away);border-radius:5px;background:var(--bb-panel);overflow-wrap:anywhere}
+.catalogueNotice h3{margin:0 0 6px;font:600 .85rem/1.35 var(--bb-font-interface);color:var(--bb-presence-away)}
+.catalogueNotice ul{margin:0;padding-inline-start:18px;display:grid;gap:4px;color:var(--bb-text)}

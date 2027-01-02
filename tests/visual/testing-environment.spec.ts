@@ -837,3 +837,37 @@ test("regular testing catalogue lists and inserts an unpublished Pending Review 
  // A real worker commitment and persistent snapshot, not only a catalogue tile.
  await expect.poll(()=>page.evaluate(()=>{const s=sessionStorage.getItem("bbp-testing-session-v1:cc-0");return s?JSON.parse(s).recipe.catalogueDrafts?.[0]?.card?.id:null;})).toBe(id);
 });
+
+test("catalogue review warnings stay in Session management without covering gameplay",async({page,context,baseURL})=>{
+ test.setTimeout(110000);
+ await context.addCookies([{name:"bbp_session",value:"control-center-local-fixture",url:baseURL!}]);
+ await hydrateAdministrator(page);
+ const bundle=testingSources().second;
+ const key="bbp-card-editor-draft-v2:cc-0:"+encodeURIComponent(bundle.card.id);
+ const record={version:bundle.editorVersion,baseFingerprint:"stale",draft:bundle.card,rules:bundle.authoredRules,updatedAt:1};
+ await page.addInitScript(({key,record})=>localStorage.setItem(key,JSON.stringify(record)),{key,record});
+ await page.route(url=>url.pathname==="/api/admin"&&url.searchParams.get("section")==="testing-catalogue",route=>route.fulfill({json:{imports:[],staged:[]}}));
+ await page.route(url=>url.pathname==="/api/admin"&&url.searchParams.get("section")==="card-editor",route=>route.fulfill({json:{card:{catalogId:bundle.card.id},reviewed:bundle.authoredDefinition,publishedRevision:1}}));
+ await page.goto("/admin/testing");
+ const workspace=page.getByRole("region",{name:"Gameplay testing workspace"});
+ const board=workspace.getByLabel("Game play area",{exact:true});
+ const menu=workspace.getByRole("button",{name:"Session management",exact:true});
+ const warning=bundle.card.id.toUpperCase()+": Draft requires review after a catalogue change.";
+ await expect(board).toBeVisible({timeout:45000});
+ await expect(menu).toHaveAttribute("data-catalogue-warning","true");
+ await expect(workspace.getByText(warning,{exact:true})).toHaveCount(0);
+ const before=await board.boundingBox();
+ await menu.click();
+ const dialog=workspace.getByRole("dialog",{name:"Session management",exact:true});
+ await expect(dialog.getByText(warning,{exact:true})).toBeVisible();
+ await dialog.getByRole("button",{name:"Close session management"}).click();
+ await expect(dialog).toHaveCount(0);
+ await expect(workspace.getByText(warning,{exact:true})).toHaveCount(0);
+ expect(await board.boundingBox()).toEqual(before);
+ await page.evaluate(key=>localStorage.removeItem(key),key);
+ await menu.click();
+ await dialog.getByRole("button",{name:"Refresh testing catalogue"}).click();
+ await page.getByRole("button",{name:"Restart test",exact:true}).click();
+ await expect(menu).not.toHaveAttribute("data-catalogue-warning","true",{timeout:45000});
+ await expect(board).toBeVisible({timeout:45000});
+});
