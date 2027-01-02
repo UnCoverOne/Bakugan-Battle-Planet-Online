@@ -1,3 +1,4 @@
+import { isCompendiumSection } from "./compendium-navigation";
 import { currentSession } from "./session-version";
 import type { MatchState, Phase } from "./game";
 import {
@@ -146,6 +147,6 @@ export const normalizeStoredBoolean = (value: unknown) => value === true;
 export const normalizeStoredNumber = (value: unknown) => Number.isFinite(value) ? Math.max(0, Number(value)) : 0;
 export const normalizeStoredFormat = (value: unknown) => value === "bo3" ? "bo3" : "bo1";
 export const normalizeStoredMatchMode = (value: unknown) => ["solo", "online", "join"].includes(String(value)) ? value as "solo" | "online" | "join" : "solo";
-export const normalizeStoredCompendiumTab = (value: unknown) => ["cards", "cores", "glossary", "rules", "rulings"].includes(String(value)) ? value as "cards" | "cores" | "glossary" | "rules" | "rulings" : "cards";
+export const normalizeStoredCompendiumTab = (value: unknown) => isCompendiumSection(value) ? value : "cards";
 export const normalizeStoredJoinCode = (value: unknown) => typeof value === "string" ? value.slice(0, 6) : "";
 export const normalizeStoredPlayerId = (value: unknown) => typeof value === "string" && value ? value : "player";

@@ -1,12 +1,12 @@
 /* Single-row Compendium navigation. All colour values come from the global palette. */
 .navigation {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0;
   width: min(calc(100% - (2 * var(--space-5))), var(--content-wide));
   margin: 0 auto;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
   background: var(--bb-page);
 }
 .button {
@@ -45,15 +45,44 @@
 .button:focus-visible { outline: 2px solid var(--bb-focus); outline-offset: -3px; z-index: 1; }
 @media (max-width: 700px) {
   .navigation { width: min(calc(100% - (2 * var(--space-4))), var(--content-wide)); }
-  .button { font-size: 12px; }
 }
 @media (max-width: 360px) {
   .navigation { width: calc(100% - 12px); }
-  .button { font-size: 11px; }
-  .icon { width: 18px; height: 18px; flex-basis: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .button { transition: none; }
 }
 
 .navigation[data-collection="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.overflow { position: relative; min-width: 0; }
+.overflowIcon { display: flex; align-items: center; gap: 3px; }
+.menu {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  right: 0;
+  min-width: 12rem;
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+  background: var(--bb-panel);
+  border: 1px solid var(--bb-border-hover);
+  border-radius: var(--bb-radius);
+}
+.menu[hidden] { display: none; }
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--bb-text);
+  font: 600 14px var(--bb-font-interface);
+  text-align: left;
+  cursor: pointer;
+}
+.menuItem:hover, .menuItem[aria-current="page"] { background: var(--bb-panel-hover); color: var(--bb-focus); }
+.menuItem:focus-visible { outline: 2px solid var(--bb-focus); outline-offset: -2px; }

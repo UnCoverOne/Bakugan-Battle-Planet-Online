@@ -116,7 +116,7 @@ test("local compendium controls and section tabs avoid server navigation", () =>
 
 
 test("Compendium pathname overrides stale server segments across direct links and history entries", () => {
-  for (const section of ["cards", "cores", "rules", "rulings"] as const) {
+  for (const section of ["cards", "cores", "rules", "glossary", "rulings", "mechanics"] as const) {
     const href = compendiumSectionHref(section, "Fire & Ice / 水");
     const url = new URL(href, "https://game.test");
     assert.equal(compendiumLocation(url.pathname, ["cards", "old-inspector"]).section, section);

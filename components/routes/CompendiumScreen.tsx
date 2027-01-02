@@ -4,6 +4,7 @@ import {SystemState} from "../application/SystemState";
 import { OfficialRulebook } from "./OfficialRulebook";
 import { GlossaryScreen } from "./GlossaryScreen";
 import { RulingsReference } from "./RulingsReference";
+import { MechanicsReference } from "./MechanicsReference";
 import { CompendiumPagination } from "./CompendiumPagination";
 
 import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -441,6 +442,7 @@ export function CompendiumScreen({ segments = [] }: { segments?: string[] }) {
       {section === "rules" && <div className={styles.rulebookFrame} data-sidebar-hidden={!desktopSidebarVisible}><OfficialRulebook query={deferredSearchQuery} sidebarOpen={sidebarOpen} desktopSidebarVisible={desktopSidebarVisible} onSidebarClose={closeSidebar} /></div>}
       {section === "glossary" && <div className={styles.rulebookFrame} data-sidebar-hidden={!desktopSidebarVisible}><GlossaryScreen query={deferredSearchQuery} sidebarOpen={sidebarOpen} desktopSidebarVisible={desktopSidebarVisible} onSidebarClose={closeSidebar} /></div>}
 
+      {section === "mechanics" && <div className={styles.rulebookFrame} data-sidebar-hidden={!desktopSidebarVisible}><MechanicsReference query={deferredSearchQuery} sidebarOpen={sidebarOpen} desktopSidebarVisible={desktopSidebarVisible} onSidebarClose={closeSidebar} /></div>}
       {section === "rulings" && <div className={styles.rulebookFrame} data-sidebar-hidden={!desktopSidebarVisible}><RulingsReference query={deferredSearchQuery} onCopy={copyLink} sidebarOpen={sidebarOpen} desktopSidebarVisible={desktopSidebarVisible} onSidebarClose={closeSidebar} /></div>}
 
       </div>

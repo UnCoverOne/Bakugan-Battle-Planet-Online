@@ -1,0 +1,37 @@
+.reader { display: grid; grid-template-columns: 15rem minmax(0, 1fr); align-items: start; gap: var(--space-4); min-width: 0; color: var(--bb-text); }
+.main { min-width: 0; width: 100%; max-width: 920px; }
+.intro { padding-bottom: 20px; margin-bottom: 24px; }
+.intro h2, .chapter > h2 { margin: 0; font: 700 clamp(1.55rem, 2.4vw, 2rem)/1.2 var(--bb-font-display); }
+.intro p, .topic p, .empty p { margin: 10px 0; color: var(--bb-text-soft); font: 400 .96rem/1.65 var(--bb-font-content); }
+.chapter { margin-bottom: 36px; }
+.chapter > h2 { padding-bottom: 12px; border-bottom: 2px solid var(--bb-border-panel); }
+.chapter a, .topic a { color: inherit; text-decoration: none; }
+.chapter a:hover, .topic a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.topic { padding: 18px 0; border-bottom: 1px solid var(--bb-border-row); min-width: 0; }
+.topic h3 { margin: 0 0 8px; font: 700 1.18rem/1.4 var(--bb-font-interface); }
+.topic:target h3 { color: var(--bb-focus); }
+.diagram { display: block; width: 100%; height: auto; margin: 12px 0 0; }
+.weights { width: 100%; max-width: 34rem; border-collapse: collapse; margin: 12px 0; font: 400 .96rem/1.5 var(--bb-font-content); }
+.weights th, .weights td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--bb-border-divider); }
+.weights th { font-weight: 500; }
+.weights thead { background: var(--bb-panel); color: var(--bb-text); }
+.weights td, .weights thead th:last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.highlight { color: var(--bb-white); background: var(--bb-selection); }
+.empty { padding: 20px 0; }
+.schematicGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
+.contestGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
+.schematic { margin: 0; padding: 10px; background: var(--bb-panel-inset); border: 1px solid var(--bb-border-divider); border-radius: var(--bb-radius); min-width: 0; }
+.schematic svg { display: block; width: 100%; height: auto; }
+.schematic figcaption { font: 600 .85rem/1.4 var(--bb-font-interface); color: var(--bb-text-soft); text-align: center; margin-top: 6px; }
+.core { fill: var(--bb-panel); stroke: var(--bb-border-hover); stroke-width: 1.3; }
+.target { fill: var(--bb-panel); stroke: var(--bb-focus); stroke-width: 2; stroke-dasharray: 4 3; }
+.picked { fill: var(--bb-panel-hover); stroke: var(--bb-focus); stroke-width: 2.5; }
+.intended { fill: none; stroke: var(--bb-muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.rollPath { fill: none; stroke: var(--bb-focus); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.opposingPath { fill: none; stroke: var(--bb-muted); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.svgLabel { fill: var(--bb-text-soft); font-size: 10px; font-family: var(--bb-font-interface); text-anchor: middle; }
+@media (max-width: 900px) { .reader { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .schematicGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contestGrid { grid-template-columns: minmax(0, 1fr); }
+}

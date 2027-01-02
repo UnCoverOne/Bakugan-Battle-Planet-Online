@@ -92,6 +92,7 @@
 .rulebookFrame :global([id^="glossary-"]),
 .rulebookFrame :global([id^="ruling-"]),
 .rulebookFrame :global([id^="rulings-category-"]),
+.rulebookFrame :global([id^="mechanics-"]),
 .rulebookFrame :global(#rulebook-errata) { scroll-margin-top: 200px; }
 
 /* Pagination is a quiet, single-row control above the results, clear of sticky search. */
