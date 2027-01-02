@@ -29,6 +29,7 @@ import {
   EMPTY_GAME_SCREEN_ZONE_STATE,
   buildGameScreenZoneState,
   buildHeldCoreZoneState,
+  characterCardFaces,
   deckBackAssetCount,
   heldCoreFanSlot,
   safeCardCount,
@@ -214,11 +215,7 @@ function CharacterCardZone({
   hiddenCells:ReadonlySet<string>;
 }) {
   const { slot, bakugan } = zone;
-  const characterCard = bakugan?.character;
-  const evoCard = bakugan?.evoStack.at(-1);
-  const fusionCard = bakugan?.fused ? bakugan.fusionCharacter : undefined;
-  const baseCard=fusionCard??characterCard;
-  const card=evoCard??baseCard;
+  const { characterCard, evoCard, fusionCard, baseCard, card } = characterCardFaces(bakugan);
   const active=Boolean(bakugan&&activeBakuganId===bakugan.id);
   const cardKind = evoCard ? "Evo" : fusionCard ? "Fusion Character" : "Character";
   const label = card

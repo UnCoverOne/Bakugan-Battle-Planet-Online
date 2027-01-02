@@ -1,4 +1,4 @@
-import {combatants} from "../../lib/combatants";
+import {combatants, findCombatant} from "../../lib/combatants";
 import type {
   Bakugan,
   GameCard,
@@ -164,6 +164,33 @@ function ownerPlayers(
     ?? match.players[0];
   const opponent = match.players.find((candidate) => candidate.id !== player.id);
   return { player, opponent };
+}
+
+/** The visible physical faces of a Character slot, shared by rendering and inspection. */
+export function characterCardFaces(bakugan?: Bakugan | null) {
+  const characterCard = bakugan?.character;
+  const evoCard = bakugan?.evoStack.at(-1);
+  const fusionCard = bakugan?.fused ? bakugan.fusionCharacter : undefined;
+  const baseCard = fusionCard ?? characterCard;
+  const card = evoCard ?? baseCard;
+  return { characterCard, evoCard, fusionCard, baseCard, card };
+}
+
+/** Resolve the displayed face on the exact projected seat and combatant, not a
+ * global card ID (reverse Fusion printings can share IDs between teams).
+ * A stale or concealed board element must not fall back to another card. */
+export function resolveCharacterCardPreview(
+  match: MatchState | null | undefined,
+  playerId: string | undefined,
+  zoneOwner: string,
+  bakuganId: string,
+  renderedCardId: string,
+): GameCard | null {
+  if (!bakuganId || !renderedCardId || (zoneOwner !== "player" && zoneOwner !== "opponent")) return null;
+  const owner = ownerPlayers(match, playerId)[zoneOwner];
+  const bakugan = owner && findCombatant(owner, bakuganId);
+  const { card } = characterCardFaces(bakugan);
+  return card && card.id === renderedCardId && card.catalogId !== "hidden" ? card : null;
 }
 
 export function buildGameScreenZoneState(

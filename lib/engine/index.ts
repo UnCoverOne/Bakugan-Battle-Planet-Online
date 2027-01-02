@@ -1,4 +1,4 @@
-export { apiActionToCommand, canonicalJson, type ApiAction } from "./commands";
+export { apiActionToCommand, canonicalJson, isMatchApiAction, type ApiAction } from "./commands";
 export {
   ensureEngineEventStore,
   loadPersistedCommand,

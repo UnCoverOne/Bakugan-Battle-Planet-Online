@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import { apiActionToCommand, isMatchApiAction } from "../lib/engine/commands";
+import { reduceMatch } from "../lib/engine/reducer";
+import { parseMatchCommandFrame } from "../lib/match-realtime-protocol";
+import { characterCardFaces, resolveCharacterCardPreview } from "../components/gameplay/gameScreenState";
 import { BAKUGAN, CARDS, CORES, makePlayer, STARTER_DECKS } from "../lib/data";
 import {
   activateFusion,
@@ -115,4 +120,100 @@ test("SV-251a only gains its Victor Fusion trigger when the source wins with thr
   state.players[0].heroes = CARDS.filter(card => card.type === "Hero").slice(0, 3);
   assert.equal(relevant("other-victor", "another-bakugan").length, 0);
   assert.equal(relevant("three-heroes").length, 1);
+});
+
+function submitFusionCommand(state: MatchState, requirement: string) {
+  const request = parseMatchCommandFrame(JSON.stringify({
+    type: "command", requestId: "fusion-command-" + state.version, action: "fuse",
+    expectedVersion: state.version, payload: { bakuganId: "fusion-target", requirement },
+  }));
+  assert.ok(request?.type === "command");
+  assert.ok(isMatchApiAction(request.action));
+  const command = apiActionToCommand(request.action, request.payload);
+  assert.deepEqual(command, { type: "ACTIVATE_FUSION", bakuganId: "fusion-target", requirement });
+  return reduceMatch(state, {
+    commandId: request.requestId, gameId: state.id, actorId: "first",
+    expectedVersion: request.expectedVersion, issuedAt: 1_800_000_000_000,
+    randomSeed: "fusion-regression", requestHash: JSON.stringify(command), command,
+  }).state;
+}
+
+test("online Fusion passes the shared API guard and resolves through the authoritative reducer", () => {
+  const route = readFileSync("app/api/game/route.ts", "utf8");
+  assert.match(route, /!isMatchApiAction\(body.action\)/);
+  assert.equal(isMatchApiAction("fuse"), true);
+  assert.equal(isMatchApiAction("unknown-action"), false);
+  assert.equal(isMatchApiAction(null), false);
+
+  const { state } = fusionState("ff-203a", 8);
+  let next = submitFusionCommand(state, "energy:8");
+  assert.equal(next.players[0].energy, 0);
+  assert.equal(next.players[0].bakugan[0].fused, false);
+  assert.equal(next.batch.length, 1);
+  next = passPriority(next, "first");
+  next = passPriority(next, "second");
+  assert.equal(next.players[0].bakugan[0].fused, true);
+});
+
+test("online Fusion respects held Core requirements, priority and Evolution restrictions", () => {
+  const { state } = fusionState("sv-216a");
+  const source = state.players[0].bakugan[0];
+  assert.throws(() => submitFusionCommand(state, "core:Shield"), /no legal Fusion requirement/);
+  source.heldCoreCells = ["core-cell"];
+  state.placements.push({
+    playerId: "first",
+    core: { ...CORES.find((core) => core.type === "Shield")!, id: "held-shield" },
+    cell: "core-cell", order: 1, attachedTo: source.id,
+  });
+  assert.throws(() => submitFusionCommand(state, "core:Fist"), /no legal Fusion requirement/);
+  state.priority = "second";
+  assert.throws(() => submitFusionCommand(state, "core:Shield"), /priority/);
+  state.priority = "first";
+  const next = submitFusionCommand(state, "core:Shield");
+  assert.equal(next.batch.length, 1);
+  assert.equal(next.players[0].energy, 0);
+  source.evoStack = [CARDS.find((card) => card.type === "Evo")!];
+  assert.throws(() => submitFusionCommand(state, "core:Shield"), /no legal Fusion requirement/);
+});
+
+test("Character preview follows the displayed face across fuse, unfuse and Evo transitions", () => {
+  const { state } = fusionState("ff-203a", 8);
+  const source = state.players[0].bakugan[0];
+  const front = source.character;
+  const reverse = source.fusionCharacter!;
+  const preview = (cardId: string) => resolveCharacterCardPreview(state, "first", "player", source.id, cardId);
+  assert.equal(characterCardFaces(source).card, front);
+  assert.equal(preview(front.id), front);
+  assert.equal(preview(reverse.id), null);
+  source.fused = true;
+  assert.equal(characterCardFaces(source).baseCard, reverse);
+  assert.equal(preview(reverse.id), reverse);
+  assert.equal(preview(front.id), null, "stale front-face markup must not show a different face");
+  const evo = CARDS.find(card => card.type === "Evo")!;
+  source.evoStack = [evo];
+  assert.equal(preview(evo.id), evo);
+  assert.equal(preview(reverse.id), null);
+  source.evoStack = [];
+  source.fused = false;
+  assert.equal(preview(front.id), front);
+  assert.equal(preview(reverse.id), null);
+});
+
+test("Character previews are scoped to the correct seat and never resolve concealed faces", () => {
+  const { state } = fusionState("ff-203a");
+  const own = state.players[0].bakugan[0];
+  own.fused = true;
+  const other: Bakugan = {
+    ...structuredClone(own), id: "opponent-fusion",
+    fusionCharacter: { ...own.fusionCharacter!, effect: "Opponent-specific face" },
+  };
+  state.players[1].bakugan = [other];
+  const faceId = own.fusionCharacter!.id;
+  assert.equal(resolveCharacterCardPreview(state, "first", "player", own.id, faceId), own.fusionCharacter);
+  assert.equal(resolveCharacterCardPreview(state, "first", "opponent", other.id, faceId), other.fusionCharacter);
+  assert.equal(resolveCharacterCardPreview(state, "second", "player", other.id, faceId), other.fusionCharacter);
+  assert.equal(resolveCharacterCardPreview(state, "first", "player", other.id, faceId), null);
+  assert.equal(resolveCharacterCardPreview(state, "first", "opponent", own.id, faceId), null);
+  other.fusionCharacter = { ...other.fusionCharacter!, catalogId: "hidden" };
+  assert.equal(resolveCharacterCardPreview(state, "first", "opponent", other.id, faceId), null);
 });

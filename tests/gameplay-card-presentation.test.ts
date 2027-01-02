@@ -107,8 +107,11 @@ test("Haos uses a light-blue active Character glow", () => {
 });
 
 test("Evo deployment renders each physical card once in the permanent Character stack",()=>{
-  assert.match(gameScreen,/const baseCard=fusionCard\?\?characterCard/);
-  assert.match(gameScreen,/const card=evoCard\?\?baseCard/);
+  const stateSource = readFileSync(new URL("../components/gameplay/gameScreenState.ts", import.meta.url), "utf8");
+  assert.match(stateSource,/const baseCard = fusionCard \?\? characterCard/);
+  assert.match(stateSource,/const card = evoCard \?\? baseCard/);
+  assert.match(gameScreen,/characterCardFaces\(bakugan\)/);
+  assert.match(previewController,/resolveCharacterCardPreview\(match, playerId, metadata.zoneOwner/);
   assert.match(gameScreen,/data-card-id=\{card\?\.id\}/);
   assert.match(gameScreen,/bakugan\.evoStack\.map/);
   assert.match(gameScreen,/dataCardId=\{baseCard\.id\}/);

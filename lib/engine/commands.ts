@@ -3,42 +3,53 @@ import type { CanonicalPlayerSelection } from "../data";
 import type { LobbyMeta } from "../meta-formats";
 import type { GameCommand } from "./types";
 
-export type ApiAction =
-  | "ready"
-  | "lobby-ready"
-  | "start-match"
-  | "lobby-settings"
-  | "lobby-deck"
-  | "ranked-roster"
-  | "ranked-ban"
-  | "ranked-select"
-  | "gameplay-ready"
-  | "begin-placement"
-  | "place"
-  | "draw"
-  | "energize"
-  | "tap-energy"
-  | "select"
-  | "target"
-  | "roll"
-  | "reroll"
-  | "fuse"
-  | "prepare-play"
-  | "play"
-  | "choice"
-  | "cancel-choice"
-  | "order-triggers"
-  | "pass"
-  | "complete-coin-flip"
-  | "flip-damage"
-  | "damage"
-  | "hand-limit"
-  | "chat"
-  | "concede"
-  | "next-turn"
-  | "next-game"
-  | "ack-game-result"
-  | "undo";
+/** Every mapped action explicitly declares whether the authenticated gameplay route accepts it.
+ * Lobby/series mutations handled by other routes must remain excluded. */
+const MATCH_ROUTE_ACCESS = {
+  "ready": true,
+  "lobby-ready": true,
+  "start-match": true,
+  "lobby-settings": false,
+  "lobby-deck": false,
+  "ranked-roster": false,
+  "ranked-ban": true,
+  "ranked-select": true,
+  "gameplay-ready": true,
+  "begin-placement": true,
+  "place": true,
+  "draw": true,
+  "energize": true,
+  "tap-energy": true,
+  "select": true,
+  "target": true,
+  "roll": true,
+  "reroll": true,
+  "fuse": true,
+  "prepare-play": true,
+  "play": true,
+  "choice": true,
+  "cancel-choice": true,
+  "order-triggers": true,
+  "pass": true,
+  "complete-coin-flip": true,
+  "flip-damage": true,
+  "damage": true,
+  "hand-limit": true,
+  "chat": false,
+  "concede": true,
+  "next-turn": true,
+  "next-game": false,
+  "ack-game-result": true,
+  "undo": true,
+} as const;
+
+export type ApiAction = keyof typeof MATCH_ROUTE_ACCESS;
+
+export function isMatchApiAction(action: unknown): action is ApiAction {
+  return typeof action === "string"
+    && Object.hasOwn(MATCH_ROUTE_ACCESS, action)
+    && MATCH_ROUTE_ACCESS[action as ApiAction];
+}
 
 function stringValue(value: unknown) {
   return value == null ? "" : String(value);

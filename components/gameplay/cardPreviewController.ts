@@ -1,5 +1,6 @@
 import {disclosedDeckPreviewOption} from "./deckInspectionPresentation";
 import {combatants} from "../../lib/combatants";
+import { resolveCharacterCardPreview } from "./gameScreenState";
 import {publicBrawlCards} from "./brawlState";
 import {batchEffectIsPublic} from "./batchPresentationState";
 import {cardTimelineEntries} from "../../lib/chat";
@@ -247,6 +248,10 @@ export function previewElementFromTarget(target: EventTarget | null): PreviewEle
 }
 
 function resolveCard(match: MatchState | null, element: PreviewElement, metadata: ZoneMetadata, playerId?:string) {
+  if (metadata.zoneKind === "character-card") {
+    return resolveCharacterCardPreview(match, playerId, metadata.zoneOwner,
+      elementData(metadata.zone, "bakuganId"), elementData(metadata.zone, "cardId"));
+  }
   if(metadata.zoneKind==="brawl-source")return publicBrawlCards(match).find(c=>c.id===elementData(metadata.zone,"cardId"))??null;
   if(metadata.zoneKind==="target-source"){
     const id=elementData(metadata.zone,"cardId");

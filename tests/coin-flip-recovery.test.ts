@@ -11,7 +11,7 @@ import {
 } from "../lib/deadlines";
 import { projectMatchForPlayer } from "../lib/engine/projection";
 import { withDeterministicRuntime } from "../lib/engine/runtime";
-import { apiActionToCommand } from "../lib/engine/commands";
+import { apiActionToCommand, isMatchApiAction } from "../lib/engine/commands";
 import { dispatchRulesCommand } from "../lib/rules/runtime";
 
 function card(catalogId: string, id: string): GameCard {
@@ -72,7 +72,8 @@ test("online transport exposes the same coin-flip completion command as the game
   const gameplay = readFileSync("components/gameplay/GameplayClient.tsx", "utf8");
   const coinLayer = readFileSync("components/gameplay/CoinFlipLayer.tsx", "utf8");
 
-  assert.match(route, /ACTIONS[\s\S]*"complete-coin-flip"/);
+  assert.match(route, /!isMatchApiAction\(body.action\)/);
+  assert.equal(isMatchApiAction("complete-coin-flip"), true);
   assert.match(gameplay, /submitMatchAction\(\s*"complete-coin-flip"/);
   assert.deepEqual(apiActionToCommand("complete-coin-flip", {}), { type: "COMPLETE_COIN_FLIP" });
 

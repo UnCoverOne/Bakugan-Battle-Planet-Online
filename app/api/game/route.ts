@@ -4,6 +4,7 @@ import { rankedSeries } from "../../../lib/ranked-lobby";
 import { settleCompletedRankedState, persistRankedSettlementSnapshot } from "../../../lib/ranked-match-settlement";
 import {
   apiActionToCommand,
+  isMatchApiAction,
   canonicalJson,
   createSeatStatePatch,
   engineDiagnosticContext,
@@ -175,18 +176,11 @@ async function publishMatchState(state: MatchState) {
 
 const encoder = new TextEncoder();
 const COMMAND_ID_HEADER = "x-command-id";
-const ACTIONS = new Set([
-  "get", "ready", "lobby-ready", "start-match",
-  "ranked-ban", "ranked-select",
-  "gameplay-ready", "begin-placement", "place", "draw", "energize", "tap-energy", "select", "target", "roll", "reroll",
-  "prepare-play", "play", "choice", "cancel-choice", "order-triggers", "pass", "complete-coin-flip", "flip-damage", "damage",
-  "hand-limit", "concede", "next-turn", "ack-game-result", "undo",
-]);
 
 function parseBody(value: unknown): Body {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ValidationError("A JSON object is required.");
   const body = value as Record<string, unknown>;
-  if (typeof body.action !== "string" || !ACTIONS.has(body.action)) throw new ValidationError("A valid action is required.");
+  if (body.action !== "get" && !isMatchApiAction(body.action)) throw new ValidationError("A valid action is required.");
   if (body.code != null && (typeof body.code !== "string" || !/^[A-Z2-9]{6}$/i.test(body.code))) {
     throw new ValidationError("Room code is invalid.");
   }
