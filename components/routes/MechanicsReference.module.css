@@ -18,16 +18,13 @@
 .weights td, .weights thead th:last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .highlight { color: var(--bb-white); background: var(--bb-selection); }
 .empty { padding: 20px 0; }
-.schematicGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
-.schematic { margin: 0; padding: 10px; background: var(--bb-panel-inset); border: 1px solid var(--bb-border-divider); border-radius: var(--bb-radius); min-width: 0; }
-.schematic svg { display: block; width: 100%; height: auto; }
-.schematic figcaption { font: 600 .85rem/1.4 var(--bb-font-interface); color: var(--bb-text-soft); text-align: center; margin-top: 6px; }
-.core { fill: var(--bb-panel); stroke: var(--bb-border-hover); stroke-width: 1.3; }
-.target { fill: var(--bb-panel); stroke: var(--bb-focus); stroke-width: 2; stroke-dasharray: 4 3; }
-.picked { fill: var(--bb-panel-hover); stroke: var(--bb-focus); stroke-width: 2.5; }
-.intended { fill: none; stroke: var(--bb-muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
-.rollPath { fill: none; stroke: var(--bb-focus); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.deviationFigure { margin: 12px 0 0; max-width: 44rem; min-width: 0; }
+.deviationFigure svg { display: block; width: 100%; height: auto; overflow: visible; }
+.target { fill: var(--bb-panel); stroke: var(--bb-focus); stroke-width: 1.8; stroke-dasharray: 4 3; }
+.picked { fill: var(--bb-panel-hover); stroke: var(--bb-focus); stroke-width: 1.8; }
+.rollPath { fill: none; stroke: var(--bb-focus); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.noPickupPath { fill: none; stroke: var(--bb-muted); stroke-width: 1.8; stroke-dasharray: 5 4; stroke-linecap: round; stroke-linejoin: round; }
+.deviationLeader { fill: none; stroke: var(--bb-text-soft); stroke-width: 1; }
+.deviationLabel { fill: var(--bb-text-soft); font: 600 14px var(--bb-font-interface); text-anchor: middle; }
+.deviationLabel[text-anchor="start"] { text-anchor: start; }
 @media (max-width: 900px) { .reader { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 600px) {
-  .schematicGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
